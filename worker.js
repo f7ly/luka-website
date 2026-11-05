@@ -32,6 +32,16 @@ async function publicContent(env) {
   return result.results || [];
 }
 
+async function cleanupTickets(env) {
+  try {
+    await env.DB.prepare(
+      "DELETE FROM tickets WHERE status = 'closed' AND datetime(updated_at) <= datetime('now', '-1 day')"
+    ).run();
+  } catch (err) {
+    console.error('Cleanup error:', err.message);
+  }
+}
+
 // ==========================================
 // YouTube Integration
 // ==========================================
@@ -241,6 +251,8 @@ export default {
     const path = url.pathname;
 
     try {
+      await cleanupTickets(env);
+
       // --- Auth (Open Access) ---
       if (path === '/api/login' && request.method === 'POST') {
         return json({ ok: true });
@@ -349,6 +361,7 @@ export default {
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
           const message = cleanText(body.message, 5000);
+          const image_url = cleanText(body.image_url, 500);
 
           if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
 
@@ -360,9 +373,9 @@ export default {
           try { replies = JSON.parse(ticket.user_replies || '[]'); } catch {}
           if (!Array.isArray(replies)) replies = [];
 
-          replies.push({ message, at: new Date().toISOString() });
+          replies.push({ message, image_url, at: new Date().toISOString() });
 
-          await env.DB.prepare('UPDATE tickets SET user_replies=?, status=? WHERE id=?')
+          await env.DB.prepare('UPDATE tickets SET user_replies=?, status=?, updated_at=datetime("now") WHERE id=?')
             .bind(JSON.stringify(replies), 'open', id).run();
 
           return json({ ok: true });
@@ -446,10 +459,10 @@ export default {
 
           if (body.status !== undefined) {
             if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
-            await env.DB.prepare('UPDATE tickets SET status=? WHERE id=?').bind(body.status, id).run();
+            await env.DB.prepare('UPDATE tickets SET status=?, updated_at=datetime("now") WHERE id=?').bind(body.status, id).run();
           }
           if (body.admin_reply !== undefined) {
-            await env.DB.prepare('UPDATE tickets SET admin_reply=? WHERE id=?')
+            await env.DB.prepare('UPDATE tickets SET admin_reply=?, admin_reply_at=datetime("now"), updated_at=datetime("now") WHERE id=?')
               .bind(cleanText(body.admin_reply, 5000), id).run();
           }
           return json({ ok: true });
