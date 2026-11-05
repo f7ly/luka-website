@@ -3,7 +3,7 @@
  * LuKa® - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
- * Version     : 5.3.0 (Hide Play Button on Play)
+ * Version     : 5.4.0 (My Tickets Modal)
  * ============================================================================
  */
 
@@ -509,11 +509,7 @@
       btn.parentNode.replaceChild(newBtn, btn);
       newBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        if (saved.length === 1) {
-          window.location.href = `/ticket.html?id=${saved[0]}`;
-        } else {
-          this.showList(saved);
-        }
+        this.showList(saved);
       });
     },
     showList(tickets) {
@@ -522,20 +518,54 @@
       const modal = document.createElement('div');
       modal.id = 'my-tickets-modal';
       modal.style.cssText = `position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 20px;`;
+      
+      const lang = document.documentElement.lang;
+      const title = lang === 'en' ? 'My Tickets' : 'تذاكري';
+      const ticketText = lang === 'en' ? 'Ticket' : 'تذكرة';
+      const trackText = lang === 'en' ? 'Track' : 'تتبع';
+      const deleteText = lang === 'en' ? 'Delete' : 'حذف';
+      const closeText = lang === 'en' ? 'Close' : 'إغلاق';
+      const emptyText = lang === 'en' ? 'No saved tickets.' : 'لا توجد تذاكر محفوظة.';
+
       modal.innerHTML = `
         <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;max-width:420px;width:100%;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="margin:0;font-family:var(--font-main);font-size:18px;color:var(--text);">${document.documentElement.lang === 'en' ? 'My Tickets' : 'تذاكري'}</h3>
+            <h3 style="margin:0;font-family:var(--font-main);font-size:18px;color:var(--text);">${title}</h3>
             <button id="closeTicketsModal" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;">×</button>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${tickets.map(id => `<a href="/ticket.html?id=${id}" style="padding:14px 18px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;"><span>Ticket #${id}</span><span style="color:var(--text-muted);">↗</span></a>`).join('')}
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;">
+            ${tickets.length ? tickets.map(id => `
+              <div style="display:flex;align-items:center;gap:8px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;padding:8px;">
+                <a href="/ticket.html?id=${id}" style="flex:1;padding:6px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;">
+                  <span>${ticketText} #${id}</span>
+                  <span style="color:var(--text-muted);">${trackText} ↗</span>
+                </a>
+                <button data-remove-ticket="${id}" style="background:none;border:1px solid #ff5555;color:#ff5555;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:11px;">${deleteText}</button>
+              </div>
+            `).join('') : `<p style="color:var(--text-muted);font-size:12px;text-align:center;">${emptyText}</p>`}
           </div>
+          <button id="closeTicketsModal2" style="margin-top:16px;width:100%;padding:10px;background:transparent;border:1px solid var(--line);color:var(--text-muted);border-radius:8px;cursor:pointer;font-size:12px;">${closeText}</button>
         </div>
       `;
       modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
       document.body.appendChild(modal);
+
       document.getElementById('closeTicketsModal').addEventListener('click', () => modal.remove());
+      document.getElementById('closeTicketsModal2').addEventListener('click', () => modal.remove());
+
+      modal.querySelectorAll('[data-remove-ticket]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idToRemove = btn.dataset.removeTicket;
+          const remaining = this.getSaved().filter(id => String(id) !== String(idToRemove));
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(remaining));
+          modal.remove();
+          if (remaining.length === 0) {
+            $(SELECTORS.myTicketsBtn)?.classList.add('hidden');
+          } else {
+            this.showList(remaining);
+          }
+        });
+      });
     }
   };
 
@@ -603,13 +633,11 @@
               this.updatePlayButton();
               this.startProgress();
               this.bar.classList.remove('hidden');
-              // إخفاء زر التشغيل من فوق الصورة
               $('.vinyl-wrap')?.classList.add('is-playing');
             } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
               this.isPlaying = false;
               this.updatePlayButton();
               this.stopProgress();
-              // إظهار زر التشغيل عند التوقف
               $('.vinyl-wrap')?.classList.remove('is-playing');
               if (event.data === YT.PlayerState.ENDED) this.next();
             }
@@ -675,7 +703,6 @@
         this.titleEl.textContent = video.title || 'Untitled Track';
       }
 
-      // تحديث صورة الغلاف المستطيلة
       const vinyl = $('.vinyl');
       if (vinyl && video && video.thumbnail) {
         vinyl.innerHTML = '';
@@ -892,107 +919,3 @@
       wrap.innerHTML = '';
       const iframe = document.createElement('iframe');
       iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`;
-      iframe.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
-      iframe.allowFullscreen = true;
-      iframe.style.cssText = 'width:100%;height:100%;border:none;';
-      wrap.appendChild(iframe);
-    },
-
-    renderSideVideos(videos) {
-      const grid = $(SELECTORS.ytGrid);
-      if (!grid) return;
-      grid.innerHTML = '';
-      videos.forEach((video) => {
-        const card = document.createElement('a');
-        card.className = 'yt-card';
-        card.href = video.url || '#';
-        card.target = '_blank';
-        card.innerHTML = `<div class="yt-thumb" style="background-image:url(${safeURL(video.thumbnail)});position:relative;">${video.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${formatNumber(video.views)}</span>` : ''}</div><div class="yt-thumb-title">${escapeHtml(video.title)}</div>`;
-        grid.appendChild(card);
-      });
-    },
-  };
-
-  // ==========================================================================
-  // 14. PUBLIC DATA MODULE
-  // ==========================================================================
-  
-  const PublicData = {
-    async load() {
-      try {
-        const data = await fetchJSON(CONFIG.api.publicData);
-        if (data.settings?.artist_name) {
-          const logo = $('.logo');
-          if (logo) logo.textContent = data.settings.artist_name;
-        }
-      } catch (error) {
-        logError('Failed to load public data:', error);
-      }
-    },
-  };
-
-  // ==========================================================================
-  // 15. SMOOTH SCROLLING MODULE
-  // ==========================================================================
-  
-  const SmoothScroll = {
-    init() {
-      $$(SELECTORS.anchorLinks).forEach((anchor) => {
-        anchor.addEventListener('click', (e) => this.handleClick(e, anchor));
-      });
-    },
-
-    handleClick(e, anchor) {
-      const href = anchor.getAttribute('href');
-      if (!href || href === '#') return;
-      const targetId = href.slice(1);
-      const target = document.getElementById(targetId);
-      if (!target) return;
-
-      e.preventDefault();
-      const header = $(SELECTORS.header);
-      const headerHeight = header ? header.offsetHeight : 0;
-      const targetPosition = target.getBoundingClientRect().top + window.scrollY - headerHeight - 20;
-
-      window.scrollTo({
-        top: targetPosition,
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      });
-      if (history.pushState) history.pushState(null, '', href);
-    },
-  };
-
-  // ==========================================================================
-  // 16. INITIALIZATION
-  // ==========================================================================
-  
-  function initApp() {
-    log('🚀 Initializing LuKa Website...');
-
-    Preferences.init();
-    Preloader.init();
-    Cursor.init();
-    ScrollProgress.init();
-    Navigation.init();
-    ScrollReveal.init();
-    MagneticButtons.init();
-    TicketForm.init();
-    SmoothScroll.init();
-    MyTickets.initButton();
-
-    YouTube.init();
-    PublicData.load();
-
-    log('✅ All modules initialized.');
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-  } else {
-    initApp();
-  }
-
-  window.addEventListener('error', (e) => logError('Uncaught error:', e.error || e.message));
-  window.addEventListener('unhandledrejection', (e) => logError('Unhandled rejection:', e.reason));
-
-})();
