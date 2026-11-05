@@ -919,3 +919,107 @@
       wrap.innerHTML = '';
       const iframe = document.createElement('iframe');
       iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`;
+      iframe.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      iframe.style.cssText = 'width:100%;height:100%;border:none;';
+      wrap.appendChild(iframe);
+    },
+
+    renderSideVideos(videos) {
+      const grid = $(SELECTORS.ytGrid);
+      if (!grid) return;
+      grid.innerHTML = '';
+      videos.forEach((video) => {
+        const card = document.createElement('a');
+        card.className = 'yt-card';
+        card.href = video.url || '#';
+        card.target = '_blank';
+        card.innerHTML = `<div class="yt-thumb" style="background-image:url(${safeURL(video.thumbnail)});position:relative;">${video.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${formatNumber(video.views)}</span>` : ''}</div><div class="yt-thumb-title">${escapeHtml(video.title)}</div>`;
+        grid.appendChild(card);
+      });
+    },
+  };
+
+  // ==========================================================================
+  // 14. PUBLIC DATA MODULE
+  // ==========================================================================
+  
+  const PublicData = {
+    async load() {
+      try {
+        const data = await fetchJSON(CONFIG.api.publicData);
+        if (data.settings?.artist_name) {
+          const logo = $('.logo');
+          if (logo) logo.textContent = data.settings.artist_name;
+        }
+      } catch (error) {
+        logError('Failed to load public data:', error);
+      }
+    },
+  };
+
+  // ==========================================================================
+  // 15. SMOOTH SCROLLING MODULE
+  // ==========================================================================
+  
+  const SmoothScroll = {
+    init() {
+      $$(SELECTORS.anchorLinks).forEach((anchor) => {
+        anchor.addEventListener('click', (e) => this.handleClick(e, anchor));
+      });
+    },
+
+    handleClick(e, anchor) {
+      const href = anchor.getAttribute('href');
+      if (!href || href === '#') return;
+      const targetId = href.slice(1);
+      const target = document.getElementById(targetId);
+      if (!target) return;
+
+      e.preventDefault();
+      const header = $(SELECTORS.header);
+      const headerHeight = header ? header.offsetHeight : 0;
+      const targetPosition = target.getBoundingClientRect().top + window.scrollY - headerHeight - 20;
+
+      window.scrollTo({
+        top: targetPosition,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+      if (history.pushState) history.pushState(null, '', href);
+    },
+  };
+
+  // ==========================================================================
+  // 16. INITIALIZATION
+  // ==========================================================================
+  
+  function initApp() {
+    log('🚀 Initializing LuKa Website...');
+
+    Preferences.init();
+    Preloader.init();
+    Cursor.init();
+    ScrollProgress.init();
+    Navigation.init();
+    ScrollReveal.init();
+    MagneticButtons.init();
+    TicketForm.init();
+    SmoothScroll.init();
+    MyTickets.initButton();
+
+    YouTube.init();
+    PublicData.load();
+
+    log('✅ All modules initialized.');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
+
+  window.addEventListener('error', (e) => logError('Uncaught error:', e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => logError('Unhandled rejection:', e.reason));
+
+})();
