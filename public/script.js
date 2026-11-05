@@ -3,7 +3,7 @@
  * LuKa® - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
- * Version     : 5.1.0 (Dynamic Vinyl Artwork)
+ * Version     : 5.2.0 (Fixed YouTube Cover)
  * ============================================================================
  */
 
@@ -540,7 +540,7 @@
   };
 
   // ==========================================================================
-  // 11. AUDIO PLAYER MODULE (WITH DYNAMIC VINYL ARTWORK)
+  // 11. AUDIO PLAYER MODULE (WITH YOUTUBE THUMBNAIL)
   // ==========================================================================
   
   const Player = {
@@ -671,18 +671,13 @@
         this.titleEl.textContent = video.title || 'Untitled Track';
       }
 
-      // تحديث صورة السيدي المتحرك
+      // تحديث صورة الغلاف المستطيلة
       const vinyl = $('.vinyl');
       if (vinyl && video && video.thumbnail) {
-        let img = vinyl.querySelector('.vinyl-artwork');
-        if (!img) {
-          img = document.createElement('div');
-          img.className = 'vinyl-artwork';
-          vinyl.insertBefore(img, vinyl.querySelector('.vinyl-center'));
-        }
-        // إزالة الخلفية القديمة (إذا وجدت) ووضع الصورة
-        vinyl.style.backgroundImage = 'none'; 
-        img.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
+        // إزالة أي محتوى قديم داخل الحاوية
+        vinyl.innerHTML = '';
+        // تعيين الصورة كخلفية
+        vinyl.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
       }
     },
 
