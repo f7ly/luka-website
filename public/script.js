@@ -3,9 +3,7 @@
  * LuKa® - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
- * Version     : 5.0.0 (Full Modules + 1100+ Lines)
- * Description : Complete interactive experience, API integration, Audio Player,
- *               Theme Switcher, and Language Translation.
+ * Version     : 5.1.0 (Dynamic Vinyl Artwork)
  * ============================================================================
  */
 
@@ -16,10 +14,6 @@
   // 01. CORE CONFIGURATION & CONSTANTS
   // ==========================================================================
   
-  /**
-   * Main Configuration Object.
-   * Contains all API endpoints, animation durations, and feature flags.
-   */
   const CONFIG = {
     animations: {
       preloaderMinTime: 800,
@@ -50,9 +44,6 @@
     debug: true,
   };
 
-  /**
-   * Centralized DOM Selectors.
-   */
   const SELECTORS = {
     preloader: '#preloader',
     cursor: '#cursor',
@@ -88,17 +79,12 @@
   // 02. UTILITY FUNCTIONS
   // ==========================================================================
 
-  /** Shortcut for document.querySelector */
   const $ = (selector, context = document) => context.querySelector(selector);
-  
-  /** Shortcut for document.querySelectorAll (returns array) */
   const $$ = (selector, context = document) => Array.from(context.querySelectorAll(selector));
 
-  /** Environment Checks */
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
 
-  /** Conditional Logger */
   function log(...args) {
     if (CONFIG.debug) console.log('%c[LuKa]', 'color: #4ade80; font-weight: bold;', ...args);
   }
@@ -107,7 +93,6 @@
     if (CONFIG.debug) console.error('%c[LuKa Error]', 'color: #f87171; font-weight: bold;', ...args);
   }
 
-  /** Creates a DOM element */
   function createElement(tag, className = '', textContent = '') {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -115,7 +100,6 @@
     return el;
   }
 
-  /** Safely parses a URL */
   function safeURL(value) {
     if (!value || typeof value !== 'string') return '';
     try {
@@ -126,7 +110,6 @@
     }
   }
 
-  /** Formats a number (e.g., 1500 -> "1.5K") */
   function formatNumber(num) {
     const n = Number(num);
     if (isNaN(n)) return '0';
@@ -135,7 +118,6 @@
     return n.toString();
   }
 
-  /** Formats seconds to mm:ss */
   function formatTime(seconds) {
     if (!seconds || isNaN(seconds)) return '0:00';
     const mins = Math.floor(seconds / 60);
@@ -143,14 +125,12 @@
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   }
 
-  /** Escapes HTML to prevent XSS */
   function escapeHtml(str) {
     return String(str ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
   }
 
-  /** Fetch JSON with timeout */
   async function fetchJSON(url, options = {}) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CONFIG.api.timeout);
@@ -172,7 +152,6 @@
     }
   }
 
-  /** Debounce Utility */
   function debounce(fn, wait) {
     let timeout;
     return function (...args) {
@@ -181,7 +160,6 @@
     };
   }
 
-  /** Throttle Utility */
   function throttle(fn, wait) {
     let lastTime = 0;
     return function (...args) {
@@ -562,7 +540,7 @@
   };
 
   // ==========================================================================
-  // 11. AUDIO PLAYER MODULE (FIXED LOADING & PLAYBACK)
+  // 11. AUDIO PLAYER MODULE (WITH DYNAMIC VINYL ARTWORK)
   // ==========================================================================
   
   const Player = {
@@ -691,6 +669,18 @@
     updateTitle(video) {
       if (this.titleEl && video) {
         this.titleEl.textContent = video.title || 'Untitled Track';
+      }
+
+      // تحديث صورة السيدي المتحرك
+      const vinyl = $('.vinyl');
+      if (vinyl && video && video.thumbnail) {
+        let img = vinyl.querySelector('.vinyl-artwork');
+        if (!img) {
+          img = document.createElement('div');
+          img.className = 'vinyl-artwork';
+          vinyl.insertBefore(img, vinyl.querySelector('.vinyl-center'));
+        }
+        img.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
       }
     },
 
