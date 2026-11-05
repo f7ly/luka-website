@@ -6,17 +6,6 @@
   const cursor = $('#cursor');
   const menuToggle = $('#menuToggle');
   const mobileMenu = $('#mobileMenu');
-  const adminMenuLabel = $('#adminMenuLabel');
-
-  // The menu always offers sign-in to visitors; authenticated users see the control room.
-  if (adminMenuLabel) {
-    fetch('/api/session', { credentials: 'same-origin' })
-      .then(response => response.ok ? response.json() : null)
-      .then(session => {
-        if (session?.authenticated) adminMenuLabel.textContent = 'لوحة التحكم';
-      })
-      .catch(() => {});
-  }
 
   // Reading progress bar
   const updateProgress = () => {
