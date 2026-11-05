@@ -15,27 +15,6 @@
       margin: 40px auto;
       padding: 0 20px;
     }
-    .ticket-page .search-box {
-      text-align: center;
-      padding: 60px 20px;
-    }
-    .ticket-page .search-box h1 {
-      font-size: clamp(32px, 6vw, 48px);
-      margin: 20px 0;
-    }
-    .ticket-page .search-box input {
-      max-width: 300px;
-      margin: 20px auto;
-      text-align: center;
-      font-size: 20px;
-      font-family: 'DM Mono', monospace;
-      padding: 15px;
-    }
-    .ticket-page .search-box button {
-      width: auto;
-      padding: 15px 40px;
-      margin-top: 10px;
-    }
     .ticket-detail {
       margin-top: 30px;
     }
@@ -112,9 +91,34 @@
       display: block;
       border: 1px solid #333;
     }
+
+    /* ===== TOAST NOTIFICATION ===== */
+    .toast {
+      position: fixed;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-200%);
+      background: #4ade80;
+      color: #000;
+      padding: 14px 24px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 14px;
+      z-index: 9999;
+      box-shadow: 0 10px 40px rgba(74, 222, 128, 0.4);
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
   </style>
 </head>
 <body>
+  <div class="toast" id="notificationToast">🔔 تم إضافة رد جديد على تذكرتك!</div>
+
   <div class="shell">
     <header class="top">
       <a class="brand" href="/">LuKa<span>®</span></a>
@@ -123,18 +127,6 @@
     </header>
 
     <div class="ticket-page">
-      <!-- شاشة البحث -->
-      <div id="searchView" class="search-box panel">
-        <p class="eyebrow">TRACK YOUR TICKET / 001</p>
-        <h1>تتبع <em>تذكرتك.</em></h1>
-        <p class="muted">أدخل رقم التذكرة الذي حصلت عليه عند إرسال الطلب.</p>
-        <form id="searchForm">
-          <input type="text" id="searchId" placeholder="مثال: 5" required>
-          <button class="primary" type="submit">بحث</button>
-        </form>
-        <p id="searchError" class="error"></p>
-      </div>
-
       <!-- تفاصيل التذكرة -->
       <div id="ticketView" class="ticket-detail hidden">
         <div class="panel" style="padding: 30px;">
@@ -172,17 +164,15 @@
           </div>
         </div>
 
-        <div style="text-align:center;margin:40px 0;">
-          <button id="backToSearch" class="ghost" type="button">← البحث عن تذكرة أخرى</button>
-        </div>
+        <!-- تم إزالة زر البحث عن تذكرة أخرى للحفاظ على الخصوصية -->
       </div>
 
-      <!-- خطأ -->
+      <!-- خطأ (يظهر فقط إذا كان الرابط خطأ) -->
       <div id="errorView" class="error-box hidden">
         <p style="font-size:48px;margin:0;">⚠</p>
         <h2 id="errorTitle">التذكرة غير موجودة</h2>
         <p class="muted" id="errorMessage">تأكد من رقم التذكرة وحاول مرة أخرى.</p>
-        <button id="backFromError" class="primary" style="width:auto;padding:12px 30px;margin-top:20px;" type="button">رجوع</button>
+        <a href="/" class="primary" style="display:inline-block;width:auto;padding:12px 30px;margin-top:20px;text-decoration:none;">رجوع للرئيسية</a>
       </div>
     </div>
 
