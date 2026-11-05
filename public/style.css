@@ -1,6 +1,6 @@
 /* =========================================
-   LuKa® - Cinematic Artist Universe (V7)
-   Full Optimized CSS + Light Mode + RTL + Dynamic Vinyl
+   LuKa® - Cinematic Artist Universe (V8)
+   Full Optimized CSS + Light Mode + RTL + YouTube Cover
    ========================================= */
 
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400;500&family=Cairo:wght@300;400;500;600;700&display=swap');
@@ -611,72 +611,59 @@ html[lang="ar"] .btn-circle { padding: 10px 24px 10px 10px; }
 .section-title .italic { font-style: italic; color: var(--text-muted); font-weight: 300; }
 
 /* =========================================
-   MUSIC SECTION (DYNAMIC VINYL)
+   MUSIC SECTION (YOUTUBE THUMBNAIL COVER)
    ========================================= */
 .music { background: var(--bg); }
 .music-layout { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); align-items: center; }
 .music-info h3 { font-family: var(--font-main); font-size: clamp(24px, 3vw, 32px); margin-bottom: 15px; line-height: 1.2; font-weight: 500; }
 .music-info p { color: var(--text-muted); max-width: 350px; font-size: 14px; line-height: 1.7; margin-bottom: 20px; }
 
-.vinyl-wrap { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
-.vinyl {
-  position: relative; width: 90%; aspect-ratio: 1;
-  background: #111; /* لون احتياطي */
-  border-radius: 50%; 
-  box-shadow: 0 0 60px rgba(0, 0, 0, 0.8), inset 0 0 20px rgba(0, 0, 0, 1);
-  animation: vinylSpin 8s linear infinite; 
-  display: flex; align-items: center; justify-content: center;
-  border: 2px solid var(--line-strong);
-}
-body.light-mode .vinyl {
-  background: #e0e0e0;
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.1), inset 0 0 20px rgba(0,0,0,0.05);
+/* الحاوية للصورة (تكون مستطيلة 16:9) */
+.vinyl-wrap { 
+  position: relative; 
+  width: 100%; 
+  aspect-ratio: 16 / 9; /* نسبة اليوتيوب */
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
-/* صورة الغلاف التي تدور مع الفينيل */
-.vinyl-artwork {
+/* الصورة نفسها */
+.vinyl {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  width: 100%; 
+  height: 100%;
   background-size: cover;
   background-position: center;
-  z-index: 1;
-  /* إخفاء المنطقة الوسطى لكي يظهر القرص الأبيض */
-  mask-image: radial-gradient(circle, transparent 18%, black 18.5%);
-  -webkit-mask-image: radial-gradient(circle, transparent 18%, black 18.5%);
-  /* أنيميشن الدوران مع السيدي */
-  animation: vinylSpin 8s linear infinite;
+  background-color: #111;
+  transition: transform 0.5s var(--ease);
 }
 
-.vinyl::after { 
-  content: ''; position: absolute; width: 35%; aspect-ratio: 1; 
-  background: var(--surface); border-radius: 50%; 
-  border: 1px solid var(--line); z-index: 2;
-}
+/* إخفاء أي بقايا للسيدي */
+.vinyl-artwork, .vinyl-center, .vinyl::after { display: none !important; }
 
-.vinyl-center {
-  position: absolute; width: 10%; aspect-ratio: 1; background: var(--text);
-  border-radius: 50%; z-index: 3; box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
-  border: 4px solid #000; /* إطار للمركز */
-}
-body.light-mode .vinyl-center { box-shadow: 0 0 10px rgba(0, 0, 0, 0.2); border-color: #fff; }
-
+/* طبقة التعتيم وزر التشغيل */
 .album-art-hover {
-  position: absolute; inset: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
-  display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--duration-fast) var(--ease); z-index: 4;
+  position: absolute; inset: 0; 
+  background: rgba(0, 0, 0, 0.4);
+  display: flex; align-items: center; justify-content: center; 
+  opacity: 1; /* يظهر دائماً */
+  transition: opacity var(--duration-fast) var(--ease); 
+  z-index: 4;
 }
-.vinyl-wrap:hover .album-art-hover { opacity: 1; }
+
+.vinyl-wrap:hover .vinyl { transform: scale(1.02); }
+
 .play-btn {
-  width: 60px; height: 60px; border-radius: 50%; background: var(--text); color: var(--bg);
+  width: 70px; height: 70px; border-radius: 50%; 
+  background: var(--text); color: var(--bg);
   border: none; display: flex; align-items: center; justify-content: center;
-  transform: scale(0.8); transition: transform var(--duration-fast) var(--ease);
+  transform: scale(0.9); transition: transform var(--duration-fast) var(--ease);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
 }
-.vinyl-wrap:hover .play-btn { transform: scale(1); }
-.play-btn:hover { transform: scale(1.1); }
-@keyframes vinylSpin { to { transform: rotate(360deg); } }
-.vinyl-wrap:hover .vinyl, 
-.vinyl-wrap:hover .vinyl-artwork { animation-play-state: paused; }
+.vinyl-wrap:hover .play-btn { transform: scale(1.1); }
 
 .track-details { display: flex; justify-content: space-between; align-items: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--line); gap: 20px; }
 .track-label { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.1em; }
@@ -892,7 +879,7 @@ html[lang="ar"] .input-group label { left: auto; right: 0; }
   .gallery-grid { grid-template-columns: 1fr; grid-auto-rows: 250px; }
   .gallery-item.tall, .gallery-item.wide { grid-row: auto; grid-column: auto; }
   
-  .vinyl-wrap { max-width: 400px; margin: 0 auto; }
+  .vinyl-wrap { max-width: 100%; margin: 0 auto; }
   .track-details { flex-direction: column; align-items: flex-start; gap: 15px; }
   .footer-inner { flex-direction: column; gap: 20px; text-align: center; }
   
