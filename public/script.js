@@ -2,7 +2,7 @@
  * ============================================================================
  * LuKa® - Official Artist Universe
  * Main JavaScript File
- * Version: 3.1.0 (Full - YouTube Modal + My Tickets)
+ * Version: 4.0.0 (Full - i18n + Theme + Audio Player)
  * ============================================================================
  */
 
@@ -103,13 +103,16 @@
     return n.toString();
   }
 
+  function formatTime(seconds) {
+    if (!seconds || isNaN(seconds)) return '0:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+
   function escapeHtml(str) {
     return String(str ?? '').replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
   }
 
@@ -121,10 +124,7 @@
       const response = await fetch(url, {
         ...options,
         signal: controller.signal,
-        headers: {
-          'Accept': 'application/json',
-          ...(options.headers || {}),
-        },
+        headers: { 'Accept': 'application/json', ...(options.headers || {}) },
       });
 
       clearTimeout(timeoutId);
@@ -161,7 +161,95 @@
   }
 
   // ==========================================================================
-  // 03. MY TICKETS (localStorage)
+  // 03. THEME & LANGUAGE MANAGER
+  // ==========================================================================
+  const Preferences = {
+    init() {
+      this.initTheme();
+      this.initLanguage();
+      this.bindEvents();
+    },
+
+    initTheme() {
+      const savedTheme = localStorage.getItem('luka_theme') || 'dark';
+      if (savedTheme === 'light') {
+        document.body.classList.add('light-mode');
+        this.updateThemeIcon('light');
+      } else {
+        this.updateThemeIcon('dark');
+      }
+    },
+
+    toggleTheme() {
+      const isLight = document.body.classList.toggle('light-mode');
+      localStorage.setItem('luka_theme', isLight ? 'light' : 'dark');
+      this.updateThemeIcon(isLight ? 'light' : 'dark');
+    },
+
+    updateThemeIcon(theme) {
+      const sun = $('.sun-icon');
+      const moon = $('.moon-icon');
+      if (!sun || !moon) return;
+      if (theme === 'light') {
+        sun.style.display = 'none';
+        moon.style.display = 'block';
+      } else {
+        sun.style.display = 'block';
+        moon.style.display = 'none';
+      }
+    },
+
+    initLanguage() {
+      const savedLang = localStorage.getItem('luka_lang') || 'en';
+      this.setLanguage(savedLang);
+    },
+
+    toggleLanguage() {
+      const currentLang = document.documentElement.lang;
+      const newLang = currentLang === 'en' ? 'ar' : 'en';
+      this.setLanguage(newLang);
+    },
+
+    setLanguage(lang) {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      localStorage.setItem('luka_lang', lang);
+
+      // Update Language Button text
+      const langBtnText = $('.lang-text');
+      if (langBtnText) {
+        langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
+      }
+
+      // Update all translatable elements
+      $$('[data-en][data-ar]').forEach(el => {
+        const text = el.getAttribute(`data-${lang}`);
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+          el.placeholder = text;
+        } else if (el.tagName === 'OPTION') {
+          el.textContent = text;
+        } else {
+          // For elements containing HTML (like the link inside support-info)
+          if (text.includes('<a')) {
+            el.innerHTML = text;
+          } else {
+            el.textContent = text;
+          }
+        }
+      });
+    },
+
+    bindEvents() {
+      const themeBtn = $('#themeToggle');
+      if (themeBtn) themeBtn.addEventListener('click', () => this.toggleTheme());
+
+      const langBtn = $('#langToggle');
+      if (langBtn) langBtn.addEventListener('click', () => this.toggleLanguage());
+    }
+  };
+
+  // ==========================================================================
+  // 04. MY TICKETS (localStorage)
   // ==========================================================================
   const MyTickets = {
     STORAGE_KEY: 'luka_my_tickets',
@@ -195,8 +283,11 @@
 
       btn.classList.remove('hidden');
 
-      // If only one ticket → go directly. If more → show list.
-      btn.addEventListener('click', (e) => {
+      // إزالة أي مستمع سابق لتجنب التكرار
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+
+      newBtn.addEventListener('click', (e) => {
         e.preventDefault();
         if (saved.length === 1) {
           window.location.href = `/ticket.html?id=${saved[0]}`;
@@ -210,6 +301,9 @@
       const existing = document.getElementById('my-tickets-modal');
       if (existing) existing.remove();
 
+      const lang = document.documentElement.lang;
+      const title = lang === 'en' ? 'My Tickets' : 'تذاكري';
+
       const modal = document.createElement('div');
       modal.id = 'my-tickets-modal';
       modal.style.cssText = `
@@ -220,17 +314,16 @@
       `;
 
       modal.innerHTML = `
-        <div style="background:#0a0a0a; border:1px solid #222; border-radius:12px; padding:28px; max-width:420px; width:100%;">
+        <div style="background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:28px; max-width:420px; width:100%;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-            <h3 style="margin:0; font-family:'Space Grotesk',sans-serif; font-size:18px;">My Tickets</h3>
-            <button id="closeTicketsModal" style="background:none; border:none; color:#888; font-size:22px; cursor:pointer;">×</button>
+            <h3 style="margin:0; font-family:var(--font-main); font-size:18px; color:var(--text);">${title}</h3>
+            <button id="closeTicketsModal" style="background:none; border:none; color:var(--text-muted); font-size:22px; cursor:pointer;">×</button>
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${tickets.map(id => `
-              <a href="/ticket.html?id=${id}" style="padding:14px 18px; background:#111; border:1px solid #222; border-radius:8px; color:#fff; text-decoration:none; display:flex; justify-content:space-between; align-items:center; font-family:'JetBrains Mono',monospace; font-size:12px; transition:background .2s;"
-                 onmouseover="this.style.background='#1a1a1a'" onmouseout="this.style.background='#111'">
+              <a href="/ticket.html?id=${id}" style="padding:14px 18px; background:var(--surface-hover); border:1px solid var(--line); border-radius:8px; color:var(--text); text-decoration:none; display:flex; justify-content:space-between; align-items:center; font-family:var(--font-mono); font-size:12px;">
                 <span>Ticket #${id}</span>
-                <span style="color:#888;">↗</span>
+                <span style="color:var(--text-muted);">↗</span>
               </a>
             `).join('')}
           </div>
@@ -247,7 +340,7 @@
   };
 
   // ==========================================================================
-  // 04. PRELOADER
+  // 05. PRELOADER
   // ==========================================================================
   const Preloader = {
     element: null,
@@ -284,7 +377,7 @@
   };
 
   // ==========================================================================
-  // 05. CUSTOM CURSOR
+  // 06. CUSTOM CURSOR
   // ==========================================================================
   const Cursor = {
     dot: null,
@@ -354,7 +447,7 @@
   };
 
   // ==========================================================================
-  // 06. SCROLL PROGRESS
+  // 07. SCROLL PROGRESS
   // ==========================================================================
   const ScrollProgress = {
     bar: null,
@@ -384,7 +477,7 @@
   };
 
   // ==========================================================================
-  // 07. NAVIGATION
+  // 08. NAVIGATION
   // ==========================================================================
   const Navigation = {
     menuBtn: null,
@@ -441,7 +534,7 @@
   };
 
   // ==========================================================================
-  // 08. SCROLL REVEAL
+  // 09. SCROLL REVEAL
   // ==========================================================================
   const ScrollReveal = {
     init() {
@@ -475,7 +568,7 @@
   };
 
   // ==========================================================================
-  // 09. MAGNETIC BUTTONS
+  // 10. MAGNETIC BUTTONS
   // ==========================================================================
   const MagneticButtons = {
     init() {
@@ -514,50 +607,177 @@
   };
 
   // ==========================================================================
-  // 10. MEDIA PLAYER
+  // 11. YOUTUBE AUDIO PLAYER (Hidden Iframe)
   // ==========================================================================
-  const MediaPlayer = {
-    state: {
-      isPlaying: false,
+  const YouTubePlayer = {
+    player: null,
+    isReady: false,
+    isPlaying: false,
+    currentIndex: 0,
+    videos: [],
+    bar: null,
+    titleEl: null,
+    playBtn: null,
+    prevBtn: null,
+    nextBtn: null,
+    progressEl: null,
+    currentTimeEl: null,
+    durationEl: null,
+    updateInterval: null,
+
+    init(videos) {
+      this.videos = videos;
+      if (!this.videos.length) return;
+
+      this.bar = $('#audioPlayerBar');
+      this.titleEl = $('#playerTrackTitle');
+      this.playBtn = $('#playPauseTrack');
+      this.prevBtn = $('#prevTrack');
+      this.nextBtn = $('#nextTrack');
+      this.progressEl = $('#playerProgress');
+      this.currentTimeEl = $('#playerCurrentTime');
+      this.durationEl = $('#playerDuration');
+
+      if (!this.bar) return;
+
+      this.loadYouTubeAPI();
+      this.bindControls();
     },
 
-    icons: {
-      play: '<svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28"><path d="M8 5v14l11-7z"/></svg>',
-      pause: '<svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>',
+    loadYouTubeAPI() {
+      if (window.YT && window.YT.Player) {
+        this.createPlayer();
+        return;
+      }
+
+      window.onYouTubeIframeAPIReady = () => {
+        this.createPlayer();
+      };
+
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
     },
 
-    init() {
-      const playButtons = $$(SELECTORS.playButtons);
-      if (!playButtons.length) return;
+    createPlayer() {
+      this.player = new YT.Player('ytAudioHost', {
+        height: '0',
+        width: '0',
+        videoId: this.videos[0]?.id || '',
+        playerVars: { autoplay: 0, controls: 0, disablekb: 1, modestbranding: 1, rel: 0 },
+        events: {
+          onReady: (event) => {
+            this.isReady = true;
+            this.updateTitle(this.videos[0]);
+            this.durationEl.textContent = formatTime(event.target.getDuration());
+          },
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.PLAYING) {
+              this.isPlaying = true;
+              this.updatePlayButton();
+              this.startProgress();
+              this.bar.classList.remove('hidden');
+              this.bar.classList.add('visible');
+            } else if (event.data === YT.PlayerState.PAUSED) {
+              this.isPlaying = false;
+              this.updatePlayButton();
+              this.stopProgress();
+            } else if (event.data === YT.PlayerState.ENDED) {
+              this.next();
+            }
+          },
+        },
+      });
+    },
 
-      playButtons.forEach((btn) => {
+    bindControls() {
+      if (this.playBtn) this.playBtn.addEventListener('click', () => this.toggle());
+      if (this.prevBtn) this.prevBtn.addEventListener('click', () => this.prev());
+      if (this.nextBtn) this.nextBtn.addEventListener('click', () => this.next());
+      if (this.progressEl) {
+        this.progressEl.addEventListener('input', (e) => {
+          if (this.player && this.isReady) {
+            const duration = this.player.getDuration();
+            this.player.seekTo((e.target.value / 100) * duration, true);
+          }
+        });
+      }
+
+      const playBtns = $$('.play-btn');
+      playBtns.forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
-          this.togglePlayback();
+          if (!this.isPlaying) this.toggle();
+          else this.bar.classList.add('visible');
         });
       });
     },
 
-    togglePlayback() {
-      this.state.isPlaying = !this.state.isPlaying;
-      this.updateButtons();
-
-      const vinyl = $('.vinyl');
-      if (vinyl) {
-        vinyl.style.animationPlayState = this.state.isPlaying ? 'running' : 'paused';
+    toggle() {
+      if (!this.isReady) return;
+      if (this.isPlaying) {
+        this.player.pauseVideo();
+      } else {
+        this.player.playVideo();
       }
     },
 
-    updateButtons() {
-      $$(SELECTORS.playButtons).forEach((btn) => {
-        btn.innerHTML = this.state.isPlaying ? this.icons.pause : this.icons.play;
-        btn.setAttribute('aria-label', this.state.isPlaying ? 'Pause' : 'Play');
-      });
+    prev() {
+      if (!this.isReady) return;
+      this.currentIndex = (this.currentIndex - 1 + this.videos.length) % this.videos.length;
+      this.loadTrack(this.currentIndex);
+    },
+
+    next() {
+      if (!this.isReady) return;
+      this.currentIndex = (this.currentIndex + 1) % this.videos.length;
+      this.loadTrack(this.currentIndex);
+    },
+
+    loadTrack(index) {
+      const video = this.videos[index];
+      if (!video) return;
+      this.player.loadVideoById(video.id);
+      this.updateTitle(video);
+    },
+
+    updateTitle(video) {
+      if (this.titleEl && video) {
+        this.titleEl.textContent = video.title || 'Untitled Track';
+      }
+    },
+
+    updatePlayButton() {
+      if (!this.playBtn) return;
+      this.playBtn.textContent = this.isPlaying ? '❚❚' : '▶';
+      this.playBtn.setAttribute('aria-label', this.isPlaying ? 'Pause' : 'Play');
+    },
+
+    startProgress() {
+      this.stopProgress();
+      this.updateInterval = setInterval(() => {
+        if (this.player && this.isReady && this.isPlaying) {
+          const current = this.player.getCurrentTime();
+          const duration = this.player.getDuration();
+          if (duration > 0) {
+            this.progressEl.value = (current / duration) * 100;
+            this.currentTimeEl.textContent = formatTime(current);
+            this.durationEl.textContent = formatTime(duration);
+          }
+        }
+      }, 500);
+    },
+
+    stopProgress() {
+      if (this.updateInterval) {
+        clearInterval(this.updateInterval);
+        this.updateInterval = null;
+      }
     },
   };
 
   // ==========================================================================
-  // 11. SUPPORT TICKET FORM
+  // 12. SUPPORT TICKET FORM
   // ==========================================================================
   const TicketForm = {
     form: null,
@@ -589,7 +809,6 @@
     setStatus(message, type = 'info') {
       this.status.textContent = message;
       this.status.className = `form-status ${type}`;
-      this.status.setAttribute('role', type === 'error' ? 'alert' : 'status');
     },
 
     clearStatus() {
@@ -598,32 +817,28 @@
     },
 
     validate(data) {
+      const lang = document.documentElement.lang;
       if (!data.name || data.name.length < 2) {
-        this.setStatus('Please enter your full name.', 'error');
+        this.setStatus(lang === 'en' ? 'Please enter your full name.' : 'الرجاء إدخال اسمك الكامل.', 'error');
         return false;
       }
-
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-        this.setStatus('Please enter a valid email address.', 'error');
+        this.setStatus(lang === 'en' ? 'Please enter a valid email address.' : 'الرجاء إدخال بريد إلكتروني صالح.', 'error');
         return false;
       }
-
       if (!data.subject) {
-        this.setStatus('Please select a subject.', 'error');
+        this.setStatus(lang === 'en' ? 'Please select a subject.' : 'الرجاء اختيار الموضوع.', 'error');
         return false;
       }
-
       if (!data.message || data.message.length < 10) {
-        this.setStatus('Message must be at least 10 characters.', 'error');
+        this.setStatus(lang === 'en' ? 'Message must be at least 10 characters.' : 'يجب أن تكون الرسالة 10 أحرف على الأقل.', 'error');
         return false;
       }
-
       return true;
     },
 
     async handleSubmit(e) {
       e.preventDefault();
-
       if (this.isSubmitting) return;
       this.clearStatus();
 
@@ -641,7 +856,9 @@
         this.submitBtn.disabled = true;
         this.submitBtn.style.opacity = '0.6';
       }
-      this.setStatus('Creating ticket...', 'info');
+      
+      const lang = document.documentElement.lang;
+      this.setStatus(lang === 'en' ? 'Creating ticket...' : 'جاري إنشاء التذكرة...', 'info');
 
       try {
         const result = await fetchJSON(CONFIG.api.tickets, {
@@ -654,20 +871,20 @@
 
         if (ticketId) {
           MyTickets.save(ticketId);
-          this.setStatus('Ticket created! Redirecting...', 'success');
+          this.setStatus(lang === 'en' ? 'Ticket created! Redirecting...' : 'تم إنشاء التذكرة! جاري التوجيه...', 'success');
           this.form.reset();
           setTimeout(() => {
             window.location.href = `/ticket.html?id=${ticketId}`;
           }, 1500);
         } else {
-          this.setStatus('Ticket created successfully.', 'success');
+          this.setStatus(lang === 'en' ? 'Ticket created successfully.' : 'تم إنشاء التذكرة بنجاح.', 'success');
           this.form.reset();
           setTimeout(() => this.clearStatus(), 8000);
         }
 
       } catch (error) {
         logError('Ticket submission failed:', error);
-        this.setStatus(error.message || 'Something went wrong. Please try again.', 'error');
+        this.setStatus(error.message || (lang === 'en' ? 'Something went wrong.' : 'حدث خطأ ما.'), 'error');
       } finally {
         this.isSubmitting = false;
         if (this.submitBtn) {
@@ -679,12 +896,9 @@
   };
 
   // ==========================================================================
-  // 12. YOUTUBE INTEGRATION (with Modal Player)
+  // 13. YOUTUBE INTEGRATION
   // ==========================================================================
   const YouTube = {
-    latestVideo: null,
-    allVideos: [],
-
     init() {
       if (!CONFIG.features.youtubeIntegration) return;
 
@@ -716,29 +930,21 @@
           return;
         }
 
-        // Latest video → main player
         const latestVideo = latest[0] || popular[0];
-        this.latestVideo = latestVideo;
-
-        // All unique videos
         this.allVideos = [...latest, ...popular].filter((v, i, arr) =>
           arr.findIndex(x => x.id === v.id) === i
         );
 
-        // Render main player
         this.renderMainPlayer(latestVideo);
-
-        // Update latest video title in Music section
         this.updateLatestTitle(latestVideo);
 
-        // Side list = (latest 3) + (popular 3) unique, excluding the main video
         const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
           .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
           .slice(0, 4);
         this.renderSideVideos(sideVideos);
 
-        // Bind play button in Music section
-        this.bindMusicPlayButton(latestVideo);
+        // Initialize Audio Player
+        YouTubePlayer.init(this.allVideos);
 
       } catch (error) {
         logError('YouTube fetch failed:', error);
@@ -757,9 +963,9 @@
       const wrap = $(SELECTORS.ytVideoWrap);
       if (wrap) {
         wrap.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:15px; background:#0a0a0a; color:#888;">
-            <div style="width:40px; height:40px; border:2px solid rgba(255,255,255,0.1); border-top-color:#fff; border-radius:50%; animation:spin 1s linear infinite;"></div>
-            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; text-transform:uppercase; letter-spacing:.1em;">Loading latest video...</span>
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:15px; background:var(--surface); color:var(--text-muted);">
+            <div style="width:40px; height:40px; border:2px solid var(--line); border-top-color:var(--text); border-radius:50%; animation:spin 1s linear infinite;"></div>
+            <span style="font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.1em;">Loading...</span>
           </div>
         `;
       }
@@ -769,9 +975,9 @@
       const wrap = $(SELECTORS.ytVideoWrap);
       if (wrap) {
         wrap.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:10px; background:#0a0a0a; color:#f87171; padding:20px; text-align:center;">
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:10px; background:var(--surface); color:#f87171; padding:20px; text-align:center;">
             <span style="font-size:24px;">⚠</span>
-            <span style="font-size:11px; font-family:'JetBrains Mono',monospace;">${escapeHtml(message)}</span>
+            <span style="font-size:11px; font-family:var(--font-mono);">${escapeHtml(message)}</span>
           </div>
         `;
       }
@@ -804,9 +1010,7 @@
         card.rel = 'noopener noreferrer';
 
         const thumb = createElement('div', 'yt-thumb');
-        if (video.thumbnail) {
-          thumb.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
-        }
+        if (video.thumbnail) thumb.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
 
         if (video.views) {
           const badge = createElement('span', '', formatNumber(video.views) + ' views');
@@ -815,99 +1019,21 @@
         }
 
         card.appendChild(thumb);
-
         const title = createElement('div', 'yt-thumb-title', video.title || '');
         card.appendChild(title);
 
-        if (video.views) {
-          const views = createElement('div', 'yt-thumb-views', formatNumber(video.views) + ' views');
-          card.appendChild(views);
-        }
-
         grid.appendChild(card);
-      });
-    },
-
-    bindMusicPlayButton(video) {
-      if (!video) return;
-      const btn = $('.play-btn');
-      if (!btn) return;
-
-      // Prevent double-binding
-      const newBtn = btn.cloneNode(true);
-      btn.parentNode.replaceChild(newBtn, btn);
-
-      newBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        this.openVideoModal(video);
-      });
-    },
-
-    openVideoModal(video) {
-      const existing = document.getElementById('video-modal');
-      if (existing) existing.remove();
-
-      const modal = document.createElement('div');
-      modal.id = 'video-modal';
-      modal.style.cssText = `
-        position: fixed; inset: 0; z-index: 9999;
-        background: rgba(0,0,0,0.95);
-        display: flex; align-items: center; justify-content: center;
-        padding: 20px;
-        animation: modalFadeIn 0.3s ease;
-      `;
-
-      modal.innerHTML = `
-        <div style="position:relative; width:100%; max-width:960px;">
-          <button id="closeVideoModal" style="
-            position:absolute; top:-48px; right:0;
-            background:none; border:none; color:#fff;
-            font-size:32px; cursor:pointer; line-height:1;
-            padding:8px 12px; opacity:.7; transition:opacity .2s;
-          " aria-label="Close video">×</button>
-          <div style="aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; box-shadow:0 20px 80px rgba(0,0,0,0.8);">
-            <iframe
-              src="https://www.youtube-nocookie.com/embed/${video.id}?rel=0&autoplay=1&modestbranding=1"
-              style="width:100%; height:100%; border:none; display:block;"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen
-              title="${escapeHtml(video.title || 'Video')}"
-            ></iframe>
-          </div>
-        </div>
-      `;
-
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) modal.remove();
-      });
-
-      document.body.appendChild(modal);
-
-      const closeBtn = document.getElementById('closeVideoModal');
-      if (closeBtn) {
-        closeBtn.addEventListener('click', () => modal.remove());
-        closeBtn.addEventListener('mouseenter', () => closeBtn.style.opacity = '1');
-        closeBtn.addEventListener('mouseleave', () => closeBtn.style.opacity = '.7');
-      }
-
-      document.addEventListener('keydown', function esc(e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', esc);
-        }
       });
     },
   };
 
   // ==========================================================================
-  // 13. PUBLIC DATA
+  // 14. PUBLIC DATA
   // ==========================================================================
   const PublicData = {
     async load() {
       try {
         const data = await fetchJSON(CONFIG.api.publicData);
-        log('Public data loaded:', data);
-
         const settings = data.settings || {};
         const content = Array.isArray(data.content) ? data.content : [];
 
@@ -916,138 +1042,6 @@
           if (logo) logo.textContent = settings.artist_name;
         }
 
-        if (settings.artist_bio) {
-          const bio = $('.support-info p');
-          if (bio) bio.textContent = settings.artist_bio;
-        }
-
         this.updateSocialLinks(settings);
-        this.renderReleases(content.filter((c) => c.kind === 'release'));
-        this.renderVisuals(content.filter((c) => c.kind === 'visual'));
-
       } catch (error) {
-        logError('Failed to load public data:', error);
-      }
-    },
-
-    updateSocialLinks(settings) {
-      const links = {
-        youtube: settings.youtube,
-        instagram: settings.instagram,
-        x: settings.x,
-        spotify: settings.spotify,
-        apple_music: settings.apple_music,
-      };
-
-      Object.entries(links).forEach(([key, url]) => {
-        const el = document.getElementById(`social-${key}`);
-        if (el && safeURL(url)) {
-          el.href = url;
-          el.target = '_blank';
-          el.rel = 'noopener noreferrer';
-        }
-      });
-    },
-
-    renderReleases(releases) {
-      if (!releases.length) return;
-
-      const title = $('.track-details h4');
-      const link = $('.track-link');
-
-      // Only update if YouTube hasn't already set it
-      if (title && !title.textContent.includes('Video')) {
-        title.textContent = releases[0].title || 'Latest Release';
-      }
-      if (link && releases[0].external_url) {
-        link.href = releases[0].external_url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-      }
-    },
-
-    renderVisuals(visuals) {
-      if (!visuals.length) return;
-    },
-  };
-
-  // ==========================================================================
-  // 14. SMOOTH SCROLL
-  // ==========================================================================
-  const SmoothScroll = {
-    init() {
-      $$(SELECTORS.anchorLinks).forEach((anchor) => {
-        anchor.addEventListener('click', (e) => this.handleClick(e, anchor));
-      });
-    },
-
-    handleClick(e, anchor) {
-      const href = anchor.getAttribute('href');
-      if (!href || href === '#') return;
-
-      const targetId = href.slice(1);
-      const target = document.getElementById(targetId);
-      if (!target) return;
-
-      e.preventDefault();
-
-      const header = $(SELECTORS.header);
-      const headerHeight = header ? header.offsetHeight : 0;
-      const targetPosition = target.getBoundingClientRect().top + window.scrollY - headerHeight - 20;
-
-      window.scrollTo({
-        top: targetPosition,
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      });
-
-      if (history.pushState) {
-        history.pushState(null, '', href);
-      }
-    },
-  };
-
-  // ==========================================================================
-  // 15. GLOBAL ERROR HANDLING
-  // ==========================================================================
-  function setupGlobalErrorHandling() {
-    window.addEventListener('error', (e) => {
-      logError('Uncaught error:', e.error || e.message);
-    });
-
-    window.addEventListener('unhandledrejection', (e) => {
-      logError('Unhandled rejection:', e.reason);
-    });
-  }
-
-  // ==========================================================================
-  // 16. INITIALIZATION
-  // ==========================================================================
-  function initApp() {
-    log('🚀 Initializing LuKa Website...');
-
-    Preloader.init();
-    Cursor.init();
-    ScrollProgress.init();
-    Navigation.init();
-    ScrollReveal.init();
-    MagneticButtons.init();
-    MediaPlayer.init();
-    TicketForm.init();
-    SmoothScroll.init();
-    MyTickets.initButton();
-
-    YouTube.init();
-    PublicData.load();
-
-    log('✅ All modules initialized.');
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-  } else {
-    initApp();
-  }
-
-  setupGlobalErrorHandling();
-
-})();
+        logError('Failed
