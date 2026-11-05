@@ -8,7 +8,6 @@
   let tickets = [];
   let ticketFilter = 'all';
 
-  const dashboard = $('#dashboard');
   const editor = $('#editor');
 
   // ==========================================
@@ -76,6 +75,7 @@
     $('#published').checked = item ? Number(item.published) !== 0 : true;
     $('#editorTitle').textContent = item ? 'تعديل المحتوى' : 'إضافة محتوى جديد';
     editor.classList.remove('hidden');
+    editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function loadItems() {
@@ -85,7 +85,7 @@
       renderItems();
     } catch (error) {
       $('#items').innerHTML = '<div class="empty">تعذّر تحميل المحتوى.</div>';
-      $('#formError').textContent = error.message;
+      console.error(error);
     }
   }
 
@@ -111,7 +111,7 @@
           </div>
           <p>${escapeHtml(item.description || 'لا يوجد وصف')}</p>
           <div class="item-meta">
-            <a href="${escapeHtml(media)}" target="_blank" rel="noopener">عرض</a>
+            <a href="${escapeHtml(media)}" target="_blank" rel="noopener">عرض ↗</a>
             <button class="ghost small" type="button" data-edit="${item.id}">تعديل</button>
             <button class="ghost danger small" type="button" data-delete="${item.id}">حذف</button>
           </div>
@@ -133,7 +133,7 @@
           await request(`/api/admin/content/${button.dataset.delete}`, { method: 'DELETE' });
           loadItems();
         } catch (error) {
-          $('#formError').textContent = error.message;
+          alert(error.message);
         }
       });
     });
@@ -201,7 +201,7 @@
         if (el) el.value = settings[key] || '';
       });
     } catch (error) {
-      $('#settingsStatus').textContent = error.message;
+      console.error('Settings load failed:', error);
     }
   }
 
@@ -223,7 +223,7 @@
   });
 
   // ==========================================
-  // TICKETS MODULE
+  // TICKETS
   // ==========================================
   async function loadTickets() {
     try {
@@ -234,6 +234,7 @@
     } catch (error) {
       const list = $('#ticketsList');
       if (list) list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+      console.error(error);
     }
   }
 
@@ -349,7 +350,7 @@
   $('#refreshTickets')?.addEventListener('click', loadTickets);
 
   // ==========================================
-  // Init - Open Access
+  // INIT
   // ==========================================
   loadItems();
   loadSettings();
