@@ -2,102 +2,106 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#030303">
+  <meta name="description" content="LuKa — Independent Artist. Official music, visuals, and universe.">
+  <meta property="og:title" content="LuKa — Enter My World">
+  <meta property="og:description" content="Official music, visuals and artist universe.">
+  <meta property="og:type" content="website">
   <title>LuKa — Enter My World</title>
-  <meta name="description" content="Official music, visuals, and universe of LuKa.">
   
-  <!-- 1. إصلاح الخطوط: إضافة Google Fonts -->
+  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400&display=swap" rel="stylesheet">
   
+  <!-- Stylesheet -->
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <!-- Preloader -->
+  <!-- 1. Preloader -->
   <div class="preloader" id="preloader">
     <div class="preloader-text">LuKa</div>
   </div>
 
-  <!-- Custom Cursor -->
+  <!-- 2. Custom Cursor -->
   <div class="cursor" id="cursor"></div>
   <div class="cursor-follower" id="cursorFollower"></div>
 
-  <!-- Navigation -->
+  <!-- 3. Navigation -->
   <header class="header">
-    <!-- 2. إصلاح الشعار: مسحنا علامة R وصار نص عادي -->
     <a href="#" class="logo">LuKa</a>
-    
     <nav class="nav" id="nav">
-      <a href="#music">Music</a>
-      <a href="#visuals">Visuals</a>
-      <a href="#support">Support</a>
+      <a href="#music" class="nav-link">Music</a>
+      <a href="#visuals" class="nav-link">Visuals</a>
+      <a href="#youtube" class="nav-link">YouTube</a>
+      <a href="#support" class="nav-link">Support</a>
     </nav>
-    
-    <!-- زر قائمة الجوال -->
     <button class="menu-btn" id="menuBtn" aria-label="Menu">
       <span></span><span></span>
     </button>
   </header>
 
   <main>
-    <!-- Hero Section -->
+    <!-- 4. Hero Section -->
     <section class="hero" id="home">
-      <div class="hero-bg">
-        <div class="glow glow-1"></div>
-        <div class="glow glow-2"></div>
-      </div>
+      <div class="hero-chrome-bg"></div>
+      
       <div class="hero-content">
         <p class="hero-subtitle reveal-text">Independent Artist / Saudi Arabia</p>
         <h1 class="hero-title">
           <span class="line"><span>LuKa</span></span>
-          <span class="line"><span class="outline">World.</span></span>
+          <span class="line outline"><span>World.</span></span>
         </h1>
-        <div class="hero-bottom">
-          <p class="hero-desc">An unfiltered state of sound.<br>Enter the universe.</p>
-          <a href="#music" class="btn-circle magnetic">
-            <span>Explore</span>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 17L17 7M17 7H7M17 7V17"/></svg>
-          </a>
-        </div>
+        <p class="hero-desc">An unfiltered state of sound.<br>Enter the universe.</p>
+        <a href="#music" class="btn-circle magnetic">
+          <span>Explore</span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 17L17 7M17 7H7M17 7V17"/></svg>
+        </a>
       </div>
+
       <div class="scroll-indicator">
         <span>Scroll to explore</span>
         <div class="scroll-line"></div>
       </div>
     </section>
 
-    <!-- Marquee -->
-    <div class="marquee">
+    <!-- 5. Marquee -->
+    <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
         <span>Sound in motion</span> <span class="dot">•</span>
         <span>Enter my world</span> <span class="dot">•</span>
         <span>LuKa Universe</span> <span class="dot">•</span>
         <span>Sound in motion</span> <span class="dot">•</span>
+        <span>Enter my world</span> <span class="dot">•</span>
       </div>
     </div>
 
-    <!-- Music Section -->
+    <!-- 6. Music Section (Vinyl) -->
     <section class="section music" id="music">
       <div class="container">
         <div class="section-header reveal">
-          <span class="section-num">01</span>
-          <h2 class="section-title">The <span class="italic">Sound</span></h2>
+          <div>
+            <span class="section-num">01 / The Sound</span>
+            <h2 class="section-title">Latest <span class="italic">Release</span></h2>
+          </div>
         </div>
         
         <div class="music-layout">
           <div class="music-info reveal">
-            <h3>Latest Release</h3>
-            <p>Experience the newest frequencies from the LuKa universe.</p>
+            <h3>Experience the newest frequencies</h3>
+            <p>Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
+            <a href="#connect" class="track-link" style="margin-top: 30px; display: inline-block;">Listen on streaming platforms ↗</a>
           </div>
           
           <div class="featured-track reveal">
-            <div class="album-art-wrap">
-              <div class="album-art">
-                <div class="album-overlay">
+            <div class="vinyl-wrap">
+              <div class="vinyl">
+                <div class="vinyl-center"></div>
+                <div class="album-art-hover">
                   <button class="play-btn" aria-label="Play">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28"><path d="M8 5v14l11-7z"/></svg>
                   </button>
                 </div>
               </div>
@@ -114,42 +118,80 @@
       </div>
     </section>
 
-    <!-- Visuals Section -->
+    <!-- 7. Visuals Section (Masonry) -->
     <section class="section visuals" id="visuals">
       <div class="container">
         <div class="section-header reveal">
-          <span class="section-num">02</span>
-          <h2 class="section-title">The <span class="italic">Visuals</span></h2>
+          <div>
+            <span class="section-num">02 / The Visual Language</span>
+            <h2 class="section-title">Not just <span class="italic">what you hear.</span></h2>
+          </div>
         </div>
+        
         <div class="gallery-grid">
           <div class="gallery-item tall reveal">
             <div class="img-placeholder img-1"></div>
           </div>
-          <div class="gallery-item reveal">
+          <div class="gallery-item wide reveal">
             <div class="img-placeholder img-2"></div>
           </div>
           <div class="gallery-item reveal">
             <div class="img-placeholder img-3"></div>
           </div>
+          <div class="gallery-item reveal">
+            <div class="img-placeholder img-4"></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Support & Tickets Section -->
+    <!-- 8. YouTube Section -->
+    <section class="section youtube" id="youtube">
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <span class="section-num">03 / On YouTube</span>
+            <h2 class="section-title">The channel <span class="italic">in motion.</span></h2>
+          </div>
+          <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" class="track-link">Visit Channel ↗</a>
+        </div>
+        
+        <div class="yt-layout reveal">
+          <div class="yt-featured">
+            <div class="yt-video-wrap">
+              <!-- مكان مخصص للفيديو (سيتم ربطه بالـ API لاحقاً) -->
+              <div class="yt-video-placeholder">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
+                <span>Latest Video</span>
+              </div>
+            </div>
+          </div>
+          <div class="yt-grid">
+            <div class="yt-card"><div class="yt-thumb"></div></div>
+            <div class="yt-card"><div class="yt-thumb"></div></div>
+            <div class="yt-card"><div class="yt-thumb"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Support & Tickets Section -->
     <section class="section support" id="support">
       <div class="container">
         <div class="section-header reveal">
-          <span class="section-num">03</span>
-          <h2 class="section-title">Support <span class="italic">Ticket</span></h2>
+          <div>
+            <span class="section-num">04 / Support</span>
+            <h2 class="section-title">Open a <span class="italic">Ticket</span></h2>
+          </div>
         </div>
         
-        <div class="support-layout reveal">
-          <div class="support-info">
+        <div class="support-layout">
+          <div class="support-info reveal">
             <h3>How can I help you?</h3>
             <p>Whether it's a collaboration request, a technical issue, or a simple message — drop your details below and a ticket will be created. I'll get back to you as soon as possible.</p>
           </div>
           
-          <form class="support-form" id="ticketForm">
+          <form class="support-form reveal" id="ticketForm">
             <div class="input-group">
               <input type="text" id="name" required placeholder=" ">
               <label for="name">Full Name</label>
@@ -172,26 +214,26 @@
               <label for="message">Your Message</label>
             </div>
             <button type="submit" class="btn-submit">
-              <span>Open Ticket</span>
+              <span>Submit Ticket</span>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </button>
-            <p class="form-status" id="formStatus"></p>
+            <p class="form-status" id="formStatus" role="status"></p>
           </form>
         </div>
       </div>
     </section>
-
   </main>
 
+  <!-- 10. Footer -->
   <footer class="footer">
-    <div class="container footer-inner">
-      <!-- شعار الفوتر بدون R -->
+    <div class="footer-inner">
       <a href="#" class="logo">LuKa</a>
       <p>© 2026 LuKa. All rights reserved.</p>
       <a href="#home" class="back-top">Back to top ↑</a>
     </div>
   </footer>
 
+  <!-- Main Script -->
   <script src="script.js"></script>
 </body>
 </html>
