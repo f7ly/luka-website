@@ -220,56 +220,100 @@
     }
   };
 
-  // 09. AUDIO PLAYER
+  // 09. AUDIO PLAYER (Fixed Loading & Play Icons)
   const Player = {
     p: null, rdy: false, ply: false, idx: 0, vids: [], bar: null, tEl: null, pBtn: null, prBtn: null, nxBtn: null, prg: null, cEl: null, dEl: null, int: null,
+    
     init(v) {
       this.vids = v; if (!v.length) return;
       this.bar = $('#audioPlayerBar'); this.tEl = $('#playerTrackTitle'); this.pBtn = $('#playPauseTrack');
       this.prBtn = $('#prevTrack'); this.nxBtn = $('#nextTrack'); this.prg = $('#playerProgress');
       this.cEl = $('#playerCurrentTime'); this.dEl = $('#playerDuration');
+      
       if (!this.bar) return;
-      if (window.YT && window.YT.Player) this.mk();
-      else {
+
+      if (window.YT && window.YT.Player) {
+        this.mk();
+      } else {
         window.onYouTubeIframeAPIReady = () => this.mk();
-        const t = document.createElement('script'); t.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(t);
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(tag);
       }
       this.bind();
     },
+
     mk() {
       this.p = new YT.Player('ytAudioHost', {
-        height: '0', width: '0', videoId: this.vids[0]?.id || '',
+        height: '10', width: '10', videoId: this.vids[0]?.id || '',
         playerVars: { autoplay: 0, controls: 0, disablekb: 1, modestbranding: 1, rel: 0 },
         events: {
-          onReady: e => { this.rdy = true; this.updTitle(this.vids[0]); this.dEl.textContent = fmtTime(e.target.getDuration()); },
+          onReady: e => { 
+            this.rdy = true; 
+            this.updTitle(this.vids[0]); 
+            this.dEl.textContent = fmtTime(e.target.getDuration()); 
+          },
           onStateChange: e => {
-            if (e.data === YT.PlayerState.PLAYING) { this.ply = true; this.updBtn(); this.start(); this.bar.classList.remove('hidden'); }
-            else if (e.data === YT.PlayerState.PAUSED) { this.ply = false; this.updBtn(); this.stop(); }
-            else if (e.data === YT.PlayerState.ENDED) this.nxt();
+            if (e.data === YT.PlayerState.PLAYING) { 
+              this.ply = true; 
+              this.updBtn(); 
+              this.start(); 
+              this.bar.classList.remove('hidden'); 
+            }
+            else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) { 
+              this.ply = false; 
+              this.updBtn(); 
+              this.stop(); 
+              if (e.data === YT.PlayerState.ENDED) this.nxt(); 
+            }
           }
         }
       });
     },
+
     bind() {
       this.pBtn?.addEventListener('click', () => this.tog());
       this.prBtn?.addEventListener('click', () => this.prv());
       this.nxBtn?.addEventListener('click', () => this.nxt());
-      this.prg?.addEventListener('input', e => { if (this.p && this.rdy) this.p.seekTo((e.target.value / 100) * this.p.getDuration(), true); });
+      this.prg?.addEventListener('input', e => { 
+        if (this.p && this.rdy) this.p.seekTo((e.target.value / 100) * this.p.getDuration(), true); 
+      });
+      
       $$(SEL.play).forEach(b => b.addEventListener('click', e => {
-        e.preventDefault(); if (!this.ply) this.tog(); this.bar.classList.remove('hidden');
+        e.preventDefault(); 
+        this.tog(); 
+        this.bar.classList.remove('hidden');
       }));
     },
-    tog() { if (!this.rdy) return; this.ply ? this.p.pauseVideo() : this.p.playVideo(); },
+
+    tog() { 
+      if (!this.rdy) return; 
+      this.ply ? this.p.pauseVideo() : this.p.playVideo(); 
+    },
+    
     prv() { if (!this.rdy) return; this.idx = (this.idx - 1 + this.vids.length) % this.vids.length; this.load(this.idx); },
     nxt() { if (!this.rdy) return; this.idx = (this.idx + 1) % this.vids.length; this.load(this.idx); },
     load(i) { const v = this.vids[i]; if (!v) return; this.p.loadVideoById(v.id); this.updTitle(v); },
     updTitle(v) { if (this.tEl && v) this.tEl.textContent = v.title || 'Track'; },
-    updBtn() { if (this.pBtn) this.pBtn.textContent = this.ply ? '❚❚' : '▶'; },
+    
+    updBtn() { 
+      if (!this.pBtn) return; 
+      const playIcon = $('#playIcon'), pauseIcon = $('#pauseIcon');
+      if (playIcon && pauseIcon) {
+        playIcon.style.display = this.ply ? 'none' : 'block';
+        pauseIcon.style.display = this.ply ? 'block' : 'none';
+      }
+    },
+
     start() {
       this.stop(); this.int = setInterval(() => {
         if (this.p && this.rdy && this.ply) {
           const c = this.p.getCurrentTime(), d = this.p.getDuration();
-          if (d > 0) { this.prg.value = (c / d) * 100; this.cEl.textContent = fmtTime(c); this.dEl.textContent = fmtTime(d); }
+          if (d > 0) { 
+            this.prg.value = (c / d) * 100; 
+            this.cEl.textContent = fmtTime(c); 
+            this.dEl.textContent = fmtTime(d); 
+          }
         }
       }, 500);
     },
