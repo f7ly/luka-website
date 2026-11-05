@@ -4,6 +4,12 @@ const ADMIN_USERNAME = 'LuKa';
 const APPLE_STOREFRONT = 'us';
 
 // ==========================================
+// القيم الافتراضية المؤقتة (للتأكد من عمل الدخول)
+// ==========================================
+const DEFAULT_ADMIN_PASSWORD = 'Luka1275@';
+const DEFAULT_SESSION_SECRET = 'a7d3f9e2c1b8a5f4e6d9c3b2a1f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0';
+
+// ==========================================
 // Utilities
 // ==========================================
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
@@ -31,19 +37,21 @@ function configuredAdminUsername(env) {
 }
 
 async function makeToken(env) {
+  const secret = env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
   const payload = b64url(new TextEncoder().encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
-  const sig = b64url(await hmac(env.SESSION_SECRET, payload));
+  const sig = b64url(await hmac(secret, payload));
   return `${payload}.${sig}`;
 }
 
 async function validSession(request, env) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const token = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  if (!token || !env.ADMIN_PASSWORD || !env.SESSION_SECRET) return false;
+  if (!token) return false;
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return false;
   try {
-    const expected = b64url(await hmac(env.SESSION_SECRET, payload));
+    const secret = env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
+    const expected = b64url(await hmac(secret, payload));
     if (expected !== signature) return false;
     const data = JSON.parse(new TextDecoder().decode(unb64url(payload)));
     return Number(data.exp) > Math.floor(Date.now() / 1000);
@@ -315,11 +323,12 @@ export default {
     try {
       // --- Authentication ---
       if (path === '/api/login' && request.method === 'POST') {
-        if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: 'إعدادات الدخول غير مكتملة على الخادم.' }, 503);
+        const adminPassword = env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
         const body = await request.json();
         const username = String(body.username || '').trim();
         const password = String(body.password || '');
-        if (username !== configuredAdminUsername(env) || password !== env.ADMIN_PASSWORD) {
+        
+        if (username !== configuredAdminUsername(env) || password !== adminPassword) {
           return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         }
         return json({ ok: true }, 200, { 'set-cookie': sessionCookie(await makeToken(env)) });
