@@ -607,12 +607,7 @@
     updateButtons() {
       $$(SELECTORS.playButtons).forEach((btn) => {
         btn.innerHTML = this.state.isPlaying ? this.icons.pause : this.icons.play;
-        btn.setAttribute('aria-label', this.state.isPlaying ? 'Pause' : 'Play');
-      });
-    },
-  };
-
-  // ==========================================================================
+        btn.setAttribute('aria-label', this.state.isPlaying ? 'Pause' : '// ==========================================================================
   // 10. SUPPORT TICKET MODULE
   // ==========================================================================
 
@@ -714,14 +709,23 @@
 
         log('Ticket created:', result);
 
-        const ref = result.ticketId || result.id || `LK-${Math.floor(1000 + Math.random() * 9000)}`;
-        this.setStatus(`Ticket created successfully. Reference: #${ref}`, 'success');
-        this.form.reset();
-        setTimeout(() => this.clearStatus(), 8000);
+        const ticketId = result.ticketId || result.id;
+        
+        if (ticketId) {
+          this.setStatus(`Ticket created! Redirecting to your ticket...`, 'success');
+          this.form.reset();
+          setTimeout(() => {
+            window.location.href = `/ticket.html?id=${ticketId}`;
+          }, 1500);
+        } else {
+          this.setStatus(`Ticket created successfully.`, 'success');
+          this.form.reset();
+          setTimeout(() => this.clearStatus(), 8000);
+        }
 
       } catch (error) {
         logError('Ticket submission failed:', error);
-        this.setStatus('Something went wrong. Please try again.', 'error');
+        this.setStatus(error.message || 'Something went wrong. Please try again.', 'error');
       } finally {
         this.isSubmitting = false;
         if (this.submitBtn) {
@@ -731,7 +735,7 @@
       }
     },
   };
-
+    
   // ==========================================================================
   // 11. YOUTUBE INTEGRATION MODULE
   // ==========================================================================
