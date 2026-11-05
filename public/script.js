@@ -2,26 +2,7 @@
  * ============================================================================
  * LuKa® - Official Artist Universe
  * Main JavaScript File
- * ----------------------------------------------------------------------------
- * Version     : 3.0.0 (Full Version)
- * Description : Complete interactive experience with API integration.
- * ----------------------------------------------------------------------------
- * TABLE OF CONTENTS:
- * 01. Configuration & Constants
- * 02. Utility Functions
- * 03. Preloader Module
- * 04. Custom Cursor Module
- * 05. Scroll Progress Module
- * 06. Navigation Module
- * 07. Scroll Reveal Module
- * 08. Magnetic Buttons Module
- * 09. Media Player Module
- * 10. Support Ticket Module
- * 11. YouTube Integration Module
- * 12. Public Data Module
- * 13. Smooth Scrolling Module
- * 14. Global Event Handlers
- * 15. Application Initialization
+ * Version: 3.0.0 (Full - Fixed)
  * ============================================================================
  */
 
@@ -31,13 +12,7 @@
   // ==========================================================================
   // 01. CONFIGURATION & CONSTANTS
   // ==========================================================================
-
-  /**
-   * Main configuration object.
-   * Centralizes all magic numbers, selectors, and API endpoints.
-   */
   const CONFIG = {
-    // Animation timings (milliseconds)
     animations: {
       preloaderMinTime: 800,
       preloaderFallback: 4000,
@@ -46,8 +21,6 @@
       revealThreshold: 0.15,
       magneticStrength: 0.3,
     },
-    
-    // API endpoints
     api: {
       publicData: '/api/public',
       youtube: '/api/youtube',
@@ -56,8 +29,6 @@
       tickets: '/api/public/tickets',
       timeout: 12000,
     },
-    
-    // Feature flags
     features: {
       customCursor: true,
       magneticButtons: true,
@@ -66,14 +37,9 @@
       youtubeIntegration: true,
       ticketForm: true,
     },
-    
-    // Debug mode (set to false in production)
     debug: true,
   };
 
-  /**
-   * Common selectors used throughout the app.
-   */
   const SELECTORS = {
     preloader: '#preloader',
     cursor: '#cursor',
@@ -96,41 +62,20 @@
   // ==========================================================================
   // 02. UTILITY FUNCTIONS
   // ==========================================================================
-
-  /**
-   * Shortcut for document.querySelector.
-   */
   const $ = (selector, context = document) => context.querySelector(selector);
-
-  /**
-   * Shortcut for document.querySelectorAll (returns array).
-   */
   const $$ = (selector, context = document) => Array.from(context.querySelectorAll(selector));
 
-  /**
-   * Environment checks.
-   */
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
 
-  /**
-   * Conditional logger (only logs in debug mode).
-   */
   function log(...args) {
     if (CONFIG.debug) console.log('%c[LuKa]', 'color: #4ade80; font-weight: bold;', ...args);
-  }
-
-  function logWarn(...args) {
-    if (CONFIG.debug) console.warn('%c[LuKa Warn]', 'color: #fbbf24; font-weight: bold;', ...args);
   }
 
   function logError(...args) {
     if (CONFIG.debug) console.error('%c[LuKa Error]', 'color: #f87171; font-weight: bold;', ...args);
   }
 
-  /**
-   * Creates a DOM element with optional class and text.
-   */
   function createElement(tag, className = '', textContent = '') {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -138,10 +83,6 @@
     return el;
   }
 
-  /**
-   * Safely parses a URL, allowing only http/https protocols.
-   * Returns empty string if invalid.
-   */
   function safeURL(value) {
     if (!value || typeof value !== 'string') return '';
     try {
@@ -152,9 +93,6 @@
     }
   }
 
-  /**
-   * Formats a number for display (e.g., 1500 -> "1.5K").
-   */
   function formatNumber(num) {
     const n = Number(num);
     if (isNaN(n)) return '0';
@@ -163,9 +101,6 @@
     return n.toString();
   }
 
-  /**
-   * Escapes HTML special characters to prevent XSS.
-   */
   function escapeHtml(str) {
     return String(str ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;',
@@ -176,9 +111,6 @@
     }[c]));
   }
 
-  /**
-   * Fetches JSON with timeout and error handling.
-   */
   async function fetchJSON(url, options = {}) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CONFIG.api.timeout);
@@ -207,9 +139,6 @@
     }
   }
 
-  /**
-   * Debounce utility (delays execution until after wait ms of no calls).
-   */
   function debounce(fn, wait) {
     let timeout;
     return function (...args) {
@@ -218,9 +147,6 @@
     };
   }
 
-  /**
-   * Throttle utility (limits execution to once per wait ms).
-   */
   function throttle(fn, wait) {
     let lastTime = 0;
     return function (...args) {
@@ -233,23 +159,18 @@
   }
 
   // ==========================================================================
-  // 03. PRELOADER MODULE
+  // 03. PRELOADER
   // ==========================================================================
-
   const Preloader = {
     element: null,
     hasHidden: false,
 
     init() {
       this.element = $(SELECTORS.preloader);
-      if (!this.element) {
-        log('Preloader not found, skipping.');
-        return;
-      }
+      if (!this.element) return;
 
       document.body.style.overflow = 'hidden';
 
-      // Hide on page load
       if (document.readyState === 'complete') {
         setTimeout(() => this.hide(), CONFIG.animations.preloaderMinTime);
       } else {
@@ -258,7 +179,6 @@
         });
       }
 
-      // Fallback timeout
       setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
     },
 
@@ -266,7 +186,6 @@
       if (this.hasHidden || !this.element) return;
       this.hasHidden = true;
 
-      log('Hiding preloader.');
       this.element.classList.add('hidden');
 
       setTimeout(() => {
@@ -277,9 +196,8 @@
   };
 
   // ==========================================================================
-  // 04. CUSTOM CURSOR MODULE
+  // 04. CUSTOM CURSOR
   // ==========================================================================
-
   const Cursor = {
     dot: null,
     follower: null,
@@ -293,21 +211,14 @@
 
     init() {
       if (!CONFIG.features.customCursor) return;
-      if (!hasFinePointer || prefersReducedMotion) {
-        log('Custom cursor disabled (touch device or reduced motion).');
-        return;
-      }
+      if (!hasFinePointer || prefersReducedMotion) return;
 
       this.dot = $(SELECTORS.cursor);
       this.follower = $(SELECTORS.cursorFollower);
 
-      if (!this.dot || !this.follower) {
-        log('Cursor elements not found.');
-        return;
-      }
+      if (!this.dot || !this.follower) return;
 
       this.bindEvents();
-      log('Custom cursor initialized.');
     },
 
     bindEvents() {
@@ -321,7 +232,6 @@
         }
       }, { passive: true });
 
-      // Hover states
       const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item';
 
       document.addEventListener('mouseover', (e) => {
@@ -335,31 +245,17 @@
           document.body.classList.remove('cursor-hover');
         }
       });
-
-      // Hide cursor when leaving window
-      document.addEventListener('mouseleave', () => {
-        if (this.dot) this.dot.style.opacity = '0';
-        if (this.follower) this.follower.style.opacity = '0';
-      });
-
-      document.addEventListener('mouseenter', () => {
-        if (this.dot) this.dot.style.opacity = '1';
-        if (this.follower) this.follower.style.opacity = '1';
-      });
     },
 
     animate() {
-      // Dot follows quickly
       this.dotX += (this.mouseX - this.dotX) * CONFIG.animations.cursorDotSpeed;
       this.dotY += (this.mouseY - this.dotY) * CONFIG.animations.cursorDotSpeed;
       this.dot.style.transform = `translate(${this.dotX}px, ${this.dotY}px)`;
 
-      // Follower lags behind
       this.followerX += (this.mouseX - this.followerX) * CONFIG.animations.cursorFollowerSpeed;
       this.followerY += (this.mouseY - this.followerY) * CONFIG.animations.cursorFollowerSpeed;
       this.follower.style.transform = `translate(${this.followerX}px, ${this.followerY}px)`;
 
-      // Continue animating if movement is significant
       const diff = Math.abs(this.mouseX - this.dotX) + Math.abs(this.mouseY - this.dotY);
       if (diff > 0.1) {
         requestAnimationFrame(() => this.animate());
@@ -370,9 +266,8 @@
   };
 
   // ==========================================================================
-  // 05. SCROLL PROGRESS MODULE
+  // 05. SCROLL PROGRESS
   // ==========================================================================
-
   const ScrollProgress = {
     bar: null,
 
@@ -387,7 +282,6 @@
       window.addEventListener('resize', throttle(() => this.update(), 100));
 
       this.update();
-      log('Scroll progress initialized.');
     },
 
     update() {
@@ -402,9 +296,8 @@
   };
 
   // ==========================================================================
-  // 06. NAVIGATION MODULE
+  // 06. NAVIGATION
   // ==========================================================================
-
   const Navigation = {
     menuBtn: null,
     nav: null,
@@ -414,24 +307,18 @@
       this.menuBtn = $(SELECTORS.menuBtn);
       this.nav = $(SELECTORS.nav);
 
-      if (!this.menuBtn || !this.nav) {
-        log('Navigation elements not found.');
-        return;
-      }
+      if (!this.menuBtn || !this.nav) return;
 
       this.bindEvents();
-      log('Navigation initialized.');
     },
 
     bindEvents() {
       this.menuBtn.addEventListener('click', () => this.toggle());
 
-      // Close when clicking a nav link
       $$('a', this.nav).forEach((link) => {
         link.addEventListener('click', () => this.close());
       });
 
-      // Close on Escape key
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && this.isOpen) {
           this.close();
@@ -439,7 +326,6 @@
         }
       });
 
-      // Close on resize to desktop
       window.addEventListener('resize', debounce(() => {
         if (window.innerWidth > 768 && this.isOpen) this.close();
       }, 150));
@@ -454,7 +340,6 @@
       this.nav.classList.add('active');
       this.menuBtn.classList.add('active');
       this.menuBtn.setAttribute('aria-expanded', 'true');
-      this.menuBtn.setAttribute('aria-label', 'Close menu');
       document.body.style.overflow = 'hidden';
     },
 
@@ -463,40 +348,31 @@
       this.nav.classList.remove('active');
       this.menuBtn.classList.remove('active');
       this.menuBtn.setAttribute('aria-expanded', 'false');
-      this.menuBtn.setAttribute('aria-label', 'Open menu');
       document.body.style.overflow = '';
     },
   };
 
   // ==========================================================================
-  // 07. SCROLL REVEAL MODULE
+  // 07. SCROLL REVEAL
   // ==========================================================================
-
   const ScrollReveal = {
-    observer: null,
-
     init() {
       if (!CONFIG.features.revealAnimations) return;
 
       const elements = $$(SELECTORS.revealElements);
-      if (!elements.length) {
-        log('No reveal elements found.');
-        return;
-      }
+      if (!elements.length) return;
 
-      // Fallback for old browsers
       if (!('IntersectionObserver' in window) || prefersReducedMotion) {
         elements.forEach((el) => el.classList.add('visible'));
-        log('Reveal fallback applied.');
         return;
       }
 
-      this.observer = new IntersectionObserver(
+      const observer = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
             if (entry.isIntersecting) {
               entry.target.classList.add('visible');
-              this.observer.unobserve(entry.target);
+              observer.unobserve(entry.target);
             }
           });
         },
@@ -506,31 +382,22 @@
         }
       );
 
-      elements.forEach((el) => this.observer.observe(el));
-      log(`Scroll reveal initialized for ${elements.length} elements.`);
+      elements.forEach((el) => observer.observe(el));
     },
   };
 
   // ==========================================================================
-  // 08. MAGNETIC BUTTONS MODULE
+  // 08. MAGNETIC BUTTONS
   // ==========================================================================
-
   const MagneticButtons = {
     init() {
       if (!CONFIG.features.magneticButtons) return;
-      if (!hasFinePointer || prefersReducedMotion) {
-        log('Magnetic buttons disabled.');
-        return;
-      }
+      if (!hasFinePointer || prefersReducedMotion) return;
 
       const buttons = $$(SELECTORS.magneticButtons);
-      if (!buttons.length) {
-        log('No magnetic buttons found.');
-        return;
-      }
+      if (!buttons.length) return;
 
       buttons.forEach((btn) => this.attach(btn));
-      log(`Magnetic buttons initialized: ${buttons.length}.`);
     },
 
     attach(button) {
@@ -561,13 +428,11 @@
   };
 
   // ==========================================================================
-  // 09. MEDIA PLAYER MODULE
+  // 09. MEDIA PLAYER
   // ==========================================================================
-
   const MediaPlayer = {
     state: {
       isPlaying: false,
-      currentVideo: null,
     },
 
     icons: {
@@ -577,10 +442,7 @@
 
     init() {
       const playButtons = $$(SELECTORS.playButtons);
-      if (!playButtons.length) {
-        log('No play buttons found.');
-        return;
-      }
+      if (!playButtons.length) return;
 
       playButtons.forEach((btn) => {
         btn.addEventListener('click', (e) => {
@@ -588,8 +450,6 @@
           this.togglePlayback();
         });
       });
-
-      log(`Media player initialized: ${playButtons.length} buttons.`);
     },
 
     togglePlayback() {
@@ -600,17 +460,19 @@
       if (vinyl) {
         vinyl.style.animationPlayState = this.state.isPlaying ? 'running' : 'paused';
       }
-
-      log(`Playback ${this.state.isPlaying ? 'started' : 'paused'}.`);
     },
 
     updateButtons() {
       $$(SELECTORS.playButtons).forEach((btn) => {
         btn.innerHTML = this.state.isPlaying ? this.icons.pause : this.icons.play;
-        btn.setAttribute('aria-label', this.state.isPlaying ? 'Pause' : '// ==========================================================================
-  // 10. SUPPORT TICKET MODULE
-  // ==========================================================================
+        btn.setAttribute('aria-label', this.state.isPlaying ? 'Pause' : 'Play');
+      });
+    },
+  };
 
+  // ==========================================================================
+  // 10. SUPPORT TICKET FORM
+  // ==========================================================================
   const TicketForm = {
     form: null,
     status: null,
@@ -624,15 +486,10 @@
       this.status = $(SELECTORS.formStatus);
       this.submitBtn = $(SELECTORS.submitBtn, this.form);
 
-      if (!this.form || !this.status) {
-        log('Ticket form not found.');
-        return;
-      }
+      if (!this.form || !this.status) return;
 
       this.form.addEventListener('submit', (e) => this.handleSubmit(e));
       this.bindFieldEvents();
-
-      log('Ticket form initialized.');
     },
 
     bindFieldEvents() {
@@ -707,18 +564,16 @@
           body: JSON.stringify(data),
         });
 
-        log('Ticket created:', result);
-
         const ticketId = result.ticketId || result.id;
-        
+
         if (ticketId) {
-          this.setStatus(`Ticket created! Redirecting to your ticket...`, 'success');
+          this.setStatus('Ticket created! Redirecting to your ticket...', 'success');
           this.form.reset();
           setTimeout(() => {
             window.location.href = `/ticket.html?id=${ticketId}`;
           }, 1500);
         } else {
-          this.setStatus(`Ticket created successfully.`, 'success');
+          this.setStatus('Ticket created successfully.', 'success');
           this.form.reset();
           setTimeout(() => this.clearStatus(), 8000);
         }
@@ -735,11 +590,10 @@
       }
     },
   };
-    
-  // ==========================================================================
-  // 11. YOUTUBE INTEGRATION MODULE
-  // ==========================================================================
 
+  // ==========================================================================
+  // 11. YOUTUBE INTEGRATION
+  // ==========================================================================
   const YouTube = {
     latestVideo: null,
 
@@ -749,10 +603,7 @@
       const wrap = $(SELECTORS.ytVideoWrap);
       const grid = $(SELECTORS.ytGrid);
 
-      if (!wrap && !grid) {
-        log('YouTube elements not found.');
-        return;
-      }
+      if (!wrap && !grid) return;
 
       this.load();
     },
@@ -774,14 +625,12 @@
           return;
         }
 
-        // Latest video goes to main player
         const latest = data.latest?.[0] || data.popular?.[0];
         if (latest) {
           this.latestVideo = latest;
           this.renderMainPlayer(latest);
         }
 
-        // Remaining videos go to grid
         const allVideos = [
           ...(data.latest || []),
           ...(data.popular || []),
@@ -789,7 +638,6 @@
         const uniqueVideos = allVideos.filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i);
         this.renderGrid(uniqueVideos.slice(0, 3));
 
-        // Bind play button in music section to latest video
         this.bindMusicPlayButton(latest);
 
       } catch (error) {
@@ -837,7 +685,6 @@
       iframe.title = video.title || 'YouTube video';
 
       wrap.appendChild(iframe);
-      log('Main player rendered:', video.id);
     },
 
     renderGrid(videos) {
@@ -883,7 +730,6 @@
       const btn = $('.play-btn');
       if (!btn) return;
 
-      // Clean the button (remove old listeners)
       const newBtn = btn.cloneNode(true);
       btn.parentNode.replaceChild(newBtn, btn);
 
@@ -897,9 +743,8 @@
   };
 
   // ==========================================================================
-  // 12. PUBLIC DATA MODULE
+  // 12. PUBLIC DATA
   // ==========================================================================
-
   const PublicData = {
     async load() {
       try {
@@ -909,22 +754,17 @@
         const settings = data.settings || {};
         const content = Array.isArray(data.content) ? data.content : [];
 
-        // Update artist name
         if (settings.artist_name) {
           const logo = $('.logo');
           if (logo) logo.textContent = settings.artist_name;
         }
 
-        // Update bio
         if (settings.artist_bio) {
           const bio = $('.support-info p');
           if (bio) bio.textContent = settings.artist_bio;
         }
 
-        // Update social links
         this.updateSocialLinks(settings);
-
-        // Render releases and visuals
         this.renderReleases(content.filter((c) => c.kind === 'release'));
         this.renderVisuals(content.filter((c) => c.kind === 'visual'));
 
@@ -964,27 +804,21 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
       }
-
-      log(`Rendered ${releases.length} releases.`);
     },
 
     renderVisuals(visuals) {
       if (!visuals.length) return;
-      log(`Rendered ${visuals.length} visuals.`);
     },
   };
 
   // ==========================================================================
-  // 13. SMOOTH SCROLLING MODULE
+  // 13. SMOOTH SCROLL
   // ==========================================================================
-
   const SmoothScroll = {
     init() {
       $$(SELECTORS.anchorLinks).forEach((anchor) => {
         anchor.addEventListener('click', (e) => this.handleClick(e, anchor));
       });
-
-      log('Smooth scroll initialized.');
     },
 
     handleClick(e, anchor) {
@@ -1009,15 +843,12 @@
       if (history.pushState) {
         history.pushState(null, '', href);
       }
-
-      log(`Scrolled to #${targetId}`);
     },
   };
 
   // ==========================================================================
-  // 14. GLOBAL EVENT HANDLERS
+  // 14. GLOBAL ERROR HANDLING
   // ==========================================================================
-
   function setupGlobalErrorHandling() {
     window.addEventListener('error', (e) => {
       logError('Uncaught error:', e.error || e.message);
@@ -1029,9 +860,8 @@
   }
 
   // ==========================================================================
-  // 15. APPLICATION INITIALIZATION
+  // 15. INITIALIZATION
   // ==========================================================================
-
   function initApp() {
     log('🚀 Initializing LuKa Website...');
 
@@ -1045,21 +875,18 @@
     TicketForm.init();
     SmoothScroll.init();
 
-    // API integrations
     YouTube.init();
     PublicData.load();
 
     log('✅ All modules initialized.');
   }
 
-  // Entry point
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
   } else {
     initApp();
   }
 
-  // Global error handling
   setupGlobalErrorHandling();
 
 })();
