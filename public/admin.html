@@ -15,40 +15,23 @@
     <header class="top">
       <a class="brand" href="/">LuKa<span>®</span></a>
       <div class="status"><span class="status-dot"></span> CONTROL ROOM</div>
-      <button id="logout" class="ghost hidden" type="button">تسجيل الخروج ↗</button>
     </header>
 
-    <section id="loginView" class="login panel">
-      <p class="eyebrow">PRIVATE ACCESS / 001</p>
-      <h1>لوحة تحكم <em>LuKa</em></h1>
-      <p class="muted">هذه المساحة خاصة بإدارة المحتوى والروابط فقط.</p>
-
-      <form id="loginForm" class="login-form">
-        <label>
-          <span>اسم المستخدم</span>
-          <input id="username" type="text" name="username" value="LuKa" autocomplete="username" required>
-        </label>
-        <label>
-          <span>كلمة المرور</span>
-          <input id="password" type="password" name="password" value="Luka1275@" autocomplete="current-password" required>
-        </label>
-        <button class="primary" type="submit">دخول</button>
-        <p id="loginError" class="error" aria-live="polite"></p>
-      </form>
-    </section>
-
-    <main id="dashboard" class="hidden">
+    <main id="dashboard">
       <section class="welcome">
         <div>
           <p class="eyebrow">YOUR UNIVERSE / YOUR RULES</p>
           <h1>مساحة <em>التحكم.</em></h1>
-          <p class="muted">أضف إصداراتك، أعد ترتيبها، حدّث الروابط، واحتفظ بالواجهة العامة تحت س��طرتك بالكامل.</p>
+          <p class="muted">أضف إصداراتك، أعد ترتيبها، حدّث الروابط، واحتفظ بالواجهة العامة تحت سيطرتك بالكامل.</p>
         </div>
       </section>
 
       <div class="tabs">
         <button class="tab active" type="button" data-tab="content">المحتوى</button>
         <button class="tab" type="button" data-tab="links">الروابط والهوية</button>
+        <button class="tab" type="button" data-tab="tickets">
+          التذاكر <span id="ticketBadge" class="badge-count hidden">0</span>
+        </button>
       </div>
 
       <section id="contentTab" class="tab-panel">
@@ -141,7 +124,7 @@
               <input id="artist_name" placeholder="LuKa">
             </div>
             <div>
-              <label>نبذة ا��فنان</label>
+              <label>نبذة الفنان</label>
               <input id="artist_bio" placeholder="نبذة قصيرة">
             </div>
             <div>
@@ -160,6 +143,10 @@
               <label>Apple Music</label>
               <input id="apple_music" type="url" placeholder="https://music.apple.com/...">
             </div>
+            <div>
+              <label>Spotify</label>
+              <input id="spotify" type="url" placeholder="https://open.spotify.com/artist/...">
+            </div>
           </div>
 
           <div class="actions">
@@ -172,9 +159,30 @@
           <strong>ملاحظة:</strong> إضافة أغنية هنا تعرضها على موقعك فقط. لن يتم رفعها تلقائيًا إلى Spotify أو Apple Music أو YouTube.
         </div>
       </section>
+
+      <section id="ticketsTab" class="tab-panel hidden">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">03 / INBOX</p>
+            <h2>تذاكر الدعم</h2>
+          </div>
+          <button id="refreshTickets" class="ghost compact" type="button">تحديث ↻</button>
+        </div>
+
+        <div class="tickets-filter">
+          <button class="filter-btn active" data-filter="all" type="button">الكل</button>
+          <button class="filter-btn" data-filter="open" type="button">مفتوحة</button>
+          <button class="filter-btn" data-filter="in_progress" type="button">قيد المعالجة</button>
+          <button class="filter-btn" data-filter="closed" type="button">مغلقة</button>
+        </div>
+
+        <div id="ticketsList" class="items">
+          <div class="empty">جاري تحميل التذاكر...</div>
+        </div>
+      </section>
     </main>
 
-    <footer>LuKa® — PRIVATE CONTROL ROOM <span>SECURE SESSION</span></footer>
+    <footer>LuKa® — PRIVATE CONTROL ROOM <span>OPEN ACCESS</span></footer>
   </div>
 
   <script src="admin.js"></script>
