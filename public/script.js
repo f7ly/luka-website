@@ -3,7 +3,7 @@
  * LuKa® - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
- * Version     : 5.2.0 (Fixed YouTube Cover)
+ * Version     : 5.3.0 (Hide Play Button on Play)
  * ============================================================================
  */
 
@@ -603,10 +603,14 @@
               this.updatePlayButton();
               this.startProgress();
               this.bar.classList.remove('hidden');
+              // إخفاء زر التشغيل من فوق الصورة
+              $('.vinyl-wrap')?.classList.add('is-playing');
             } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
               this.isPlaying = false;
               this.updatePlayButton();
               this.stopProgress();
+              // إظهار زر التشغيل عند التوقف
+              $('.vinyl-wrap')?.classList.remove('is-playing');
               if (event.data === YT.PlayerState.ENDED) this.next();
             }
           },
@@ -674,9 +678,7 @@
       // تحديث صورة الغلاف المستطيلة
       const vinyl = $('.vinyl');
       if (vinyl && video && video.thumbnail) {
-        // إزالة أي محتوى قديم داخل الحاوية
         vinyl.innerHTML = '';
-        // تعيين الصورة كخلفية
         vinyl.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
       }
     },
