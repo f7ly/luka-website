@@ -2,7 +2,7 @@
  * ============================================================================
  * LuKa® - Official Artist Universe
  * Main JavaScript File
- * Version: 4.0.0 (Full - i18n + Theme + Audio Player)
+ * Version: 4.0.0 (Fixed & Full)
  * ============================================================================
  */
 
@@ -215,13 +215,11 @@
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
       localStorage.setItem('luka_lang', lang);
 
-      // Update Language Button text
       const langBtnText = $('.lang-text');
       if (langBtnText) {
         langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
       }
 
-      // Update all translatable elements
       $$('[data-en][data-ar]').forEach(el => {
         const text = el.getAttribute(`data-${lang}`);
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
@@ -229,7 +227,6 @@
         } else if (el.tagName === 'OPTION') {
           el.textContent = text;
         } else {
-          // For elements containing HTML (like the link inside support-info)
           if (text.includes('<a')) {
             el.innerHTML = text;
           } else {
@@ -283,7 +280,6 @@
 
       btn.classList.remove('hidden');
 
-      // إزالة أي مستمع سابق لتجنب التكرار
       const newBtn = btn.cloneNode(true);
       btn.parentNode.replaceChild(newBtn, btn);
 
@@ -413,7 +409,7 @@
         }
       }, { passive: true });
 
-      const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item, .streaming-card';
+      const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item, .streaming-card, .icon-btn';
 
       document.addEventListener('mouseover', (e) => {
         if (e.target.closest && e.target.closest(hoverSelector)) {
@@ -677,7 +673,6 @@
               this.updatePlayButton();
               this.startProgress();
               this.bar.classList.remove('hidden');
-              this.bar.classList.add('visible');
             } else if (event.data === YT.PlayerState.PAUSED) {
               this.isPlaying = false;
               this.updatePlayButton();
@@ -708,7 +703,7 @@
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           if (!this.isPlaying) this.toggle();
-          else this.bar.classList.add('visible');
+          this.bar.classList.remove('hidden');
         });
       });
     },
@@ -750,7 +745,6 @@
     updatePlayButton() {
       if (!this.playBtn) return;
       this.playBtn.textContent = this.isPlaying ? '❚❚' : '▶';
-      this.playBtn.setAttribute('aria-label', this.isPlaying ? 'Pause' : 'Play');
     },
 
     startProgress() {
@@ -899,6 +893,8 @@
   // 13. YOUTUBE INTEGRATION
   // ==========================================================================
   const YouTube = {
+    allVideos: [],
+
     init() {
       if (!CONFIG.features.youtubeIntegration) return;
 
@@ -943,7 +939,6 @@
           .slice(0, 4);
         this.renderSideVideos(sideVideos);
 
-        // Initialize Audio Player
         YouTubePlayer.init(this.allVideos);
 
       } catch (error) {
@@ -1035,13 +1030,7 @@
       try {
         const data = await fetchJSON(CONFIG.api.publicData);
         const settings = data.settings || {};
-        const content = Array.isArray(data.content) ? data.content : [];
 
         if (settings.artist_name) {
           const logo = $('.logo');
-          if (logo) logo.textContent = settings.artist_name;
-        }
-
-        this.updateSocialLinks(settings);
-      } catch (error) {
-        logError('Failed
+          if (logo
