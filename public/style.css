@@ -1,18 +1,11 @@
 /* =========================================
-   LuKa® - Cinematic Artist Universe (V3)
-   Full Optimized CSS - 1200+ Lines
+   LuKa® - Cinematic Artist Universe (V4)
+   Full Optimized CSS
    ========================================= */
 
-/* -----------------------------------------
-   1. GOOGLE FONTS
-   ----------------------------------------- */
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400;500&display=swap');
 
-/* -----------------------------------------
-   2. CSS VARIABLES
-   ----------------------------------------- */
 :root {
-  /* Colors */
   --bg: #030303;
   --bg-alt: #080808;
   --surface: #0a0a0a;
@@ -26,34 +19,28 @@
   --success: #4ade80;
   --error: #f87171;
   
-  /* Typography */
   --font-main: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'Courier New', monospace;
   
-  /* Spacing */
   --padding-x: clamp(20px, 5vw, 80px);
   --padding-y: clamp(80px, 12vw, 180px);
   --gap-sm: 15px;
   --gap-md: 30px;
   --gap-lg: 60px;
   
-  /* Animation */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --duration-fast: 0.3s;
   --duration-med: 0.6s;
   --duration-slow: 1s;
   
-  /* Z-Index */
   --z-cursor: 9999;
   --z-preloader: 9998;
   --z-nav: 100;
   --z-progress: 1000;
+  --z-tickets: 9990;
 }
 
-/* -----------------------------------------
-   3. RESET
-   ----------------------------------------- */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -79,9 +66,6 @@ body {
   min-height: 100vh;
 }
 
-/* -----------------------------------------
-   4. BASE ELEMENTS
-   ----------------------------------------- */
 a {
   color: inherit;
   text-decoration: none;
@@ -116,9 +100,9 @@ button {
   outline-offset: 4px;
 }
 
-/* -----------------------------------------
-   5. SCROLL PROGRESS BAR
-   ----------------------------------------- */
+/* =========================================
+   SCROLL PROGRESS
+   ========================================= */
 .scroll-progress {
   position: fixed;
   top: 0;
@@ -132,20 +116,16 @@ button {
   pointer-events: none;
 }
 
-/* -----------------------------------------
-   6. CUSTOM CURSOR
-   ----------------------------------------- */
+/* =========================================
+   CUSTOM CURSOR
+   ========================================= */
 @media (pointer: fine) {
-  body, a, button, input, textarea, select {
-    cursor: none;
-  }
+  body, a, button, input, textarea, select { cursor: none; }
   
   .cursor {
     position: fixed;
-    top: -4px;
-    left: -4px;
-    width: 8px;
-    height: 8px;
+    top: -4px; left: -4px;
+    width: 8px; height: 8px;
     background: var(--text);
     border-radius: 50%;
     pointer-events: none;
@@ -156,39 +136,30 @@ button {
   
   .cursor-follower {
     position: fixed;
-    top: -20px;
-    left: -20px;
-    width: 40px;
-    height: 40px;
+    top: -20px; left: -20px;
+    width: 40px; height: 40px;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 50%;
     pointer-events: none;
     z-index: calc(var(--z-cursor) - 1);
-    transition: width 0.3s var(--ease),
-                height 0.3s var(--ease),
-                top 0.3s var(--ease),
-                left 0.3s var(--ease),
-                background 0.3s var(--ease),
-                border-color 0.3s var(--ease);
+    transition: width 0.3s var(--ease), height 0.3s var(--ease),
+                top 0.3s var(--ease), left 0.3s var(--ease),
+                background 0.3s var(--ease), border-color 0.3s var(--ease);
   }
   
   body.cursor-hover .cursor-follower {
-    width: 64px;
-    height: 64px;
-    top: -32px;
-    left: -32px;
+    width: 64px; height: 64px;
+    top: -32px; left: -32px;
     background: rgba(255, 255, 255, 0.1);
     border-color: var(--text);
   }
   
-  body.cursor-hover .cursor {
-    transform: scale(0);
-  }
+  body.cursor-hover .cursor { transform: scale(0); }
 }
 
-/* -----------------------------------------
-   7. PRELOADER
-   ----------------------------------------- */
+/* =========================================
+   PRELOADER
+   ========================================= */
 .preloader {
   position: fixed;
   inset: 0;
@@ -216,23 +187,76 @@ button {
 }
 
 @keyframes preloaderPulse {
-  from {
-    opacity: 0.3;
-    transform: scale(0.98);
+  from { opacity: 0.3; transform: scale(0.98); }
+  to   { opacity: 1;   transform: scale(1); }
+}
+
+/* =========================================
+   MY TICKETS BUTTON (FLOATING)
+   ========================================= */
+.my-tickets-btn {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: var(--z-tickets);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 50px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: transform var(--duration-fast) var(--ease),
+              box-shadow var(--duration-fast) var(--ease);
+  animation: ticketPulse 2s ease-in-out infinite;
+}
+
+.my-tickets-btn:hover {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.my-tickets-btn.hidden {
+  display: none;
+}
+
+.my-tickets-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+@keyframes ticketPulse {
+  0%, 100% { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 0 0 rgba(74, 222, 128, 0.4); }
+  50%      { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 0 12px rgba(74, 222, 128, 0); }
+}
+
+@media (max-width: 768px) {
+  .my-tickets-btn {
+    bottom: 16px;
+    right: 16px;
+    padding: 10px 16px;
+    font-size: 10px;
   }
-  to {
-    opacity: 1;
-    transform: scale(1);
+  .my-tickets-label {
+    display: none;
+  }
+  .my-tickets-icon {
+    font-size: 20px;
   }
 }
 
-/* -----------------------------------------
-   8. HEADER & NAVIGATION
-   ----------------------------------------- */
+/* =========================================
+   HEADER & NAVIGATION
+   ========================================= */
 .header {
   position: fixed;
-  top: 0;
-  left: 0;
+  top: 0; left: 0;
   width: 100%;
   padding: 25px var(--padding-x);
   display: flex;
@@ -268,21 +292,14 @@ button {
 .nav a::after {
   content: '';
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 0;
-  height: 1px;
+  bottom: 0; left: 0;
+  width: 0; height: 1px;
   background: var(--text);
   transition: width var(--duration-fast) var(--ease);
 }
 
-.nav a:hover::after {
-  width: 100%;
-}
-
-.nav a:hover {
-  color: var(--text);
-}
+.nav a:hover::after { width: 100%; }
+.nav a:hover { color: var(--text); }
 
 .menu-btn {
   display: none;
@@ -300,13 +317,12 @@ button {
   width: 25px;
   height: 2px;
   background: var(--text);
-  transition: transform var(--duration-fast) var(--ease),
-              opacity var(--duration-fast) var(--ease);
+  transition: transform var(--duration-fast) var(--ease);
 }
 
-/* -----------------------------------------
-   9. HERO SECTION
-   ----------------------------------------- */
+/* =========================================
+   HERO SECTION
+   ========================================= */
 .hero {
   position: relative;
   min-height: 100vh;
@@ -320,11 +336,9 @@ button {
 .hero::before {
   content: '';
   position: absolute;
-  top: 20%;
-  left: 50%;
+  top: 20%; left: 50%;
   transform: translateX(-50%);
-  width: 60vw;
-  height: 60vw;
+  width: 60vw; height: 60vw;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, transparent 60%);
   border-radius: 50%;
   pointer-events: none;
@@ -346,11 +360,9 @@ button {
 
 .hero-chrome-bg {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: 50%; left: 50%;
   transform: translate(-50%, -50%);
-  width: 80vw;
-  height: 80vh;
+  width: 80vw; height: 80vh;
   background: url('assets/chrome-orbit.gif') center/contain no-repeat;
   opacity: 0.12;
   pointer-events: none;
@@ -392,31 +404,19 @@ button {
   position: relative;
 }
 
-.hero-title .line {
-  display: block;
-  overflow: hidden;
-}
-
+.hero-title .line { display: block; overflow: hidden; }
 .hero-title .line span {
   display: block;
   transform: translateY(110%);
   animation: slideUp var(--duration-slow) var(--ease) forwards;
 }
-
-.hero-title .line:nth-child(2) span {
-  animation-delay: 0.15s;
-}
-
+.hero-title .line:nth-child(2) span { animation-delay: 0.15s; }
 .hero-title .outline span {
   -webkit-text-stroke: 1.5px var(--text);
   color: transparent;
 }
 
-@keyframes slideUp {
-  to {
-    transform: translateY(0);
-  }
-}
+@keyframes slideUp { to { transform: translateY(0); } }
 
 .hero-desc {
   font-size: clamp(14px, 1.5vw, 18px);
@@ -468,8 +468,7 @@ button {
 
 .scroll-indicator {
   position: absolute;
-  bottom: 30px;
-  left: 50%;
+  bottom: 30px; left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -491,19 +490,13 @@ button {
 }
 
 @keyframes scrollLine {
-  0%, 100% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scaleY(0.5);
-    opacity: 0.5;
-  }
+  0%, 100% { transform: scaleY(1); opacity: 1; }
+  50%      { transform: scaleY(0.5); opacity: 0.5; }
 }
 
-/* -----------------------------------------
-   10. MARQUEE
-   ----------------------------------------- */
+/* =========================================
+   MARQUEE
+   ========================================= */
 .marquee {
   padding: 15px 0;
   border-top: 1px solid var(--line);
@@ -525,19 +518,15 @@ button {
   color: var(--text);
 }
 
-.marquee-track .dot {
-  color: var(--text-dim);
-}
+.marquee-track .dot { color: var(--text-dim); }
 
 @keyframes marqueeScroll {
-  to {
-    transform: translateX(-50%);
-  }
+  to { transform: translateX(-50%); }
 }
 
-/* -----------------------------------------
-   11. COMMON SECTION STYLES
-   ----------------------------------------- */
+/* =========================================
+   COMMON SECTION STYLES
+   ========================================= */
 .section {
   padding: var(--padding-y) var(--padding-x);
   position: relative;
@@ -582,12 +571,10 @@ button {
   font-weight: 300;
 }
 
-/* -----------------------------------------
-   12. MUSIC SECTION (VINYL)
-   ----------------------------------------- */
-.music {
-  background: var(--bg);
-}
+/* =========================================
+   MUSIC SECTION (VINYL)
+   ========================================= */
+.music { background: var(--bg); }
 
 .music-layout {
   display: grid;
@@ -676,9 +663,7 @@ button {
   z-index: 3;
 }
 
-.vinyl-wrap:hover .album-art-hover {
-  opacity: 1;
-}
+.vinyl-wrap:hover .album-art-hover { opacity: 1; }
 
 .play-btn {
   width: 60px;
@@ -694,23 +679,12 @@ button {
   transition: transform var(--duration-fast) var(--ease);
 }
 
-.vinyl-wrap:hover .play-btn {
-  transform: scale(1);
-}
+.vinyl-wrap:hover .play-btn { transform: scale(1); }
+.play-btn:hover { transform: scale(1.1); }
 
-.play-btn:hover {
-  transform: scale(1.1);
-}
+@keyframes vinylSpin { to { transform: rotate(360deg); } }
 
-@keyframes vinylSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.vinyl-wrap:hover .vinyl {
-  animation-play-state: paused;
-}
+.vinyl-wrap:hover .vinyl { animation-play-state: paused; }
 
 .track-details {
   display: flex;
@@ -747,16 +721,12 @@ button {
   white-space: nowrap;
 }
 
-.track-link:hover {
-  color: var(--text-muted);
-}
+.track-link:hover { color: var(--text-muted); }
 
-/* -----------------------------------------
-   13. VISUALS SECTION (MASONRY)
-   ----------------------------------------- */
-.visuals {
-  background: var(--bg-alt);
-}
+/* =========================================
+   VISUALS SECTION (MASONRY)
+   ========================================= */
+.visuals { background: var(--bg-alt); }
 
 .gallery-grid {
   display: grid;
@@ -771,20 +741,14 @@ button {
   position: relative;
 }
 
-.gallery-item.tall {
-  grid-row: span 2;
-}
-
-.gallery-item.wide {
-  grid-column: span 2;
-}
+.gallery-item.tall { grid-row: span 2; }
+.gallery-item.wide { grid-column: span 2; }
 
 .img-placeholder {
   width: 100%;
   height: 100%;
   background: #111;
-  transition: transform 0.8s var(--ease),
-              filter 0.8s var(--ease);
+  transition: transform 0.8s var(--ease), filter 0.8s var(--ease);
   filter: grayscale(100%) contrast(1.2);
   background-size: cover;
   background-position: center;
@@ -793,15 +757,12 @@ button {
 .img-placeholder.img-1 {
   background-image: url('https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?q=80&w=800&auto=format&fit=crop');
 }
-
 .img-placeholder.img-2 {
   background-image: url('https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=800&auto=format&fit=crop');
 }
-
 .img-placeholder.img-3 {
   background-image: url('https://images.unsplash.com/photo-1493225457124-a1a2a5f5646a?q=80&w=800&auto=format&fit=crop');
 }
-
 .img-placeholder.img-4 {
   background-image: url('https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?q=80&w=800&auto=format&fit=crop');
 }
@@ -811,26 +772,32 @@ button {
   filter: grayscale(0%) contrast(1);
 }
 
-/* -----------------------------------------
-   14. YOUTUBE SECTION
-   ----------------------------------------- */
-.youtube {
-  background: var(--bg);
-}
+/* =========================================
+   YOUTUBE SECTION
+   ========================================= */
+.youtube { background: var(--bg); }
 
 .yt-layout {
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: var(--gap-md);
+  align-items: start;
 }
 
 .yt-video-wrap {
   aspect-ratio: 16/9;
-  background: var(--surface);
+  background: #000;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
   position: relative;
+}
+
+.yt-video-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
 }
 
 .yt-video-placeholder {
@@ -872,7 +839,18 @@ button {
 .yt-grid {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 12px;
+}
+
+.yt-side-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
 }
 
 .yt-card {
@@ -880,28 +858,151 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  text-decoration: none;
+  color: var(--text);
+  padding: 8px;
+  border-radius: 6px;
+  transition: background var(--duration-fast) var(--ease);
 }
+
+.yt-card:hover { background: var(--surface); }
 
 .yt-thumb {
   aspect-ratio: 16/9;
-  background: #151515;
+  background: #151515 center/cover;
   border-radius: 4px;
   border: 1px solid var(--line);
-  transition: background var(--duration-fast) var(--ease),
-              border-color var(--duration-fast) var(--ease);
+  transition: border-color var(--duration-fast) var(--ease);
+  position: relative;
 }
 
 .yt-card:hover .yt-thumb {
-  background: #222;
   border-color: var(--line-strong);
 }
 
-/* -----------------------------------------
-   15. SUPPORT / TICKET SECTION
-   ----------------------------------------- */
-.support {
-  background: var(--surface);
+.yt-thumb-title {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ccc;
+  margin-top: 2px;
 }
+
+.yt-thumb-views {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* =========================================
+   STREAMING SECTION (SPOTIFY + APPLE MUSIC)
+   ========================================= */
+.streaming { background: var(--bg-alt); }
+
+.streaming-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.streaming-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--text);
+  transition: transform var(--duration-fast) var(--ease),
+              border-color var(--duration-fast) var(--ease),
+              box-shadow var(--duration-fast) var(--ease);
+  position: relative;
+  overflow: hidden;
+}
+
+.streaming-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.spotify-card::before {
+  background: radial-gradient(circle at top right, rgba(29, 185, 84, 0.15), transparent 60%);
+}
+
+.apple-card::before {
+  background: radial-gradient(circle at top right, rgba(250, 44, 86, 0.15), transparent 60%);
+}
+
+.streaming-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--line-strong);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+
+.streaming-card:hover::before { opacity: 1; }
+
+.streaming-icon {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+}
+
+.spotify-card .streaming-icon { color: #1DB954; }
+.apple-card .streaming-icon { color: #FA2C56; }
+
+.streaming-info {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.streaming-info h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-main);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.streaming-info p {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.streaming-arrow {
+  position: relative;
+  z-index: 1;
+  font-size: 22px;
+  color: var(--text-muted);
+  transition: transform var(--duration-fast) var(--ease),
+              color var(--duration-fast) var(--ease);
+}
+
+.streaming-card:hover .streaming-arrow {
+  color: var(--text);
+  transform: translate(4px, -4px);
+}
+
+/* =========================================
+   SUPPORT / TICKET SECTION
+   ========================================= */
+.support { background: var(--surface); }
 
 .support-layout {
   display: grid;
@@ -930,9 +1031,7 @@ button {
   gap: 25px;
 }
 
-.input-group {
-  position: relative;
-}
+.input-group { position: relative; }
 
 .input-group input,
 .input-group select,
@@ -1017,13 +1116,8 @@ button {
   transform: translateY(-2px);
 }
 
-.btn-submit svg {
-  transition: transform var(--duration-fast) var(--ease);
-}
-
-.btn-submit:hover svg {
-  transform: translateX(4px);
-}
+.btn-submit svg { transition: transform var(--duration-fast) var(--ease); }
+.btn-submit:hover svg { transform: translateX(4px); }
 
 .form-status {
   font-family: var(--font-mono);
@@ -1033,17 +1127,24 @@ button {
   transition: color var(--duration-fast) var(--ease);
 }
 
-.form-status.success {
-  color: var(--success);
+.form-status.success { color: var(--success); }
+.form-status.error   { color: var(--error); }
+
+/* =========================================
+   VIDEO MODAL (opened by play button)
+   ========================================= */
+#video-modal {
+  animation: modalFadeIn 0.3s var(--ease);
 }
 
-.form-status.error {
-  color: var(--error);
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-/* -----------------------------------------
-   16. FOOTER
-   ----------------------------------------- */
+/* =========================================
+   FOOTER
+   ========================================= */
 .footer {
   padding: 40px var(--padding-x);
   border-top: 1px solid var(--line);
@@ -1071,257 +1172,9 @@ button {
   color: var(--text);
 }
 
-.back-top {
-  transition: color var(--duration-fast) var(--ease);
-}
+.back-top { transition: color var(--duration-fast) var(--ease); }
+.back-top:hover { color: var(--text); }
 
-.back-top:hover {
-  color: var(--text);
-}
-
-/* -----------------------------------------
-   17. REVEAL ANIMATIONS
-   ----------------------------------------- */
-.reveal {
-  opacity: 0;
-  transform: translateY(40px);
-  transition: opacity var(--duration-slow) var(--ease),
-              transform var(--duration-slow) var(--ease);
-  will-change: opacity, transform;
-}
-
-.reveal.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Delays */
-.reveal:nth-child(1) { transition-delay: 0s; }
-.reveal:nth-child(2) { transition-delay: 0.1s; }
-.reveal:nth-child(3) { transition-delay: 0.2s; }
-.reveal:nth-child(4) { transition-delay: 0.3s; }
-
-/* -----------------------------------------
-   18. UTILITY CLASSES
-   ----------------------------------------- */
-.magnetic {
-  will-change: transform;
-  transition: transform 0.3s var(--ease);
-}
-
-.text-center { text-align: center; }
-.text-left { text-align: left; }
-.text-right { text-align: right; }
-
-.hidden { display: none; }
-.visible { visibility: visible; opacity: 1; }
-.invisible { visibility: hidden; opacity: 0; }
-
-/* -----------------------------------------
-   19. RESPONSIVE - TABLET (max 1024px)
-   ----------------------------------------- */
-@media (max-width: 1024px) {
-  .music-layout,
-  .support-layout,
-  .yt-layout {
-    grid-template-columns: 1fr;
-    gap: var(--gap-md);
-  }
-  
-  .yt-grid {
-    flex-direction: row;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding-bottom: 10px;
-  }
-  
-  .yt-card {
-    flex: 0 0 45%;
-    scroll-snap-align: start;
-  }
-  
-  .gallery-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  
-  .hero-title {
-    font-size: clamp(60px, 16vw, 160px);
-  }
-}
-
-/* -----------------------------------------
-   20. RESPONSIVE - MOBILE (max 768px)
-   ----------------------------------------- */
-@media (max-width: 768px) {
-  /* Header */
-  .header {
-    padding: 20px var(--padding-x);
-  }
-  
-  .menu-btn {
-    display: flex;
-  }
-  
-  .menu-btn.active span:first-child {
-    transform: translateY(4px) rotate(45deg);
-  }
-  
-  .menu-btn.active span:last-child {
-    transform: translateY(-4px) rotate(-45deg);
-  }
-  
-  /* Nav Overlay */
-  .nav {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100vh;
-    background: var(--bg);
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 30px;
-    z-index: calc(var(--z-nav) + 1);
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.4s var(--ease),
-                visibility 0.4s var(--ease);
-  }
-  
-  .nav.active {
-    opacity: 1;
-    visibility: visible;
-  }
-  
-  .nav a {
-    font-size: 24px;
-    font-family: var(--font-main);
-    text-transform: none;
-    color: var(--text);
-    letter-spacing: 0;
-  }
-  
-  .nav a::after {
-    display: none;
-  }
-  
-  /* Hero */
-  .hero {
-    padding-top: 100px;
-  }
-  
-  .hero-title {
-    font-size: clamp(50px, 16vw, 100px);
-  }
-  
-  .hero-subtitle {
-    font-size: 10px;
-    padding: 5px 12px;
-  }
-  
-  .scroll-indicator {
-    display: none;
-  }
-  
-  /* Sections */
-  .section {
-    padding: 80px var(--padding-x);
-  }
-  
-  .section-header {
-    flex-direction: column;
-    align-items: flex-start;
-    margin-bottom: 40px;
-  }
-  
-  /* Gallery */
-  .gallery-grid {
-    grid-template-columns: 1fr;
-    grid-auto-rows: 250px;
-  }
-  
-  .gallery-item.tall,
-  .gallery-item.wide {
-    grid-row: auto;
-    grid-column: auto;
-  }
-  
-  /* Vinyl */
-  .vinyl-wrap {
-    max-width: 400px;
-    margin: 0 auto;
-  }
-  
-  .track-details {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 15px;
-  }
-  
-  /* Footer */
-  .footer-inner {
-    flex-direction: column;
-    gap: 20px;
-    text-align: center;
-  }
-  
-  /* Cursor */
-  .cursor,
-  .cursor-follower {
-    display: none;
-  }
-  
-  body, a, button, input, textarea, select {
-    cursor: auto;
-  }
-}
-
-/* -----------------------------------------
-   21. RESPONSIVE - SMALL MOBILE (max 480px)
-   ----------------------------------------- */
-@media (max-width: 480px) {
-  :root {
-    --padding-x: 20px;
-    --padding-y: 60px;
-  }
-  
-  .hero-title {
-    font-size: clamp(44px, 14vw, 80px);
-  }
-  
-  .section-title {
-    font-size: clamp(32px, 8vw, 48px);
-  }
-  
-  .btn-circle {
-    padding: 8px 8px 8px 18px;
-    font-size: 10px;
-  }
-  
-  .btn-circle svg {
-    width: 30px;
-    height: 30px;
-  }
-  
-  .btn-submit {
-    padding: 14px 18px;
-    font-size: 13px;
-  }
-  
-  .support-info h3 {
-    font-size: 24px;
-  }
-  
-  .track-details h4 {
-    font-size: 18px;
-  }
-  
-  .play-btn {
-    width: 50px;
-    height: 50px;
-  }
-  
-  .play-btn svg {
-    width: 22px;
-    height: 22px
+/* =========================================
+   REVEAL ANIMATIONS
+   =
