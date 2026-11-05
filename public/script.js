@@ -8,14 +8,13 @@
   const menuToggle = $('#menuToggle');
   const mobileMenu = $('#mobileMenu');
 
-  // Add this class only after JavaScript starts, so content remains visible if JS fails.
   document.documentElement.classList.add('js-motion');
 
-  const updateProgress = () => {
+  function updateProgress() {
     if (!progress) return;
     const max = document.documentElement.scrollHeight - window.innerHeight;
     progress.style.width = `${max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0}%`;
-  };
+  }
   window.addEventListener('scroll', updateProgress, { passive: true });
   window.addEventListener('resize', updateProgress);
   updateProgress();
@@ -34,13 +33,13 @@
     $$('.reveal').forEach((element) => element.classList.add('visible'));
   }
 
-  const closeMenu = () => {
+  function closeMenu() {
     if (!menuToggle || !mobileMenu) return;
     mobileMenu.classList.remove('open');
     mobileMenu.inert = true;
     menuToggle.setAttribute('aria-expanded', 'false');
     menuToggle.setAttribute('aria-label', 'Open menu');
-  };
+  }
 
   if (menuToggle && mobileMenu) {
     menuToggle.addEventListener('click', () => {
@@ -69,10 +68,6 @@
     }, { passive: true });
   }
 
-  const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[char]);
-
   const safeURL = (value) => {
     if (!value) return '';
     try {
@@ -83,35 +78,69 @@
     }
   };
 
-  const setExternalLink = (anchor, href) => {
-    if (!anchor) return;
-    const safe = safeURL(href);
-    if (!safe) return;
-    anchor.href = safe;
-    if (new URL(safe).origin !== window.location.origin) {
+  function externalLink(anchor, value) {
+    const url = safeURL(value);
+    if (!anchor || !url) return;
+    anchor.href = url;
+    if (new URL(url).origin !== window.location.origin) {
       anchor.target = '_blank';
       anchor.rel = 'noopener noreferrer';
     }
-  };
+  }
 
-  function renderVideoList(list, selector, emptyMessage) {
-    const target = $(selector);
+  function textElement(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = String(value ?? '');
+    return node;
+  }
+
+  function makeCard(item, platform) {
+    const href = safeURL(item.url || item.external_url || item.file_url);
+    if (!href) return null;
+    const card = document.createElement('a');
+    card.className = platform === 'YouTube' ? 'yt-card' : 'platform-item';
+    card.href = href;
+    card.target = '_blank';
+    card.rel = 'noopener noreferrer';
+
+    const imageURL = safeURL(item.thumbnail || item.artwork_url);
+    if (imageURL) {
+      const imageWrap = document.createElement('div');
+      imageWrap.className = platform === 'YouTube' ? 'yt-thumb' : 'platform-art';
+      const image = document.createElement('img');
+      image.src = imageURL;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      imageWrap.append(image);
+      card.append(imageWrap);
+    }
+
+    card.append(textElement('strong', '', item.title || `${platform} item`));
+    if (platform === 'YouTube' && item.views != null) {
+      card.append(textElement('small', '', `${Number(item.views || 0).toLocaleString()} VIEWS`));
+    } else if (item.publishedAt) {
+      card.append(textElement('small', '', String(item.publishedAt).slice(0, 10)));
+    }
+    return card;
+  }
+
+  function fillGrid(target, list, platform, emptyMessage) {
     if (!target) return;
-    if (!Array.isArray(list) || list.length === 0) {
-      target.innerHTML = `<p class="yt-loading">${escapeHTML(emptyMessage)}</p>`;
+    target.replaceChildren();
+    const cards = (Array.isArray(list) ? list : []).map((item) => makeCard(item, platform)).filter(Boolean);
+    if (!cards.length) {
+      target.append(textElement('p', 'yt-loading', emptyMessage));
       return;
     }
-    target.innerHTML = list.map((video) => {
-      const url = safeURL(video.url || (video.id ? `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}` : ''));
-      const thumb = safeURL(video.thumbnail);
-      if (!url) return '';
-      const views = Number(video.views || 0).toLocaleString();
-      return `<a class="yt-card" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">
-        <div class="yt-thumb">${thumb ? `<img src="${escapeHTML(thumb)}" alt="" loading="lazy" decoding="async">` : ''}</div>
-        <strong>${escapeHTML(video.title || 'YouTube video')}</strong>
-        <small>${views} VIEWS</small>
-      </a>`;
-    }).join('') || `<p class="yt-loading">${escapeHTML(emptyMessage)}</p>`;
+    target.append(...cards);
+  }
+
+  function renderVideoFeeds(data) {
+    const message = data.enabled ? 'NO VIDEOS AVAILABLE YET.' : 'YOUTUBE API WILL APPEAR AFTER SETUP.';
+    fillGrid($('#ytLatest'), data.latest, 'YouTube', message);
+    fillGrid($('#ytPopular'), data.popular, 'YouTube', message);
   }
 
   function renderReleaseList(releases) {
@@ -121,107 +150,205 @@
     const description = $('.track-info p');
     const action = $('.track-info .circle-arrow');
     const art = $('.album-art');
-    const name = $('.album-title');
-
+    const albumTitle = $('.album-title');
     if (title) title.textContent = featured.title || 'Latest release';
     if (description) description.textContent = featured.description || 'Official release by LuKa.';
-    if (name) name.firstChild.textContent = featured.title || 'LuKa';
+    if (albumTitle && albumTitle.firstChild) albumTitle.firstChild.textContent = featured.title || 'LuKa';
     if (action) {
-      const destination = featured.external_url || featured.file_url;
-      if (destination) setExternalLink(action, destination);
-      else {
-        action.href = '#music';
-        action.setAttribute('aria-disabled', 'true');
-      }
+      const target = safeURL(featured.external_url || featured.file_url);
+      if (target) externalLink(action, target);
+      else action.setAttribute('aria-disabled', 'true');
     }
-    if (art && featured.artwork_url) {
-      const artwork = safeURL(featured.artwork_url);
-      if (artwork) {
-        art.style.backgroundImage = `linear-gradient(0deg,rgba(0,0,0,.4),rgba(0,0,0,.04)),url("${artwork.replace(/"/g, '%22')}")`;
-        art.style.backgroundSize = 'cover';
-        art.style.backgroundPosition = 'center';
-      }
+    const artwork = safeURL(featured.artwork_url);
+    if (art && artwork) {
+      art.style.backgroundImage = `linear-gradient(0deg,rgba(0,0,0,.4),rgba(0,0,0,.04)),url("${artwork.replace(/"/g, '%22')}")`;
+      art.style.backgroundSize = 'cover';
+      art.style.backgroundPosition = 'center';
     }
+    const count = $('.discography span:nth-child(2)');
+    if (count) count.textContent = `${releases.length} RELEASE${releases.length === 1 ? '' : 'S'}`;
 
-    const discography = $('.discography');
-    if (discography) {
-      const spans = discography.querySelectorAll('span');
-      if (spans[1]) spans[1].textContent = `${releases.length} RELEASE${releases.length === 1 ? '' : 'S'}`;
+    const featuredCard = $('.featured');
+    const musicGrid = $('.music-grid');
+    if (!featuredCard || !musicGrid || releases.length < 2) return;
+    let list = $('.release-list');
+    if (!list) {
+      list = document.createElement('div');
+      list.className = 'release-list';
+      musicGrid.insertAdjacentElement('afterend', list);
     }
-
-    const list = $('.release-list');
-    if (list) {
-      list.innerHTML = releases.slice(1, 7).map((release) => {
-        const cover = safeURL(release.artwork_url);
-        const href = safeURL(release.external_url || release.file_url);
-        const audio = release.file_url && /\.(mp3|wav|m4a|aac|ogg)(?:$|\?)/i.test(release.file_url) ? safeURL(release.file_url) : '';
-        return `<article class="release-row">
-          ${cover ? `<img src="${escapeHTML(cover)}" alt="" loading="lazy">` : ''}
-          <div><strong>${escapeHTML(release.title)}</strong><span>${escapeHTML(release.description || 'LuKa release')}</span></div>
-          ${audio ? `<audio controls preload="none" aria-label="Play ${escapeHTML(release.title)}"><source src="${escapeHTML(audio)}"></audio>` : href ? `<a href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">LISTEN ↗</a>` : ''}
-        </article>`;
-      }).join('');
-    }
+    list.replaceChildren();
+    releases.slice(1, 7).forEach((release) => {
+      const row = document.createElement('article');
+      row.className = 'release-row';
+      const coverURL = safeURL(release.artwork_url);
+      if (coverURL) {
+        const cover = document.createElement('img');
+        cover.src = coverURL;
+        cover.alt = '';
+        cover.loading = 'lazy';
+        row.append(cover);
+      }
+      const info = document.createElement('div');
+      info.append(textElement('strong', '', release.title || 'Untitled release'));
+      info.append(textElement('span', '', release.description || 'LuKa release'));
+      row.append(info);
+      const fileURL = safeURL(release.file_url);
+      const destination = safeURL(release.external_url || release.file_url);
+      if (fileURL && /\.(mp3|wav|m4a|aac|ogg)(?:$|\?)/i.test(fileURL)) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.setAttribute('aria-label', `Play ${release.title || 'release'}`);
+        const source = document.createElement('source');
+        source.src = fileURL;
+        audio.append(source);
+        row.append(audio);
+      } else if (destination) {
+        const link = textElement('a', '', 'LISTEN ↗');
+        externalLink(link, destination);
+        row.append(link);
+      }
+      list.append(row);
+    });
   }
 
   function renderVisuals(visuals) {
     const gallery = $('.visual-gallery');
-    if (!gallery || !Array.isArray(visuals) || visuals.length === 0) return;
-    gallery.innerHTML = visuals.slice(0, 9).map((item, index) => {
-      const image = safeURL(item.artwork_url || item.file_url);
+    if (!gallery || !Array.isArray(visuals) || !visuals.length) return;
+    gallery.replaceChildren();
+    visuals.slice(0, 9).forEach((item, index) => {
+      const card = document.createElement('article');
+      card.className = `visual-card reveal visible${index === 0 ? ' card-tall' : index === 1 ? ' card-middle' : ' card-small'}`;
+      const imageURL = safeURL(item.artwork_url || item.file_url);
       const destination = safeURL(item.external_url || item.file_url || item.artwork_url);
-      const heading = escapeHTML(item.title || 'LuKa visual');
-      const media = image && /\.(png|jpe?g|webp|gif|avif)(?:$|\?)/i.test(image)
-        ? `<img src="${escapeHTML(image)}" alt="${heading}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover">`
-        : `<span class="visual-placeholder" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>`;
-      return `<article class="visual-card reveal visible">
-        <a class="visual-image" href="${escapeHTML(destination || '#visuals')}" ${destination ? 'target="_blank" rel="noopener noreferrer"' : ''} aria-label="${heading}">
-          ${media}<span class="image-number">${String(index + 1).padStart(2, '0')}</span><span class="image-caption">${heading}</span>
-        </a><p>${escapeHTML(item.description || heading)}</p>
-      </article>`;
-    }).join('');
+      const image = document.createElement(destination ? 'a' : 'div');
+      image.className = `visual-image image-${['one', 'two', 'three'][index % 3]}`;
+      if (destination) {
+        externalLink(image, destination);
+        image.setAttribute('aria-label', item.title || 'LuKa visual');
+      }
+      if (imageURL && /\.(png|jpe?g|webp|gif|avif)(?:$|\?)/i.test(imageURL)) {
+        const img = document.createElement('img');
+        img.src = imageURL;
+        img.alt = item.title || '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        image.append(img);
+      }
+      image.append(textElement('span', 'image-number', String(index + 1).padStart(2, '0')));
+      image.append(textElement('span', 'image-caption', item.title || 'LuKa visual'));
+      card.append(image, textElement('p', '', item.description || item.title || 'LuKa visual'));
+      gallery.append(card);
+    });
   }
 
-  async function loadPublicContent() {
+  function renderStreamingFeeds(spotify, apple) {
+    const music = $('#music');
+    if (!music) return;
+    let section = $('#streamingFeeds');
+    if (!section) {
+      section = document.createElement('section');
+      section.id = 'streamingFeeds';
+      section.className = 'streaming-feeds reveal visible';
+      const heading = document.createElement('div');
+      heading.className = 'section-top';
+      heading.append(textElement('p', 'eyebrow', 'Streaming / Listen everywhere'), textElement('span', 'micro', 'Spotify · Apple Music'));
+      section.append(heading);
+      music.append(section);
+    }
+    section.querySelectorAll('.streaming-content').forEach((node) => node.remove());
+
+    const content = document.createElement('div');
+    content.className = 'streaming-content';
+    const services = [
+      { name: 'Spotify', data: spotify, items: spotify?.latest || [], empty: 'Add your Spotify artist link in the dashboard to show releases.' },
+      { name: 'Apple Music', data: apple, items: apple?.latest || [], empty: 'Add your Apple Music artist link to show releases.' }
+    ];
+    services.forEach((service) => {
+      const group = document.createElement('div');
+      group.className = 'platform-group';
+      const top = document.createElement('div');
+      top.className = 'platform-group-heading';
+      top.append(textElement('h3', '', service.name));
+      const serviceURL = safeURL(service.data?.artistUrl);
+      if (serviceURL) {
+        const visit = textElement('a', 'line-link', 'Visit artist ↗');
+        externalLink(visit, serviceURL);
+        top.append(visit);
+      }
+      const grid = document.createElement('div');
+      grid.className = 'platform-grid';
+      fillGrid(grid, service.items, service.name, service.empty);
+      group.append(top, grid);
+      content.append(group);
+    });
+    section.append(content);
+  }
+
+  function addSocialLink(key, label, href) {
+    const list = $('.social-list');
+    if (!list || !safeURL(href)) return;
+    let anchor = list.querySelector(`[data-social="${key}"]`);
+    if (!anchor) {
+      anchor = document.createElement('a');
+      anchor.dataset.social = key;
+      anchor.append(textElement('span', '', ''), textElement('b', '', ''), textElement('i', '', '↗'));
+      list.append(anchor);
+    }
+    anchor.querySelector('span').textContent = `${String(list.children.length).padStart(2, '0')} / ${label}`;
+    anchor.querySelector('b').textContent = label === 'Spotify' ? 'Listen to LuKa' : 'Listen to LuKa';
+    externalLink(anchor, href);
+  }
+
+  async function getJSON(path) {
+    const response = await fetch(path, { headers: { accept: 'application/json' } });
+    if (!response.ok) throw new Error(`Request failed: ${path}`);
+    return response.json();
+  }
+
+  async function loadPageData() {
     try {
-      const response = await fetch('/api/public', { headers: { accept: 'application/json' } });
-      if (!response.ok) return;
-      const data = await response.json();
+      const data = await getJSON('/api/public');
       const settings = data.settings || {};
       const content = Array.isArray(data.content) ? data.content : [];
+      const links = [
+        ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['x', 'X — Twitter'],
+        ['apple_music', 'Apple Music'], ['spotify', 'Spotify']
+      ];
+      const socialAnchors = $$('.social-list a');
+      links.forEach(([key], index) => {
+        if (settings[key] && socialAnchors[index]) externalLink(socialAnchors[index], settings[key]);
+      });
+      if (settings.spotify && !$('.social-list [data-social="spotify"]')) addSocialLink('spotify', 'Spotify', settings.spotify);
 
-      const socialKeys = ['youtube', 'instagram', 'x', 'apple_music', 'spotify'];
-      $$('.social-list a').forEach((anchor, index) => setExternalLink(anchor, settings[socialKeys[index]]));
       const bio = $('.about-copy .body-copy');
       if (bio && settings.artist_bio) bio.textContent = settings.artist_bio;
       const artistName = $('.hero-word');
       if (artistName && settings.artist_name) artistName.textContent = settings.artist_name;
-      const youtubeLink = $('.yt-heading > a');
-      setExternalLink(youtubeLink, settings.youtube);
-
+      externalLink($('.yt-heading > a'), settings.youtube);
       renderReleaseList(content.filter((item) => item.kind === 'release'));
       renderVisuals(content.filter((item) => item.kind === 'visual'));
+
+      const [spotify, apple] = await Promise.all([
+        getJSON('/api/spotify').catch(() => ({ enabled: false, latest: [] })),
+        getJSON('/api/apple-music').catch(() => ({ enabled: false, latest: [] }))
+      ]);
+      renderStreamingFeeds(spotify, apple);
     } catch {
-      // Preserve the static design when the Worker/D1 API is not configured.
+      // Keep the designed static content visible if the Worker or D1 is unavailable.
     }
   }
 
   async function loadYouTube() {
-    const latestTarget = $('#ytLatest');
     try {
-      const response = await fetch('/api/youtube', { headers: { accept: 'application/json' } });
-      if (!response.ok) throw new Error('YouTube feed unavailable');
-      const data = await response.json();
-      const unavailable = data.enabled ? 'NO VIDEOS AVAILABLE YET.' : 'YOUTUBE API WILL APPEAR AFTER SETUP.';
-      renderVideoList(data.latest, '#ytLatest', unavailable);
-      renderVideoList(data.popular, '#ytPopular', unavailable);
+      renderVideoFeeds(await getJSON('/api/youtube'));
     } catch {
-      if (latestTarget) latestTarget.innerHTML = '<p class="yt-loading">CHANNEL FEED WILL APPEAR AFTER API SETUP.</p>';
-      const popular = $('#ytPopular');
-      if (popular) popular.innerHTML = '<p class="yt-loading">CHANNEL FEED WILL APPEAR AFTER API SETUP.</p>';
+      fillGrid($('#ytLatest'), [], 'YouTube', 'CHANNEL FEED WILL APPEAR AFTER API SETUP.');
+      fillGrid($('#ytPopular'), [], 'YouTube', 'CHANNEL FEED WILL APPEAR AFTER API SETUP.');
     }
   }
 
-  loadPublicContent();
+  loadPageData();
   loadYouTube();
 })();
