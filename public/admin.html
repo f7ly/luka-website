@@ -15,6 +15,7 @@
     <header class="top">
       <a class="brand" href="/">LuKa<span>®</span></a>
       <div class="status"><span class="status-dot"></span> CONTROL ROOM</div>
+      <a href="/" class="ghost" style="text-decoration:none;display:inline-flex;align-items:center;">← الموقع</a>
     </header>
 
     <main id="dashboard">
@@ -27,13 +28,18 @@
       </section>
 
       <div class="tabs">
-        <button class="tab active" type="button" data-tab="content">المحتوى</button>
-        <button class="tab" type="button" data-tab="links">الروابط والهوية</button>
+        <button class="tab active" type="button" data-tab="content">
+          المحتوى
+        </button>
+        <button class="tab" type="button" data-tab="links">
+          الروابط والهوية
+        </button>
         <button class="tab" type="button" data-tab="tickets">
           التذاكر <span id="ticketBadge" class="badge-count hidden">0</span>
         </button>
       </div>
 
+      <!-- ============ CONTENT TAB ============ -->
       <section id="contentTab" class="tab-panel">
         <div class="section-head">
           <div>
@@ -109,6 +115,7 @@
         </div>
       </section>
 
+      <!-- ============ LINKS TAB ============ -->
       <section id="linksTab" class="tab-panel hidden">
         <div class="section-head">
           <div>
@@ -136,7 +143,7 @@
               <input id="instagram" type="url" placeholder="https://instagram.com/...">
             </div>
             <div>
-              <label>X</label>
+              <label>X (Twitter)</label>
               <input id="x" type="url" placeholder="https://x.com/...">
             </div>
             <div>
@@ -160,6 +167,7 @@
         </div>
       </section>
 
+      <!-- ============ TICKETS TAB ============ -->
       <section id="ticketsTab" class="tab-panel hidden">
         <div class="section-head">
           <div>
