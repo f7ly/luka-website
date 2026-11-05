@@ -114,4 +114,60 @@ footer small{font:9px var(--mono);color:#777;letter-spacing:1px}
 .yt-heading{align-items:start;gap:18px;flex-direction:column}
 .yt-card{grid-template-columns:120px 1fr}
 .footer-inner{gap:20px;align-items:start;flex-direction:column}
+
+/* MUSIC PLATFORMS */
+
+.music-platforms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 35px;
+  margin-top: 85px;
+}
+
+.platform {
+  min-width: 0;
+}
+
+.platform-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.platform-heading .line-link {
+  margin-top: 0;
+  font-size: 8px;
+}
+
+.platform iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid #ffffff20;
+  background: #101010;
+}
+
+.spotify-platform iframe {
+  border-radius: 12px;
+}
+
+.apple-platform iframe {
+  border-radius: 12px;
+}
+
+@media(max-width:760px) {
+  .music-platforms {
+    grid-template-columns: 1fr;
+    gap: 35px;
+    margin-top: 55px;
+  }
+
+  .platform-heading {
+    align-items: flex-start;
+  }
+
+  .platform-heading .line-link {
+    font-size: 7px;
+  }
 }
