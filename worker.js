@@ -292,18 +292,40 @@ export default {
           const email = cleanText(body.email, 200);
           const subject = cleanText(body.subject, 80);
           const message = cleanText(body.message, 5000);
+          const image_url = cleanText(body.image_url, 500);
 
           if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
           if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
 
           const result = await env.DB.prepare(
-            "INSERT INTO tickets (name, email, subject, message, status, created_at) VALUES (?, ?, ?, ?, 'open', datetime('now'))"
-          ).bind(name, email, subject, message).run();
+            "INSERT INTO tickets (name, email, subject, message, image_url, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', datetime('now'))"
+          ).bind(name, email, subject, message, image_url).run();
 
           return json({ ok: true, ticketId: result.meta.last_row_id });
         } catch (err) {
           return json({ error: 'فشل حفظ التذكرة', detail: err.message }, 500);
+        }
+      }
+
+      // --- Public Ticket Upload (Image) ---
+      if (path === '/api/public/upload' && request.method === 'POST') {
+        try {
+          const form = await request.formData();
+          const file = form.get('file');
+          if (!(file instanceof File)) return json({ error: 'اختر صورة أولاً' }, 400);
+          if (file.size > 5 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الصورة 5MB' }, 413);
+          
+          const ext = safeExt(file.name);
+          const key = `tickets/${crypto.randomUUID()}.${ext || 'jpg'}`;
+          await env.MEDIA.put(key, file.stream(), { 
+            httpMetadata: { contentType: file.type || 'image/jpeg' }, 
+            customMetadata: { originalName: cleanText(file.name, 180) } 
+          });
+          
+          return json({ ok: true, url: `/media/${key}` });
+        } catch (err) {
+          return json({ error: 'فشل رفع الصورة', detail: err.message }, 500);
         }
       }
 
