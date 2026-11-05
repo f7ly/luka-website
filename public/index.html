@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LuKa® — Enter My World</title>
+  <title>LuKa — Enter My World</title>
   <meta name="description" content="Official music, visuals, and universe of LuKa.">
   
+  <!-- 1. إصلاح الخطوط: إضافة Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
@@ -16,19 +17,26 @@
 
   <!-- Preloader -->
   <div class="preloader" id="preloader">
-    <div class="preloader-text">LuKa<span>®</span></div>
+    <div class="preloader-text">LuKa</div>
   </div>
+
+  <!-- Custom Cursor -->
+  <div class="cursor" id="cursor"></div>
+  <div class="cursor-follower" id="cursorFollower"></div>
 
   <!-- Navigation -->
   <header class="header">
-    <a href="#" class="logo">LuKa<span>®</span></a>
-    <nav class="nav">
+    <!-- 2. إصلاح الشعار: مسحنا علامة R وصار نص عادي -->
+    <a href="#" class="logo">LuKa</a>
+    
+    <nav class="nav" id="nav">
       <a href="#music">Music</a>
       <a href="#visuals">Visuals</a>
-      <a href="#youtube">YouTube</a>
-      <a href="#support">Support</a> <!-- القسم الجديد -->
+      <a href="#support">Support</a>
     </nav>
-    <button class="menu-btn" aria-label="Menu">
+    
+    <!-- زر قائمة الجوال -->
+    <button class="menu-btn" id="menuBtn" aria-label="Menu">
       <span></span><span></span>
     </button>
   </header>
@@ -48,7 +56,7 @@
         </h1>
         <div class="hero-bottom">
           <p class="hero-desc">An unfiltered state of sound.<br>Enter the universe.</p>
-          <a href="#music" class="btn-circle">
+          <a href="#music" class="btn-circle magnetic">
             <span>Explore</span>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 17L17 7M17 7H7M17 7V17"/></svg>
           </a>
@@ -97,7 +105,7 @@
             <div class="track-details">
               <div>
                 <span class="track-label">Featured</span>
-                <h4 id="featured-title">Your Next Favorite</h4>
+                <h4>Your Next Favorite</h4>
               </div>
               <a href="#" class="track-link">Listen Now ↗</a>
             </div>
@@ -177,7 +185,8 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <a href="#" class="logo">LuKa<span>®</span></a>
+      <!-- شعار الفوتر بدون R -->
+      <a href="#" class="logo">LuKa</a>
       <p>© 2026 LuKa. All rights reserved.</p>
       <a href="#home" class="back-top">Back to top ↑</a>
     </div>
