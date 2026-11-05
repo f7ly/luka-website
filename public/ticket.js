@@ -3,12 +3,9 @@
 
   const $ = (s, r = document) => r.querySelector(s);
 
-  const searchView = $('#searchView');
   const ticketView = $('#ticketView');
   const errorView = $('#errorView');
-  const searchForm = $('#searchForm');
-  const searchId = $('#searchId');
-  const searchError = $('#searchError');
+  const toast = $('#notificationToast');
 
   // ==========================================
   // HTTP Helper
@@ -45,7 +42,7 @@
   };
 
   const subjectLabels = {
-    collab: 'تعاون',
+    collab: 'طلب تنزيل صورة سياره خاصة',
     inquiry: 'استفسار',
     issue: 'مشكلة تقنية'
   };
@@ -53,19 +50,20 @@
   // ==========================================
   // Show/Hide views
   // ==========================================
-  function showSearch() {
-    searchView.classList.remove('hidden');
-    ticketView.classList.add('hidden');
-    errorView.classList.add('hidden');
-    searchError.textContent = '';
-  }
-
   function showError(title, msg) {
-    searchView.classList.add('hidden');
     ticketView.classList.add('hidden');
     errorView.classList.remove('hidden');
     $('#errorTitle').textContent = title;
     $('#errorMessage').textContent = msg;
+  }
+
+  function showToast(message) {
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('show');
+    setTimeout(() => {
+      toast.classList.remove('show');
+    }, 4000);
   }
 
   // ==========================================
@@ -81,7 +79,6 @@
   }
 
   function renderTicket(ticket) {
-    searchView.classList.add('hidden');
     errorView.classList.add('hidden');
     ticketView.classList.remove('hidden');
 
@@ -92,11 +89,10 @@
     status.textContent = statusLabels[ticket.status] || ticket.status;
     status.className = `status-badge ${ticket.status}`;
 
-    // Build conversation
     const conversation = $('#conversation');
     const messages = [];
 
-    // 1. Original user message (with image if any)
+    // 1. Original user message
     let originalMsgHtml = `
       <div class="message user">
         <div class="message-head">
@@ -128,7 +124,7 @@
       messages.push(adminMsgHtml);
     }
 
-    // 3. User follow-up replies (with images if any)
+    // 3. User follow-up replies
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
@@ -162,8 +158,17 @@
       replyBox.classList.remove('hidden');
       $('#replyMessage').value = '';
       $('#replyStatus').textContent = '';
-      $('#replyImage').value = ''; // Reset file input
+      $('#replyImage').value = '';
       $('#imagePreviewName').textContent = '';
+    }
+
+    // Show notification toast if admin recently replied
+    if (ticket.admin_reply && ticket.admin_reply_at) {
+      const lastSeen = localStorage.getItem(`luka_ticket_seen_${ticket.id}`);
+      if (lastSeen !== ticket.admin_reply_at) {
+        showToast('🔔 تم إضافة رد جديد على تذكرتك!');
+        localStorage.setItem(`luka_ticket_seen_${ticket.id}`, ticket.admin_reply_at);
+      }
     }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -206,7 +211,6 @@
     try {
       let imageUrl = '';
 
-      // 1. Upload image if selected
       if (fileInput.files && fileInput.files[0]) {
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
@@ -217,15 +221,14 @@
         imageUrl = upload.url || '';
       }
 
-      // 2. Send reply
       await request(`/api/public/tickets/${encodeURIComponent(id)}/reply`, {
         method: 'POST',
         body: JSON.stringify({ message, image_url: imageUrl })
       });
 
-      // Reload ticket
       await loadTicket(id);
       status.textContent = '';
+      showToast('✅ تم إرسال ردك بنجاح!');
     } catch (err) {
       status.textContent = err.message || 'حدث خطأ.';
       status.style.color = '#ff8585';
@@ -235,37 +238,13 @@
   });
 
   // ==========================================
-  // Search form
-  // ==========================================
-  searchForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const id = searchId.value.trim();
-    if (!id) return;
-    history.pushState(null, '', `?id=${encodeURIComponent(id)}`);
-    searchError.textContent = '';
-    loadTicket(id);
-  });
-
-  // ==========================================
-  // Back buttons
-  // ==========================================
-  $('#backToSearch').addEventListener('click', () => {
-    history.pushState(null, '', location.pathname);
-    showSearch();
-  });
-  $('#backFromError').addEventListener('click', () => {
-    history.pushState(null, '', location.pathname);
-    showSearch();
-  });
-
-  // ==========================================
   // Boot: check URL for ?id=
   // ==========================================
   const urlId = new URLSearchParams(location.search).get('id');
   if (urlId) {
     loadTicket(urlId);
   } else {
-    showSearch();
+    showError('الرابط غير صحيح', 'يرجى فتح التذكرة من خلال الرابط الذي حصلت عليه عند الإرسال.');
   }
 
 })();
