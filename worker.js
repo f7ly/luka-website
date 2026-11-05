@@ -1,63 +1,56 @@
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
-const DEFAULT_ADMIN_USERNAME = 'LuKa';
-const DEFAULT_ADMIN_PASSWORD = 'Luka1275@';
+const ADMIN_USERNAME = 'LuKa';
+const YOUTUBE_HANDLE_FALLBACK = 'notlwka';
+const APPLE_STOREFRONT = 'us';
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
 });
 
 function b64url(bytes) {
   let binary = '';
-  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-function unb64url(s) {
-  return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+function unb64url(value) {
+  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)), char => char.charCodeAt(0));
 }
 
 async function hmac(secret, data) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
 }
 
-function verifyAdminCredentials(username, password, env) {
-  const user = String(username || '').trim();
-  const pass = String(password || '');
-  const matchesDefault = user === DEFAULT_ADMIN_USERNAME && pass === DEFAULT_ADMIN_PASSWORD;
-  const matchesEnv = !!env.ADMIN_PASSWORD && user === DEFAULT_ADMIN_USERNAME && pass === env.ADMIN_PASSWORD;
-  return matchesDefault || matchesEnv;
+function configuredAdminUsername(env) {
+  return String(env.ADMIN_USERNAME || ADMIN_USERNAME).trim();
 }
 
 async function makeToken(env) {
   const payload = b64url(new TextEncoder().encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
-  const sig = b64url(await hmac(env.SESSION_SECRET || env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD, payload));
+  const sig = b64url(await hmac(env.SESSION_SECRET, payload));
   return `${payload}.${sig}`;
 }
 
 async function validSession(request, env) {
-  const cookie = request.headers.get('Cookie') || '';
-  const token = cookie.split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-  if (!token || !env.ADMIN_PASSWORD) return false;
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const token = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  if (!token || !env.ADMIN_PASSWORD || !env.SESSION_SECRET) return false;
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return false;
   try {
-    const expected = b64url(await hmac(env.SESSION_SECRET || env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD, payload));
+    const expected = b64url(await hmac(env.SESSION_SECRET, payload));
     if (expected !== signature) return false;
     const data = JSON.parse(new TextDecoder().decode(unb64url(payload)));
-    return data.exp > Math.floor(Date.now() / 1000);
+    return Number(data.exp) > Math.floor(Date.now() / 1000);
   } catch {
     return false;
   }
 }
 
-async function requireAdmin(request, env) {
-  return await validSession(request, env);
-}
-
-function cookie(token) {
+function sessionCookie(token) {
   return `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}`;
 }
 
@@ -65,53 +58,135 @@ function clearCookie() {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`;
 }
 
-function cleanText(v, max = 500) {
-  return String(v ?? '').trim().slice(0, max);
+function cleanText(value, max = 500) {
+  return String(value ?? '').trim().slice(0, max);
 }
 
 function safeExt(name) {
-  const ext = (name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  return ext.slice(0, 8);
+  return (name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
 }
 
 async function getSettings(env) {
-  const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
-  return Object.fromEntries((rows.results || []).map(r => [r.key, r.value]));
+  const result = await env.DB.prepare('SELECT key, value FROM settings').all();
+  return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
 }
 
 async function publicContent(env) {
-  const rows = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
-  return rows.results || [];
+  const result = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
+  return result.results || [];
 }
 
-async function youtube(env) {
+function parseYouTubeTarget(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return { handle: YOUTUBE_HANDLE_FALLBACK };
+  try {
+    const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts[0]?.startsWith('@')) return { handle: parts[0].slice(1) };
+    if (parts[0] === 'channel' && parts[1]) return { id: parts[1] };
+  } catch {}
+  if (raw.startsWith('@')) return { handle: raw.slice(1) };
+  return { handle: raw };
+}
+
+async function youtube(env, settings) {
   if (!env.YOUTUBE_API_KEY) return { enabled: false, latest: [], popular: [] };
-  const base = 'https://www.googleapis.com/youtube/v3/';
-  const qs = new URLSearchParams({ part: 'snippet,contentDetails', forHandle: 'notlwka', key: env.YOUTUBE_API_KEY });
-  const channelRes = await fetch(base + 'channels?' + qs);
-  if (!channelRes.ok) throw new Error('YouTube channel lookup failed');
-  const channelData = await channelRes.json();
-  const channel = channelData.items?.[0];
+  const target = parseYouTubeTarget(settings.youtube);
+  const channelParams = new URLSearchParams({ part: 'snippet,contentDetails', key: env.YOUTUBE_API_KEY, ...target });
+  const channelResponse = await fetch(`https://www.googleapis.com/youtube/v3/channels?${channelParams}`);
+  if (!channelResponse.ok) throw new Error('YouTube channel lookup failed');
+  const channel = (await channelResponse.json()).items?.[0];
   if (!channel) return { enabled: true, latest: [], popular: [] };
   const playlistId = channel.contentDetails?.relatedPlaylists?.uploads;
-  const playlistRes = await fetch(base + 'playlistItems?' + new URLSearchParams({ part: 'snippet,contentDetails', playlistId, maxResults: '50', key: env.YOUTUBE_API_KEY }));
-  if (!playlistRes.ok) throw new Error('YouTube uploads lookup failed');
-  const playlist = await playlistRes.json();
-  const ids = (playlist.items || []).map(v => v.contentDetails?.videoId).filter(Boolean);
+  if (!playlistId) return { enabled: true, latest: [], popular: [] };
+
+  const playlistParams = new URLSearchParams({ part: 'snippet,contentDetails', playlistId, maxResults: '50', key: env.YOUTUBE_API_KEY });
+  const playlistResponse = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${playlistParams}`);
+  if (!playlistResponse.ok) throw new Error('YouTube uploads lookup failed');
+  const playlist = await playlistResponse.json();
+  const ids = (playlist.items || []).map(item => item.contentDetails?.videoId).filter(Boolean);
   if (!ids.length) return { enabled: true, latest: [], popular: [] };
-  const videosRes = await fetch(base + 'videos?' + new URLSearchParams({ part: 'snippet,statistics,contentDetails', id: ids.join(','), key: env.YOUTUBE_API_KEY }));
-  if (!videosRes.ok) throw new Error('YouTube videos lookup failed');
-  const videos = (await videosRes.json()).items || [];
-  const mapped = videos.map(v => ({
-    id: v.id,
-    title: v.snippet?.title || '',
-    thumbnail: v.snippet?.thumbnails?.high?.url || v.snippet?.thumbnails?.medium?.url || '',
-    views: Number(v.statistics?.viewCount || 0),
-    publishedAt: v.snippet?.publishedAt || ''
+
+  const videoParams = new URLSearchParams({ part: 'snippet,statistics', id: ids.join(','), key: env.YOUTUBE_API_KEY });
+  const videoResponse = await fetch(`https://www.googleapis.com/youtube/v3/videos?${videoParams}`);
+  if (!videoResponse.ok) throw new Error('YouTube video details lookup failed');
+  const videos = (await videoResponse.json()).items || [];
+  const mapped = videos.map(video => ({
+    id: video.id,
+    url: `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`,
+    title: video.snippet?.title || '',
+    thumbnail: video.snippet?.thumbnails?.high?.url || video.snippet?.thumbnails?.medium?.url || '',
+    views: Number(video.statistics?.viewCount || 0),
+    publishedAt: video.snippet?.publishedAt || ''
   }));
-  const latest = [...mapped].sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt)).slice(0, 3);
-  const popular = [...mapped].sort((a, b) => b.views - a.views).slice(0, 3);
-  return { enabled: true, latest, popular };
+  return {
+    enabled: true,
+    latest: [...mapped].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 3),
+    popular: [...mapped].sort((a, b) => b.views - a.views).slice(0, 3)
+  };
+}
+
+function spotifyArtistId(value) {
+  const raw = String(value || '').trim();
+  const match = raw.match(/(?:open\.spotify\.com\/(?:embed\/)?artist\/|spotify:artist:)([A-Za-z0-9]+)/i);
+  return match?.[1] || '';
+}
+
+async function spotify(env, settings) {
+  const artistId = spotifyArtistId(settings.spotify);
+  if (!artistId) return { enabled: false, latest: [], popular: [] };
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) {
+    return { enabled: true, configured: false, artistUrl: settings.spotify, latest: [], popular: [] };
+  }
+
+  const credentials = btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`);
+  const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { authorization: `Basic ${credentials}`, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=client_credentials'
+  });
+  if (!tokenResponse.ok) throw new Error('Spotify authentication failed');
+  const token = (await tokenResponse.json()).access_token;
+  const headers = { authorization: `Bearer ${token}` };
+  const [albumsResponse, tracksResponse] = await Promise.all([
+    fetch(`https://api.spotify.com/v1/artists/${artistId}/albums?include_groups=album,single&market=US&limit=20`, { headers }),
+    fetch(`https://api.spotify.com/v1/artists/${artistId}/top-tracks?market=US`, { headers })
+  ]);
+  if (!albumsResponse.ok || !tracksResponse.ok) throw new Error('Spotify artist data lookup failed');
+  const [albumsData, tracksData] = await Promise.all([albumsResponse.json(), tracksResponse.json()]);
+  const latest = (albumsData.items || []).sort((a, b) => String(b.release_date).localeCompare(String(a.release_date))).slice(0, 3).map(album => ({
+    id: album.id, title: album.name, url: album.external_urls?.spotify || '', thumbnail: album.images?.[0]?.url || '', publishedAt: album.release_date || '', type: album.album_type || 'album'
+  }));
+  const popular = (tracksData.tracks || []).slice(0, 3).map(track => ({
+    id: track.id, title: track.name, url: track.external_urls?.spotify || '', thumbnail: track.album?.images?.[0]?.url || '', views: track.popularity || 0, type: 'track'
+  }));
+  return { enabled: true, configured: true, artistUrl: settings.spotify, latest, popular };
+}
+
+function appleArtistId(value) {
+  const raw = String(value || '').trim();
+  const match = raw.match(/(?:music|embed)\.apple\.com\/[^/]+\/artist\/[^/]*\/(\d+)/i);
+  return match?.[1] || '';
+}
+
+async function appleMusic(env, settings) {
+  const artistUrl = String(settings.apple_music || '').trim();
+  const artistId = appleArtistId(artistUrl);
+  if (!artistUrl) return { enabled: false, latest: [] };
+  if (!env.APPLE_MUSIC_TOKEN || !artistId) return { enabled: true, configured: false, artistUrl, latest: [] };
+
+  const storefront = cleanText(env.APPLE_MUSIC_STOREFRONT || APPLE_STOREFRONT, 10);
+  const response = await fetch(`https://api.music.apple.com/v1/catalog/${encodeURIComponent(storefront)}/artists/${encodeURIComponent(artistId)}/albums?limit=10`, {
+    headers: { authorization: `Bearer ${env.APPLE_MUSIC_TOKEN}` }
+  });
+  if (!response.ok) throw new Error('Apple Music artist lookup failed');
+  const payload = await response.json();
+  const latest = (payload.data || []).slice(0, 6).map(album => ({
+    id: album.id, title: album.attributes?.name || '', url: album.attributes?.url || artistUrl,
+    thumbnail: album.attributes?.artwork?.url?.replace('{w}', '600').replace('{h}', '600') || '',
+    publishedAt: album.attributes?.releaseDate || '', type: album.attributes?.recordType || 'album'
+  }));
+  return { enabled: true, configured: true, artistUrl, latest };
 }
 
 export default {
@@ -121,15 +196,14 @@ export default {
 
     try {
       if (path === '/api/login' && request.method === 'POST') {
+        if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: 'إعدادات الدخول غير مكتملة على الخادم.' }, 503);
         const body = await request.json();
         const username = String(body.username || '').trim();
         const password = String(body.password || '');
-
-        if (!verifyAdminCredentials(username, password, env)) {
+        if (username !== configuredAdminUsername(env) || password !== env.ADMIN_PASSWORD) {
           return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         }
-
-        return json({ ok: true }, 200, { 'set-cookie': cookie(await makeToken(env)) });
+        return json({ ok: true }, 200, { 'set-cookie': sessionCookie(await makeToken(env)) });
       }
 
       if (path === '/api/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
@@ -137,13 +211,14 @@ export default {
 
       if (path.startsWith('/media/') && request.method === 'GET') {
         const key = decodeURIComponent(path.slice('/media/'.length));
-        const obj = await env.MEDIA.get(key);
-        if (!obj) return new Response('Not found', { status: 404 });
+        const object = await env.MEDIA.get(key);
+        if (!object) return new Response('Not found', { status: 404 });
         const headers = new Headers();
-        obj.writeHttpMetadata(headers);
-        headers.set('etag', obj.httpEtag);
+        object.writeHttpMetadata(headers);
+        headers.set('etag', object.httpEtag);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
-        return new Response(obj.body, { headers });
+        headers.set('x-content-type-options', 'nosniff');
+        return new Response(object.body, { headers });
       }
 
       if (path === '/api/public' && request.method === 'GET') {
@@ -151,53 +226,42 @@ export default {
         return json({ settings, content });
       }
 
-      if (path === '/api/youtube' && request.method === 'GET') return json(await youtube(env));
+      if (path === '/api/youtube' && request.method === 'GET') {
+        return json(await youtube(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=900' });
+      }
+      if (path === '/api/spotify' && request.method === 'GET') {
+        return json(await spotify(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=1800' });
+      }
+      if (path === '/api/apple-music' && request.method === 'GET') {
+        return json(await appleMusic(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=1800' });
+      }
 
       if (path.startsWith('/api/admin/')) {
-        if (!(await requireAdmin(request, env))) return json({ error: 'غير مصرح' }, 401);
+        if (!(await validSession(request, env))) return json({ error: 'غير مصرح' }, 401);
 
         if (path === '/api/admin/content' && request.method === 'GET') {
-          const rows = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
-          return json({ content: rows.results || [] });
+          const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
+          return json({ content: result.results || [] });
         }
-
         if (path === '/api/admin/content' && request.method === 'POST') {
-          const b = await request.json();
-          const kind = ['release', 'visual'].includes(b.kind) ? b.kind : 'visual';
+          const body = await request.json();
+          const kind = ['release', 'visual'].includes(body.kind) ? body.kind : 'visual';
+          if (!cleanText(body.title, 120)) return json({ error: 'العنوان مطلوب.' }, 400);
           const result = await env.DB.prepare('INSERT INTO content (kind,title,description,file_url,external_url,artwork_url,sort_order,published) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(
-              kind,
-              cleanText(b.title, 120),
-              cleanText(b.description, 1000),
-              cleanText(b.file_url, 500),
-              cleanText(b.external_url, 1000),
-              cleanText(b.artwork_url, 1000),
-              Number(b.sort_order) || 0,
-              Number(b.published) ? 1 : 0
-            )
+            .bind(kind, cleanText(body.title, 120), cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0)
             .run();
           return json({ ok: true, id: result.meta.last_row_id });
         }
 
         const itemMatch = path.match(/^\/api\/admin\/content\/(\d+)$/);
         if (itemMatch && request.method === 'PUT') {
-          const b = await request.json();
+          const body = await request.json();
+          if (!cleanText(body.title, 120)) return json({ error: 'العنوان مطلوب.' }, 400);
           await env.DB.prepare('UPDATE content SET kind=?,title=?,description=?,file_url=?,external_url=?,artwork_url=?,sort_order=?,published=? WHERE id=?')
-            .bind(
-              ['release', 'visual'].includes(b.kind) ? b.kind : 'visual',
-              cleanText(b.title, 120),
-              cleanText(b.description, 1000),
-              cleanText(b.file_url, 500),
-              cleanText(b.external_url, 1000),
-              cleanText(b.artwork_url, 1000),
-              Number(b.sort_order) || 0,
-              Number(b.published) ? 1 : 0,
-              Number(itemMatch[1])
-            )
+            .bind(['release', 'visual'].includes(body.kind) ? body.kind : 'visual', cleanText(body.title, 120), cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0, Number(itemMatch[1]))
             .run();
           return json({ ok: true });
         }
-
         if (itemMatch && request.method === 'DELETE') {
           await env.DB.prepare('DELETE FROM content WHERE id=?').bind(Number(itemMatch[1])).run();
           return json({ ok: true });
@@ -205,12 +269,12 @@ export default {
 
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
-          const b = await request.json();
-          for (const [key, value] of Object.entries(b)) {
-            if (!['youtube', 'instagram', 'x', 'apple_music', 'artist_name', 'artist_bio'].includes(key)) continue;
+          const body = await request.json();
+          const allowed = ['youtube', 'instagram', 'x', 'apple_music', 'spotify', 'artist_name', 'artist_bio'];
+          for (const [key, value] of Object.entries(body)) {
+            if (!allowed.includes(key)) continue;
             await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-              .bind(key, cleanText(value, 1500))
-              .run();
+              .bind(key, cleanText(value, 1500)).run();
           }
           return json({ ok: true });
         }
@@ -222,360 +286,15 @@ export default {
           if (file.size > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
           const ext = safeExt(file.name);
           const key = `uploads/${crypto.randomUUID()}.${ext || 'bin'}`;
-          await env.MEDIA.put(key, file.stream(), {
-            httpMetadata: { contentType: file.type || 'application/octet-stream' },
-            customMetadata: { originalName: cleanText(file.name, 180) }
-          });
-          return json({ ok: true, key, url: `/media/${key}`, name: file.name, size: file.size });
+          await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' }, customMetadata: { originalName: cleanText(file.name, 180) } });
+          return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
       }
 
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       return env.ASSETS.fetch(request);
-    } catch (err) {
-      return json({ error: 'حدث خطأ في الخادم', detail: env.ENVIRONMENT === 'development' ? String(err) : undefined }, 500);
+    } catch (error) {
+      return json({ error: 'حدث خطأ في الخادم', detail: env.ENVIRONMENT === 'development' ? String(error) : undefined }, 500);
     }
   }
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
