@@ -29,13 +29,20 @@
   <div class="cursor" id="cursor"></div>
   <div class="cursor-follower" id="cursorFollower"></div>
 
-  <!-- 3. Navigation -->
+  <!-- 3. My Tickets Button (floating) -->
+  <a href="/ticket.html" id="myTicketsBtn" class="my-tickets-btn hidden" aria-label="My Tickets">
+    <span class="my-tickets-icon">🎟</span>
+    <span class="my-tickets-label">My Tickets</span>
+  </a>
+
+  <!-- 4. Navigation -->
   <header class="header">
     <a href="#" class="logo">LuKa</a>
     <nav class="nav" id="nav">
       <a href="#music" class="nav-link">Music</a>
       <a href="#visuals" class="nav-link">Visuals</a>
       <a href="#youtube" class="nav-link">YouTube</a>
+      <a href="#streaming" class="nav-link">Streaming</a>
       <a href="#support" class="nav-link">Support</a>
     </nav>
     <button class="menu-btn" id="menuBtn" aria-label="Menu">
@@ -44,7 +51,7 @@
   </header>
 
   <main>
-    <!-- 4. Hero Section -->
+    <!-- 5. Hero Section -->
     <section class="hero" id="home">
       <div class="hero-chrome-bg"></div>
       
@@ -67,7 +74,7 @@
       </div>
     </section>
 
-    <!-- 5. Marquee -->
+    <!-- 6. Marquee -->
     <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
         <span>Sound in motion</span> <span class="dot">•</span>
@@ -78,7 +85,7 @@
       </div>
     </div>
 
-    <!-- 6. Music Section (Vinyl) -->
+    <!-- 7. Music Section (Vinyl) -->
     <section class="section music" id="music">
       <div class="container">
         <div class="section-header reveal">
@@ -92,7 +99,7 @@
           <div class="music-info reveal">
             <h3>Experience the newest frequencies</h3>
             <p>Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
-            <a href="#connect" class="track-link" style="margin-top: 30px; display: inline-block;">Listen on streaming platforms ↗</a>
+            <a href="#streaming" class="track-link" style="margin-top: 30px; display: inline-block;">Listen on streaming platforms ↗</a>
           </div>
           
           <div class="featured-track reveal">
@@ -100,7 +107,7 @@
               <div class="vinyl">
                 <div class="vinyl-center"></div>
                 <div class="album-art-hover">
-                  <button class="play-btn" aria-label="Play">
+                  <button class="play-btn" aria-label="Play latest video">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28"><path d="M8 5v14l11-7z"/></svg>
                   </button>
                 </div>
@@ -108,17 +115,17 @@
             </div>
             <div class="track-details">
               <div>
-                <span class="track-label">Featured</span>
-                <h4>Your Next Favorite</h4>
+                <span class="track-label">Latest from YouTube</span>
+                <h4 id="latestVideoTitle">Loading...</h4>
               </div>
-              <a href="#" class="track-link">Listen Now ↗</a>
+              <a href="#youtube" class="track-link">Watch Now ↗</a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 7. Visuals Section (Masonry) -->
+    <!-- 8. Visuals Section (Masonry) -->
     <section class="section visuals" id="visuals">
       <div class="container">
         <div class="section-header reveal">
@@ -145,7 +152,7 @@
       </div>
     </section>
 
-    <!-- 8. YouTube Section -->
+    <!-- 9. YouTube Section -->
     <section class="section youtube" id="youtube">
       <div class="container">
         <div class="section-header reveal">
@@ -153,34 +160,72 @@
             <span class="section-num">03 / On YouTube</span>
             <h2 class="section-title">The channel <span class="italic">in motion.</span></h2>
           </div>
-          <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" class="track-link">Visit Channel ↗</a>
+          <a href="https://youtube.com/@notlwka" target="_blank" rel="noopener noreferrer" class="track-link">Visit Channel ↗</a>
         </div>
         
         <div class="yt-layout reveal">
           <div class="yt-featured">
             <div class="yt-video-wrap">
-              <!-- مكان مخصص للفيديو (سيتم ربطه بالـ API لاحقاً) -->
+              <!-- سيتم استبداله تلقائياً بأحدث فيديو من API -->
               <div class="yt-video-placeholder">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
-                <span>Latest Video</span>
+                <span>Loading latest video...</span>
               </div>
             </div>
           </div>
-          <div class="yt-grid">
-            <div class="yt-card"><div class="yt-thumb"></div></div>
-            <div class="yt-card"><div class="yt-thumb"></div></div>
-            <div class="yt-card"><div class="yt-thumb"></div></div>
+          <div class="yt-grid" id="ytGrid">
+            <!-- سيتم ملؤها تلقائياً -->
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 9. Support & Tickets Section -->
+    <!-- 10. Streaming Section (Spotify + Apple Music) -->
+    <section class="section streaming" id="streaming">
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <span class="section-num">04 / Listen Everywhere</span>
+            <h2 class="section-title">Stream on <span class="italic">your platform.</span></h2>
+          </div>
+        </div>
+        
+        <div class="streaming-grid">
+          <a href="https://open.spotify.com/artist/0oluGs8p5KYizASGO3uvtw" target="_blank" rel="noopener noreferrer" class="streaming-card spotify-card">
+            <div class="streaming-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="56" height="56">
+                <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+              </svg>
+            </div>
+            <div class="streaming-info">
+              <h3>Spotify</h3>
+              <p>Stream all releases</p>
+            </div>
+            <span class="streaming-arrow">↗</span>
+          </a>
+          
+          <a href="https://music.apple.com/ng/artist/luka-%D9%84%D9%80%D9%88%D9%83%D8%A7/6829677278" target="_blank" rel="noopener noreferrer" class="streaming-card apple-card">
+            <div class="streaming-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="56" height="56">
+                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+              </svg>
+            </div>
+            <div class="streaming-info">
+              <h3>Apple Music</h3>
+              <p>Latest releases & singles</p>
+            </div>
+            <span class="streaming-arrow">↗</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. Support & Tickets Section -->
     <section class="section support" id="support">
       <div class="container">
         <div class="section-header reveal">
           <div>
-            <span class="section-num">04 / Support</span>
+            <span class="section-num">05 / Support</span>
             <h2 class="section-title">Open a <span class="italic">Ticket</span></h2>
           </div>
         </div>
@@ -189,6 +234,7 @@
           <div class="support-info reveal">
             <h3>How can I help you?</h3>
             <p>Whether it's a collaboration request, a technical issue, or a simple message — drop your details below and a ticket will be created. I'll get back to you as soon as possible.</p>
+            <p style="margin-top:20px;font-size:13px;color:#888;">Already have a ticket? <a href="/ticket.html" style="color:#fff;text-decoration:underline;">Track it here →</a></p>
           </div>
           
           <form class="support-form reveal" id="ticketForm">
@@ -224,7 +270,7 @@
     </section>
   </main>
 
-  <!-- 10. Footer -->
+  <!-- 12. Footer -->
   <footer class="footer">
     <div class="footer-inner">
       <a href="#" class="logo">LuKa</a>
