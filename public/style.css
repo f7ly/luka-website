@@ -641,17 +641,17 @@ html[lang="ar"] .btn-circle { padding: 10px 24px 10px 10px; }
 
 .vinyl-artwork, .vinyl-center, .vinyl::after { display: none !important; }
 
+/* الأزرار فوق الصورة */
 .album-art-hover {
   position: absolute; inset: 0; 
   background: rgba(0, 0, 0, 0.4);
   display: flex; align-items: center; justify-content: center; 
   opacity: 1;
   transition: opacity 0.3s var(--ease); 
-  z-index: 4;
-  pointer-events: none;
+  z-index: 10;
 }
 
-/* إخفاء طبقة التعتيم والزر عند التشغيل */
+/* إخفاء الأزرار عند التشغيل */
 .is-playing .album-art-hover {
   opacity: 0;
   pointer-events: none;
@@ -665,7 +665,6 @@ html[lang="ar"] .btn-circle { padding: 10px 24px 10px 10px; }
   border: none; display: flex; align-items: center; justify-content: center;
   transform: scale(0.9); transition: transform var(--duration-fast) var(--ease);
   box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-  pointer-events: auto;
   cursor: pointer;
 }
 .vinyl-wrap:hover .play-btn { transform: scale(1.1); }
