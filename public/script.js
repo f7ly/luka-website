@@ -1,570 +1,121 @@
-"use strict";
+(() => {
+  const $ = (s, p=document) => p.querySelector(s);
+  const $$ = (s, p=document) => [...p.querySelectorAll(s)];
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const progress = $('#progress');
+  const cursor = $('#cursor');
+  const menuToggle = $('#menuToggle');
+  const mobileMenu = $('#mobileMenu');
+  const adminMenuLabel = $('#adminMenuLabel');
 
-/* =========================================
-   LuKa — Main Website Script
-   ========================================= */
-
-const LUKA_CONFIG = {
-  youtubeEndpoint: "/api/youtube",
-  channelUrl: "https://youtube.com/@notlwka",
-  loginUrl: "/login",
-  adminUrl: "/admin",
-  animationThreshold: 0.12,
-  cursorEnabled: true
-};
-
-/* =========================================
-   DOM HELPERS
-   ========================================= */
-
-const $ = (selector, parent = document) =>
-  parent.querySelector(selector);
-
-const $$ = (selector, parent = document) =>
-  [...parent.querySelectorAll(selector)];
-
-const on = (element, event, callback, options) => {
-  if (!element) return;
-  element.addEventListener(event, callback, options);
-};
-
-const safeText = (value) =>
-  String(value ?? "").replace(/[<>]/g, "");
-
-const formatDate = (value) => {
-  if (!value) return "";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "";
-
-  return new Intl.DateTimeFormat("en", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  }).format(date);
-};
-
-/* =========================================
-   YEAR
-   ========================================= */
-
-function initializeYear() {
-  const year = new Date().getFullYear();
-
-  const heroYear = $("#year");
-  const footerYear = $("#footerYear");
-
-  if (heroYear) heroYear.textContent = year;
-  if (footerYear) footerYear.textContent = year;
-}
-
-/* =========================================
-   MOBILE NAVIGATION
-   ========================================= */
-
-function initializeNavigation() {
-  const toggle = $("#menuToggle");
-  const menu = $("#mobileMenu");
-
-  if (!toggle || !menu) return;
-
-  const closeMenu = () => {
-    menu.classList.remove("open");
-    toggle.classList.remove("active");
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.setAttribute("aria-label", "Open navigation");
-    document.body.classList.remove("menu-open");
-  };
-
-  const openMenu = () => {
-    menu.classList.add("open");
-    toggle.classList.add("active");
-    toggle.setAttribute("aria-expanded", "true");
-    toggle.setAttribute("aria-label", "Close navigation");
-    document.body.classList.add("menu-open");
-  };
-
-  on(toggle, "click", () => {
-    const isOpen = menu.classList.contains("open");
-
-    if (isOpen) {
-      closeMenu();
-    } else {
-      openMenu();
-    }
-  });
-
-  $$("#mobileMenu a").forEach((link) => {
-    on(link, "click", closeMenu);
-  });
-
-  on(document, "keydown", (event) => {
-    if (event.key === "Escape") {
-      closeMenu();
-    }
-  });
-
-  on(document, "click", (event) => {
-    if (
-      menu.classList.contains("open") &&
-      !menu.contains(event.target) &&
-      !toggle.contains(event.target)
-    ) {
-      closeMenu();
-    }
-  });
-
-  on(window, "resize", () => {
-    if (window.innerWidth > 760) {
-      closeMenu();
-    }
-  });
-}
-
-/* =========================================
-   SCROLL PROGRESS
-   ========================================= */
-
-function initializeProgress() {
-  const progress = $("#progress");
-
-  if (!progress) return;
-
-  let ticking = false;
-
-  const update = () => {
-    const scrollTop =
-      window.scrollY ||
-      document.documentElement.scrollTop;
-
-    const scrollHeight =
-      document.documentElement.scrollHeight -
-      window.innerHeight;
-
-    const percentage =
-      scrollHeight > 0
-        ? (scrollTop / scrollHeight) * 100
-        : 0;
-
-    progress.style.width = `${Math.min(100, percentage)}%`;
-
-    ticking = false;
-  };
-
-  on(window, "scroll", () => {
-    if (ticking) return;
-
-    ticking = true;
-    window.requestAnimationFrame(update);
-  }, { passive: true });
-
-  update();
-}
-
-/* =========================================
-   CUSTOM CURSOR
-   ========================================= */
-
-function initializeCursor() {
-  if (!LUKA_CONFIG.cursorEnabled) return;
-
-  const cursor = $("#cursor");
-
-  if (!cursor) return;
-
-  if (
-    window.matchMedia("(pointer: coarse)").matches ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    cursor.style.display = "none";
-    return;
+  // The menu always offers sign-in to visitors; authenticated users see the control room.
+  if (adminMenuLabel) {
+    fetch('/api/session', { credentials: 'same-origin' })
+      .then(response => response.ok ? response.json() : null)
+      .then(session => {
+        if (session?.authenticated) adminMenuLabel.textContent = 'لوحة التحكم';
+      })
+      .catch(() => {});
   }
 
-  let x = window.innerWidth / 2;
-  let y = window.innerHeight / 2;
-  let currentX = x;
-  let currentY = y;
-
-  on(document, "mousemove", (event) => {
-    x = event.clientX;
-    y = event.clientY;
-  }, { passive: true });
-
-  const animate = () => {
-    currentX += (x - currentX) * 0.12;
-    currentY += (y - currentY) * 0.12;
-
-    cursor.style.left = `${currentX}px`;
-    cursor.style.top = `${currentY}px`;
-
-    window.requestAnimationFrame(animate);
+  // Reading progress bar
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    progress.style.width = `${max > 0 ? (scrollY / max) * 100 : 0}%`;
   };
+  addEventListener('scroll', updateProgress, { passive: true }); updateProgress();
 
-  animate();
-}
-
-/* =========================================
-   REVEAL ANIMATIONS
-   ========================================= */
-
-function initializeReveal() {
-  const elements = $$(".reveal");
-
-  if (!elements.length) return;
-
-  if (
-    !("IntersectionObserver" in window) ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    elements.forEach((element) => {
-      element.classList.add("visible");
-    });
-
-    return;
+  // Subtle pointer glow and title parallax on desktop only
+  if (matchMedia('(pointer:fine)').matches && !reduced) {
+    addEventListener('pointermove', e => {
+      cursor.style.left = `${e.clientX}px`;
+      cursor.style.top = `${e.clientY}px`;
+      const title = $('[data-parallax]');
+      if (title) {
+        const x = (e.clientX / innerWidth - .5) * 7;
+        const y = (e.clientY / innerHeight - .5) * 5;
+        title.style.textShadow = `${x}px ${y}px 22px #000`;
+      }
+    }, { passive: true });
   }
 
-  const observer = new IntersectionObserver(
-    (entries, currentObserver) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-
-        entry.target.classList.add("visible");
-        currentObserver.unobserve(entry.target);
+  // Scroll reveal: each block animates once as it enters view
+  if ('IntersectionObserver' in window && !reduced) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
+        }
       });
-    },
-    {
-      threshold: LUKA_CONFIG.animationThreshold,
-      rootMargin: "0px 0px -35px 0px"
-    }
-  );
+    }, { threshold: .12, rootMargin: '0px 0px -35px 0px' });
+    $$('.reveal').forEach(el => observer.observe(el));
+  } else $$('.reveal').forEach(el => el.classList.add('visible'));
 
-  elements.forEach((element) => {
-    observer.observe(element);
+  // Mobile navigation
+  menuToggle.addEventListener('click', () => {
+    const isOpen = mobileMenu.classList.toggle('open');
+    menuToggle.setAttribute('aria-expanded', String(isOpen));
+    menuToggle.setAttribute('aria-label', isOpen ? 'Close menu' : 'Open menu');
   });
-}
+  $$('.mobile-menu a').forEach(link => link.addEventListener('click', () => {
+    mobileMenu.classList.remove('open');
+    menuToggle.setAttribute('aria-expanded', 'false');
+  }));
 
-/* =========================================
-   SMOOTH ANCHOR NAVIGATION
-   ========================================= */
-
-function initializeAnchorLinks() {
-  $$('a[href^="#"]').forEach((link) => {
-    on(link, "click", (event) => {
-      const targetId = link.getAttribute("href");
-
-      if (!targetId || targetId === "#") return;
-
-      const target = $(targetId);
-
-      if (!target) return;
-
-      event.preventDefault();
-
-      target.scrollIntoView({
-        behavior: window.matchMedia(
-          "(prefers-reduced-motion: reduce)"
-        ).matches ? "auto" : "smooth",
-        block: "start"
-      });
-
-      history.replaceState(null, "", targetId);
-    });
-  });
-}
-
-/* =========================================
-   YOUTUBE HELPERS
-   ========================================= */
-
-function createVideoCard(video, index, category) {
-  const videoId = safeText(video.videoId || video.id);
-  const title = safeText(video.title || "Untitled video");
-  const published = safeText(
-    video.publishedAt ? formatDate(video.publishedAt) : ""
-  );
-
-  if (!videoId) return null;
-
-  const card = document.createElement("a");
-
-  card.className = "yt-card";
-  card.href = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-  card.target = "_blank";
-  card.rel = "noopener noreferrer";
-
-  const thumb = document.createElement("div");
-  thumb.className = "yt-thumb";
-
-  const image = document.createElement("img");
-  image.src =
-    video.thumbnail ||
-    `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
-
-  image.alt = title;
-  image.loading = "lazy";
-  image.decoding = "async";
-
-  image.onerror = () => {
-    image.src =
-      `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
-  };
-
-  thumb.appendChild(image);
-
-  const details = document.createElement("div");
-
-  const heading = document.createElement("strong");
-  heading.textContent = title;
-
-  const meta = document.createElement("small");
-  meta.textContent = published || `${category} / ${index + 1}`;
-
-  details.appendChild(heading);
-  details.appendChild(meta);
-
-  card.appendChild(thumb);
-  card.appendChild(details);
-
-  return card;
-}
-
-/* =========================================
-   YOUTUBE EMPTY STATE
-   ========================================= */
-
-function showYoutubeMessage(container, message) {
-  if (!container) return;
-
-  container.replaceChildren();
-
-  const element = document.createElement("div");
-  element.className = "yt-loading";
-  element.textContent = message;
-
-  container.appendChild(element);
-}
-
-/* =========================================
-   YOUTUBE RENDER
-   ========================================= */
-
-function renderYoutubeVideos(container, videos, category) {
-  if (!container) return;
-
-  container.replaceChildren();
-
-  if (!Array.isArray(videos) || videos.length === 0) {
-    showYoutubeMessage(
-      container,
-      "NO VIDEOS AVAILABLE RIGHT NOW."
-    );
-
-    return;
+  // Gentle depth effect on the hero sphere based on scroll
+  if (!reduced) {
+    let ticking = false;
+    addEventListener('scroll', () => {
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          const sphere = $('.hero-globe');
+          if (sphere && scrollY < innerHeight) sphere.style.translate = `0 ${scrollY * .09}px`;
+          ticking = false;
+        });
+        ticking = true;
+      }
+    }, { passive: true });
   }
+})();
 
-  videos.slice(0, 5).forEach((video, index) => {
-    const card = createVideoCard(video, index, category);
-
-    if (card) {
-      container.appendChild(card);
-    }
-  });
-
-  if (!container.children.length) {
-    showYoutubeMessage(
-      container,
-      "NO VIDEOS AVAILABLE RIGHT NOW."
-    );
-  }
-}
-
-/* =========================================
-   YOUTUBE FETCH
-   ========================================= */
-
-async function fetchYoutubeData() {
-  const response = await fetch(
-    LUKA_CONFIG.youtubeEndpoint,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json"
-      },
-      credentials: "same-origin",
-      cache: "no-store"
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`YouTube API error: ${response.status}`);
-  }
-
-  return response.json();
-}
-
-/* =========================================
-   YOUTUBE INITIALIZATION
-   ========================================= */
-
-async function initializeYoutube() {
-  const latestContainer = $("#youtubeLatest");
-  const popularContainer = $("#youtubePopular");
-
-  if (!latestContainer || !popularContainer) return;
-
+// Public content is managed from /admin.html. The site remains usable if the API is not configured yet.
+(async () => {
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   try {
-    const data = await fetchYoutubeData();
-
-    const latest =
-      Array.isArray(data.latest)
-        ? data.latest
-        : [];
-
-    const popular =
-      Array.isArray(data.popular)
-        ? data.popular
-        : [];
-
-    renderYoutubeVideos(
-      latestContainer,
-      latest,
-      "LATEST"
-    );
-
-    renderYoutubeVideos(
-      popularContainer,
-      popular,
-      "POPULAR"
-    );
-  } catch (error) {
-    console.error("[LuKa] YouTube loading failed:", error);
-
-    showYoutubeMessage(
-      latestContainer,
-      "VIDEOS COULD NOT BE LOADED."
-    );
-
-    showYoutubeMessage(
-      popularContainer,
-      "VIDEOS COULD NOT BE LOADED."
-    );
-  }
-}
-
-/* =========================================
-   EXTERNAL LINKS
-   ========================================= */
-
-function initializeExternalLinks() {
-  $$('a[target="_blank"]').forEach((link) => {
-    link.setAttribute("rel", "noopener noreferrer");
-  });
-}
-
-/* =========================================
-   PLATFORM EMBEDS
-   ========================================= */
-
-function initializeEmbeds() {
-  const embeds = $$("iframe");
-
-  embeds.forEach((iframe) => {
-    iframe.loading = "lazy";
-    iframe.setAttribute("allowfullscreen", "");
-  });
-}
-
-/* =========================================
-   IMAGE LOADING
-   ========================================= */
-
-function initializeImages() {
-  $$("img").forEach((image) => {
-    if (!image.hasAttribute("loading")) {
-      image.loading = "lazy";
+    const response = await fetch('/api/public');
+    if (response.ok) {
+      const data = await response.json(); const settings = data.settings || {}; const content = data.content || [];
+      const social = document.querySelectorAll('.social-list a');
+      const keys = ['youtube','instagram','x','apple_music'];
+      social.forEach((a,i) => { if (settings[keys[i]]) a.href = settings[keys[i]]; });
+      const bio = document.querySelector('.about-copy .body-copy'); if (bio && settings.artist_bio) bio.textContent = settings.artist_bio;
+      const name = document.querySelector('.hero-word'); if (name && settings.artist_name) name.textContent = settings.artist_name;
+      const releases = content.filter(x => x.kind === 'release');
+      if (releases.length) {
+        const featured = releases[0];
+        const title = document.querySelector('.track-info h3'); if (title) title.textContent = featured.title;
+        const desc = document.querySelector('.track-info p'); if (desc) desc.textContent = featured.description || 'Official release by LuKa.';
+        const arrow = document.querySelector('.track-info .circle-arrow'); if (arrow) { arrow.href = featured.external_url || featured.file_url || '#'; if (featured.file_url && /\.(mp3|wav|m4a|aac|ogg)(\?|$)/i.test(featured.file_url)) arrow.setAttribute('download',''); }
+        const art = document.querySelector('.album-art'); if (art && featured.artwork_url) { art.style.backgroundImage = `linear-gradient(0deg,rgba(0,0,0,.45),rgba(0,0,0,.05)),url("${featured.artwork_url.replace(/"/g,'%22')}")`; art.style.backgroundSize='cover'; art.style.backgroundPosition='center'; }
+        const disc = document.querySelector('.discography'); if (disc) { disc.innerHTML = '<span>THE DISCOGRAPHY</span><span>'+releases.length+' RELEASE'+(releases.length===1?'':'S')+'</span><span>↓</span>'; }
+      }
+      const visuals = content.filter(x => x.kind === 'visual');
+      const gallery = document.querySelector('.visual-gallery');
+      if (gallery && visuals.length) {
+        visuals.slice(0,6).forEach((item,i) => {
+          const media = item.artwork_url || (item.file_url && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.file_url) ? item.file_url : '');
+          const card = document.createElement('article'); card.className='visual-card reveal visible';
+          const link = item.external_url || item.file_url || '#';
+          card.innerHTML = `<a href="${safe(link)}" target="_blank" rel="noopener" class="visual-image" style="display:block;position:relative;aspect-ratio:4/5;background:#161616;overflow:hidden">${media?`<img src="${safe(media)}" alt="${safe(item.title)}" style="width:100%;height:100%;object-fit:cover">`:'<div class="liquid-metal"></div>'}<span class="image-number">${String(i+1).padStart(2,'0')}</span><span class="image-caption">${safe(item.title)}</span></a><p>${safe(item.description || 'LUКA — VISUAL')}</p>`;
+          gallery.appendChild(card);
+        });
+      }
     }
-
-    image.decoding = "async";
-  });
-}
-
-/* =========================================
-   PAGE VISIBILITY
-   ========================================= */
-
-function initializeVisibility() {
-  let wasHidden = false;
-
-  on(document, "visibilitychange", () => {
-    if (document.hidden) {
-      wasHidden = true;
-      return;
-    }
-
-    if (wasHidden) {
-      wasHidden = false;
-    }
-  });
-}
-
-/* =========================================
-   KEYBOARD ACCESSIBILITY
-   ========================================= */
-
-function initializeAccessibility() {
-  const toggle = $("#menuToggle");
-
-  if (!toggle) return;
-
-  toggle.setAttribute("aria-label", "Open navigation");
-  toggle.setAttribute("type", "button");
-}
-
-/* =========================================
-   ERROR HANDLING
-   ========================================= */
-
-window.addEventListener("error", (event) => {
-  console.error(
-    "[LuKa] Website error:",
-    event.message
-  );
-});
-
-window.addEventListener("unhandledrejection", (event) => {
-  console.error(
-    "[LuKa] Unhandled promise:",
-    event.reason
-  );
-});
-
-/* =========================================
-   INITIALIZE WEBSITE
-   ========================================= */
-
-function initializeWebsite() {
-  initializeYear();
-  initializeNavigation();
-  initializeProgress();
-  initializeCursor();
-  initializeReveal();
-  initializeAnchorLinks();
-  initializeExternalLinks();
-  initializeEmbeds();
-  initializeImages();
-  initializeVisibility();
-  initializeAccessibility();
-
-  initializeYoutube();
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener(
-    "DOMContentLoaded",
-    initializeWebsite,
-    { once: true }
-  );
-} else {
-  initializeWebsite();
-}
+  } catch (_) { /* Keep the designed static fallback visible. */ }
+  try {
+    const r = await fetch('/api/youtube'); if (!r.ok) return; const data = await r.json();
+    const render = (list, target) => { const el=document.querySelector(target); if(!el)return; if(!list?.length){el.innerHTML='<p class="yt-loading">NO VIDEOS AVAILABLE YET.</p>';return;} el.innerHTML=list.map(v=>`<a class="yt-card" href="${safe(v.url)}" target="_blank" rel="noopener"><div class="yt-thumb"><img src="${safe(v.thumbnail)}" alt=""></div><div><strong>${safe(v.title)}</strong><small>${Number(v.views||0).toLocaleString()} VIEWS</small></div></a>`).join(''); };
+    render(data.latest,'#ytLatest'); render(data.popular,'#ytPopular');
+  } catch (_) { const a=document.querySelector('#ytLatest'); if(a)a.innerHTML='<p class="yt-loading">CHANNEL FEED WILL APPEAR AFTER API SETUP.</p>'; }
+})();
