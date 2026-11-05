@@ -4,69 +4,12 @@ const ADMIN_USERNAME = 'LuKa';
 const APPLE_STOREFRONT = 'us';
 
 // ==========================================
-// القيم الافتراضية المؤقتة (للتأكد من عمل الدخول)
-// ==========================================
-const DEFAULT_ADMIN_PASSWORD = 'Luka1275@';
-const DEFAULT_SESSION_SECRET = 'a7d3f9e2c1b8a5f4e6d9c3b2a1f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0';
-
-// ==========================================
 // Utilities
 // ==========================================
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
 });
-
-function b64url(bytes) {
-  let binary = '';
-  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function unb64url(value) {
-  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)), char => char.charCodeAt(0));
-}
-
-async function hmac(secret, data) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
-}
-
-function configuredAdminUsername(env) {
-  return String(env.ADMIN_USERNAME || ADMIN_USERNAME).trim();
-}
-
-async function makeToken(env) {
-  const secret = env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
-  const payload = b64url(new TextEncoder().encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
-  const sig = b64url(await hmac(secret, payload));
-  return `${payload}.${sig}`;
-}
-
-async function validSession(request, env) {
-  const cookieHeader = request.headers.get('Cookie') || '';
-  const token = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  if (!token) return false;
-  const [payload, signature] = token.split('.');
-  if (!payload || !signature) return false;
-  try {
-    const secret = env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
-    const expected = b64url(await hmac(secret, payload));
-    if (expected !== signature) return false;
-    const data = JSON.parse(new TextDecoder().decode(unb64url(payload)));
-    return Number(data.exp) > Math.floor(Date.now() / 1000);
-  } catch {
-    return false;
-  }
-}
-
-function sessionCookie(token) {
-  return `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}`;
-}
-
-function clearCookie() {
-  return `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`;
-}
 
 function cleanText(value, max = 500) {
   return String(value ?? '').trim().slice(0, max);
@@ -90,54 +33,36 @@ async function publicContent(env) {
 }
 
 // ==========================================
-// YouTube Integration (يعتمد على settings.youtube)
+// YouTube Integration
 // ==========================================
-
-/**
- * تحويل أي شكل من أشكال روابط يوتيوب إلى معرّف مقبول من الـ API.
- * يدعم:
- *   - https://youtube.com/@notlwka
- *   - https://www.youtube.com/@notlwka/videos
- *   - https://youtube.com/channel/UCxxxxxxxxxxxxx
- *   - @notlwka
- *   - UCxxxxxxxxxxxxx
- *   - notlwka
- */
 function parseYouTubeTarget(value) {
   const raw = String(value || '').trim();
   if (!raw) return null;
 
-  // إذا كان ID مباشر (يبدأ بـ UC)
   if (/^UC[A-Za-z0-9_-]{22}$/.test(raw)) {
     return { id: raw };
   }
 
-  // إذا كان Handle مباشر (@xxx)
   if (raw.startsWith('@')) {
     return { forHandle: raw.slice(1) };
   }
 
-  // إذا كان Handle بدون @ (xxx)
   if (!raw.includes('/') && !raw.includes('.')) {
     return { forHandle: raw };
   }
 
-  // محاولة تفسيره كرابط
   try {
     const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
     const parts = url.pathname.split('/').filter(Boolean);
 
-    // /channel/UCxxxx
     if (parts[0] === 'channel' && parts[1]) {
       return { id: parts[1] };
     }
 
-    // /@handle
     if (parts[0]?.startsWith('@')) {
       return { forHandle: parts[0].slice(1) };
     }
 
-    // /c/name أو /user/name (قديم)
     if ((parts[0] === 'c' || parts[0] === 'user') && parts[1]) {
       return { forHandle: parts[1] };
     }
@@ -149,12 +74,10 @@ function parseYouTubeTarget(value) {
 }
 
 async function youtube(env, settings) {
-  // 1. التحقق من مفتاح API
   if (!env.YOUTUBE_API_KEY) {
     return { enabled: false, error: 'YOUTUBE_API_KEY not configured', latest: [], popular: [] };
   }
 
-  // 2. قراءة رابط القناة من الإعدادات
   const rawTarget = String(settings.youtube || '').trim();
   if (!rawTarget) {
     return { enabled: false, error: 'youtube URL not set in settings', latest: [], popular: [] };
@@ -166,7 +89,6 @@ async function youtube(env, settings) {
   }
 
   try {
-    // 3. جلب القناة
     const channelParams = new URLSearchParams({
       part: 'snippet,contentDetails',
       key: env.YOUTUBE_API_KEY,
@@ -191,7 +113,6 @@ async function youtube(env, settings) {
       return { enabled: true, error: 'uploads playlist not found', latest: [], popular: [] };
     }
 
-    // 4. جلب آخر الفيديوهات
     const playlistParams = new URLSearchParams({
       part: 'snippet,contentDetails',
       playlistId,
@@ -209,7 +130,6 @@ async function youtube(env, settings) {
       return { enabled: true, channelTitle: channel.snippet?.title || '', latest: [], popular: [] };
     }
 
-    // 5. جلب إحصائيات الفيديوهات
     const videoParams = new URLSearchParams({
       part: 'snippet,statistics',
       id: ids.join(','),
@@ -321,21 +241,16 @@ export default {
     const path = url.pathname;
 
     try {
-      // --- Authentication ---
+      // --- Auth (Open Access) ---
       if (path === '/api/login' && request.method === 'POST') {
-        const adminPassword = env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
-        const body = await request.json();
-        const username = String(body.username || '').trim();
-        const password = String(body.password || '');
-        
-        if (username !== configuredAdminUsername(env) || password !== adminPassword) {
-          return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
-        }
-        return json({ ok: true }, 200, { 'set-cookie': sessionCookie(await makeToken(env)) });
+        return json({ ok: true });
       }
-
-      if (path === '/api/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
-      if (path === '/api/session' && request.method === 'GET') return json({ authenticated: await validSession(request, env) });
+      if (path === '/api/logout' && request.method === 'POST') {
+        return json({ ok: true });
+      }
+      if (path === '/api/session' && request.method === 'GET') {
+        return json({ authenticated: true });
+      }
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
@@ -369,29 +284,32 @@ export default {
         return json(await appleMusic(env, settings), 200, { 'cache-control': 'public, max-age=1800' });
       }
 
-      // --- Public Tickets ---
+      // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
-        const body = await request.json();
-        const name = cleanText(body.name, 120);
-        const email = cleanText(body.email, 200);
-        const subject = cleanText(body.subject, 80);
-        const message = cleanText(body.message, 5000);
+        try {
+          const body = await request.json();
+          const name = cleanText(body.name, 120);
+          const email = cleanText(body.email, 200);
+          const subject = cleanText(body.subject, 80);
+          const message = cleanText(body.message, 5000);
 
-        if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
-        if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
+          if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
+          if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
 
-        const result = await env.DB.prepare(
-          "INSERT INTO tickets (name, email, subject, message, status, created_at) VALUES (?, ?, ?, ?, 'open', datetime('now'))"
-        ).bind(name, email, subject, message).run();
+          const result = await env.DB.prepare(
+            "INSERT INTO tickets (name, email, subject, message, status, created_at) VALUES (?, ?, ?, ?, 'open', datetime('now'))"
+          ).bind(name, email, subject, message).run();
 
-        return json({ ok: true, ticketId: result.meta.last_row_id });
+          return json({ ok: true, ticketId: result.meta.last_row_id });
+        } catch (err) {
+          return json({ error: 'فشل حفظ التذكرة', detail: err.message }, 500);
+        }
       }
 
-      // --- Admin Protected Routes ---
+      // --- Admin Routes (Open) ---
       if (path.startsWith('/api/admin/')) {
-        if (!(await validSession(request, env))) return json({ error: 'غير مصرح' }, 401);
-
+        // Content
         if (path === '/api/admin/content' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
           return json({ content: result.results || [] });
@@ -420,6 +338,7 @@ export default {
           return json({ ok: true });
         }
 
+        // Settings
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
           const body = await request.json();
@@ -432,6 +351,7 @@ export default {
           return json({ ok: true });
         }
 
+        // Upload
         if (path === '/api/admin/upload' && request.method === 'POST') {
           const form = await request.formData();
           const file = form.get('file');
@@ -443,11 +363,17 @@ export default {
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
 
+        // Tickets (List)
         if (path === '/api/admin/tickets' && request.method === 'GET') {
-          const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
-          return json({ tickets: result.results || [] });
+          try {
+            const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
+            return json({ tickets: result.results || [] });
+          } catch (err) {
+            return json({ tickets: [], error: err.message }, 500);
+          }
         }
 
+        // Tickets (Update / Delete)
         const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
           const body = await request.json();
@@ -474,7 +400,7 @@ export default {
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       return env.ASSETS.fetch(request);
     } catch (error) {
-      return json({ error: 'حدث خطأ في الخادم', detail: env.ENVIRONMENT === 'development' ? String(error) : undefined }, 500);
+      return json({ error: 'حدث خطأ في الخادم', detail: error.message }, 500);
     }
   }
 };
