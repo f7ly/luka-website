@@ -220,7 +220,7 @@
     }
   };
 
-  // 09. AUDIO PLAYER (Fixed Loading & Play Icons)
+  // 09. AUDIO PLAYER
   const Player = {
     p: null, rdy: false, ply: false, idx: 0, vids: [], bar: null, tEl: null, pBtn: null, prBtn: null, nxBtn: null, prg: null, cEl: null, dEl: null, int: null,
     
@@ -279,9 +279,14 @@
         if (this.p && this.rdy) this.p.seekTo((e.target.value / 100) * this.p.getDuration(), true); 
       });
       
+      // إجبار المتصفح على التشغيل عند الضغط على زر الفينيل
       $$(SEL.play).forEach(b => b.addEventListener('click', e => {
         e.preventDefault(); 
-        this.tog(); 
+        if (this.p && this.rdy) {
+          this.p.unMute(); 
+          this.p.setVolume(100);
+          this.p.playVideo();
+        }
         this.bar.classList.remove('hidden');
       }));
     },
