@@ -223,7 +223,7 @@
   });
 
   // ==========================================
-  // TICKETS
+  // TICKETS (ADMIN ONLY)
   // ==========================================
   async function loadTickets() {
     try {
@@ -239,11 +239,11 @@
   }
 
   function updateTicketBadge() {
-    const unreadCount = tickets.filter((t) => t.status === 'open').length;
+    const openCount = tickets.filter((t) => t.status === 'open').length;
     const badge = $('#ticketBadge');
     if (badge) {
-      badge.textContent = unreadCount;
-      badge.classList.toggle('hidden', unreadCount === 0);
+      badge.textContent = openCount;
+      badge.classList.toggle('hidden', openCount === 0);
     }
   }
 
@@ -275,22 +275,27 @@
           <span class="status-pill ${t.status}">${statusLabels[t.status] || t.status}</span>
         </div>
         <div class="ticket-body">${escapeHtml(t.message)}</div>
+        
+        ${t.image_url ? `<div style="margin-top:10px;"><a href="${escapeHtml(t.image_url)}" target="_blank" rel="noopener" style="color:#4ade80;font-size:12px;">📎 عرض المرفق</a></div>` : ''}
+        
         <div class="ticket-actions">
-          ${t.status !== 'in_progress' && t.status !== 'closed' 
-            ? `<button class="ghost small" data-action="in_progress" data-id="${t.id}">بدء المعالجة</button>` 
+          ${t.status === 'open' 
+            ? `<button class="ghost small" data-action="in_progress" data-id="${t.id}">📥 استلام التذكرة</button>` 
             : ''}
-          ${t.status !== 'closed' 
-            ? `<button class="ghost small" data-action="closed" data-id="${t.id}">إغلاق</button>` 
+          ${t.status === 'in_progress' 
+            ? `<button class="ghost small" data-action="closed" data-id="${t.id}">✅ إغلاق التذكرة</button>` 
             : ''}
           ${t.status === 'closed' 
-            ? `<button class="ghost small" data-action="open" data-id="${t.id}">إعادة فتح</button>` 
+            ? `<button class="ghost small" data-action="open" data-id="${t.id}">🔄 إعادة فتح</button>` 
             : ''}
-          <button class="ghost danger small" data-action="delete" data-id="${t.id}">حذف</button>
+          <button class="ghost danger small" data-action="delete" data-id="${t.id}">🗑️ حذف</button>
         </div>
-        ${t.admin_reply ? `<div class="ticket-message"><strong>رد الإدارة:</strong><br>${escapeHtml(t.admin_reply)}</div>` : ''}
+        
+        ${t.admin_reply ? `<div class="ticket-message"><strong>ردك السابق:</strong><br>${escapeHtml(t.admin_reply)}</div>` : ''}
+        
         <form class="reply-form" data-reply-id="${t.id}">
-          <textarea placeholder="اكتب ردك..." name="reply" rows="3">${escapeHtml(t.admin_reply || '')}</textarea>
-          <button class="primary compact" type="submit">حفظ الرد</button>
+          <textarea placeholder="اكتب ردك للزائر..." name="reply" rows="3">${escapeHtml(t.admin_reply || '')}</textarea>
+          <button class="primary compact" type="submit">إرسال الرد</button>
         </form>
       </article>
     `).join('');
@@ -328,12 +333,17 @@
         e.preventDefault();
         const id = form.dataset.replyId;
         const reply = form.querySelector('textarea').value.trim();
+        if (reply.length < 2) {
+          alert('اكتب رسالة أطول');
+          return;
+        }
         try {
           await request(`/api/admin/tickets/${id}`, {
             method: 'PUT',
             body: JSON.stringify({ admin_reply: reply })
           });
           loadTickets();
+          alert('تم إرسال الرد بنجاح!');
         } catch (err) { alert(err.message); }
       });
     });
