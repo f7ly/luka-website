@@ -680,6 +680,8 @@
           img.className = 'vinyl-artwork';
           vinyl.insertBefore(img, vinyl.querySelector('.vinyl-center'));
         }
+        // إزالة الخلفية القديمة (إذا وجدت) ووضع الصورة
+        vinyl.style.backgroundImage = 'none'; 
         img.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
       }
     },
