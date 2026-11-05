@@ -2,7 +2,7 @@
  * ============================================================================
  * LuKa® - Official Artist Universe
  * Main JavaScript File
- * Version: 3.0.0 (Full - Fixed)
+ * Version: 3.1.0 (Full - YouTube Modal + My Tickets)
  * ============================================================================
  */
 
@@ -57,6 +57,8 @@
     ytGrid: '.yt-grid',
     ytPlaceholder: '.yt-video-placeholder',
     anchorLinks: 'a[href^="#"]',
+    latestVideoTitle: '#latestVideoTitle',
+    myTicketsBtn: '#myTicketsBtn',
   };
 
   // ==========================================================================
@@ -159,7 +161,93 @@
   }
 
   // ==========================================================================
-  // 03. PRELOADER
+  // 03. MY TICKETS (localStorage)
+  // ==========================================================================
+  const MyTickets = {
+    STORAGE_KEY: 'luka_my_tickets',
+
+    getSaved() {
+      try {
+        return JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]');
+      } catch { return []; }
+    },
+
+    save(ticketId) {
+      try {
+        const tickets = this.getSaved();
+        if (!tickets.includes(ticketId)) {
+          tickets.unshift(ticketId);
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
+        }
+      } catch {}
+    },
+
+    initButton() {
+      const btn = $(SELECTORS.myTicketsBtn);
+      if (!btn) return;
+
+      const saved = this.getSaved();
+
+      if (saved.length === 0) {
+        btn.classList.add('hidden');
+        return;
+      }
+
+      btn.classList.remove('hidden');
+
+      // If only one ticket → go directly. If more → show list.
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (saved.length === 1) {
+          window.location.href = `/ticket.html?id=${saved[0]}`;
+        } else {
+          this.showList(saved);
+        }
+      });
+    },
+
+    showList(tickets) {
+      const existing = document.getElementById('my-tickets-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'my-tickets-modal';
+      modal.style.cssText = `
+        position: fixed; inset: 0; z-index: 9999;
+        background: rgba(0,0,0,0.92);
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+      `;
+
+      modal.innerHTML = `
+        <div style="background:#0a0a0a; border:1px solid #222; border-radius:12px; padding:28px; max-width:420px; width:100%;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+            <h3 style="margin:0; font-family:'Space Grotesk',sans-serif; font-size:18px;">My Tickets</h3>
+            <button id="closeTicketsModal" style="background:none; border:none; color:#888; font-size:22px; cursor:pointer;">×</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${tickets.map(id => `
+              <a href="/ticket.html?id=${id}" style="padding:14px 18px; background:#111; border:1px solid #222; border-radius:8px; color:#fff; text-decoration:none; display:flex; justify-content:space-between; align-items:center; font-family:'JetBrains Mono',monospace; font-size:12px; transition:background .2s;"
+                 onmouseover="this.style.background='#1a1a1a'" onmouseout="this.style.background='#111'">
+                <span>Ticket #${id}</span>
+                <span style="color:#888;">↗</span>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.remove();
+      });
+
+      document.body.appendChild(modal);
+      document.getElementById('closeTicketsModal').addEventListener('click', () => modal.remove());
+    },
+  };
+
+  // ==========================================================================
+  // 04. PRELOADER
   // ==========================================================================
   const Preloader = {
     element: null,
@@ -196,7 +284,7 @@
   };
 
   // ==========================================================================
-  // 04. CUSTOM CURSOR
+  // 05. CUSTOM CURSOR
   // ==========================================================================
   const Cursor = {
     dot: null,
@@ -232,7 +320,7 @@
         }
       }, { passive: true });
 
-      const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item';
+      const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item, .streaming-card';
 
       document.addEventListener('mouseover', (e) => {
         if (e.target.closest && e.target.closest(hoverSelector)) {
@@ -266,7 +354,7 @@
   };
 
   // ==========================================================================
-  // 05. SCROLL PROGRESS
+  // 06. SCROLL PROGRESS
   // ==========================================================================
   const ScrollProgress = {
     bar: null,
@@ -296,7 +384,7 @@
   };
 
   // ==========================================================================
-  // 06. NAVIGATION
+  // 07. NAVIGATION
   // ==========================================================================
   const Navigation = {
     menuBtn: null,
@@ -353,7 +441,7 @@
   };
 
   // ==========================================================================
-  // 07. SCROLL REVEAL
+  // 08. SCROLL REVEAL
   // ==========================================================================
   const ScrollReveal = {
     init() {
@@ -387,7 +475,7 @@
   };
 
   // ==========================================================================
-  // 08. MAGNETIC BUTTONS
+  // 09. MAGNETIC BUTTONS
   // ==========================================================================
   const MagneticButtons = {
     init() {
@@ -403,9 +491,7 @@
     attach(button) {
       let hovering = false;
 
-      button.addEventListener('mouseenter', () => {
-        hovering = true;
-      });
+      button.addEventListener('mouseenter', () => { hovering = true; });
 
       button.addEventListener('mousemove', (e) => {
         if (!hovering) return;
@@ -428,7 +514,7 @@
   };
 
   // ==========================================================================
-  // 09. MEDIA PLAYER
+  // 10. MEDIA PLAYER
   // ==========================================================================
   const MediaPlayer = {
     state: {
@@ -471,7 +557,7 @@
   };
 
   // ==========================================================================
-  // 10. SUPPORT TICKET FORM
+  // 11. SUPPORT TICKET FORM
   // ==========================================================================
   const TicketForm = {
     form: null,
@@ -567,7 +653,8 @@
         const ticketId = result.ticketId || result.id;
 
         if (ticketId) {
-          this.setStatus('Ticket created! Redirecting to your ticket...', 'success');
+          MyTickets.save(ticketId);
+          this.setStatus('Ticket created! Redirecting...', 'success');
           this.form.reset();
           setTimeout(() => {
             window.location.href = `/ticket.html?id=${ticketId}`;
@@ -592,10 +679,11 @@
   };
 
   // ==========================================================================
-  // 11. YOUTUBE INTEGRATION
+  // 12. YOUTUBE INTEGRATION (with Modal Player)
   // ==========================================================================
   const YouTube = {
     latestVideo: null,
+    allVideos: [],
 
     init() {
       if (!CONFIG.features.youtubeIntegration) return;
@@ -620,25 +708,37 @@
           return;
         }
 
-        if (!data.latest?.length && !data.popular?.length) {
+        const latest = data.latest || [];
+        const popular = data.popular || [];
+
+        if (!latest.length && !popular.length) {
           this.showError('No videos available.');
           return;
         }
 
-        const latest = data.latest?.[0] || data.popular?.[0];
-        if (latest) {
-          this.latestVideo = latest;
-          this.renderMainPlayer(latest);
-        }
+        // Latest video → main player
+        const latestVideo = latest[0] || popular[0];
+        this.latestVideo = latestVideo;
 
-        const allVideos = [
-          ...(data.latest || []),
-          ...(data.popular || []),
-        ];
-        const uniqueVideos = allVideos.filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i);
-        this.renderGrid(uniqueVideos.slice(0, 3));
+        // All unique videos
+        this.allVideos = [...latest, ...popular].filter((v, i, arr) =>
+          arr.findIndex(x => x.id === v.id) === i
+        );
 
-        this.bindMusicPlayButton(latest);
+        // Render main player
+        this.renderMainPlayer(latestVideo);
+
+        // Update latest video title in Music section
+        this.updateLatestTitle(latestVideo);
+
+        // Side list = (latest 3) + (popular 3) unique, excluding the main video
+        const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
+          .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
+          .slice(0, 4);
+        this.renderSideVideos(sideVideos);
+
+        // Bind play button in Music section
+        this.bindMusicPlayButton(latestVideo);
 
       } catch (error) {
         logError('YouTube fetch failed:', error);
@@ -646,25 +746,32 @@
       }
     },
 
+    updateLatestTitle(video) {
+      const titleEl = $(SELECTORS.latestVideoTitle);
+      if (titleEl && video) {
+        titleEl.textContent = video.title || 'Latest Video';
+      }
+    },
+
     showLoading() {
-      const placeholder = $(SELECTORS.ytPlaceholder);
-      if (placeholder) {
-        placeholder.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; gap:15px;">
+      const wrap = $(SELECTORS.ytVideoWrap);
+      if (wrap) {
+        wrap.innerHTML = `
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:15px; background:#0a0a0a; color:#888;">
             <div style="width:40px; height:40px; border:2px solid rgba(255,255,255,0.1); border-top-color:#fff; border-radius:50%; animation:spin 1s linear infinite;"></div>
-            <span>Loading videos...</span>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; text-transform:uppercase; letter-spacing:.1em;">Loading latest video...</span>
           </div>
         `;
       }
     },
 
     showError(message) {
-      const placeholder = $(SELECTORS.ytPlaceholder);
-      if (placeholder) {
-        placeholder.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; gap:10px; color:#f87171; padding:20px; text-align:center;">
+      const wrap = $(SELECTORS.ytVideoWrap);
+      if (wrap) {
+        wrap.innerHTML = `
+          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:10px; background:#0a0a0a; color:#f87171; padding:20px; text-align:center;">
             <span style="font-size:24px;">⚠</span>
-            <span style="font-size:11px;">${escapeHtml(message)}</span>
+            <span style="font-size:11px; font-family:'JetBrains Mono',monospace;">${escapeHtml(message)}</span>
           </div>
         `;
       }
@@ -675,51 +782,47 @@
       if (!wrap || !video) return;
 
       wrap.innerHTML = '';
-
       const iframe = document.createElement('iframe');
       iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`;
-      iframe.style.cssText = 'width:100%; height:100%; border:none;';
       iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
       iframe.allowFullscreen = true;
       iframe.loading = 'lazy';
-      iframe.title = video.title || 'YouTube video';
-
+      iframe.title = video.title || 'Latest video';
       wrap.appendChild(iframe);
     },
 
-    renderGrid(videos) {
+    renderSideVideos(videos) {
       const grid = $(SELECTORS.ytGrid);
       if (!grid) return;
 
       grid.innerHTML = '';
 
       videos.forEach((video) => {
-        const card = createElement('div', 'yt-card');
-        card.dataset.videoId = video.id;
+        const card = createElement('a', 'yt-card');
+        card.href = video.url || '#';
+        card.target = '_blank';
+        card.rel = 'noopener noreferrer';
 
         const thumb = createElement('div', 'yt-thumb');
         if (video.thumbnail) {
           thumb.style.backgroundImage = `url(${safeURL(video.thumbnail)})`;
-          thumb.style.backgroundSize = 'cover';
-          thumb.style.backgroundPosition = 'center';
         }
 
         if (video.views) {
           const badge = createElement('span', '', formatNumber(video.views) + ' views');
-          badge.style.cssText = 'position:absolute; bottom:8px; right:8px; background:rgba(0,0,0,.85); color:#fff; font-size:10px; padding:2px 6px; border-radius:2px;';
-          thumb.style.position = 'relative';
+          badge.style.cssText = 'position:absolute; bottom:6px; right:6px; background:rgba(0,0,0,.85); color:#fff; font-size:9px; padding:2px 5px; border-radius:2px; font-family:"JetBrains Mono",monospace;';
           thumb.appendChild(badge);
         }
 
         card.appendChild(thumb);
 
-        const title = createElement('span', '', video.title || '');
-        title.style.cssText = 'font-size:11px; margin-top:6px; color:#ccc; display:block; line-height:1.4;';
+        const title = createElement('div', 'yt-thumb-title', video.title || '');
         card.appendChild(title);
 
-        card.addEventListener('click', () => {
-          if (video.url) window.open(video.url, '_blank', 'noopener,noreferrer');
-        });
+        if (video.views) {
+          const views = createElement('div', 'yt-thumb-views', formatNumber(video.views) + ' views');
+          card.appendChild(views);
+        }
 
         grid.appendChild(card);
       });
@@ -730,20 +833,74 @@
       const btn = $('.play-btn');
       if (!btn) return;
 
+      // Prevent double-binding
       const newBtn = btn.cloneNode(true);
       btn.parentNode.replaceChild(newBtn, btn);
 
       newBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        if (video.url) {
-          window.open(video.url, '_blank', 'noopener,noreferrer');
+        this.openVideoModal(video);
+      });
+    },
+
+    openVideoModal(video) {
+      const existing = document.getElementById('video-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'video-modal';
+      modal.style.cssText = `
+        position: fixed; inset: 0; z-index: 9999;
+        background: rgba(0,0,0,0.95);
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+        animation: modalFadeIn 0.3s ease;
+      `;
+
+      modal.innerHTML = `
+        <div style="position:relative; width:100%; max-width:960px;">
+          <button id="closeVideoModal" style="
+            position:absolute; top:-48px; right:0;
+            background:none; border:none; color:#fff;
+            font-size:32px; cursor:pointer; line-height:1;
+            padding:8px 12px; opacity:.7; transition:opacity .2s;
+          " aria-label="Close video">×</button>
+          <div style="aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; box-shadow:0 20px 80px rgba(0,0,0,0.8);">
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/${video.id}?rel=0&autoplay=1&modestbranding=1"
+              style="width:100%; height:100%; border:none; display:block;"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+              title="${escapeHtml(video.title || 'Video')}"
+            ></iframe>
+          </div>
+        </div>
+      `;
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.remove();
+      });
+
+      document.body.appendChild(modal);
+
+      const closeBtn = document.getElementById('closeVideoModal');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => modal.remove());
+        closeBtn.addEventListener('mouseenter', () => closeBtn.style.opacity = '1');
+        closeBtn.addEventListener('mouseleave', () => closeBtn.style.opacity = '.7');
+      }
+
+      document.addEventListener('keydown', function esc(e) {
+        if (e.key === 'Escape') {
+          modal.remove();
+          document.removeEventListener('keydown', esc);
         }
       });
     },
   };
 
   // ==========================================================================
-  // 12. PUBLIC DATA
+  // 13. PUBLIC DATA
   // ==========================================================================
   const PublicData = {
     async load() {
@@ -798,7 +955,10 @@
       const title = $('.track-details h4');
       const link = $('.track-link');
 
-      if (title) title.textContent = releases[0].title || 'Latest Release';
+      // Only update if YouTube hasn't already set it
+      if (title && !title.textContent.includes('Video')) {
+        title.textContent = releases[0].title || 'Latest Release';
+      }
       if (link && releases[0].external_url) {
         link.href = releases[0].external_url;
         link.target = '_blank';
@@ -812,7 +972,7 @@
   };
 
   // ==========================================================================
-  // 13. SMOOTH SCROLL
+  // 14. SMOOTH SCROLL
   // ==========================================================================
   const SmoothScroll = {
     init() {
@@ -847,7 +1007,7 @@
   };
 
   // ==========================================================================
-  // 14. GLOBAL ERROR HANDLING
+  // 15. GLOBAL ERROR HANDLING
   // ==========================================================================
   function setupGlobalErrorHandling() {
     window.addEventListener('error', (e) => {
@@ -860,7 +1020,7 @@
   }
 
   // ==========================================================================
-  // 15. INITIALIZATION
+  // 16. INITIALIZATION
   // ==========================================================================
   function initApp() {
     log('🚀 Initializing LuKa Website...');
@@ -874,6 +1034,7 @@
     MediaPlayer.init();
     TicketForm.init();
     SmoothScroll.init();
+    MyTickets.initButton();
 
     YouTube.init();
     PublicData.load();
