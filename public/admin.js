@@ -1,20 +1,251 @@
 (() => {
- const $=s=>document.querySelector(s); let items=[];
- const loginView=$('#loginView'), dashboard=$('#dashboard'), editor=$('#editor');
- const request=async (url,opts={})=>{const r=await fetch(url,{credentials:'same-origin',...opts});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'تعذر تنفيذ الطلب');return d};
- const val=id=>$('#'+id).value;
- async function boot(){try{const s=await request('/api/session');if(s.authenticated)showDashboard()}catch{}}
- function showDashboard(){loginView.classList.add('hidden');dashboard.classList.remove('hidden');$('#logout').classList.remove('hidden');loadItems();loadSettings()}
- $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#loginError').textContent='';try{await request('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:val('password')})});showDashboard()}catch(err){$('#loginError').textContent=err.message}});
- $('#logout').addEventListener('click',async()=>{await request('/api/logout',{method:'POST'});location.reload()});
- document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('#contentTab').classList.toggle('hidden',b.dataset.tab!=='content');$('#linksTab').classList.toggle('hidden',b.dataset.tab!=='links')}));
- $('#newItem').addEventListener('click',()=>openEditor());$('#cancelEdit').addEventListener('click',()=>editor.classList.add('hidden'));
- function openEditor(item=null){$('#contentForm').reset();$('#itemId').value=item?.id||'';$('#kind').value=item?.kind||'release';$('#title').value=item?.title||'';$('#description').value=item?.description||'';$('#externalUrl').value=item?.external_url||'';$('#artworkUrl').value=item?.artwork_url||'';$('#sortOrder').value=item?.sort_order||0;$('#published').checked=item?!!item.published:true;$('#mediaFile').value='';$('#editorTitle').textContent=item?'تعديل المحتوى':'إضافة محتوى جديد';$('#uploadStatus').textContent='';$('#formError').textContent='';editor.classList.remove('hidden');editor.scrollIntoView({behavior:'smooth',block:'start'})}
- async function loadItems(){try{const d=await request('/api/admin/content');items=d.content||[];$('#totalCount').textContent=items.filter(x=>x.published).length;renderItems()}catch(e){$('#items').innerHTML=`<div class="empty">${e.message}</div>`}}
- function renderItems(){if(!items.length){$('#items').innerHTML='<div class="empty">ما أضفت أي محتوى حتى الآن. ابدأ بإضافة أول إصدار أو مقطع.</div>';return}$('#items').innerHTML=items.map(i=>`<article class="item"><div class="thumb">${i.artwork_url?`<img src="${esc(i.artwork_url)}" alt="">`:i.kind==='release'?'♫':'▶'}</div><div class="item-info"><strong>${esc(i.title)}</strong><small>${i.kind==='release'?'MUSIC RELEASE':'VISUAL'} · ${i.published?'PUBLISHED':'HIDDEN'}</small></div><div class="item-actions"><button data-edit="${i.id}">تعديل</button><button class="delete" data-delete="${i.id}">حذف</button></div></article>`).join('');document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditor(items.find(x=>x.id==b.dataset.edit)));document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('تأكيد حذف هذا المحتوى؟'))return;try{await request('/api/admin/content/'+b.dataset.delete,{method:'DELETE'});loadItems()}catch(e){alert(e.message)}})}
- const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- $('#contentForm').addEventListener('submit',async e=>{e.preventDefault();$('#formError').textContent='';const save=$('#saveItem');save.disabled=true;let fileUrl=items.find(x=>String(x.id)===val('itemId'))?.file_url||'';try{const file=$('#mediaFile').files[0];if(file){$('#uploadStatus').textContent='جاري رفع الملف...';const fd=new FormData();fd.append('file',file);const up=await request('/api/admin/upload',{method:'POST',body:fd});fileUrl=up.url;$('#uploadStatus').textContent='تم رفع الملف'}const body={kind:val('kind'),title:val('title'),description:val('description'),file_url:fileUrl,external_url:val('externalUrl'),artwork_url:val('artworkUrl'),sort_order:Number(val('sortOrder')),published:$('#published').checked};const id=val('itemId');await request(id?'/api/admin/content/'+id:'/api/admin/content',{method:id?'PUT':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});editor.classList.add('hidden');await loadItems()}catch(err){$('#formError').textContent=err.message}finally{save.disabled=false}});
- async function loadSettings(){try{const d=await request('/api/admin/settings');for(const k of ['artist_name','artist_bio','youtube','instagram','x','apple_music'])$('#'+k).value=d.settings[k]||''}catch{}}
- $('#settingsForm').addEventListener('submit',async e=>{e.preventDefault();const body={};for(const k of ['artist_name','artist_bio','youtube','instagram','x','apple_music'])body[k]=val(k);try{await request('/api/admin/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)});$('#settingsStatus').textContent='تم الحفظ بنجاح'}catch(err){$('#settingsStatus').textContent=err.message}});
- boot();
+  const $ = (selector) => document.querySelector(selector);
+  let items = [];
+
+  const loginView = $('#loginView');
+  const dashboard = $('#dashboard');
+  const editor = $('#editor');
+  const logoutBtn = $('#logout');
+
+  const request = async (url, opts = {}) => {
+    const res = await fetch(url, { credentials: 'same-origin', ...opts });
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data.error || 'تعذر تنفيذ الطلب');
+    return data;
+  };
+
+  const val = (id) => $('#' + id).value;
+
+  function showDashboard() {
+    loginView.classList.add('hidden');
+    dashboard.classList.remove('hidden');
+    logoutBtn.classList.remove('hidden');
+    loadItems();
+    loadSettings();
+  }
+
+  function hideDashboard() {
+    loginView.classList.remove('hidden');
+    dashboard.classList.add('hidden');
+    logoutBtn.classList.add('hidden');
+  }
+
+  async function boot() {
+    try {
+      const session = await request('/api/session');
+      if (session.authenticated) showDashboard();
+    } catch {
+      hideDashboard();
+    }
+  }
+
+  $('#loginForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const username = $('#username').value.trim();
+    const password = $('#password').value;
+    $('#loginError').textContent = '';
+
+    try {
+      await request('/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      showDashboard();
+    } catch (error) {
+      $('#loginError').textContent = error.message;
+    }
+  });
+
+  $('#logout').addEventListener('click', async () => {
+    try {
+      await request('/api/logout', { method: 'POST' });
+    } catch {}
+    location.reload();
+  });
+
+  document.querySelectorAll('.tab').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab === button));
+      const card = button.dataset.tab;
+      $('#contentTab').classList.toggle('hidden', card !== 'content');
+      $('#linksTab').classList.toggle('hidden', card !== 'links');
+    });
+  });
+
+  $('#newItem').addEventListener('click', () => openEditor());
+  $('#cancelEdit').addEventListener('click', () => editor.classList.add('hidden'));
+
+  function openEditor(item = null) {
+    $('#contentForm').reset();
+    $('#itemId').value = item?.id || '';
+    $('#kind').value = item?.kind || 'release';
+    $('#title').value = item?.title || '';
+    $('#description').value = item?.description || '';
+    $('#externalUrl').value = item?.external_url || '';
+    $('#artworkUrl').value = item?.artwork_url || '';
+    $('#sortOrder').value = item?.sort_order ?? 0;
+    $('#published').checked = item ? Number(item.published) !== 0 : true;
+    $('#editorTitle').textContent = item ? 'تعديل المحتوى' : 'إضافة محتوى جديد';
+    editor.classList.remove('hidden');
+  }
+
+  async function loadItems() {
+    try {
+      const data = await request('/api/admin/content');
+      items = data.content || [];
+      $('#totalCount').textContent = items.filter((x) => Number(x.published) !== 0).length;
+      renderItems();
+    } catch (error) {
+      $('#items').innerHTML = '<div class="empty">تعذّر تحميل المحتوى.</div>';
+      $('#formError').textContent = error.message;
+    }
+  }
+
+  function renderItems() {
+    if (!items.length) {
+      $('#items').innerHTML = '<div class="empty">ما أضفت أي محتوى حتى الآن. ابدأ بإضافة أول إصدار أو مقطع.</div>';
+      return;
+    }
+
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+    $('#items').innerHTML = items.map((item) => {
+      const title = esc(item.title || 'بدون عنوان');
+      const kind = item.kind === 'release' ? 'أغنية' : 'مرئي';
+      const visible = Number(item.published) !== 0 ? 'مُعروض' : 'مخفي';
+      const media = item.file_url || item.external_url || item.artwork_url || '#';
+      return `
+        <article class="item-card panel">
+          <div class="item-header">
+            <div>
+              <span class="badge">${kind}</span>
+              <h3>${title}</h3>
+            </div>
+            <span class="status-pill">${visible}</span>
+          </div>
+          <p>${esc(item.description || 'لا يوجد وصف')}</p>
+          <div class="item-meta">
+            <a href="${esc(media)}" target="_blank" rel="noopener">عرض</a>
+            <button class="ghost small" type="button" data-edit="${item.id}">تعديل</button>
+            <button class="ghost danger small" type="button" data-delete="${item.id}">حذف</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    $('#items').querySelectorAll('[data-edit]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const current = items.find((item) => String(item.id) === button.dataset.edit);
+        openEditor(current);
+      });
+    });
+
+    $('#items').querySelectorAll('[data-delete]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = Number(button.dataset.delete);
+        try {
+          await request(`/api/admin/content/${id}`, { method: 'DELETE' });
+          loadItems();
+        } catch (error) {
+          $('#formError').textContent = error.message;
+        }
+      });
+    });
+  }
+
+  $('#contentForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('#formError').textContent = '';
+
+    const saveBtn = $('#saveItem');
+    saveBtn.disabled = true;
+    $('#uploadStatus').textContent = 'جارٍ حفظ المحتوى...';
+
+    try {
+      const id = $('#itemId').value;
+      const payload = {
+        kind: $('#kind').value,
+        title: $('#title').value,
+        description: $('#description').value,
+        file_url: $('#fileUrl').value || '',
+        external_url: $('#externalUrl').value,
+        artwork_url: $('#artworkUrl').value,
+        sort_order: Number($('#sortOrder').value) || 0,
+        published: $('#published').checked ? 1 : 0
+      };
+
+      const fileInput = $('#mediaFile');
+      if (fileInput.files && fileInput.files[0]) {
+        const upload = await request('/api/admin/upload', {
+          method: 'POST',
+          body: (() => {
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            return formData;
+          })()
+        });
+        payload.file_url = upload.url || '';
+        $('#uploadStatus').textContent = 'تم رفع الملف بنجاح';
+      }
+
+      if (id) {
+        await request(`/api/admin/content/${id}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        await request('/api/admin/content', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      editor.classList.add('hidden');
+      $('#contentForm').reset();
+      loadItems();
+    } catch (error) {
+      $('#formError').textContent = error.message;
+    } finally {
+      saveBtn.disabled = false;
+      $('#uploadStatus').textContent = '';
+    }
+  });
+
+  async function loadSettings() {
+    try {
+      const data = await request('/api/admin/settings');
+      const settings = data.settings || {};
+      for (const key of ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music']) {
+        const el = $('#' + key);
+        if (el) el.value = settings[key] || '';
+      }
+    } catch (error) {
+      $('#settingsStatus').textContent = error.message;
+    }
+  }
+
+  $('#settingsForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = {};
+    for (const key of ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music']) {
+      body[key] = $('#' + key).value;
+    }
+
+    try {
+      await request('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      $('#settingsStatus').textContent = 'تم حفظ الروابط والهوية.';
+    } catch (error) {
+      $('#settingsStatus').textContent = error.message;
+    }
+  });
+
+  boot();
 })();
