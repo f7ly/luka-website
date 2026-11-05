@@ -1,10 +1,13 @@
 /* =========================================
-   LuKa® - Cinematic Artist Universe (V4)
-   Full Optimized CSS
+   LuKa® - Cinematic Artist Universe (V5)
+   Full Optimized CSS + Light Mode + RTL
    ========================================= */
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400;500&family=Cairo:wght@300;400;500;600;700&display=swap');
 
+/* =========================================
+   ROOT VARIABLES (DARK MODE DEFAULT)
+   ========================================= */
 :root {
   --bg: #030303;
   --bg-alt: #080808;
@@ -20,6 +23,7 @@
   --error: #f87171;
   
   --font-main: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-arabic: 'Cairo', sans-serif;
   --font-mono: 'JetBrains Mono', 'Courier New', monospace;
   
   --padding-x: clamp(20px, 5vw, 80px);
@@ -39,8 +43,46 @@
   --z-nav: 100;
   --z-progress: 1000;
   --z-tickets: 9990;
+  --z-player: 9980;
 }
 
+/* =========================================
+   LIGHT MODE VARIABLES
+   ========================================= */
+body.light-mode {
+  --bg: #f5f5f5;
+  --bg-alt: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #eaeaea;
+  --text: #050505;
+  --text-muted: #555555;
+  --text-dim: #888888;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.3);
+  --accent: #050505;
+}
+
+/* =========================================
+   ARABIC FONT (RTL)
+   ========================================= */
+html[lang="ar"] body {
+  font-family: var(--font-arabic);
+}
+
+html[lang="ar"] .hero-title,
+html[lang="ar"] .section-title,
+html[lang="ar"] .logo,
+html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3, html[lang="ar"] h4 {
+  font-family: var(--font-arabic);
+}
+
+html[lang="ar"] .section-title .italic {
+  font-style: normal; /* Italic doesn't work well in Arabic */
+}
+
+/* =========================================
+   RESET & BASE
+   ========================================= */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -64,6 +106,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 
 a {
@@ -98,6 +141,75 @@ button {
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 4px;
+}
+
+/* =========================================
+   FLOATING CONTROLS (THEME + LANG)
+   ========================================= */
+.floating-controls {
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: calc(var(--z-nav) + 5);
+  mix-blend-mode: difference;
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--text);
+  transition: background 0.2s, transform 0.2s;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.05);
+}
+
+.lang-btn {
+  width: auto;
+  padding: 0 16px;
+  border-radius: 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+/* Fix mix-blend-mode issue in light mode for controls */
+body.light-mode .floating-controls {
+  mix-blend-mode: normal;
+}
+body.light-mode .icon-btn {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.2);
+  color: #050505;
+}
+body.light-mode .icon-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+@media (max-width: 768px) {
+  .floating-controls {
+    top: 20px;
+    left: 20px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .lang-btn {
+    padding: 0 12px;
+  }
 }
 
 /* =========================================
@@ -196,7 +308,7 @@ button {
    ========================================= */
 .my-tickets-btn {
   position: fixed;
-  bottom: 24px;
+  bottom: 100px; /* moved up to avoid overlap with audio player */
   right: 24px;
   z-index: var(--z-tickets);
   display: inline-flex;
@@ -238,7 +350,7 @@ button {
 
 @media (max-width: 768px) {
   .my-tickets-btn {
-    bottom: 16px;
+    bottom: 90px;
     right: 16px;
     padding: 10px 16px;
     font-size: 10px;
@@ -248,6 +360,159 @@ button {
   }
   .my-tickets-icon {
     font-size: 20px;
+  }
+}
+
+/* =========================================
+   AUDIO PLAYER BAR
+   ========================================= */
+.audio-player-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: rgba(10, 10, 10, 0.95);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  z-index: var(--z-player);
+  transition: transform 0.3s var(--ease);
+  transform: translateY(0);
+}
+
+body.light-mode .audio-player-bar {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.audio-player-bar.hidden {
+  display: none !important;
+}
+
+.player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+#playerTrackTitle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.05em;
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.player-controls button {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+  transition: color 0.2s, transform 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player-controls button:hover {
+  color: #ccc;
+  transform: scale(1.1);
+}
+
+body.light-mode .player-controls button:hover {
+  color: #333;
+}
+
+#playPauseTrack {
+  width: 40px;
+  height: 40px;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 50%;
+  font-size: 16px;
+}
+
+#playPauseTrack:hover {
+  background: #ccc;
+  color: var(--bg);
+}
+
+body.light-mode #playPauseTrack {
+  background: #050505;
+  color: #fff;
+}
+
+.player-progress-wrap {
+  flex: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.player-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: center;
+}
+
+.player-progress {
+  flex: 1;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--line-strong);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.player-progress::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.player-progress::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
+@media (max-width: 768px) {
+  .audio-player-bar {
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 20px;
+  }
+  .player-progress-wrap {
+    width: 100%;
+    flex: none;
+  }
+  .player-info {
+    width: 100%;
+    justify-content: center;
   }
 }
 
@@ -264,6 +529,14 @@ button {
   align-items: center;
   z-index: var(--z-nav);
   mix-blend-mode: difference;
+}
+
+/* Fix mix-blend-mode issue in light mode */
+body.light-mode .header {
+  mix-blend-mode: normal;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
 }
 
 .logo {
@@ -287,6 +560,14 @@ button {
   color: #ccc;
   position: relative;
   padding-bottom: 4px;
+}
+
+body.light-mode .nav a {
+  color: #555;
+}
+
+body.light-mode .nav a:hover {
+  color: #000;
 }
 
 .nav a::after {
@@ -345,6 +626,10 @@ button {
   z-index: 0;
 }
 
+body.light-mode .hero::before {
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.05) 0%, transparent 60%);
+}
+
 .hero::after {
   content: '';
   position: absolute;
@@ -358,6 +643,12 @@ button {
   z-index: 0;
 }
 
+body.light-mode .hero::after {
+  background-image: 
+    linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
+}
+
 .hero-chrome-bg {
   position: absolute;
   top: 50%; left: 50%;
@@ -368,6 +659,12 @@ button {
   pointer-events: none;
   z-index: 1;
   mix-blend-mode: screen;
+}
+
+body.light-mode .hero-chrome-bg {
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+  filter: invert(1);
 }
 
 .hero-content {
@@ -442,6 +739,10 @@ button {
               border-color var(--duration-fast) var(--ease);
   margin-top: 20px;
   will-change: transform;
+}
+
+html[lang="ar"] .btn-circle {
+  padding: 10px 24px 10px 10px; /* Flip padding for RTL */
 }
 
 .btn-circle:hover {
@@ -628,6 +929,17 @@ button {
   justify-content: center;
 }
 
+body.light-mode .vinyl {
+  background: repeating-radial-gradient(
+    circle,
+    #e0e0e0 0,
+    #e0e0e0 2px,
+    #f5f5f5 3px,
+    #f5f5f5 4px
+  );
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.1), inset 0 0 20px rgba(0,0,0,0.05);
+}
+
 .vinyl::after {
   content: '';
   position: absolute;
@@ -646,6 +958,10 @@ button {
   border-radius: 50%;
   z-index: 2;
   box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
+}
+
+body.light-mode .vinyl-center {
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
 }
 
 .album-art-hover {
@@ -814,6 +1130,10 @@ button {
   transition: background var(--duration-fast) var(--ease);
 }
 
+body.light-mode .yt-video-placeholder {
+  background: radial-gradient(circle at center, #e0e0e0, #f5f5f5);
+}
+
 .yt-video-placeholder:hover {
   background: radial-gradient(circle at center, #222, #080808);
 }
@@ -821,360 +1141,4 @@ button {
 .yt-video-placeholder svg {
   opacity: 0.5;
   transition: opacity var(--duration-fast) var(--ease),
-              transform var(--duration-fast) var(--ease);
-}
-
-.yt-video-placeholder:hover svg {
-  opacity: 1;
-  transform: scale(1.1);
-}
-
-.yt-video-placeholder span {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.yt-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.yt-side-title {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 4px;
-}
-
-.yt-card {
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  text-decoration: none;
-  color: var(--text);
-  padding: 8px;
-  border-radius: 6px;
-  transition: background var(--duration-fast) var(--ease);
-}
-
-.yt-card:hover { background: var(--surface); }
-
-.yt-thumb {
-  aspect-ratio: 16/9;
-  background: #151515 center/cover;
-  border-radius: 4px;
-  border: 1px solid var(--line);
-  transition: border-color var(--duration-fast) var(--ease);
-  position: relative;
-}
-
-.yt-card:hover .yt-thumb {
-  border-color: var(--line-strong);
-}
-
-.yt-thumb-title {
-  font-size: 12px;
-  line-height: 1.4;
-  color: #ccc;
-  margin-top: 2px;
-}
-
-.yt-thumb-views {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-/* =========================================
-   STREAMING SECTION (SPOTIFY + APPLE MUSIC)
-   ========================================= */
-.streaming { background: var(--bg-alt); }
-
-.streaming-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-
-.streaming-card {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 28px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  text-decoration: none;
-  color: var(--text);
-  transition: transform var(--duration-fast) var(--ease),
-              border-color var(--duration-fast) var(--ease),
-              box-shadow var(--duration-fast) var(--ease);
-  position: relative;
-  overflow: hidden;
-}
-
-.streaming-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease);
-  z-index: 0;
-  pointer-events: none;
-}
-
-.spotify-card::before {
-  background: radial-gradient(circle at top right, rgba(29, 185, 84, 0.15), transparent 60%);
-}
-
-.apple-card::before {
-  background: radial-gradient(circle at top right, rgba(250, 44, 86, 0.15), transparent 60%);
-}
-
-.streaming-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--line-strong);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-}
-
-.streaming-card:hover::before { opacity: 1; }
-
-.streaming-icon {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-}
-
-.spotify-card .streaming-icon { color: #1DB954; }
-.apple-card .streaming-icon { color: #FA2C56; }
-
-.streaming-info {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-width: 0;
-}
-
-.streaming-info h3 {
-  margin: 0 0 4px;
-  font-family: var(--font-main);
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.streaming-info p {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.streaming-arrow {
-  position: relative;
-  z-index: 1;
-  font-size: 22px;
-  color: var(--text-muted);
-  transition: transform var(--duration-fast) var(--ease),
-              color var(--duration-fast) var(--ease);
-}
-
-.streaming-card:hover .streaming-arrow {
-  color: var(--text);
-  transform: translate(4px, -4px);
-}
-
-/* =========================================
-   SUPPORT / TICKET SECTION
-   ========================================= */
-.support { background: var(--surface); }
-
-.support-layout {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr;
-  gap: var(--gap-lg);
-}
-
-.support-info h3 {
-  font-family: var(--font-main);
-  font-size: clamp(28px, 4vw, 36px);
-  margin-bottom: 20px;
-  line-height: 1.1;
-  font-weight: 500;
-}
-
-.support-info p {
-  color: var(--text-muted);
-  max-width: 380px;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.support-form {
-  display: flex;
-  flex-direction: column;
-  gap: 25px;
-}
-
-.input-group { position: relative; }
-
-.input-group input,
-.input-group select,
-.input-group textarea {
-  width: 100%;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  padding: 12px 0;
-  color: var(--text);
-  font-family: var(--font-main);
-  font-size: 15px;
-  transition: border-color var(--duration-fast) var(--ease);
-}
-
-.input-group textarea {
-  resize: vertical;
-  min-height: 80px;
-  font-family: var(--font-main);
-}
-
-.input-group select {
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-}
-
-.input-group select option {
-  background: var(--bg);
-  color: var(--text);
-}
-
-.input-group label {
-  position: absolute;
-  top: 12px;
-  left: 0;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  pointer-events: none;
-  transition: top var(--duration-fast) var(--ease),
-              font-size var(--duration-fast) var(--ease),
-              color var(--duration-fast) var(--ease);
-}
-
-.input-group input:focus + label,
-.input-group input:not(:placeholder-shown) + label,
-.input-group textarea:focus + label,
-.input-group textarea:not(:placeholder-shown) + label,
-.input-group select:focus + label,
-.input-group select:valid + label {
-  top: -14px;
-  font-size: 10px;
-  color: var(--text);
-}
-
-.input-group input:focus,
-.input-group textarea:focus,
-.input-group select:focus {
-  border-bottom-color: var(--text);
-}
-
-.btn-submit {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-  background: var(--text);
-  color: var(--bg);
-  border-radius: 2px;
-  font-family: var(--font-main);
-  font-weight: 600;
-  font-size: 14px;
-  transition: transform var(--duration-fast) var(--ease),
-              background var(--duration-fast) var(--ease);
-  margin-top: 10px;
-  gap: 20px;
-}
-
-.btn-submit:hover {
-  background: #ccc;
-  transform: translateY(-2px);
-}
-
-.btn-submit svg { transition: transform var(--duration-fast) var(--ease); }
-.btn-submit:hover svg { transform: translateX(4px); }
-
-.form-status {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  margin-top: 10px;
-  min-height: 16px;
-  transition: color var(--duration-fast) var(--ease);
-}
-
-.form-status.success { color: var(--success); }
-.form-status.error   { color: var(--error); }
-
-/* =========================================
-   VIDEO MODAL (opened by play button)
-   ========================================= */
-#video-modal {
-  animation: modalFadeIn 0.3s var(--ease);
-}
-
-@keyframes modalFadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* =========================================
-   FOOTER
-   ========================================= */
-.footer {
-  padding: 40px var(--padding-x);
-  border-top: 1px solid var(--line);
-  background: var(--bg);
-}
-
-.footer-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.footer .logo {
-  font-family: var(--font-main);
-  font-size: 20px;
-  text-transform: none;
-  letter-spacing: -0.08em;
-  color: var(--text);
-}
-
-.back-top { transition: color var(--duration-fast) var(--ease); }
-.back-top:hover { color: var(--text); }
-
-/* =========================================
-   REVEAL ANIMATIONS
-   =
+              transform var(--duration
