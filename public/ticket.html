@@ -105,6 +105,13 @@
       padding: 40px;
       color: #ff8585;
     }
+    .ticket-image {
+      max-width: 100%;
+      border-radius: 8px;
+      margin-top: 15px;
+      display: block;
+      border: 1px solid #333;
+    }
   </style>
 </head>
 <body>
@@ -147,7 +154,18 @@
         <div id="replyBox" class="reply-box hidden">
           <h3 style="margin:0 0 10px 0;font-size:16px;">أضف رداً</h3>
           <p class="muted" style="margin:0;font-size:13px;">سيرى فريق LuKa ردك ويتم الرد عليك.</p>
+          
           <textarea id="replyMessage" placeholder="اكتب ردك هنا..." rows="4"></textarea>
+          
+          <!-- قسم إرفاق صورة -->
+          <div style="margin-bottom:10px;">
+            <label for="replyImage" style="display:inline-block;padding:10px;border:1px dashed #555;border-radius:6px;cursor:pointer;color:#888;font-size:12px;">
+              📎 إرفاق صورة (اختياري)
+            </label>
+            <input type="file" id="replyImage" accept="image/*" style="display:none;">
+            <span id="imagePreviewName" style="font-size:12px;color:#888;"></span>
+          </div>
+          
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <button id="sendReply" class="primary" type="button">إرسال الرد</button>
             <span id="replyStatus" class="muted" style="font-size:13px;"></span>
