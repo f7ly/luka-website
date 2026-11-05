@@ -42,6 +42,57 @@ img { display: block; max-width: 100%; }
 button, input, textarea, select { font: inherit; color: inherit; }
 
 /* =========================================
+   SCROLL PROGRESS BAR
+   ========================================= */
+.scroll-progress {
+  position: fixed;
+  top: 0; left: 0;
+  height: 3px;
+  width: 0%;
+  background: #fff;
+  z-index: 1000;
+  transition: width 0.1s linear;
+}
+
+/* =========================================
+   CUSTOM CURSOR
+   ========================================= */
+@media (pointer: fine) {
+  body, a, button, input, textarea, select { cursor: none; }
+  
+  .cursor {
+    position: fixed;
+    top: -4px; left: -4px;
+    width: 8px; height: 8px;
+    background: #fff;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    mix-blend-mode: difference;
+  }
+  .cursor-follower {
+    position: fixed;
+    top: -20px; left: -20px;
+    width: 40px; height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9998;
+    transition: width 0.3s, height 0.3s, top 0.3s, left 0.3s, background 0.3s;
+  }
+  
+  body.cursor-hover .cursor-follower {
+    width: 70px; height: 70px;
+    top: -35px; left: -35px;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: #fff;
+  }
+  body.cursor-hover .cursor {
+    transform: scale(0);
+  }
+}
+
+/* =========================================
    PRELOADER
    ========================================= */
 .preloader {
@@ -65,7 +116,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
   letter-spacing: -0.05em;
   animation: pulse 1.5s infinite alternate;
 }
-.preloader-text span { font-size: 0.4em; vertical-align: top; }
 @keyframes pulse {
   from { opacity: 0.6; transform: scale(0.98); }
   to { opacity: 1; transform: scale(1); }
@@ -90,7 +140,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
   font-weight: 800;
   letter-spacing: -0.08em;
 }
-.logo span { font-size: 0.4em; vertical-align: top; }
 .nav { display: flex; gap: 40px; }
 .nav a {
   font-size: 13px;
@@ -107,6 +156,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   transition: width 0.3s var(--ease);
 }
 .nav a:hover::after { width: 100%; }
+
+/* إخفاء زر الجوال على الشاشات الكبيرة */
 .menu-btn { display: none; }
 
 /* =========================================
@@ -132,16 +183,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   filter: blur(120px);
   opacity: 0.15;
 }
-.glow-1 {
-  top: 10%; right: 10%;
-  width: 50vw; height: 50vw;
-  background: #fff;
-}
-.glow-2 {
-  bottom: -10%; left: -10%;
-  width: 40vw; height: 40vw;
-  background: #666;
-}
+.glow-1 { top: 10%; right: 10%; width: 50vw; height: 50vw; background: #fff; }
+.glow-2 { bottom: -10%; left: -10%; width: 40vw; height: 40vw; background: #666; }
 .hero-content {
   position: relative;
   z-index: 10;
@@ -165,10 +208,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .hero-title .line { display: block; overflow: hidden; }
 .hero-title .line span { display: block; transform: translateY(100%); animation: slideUp 1s var(--ease) forwards; }
-.hero-title .outline {
-  -webkit-text-stroke: 2px var(--text);
-  color: transparent;
-}
+.hero-title .outline { -webkit-text-stroke: 2px var(--text); color: transparent; }
 @keyframes slideUp { to { transform: translateY(0); } }
 
 .hero-bottom {
@@ -176,11 +216,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   justify-content: space-between;
   align-items: flex-end;
 }
-.hero-desc {
-  font-size: clamp(16px, 2vw, 22px);
-  color: #ccc;
-  line-height: 1.3;
-}
+.hero-desc { font-size: clamp(16px, 2vw, 22px); color: #ccc; line-height: 1.3; }
 .btn-circle {
   display: flex;
   align-items: center;
@@ -193,10 +229,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   letter-spacing: 0.1em;
   transition: background 0.3s, color 0.3s;
 }
-.btn-circle:hover {
-  background: #fff;
-  color: #000;
-}
+.btn-circle:hover { background: #fff; color: #000; }
 .btn-circle svg { background: #fff; color: #000; border-radius: 50%; padding: 8px; width: 40px; height: 40px; }
 .btn-circle:hover svg { background: #000; color: #fff; }
 
@@ -214,10 +247,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   letter-spacing: 0.1em;
   writing-mode: vertical-rl;
 }
-.scroll-line {
-  width: 1px; height: 60px;
-  background: linear-gradient(to bottom, #fff, transparent);
-}
+.scroll-line { width: 1px; height: 60px; background: linear-gradient(to bottom, #fff, transparent); }
 
 /* =========================================
    MARQUEE
@@ -256,36 +286,20 @@ button, input, textarea, select { font: inherit; color: inherit; }
   padding-bottom: 20px;
   margin-bottom: 60px;
 }
-.section-num {
-  font-family: var(--font-display);
-  font-size: 16px;
-  color: var(--muted);
-}
+.section-num { font-family: var(--font-display); font-size: 16px; color: var(--muted); }
 .section-title {
   font-family: var(--font-display);
   font-size: clamp(40px, 6vw, 80px);
   font-weight: 600;
   letter-spacing: -0.04em;
 }
-.section-title .italic {
-  font-style: italic;
-  color: var(--muted);
-}
+.section-title .italic { font-style: italic; color: var(--muted); }
 
 /* =========================================
    MUSIC SECTION
    ========================================= */
-.music-layout {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr;
-  gap: 60px;
-  align-items: center;
-}
-.music-info h3 {
-  font-family: var(--font-display);
-  font-size: 32px;
-  margin-bottom: 15px;
-}
+.music-layout { display: grid; grid-template-columns: 1fr 1.5fr; gap: 60px; align-items: center; }
+.music-info h3 { font-family: var(--font-display); font-size: 32px; margin-bottom: 15px; }
 .music-info p { color: var(--muted); max-width: 300px; }
 .album-art {
   position: relative;
@@ -328,11 +342,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* =========================================
    VISUALS SECTION
    ========================================= */
-.gallery-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
+.gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .gallery-item { overflow: hidden; border-radius: 4px; }
 .gallery-item.tall { grid-row: span 2; }
 .img-placeholder {
@@ -346,20 +356,11 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .gallery-item:hover .img-placeholder { transform: scale(1.05); }
 
 /* =========================================
-   SUPPORT / TICKET SECTION (الجديد)
+   SUPPORT / TICKET SECTION
    ========================================= */
 .support { background: var(--surface); }
-.support-layout {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 80px;
-}
-.support-info h3 {
-  font-family: var(--font-display);
-  font-size: 36px;
-  margin-bottom: 20px;
-  line-height: 1.1;
-}
+.support-layout { display: grid; grid-template-columns: 1fr 1.2fr; gap: 80px; }
+.support-info h3 { font-family: var(--font-display); font-size: 36px; margin-bottom: 20px; line-height: 1.1; }
 .support-info p { color: var(--muted); max-width: 350px; }
 
 .support-form { display: flex; flex-direction: column; gap: 30px; }
@@ -418,106 +419,64 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .btn-submit:hover { background: #ccc; transform: translateY(-2px); }
 
-.form-status {
-  font-size: 14px;
-  margin-top: 10px;
-}
+.form-status { font-size: 14px; margin-top: 10px; }
 .form-status.success { color: #4ade80; }
 .form-status.error { color: #f87171; }
 
 /* =========================================
    FOOTER
    ========================================= */
-.footer {
-  padding: 40px var(--padding);
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-.footer-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 13px;
-  color: var(--muted);
-}
+.footer { padding: 40px var(--padding); border-top: 1px solid var(--border); background: var(--bg); }
+.footer-inner { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
 .back-top { text-transform: uppercase; font-size: 11px; letter-spacing: 0.1em; }
 .back-top:hover { color: #fff; }
 
 /* =========================================
-   RESPONSIVE
+   REVEAL ANIMATION
+   ========================================= */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================
+   RESPONSIVE (MOBILE)
    ========================================= */
 @media (max-width: 900px) {
   .music-layout,
   .support-layout,
   .gallery-grid { grid-template-columns: 1fr; }
   .gallery-item.tall { grid-row: auto; }
-  .nav { display: none; }
+  
+  /* إظهار زر القائمة */
   .menu-btn {
-    display: flex; flex-direction: column; gap: 6px;
-    background: none; border: none; cursor: pointer; z-index: 101;
+    display: flex; 
+    flex-direction: column; 
+    gap: 6px;
+    background: none; 
+    border: none; 
+    cursor: pointer; 
+    z-index: 101;
+    padding: 5px;
   }
-  .menu-btn span { width: 25px; height: 2px; background: #fff; }
-  .hero-title { font-size: clamp(60px, 20vw, 140px); }
-  .hero-bottom { flex-direction: column; align-items: flex-start; gap: 30px; }
-  .scroll-indicator { display: none; }
-  .footer-inner { flex-direction: column; gap: 20px; text-align: center; }
-/* =========================================
-   SCROLL PROGRESS BAR
-   ========================================= */
-.scroll-progress {
-  position: fixed;
-  top: 0; left: 0;
-  height: 3px;
-  width: 0%;
-  background: #fff;
-  z-index: 1000;
-  transition: width 0.1s linear;
-}
-
-/* =========================================
-   CUSTOM CURSOR
-   ========================================= */
-@media (pointer: fine) {
-  body { cursor: none; }
-  a, button, input, textarea, select { cursor: none; }
-  
-  .cursor {
-    position: fixed;
-    top: -4px; left: -4px;
-    width: 8px; height: 8px;
-    background: #fff;
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9999;
-    mix-blend-mode: difference;
-  }
-  .cursor-follower {
-    position: fixed;
-    top: -20px; left: -20px;
-    width: 40px; height: 40px;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9998;
-    transition: width 0.3s, height 0.3s, top 0.3s, left 0.3s, background 0.3s;
+  .menu-btn span { 
+    display: block;
+    width: 25px; 
+    height: 2px; 
+    background: #fff; 
+    transition: transform 0.3s;
   }
   
-  /* تكبير المؤشر عند التمرير على الروابط */
-  body.cursor-hover .cursor-follower {
-    width: 70px; height: 70px;
-    top: -35px; left: -35px;
-    background: rgba(255, 255, 255, 0.1);
-    border-color: #fff;
-  }
-  body.cursor-hover .cursor {
-    transform: scale(0);
-  }
-}
+  /* تحويل الزر إلى X عند الفتح */
+  .menu-btn.active span:first-child { transform: translateY(4px) rotate(45deg); }
+  .menu-btn.active span:last-child { transform: translateY(-4px) rotate(-45deg); }
 
-/* =========================================
-   MOBILE MENU ACTIVE STATE
-   ========================================= */
-@media (max-width: 900px) {
+  /* تصميم قائمة الجوال */
   .nav {
     position: fixed;
     top: 0; left: 0;
@@ -541,26 +500,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
     font-family: var(--font-display);
     text-transform: none;
   }
-  
-  /* تحويل زر القائمة إلى X */
-  .menu-btn.active span:first-child {
-    transform: translateY(4px) rotate(45deg);
-  }
-  .menu-btn.active span:last-child {
-    transform: translateY(-4px) rotate(-45deg);
-  }
-  .menu-btn span { transition: transform 0.3s; }
-}
 
-/* =========================================
-   REVEAL ANIMATION CLASS
-   ========================================= */
-.reveal {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
-}
-.reveal.visible {
-  opacity: 1;
-  transform: translateY(0);
+  .hero-title { font-size: clamp(60px, 20vw, 140px); }
+  .hero-bottom { flex-direction: column; align-items: flex-start; gap: 30px; }
+  .scroll-indicator { display: none; }
+  .footer-inner { flex-direction: column; gap: 20px; text-align: center; }
 }
