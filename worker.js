@@ -1,7 +1,6 @@
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const ADMIN_USERNAME = 'LuKa';
-const YOUTUBE_HANDLE_FALLBACK = 'notlwka';
 const APPLE_STOREFRONT = 'us';
 
 // ==========================================
@@ -83,56 +82,157 @@ async function publicContent(env) {
 }
 
 // ==========================================
-// YouTube Integration
+// YouTube Integration (يعتمد على settings.youtube)
 // ==========================================
+
+/**
+ * تحويل أي شكل من أشكال روابط يوتيوب إلى معرّف مقبول من الـ API.
+ * يدعم:
+ *   - https://youtube.com/@notlwka
+ *   - https://www.youtube.com/@notlwka/videos
+ *   - https://youtube.com/channel/UCxxxxxxxxxxxxx
+ *   - @notlwka
+ *   - UCxxxxxxxxxxxxx
+ *   - notlwka
+ */
 function parseYouTubeTarget(value) {
   const raw = String(value || '').trim();
-  if (!raw) return { handle: YOUTUBE_HANDLE_FALLBACK };
+  if (!raw) return null;
+
+  // إذا كان ID مباشر (يبدأ بـ UC)
+  if (/^UC[A-Za-z0-9_-]{22}$/.test(raw)) {
+    return { id: raw };
+  }
+
+  // إذا كان Handle مباشر (@xxx)
+  if (raw.startsWith('@')) {
+    return { forHandle: raw.slice(1) };
+  }
+
+  // إذا كان Handle بدون @ (xxx)
+  if (!raw.includes('/') && !raw.includes('.')) {
+    return { forHandle: raw };
+  }
+
+  // محاولة تفسيره كرابط
   try {
     const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
     const parts = url.pathname.split('/').filter(Boolean);
-    if (parts[0]?.startsWith('@')) return { handle: parts[0].slice(1) };
-    if (parts[0] === 'channel' && parts[1]) return { id: parts[1] };
-  } catch {}
-  if (raw.startsWith('@')) return { handle: raw.slice(1) };
-  return { handle: raw };
+
+    // /channel/UCxxxx
+    if (parts[0] === 'channel' && parts[1]) {
+      return { id: parts[1] };
+    }
+
+    // /@handle
+    if (parts[0]?.startsWith('@')) {
+      return { forHandle: parts[0].slice(1) };
+    }
+
+    // /c/name أو /user/name (قديم)
+    if ((parts[0] === 'c' || parts[0] === 'user') && parts[1]) {
+      return { forHandle: parts[1] };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 async function youtube(env, settings) {
-  if (!env.YOUTUBE_API_KEY) return { enabled: false, latest: [], popular: [] };
-  const target = parseYouTubeTarget(settings.youtube);
-  const channelParams = new URLSearchParams({ part: 'snippet,contentDetails', key: env.YOUTUBE_API_KEY, ...target });
-  const channelResponse = await fetch(`https://www.googleapis.com/youtube/v3/channels?${channelParams}`);
-  if (!channelResponse.ok) throw new Error('YouTube channel lookup failed');
-  const channel = (await channelResponse.json()).items?.[0];
-  if (!channel) return { enabled: true, latest: [], popular: [] };
-  const playlistId = channel.contentDetails?.relatedPlaylists?.uploads;
-  if (!playlistId) return { enabled: true, latest: [], popular: [] };
+  // 1. التحقق من مفتاح API
+  if (!env.YOUTUBE_API_KEY) {
+    return { enabled: false, error: 'YOUTUBE_API_KEY not configured', latest: [], popular: [] };
+  }
 
-  const playlistParams = new URLSearchParams({ part: 'snippet,contentDetails', playlistId, maxResults: '15', key: env.YOUTUBE_API_KEY });
-  const playlistResponse = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${playlistParams}`);
-  if (!playlistResponse.ok) throw new Error('YouTube uploads lookup failed');
-  const playlist = await playlistResponse.json();
-  const ids = (playlist.items || []).map(item => item.contentDetails?.videoId).filter(Boolean);
-  if (!ids.length) return { enabled: true, latest: [], popular: [] };
+  // 2. قراءة رابط القناة من الإعدادات
+  const rawTarget = String(settings.youtube || '').trim();
+  if (!rawTarget) {
+    return { enabled: false, error: 'youtube URL not set in settings', latest: [], popular: [] };
+  }
 
-  const videoParams = new URLSearchParams({ part: 'snippet,statistics', id: ids.join(','), key: env.YOUTUBE_API_KEY });
-  const videoResponse = await fetch(`https://www.googleapis.com/youtube/v3/videos?${videoParams}`);
-  if (!videoResponse.ok) throw new Error('YouTube video details lookup failed');
-  const videos = (await videoResponse.json()).items || [];
-  const mapped = videos.map(video => ({
-    id: video.id,
-    url: `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`,
-    title: video.snippet?.title || '',
-    thumbnail: video.snippet?.thumbnails?.high?.url || video.snippet?.thumbnails?.medium?.url || '',
-    views: Number(video.statistics?.viewCount || 0),
-    publishedAt: video.snippet?.publishedAt || ''
-  }));
-  return {
-    enabled: true,
-    latest: [...mapped].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 6),
-    popular: [...mapped].sort((a, b) => b.views - a.views).slice(0, 6)
-  };
+  const target = parseYouTubeTarget(rawTarget);
+  if (!target) {
+    return { enabled: false, error: 'invalid youtube URL', latest: [], popular: [] };
+  }
+
+  try {
+    // 3. جلب القناة
+    const channelParams = new URLSearchParams({
+      part: 'snippet,contentDetails',
+      key: env.YOUTUBE_API_KEY,
+      ...target
+    });
+    const channelResponse = await fetch(`https://www.googleapis.com/youtube/v3/channels?${channelParams}`);
+
+    if (!channelResponse.ok) {
+      const errBody = await channelResponse.text();
+      return { enabled: false, error: `YouTube API ${channelResponse.status}: ${errBody.slice(0, 200)}`, latest: [], popular: [] };
+    }
+
+    const channelData = await channelResponse.json();
+    const channel = channelData.items?.[0];
+
+    if (!channel) {
+      return { enabled: false, error: 'channel not found', latest: [], popular: [] };
+    }
+
+    const playlistId = channel.contentDetails?.relatedPlaylists?.uploads;
+    if (!playlistId) {
+      return { enabled: true, error: 'uploads playlist not found', latest: [], popular: [] };
+    }
+
+    // 4. جلب آخر الفيديوهات
+    const playlistParams = new URLSearchParams({
+      part: 'snippet,contentDetails',
+      playlistId,
+      maxResults: '15',
+      key: env.YOUTUBE_API_KEY
+    });
+    const playlistResponse = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${playlistParams}`);
+    if (!playlistResponse.ok) {
+      return { enabled: false, error: `playlist API ${playlistResponse.status}`, latest: [], popular: [] };
+    }
+    const playlist = await playlistResponse.json();
+    const ids = (playlist.items || []).map(item => item.contentDetails?.videoId).filter(Boolean);
+
+    if (!ids.length) {
+      return { enabled: true, channelTitle: channel.snippet?.title || '', latest: [], popular: [] };
+    }
+
+    // 5. جلب إحصائيات الفيديوهات
+    const videoParams = new URLSearchParams({
+      part: 'snippet,statistics',
+      id: ids.join(','),
+      key: env.YOUTUBE_API_KEY
+    });
+    const videoResponse = await fetch(`https://www.googleapis.com/youtube/v3/videos?${videoParams}`);
+    if (!videoResponse.ok) {
+      return { enabled: false, error: `videos API ${videoResponse.status}`, latest: [], popular: [] };
+    }
+    const videos = (await videoResponse.json()).items || [];
+
+    const mapped = videos.map(video => ({
+      id: video.id,
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`,
+      title: video.snippet?.title || '',
+      thumbnail: video.snippet?.thumbnails?.high?.url || video.snippet?.thumbnails?.medium?.url || '',
+      views: Number(video.statistics?.viewCount || 0),
+      publishedAt: video.snippet?.publishedAt || ''
+    }));
+
+    return {
+      enabled: true,
+      channelTitle: channel.snippet?.title || '',
+      channelUrl: rawTarget,
+      latest: [...mapped].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 6),
+      popular: [...mapped].sort((a, b) => b.views - a.views).slice(0, 6)
+    };
+
+  } catch (err) {
+    return { enabled: false, error: err.message || 'unknown error', latest: [], popular: [] };
+  }
 }
 
 // ==========================================
@@ -248,16 +348,19 @@ export default {
       }
 
       if (path === '/api/youtube' && request.method === 'GET') {
-        return json(await youtube(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=900' });
+        const settings = await getSettings(env);
+        return json(await youtube(env, settings), 200, { 'cache-control': 'public, max-age=900' });
       }
       if (path === '/api/spotify' && request.method === 'GET') {
-        return json(await spotify(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=1800' });
+        const settings = await getSettings(env);
+        return json(await spotify(env, settings), 200, { 'cache-control': 'public, max-age=1800' });
       }
       if (path === '/api/apple-music' && request.method === 'GET') {
-        return json(await appleMusic(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=1800' });
+        const settings = await getSettings(env);
+        return json(await appleMusic(env, settings), 200, { 'cache-control': 'public, max-age=1800' });
       }
 
-      // --- Public Tickets (Creation) ---
+      // --- Public Tickets ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         const body = await request.json();
         const name = cleanText(body.name, 120);
@@ -280,7 +383,6 @@ export default {
       if (path.startsWith('/api/admin/')) {
         if (!(await validSession(request, env))) return json({ error: 'غير مصرح' }, 401);
 
-        // Admin: Content Management
         if (path === '/api/admin/content' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
           return json({ content: result.results || [] });
@@ -309,7 +411,6 @@ export default {
           return json({ ok: true });
         }
 
-        // Admin: Settings Management
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
           const body = await request.json();
@@ -322,7 +423,6 @@ export default {
           return json({ ok: true });
         }
 
-        // Admin: File Upload
         if (path === '/api/admin/upload' && request.method === 'POST') {
           const form = await request.formData();
           const file = form.get('file');
@@ -334,7 +434,6 @@ export default {
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
 
-        // Admin: Tickets Management
         if (path === '/api/admin/tickets' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
           return json({ tickets: result.results || [] });
@@ -350,12 +449,10 @@ export default {
             if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
             await env.DB.prepare('UPDATE tickets SET status=? WHERE id=?').bind(body.status, id).run();
           }
-
           if (body.admin_reply !== undefined) {
             await env.DB.prepare('UPDATE tickets SET admin_reply=? WHERE id=?')
               .bind(cleanText(body.admin_reply, 5000), id).run();
           }
-
           return json({ ok: true });
         }
 
@@ -365,7 +462,6 @@ export default {
         }
       }
 
-      // --- Fallback ---
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       return env.ASSETS.fetch(request);
     } catch (error) {
