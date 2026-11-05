@@ -307,6 +307,48 @@ export default {
         }
       }
 
+      // --- Public Ticket Lookup (by ID) ---
+      const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
+      if (publicTicketMatch && request.method === 'GET') {
+        try {
+          const id = Number(publicTicketMatch[1]);
+          const ticket = await env.DB.prepare('SELECT * FROM tickets WHERE id=?').bind(id).first();
+          if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
+          return json({ ticket });
+        } catch (err) {
+          return json({ error: err.message }, 500);
+        }
+      }
+
+      // --- Public Ticket Reply (by ID) ---
+      const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
+      if (publicReplyMatch && request.method === 'POST') {
+        try {
+          const id = Number(publicReplyMatch[1]);
+          const body = await request.json();
+          const message = cleanText(body.message, 5000);
+
+          if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
+
+          const ticket = await env.DB.prepare('SELECT * FROM tickets WHERE id=?').bind(id).first();
+          if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
+          if (ticket.status === 'closed') return json({ error: 'التذكرة مغلقة، لا يمكن الرد' }, 400);
+
+          let replies = [];
+          try { replies = JSON.parse(ticket.user_replies || '[]'); } catch {}
+          if (!Array.isArray(replies)) replies = [];
+
+          replies.push({ message, at: new Date().toISOString() });
+
+          await env.DB.prepare('UPDATE tickets SET user_replies=?, status=? WHERE id=?')
+            .bind(JSON.stringify(replies), 'open', id).run();
+
+          return json({ ok: true });
+        } catch (err) {
+          return json({ error: err.message }, 500);
+        }
+      }
+
       // --- Admin Routes (Open) ---
       if (path.startsWith('/api/admin/')) {
         // Content
