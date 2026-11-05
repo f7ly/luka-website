@@ -4,6 +4,9 @@ const ADMIN_USERNAME = 'LuKa';
 const YOUTUBE_HANDLE_FALLBACK = 'notlwka';
 const APPLE_STOREFRONT = 'us';
 
+// ==========================================
+// Utilities
+// ==========================================
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
@@ -66,6 +69,9 @@ function safeExt(name) {
   return (name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
 }
 
+// ==========================================
+// Database Helpers
+// ==========================================
 async function getSettings(env) {
   const result = await env.DB.prepare('SELECT key, value FROM settings').all();
   return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
@@ -76,6 +82,9 @@ async function publicContent(env) {
   return result.results || [];
 }
 
+// ==========================================
+// YouTube Integration
+// ==========================================
 function parseYouTubeTarget(value) {
   const raw = String(value || '').trim();
   if (!raw) return { handle: YOUTUBE_HANDLE_FALLBACK };
@@ -100,7 +109,7 @@ async function youtube(env, settings) {
   const playlistId = channel.contentDetails?.relatedPlaylists?.uploads;
   if (!playlistId) return { enabled: true, latest: [], popular: [] };
 
-  const playlistParams = new URLSearchParams({ part: 'snippet,contentDetails', playlistId, maxResults: '50', key: env.YOUTUBE_API_KEY });
+  const playlistParams = new URLSearchParams({ part: 'snippet,contentDetails', playlistId, maxResults: '15', key: env.YOUTUBE_API_KEY });
   const playlistResponse = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${playlistParams}`);
   if (!playlistResponse.ok) throw new Error('YouTube uploads lookup failed');
   const playlist = await playlistResponse.json();
@@ -121,11 +130,14 @@ async function youtube(env, settings) {
   }));
   return {
     enabled: true,
-    latest: [...mapped].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 3),
-    popular: [...mapped].sort((a, b) => b.views - a.views).slice(0, 3)
+    latest: [...mapped].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 6),
+    popular: [...mapped].sort((a, b) => b.views - a.views).slice(0, 6)
   };
 }
 
+// ==========================================
+// Spotify Integration
+// ==========================================
 function spotifyArtistId(value) {
   const raw = String(value || '').trim();
   const match = raw.match(/(?:open\.spotify\.com\/(?:embed\/)?artist\/|spotify:artist:)([A-Za-z0-9]+)/i);
@@ -163,6 +175,9 @@ async function spotify(env, settings) {
   return { enabled: true, configured: true, artistUrl: settings.spotify, latest, popular };
 }
 
+// ==========================================
+// Apple Music Integration
+// ==========================================
 function appleArtistId(value) {
   const raw = String(value || '').trim();
   const match = raw.match(/(?:music|embed)\.apple\.com\/[^/]+\/artist\/[^/]*\/(\d+)/i);
@@ -189,12 +204,16 @@ async function appleMusic(env, settings) {
   return { enabled: true, configured: true, artistUrl, latest };
 }
 
+// ==========================================
+// Main Worker
+// ==========================================
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
 
     try {
+      // --- Authentication ---
       if (path === '/api/login' && request.method === 'POST') {
         if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: 'إعدادات الدخول غير مكتملة على الخادم.' }, 503);
         const body = await request.json();
@@ -209,6 +228,7 @@ export default {
       if (path === '/api/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
       if (path === '/api/session' && request.method === 'GET') return json({ authenticated: await validSession(request, env) });
 
+      // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
         const key = decodeURIComponent(path.slice('/media/'.length));
         const object = await env.MEDIA.get(key);
@@ -221,6 +241,7 @@ export default {
         return new Response(object.body, { headers });
       }
 
+      // --- Public APIs ---
       if (path === '/api/public' && request.method === 'GET') {
         const [settings, content] = await Promise.all([getSettings(env), publicContent(env)]);
         return json({ settings, content });
@@ -236,9 +257,30 @@ export default {
         return json(await appleMusic(env, await getSettings(env)), 200, { 'cache-control': 'public, max-age=1800' });
       }
 
+      // --- Public Tickets (Creation) ---
+      if (path === '/api/public/tickets' && request.method === 'POST') {
+        const body = await request.json();
+        const name = cleanText(body.name, 120);
+        const email = cleanText(body.email, 200);
+        const subject = cleanText(body.subject, 80);
+        const message = cleanText(body.message, 5000);
+
+        if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
+        if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
+
+        const result = await env.DB.prepare(
+          "INSERT INTO tickets (name, email, subject, message, status, created_at) VALUES (?, ?, ?, ?, 'open', datetime('now'))"
+        ).bind(name, email, subject, message).run();
+
+        return json({ ok: true, ticketId: result.meta.last_row_id });
+      }
+
+      // --- Admin Protected Routes ---
       if (path.startsWith('/api/admin/')) {
         if (!(await validSession(request, env))) return json({ error: 'غير مصرح' }, 401);
 
+        // Admin: Content Management
         if (path === '/api/admin/content' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
           return json({ content: result.results || [] });
@@ -267,6 +309,7 @@ export default {
           return json({ ok: true });
         }
 
+        // Admin: Settings Management
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
           const body = await request.json();
@@ -279,6 +322,7 @@ export default {
           return json({ ok: true });
         }
 
+        // Admin: File Upload
         if (path === '/api/admin/upload' && request.method === 'POST') {
           const form = await request.formData();
           const file = form.get('file');
@@ -289,8 +333,39 @@ export default {
           await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' }, customMetadata: { originalName: cleanText(file.name, 180) } });
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
+
+        // Admin: Tickets Management
+        if (path === '/api/admin/tickets' && request.method === 'GET') {
+          const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
+          return json({ tickets: result.results || [] });
+        }
+
+        const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
+        if (ticketMatch && request.method === 'PUT') {
+          const body = await request.json();
+          const id = Number(ticketMatch[1]);
+          const allowedStatuses = ['open', 'in_progress', 'closed'];
+
+          if (body.status !== undefined) {
+            if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
+            await env.DB.prepare('UPDATE tickets SET status=? WHERE id=?').bind(body.status, id).run();
+          }
+
+          if (body.admin_reply !== undefined) {
+            await env.DB.prepare('UPDATE tickets SET admin_reply=? WHERE id=?')
+              .bind(cleanText(body.admin_reply, 5000), id).run();
+          }
+
+          return json({ ok: true });
+        }
+
+        if (ticketMatch && request.method === 'DELETE') {
+          await env.DB.prepare('DELETE FROM tickets WHERE id=?').bind(Number(ticketMatch[1])).run();
+          return json({ ok: true });
+        }
       }
 
+      // --- Fallback ---
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       return env.ASSETS.fetch(request);
     } catch (error) {
