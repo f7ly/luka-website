@@ -29,24 +29,7 @@
   <div class="cursor" id="cursor"></div>
   <div class="cursor-follower" id="cursorFollower"></div>
 
-  <!-- 3. Floating Controls (Theme + Language) -->
-  <div class="floating-controls">
-    <button id="themeToggle" class="icon-btn" aria-label="Toggle Theme" title="Toggle Theme">
-      <svg class="sun-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-      <svg class="moon-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-    </button>
-    <button id="langToggle" class="icon-btn lang-btn" aria-label="Toggle Language">
-      <span class="lang-text">عربي</span>
-    </button>
-  </div>
-
-  <!-- 4. My Tickets Button (floating) -->
-  <a href="/ticket.html" id="myTicketsBtn" class="my-tickets-btn hidden" aria-label="My Tickets">
-    <span class="my-tickets-icon">🎟</span>
-    <span class="my-tickets-label" data-en="My Tickets" data-ar="تذاكري">My Tickets</span>
-  </a>
-
-  <!-- 5. Navigation -->
+  <!-- 3. Navigation (Logo + Nav Links only) -->
   <header class="header">
     <a href="#" class="logo">LuKa</a>
     <nav class="nav" id="nav">
@@ -62,7 +45,7 @@
   </header>
 
   <main>
-    <!-- 6. Hero Section -->
+    <!-- 4. Hero Section -->
     <section class="hero" id="home">
       <div class="hero-chrome-bg"></div>
       
@@ -85,7 +68,7 @@
       </div>
     </section>
 
-    <!-- 7. Marquee -->
+    <!-- 5. Marquee -->
     <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
         <span data-en="Sound in motion" data-ar="صوت في حركة">Sound in motion</span> <span class="dot">•</span>
@@ -96,7 +79,7 @@
       </div>
     </div>
 
-    <!-- 8. Music Section -->
+    <!-- 6. Music Section -->
     <section class="section music" id="music">
       <div class="container">
         <div class="section-header reveal">
@@ -136,7 +119,7 @@
       </div>
     </section>
 
-    <!-- 9. Visuals Section -->
+    <!-- 7. Visuals Section -->
     <section class="section visuals" id="visuals">
       <div class="container">
         <div class="section-header reveal">
@@ -163,7 +146,7 @@
       </div>
     </section>
 
-    <!-- 10. YouTube Section -->
+    <!-- 8. YouTube Section -->
     <section class="section youtube" id="youtube">
       <div class="container">
         <div class="section-header reveal">
@@ -188,7 +171,7 @@
       </div>
     </section>
 
-    <!-- 11. Streaming Section -->
+    <!-- 9. Streaming Section -->
     <section class="section streaming" id="streaming">
       <div class="container">
         <div class="section-header reveal">
@@ -228,7 +211,7 @@
       </div>
     </section>
 
-    <!-- 12. Support Section -->
+    <!-- 10. Support Section -->
     <section class="section support" id="support">
       <div class="container">
         <div class="section-header reveal">
@@ -278,7 +261,7 @@
     </section>
   </main>
 
-  <!-- 13. Footer -->
+  <!-- 11. Footer -->
   <footer class="footer">
     <div class="footer-inner">
       <a href="#" class="logo">LuKa</a>
@@ -287,7 +270,24 @@
     </div>
   </footer>
 
-  <!-- 14. Audio Player Bar (Hidden YouTube Player) -->
+  <!-- 12. FLOATING CONTROLS (Theme + Language) - Bottom Right -->
+  <div class="floating-controls">
+    <button id="themeToggle" class="icon-btn" aria-label="Toggle Theme" title="Toggle Theme">
+      <svg class="sun-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      <svg class="moon-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <button id="langToggle" class="icon-btn lang-btn" aria-label="Toggle Language">
+      <span class="lang-text">عربي</span>
+    </button>
+  </div>
+
+  <!-- 13. MY TICKETS BUTTON (Floating) - Above the controls -->
+  <a href="/ticket.html" id="myTicketsBtn" class="my-tickets-btn hidden" aria-label="My Tickets">
+    <span class="my-tickets-icon">🎟</span>
+    <span class="my-tickets-label" data-en="My Tickets" data-ar="تذاكري">My Tickets</span>
+  </a>
+
+  <!-- 14. AUDIO PLAYER BAR -->
   <div id="audioPlayerBar" class="audio-player-bar hidden">
     <div class="player-info">
       <span id="playerTrackTitle">Loading...</span>
@@ -304,7 +304,7 @@
     </div>
   </div>
 
-  <!-- 15. Hidden YouTube Iframe Host -->
+  <!-- 15. HIDDEN YOUTUBE IFRAME HOST -->
   <div id="ytAudioHost" style="position:absolute; width:0; height:0; overflow:hidden; opacity:0; pointer-events:none;"></div>
 
   <!-- Main Script -->
