@@ -279,31 +279,183 @@
         ${t.image_url ? `<div style="margin-top:10px;"><a href="${escapeHtml(t.image_url)}" target="_blank" rel="noopener" style="color:#4ade80;font-size:12px;">📎 عرض المرفق</a></div>` : ''}
         
         <div class="ticket-actions">
+          <button class="ghost small" data-view="${t.id}">💬 عرض المحادثة</button>
+          
           ${t.status === 'open' 
-            ? `<button class="ghost small" data-action="in_progress" data-id="${t.id}">📥 استلام التذكرة</button>` 
+            ? `<button class="ghost small" data-action="in_progress" data-id="${t.id}">📥 استلام</button>` 
             : ''}
           ${t.status === 'in_progress' 
-            ? `<button class="ghost small" data-action="closed" data-id="${t.id}">✅ إغلاق التذكرة</button>` 
+            ? `<button class="ghost small" data-action="closed" data-id="${t.id}">✅ إغلاق</button>` 
             : ''}
           ${t.status === 'closed' 
             ? `<button class="ghost small" data-action="open" data-id="${t.id}">🔄 إعادة فتح</button>` 
             : ''}
           <button class="ghost danger small" data-action="delete" data-id="${t.id}">🗑️ حذف</button>
         </div>
-        
-        ${t.admin_reply ? `<div class="ticket-message"><strong>ردك السابق:</strong><br>${escapeHtml(t.admin_reply)}</div>` : ''}
-        
-        <form class="reply-form" data-reply-id="${t.id}">
-          <textarea placeholder="اكتب ردك للزائر..." name="reply" rows="3">${escapeHtml(t.admin_reply || '')}</textarea>
-          <button class="primary compact" type="submit">إرسال الرد</button>
-        </form>
       </article>
     `).join('');
 
     bindTicketActions();
   }
 
+  // ==========================================
+  // Ticket Modal (Chat View)
+  // ==========================================
+  function openTicketModal(ticketId) {
+    const ticket = tickets.find(t => String(t.id) === String(ticketId));
+    if (!ticket) return;
+
+    // Remove existing modal
+    const existing = document.getElementById('ticketModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'ticketModal';
+    modal.style.cssText = `
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(0, 0, 0, 0.92);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    `;
+
+    const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
+    const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
+
+    // Build messages
+    let messagesHtml = '';
+
+    // Original user message
+    messagesHtml += `
+      <div class="message user" style="background:#0a0a0a;border-right:3px solid #4ade80;padding:14px;border-radius:8px;margin-bottom:10px;">
+        <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
+          <strong>${escapeHtml(ticket.name)}</strong> · ${formatDate(ticket.created_at)}
+        </div>
+        <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(ticket.message)}</div>
+        ${ticket.image_url ? `<img src="${escapeHtml(ticket.image_url)}" style="max-width:100%;border-radius:6px;margin-top:10px;border:1px solid #333;">` : ''}
+      </div>
+    `;
+
+    // Admin reply
+    if (ticket.admin_reply) {
+      messagesHtml += `
+        <div class="message admin" style="background:#111;border-right:3px solid #fbbf24;padding:14px;border-radius:8px;margin-bottom:10px;">
+          <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
+            <strong>فريق LuKa</strong> · ${formatDate(ticket.admin_reply_at || ticket.updated_at)}
+          </div>
+          <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(ticket.admin_reply)}</div>
+        </div>
+      `;
+    }
+
+    // User follow-up replies
+    if (ticket.user_replies) {
+      try {
+        const replies = JSON.parse(ticket.user_replies);
+        if (Array.isArray(replies)) {
+          replies.forEach(r => {
+            messagesHtml += `
+              <div class="message user" style="background:#0a0a0a;border-right:3px solid #4ade80;padding:14px;border-radius:8px;margin-bottom:10px;">
+                <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
+                  <strong>${escapeHtml(ticket.name)}</strong> · ${formatDate(r.at)}
+                </div>
+                <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(r.message)}</div>
+                ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" style="max-width:100%;border-radius:6px;margin-top:10px;border:1px solid #333;">` : ''}
+              </div>
+            `;
+          });
+        }
+      } catch {}
+    }
+
+    modal.innerHTML = `
+      <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:700px;width:100%;max-height:90vh;overflow-y:auto;">
+        
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:16px;">
+          <div>
+            <h2 style="margin:0;font-size:20px;">تذكرة #${ticket.id} — ${escapeHtml(ticket.name)}</h2>
+            <small style="color:#888;font-family:'DM Mono';font-size:11px;">
+              ${escapeHtml(ticket.email)} · ${subjectLabels[ticket.subject]} · ${formatDate(ticket.created_at)}
+            </small>
+          </div>
+          <span class="status-pill ${ticket.status}">${statusLabels[ticket.status]}</span>
+        </div>
+
+        <div style="max-height:400px;overflow-y:auto;padding:10px 0;margin-bottom:20px;">
+          ${messagesHtml}
+        </div>
+
+        ${ticket.status !== 'closed' ? `
+          <div style="border-top:1px solid var(--line);padding-top:16px;">
+            <textarea id="modalReply" placeholder="اكتب ردك..." rows="3" style="width:100%;background:#090909;border:1px solid #333;color:#fff;padding:12px;border-radius:6px;font-size:13px;resize:vertical;margin-bottom:10px;"></textarea>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <button id="modalSendReply" class="primary" type="button" style="padding:10px 20px;">إرسال الرد</button>
+              ${ticket.status === 'in_progress' ? `<button id="modalCloseTicket" class="ghost" type="button">✅ إغلاق التذكرة</button>` : ''}
+              <button id="modalClose" class="ghost" type="button" style="margin-right:auto;">إغلاق النافذة</button>
+            </div>
+          </div>
+        ` : `
+          <div style="border-top:1px solid var(--line);padding-top:16px;text-align:center;">
+            <p style="color:#888;font-size:13px;margin-bottom:10px;">هذه التذكرة مغلقة.</p>
+            <button id="modalReopen" class="ghost" type="button">🔄 إعادة فتح التذكرة</button>
+            <button id="modalClose" class="ghost" type="button">إغلاق النافذة</button>
+          </div>
+        `}
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    // Close handlers
+    modal.querySelector('#modalClose')?.addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+    // Send reply
+    modal.querySelector('#modalSendReply')?.addEventListener('click', async () => {
+      const reply = modal.querySelector('#modalReply').value.trim();
+      if (reply.length < 2) return alert('اكتب رسالة أطول');
+      try {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ admin_reply: reply })
+        });
+        modal.remove();
+        loadTickets();
+      } catch (err) { alert(err.message); }
+    });
+
+    // Close ticket
+    modal.querySelector('#modalCloseTicket')?.addEventListener('click', async () => {
+      if (!confirm('إغلاق هذه التذكرة؟')) return;
+      try {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'closed' })
+        });
+        modal.remove();
+        loadTickets();
+      } catch (err) { alert(err.message); }
+    });
+
+    // Reopen ticket
+    modal.querySelector('#modalReopen')?.addEventListener('click', async () => {
+      try {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'open' })
+        });
+        modal.remove();
+        loadTickets();
+      } catch (err) { alert(err.message); }
+    });
+  }
+
   function bindTicketActions() {
+    // Open modal
+    $$('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => openTicketModal(btn.dataset.view));
+    });
+
+    // Other actions
     $$('[data-action]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const action = btn.dataset.action;
@@ -325,26 +477,6 @@
           });
           loadTickets();
         } catch (e) { alert(e.message); }
-      });
-    });
-
-    $$('[data-reply-id]').forEach((form) => {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const id = form.dataset.replyId;
-        const reply = form.querySelector('textarea').value.trim();
-        if (reply.length < 2) {
-          alert('اكتب رسالة أطول');
-          return;
-        }
-        try {
-          await request(`/api/admin/tickets/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ admin_reply: reply })
-          });
-          loadTickets();
-          alert('تم إرسال الرد بنجاح!');
-        } catch (err) { alert(err.message); }
       });
     });
   }
