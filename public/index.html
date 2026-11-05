@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#080808">
   <meta name="description" content="LuKa — Enter My World. Official music, visuals and artist universe.">
+  <meta property="og:title" content="LuKa® — Enter My World">
+  <meta property="og:description" content="Official music, visuals and artist universe.">
+  <meta property="og:type" content="website">
   <title>LuKa® — Enter My World</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,13 +23,18 @@
   <header class="header">
     <a class="logo" href="#top" aria-label="LuKa home">LuKa<span>®</span></a>
     <nav class="desktop-nav" aria-label="Main navigation">
-      <a href="#music">Music</a><a href="#visuals">Visuals</a><a href="#youtube-feed">YouTube</a><a href="#about">About</a><a href="#connect">Connect</a>
+      <a href="#music">Music</a>
+      <a href="#visuals">Visuals</a>
+      <a href="#youtube-feed">YouTube</a>
+      <a href="#about">About</a>
+      <a href="#connect">Connect</a>
     </nav>
-    <a class="header-cta" href="#music">Explore <span aria-hidden="true">↘</span></a>
+    <a class="header-cta" href="#music">Explore <b aria-hidden="true">↘</b></a>
     <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
       <span></span><span></span>
     </button>
   </header>
+
   <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" inert>
     <a href="#music">Music <span>01</span></a>
     <a href="#visuals">Visuals <span>02</span></a>
@@ -38,10 +46,14 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-grid" aria-hidden="true"></div>
-      <div class="hero-orbit orbit-a" aria-hidden="true"></div><div class="hero-orbit orbit-b" aria-hidden="true"></div>
+      <div class="hero-orbit orbit-a" aria-hidden="true"></div>
+      <div class="hero-orbit orbit-b" aria-hidden="true"></div>
       <div class="hero-globe" aria-hidden="true">
         <img class="hero-gif" src="assets/chrome-orbit.gif" alt="">
-        <span class="globe-ring ring-one"></span><span class="globe-ring ring-two"></span>
+        <span class="globe-core"></span>
+        <span class="globe-ring ring-one"></span>
+        <span class="globe-ring ring-two"></span>
+        <span class="globe-reflection"></span>
       </div>
       <div class="hero-content">
         <p class="eyebrow"><span class="live-dot"></span> Independent artist <span class="slash">/</span> Saudi Arabia</p>
@@ -51,19 +63,35 @@
           <a class="enter-button" href="#music"><span>Enter<br>the world</span><b aria-hidden="true">↘</b></a>
         </div>
       </div>
-      <p class="hero-vertical">Scroll to explore <span></span> 01 — 05</p>
+      <p class="hero-vertical" aria-hidden="true">Scroll to explore <span></span> 01 — 05</p>
       <div class="hero-footer"><span>LU.KA® / OFFICIAL UNIVERSE</span><span>JEDDAH · KSA</span><span>EST. MMXXVI</span></div>
     </section>
 
-    <div class="marquee" aria-hidden="true"><div class="marquee-track"><span>LuKa — Sound in motion</span><b>✳</b><span>Enter my world</span><b>✳</b><span>LuKa — Sound in motion</span><b>✳</b><span>Enter my world</span><b>✳</b></div></div>
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track"><span>LuKa — Sound in motion</span><b>✳</b><span>Enter my world</span><b>✳</b><span>LuKa — Sound in motion</span><b>✳</b><span>Enter my world</span><b>✳</b></div>
+    </div>
 
     <section class="music section-pad" id="music" aria-labelledby="music-title">
       <div class="section-top reveal"><p class="eyebrow">01 / The sound</p><span class="micro">Audio experiences</span></div>
       <div class="music-grid">
-        <div class="music-copy reveal"><p class="mini-label">The frequency</p><h2 id="music-title">Feel<br>the <em>unknown.</em></h2><p class="body-copy">Every track is a different place. Step inside the sound and discover the world of LuKa.</p><a class="line-link" href="#connect">Discover the music <span aria-hidden="true">↗</span></a></div>
+        <div class="music-copy reveal">
+          <p class="mini-label">The frequency</p>
+          <h2 id="music-title">Feel<br>the <em>unknown.</em></h2>
+          <p class="body-copy">Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
+          <a class="line-link" href="#connect">Discover the music <span aria-hidden="true">↗</span></a>
+        </div>
         <article class="featured reveal" aria-label="Featured release">
-          <div class="album-art" aria-hidden="true"><div class="album-noise"></div><div class="album-geometry"><span class="geo-disc"></span><span class="geo-orbit"></span><span class="geo-line"></span></div><div class="album-title">LuKa<span>®</span></div><div class="album-stamp">Sound<br>object<br>No. 001</div><div class="album-bottom"><span>Official release</span><span>2026</span></div></div>
-          <div class="track-info"><div><span class="micro">Featured release</span><h3>Your next favorite</h3><p>New sounds and stories from LuKa.</p></div><a class="circle-arrow" href="#connect" aria-label="Listen to featured release">↗</a></div>
+          <div class="album-art" aria-hidden="true">
+            <div class="album-noise"></div>
+            <div class="album-geometry"><span class="geo-disc"></span><span class="geo-orbit"></span><span class="geo-line"></span></div>
+            <div class="album-title">LuKa<span>®</span></div>
+            <div class="album-stamp">Sound<br>object<br>No. 001</div>
+            <div class="album-bottom"><span>Official release</span><span>2026</span></div>
+          </div>
+          <div class="track-info">
+            <div><span class="micro">Featured release</span><h3>Your next favorite</h3><p>New sounds and stories from LuKa.</p></div>
+            <a class="circle-arrow" href="#music" aria-label="Listen to featured release">↗</a>
+          </div>
         </article>
       </div>
       <div class="discography reveal"><span>The discography</span><span>More releases coming soon</span><span aria-hidden="true">↓</span></div>
@@ -83,17 +111,28 @@
 
     <section class="youtube-section section-pad" id="youtube-feed" aria-labelledby="youtube-title">
       <div class="section-top reveal"><p class="eyebrow">03 / On YouTube</p><span class="micro">Latest transmissions</span></div>
-      <div class="yt-heading reveal"><div><h2 id="youtube-title">The channel<br><em>in motion.</em></h2><p class="mini-label">Latest uploads</p></div><a class="line-link" href="https://youtube.com/@notlwka" target="_blank" rel="noopener noreferrer">Visit channel <span aria-hidden="true">↗</span></a></div>
-      <div class="yt-columns"><div class="yt-group"><p class="mini-label">Latest uploads</p><div id="ytLatest" class="yt-grid" aria-live="polite"><p class="yt-loading">Connecting to the channel…</p></div></div><div class="yt-group"><p class="mini-label">Most watched</p><div id="ytPopular" class="yt-grid" aria-live="polite"><p class="yt-loading">Loading top videos…</p></div></div></div>
+      <div class="yt-heading reveal">
+        <div><h2 id="youtube-title">The channel<br><em>in motion.</em></h2><p class="mini-label">Latest uploads</p></div>
+        <a class="line-link" href="https://youtube.com/@notlwka" target="_blank" rel="noopener noreferrer">Visit channel <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="yt-columns">
+        <div class="yt-group"><p class="mini-label">Latest uploads</p><div id="ytLatest" class="yt-grid" aria-live="polite"><p class="yt-loading">Connecting to the channel…</p></div></div>
+        <div class="yt-group"><p class="mini-label">Most watched</p><div id="ytPopular" class="yt-grid" aria-live="polite"><p class="yt-loading">Loading top videos…</p></div></div>
+      </div>
     </section>
 
     <section class="about section-pad" id="about" aria-labelledby="about-title">
       <div class="section-top reveal"><p class="eyebrow">04 / The artist</p><span class="micro">Identity is a process</span></div>
-      <div class="about-layout"><div class="monogram reveal" aria-hidden="true">L<span>®</span><i></i></div><div class="about-copy reveal"><p class="mini-label">Behind the sound</p><h2 id="about-title">This is<br><em>my world.</em></h2><p class="body-copy">LuKa is an independent artist building a world through sound, visuals and personal expression. This is the home for every release, every frame and everything still to come.</p><div class="about-sign">LuKa</div></div></div>
+      <div class="about-layout">
+        <div class="monogram reveal" aria-hidden="true">L<span>®</span><div class="mono-orbit"></div></div>
+        <div class="about-copy reveal"><p class="mini-label">Behind the sound</p><h2 id="about-title">This is<br><em>my world.</em></h2><p class="body-copy">LuKa is an independent artist building a world through sound, visuals and personal expression. This is the home for every release, every frame and everything still to come.</p><div class="about-sign">LuKa</div></div>
+      </div>
     </section>
 
     <section class="connect section-pad" id="connect" aria-labelledby="connect-title">
-      <div class="connect-glow" aria-hidden="true"></div><div class="connect-inner reveal"><p class="eyebrow">05 / Stay in the loop</p><h2 id="connect-title">Find me<br><em>out there.</em></h2>
+      <div class="connect-glow" aria-hidden="true"></div>
+      <div class="connect-inner reveal">
+        <p class="eyebrow">05 / Stay in the loop</p><h2 id="connect-title">Find me<br><em>out there.</em></h2>
         <div class="social-list">
           <a href="https://youtube.com/@notlwka" target="_blank" rel="noopener noreferrer"><span>01 / YouTube</span><b>@notlwka</b><i aria-hidden="true">↗</i></a>
           <a href="https://instagram.com/lw.x" target="_blank" rel="noopener noreferrer"><span>02 / Instagram</span><b>@lw.x</b><i aria-hidden="true">↗</i></a>
@@ -103,6 +142,7 @@
       </div>
     </section>
   </main>
+
   <footer class="footer"><a class="logo" href="#top">LuKa<span>®</span></a><span>© 2026 LuKa. All rights reserved.</span><a href="#top">Back to top ↑</a></footer>
 </body>
 </html>
