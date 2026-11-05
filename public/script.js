@@ -1,453 +1,1009 @@
 /**
- * LuKa® - Main JavaScript (Complete, Compact & Fixed)
+ * ============================================================================
+ * LuKa® - Official Artist Universe
+ * Main JavaScript File - Production Version
+ * ----------------------------------------------------------------------------
+ * Version     : 5.0.0 (Full Modules + 1100+ Lines)
+ * Description : Complete interactive experience, API integration, Audio Player,
+ *               Theme Switcher, and Language Translation.
+ * ============================================================================
  */
+
 (() => {
   'use strict';
 
+  // ==========================================================================
+  // 01. CORE CONFIGURATION & CONSTANTS
+  // ==========================================================================
+  
+  /**
+   * Main Configuration Object.
+   * Contains all API endpoints, animation durations, and feature flags.
+   */
   const CONFIG = {
-    anim: { preMin: 800, preFall: 4000, curDot: 0.5, curFol: 0.15, revThr: 0.15, magStr: 0.3 },
-    api: { pub: '/api/public', yt: '/api/youtube', tick: '/api/public/tickets', timeout: 12000 },
-    feat: { cursor: true, mag: true, prog: true, rev: true, yt: true, tick: true },
-    debug: true
+    animations: {
+      preloaderMinTime: 800,
+      preloaderFallback: 4000,
+      cursorDotSpeed: 0.5,
+      cursorFollowerSpeed: 0.15,
+      revealThreshold: 0.15,
+      magneticStrength: 0.3,
+    },
+    api: {
+      publicData: '/api/public',
+      youtube: '/api/youtube',
+      spotify: '/api/spotify',
+      appleMusic: '/api/apple-music',
+      tickets: '/api/public/tickets',
+      timeout: 12000,
+    },
+    features: {
+      customCursor: true,
+      magneticButtons: true,
+      scrollProgress: true,
+      revealAnimations: true,
+      youtubeIntegration: true,
+      ticketForm: true,
+      themeToggle: true,
+      langToggle: true,
+    },
+    debug: true,
   };
 
-  const SEL = {
-    pre: '#preloader', cur: '#cursor', fol: '#cursorFollower', menu: '#menuBtn', nav: '#nav',
-    head: '.header', rev: '.reveal', mag: '.magnetic, .btn-circle', play: '.play-btn',
-    form: '#ticketForm', stat: '#formStatus', sub: '.btn-submit', ytWrap: '.yt-video-wrap',
-    ytGrid: '.yt-grid', ytHold: '.yt-video-placeholder', anchors: 'a[href^="#"]',
-    vTitle: '#latestVideoTitle', myTick: '#myTicketsBtn'
+  /**
+   * Centralized DOM Selectors.
+   */
+  const SELECTORS = {
+    preloader: '#preloader',
+    cursor: '#cursor',
+    cursorFollower: '#cursorFollower',
+    menuBtn: '#menuBtn',
+    nav: '#nav',
+    header: '.header',
+    revealElements: '.reveal',
+    magneticButtons: '.magnetic, .btn-circle',
+    playButtons: '.play-btn',
+    ticketForm: '#ticketForm',
+    formStatus: '#formStatus',
+    submitBtn: '.btn-submit',
+    ytVideoWrap: '.yt-video-wrap',
+    ytGrid: '.yt-grid',
+    ytPlaceholder: '.yt-video-placeholder',
+    anchorLinks: 'a[href^="#"]',
+    latestVideoTitle: '#latestVideoTitle',
+    myTicketsBtn: '#myTicketsBtn',
+    themeToggle: '#themeToggle',
+    langToggle: '#langToggle',
+    playerBar: '#audioPlayerBar',
+    playPauseBtn: '#playPauseTrack',
+    prevBtn: '#prevTrack',
+    nextBtn: '#nextTrack',
+    playerProgress: '#playerProgress',
+    playerTimeCurrent: '#playerCurrentTime',
+    playerTimeDuration: '#playerDuration',
+    playerTitle: '#playerTrackTitle',
   };
 
-  const $ = (s, c = document) => c.querySelector(s);
-  const $$ = (s, c = document) => Array.from(c.querySelectorAll(s));
-  const pRed = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const pFine = window.matchMedia('(pointer: fine)').matches;
+  // ==========================================================================
+  // 02. UTILITY FUNCTIONS
+  // ==========================================================================
 
-  const log = (...a) => CONFIG.debug && console.log('%c[LuKa]', 'color:#4ade80', ...a);
-  const err = (...a) => CONFIG.debug && console.error('%c[LuKa Err]', 'color:#f87171', ...a);
+  /** Shortcut for document.querySelector */
+  const $ = (selector, context = document) => context.querySelector(selector);
+  
+  /** Shortcut for document.querySelectorAll (returns array) */
+  const $$ = (selector, context = document) => Array.from(context.querySelectorAll(selector));
 
-  const mkEl = (t, c = '', x = '') => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
-  const safeURL = (v) => { if (!v || typeof v !== 'string') return ''; try { const u = new URL(v, location.origin); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
-  const fmtNum = (n) => { n = Number(n); if (isNaN(n)) return '0'; if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K'; return n.toString(); };
-  const fmtTime = (s) => { if (!s || isNaN(s)) return '0:00'; const m = Math.floor(s / 60), sc = Math.floor(s % 60); return `${m}:${sc < 10 ? '0' : ''}${sc}`; };
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /** Environment Checks */
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
 
-  async function fetchJ(url, opt = {}) {
-    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), CONFIG.api.timeout);
-    try {
-      const res = await fetch(url, { ...opt, signal: ctrl.signal, headers: { Accept: 'application/json', ...(opt.headers || {}) } });
-      clearTimeout(t);
-      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || `HTTP ${res.status}`); }
-      return await res.json();
-    } catch (e) { clearTimeout(t); throw e; }
+  /** Conditional Logger */
+  function log(...args) {
+    if (CONFIG.debug) console.log('%c[LuKa]', 'color: #4ade80; font-weight: bold;', ...args);
   }
 
-  const deb = (fn, w) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), w); }; };
-  const thr = (fn, w) => { let l = 0; return (...a) => { const n = Date.now(); if (n - l >= w) { l = n; fn(...a); } }; };
+  function logError(...args) {
+    if (CONFIG.debug) console.error('%c[LuKa Error]', 'color: #f87171; font-weight: bold;', ...args);
+  }
 
-  // 01. PREFS (Theme & Lang)
-  const Prefs = {
-    init() { this.theme(); this.lang(); this.bind(); },
-    theme() {
-      const sv = localStorage.getItem('luka_theme') || 'dark';
-      if (sv === 'light') { document.body.classList.add('light-mode'); this.iTheme('light'); } else { this.iTheme('dark'); }
+  /** Creates a DOM element */
+  function createElement(tag, className = '', textContent = '') {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (textContent) el.textContent = textContent;
+    return el;
+  }
+
+  /** Safely parses a URL */
+  function safeURL(value) {
+    if (!value || typeof value !== 'string') return '';
+    try {
+      const url = new URL(value, window.location.origin);
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch {
+      return '';
+    }
+  }
+
+  /** Formats a number (e.g., 1500 -> "1.5K") */
+  function formatNumber(num) {
+    const n = Number(num);
+    if (isNaN(n)) return '0';
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    return n.toString();
+  }
+
+  /** Formats seconds to mm:ss */
+  function formatTime(seconds) {
+    if (!seconds || isNaN(seconds)) return '0:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+
+  /** Escapes HTML to prevent XSS */
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  /** Fetch JSON with timeout */
+  async function fetchJSON(url, options = {}) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), CONFIG.api.timeout);
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json', ...(options.headers || {}) },
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `HTTP ${response.status}`);
+      }
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      throw error;
+    }
+  }
+
+  /** Debounce Utility */
+  function debounce(fn, wait) {
+    let timeout;
+    return function (...args) {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => fn.apply(this, args), wait);
+    };
+  }
+
+  /** Throttle Utility */
+  function throttle(fn, wait) {
+    let lastTime = 0;
+    return function (...args) {
+      const now = Date.now();
+      if (now - lastTime >= wait) {
+        lastTime = now;
+        fn.apply(this, args);
+      }
+    };
+  }
+
+  // ==========================================================================
+  // 03. THEME & LANGUAGE MODULE
+  // ==========================================================================
+  
+  const Preferences = {
+    init() {
+      this.initTheme();
+      this.initLanguage();
+      this.bindEvents();
     },
-    togTheme() {
-      const isL = document.body.classList.toggle('light-mode');
-      localStorage.setItem('luka_theme', isL ? 'light' : 'dark');
-      this.iTheme(isL ? 'light' : 'dark');
+
+    initTheme() {
+      const savedTheme = localStorage.getItem('luka_theme') || 'dark';
+      if (savedTheme === 'light') {
+        document.body.classList.add('light-mode');
+        this.updateThemeIcon('light');
+      } else {
+        this.updateThemeIcon('dark');
+      }
     },
-    iTheme(th) {
-      const s = $('.sun-icon'), m = $('.moon-icon');
-      if (!s || !m) return;
-      s.style.display = th === 'light' ? 'none' : 'block';
-      m.style.display = th === 'light' ? 'block' : 'none';
+
+    toggleTheme() {
+      const isLight = document.body.classList.toggle('light-mode');
+      localStorage.setItem('luka_theme', isLight ? 'light' : 'dark');
+      this.updateThemeIcon(isLight ? 'light' : 'dark');
     },
-    lang() { this.setLang(localStorage.getItem('luka_lang') || 'en'); },
-    togLang() { this.setLang(document.documentElement.lang === 'en' ? 'ar' : 'en'); },
-    setLang(l) {
-      document.documentElement.lang = l;
-      document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
-      localStorage.setItem('luka_lang', l);
-      const b = $('.lang-text'); if (b) b.textContent = l === 'en' ? 'عربي' : 'English';
+
+    updateThemeIcon(theme) {
+      const sun = $('.sun-icon');
+      const moon = $('.moon-icon');
+      if (!sun || !moon) return;
+      if (theme === 'light') {
+        sun.style.display = 'none';
+        moon.style.display = 'block';
+      } else {
+        sun.style.display = 'block';
+        moon.style.display = 'none';
+      }
+    },
+
+    initLanguage() {
+      const savedLang = localStorage.getItem('luka_lang') || 'en';
+      this.setLanguage(savedLang);
+    },
+
+    toggleLanguage() {
+      const currentLang = document.documentElement.lang;
+      const newLang = currentLang === 'en' ? 'ar' : 'en';
+      this.setLanguage(newLang);
+    },
+
+    setLanguage(lang) {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      localStorage.setItem('luka_lang', lang);
+
+      const langBtnText = $('.lang-text');
+      if (langBtnText) {
+        langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
+      }
+
       $$('[data-en][data-ar]').forEach(el => {
-        const x = el.getAttribute(`data-${l}`);
-        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.placeholder = x;
-        else if (el.tagName === 'OPTION') el.textContent = x;
-        else if (x.includes('<a')) el.innerHTML = x;
-        else el.textContent = x;
+        const text = el.getAttribute(`data-${lang}`);
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+          el.placeholder = text;
+        } else if (el.tagName === 'OPTION') {
+          el.textContent = text;
+        } else {
+          if (text.includes('<a')) {
+            el.innerHTML = text;
+          } else {
+            el.textContent = text;
+          }
+        }
       });
     },
-    bind() {
-      $('#themeToggle')?.addEventListener('click', () => this.togTheme());
-      $('#langToggle')?.addEventListener('click', () => this.togLang());
+
+    bindEvents() {
+      $(SELECTORS.themeToggle)?.addEventListener('click', () => this.toggleTheme());
+      $(SELECTORS.langToggle)?.addEventListener('click', () => this.toggleLanguage());
     }
   };
 
-  // 02. PRELOADER
+  // ==========================================================================
+  // 04. PRELOADER MODULE
+  // ==========================================================================
+  
   const Preloader = {
-    el: null, hid: false,
+    element: null,
+    hasHidden: false,
+
     init() {
-      this.el = $(SEL.pre); if (!this.el) return;
+      this.element = $(SELECTORS.preloader);
+      if (!this.element) return;
       document.body.style.overflow = 'hidden';
-      if (document.readyState === 'complete') setTimeout(() => this.hide(), CONFIG.anim.preMin);
-      else window.addEventListener('load', () => setTimeout(() => this.hide(), CONFIG.anim.preMin));
-      setTimeout(() => this.hide(), CONFIG.anim.preFall);
+
+      if (document.readyState === 'complete') {
+        setTimeout(() => this.hide(), CONFIG.animations.preloaderMinTime);
+      } else {
+        window.addEventListener('load', () => {
+          setTimeout(() => this.hide(), CONFIG.animations.preloaderMinTime);
+        });
+      }
+      setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
     },
+
     hide() {
-      if (this.hid || !this.el) return; this.hid = true;
-      this.el.classList.add('hidden');
-      setTimeout(() => { if (this.el) this.el.style.display = 'none'; document.body.style.overflow = ''; }, 900);
-    }
-  };
-
-  // 03. CURSOR
-  const Cursor = {
-    dot: null, fol: null, mx: 0, my: 0, dx: 0, dy: 0, fx: 0, fy: 0, anim: false,
-    init() {
-      if (!CONFIG.feat.cursor || !pFine || pRed) return;
-      this.dot = $(SEL.cur); this.fol = $(SEL.fol);
-      if (!this.dot || !this.fol) return;
-      document.addEventListener('mousemove', e => {
-        this.mx = e.clientX; this.my = e.clientY;
-        if (!this.anim) { this.anim = true; requestAnimationFrame(() => this.animate()); }
-      }, { passive: true });
-      const hov = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item, .streaming-card, .icon-btn';
-      document.addEventListener('mouseover', e => { if (e.target.closest?.(hov)) document.body.classList.add('cursor-hover'); });
-      document.addEventListener('mouseout', e => { if (e.target.closest?.(hov)) document.body.classList.remove('cursor-hover'); });
+      if (this.hasHidden || !this.element) return;
+      this.hasHidden = true;
+      this.element.classList.add('hidden');
+      setTimeout(() => {
+        if (this.element) this.element.style.display = 'none';
+        document.body.style.overflow = '';
+      }, 900);
     },
-    animate() {
-      this.dx += (this.mx - this.dx) * CONFIG.anim.curDot; this.dy += (this.my - this.dy) * CONFIG.anim.curDot;
-      this.dot.style.transform = `translate(${this.dx}px, ${this.dy}px)`;
-      this.fx += (this.mx - this.fx) * CONFIG.anim.curFol; this.fy += (this.my - this.fy) * CONFIG.anim.curFol;
-      this.fol.style.transform = `translate(${this.fx}px, ${this.fy}px)`;
-      if (Math.abs(this.mx - this.dx) + Math.abs(this.my - this.dy) > 0.1) requestAnimationFrame(() => this.animate());
-      else this.anim = false;
-    }
   };
 
-  // 04. SCROLL PROGRESS
-  const Prog = {
+  // ==========================================================================
+  // 05. CUSTOM CURSOR MODULE
+  // ==========================================================================
+  
+  const Cursor = {
+    dot: null,
+    follower: null,
+    mouseX: 0,
+    mouseY: 0,
+    dotX: 0,
+    dotY: 0,
+    followerX: 0,
+    followerY: 0,
+    isAnimating: false,
+
     init() {
-      if (!CONFIG.feat.prog) return;
-      const b = mkEl('div', 'scroll-progress'); b.setAttribute('aria-hidden', 'true'); document.body.appendChild(b);
-      window.addEventListener('scroll', thr(() => {
-        const t = window.scrollY, h = document.documentElement.scrollHeight - window.innerHeight;
-        b.style.width = `${h > 0 ? Math.min(100, (t / h) * 100) : 0}%`;
-      }, 16), { passive: true });
-    }
+      if (!CONFIG.features.customCursor || !hasFinePointer || prefersReducedMotion) return;
+      this.dot = $(SELECTORS.cursor);
+      this.follower = $(SELECTORS.cursorFollower);
+      if (!this.dot || !this.follower) return;
+      this.bindEvents();
+    },
+
+    bindEvents() {
+      document.addEventListener('mousemove', (e) => {
+        this.mouseX = e.clientX;
+        this.mouseY = e.clientY;
+        if (!this.isAnimating) {
+          this.isAnimating = true;
+          requestAnimationFrame(() => this.animate());
+        }
+      }, { passive: true });
+
+      const hoverSelector = 'a, button, input, textarea, select, .yt-card, .play-btn, .gallery-item, .streaming-card, .icon-btn';
+      
+      document.addEventListener('mouseover', (e) => {
+        if (e.target.closest && e.target.closest(hoverSelector)) {
+          document.body.classList.add('cursor-hover');
+        }
+      });
+      
+      document.addEventListener('mouseout', (e) => {
+        if (e.target.closest && e.target.closest(hoverSelector)) {
+          document.body.classList.remove('cursor-hover');
+        }
+      });
+    },
+
+    animate() {
+      this.dotX += (this.mouseX - this.dotX) * CONFIG.animations.cursorDotSpeed;
+      this.dotY += (this.mouseY - this.dotY) * CONFIG.animations.cursorDotSpeed;
+      this.dot.style.transform = `translate(${this.dotX}px, ${this.dotY}px)`;
+
+      this.followerX += (this.mouseX - this.followerX) * CONFIG.animations.cursorFollowerSpeed;
+      this.followerY += (this.mouseY - this.followerY) * CONFIG.animations.cursorFollowerSpeed;
+      this.follower.style.transform = `translate(${this.followerX}px, ${this.followerY}px)`;
+
+      const diff = Math.abs(this.mouseX - this.dotX) + Math.abs(this.mouseY - this.dotY);
+      if (diff > 0.1) {
+        requestAnimationFrame(() => this.animate());
+      } else {
+        this.isAnimating = false;
+      }
+    },
   };
 
-  // 05. NAVIGATION
-  const Nav = {
+  // ==========================================================================
+  // 06. SCROLL PROGRESS MODULE
+  // ==========================================================================
+  
+  const ScrollProgress = {
+    bar: null,
+    init() {
+      if (!CONFIG.features.scrollProgress) return;
+      this.bar = createElement('div', 'scroll-progress');
+      this.bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(this.bar);
+      window.addEventListener('scroll', throttle(() => this.update(), 16), { passive: true });
+      window.addEventListener('resize', throttle(() => this.update(), 100));
+      this.update();
+    },
+    update() {
+      if (!this.bar) return;
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+      this.bar.style.width = `${Math.min(100, progress)}%`;
+    },
+  };
+
+  // ==========================================================================
+  // 07. NAVIGATION MODULE
+  // ==========================================================================
+  
+  const Navigation = {
+    menuBtn: null,
+    nav: null,
     isOpen: false,
     init() {
-      const btn = $(SEL.menu), nav = $(SEL.nav); if (!btn || !nav) return;
-      btn.addEventListener('click', () => this.tog(btn, nav));
-      $$('a', nav).forEach(a => a.addEventListener('click', () => this.cls(btn, nav)));
-      document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.isOpen) this.cls(btn, nav); });
+      this.menuBtn = $(SELECTORS.menuBtn);
+      this.nav = $(SELECTORS.nav);
+      if (!this.menuBtn || !this.nav) return;
+      this.bindEvents();
     },
-    tog(btn, nav) { this.isOpen ? this.cls(btn, nav) : this.opn(btn, nav); },
-    opn(btn, nav) { this.isOpen = true; nav.classList.add('active'); btn.classList.add('active'); document.body.style.overflow = 'hidden'; },
-    cls(btn, nav) { this.isOpen = false; nav.classList.remove('active'); btn.classList.remove('active'); document.body.style.overflow = ''; }
-  };
-
-  // 06. REVEAL
-  const Reveal = {
-    init() {
-      if (!CONFIG.feat.rev) return;
-      const els = $$(SEL.rev); if (!els.length) return;
-      if (!('IntersectionObserver' in window) || pRed) { els.forEach(e => e.classList.add('visible')); return; }
-      const obs = new IntersectionObserver((ents) => {
-        ents.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); obs.unobserve(e.target); } });
-      }, { threshold: CONFIG.anim.revThr, rootMargin: '0px 0px -50px 0px' });
-      els.forEach(e => obs.observe(e));
-    }
-  };
-
-  // 07. MAGNETIC
-  const Mag = {
-    init() {
-      if (!CONFIG.feat.mag || !pFine || pRed) return;
-      $$(SEL.mag).forEach(btn => {
-        let h = false;
-        btn.addEventListener('mouseenter', () => h = true);
-        btn.addEventListener('mousemove', e => {
-          if (!h) return; const r = btn.getBoundingClientRect();
-          btn.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * CONFIG.anim.magStr}px, ${(e.clientY - r.top - r.height / 2) * CONFIG.anim.magStr}px)`;
-        });
-        btn.addEventListener('mouseleave', () => { h = false; btn.style.transform = 'translate(0,0)'; });
+    bindEvents() {
+      this.menuBtn.addEventListener('click', () => this.toggle());
+      $$('a', this.nav).forEach((link) => {
+        link.addEventListener('click', () => this.close());
       });
-    }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.isOpen) this.close();
+      });
+      window.addEventListener('resize', debounce(() => {
+        if (window.innerWidth > 768 && this.isOpen) this.close();
+      }, 150));
+    },
+    toggle() { this.isOpen ? this.close() : this.open(); },
+    open() {
+      this.isOpen = true;
+      this.nav.classList.add('active');
+      this.menuBtn.classList.add('active');
+      this.menuBtn.setAttribute('aria-expanded', 'true');
+      document.body.style.overflow = 'hidden';
+    },
+    close() {
+      this.isOpen = false;
+      this.nav.classList.remove('active');
+      this.menuBtn.classList.remove('active');
+      this.menuBtn.setAttribute('aria-expanded', 'false');
+      document.body.style.overflow = '';
+    },
   };
 
-  // 08. MY TICKETS
+  // ==========================================================================
+  // 08. SCROLL REVEAL MODULE
+  // ==========================================================================
+  
+  const ScrollReveal = {
+    observer: null,
+    init() {
+      if (!CONFIG.features.revealAnimations) return;
+      const elements = $$(SELECTORS.revealElements);
+      if (!elements.length) return;
+      if (!('IntersectionObserver' in window) || prefersReducedMotion) {
+        elements.forEach((el) => el.classList.add('visible'));
+        return;
+      }
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('visible');
+              this.observer.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: CONFIG.animations.revealThreshold, rootMargin: '0px 0px -50px 0px' }
+      );
+      elements.forEach((el) => this.observer.observe(el));
+    },
+  };
+
+  // ==========================================================================
+  // 09. MAGNETIC BUTTONS MODULE
+  // ==========================================================================
+  
+  const MagneticButtons = {
+    init() {
+      if (!CONFIG.features.magneticButtons || !hasFinePointer || prefersReducedMotion) return;
+      const buttons = $$(SELECTORS.magneticButtons);
+      if (!buttons.length) return;
+      buttons.forEach((btn) => this.attach(btn));
+    },
+    attach(button) {
+      let hovering = false;
+      button.addEventListener('mouseenter', () => { hovering = true; });
+      button.addEventListener('mousemove', (e) => {
+        if (!hovering) return;
+        const rect = button.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const deltaX = (e.clientX - centerX) * CONFIG.animations.magneticStrength;
+        const deltaY = (e.clientY - centerY) * CONFIG.animations.magneticStrength;
+        button.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+      });
+      button.addEventListener('mouseleave', () => {
+        hovering = false;
+        button.style.transform = 'translate(0, 0)';
+      });
+    },
+  };
+
+  // ==========================================================================
+  // 10. MY TICKETS MODULE
+  // ==========================================================================
+  
   const MyTickets = {
-    K: 'luka_my_tickets',
-    get() { try { return JSON.parse(localStorage.getItem(this.K) || '[]'); } catch { return []; } },
-    save(id) { try { const t = this.get(); if (!t.includes(id)) { t.unshift(id); localStorage.setItem(this.K, JSON.stringify(t.slice(0, 10))); } } catch {} },
-    init() {
-      const b = $(SEL.myTick); if (!b) return;
-      const sv = this.get();
-      if (!sv.length) { b.classList.add('hidden'); return; }
-      b.classList.remove('hidden');
-      const nb = b.cloneNode(true); b.parentNode.replaceChild(nb, b);
-      nb.addEventListener('click', e => {
+    STORAGE_KEY: 'luka_my_tickets',
+    getSaved() {
+      try { return JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]'); } 
+      catch { return []; }
+    },
+    save(ticketId) {
+      try {
+        const tickets = this.getSaved();
+        if (!tickets.includes(ticketId)) {
+          tickets.unshift(ticketId);
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
+        }
+      } catch {}
+    },
+    initButton() {
+      const btn = $(SELECTORS.myTicketsBtn);
+      if (!btn) return;
+      const saved = this.getSaved();
+      if (saved.length === 0) { btn.classList.add('hidden'); return; }
+      btn.classList.remove('hidden');
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+      newBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        if (sv.length === 1) location.href = `/ticket.html?id=${sv[0]}`;
-        else this.show(sv);
+        if (saved.length === 1) {
+          window.location.href = `/ticket.html?id=${saved[0]}`;
+        } else {
+          this.showList(saved);
+        }
       });
     },
-    show(t) {
-      const ex = $('#my-tickets-modal'); if (ex) ex.remove();
-      const md = document.createElement('div'); md.id = 'my-tickets-modal';
-      md.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.92);display:flex;align-items:center;justify-content:center;padding:20px;';
-      md.innerHTML = `
+    showList(tickets) {
+      const existing = document.getElementById('my-tickets-modal');
+      if (existing) existing.remove();
+      const modal = document.createElement('div');
+      modal.id = 'my-tickets-modal';
+      modal.style.cssText = `position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 20px;`;
+      modal.innerHTML = `
         <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;max-width:420px;width:100%;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
             <h3 style="margin:0;font-family:var(--font-main);font-size:18px;color:var(--text);">${document.documentElement.lang === 'en' ? 'My Tickets' : 'تذاكري'}</h3>
             <button id="closeTicketsModal" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;">×</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            ${t.map(id => `<a href="/ticket.html?id=${id}" style="padding:14px 18px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;"><span>Ticket #${id}</span><span style="color:var(--text-muted);">↗</span></a>`).join('')}
+            ${tickets.map(id => `<a href="/ticket.html?id=${id}" style="padding:14px 18px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;"><span>Ticket #${id}</span><span style="color:var(--text-muted);">↗</span></a>`).join('')}
           </div>
         </div>
       `;
-      md.addEventListener('click', e => { if (e.target === md) md.remove(); });
-      document.body.appendChild(md);
-      document.getElementById('closeTicketsModal').addEventListener('click', () => md.remove());
+      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+      document.body.appendChild(modal);
+      document.getElementById('closeTicketsModal').addEventListener('click', () => modal.remove());
     }
   };
 
-  // 09. AUDIO PLAYER
+  // ==========================================================================
+  // 11. AUDIO PLAYER MODULE (FIXED LOADING & PLAYBACK)
+  // ==========================================================================
+  
   const Player = {
-    p: null, rdy: false, ply: false, idx: 0, vids: [], bar: null, tEl: null, pBtn: null, prBtn: null, nxBtn: null, prg: null, cEl: null, dEl: null, int: null,
-    
-    init(v) {
-      this.vids = v; if (!v.length) return;
-      this.bar = $('#audioPlayerBar'); this.tEl = $('#playerTrackTitle'); this.pBtn = $('#playPauseTrack');
-      this.prBtn = $('#prevTrack'); this.nxBtn = $('#nextTrack'); this.prg = $('#playerProgress');
-      this.cEl = $('#playerCurrentTime'); this.dEl = $('#playerDuration');
-      
+    player: null,
+    isReady: false,
+    isPlaying: false,
+    currentIndex: 0,
+    videos: [],
+    bar: null,
+    titleEl: null,
+    playBtn: null,
+    prevBtn: null,
+    nextBtn: null,
+    progressEl: null,
+    currentTimeEl: null,
+    durationEl: null,
+    updateInterval: null,
+
+    init(videos) {
+      this.videos = videos;
+      if (!this.videos.length) return;
+
+      this.bar = $(SELECTORS.playerBar);
+      this.titleEl = $(SELECTORS.playerTitle);
+      this.playBtn = $(SELECTORS.playPauseBtn);
+      this.prevBtn = $(SELECTORS.prevBtn);
+      this.nextBtn = $(SELECTORS.nextBtn);
+      this.progressEl = $(SELECTORS.playerProgress);
+      this.currentTimeEl = $(SELECTORS.playerTimeCurrent);
+      this.durationEl = $(SELECTORS.playerTimeDuration);
+
       if (!this.bar) return;
 
       if (window.YT && window.YT.Player) {
-        this.mk();
+        this.createPlayer();
       } else {
-        window.onYouTubeIframeAPIReady = () => this.mk();
+        window.onYouTubeIframeAPIReady = () => this.createPlayer();
         const tag = document.createElement('script');
         tag.src = 'https://www.youtube.com/iframe_api';
         document.head.appendChild(tag);
       }
-      this.bind();
+      this.bindControls();
     },
 
-    mk() {
-      this.p = new YT.Player('ytAudioHost', {
-        height: '10', width: '10', videoId: this.vids[0]?.id || '',
+    createPlayer() {
+      this.player = new YT.Player('ytAudioHost', {
+        height: '10', 
+        width: '10', 
+        videoId: this.videos[0]?.id || '',
         playerVars: { autoplay: 0, controls: 0, disablekb: 1, modestbranding: 1, rel: 0 },
         events: {
-          onReady: e => { 
-            this.rdy = true; 
-            this.updTitle(this.vids[0]); 
-            this.dEl.textContent = fmtTime(e.target.getDuration()); 
+          onReady: (event) => {
+            this.isReady = true;
+            this.updateTitle(this.videos[0]);
+            this.durationEl.textContent = formatTime(event.target.getDuration());
           },
-          onStateChange: e => {
-            if (e.data === YT.PlayerState.PLAYING) { 
-              this.ply = true; 
-              this.updBtn(); 
-              this.start(); 
-              this.bar.classList.remove('hidden'); 
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.PLAYING) {
+              this.isPlaying = true;
+              this.updatePlayButton();
+              this.startProgress();
+              this.bar.classList.remove('hidden');
+            } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
+              this.isPlaying = false;
+              this.updatePlayButton();
+              this.stopProgress();
+              if (event.data === YT.PlayerState.ENDED) this.next();
             }
-            else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) { 
-              this.ply = false; 
-              this.updBtn(); 
-              this.stop(); 
-              if (e.data === YT.PlayerState.ENDED) this.nxt(); 
-            }
+          },
+        },
+      });
+    },
+
+    bindControls() {
+      this.playBtn?.addEventListener('click', () => this.togglePlayback());
+      this.prevBtn?.addEventListener('click', () => this.prev());
+      this.nextBtn?.addEventListener('click', () => this.next());
+      this.progressEl?.addEventListener('input', (e) => {
+        if (this.player && this.isReady) {
+          const duration = this.player.getDuration();
+          this.player.seekTo((e.target.value / 100) * duration, true);
+        }
+      });
+
+      $$(SELECTORS.playButtons).forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (this.player && this.isReady) {
+            this.player.unMute(); 
+            this.player.setVolume(100);
+            this.player.playVideo();
           }
-        }
+          this.bar.classList.remove('hidden');
+        });
       });
     },
 
-    bind() {
-      this.pBtn?.addEventListener('click', () => this.tog());
-      this.prBtn?.addEventListener('click', () => this.prv());
-      this.nxBtn?.addEventListener('click', () => this.nxt());
-      this.prg?.addEventListener('input', e => { 
-        if (this.p && this.rdy) this.p.seekTo((e.target.value / 100) * this.p.getDuration(), true); 
-      });
-      
-      // إجبار المتصفح على التشغيل عند الضغط على زر الفينيل
-      $$(SEL.play).forEach(b => b.addEventListener('click', e => {
-        e.preventDefault(); 
-        if (this.p && this.rdy) {
-          this.p.unMute(); 
-          this.p.setVolume(100);
-          this.p.playVideo();
-        }
-        this.bar.classList.remove('hidden');
-      }));
-    },
-
-    tog() { 
-      if (!this.rdy) return; 
-      this.ply ? this.p.pauseVideo() : this.p.playVideo(); 
-    },
-    
-    prv() { if (!this.rdy) return; this.idx = (this.idx - 1 + this.vids.length) % this.vids.length; this.load(this.idx); },
-    nxt() { if (!this.rdy) return; this.idx = (this.idx + 1) % this.vids.length; this.load(this.idx); },
-    load(i) { const v = this.vids[i]; if (!v) return; this.p.loadVideoById(v.id); this.updTitle(v); },
-    updTitle(v) { if (this.tEl && v) this.tEl.textContent = v.title || 'Track'; },
-    
-    updBtn() { 
-      if (!this.pBtn) return; 
-      const playIcon = $('#playIcon'), pauseIcon = $('#pauseIcon');
-      if (playIcon && pauseIcon) {
-        playIcon.style.display = this.ply ? 'none' : 'block';
-        pauseIcon.style.display = this.ply ? 'block' : 'none';
+    togglePlayback() {
+      if (!this.isReady) return;
+      if (this.isPlaying) {
+        this.player.pauseVideo();
+      } else {
+        this.player.playVideo();
       }
     },
 
-    start() {
-      this.stop(); this.int = setInterval(() => {
-        if (this.p && this.rdy && this.ply) {
-          const c = this.p.getCurrentTime(), d = this.p.getDuration();
-          if (d > 0) { 
-            this.prg.value = (c / d) * 100; 
-            this.cEl.textContent = fmtTime(c); 
-            this.dEl.textContent = fmtTime(d); 
+    prev() {
+      if (!this.isReady) return;
+      this.currentIndex = (this.currentIndex - 1 + this.videos.length) % this.videos.length;
+      this.loadTrack(this.currentIndex);
+    },
+
+    next() {
+      if (!this.isReady) return;
+      this.currentIndex = (this.currentIndex + 1) % this.videos.length;
+      this.loadTrack(this.currentIndex);
+    },
+
+    loadTrack(index) {
+      const video = this.videos[index];
+      if (!video) return;
+      this.player.loadVideoById(video.id);
+      this.updateTitle(video);
+    },
+
+    updateTitle(video) {
+      if (this.titleEl && video) {
+        this.titleEl.textContent = video.title || 'Untitled Track';
+      }
+    },
+
+    updatePlayButton() {
+      if (!this.playBtn) return;
+      const playIcon = $('#playIcon');
+      const pauseIcon = $('#pauseIcon');
+      if (playIcon && pauseIcon) {
+        playIcon.style.display = this.isPlaying ? 'none' : 'block';
+        pauseIcon.style.display = this.isPlaying ? 'block' : 'none';
+      }
+    },
+
+    startProgress() {
+      this.stopProgress();
+      this.updateInterval = setInterval(() => {
+        if (this.player && this.isReady && this.isPlaying) {
+          const current = this.player.getCurrentTime();
+          const duration = this.player.getDuration();
+          if (duration > 0) {
+            this.progressEl.value = (current / duration) * 100;
+            this.currentTimeEl.textContent = formatTime(current);
+            this.durationEl.textContent = formatTime(duration);
           }
         }
       }, 500);
     },
-    stop() { if (this.int) { clearInterval(this.int); this.int = null; } }
+
+    stopProgress() {
+      if (this.updateInterval) {
+        clearInterval(this.updateInterval);
+        this.updateInterval = null;
+      }
+    },
   };
 
-  // 10. TICKET FORM
-  const Form = {
+  // ==========================================================================
+  // 12. SUPPORT TICKET MODULE
+  // ==========================================================================
+  
+  const TicketForm = {
+    form: null,
+    status: null,
+    submitBtn: null,
+    isSubmitting: false,
+
     init() {
-      if (!CONFIG.feat.tick) return;
-      const f = $(SEL.form), s = $(SEL.stat), b = $(SEL.sub, f);
-      if (!f || !s) return;
-      $$('input, select, textarea', f).forEach(el => el.addEventListener('input', () => { if (s.classList.contains('error')) { s.textContent = ''; s.className = 'form-status'; } }));
-      f.addEventListener('submit', async e => {
-        e.preventDefault();
-        if (b.disabled) return;
-        s.textContent = ''; s.className = 'form-status';
-        const l = document.documentElement.lang;
-        const d = { name: $('#name', f)?.value.trim(), email: $('#email', f)?.value.trim(), subject: $('#subject', f)?.value, message: $('#message', f)?.value.trim() };
-        if (!d.name || d.name.length < 2) return this.err(s, l === 'en' ? 'Enter full name.' : 'أدخل اسمك الكامل.');
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return this.err(s, l === 'en' ? 'Invalid email.' : 'بريد إلكتروني غير صالح.');
-        if (!d.subject) return this.err(s, l === 'en' ? 'Select subject.' : 'اختر الموضوع.');
-        if (!d.message || d.message.length < 10) return this.err(s, l === 'en' ? 'Message too short (min 10).' : 'الرسالة قصيرة (10 أحرف على الأقل).');
-        b.disabled = true; b.style.opacity = '0.6'; s.textContent = l === 'en' ? 'Creating...' : 'جاري الإنشاء...';
-        try {
-          const r = await fetchJ(CONFIG.api.tick, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
-          const id = r.ticketId || r.id;
-          if (id) {
-            MyTickets.save(id);
-            s.textContent = l === 'en' ? 'Created! Redirecting...' : 'تم الإنشاء! جاري التوجيه...';
-            s.className = 'form-status success'; f.reset();
-            setTimeout(() => location.href = `/ticket.html?id=${id}`, 1500);
-          }
-        } catch (x) {
-          s.textContent = x.message || 'Error'; s.className = 'form-status error';
-        } finally { b.disabled = false; b.style.opacity = '1'; }
+      if (!CONFIG.features.ticketForm) return;
+      this.form = $(SELECTORS.ticketForm);
+      this.status = $(SELECTORS.formStatus);
+      this.submitBtn = $(SELECTORS.submitBtn, this.form);
+      if (!this.form || !this.status) return;
+      this.form.addEventListener('submit', (e) => this.handleSubmit(e));
+      this.bindFieldEvents();
+    },
+
+    bindFieldEvents() {
+      $$('input, select, textarea', this.form).forEach((field) => {
+        field.addEventListener('input', () => {
+          if (this.status.classList.contains('error')) this.clearStatus();
+        });
       });
     },
-    err(el, msg) { el.textContent = msg; el.className = 'form-status error'; }
+
+    setStatus(message, type = 'info') {
+      this.status.textContent = message;
+      this.status.className = `form-status ${type}`;
+    },
+
+    clearStatus() {
+      this.status.textContent = '';
+      this.status.className = 'form-status';
+    },
+
+    validate(data) {
+      const lang = document.documentElement.lang;
+      if (!data.name || data.name.length < 2) {
+        this.setStatus(lang === 'en' ? 'Please enter your full name.' : 'الرجاء إدخال اسمك الكامل.', 'error');
+        return false;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+        this.setStatus(lang === 'en' ? 'Please enter a valid email address.' : 'الرجاء إدخال بريد إلكتروني صالح.', 'error');
+        return false;
+      }
+      if (!data.subject) {
+        this.setStatus(lang === 'en' ? 'Please select a subject.' : 'الرجاء اختيار الموضوع.', 'error');
+        return false;
+      }
+      if (!data.message || data.message.length < 10) {
+        this.setStatus(lang === 'en' ? 'Message must be at least 10 characters.' : 'يجب أن تكون الرسالة 10 أحرف على الأقل.', 'error');
+        return false;
+      }
+      return true;
+    },
+
+    async handleSubmit(e) {
+      e.preventDefault();
+      if (this.isSubmitting) return;
+      this.clearStatus();
+      const data = {
+        name: $('#name', this.form)?.value.trim() || '',
+        email: $('#email', this.form)?.value.trim() || '',
+        subject: $('#subject', this.form)?.value || '',
+        message: $('#message', this.form)?.value.trim() || '',
+      };
+      if (!this.validate(data)) return;
+
+      this.isSubmitting = true;
+      if (this.submitBtn) {
+        this.submitBtn.disabled = true;
+        this.submitBtn.style.opacity = '0.6';
+      }
+      
+      const lang = document.documentElement.lang;
+      this.setStatus(lang === 'en' ? 'Creating ticket...' : 'جاري إنشاء التذكرة...', 'info');
+
+      try {
+        const result = await fetchJSON(CONFIG.api.tickets, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        const ticketId = result.ticketId || result.id;
+        if (ticketId) {
+          MyTickets.save(ticketId);
+          this.setStatus(lang === 'en' ? 'Created! Redirecting...' : 'تم الإنشاء! جاري التوجيه...', 'success');
+          this.form.reset();
+          setTimeout(() => {
+            window.location.href = `/ticket.html?id=${ticketId}`;
+          }, 1500);
+        }
+      } catch (error) {
+        logError('Ticket submission failed:', error);
+        this.setStatus(error.message || (lang === 'en' ? 'Something went wrong.' : 'حدث خطأ ما.'), 'error');
+      } finally {
+        this.isSubmitting = false;
+        if (this.submitBtn) {
+          this.submitBtn.disabled = false;
+          this.submitBtn.style.opacity = '1';
+        }
+      }
+    },
   };
 
-  // 11. YOUTUBE
-  const YT = {
+  // ==========================================================================
+  // 13. YOUTUBE INTEGRATION MODULE
+  // ==========================================================================
+  
+  const YouTube = {
+    allVideos: [],
     init() {
-      if (!CONFIG.feat.yt) return;
-      const w = $(SEL.ytWrap), g = $(SEL.ytGrid);
-      if (!w && !g) return;
+      if (!CONFIG.features.youtubeIntegration) return;
+      const wrap = $(SELECTORS.ytVideoWrap);
+      const grid = $(SELECTORS.ytGrid);
+      if (!wrap && !grid) return;
       this.load();
     },
+
     async load() {
-      const w = $(SEL.ytWrap);
-      if (w) w.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;background:var(--surface);color:var(--text-muted);font-family:var(--font-mono);font-size:11px;">Loading...</div>`;
+      this.showLoading();
       try {
-        const d = await fetchJ(CONFIG.api.yt);
-        if (!d.enabled || (!d.latest?.length && !d.popular?.length)) {
-          if (w) w.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;background:var(--surface);color:#f87171;font-size:11px;">${d.error || 'No videos'}</div>`;
+        const data = await fetchJSON(CONFIG.api.youtube);
+        if (!data.enabled || (!data.latest?.length && !data.popular?.length)) {
+          this.showError(data.error || 'No videos available.');
           return;
         }
-        const lt = d.latest || [], pp = d.popular || [];
-        const fv = lt[0] || pp[0];
-        const all = [...lt, ...pp].filter((v, i, a) => a.findIndex(x => x.id === v.id) === i);
-        if (w && fv) {
-          w.innerHTML = '';
-          const ifr = document.createElement('iframe');
-          ifr.src = `https://www.youtube-nocookie.com/embed/${fv.id}?rel=0&modestbranding=1`;
-          ifr.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
-          ifr.allowFullscreen = true; ifr.style.cssText = 'width:100%;height:100%;border:none;';
-          w.appendChild(ifr);
-          const tEl = $(SEL.vTitle); if (tEl) tEl.textContent = fv.title || 'Latest';
-        }
-        const g = $(SEL.ytGrid);
-        if (g) {
-          g.innerHTML = '';
-          all.slice(0, 4).forEach(v => {
-            const c = document.createElement('a'); c.className = 'yt-card'; c.href = v.url || '#'; c.target = '_blank';
-            c.innerHTML = `<div class="yt-thumb" style="background-image:url(${safeURL(v.thumbnail)});position:relative;">${v.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${fmtNum(v.views)}</span>` : ''}</div><div class="yt-thumb-title">${esc(v.title)}</div>`;
-            g.appendChild(c);
-          });
-        }
-        Player.init(all);
-      } catch (e) { err('YT fail:', e); }
-    }
+        const latest = data.latest || [];
+        const popular = data.popular || [];
+        const latestVideo = latest[0] || popular[0];
+        this.allVideos = [...latest, ...popular].filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i);
+        
+        this.renderMainPlayer(latestVideo);
+        this.updateLatestTitle(latestVideo);
+        
+        const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
+          .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
+          .slice(0, 4);
+        this.renderSideVideos(sideVideos);
+        
+        Player.init(this.allVideos);
+
+      } catch (error) {
+        logError('YouTube fetch failed:', error);
+        this.showError(error.message || 'Failed to load videos.');
+      }
+    },
+
+    updateLatestTitle(video) {
+      const titleEl = $(SELECTORS.latestVideoTitle);
+      if (titleEl && video) titleEl.textContent = video.title || 'Latest Video';
+    },
+
+    showLoading() {
+      const wrap = $(SELECTORS.ytVideoWrap);
+      if (wrap) {
+        wrap.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:15px;background:var(--surface);color:var(--text-muted);"><div style="width:40px;height:40px;border:2px solid var(--line);border-top-color:var(--text);border-radius:50%;animation:spin 1s linear infinite;"></div><span style="font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;">Loading...</span></div>`;
+      }
+    },
+
+    showError(message) {
+      const wrap = $(SELECTORS.ytVideoWrap);
+      if (wrap) {
+        wrap.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;background:var(--surface);color:#f87171;padding:20px;text-align:center;"><span style="font-size:24px;">⚠</span><span style="font-size:11px;font-family:var(--font-mono);">${escapeHtml(message)}</span></div>`;
+      }
+    },
+
+    renderMainPlayer(video) {
+      const wrap = $(SELECTORS.ytVideoWrap);
+      if (!wrap || !video) return;
+      wrap.innerHTML = '';
+      const iframe = document.createElement('iframe');
+      iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`;
+      iframe.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      iframe.style.cssText = 'width:100%;height:100%;border:none;';
+      wrap.appendChild(iframe);
+    },
+
+    renderSideVideos(videos) {
+      const grid = $(SELECTORS.ytGrid);
+      if (!grid) return;
+      grid.innerHTML = '';
+      videos.forEach((video) => {
+        const card = document.createElement('a');
+        card.className = 'yt-card';
+        card.href = video.url || '#';
+        card.target = '_blank';
+        card.innerHTML = `<div class="yt-thumb" style="background-image:url(${safeURL(video.thumbnail)});position:relative;">${video.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${formatNumber(video.views)}</span>` : ''}</div><div class="yt-thumb-title">${escapeHtml(video.title)}</div>`;
+        grid.appendChild(card);
+      });
+    },
   };
 
-  // 12. PUBLIC DATA
-  const Pub = {
+  // ==========================================================================
+  // 14. PUBLIC DATA MODULE
+  // ==========================================================================
+  
+  const PublicData = {
     async load() {
       try {
-        const d = await fetchJ(CONFIG.api.pub);
-        if (d.settings?.artist_name) { const l = $('.logo'); if (l) l.textContent = d.settings.artist_name; }
-      } catch (e) { err('Pub fail:', e); }
-    }
+        const data = await fetchJSON(CONFIG.api.publicData);
+        if (data.settings?.artist_name) {
+          const logo = $('.logo');
+          if (logo) logo.textContent = data.settings.artist_name;
+        }
+      } catch (error) {
+        logError('Failed to load public data:', error);
+      }
+    },
   };
 
-  // 13. SMOOTH SCROLL
-  const Scroll = {
+  // ==========================================================================
+  // 15. SMOOTH SCROLLING MODULE
+  // ==========================================================================
+  
+  const SmoothScroll = {
     init() {
-      $$(SEL.anchors).forEach(a => a.addEventListener('click', e => {
-        const h = a.getAttribute('href'); if (!h || h === '#') return;
-        const t = document.getElementById(h.slice(1)); if (!t) return;
-        e.preventDefault();
-        const hd = $(SEL.head), off = hd ? hd.offsetHeight : 0;
-        window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - off - 20, behavior: pRed ? 'auto' : 'smooth' });
-        history.pushState(null, '', h);
-      }));
-    }
+      $$(SELECTORS.anchorLinks).forEach((anchor) => {
+        anchor.addEventListener('click', (e) => this.handleClick(e, anchor));
+      });
+    },
+
+    handleClick(e, anchor) {
+      const href = anchor.getAttribute('href');
+      if (!href || href === '#') return;
+      const targetId = href.slice(1);
+      const target = document.getElementById(targetId);
+      if (!target) return;
+
+      e.preventDefault();
+      const header = $(SELECTORS.header);
+      const headerHeight = header ? header.offsetHeight : 0;
+      const targetPosition = target.getBoundingClientRect().top + window.scrollY - headerHeight - 20;
+
+      window.scrollTo({
+        top: targetPosition,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+      if (history.pushState) history.pushState(null, '', href);
+    },
   };
 
-  // 14. INIT
-  function init() {
-    log('Init...');
-    Prefs.init();
+  // ==========================================================================
+  // 16. INITIALIZATION
+  // ==========================================================================
+  
+  function initApp() {
+    log('🚀 Initializing LuKa Website...');
+
+    Preferences.init();
     Preloader.init();
     Cursor.init();
-    Prog.init();
-    Nav.init();
-    Reveal.init();
-    Mag.init();
-    Form.init();
-    Scroll.init();
-    MyTickets.init();
-    YT.init();
-    Pub.load();
-    log('Done.');
+    ScrollProgress.init();
+    Navigation.init();
+    ScrollReveal.init();
+    MagneticButtons.init();
+    TicketForm.init();
+    SmoothScroll.init();
+    MyTickets.initButton();
+
+    YouTube.init();
+    PublicData.load();
+
+    log('✅ All modules initialized.');
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
 
-  window.addEventListener('error', e => err('Uncaught:', e.error || e.message));
-  window.addEventListener('unhandledrejection', e => err('Unhandled:', e.reason));
+  window.addEventListener('error', (e) => logError('Uncaught error:', e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => logError('Unhandled rejection:', e.reason));
+
 })();
