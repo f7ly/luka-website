@@ -426,14 +426,57 @@
             <div class="panel library-catalog"><div class="library-catalog-head"><div><span class="studio-eyebrow">FREQUENCY DECK</span><h3>Your sessions</h3></div><div class="library-tools"><input type="search" data-library-search="frequency" placeholder="Search sessions"><select data-library-filter="frequency" aria-label="Filter frequency"><option value="all">All items</option><option value="published">Published</option><option value="draft">Drafts</option></select><select data-library-sort="frequency" aria-label="Sort frequency"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="title">Title A–Z</option><option value="order">Custom order</option></select><button class="btn btn-ghost" type="button" data-library-refresh="frequency">Refresh</button></div></div><div class="library-bulkbar" data-library-bulkbar="frequency"><label><input type="checkbox" data-library-select-all="frequency"> Select all</label><span data-library-selected-count="frequency">0 selected</span><button type="button" class="btn btn-ghost" data-library-bulk="publish" data-library-category="frequency">Publish</button><button type="button" class="btn btn-ghost" data-library-bulk="hide" data-library-category="frequency">Unpublish</button><button type="button" class="btn btn-ghost danger" data-library-bulk="delete" data-library-category="frequency">Delete</button></div><div id="frequencyLibraryList" class="artist-library-list"><div class="studio-empty">Your frequency sessions will appear here.</div></div><div class="frequency-preview"><div class="frequency-preview-art" id="frequencyPreviewArt">♫</div><div class="frequency-preview-info"><span class="studio-eyebrow">LIVE PREVIEW</span><strong id="frequencyPreviewTitle">Select a session</strong><audio id="frequencyPreviewPlayer" controls preload="none"></audio></div></div></div>
           </div>
         </section>
-        <section id="backgroundSound" class="section artist-library-section">
-          <div class="artist-library-hero"><div><span class="studio-eyebrow">AMBIENT IDENTITY / 04</span><h2>Background Sound</h2><p>A subtle sonic layer across the LuKa website. Choose the track, set its level and add a soft echo effect.</p></div><div class="library-hero-count"><strong>∞</strong><span>AMBIENT</span></div></div>
-          <form id="backgroundSoundForm" class="panel background-sound-panel">
-            <div class="background-sound-preview"><div class="ambient-orb"><span>♫</span></div><div><span class="studio-eyebrow">NOW IN THE BACKGROUND</span><h3 id="backgroundSoundFileName">No background track selected</h3><p>Autoplay starts after the visitor's first interaction because mobile browsers block audible autoplay.</p></div></div>
-            <div class="background-sound-controls"><label class="studio-field"><span>Upload background audio</span><input id="backgroundSoundFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"></label><label class="studio-field"><span>Volume <b id="backgroundVolumeValue">8%</b></span><input id="backgroundSoundVolume" type="range" min="0" max="25" value="8"></label><label class="studio-field"><span>Echo amount <b id="backgroundEchoValue">12%</b></span><input id="backgroundSoundEcho" type="range" min="0" max="35" value="12"></label></div>
-            <div class="background-sound-actions"><label class="studio-check"><input id="backgroundSoundEnabled" type="checkbox"><span><b>Enable ambient background sound</b><small>Loop continuously at a low volume.</small></span></label><audio id="backgroundSoundPreview" controls preload="none"></audio><button class="btn btn-ghost" id="backgroundSoundRemove" type="button">Remove track</button><button class="btn btn-primary" type="submit">Save background sound</button><span id="backgroundSoundStatus" class="status-text"></span></div>
-          </form>
-        </section>
+        <section id="backgroundSound" class="section artist-library-section background-sound-section">
+  <div class="artist-library-hero background-sound-hero">
+    <div><span class="studio-eyebrow">AMBIENT IDENTITY / 04</span><h2>Background Sound</h2><p>Shape the atmosphere of the LuKa website. Choose a loop, balance its level and add a restrained spatial echo.</p></div>
+    <div class="library-hero-count"><strong>∞</strong><span>AMBIENT</span></div>
+  </div>
+  <form id="backgroundSoundForm" class="panel background-sound-panel" novalidate>
+    <div class="background-sound-preview">
+      <div class="ambient-orb" id="backgroundAmbientOrb"><span>♫</span></div>
+      <div class="background-sound-track-copy">
+        <span class="studio-eyebrow">AMBIENT TRACK</span>
+        <h3 id="backgroundSoundFileName">No background track selected</h3>
+        <p id="backgroundSoundHint">The track loops across the public website after a visitor interacts with the page. Mobile browsers do not allow audible autoplay before that interaction.</p>
+        <span class="background-track-state" id="backgroundTrackState"><i></i> NO TRACK LOADED</span>
+      </div>
+    </div>
+    <div class="background-sound-divider"></div>
+    <div class="background-sound-controls">
+      <label class="studio-field background-upload-field" for="backgroundSoundFile">
+        <span class="background-field-heading">Audio source <small>MP3 · M4A · WAV · OGG · FLAC · 100MB max</small></span>
+        <span class="background-file-picker"><span class="background-file-icon">♫</span><span><b id="backgroundUploadLabel">Choose an audio file</b><small id="backgroundUploadMeta">Upload a loop for the website ambience</small></span><span class="background-browse">Browse</span></span>
+        <input id="backgroundSoundFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac">
+      </label>
+      <div class="background-range-card">
+        <div class="background-range-heading"><label for="backgroundSoundVolume">Volume</label><output id="backgroundVolumeValue" for="backgroundSoundVolume">8%</output></div>
+        <input id="backgroundSoundVolume" type="range" min="0" max="25" step="1" value="8">
+        <div class="background-range-scale"><span>Silent</span><span>25% · Soft level</span></div>
+      </div>
+      <div class="background-range-card">
+        <div class="background-range-heading"><label for="backgroundSoundEcho">Echo amount</label><output id="backgroundEchoValue" for="backgroundSoundEcho">12%</output></div>
+        <input id="backgroundSoundEcho" type="range" min="0" max="35" step="1" value="12">
+        <div class="background-range-scale"><span>Dry</span><span>35% · Deep space</span></div>
+      </div>
+    </div>
+    <div class="background-sound-divider"></div>
+    <div class="background-sound-bottom">
+      <label class="background-toggle" for="backgroundSoundEnabled">
+        <span class="background-toggle-copy"><b>Enable ambient sound</b><small>Loop continuously on the public website at the selected volume.</small></span>
+        <span class="background-switch"><input id="backgroundSoundEnabled" type="checkbox"><i></i></span>
+      </label>
+      <div class="background-sound-preview-player" id="backgroundPreviewWrap" hidden>
+        <div><span class="studio-eyebrow">LISTEN BEFORE SAVING</span><small>Preview uses the selected volume</small></div>
+        <audio id="backgroundSoundPreview" controls preload="none"></audio>
+      </div>
+      <div class="background-sound-footer">
+        <button class="btn btn-ghost background-remove-btn" id="backgroundSoundRemove" type="button">Remove track</button>
+        <span id="backgroundSoundStatus" class="status-text" role="status" aria-live="polite"></span>
+        <button class="btn btn-primary background-save-btn" id="backgroundSoundSave" type="submit"><span>Save background sound</span><span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </form>
+</section>
 
         <!-- YOUTUBE STUDIO -->
         <section id="youtubeStudio" class="section">
