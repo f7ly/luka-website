@@ -20,7 +20,27 @@
 
 <body class="auth-checking">
 
-  <div id="adminLoginGate" class="auth-gate" aria-hidden="true"><form id="adminLoginForm" class="auth-card"><div class="auth-brand">LuKa <span>STUDIO</span></div><p class="auth-kicker">PRIVATE CONTROL ROOM</p><h1>Welcome back.</h1><p class="auth-copy">Sign in to manage your artist universe.</p><label for="adminUsername">Username</label><input id="adminUsername" name="username" autocomplete="username" value="LuKa" required><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" autocomplete="current-password" required><button class="btn btn-primary auth-submit" type="submit">Enter Control Room</button><p id="adminLoginStatus" class="auth-status" role="status"></p></form></div>
+  <div id="adminLoginGate" class="auth-gate" aria-hidden="true">
+    <form id="adminLoginForm" class="auth-card">
+      <div class="auth-brand">LuKa <span>STUDIO</span></div>
+      <p class="auth-kicker">PRIVATE CONTROL ROOM</p>
+      <h1>Welcome back.</h1>
+      <p class="auth-copy">Sign in to manage your artist universe.</p>
+      <label for="adminUsername">Username</label>
+      <input id="adminUsername" name="username" autocomplete="username" value="LuKa" required>
+      <label for="adminPassword">Password</label>
+      <input id="adminPassword" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn btn-primary auth-submit" type="submit">Enter Control Room</button>
+      <p id="adminLoginStatus" class="auth-status" role="status" aria-live="polite"></p>
+    </form>
+    <div id="adminAuthError" class="auth-card auth-error-card" hidden>
+      <div class="auth-brand">LuKa <span>STUDIO</span></div>
+      <p class="auth-kicker">CONNECTION CHECK</p>
+      <h1>One moment.</h1>
+      <p id="adminAuthErrorMessage" class="auth-copy" role="alert">تعذر التحقق من الاتصال بالخادم.</p>
+      <button id="adminAuthRetry" class="btn btn-primary auth-submit" type="button">Try again</button>
+    </div>
+  </div>
   <script>
   // Standalone sign-in bootstrap: keep login working even if the dashboard bundle
   // encounters an unrelated runtime error later in its initialization.
@@ -50,11 +70,14 @@
         try { result = await response.json(); } catch {}
         if (!response.ok) throw new Error(result.error || result.message || 'Sign in failed (' + response.status + ').');
         const check = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
-        const session = await check.json();
-        if (!check.ok || !session.authenticated) {
+        const session = await check.json().catch(() => ({}));
+        if (!check.ok) {
+          throw new Error(session.error || 'تعذر التحقق من الجلسة بسبب خطأ في الخادم (' + check.status + '). حاول مرة أخرى.');
+        }
+        if (!session.authenticated) {
           throw new Error(session.configured === false
             ? 'إعدادات الدخول في Cloudflare غير مكتملة. راجع ADMIN_PASSWORD و SESSION_SECRET.'
-            : 'تم قبول الدخول لكن المتصفح لم يحفظ الجلسة. افتح الموقع في Safari العادي وفعّل ملفات تعريف الارتباط.');
+            : 'تم قبول الدخول لكن الجلسة لم تُحفظ في المتصفح. افتح الموقع في Safari العادي وفعّل ملفات تعريف الارتباط.');
         }
         // Reveal the already-loaded dashboard immediately; do not rely on a page reload
         // that can be served from a stale cached admin shell on mobile Safari.
