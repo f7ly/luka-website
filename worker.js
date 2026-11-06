@@ -789,6 +789,7 @@ export default {
         };
         let databaseReady = false;
         let schemaReady = false;
+        let databaseError = null;
         if (bindings.SUPABASE) {
           try {
             const supabase = createSupabase(env);
@@ -799,12 +800,17 @@ export default {
             databaseReady = true;
             schemaReady = true;
           } catch (error) {
-            console.error('Health check Supabase probe failed:', error.message);
+            // Expose only the upstream HTTP status/code, never credentials or response bodies.
+            databaseError = {
+              status: Number.isInteger(error && error.status) ? error.status : null,
+              code: /^[A-Z0-9_]+$/.test(String(error && error.code || '')) ? String(error.code) : null
+            };
+            console.error('Health check Supabase probe failed:', databaseError);
           }
         }
         const authConfigured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
         const ok = schemaReady && databaseReady && bindings.MEDIA && bindings.ASSETS && authConfigured;
-        return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, authConfigured, primaryDatabase:'Supabase' });
+        return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, databaseError, authConfigured, primaryDatabase:'Supabase' });
       }
 
       if (path === '/api/login' && request.method === 'POST') {
