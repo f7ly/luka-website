@@ -21,8 +21,18 @@
 <body>
 
   <!-- 1. Preloader -->
-  <div class="preloader" id="preloader">
-    <div class="preloader-text">LuKa</div>
+  <div class="preloader" id="preloader" role="status" aria-label="LuKa loading">
+    <div class="preloader-core" aria-hidden="true">
+      <span class="preloader-orbit orbit-one"></span>
+      <span class="preloader-orbit orbit-two"></span>
+      <span class="preloader-orbit orbit-three"></span>
+      <span class="preloader-glow"></span>
+    </div>
+    <div class="preloader-brand">
+      <div class="preloader-text">LuKa<span class="preloader-reg">®</span></div>
+      <span class="preloader-caption">ENTER MY WORLD</span>
+      <span class="preloader-progress"><i></i></span>
+    </div>
   </div>
 
   <!-- 2. Custom Cursor -->
@@ -213,7 +223,7 @@
               <h3>Spotify</h3>
               <p data-en="Stream all releases" data-ar="استمع لكل الإصدارات">Stream all releases</p>
             </div>
-            <span class="streaming-arrow">↗</span>
+            <span class="streaming-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
           </a>
           
           <a href="https://music.apple.com/ng/artist/luka-%D9%84%D9%80%D9%88%D9%83%D8%A7/6829677278" target="_blank" rel="noopener noreferrer" class="streaming-card apple-card">
@@ -226,7 +236,7 @@
               <h3>Apple Music</h3>
               <p data-en="Latest releases & singles" data-ar="أحدث الإصدارات والسينجلز">Latest releases & singles</p>
             </div>
-            <span class="streaming-arrow">↗</span>
+            <span class="streaming-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></span>
           </a>
         </div>
       </div>
