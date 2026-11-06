@@ -14,7 +14,8 @@
     contentFilter: 'all',
     search: '',
     loadingItems: false,
-    loadingTickets: false
+    loadingTickets: false,
+    analytics: { totalVisits: 0, todayVisits: 0, daily: [] }
   };
 
   const tabTitles = {
@@ -221,13 +222,13 @@
     }
 
     setText('#dashboardTicketsCount', String(openTickets.length));
-    setText('#dashboardPublishedCount', String(publishedItems.length));
+    setText('#dashboardVisitorsCount', Number(state.analytics.totalVisits || 0).toLocaleString());
+    setText('#dashboardVisitorsToday', 'Today: ' + Number(state.analytics.todayVisits || 0).toLocaleString());
     renderActivity();
 
     // Update common stat targets when they exist in the supplied dashboard HTML.
     setText('#dashboardReleasesCount', String(state.items.filter((item) => item.kind === 'release').length));
     setText('#dashboardVisualsCount', String(state.items.filter((item) => item.kind === 'visual').length));
-    setText('#dashboardPublishedCount', String(publishedItems.length));
     setText('#dashboardOpenTicketsCount', String(activeTickets.length));
 
     const releasesStat = $('[data-stat="releases"]');
@@ -786,8 +787,25 @@
     } finally { restore(); }
   });
   $('#adminLogoutBtn')?.addEventListener('click',async()=>{try{await request('/api/logout',{method:'POST'});}catch{}window.location.reload();});
+  async function loadAnalytics() {
+    try {
+      const data = await request('/api/admin/analytics');
+      state.analytics = {
+        totalVisits: Number(data.totalVisits || 0),
+        todayVisits: Number(data.todayVisits || 0),
+        daily: Array.isArray(data.daily) ? data.daily : []
+      };
+      setText('#dashboardVisitorsCount', state.analytics.totalVisits.toLocaleString());
+      setText('#dashboardVisitorsToday', 'Today: ' + state.analytics.todayVisits.toLocaleString());
+    } catch (error) {
+      console.error('Analytics unavailable:', error);
+      setText('#dashboardVisitorsCount', '—');
+      setText('#dashboardVisitorsToday', 'Analytics unavailable');
+    }
+  }
+
   async function initializeData() {
-    await Promise.allSettled([loadItems(),loadSettings(),loadTickets()]);
+    await Promise.allSettled([loadItems(),loadSettings(),loadTickets(),loadAnalytics()]);
     const active=$('.nav-item.active[data-section]')?.dataset.section;
     if(active)setText('#pageTitle',tabTitles[active]||'Control Room');
   }
