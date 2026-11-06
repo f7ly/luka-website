@@ -1010,6 +1010,54 @@ export default {
           });
         }
 
+        // Idempotent, authenticated import of the D1 export into Supabase.
+        // D1 remains untouched; this endpoint only copies allowlisted application data.
+        if (path === '/api/admin/import-supabase' && request.method === 'POST') {
+          const contentLength = Number(request.headers.get('content-length') || 0);
+          if (contentLength > 8 * 1024 * 1024) return json({ error: 'ملف التصدير أكبر من الحد المسموح (8MB).' }, 413);
+          try {
+            const payload = await request.json();
+            if (payload?.exportVersion !== 1 || !payload?.data || typeof payload.data !== 'object') {
+              return json({ error: 'صيغة ملف D1 غير معروفة.' }, 400);
+            }
+            const supabase = createSupabase(env);
+            const plan = [
+              ['settings', 'key'],
+              ['content', 'id'],
+              ['tickets', 'id'],
+              ['site_visits', 'visit_date'],
+              ['studio_library', 'id'],
+              ['release_metadata', 'content_id'],
+              ['studio_activity', 'id']
+            ];
+            const imported = {};
+            for (const [table, conflict] of plan) {
+              const rows = payload.data[table] ?? [];
+              if (!Array.isArray(rows)) return json({ error: 'بيانات جدول غير صالحة: ' + table }, 400);
+              let count = 0;
+              for (let offset = 0; offset < rows.length; offset += 100) {
+                const batch = rows.slice(offset, offset + 100);
+                if (batch.length) {
+                  await supabase.upsert(table, batch, { onConflict: conflict, returning: false });
+                  count += batch.length;
+                }
+              }
+              imported[table] = count;
+            }
+            await supabase.rpc('reset_luka_identity_sequences');
+            return json({
+              ok: true,
+              provider: 'supabase',
+              imported,
+              excluded: ['admin_sessions', 'youtube_oauth', 'youtube_oauth_states'],
+              note: 'D1 source data was not modified. Re-running this import is safe.'
+            });
+          } catch (error) {
+            console.error('D1 to Supabase import failed:', error?.message || error);
+            return json({ error: cleanText(error?.message || 'تعذر استيراد البيانات.', 300) }, 500);
+          }
+        }
+
         // Supabase connectivity probe. This does not change the active D1 data path.
         if (path === '/api/admin/supabase-status' && request.method === 'GET') {
           try {
