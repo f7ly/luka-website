@@ -2682,7 +2682,6 @@
     if (active === 'releaseStudio') void loadReleaseStudio();
     if (active === 'mediaLibrary') void loadMediaLibrary(false);
     if (active === 'activityLog') void loadActivityLog();
-    if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
   }
 
   // Dedicated artist library: audio, video and frequency sessions are stored
@@ -3004,8 +3003,12 @@
         cache: 'no-store',
         signal: controller.signal
       });
-      const session = await response.json();
-      if (!response.ok || !session.authenticated) {
+      const session = await response.json().catch(() => ({}));
+      if (!response.ok && response.status !== 401) {
+        showLoginGate('تعذر التحقق من الجلسة بسبب خطأ في الخادم (' + response.status + '). هذا لا يعني أن تسجيل الدخول انتهى؛ أعد المحاولة بعد قليل.');
+        return;
+      }
+      if (response.status === 401 || !session.authenticated) {
         showLoginGate(session.configured === false
           ? 'Admin sign-in is not configured on Cloudflare. Set ADMIN_PASSWORD and SESSION_SECRET in Worker Secrets.'
           : '');
