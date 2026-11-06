@@ -573,7 +573,7 @@
         'support_title', 'support_desc', 'support_enabled', 'footer_text'
       ].forEach((key) => {
         const element = $('#' + key);
-        if (element) body[key] = element.value.trim();
+        if (element) body[key] = element.type === 'checkbox' ? (element.checked ? '1' : '0') : element.value.trim();
       });
 
       try {
