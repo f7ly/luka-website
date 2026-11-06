@@ -361,13 +361,14 @@
   function renderFeaturedReleaseOptions() {
     const select = $('#featured_content_id');
     if (!select) return;
-    const selected = select.value;
+    const selected = select.dataset.savedValue || select.value;
     const releases = state.items
       .filter((item) => item.kind === 'release' && Number(item.published) === 1)
       .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
     select.innerHTML = '<option value="">Automatically use the first published release</option>' +
       releases.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title || 'Untitled release')}</option>`).join('');
     if (releases.some((item) => String(item.id) === selected)) select.value = selected;
+    delete select.dataset.savedValue;
   }
 
   function renderItems() {
@@ -547,6 +548,7 @@
         const element = $('#' + key);
         if (element && settings[key] !== undefined && settings[key] !== null) {
           if (element.type === 'checkbox') element.checked = settings[key] !== '0' && settings[key] !== 'false';
+          else if (element.tagName === 'SELECT' && !element.querySelector('option[value="' + CSS.escape(String(settings[key])) + '"]')) element.dataset.savedValue = settings[key];
           else element.value = settings[key];
         }
       });
