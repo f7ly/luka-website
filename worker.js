@@ -32,6 +32,20 @@ function clearAdminCookie() { return COOKIE+'=; HttpOnly; Secure; SameSite=Stric
 // ==========================================
 // Database Helpers
 // ==========================================
+
+let analyticsTableReady;
+async function ensureAnalyticsTable(env) {
+  if (!analyticsTableReady) {
+    analyticsTableReady = env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS site_visits (visit_date TEXT PRIMARY KEY, visits INTEGER NOT NULL DEFAULT 0)'
+    ).run().catch(error => { analyticsTableReady = null; throw error; });
+  }
+  await analyticsTableReady;
+}
+function riyadhDate() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
 async function getSettings(env) {
   const result = await env.DB.prepare('SELECT key, value FROM settings').all();
   return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
@@ -303,6 +317,15 @@ export default {
         return new Response(object.body, { headers });
       }
 
+      // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
+      if (path === '/api/visit' && request.method === 'POST') {
+        if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        await ensureAnalyticsTable(env);
+        await env.DB.prepare('INSERT INTO site_visits (visit_date, visits) VALUES (?, 1) ON CONFLICT(visit_date) DO UPDATE SET visits = visits + 1')
+          .bind(riyadhDate()).run();
+        return json({ ok: true });
+      }
+
       // --- Public APIs ---
       if (path === '/api/public' && request.method === 'GET') {
         const [settings, content] = await Promise.all([getSettings(env), publicContent(env)]);
@@ -414,6 +437,17 @@ export default {
       if (path.startsWith('/api/admin/')) {
         if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        // Aggregate analytics — daily counts only; no visitor IPs or identities.
+        if (path === '/api/admin/analytics' && request.method === 'GET') {
+          await ensureAnalyticsTable(env);
+          const [total, today, daily] = await Promise.all([
+            env.DB.prepare('SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits').first(),
+            env.DB.prepare('SELECT COALESCE(visits, 0) AS total FROM site_visits WHERE visit_date = ?').bind(riyadhDate()).first(),
+            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date('now', '-6 days') ORDER BY visit_date ASC").all()
+          ]);
+          return json({ totalVisits: Number(total?.total || 0), todayVisits: Number(today?.total || 0), daily: daily.results || [] });
+        }
+
         // Content
         if (path === '/api/admin/content' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
