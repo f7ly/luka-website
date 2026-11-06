@@ -13,6 +13,9 @@
     ticketFilter: 'all',
     contentFilter: 'all',
     search: '',
+    selectedItems: new Set(),
+    visibilityFilter: 'all',
+    sortMode: 'newest',
     loadingItems: false,
     loadingTickets: false,
     analytics: { totalVisits: 0, todayVisits: 0, daily: [] }
@@ -602,63 +605,68 @@
     delete select.dataset.savedValue;
   }
 
+  function getVisibleItems() {
+    let items = [...state.items];
+    if (state.contentFilter !== 'all') items = items.filter(item => item.kind === state.contentFilter);
+    if (state.visibilityFilter === 'published') items = items.filter(item => Number(item.published) === 1);
+    if (state.visibilityFilter === 'hidden') items = items.filter(item => Number(item.published) !== 1);
+    items = items.filter(item => matchesSearch(item.title, item.description, item.kind, item.external_url, item.file_url, item.artwork_url));
+    const sorters = {
+      newest: (a,b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),
+      oldest: (a,b) => new Date(a.created_at || 0) - new Date(b.created_at || 0),
+      title: (a,b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' }),
+      order: (a,b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0)
+    };
+    return items.sort(sorters[state.sortMode] || sorters.newest);
+  }
+
+  function updateBulkBar(visible = getVisibleItems()) {
+    const bar = $('#contentBulkBar');
+    const count = $('#contentSelectionCount');
+    const selectAll = $('#contentSelectAll');
+    const selectedVisible = visible.filter(item => state.selectedItems.has(String(item.id)));
+    if (bar) bar.hidden = !state.selectedItems.size;
+    if (count) count.textContent = selectedVisible.length + ' selected';
+    if (selectAll) {
+      selectAll.checked = visible.length > 0 && selectedVisible.length === visible.length;
+      selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < visible.length;
+    }
+  }
+
   function renderItems() {
     const container = $('#contentList');
     if (!container) return;
-
-    let filtered = state.items;
-
-    if (state.contentFilter !== 'all') {
-      filtered = filtered.filter((item) => item.kind === state.contentFilter);
-    }
-
-    filtered = filtered.filter((item) =>
-      matchesSearch(item.title, item.description, item.kind, item.external_url)
-    );
-
+    const filtered = getVisibleItems();
     if (!filtered.length) {
-      const message = state.search
-        ? 'No content matches your search.'
-        : 'No content found. Click "Add New" to get started.';
-
-      container.innerHTML = `
-        <div class="empty-state">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="1.5" width="48" height="48" aria-hidden="true">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-          </svg>
-          <p>${escapeHtml(message)}</p>
-        </div>`;
+      const message = state.search ? 'No content matches your search.' : 'No content found. Click "Add New" to get started.';
+      container.innerHTML = '<div class="empty-state"><p>' + escapeHtml(message) + '</p></div>';
+      updateBulkBar(filtered);
       return;
     }
-
-    container.innerHTML = filtered.map((item) => {
+    container.innerHTML = filtered.map(item => {
       const id = escapeHtml(item.id);
       const title = escapeHtml(item.title || 'Untitled');
       const kind = item.kind === 'release' ? 'Music' : 'Visual';
-      const published = Number(item.published) !== 0;
-      const visibility = published ? 'Published' : 'Hidden';
-      const statusClass = published ? 'published' : 'pending';
-      const media = safeUrl(item.kind === 'visual' ? (item.artwork_url || item.file_url) : (item.file_url || item.external_url || item.artwork_url));
-
+      const published = Number(item.published) === 1;
+      const mediaValue = item.kind === 'visual' ? (item.artwork_url || item.file_url) : (item.file_url || item.external_url || item.artwork_url);
+      const media = safeUrl(mediaValue);
+      const checked = state.selectedItems.has(String(item.id)) ? 'checked' : '';
+      const image = item.artwork_url || (item.kind === 'visual' ? item.file_url : '');
       return `
-        <article class="item-card">
-          <div class="item-header">
-            <div>
-              <span class="badge">${kind}</span>
-              <h3>${title}</h3>
-            </div>
-            <span class="status-pill ${statusClass}">${visibility}</span>
-          </div>
+        <article class="item-card ${checked ? 'is-selected' : ''}" data-item-card="${id}">
+          <label class="item-select"><input type="checkbox" data-select-item="${id}" ${checked} aria-label="Select ${title}"></label>
+          ${image ? `<div class="item-artwork"><img src="${safeUrl(image)}" alt="" loading="lazy"></div>` : ''}
+          <div class="item-header"><div><span class="badge">${kind}</span><h3>${title}</h3></div>
+          <span class="status-pill ${published ? 'published' : 'pending'}">${published ? 'Published' : 'Hidden draft'}</span></div>
           <p>${escapeHtml(item.description || 'No description')}</p>
-          <div class="item-meta">
-            <a href="${media}" target="_blank" rel="noopener noreferrer"
-              ${media === '#' ? 'aria-disabled="true" tabindex="-1"' : ''}>View ↗</a>
+          <div class="item-meta"><small>Order: ${Number(item.sort_order) || 0} · ID: ${id}</small>
+            <a href="${media}" target="_blank" rel="noopener noreferrer" ${media === '#' ? 'aria-disabled="true" tabindex="-1"' : ''}>Preview ↗</a>
             <button class="btn btn-ghost" type="button" data-edit="${id}">Edit</button>
             <button class="btn btn-ghost danger" type="button" data-delete="${id}">Delete</button>
           </div>
         </article>`;
     }).join('');
+    updateBulkBar(filtered);
   }
 
   // Delegated actions remain attached while cards are re-rendered.
@@ -763,6 +771,71 @@
       }
     });
   }
+
+  $('#contentVisibilityFilter')?.addEventListener('change', event => {
+    state.visibilityFilter = event.target.value;
+    renderItems();
+  });
+  $('#contentSort')?.addEventListener('change', event => {
+    state.sortMode = event.target.value;
+    renderItems();
+  });
+  $('#refreshContentBtn')?.addEventListener('click', () => loadItems(true));
+  $('#contentSelectAll')?.addEventListener('change', event => {
+    getVisibleItems().forEach(item => event.target.checked ? state.selectedItems.add(String(item.id)) : state.selectedItems.delete(String(item.id)));
+    renderItems();
+  });
+  $('#contentBulkBar')?.addEventListener('change', event => {
+    const checkbox = event.target.closest('[data-select-item]');
+    if (!checkbox) return;
+    if (checkbox.checked) state.selectedItems.add(checkbox.dataset.selectItem);
+    else state.selectedItems.delete(checkbox.dataset.selectItem);
+    renderItems();
+  });
+  $('#contentBulkBar')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-bulk-action]');
+    if (!button) return;
+    const action = button.dataset.bulkAction;
+    if (action === 'clear') { state.selectedItems.clear(); renderItems(); return; }
+    const ids = [...state.selectedItems].filter(id => state.items.some(item => String(item.id) === id));
+    if (!ids.length) return;
+    if (action === 'delete' && !window.confirm('Permanently delete ' + ids.length + ' selected item(s)? This cannot be undone.')) return;
+    const restore = setButtonBusy(button, true, 'Working...');
+    const failures = [];
+    try {
+      for (const id of ids) {
+        try {
+          if (action === 'delete') {
+            await request('/api/admin/content/' + encodeURIComponent(id), { method: 'DELETE' });
+            state.items = state.items.filter(item => String(item.id) !== id);
+          } else {
+            const item = state.items.find(entry => String(entry.id) === id);
+            if (!item) continue;
+            const payload = {
+              kind: item.kind, title: item.title, description: item.description || '',
+              file_url: item.file_url || '', external_url: item.external_url || '',
+              artwork_url: item.artwork_url || '', sort_order: Number(item.sort_order) || 0,
+              published: action === 'publish' ? 1 : 0
+            };
+            await request('/api/admin/content/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(payload) });
+            item.published = payload.published;
+          }
+          state.selectedItems.delete(id);
+        } catch (error) { failures.push({ id, error: error.message }); }
+      }
+      updateDashboardStats(); renderItems(); renderFeaturedReleaseOptions();
+      showStatus('#contentStatus', failures.length ? 'Completed with ' + failures.length + ' error(s). Refresh and review failed items.' : 'Bulk action completed.');
+    } finally { restore(); }
+  });
+
+  document.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault(); searchInput?.focus();
+    }
+    if (event.key === 'Escape' && state.selectedItems.size) {
+      state.selectedItems.clear(); renderItems();
+    }
+  });
 
   // ------------------------------------------------------------
   // Settings and site pages
