@@ -396,15 +396,15 @@ export default {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         const password = String(env.ADMIN_PASSWORD || '');
         const secret = String(env.SESSION_SECRET || '');
-        if (password.length < 12 || secret.length < 32) return json({ error: 'إعدادات الدخول غير مكتملة. أضف ADMIN_PASSWORD و SESSION_SECRET في Cloudflare Secrets.' }, 503);
+        if (password.length < 12 || secret.length < 32) return json({ error: 'إعدادات الدخول غير مكتملة. تأكد من إضافة ADMIN_PASSWORD (12 حرفًا على الأقل) و SESSION_SECRET (32 حرفًا على الأقل) ضمن Worker Secrets في Cloudflare.' }, 503);
         let body;
         try { body = await request.json(); } catch { return json({ error: 'بيانات الدخول غير صالحة' }, 400); }
-        const username = String(body.username || '');
+        const username = String(body.username || '').trim().toLowerCase();
         const supplied = String(body.password || '');
         const a = encoder.encode(supplied), b = encoder.encode(password);
         let diff = a.length ^ b.length;
         for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
-        if (username !== ADMIN_USERNAME || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
+        if (username !== ADMIN_USERNAME.toLowerCase() || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         const token = await createSessionToken(env);
         return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
       }
@@ -412,7 +412,10 @@ export default {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         return json({ ok: true }, 200, { 'set-cookie': clearAdminCookie() });
       }
-      if (path === '/api/session' && request.method === 'GET') return json({ authenticated: await hasValidSession(request, env) });
+      if (path === '/api/session' && request.method === 'GET') {
+        const configured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
+        return json({ authenticated: configured && await hasValidSession(request, env), configured });
+      }
 
       // Admin shell: serve one canonical document for /admin and its aliases.
       if (['/admin', '/admin/', '/admin.html'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
