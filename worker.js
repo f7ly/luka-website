@@ -446,11 +446,13 @@ async function getSettings(env) {
 }
 
 async function publicContent(env) {
+  await ensureSupabaseMigrated(env);
   const supabase = createSupabase(env);
   return await supabase.select('content', 'select=id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
 
 async function publicStudioLibrary(env) {
+  await ensureSupabaseMigrated(env);
   const supabase = createSupabase(env);
   return await supabase.select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
@@ -864,6 +866,7 @@ export default {
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
       if (path === '/api/visit' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        await ensureSupabaseMigrated(env);
         const supabase = createSupabase(env);
         await supabase.rpc('increment_site_visit',{p_visit_date:riyadhDate()});
         return json({ ok: true });
@@ -903,6 +906,7 @@ export default {
       // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         try {
+          await ensureSupabaseMigrated(env);
           const body = await request.json();
           const name = cleanText(body.name, 120);
           const email = cleanText(body.email, 200);
@@ -948,6 +952,7 @@ export default {
       const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
       if (publicTicketMatch && request.method === 'GET') {
         try {
+          await ensureSupabaseMigrated(env);
           const id = Number(publicTicketMatch[1]);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
@@ -963,6 +968,7 @@ export default {
       const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
       if (publicReplyMatch && request.method === 'POST') {
         try {
+          await ensureSupabaseMigrated(env);
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
           const message = cleanText(body.message, 5000);
@@ -1099,48 +1105,8 @@ export default {
         // Direct, authenticated D1 -> Supabase migration. D1 remains untouched.
         if (path === '/api/admin/migrate-d1-to-supabase' && request.method === 'POST') {
           try {
-            await Promise.all([
-              ensureStudioTables(env),
-              ensureStudioLibraryTable(env),
-              ensureTicketsTable(env),
-              ensureAnalyticsTable(env)
-            ]);
-            await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
-            const tableQueries = {
-              settings: 'SELECT key,value FROM settings ORDER BY key',
-              content: 'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
-              tickets: 'SELECT id,name,email,subject,message,status,admin_reply,admin_reply_at,user_replies,image_url,admin_image_url,created_at,updated_at FROM tickets ORDER BY id',
-              site_visits: 'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
-              studio_library: 'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
-              release_metadata: 'SELECT * FROM release_metadata ORDER BY content_id',
-              studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id',
-              youtube_oauth: 'SELECT id,refresh_token,channel_id,channel_title,updated_at FROM youtube_oauth ORDER BY id'
-            };
-            const plan = [
-              ['settings','key'],['content','id'],['tickets','id'],['site_visits','visit_date'],
-              ['studio_library','id'],['release_metadata','content_id'],['studio_activity','id'],['youtube_oauth','id']
-            ];
-            const payload = {};
-            for (const [table, sql] of Object.entries(tableQueries)) {
-              const result = await env.DB.prepare(sql).all();
-              payload[table] = result.results || [];
-            }
-            const totalRows = plan.reduce((sum,[table])=>sum+payload[table].length,0);
-            if (totalRows > 50000) return json({error:'عدد السجلات يتجاوز الحد المسموح (50,000). استخدم التصدير والاستيراد المجزأ.'},413);
-            const supabase = createSupabase(env);
-            const imported = {};
-            for (const [table, conflict] of plan) {
-              const rows = payload[table];
-              for (let offset=0; offset<rows.length; offset+=100) {
-                const batch = rows.slice(offset,offset+100).map(row =>
-                  table==='studio_activity' && row.entity_id!=null ? {...row,entity_id:String(row.entity_id)} : row
-                );
-                if(batch.length) await supabase.upsert(table,batch,{onConflict:conflict,returning:false});
-              }
-              imported[table]=rows.length;
-            }
-            await supabase.rpc('reset_luka_identity_sequences');
-            return json({ok:true,provider:'supabase',source:'D1',imported,excluded:['admin_sessions','youtube_oauth_states'],sourcePreserved:true});
+            const result = await ensureSupabaseMigrated(env);
+            return json({ok:true,provider:'supabase',source:'D1',...result,excluded:['admin_sessions','youtube_oauth_states'],sourcePreserved:true});
           } catch(error) {
             console.error('Direct D1 to Supabase migration failed:',error?.message||error);
             return json({error:cleanText(error?.message||'تعذر ترحيل البيانات.',300)},500);
