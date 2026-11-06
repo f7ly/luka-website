@@ -288,7 +288,6 @@
   function bindTicketActions() {
     $$('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        // يفتح صفحة الزائر نفسها مع باراميتر admin=1
         window.open(`/ticket.html?id=${btn.dataset.view}&admin=1`, '_blank');
       });
     });
