@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400&family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261106-header1">
 </head>
 <body>
 
@@ -29,17 +29,22 @@
   <div class="cursor" id="cursor"></div>
   <div class="cursor-follower" id="cursorFollower"></div>
 
-  <!-- 3. Navigation (Logo + Nav Links only) -->
+  <!-- 3. Premium Navigation -->
   <header class="header">
-    <a href="#" class="logo">LuKa</a>
-    <nav class="nav" id="nav">
+    <a href="#home" class="logo" aria-label="LuKa home">LuKa<span class="logo-mark">®</span></a>
+    <nav class="nav" id="nav" aria-label="Main navigation">
       <a href="#music" class="nav-link" data-en="Music" data-ar="الموسيقى">Music</a>
       <a href="#visuals" class="nav-link" data-en="Visuals" data-ar="المرئيات">Visuals</a>
       <a href="#youtube" class="nav-link" data-en="YouTube" data-ar="يوتيوب">YouTube</a>
       <a href="#streaming" class="nav-link" data-en="Streaming" data-ar="المنصات">Streaming</a>
       <a href="#support" class="nav-link" data-en="Support" data-ar="الدعم">Support</a>
     </nav>
-    <button class="menu-btn" id="menuBtn" aria-label="Menu">
+    <a class="header-login" href="/admin" aria-label="Login to the LuKa control panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h6a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-6"/></svg>
+      <span data-en="Login" data-ar="دخول">Login</span>
+      <span class="header-login-arrow" aria-hidden="true">↗</span>
+    </a>
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-controls="nav" aria-expanded="false">
       <span></span><span></span>
     </button>
   </header>
