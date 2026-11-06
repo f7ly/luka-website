@@ -23,8 +23,56 @@ const encoder = new TextEncoder();
 function base64UrlToBytes(value) { const normalized=value.replace(/-/g,'+').replace(/_/g,'/'); const padded=normalized+'='.repeat((4-normalized.length%4)%4); const binary=atob(padded); return Uint8Array.from(binary,c=>c.charCodeAt(0)); }
 function bytesToBase64Url(bytes) { let binary=''; for(const byte of new Uint8Array(bytes)) binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,''); }
 async function sessionKey(env) { const secret=String(env.SESSION_SECRET||''); if(secret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters'); return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']); }
-async function createSessionToken(env) { const expires=Math.floor(Date.now()/1000)+SESSION_SECONDS; const key=await sessionKey(env); const signature=await crypto.subtle.sign('HMAC',key,encoder.encode('luka_admin:'+expires)); return expires+'.'+bytesToBase64Url(signature); }
-async function hasValidSession(request,env) { try { const cookie=request.headers.get('Cookie')||''; const match=cookie.match(new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)')); if(!match)return false; const parts=match[1].split('.'); if(parts.length!==2)return false; const expires=Number(parts[0]); if(!Number.isSafeInteger(expires)||expires<=Math.floor(Date.now()/1000))return false; const key=await sessionKey(env); return await crypto.subtle.verify('HMAC',key,base64UrlToBytes(parts[1]),encoder.encode('luka_admin:'+expires)); } catch{return false;} }
+async function ensureAdminSessionsTable(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_sessions (
+    token_hash TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)').run();
+}
+async function hashSessionToken(token) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
+  return bytesToBase64Url(new Uint8Array(digest));
+}
+async function createSessionToken(env) {
+  await ensureAdminSessionsTable(env);
+  const token = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  const tokenHash = await hashSessionToken(token);
+  await env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
+  await env.DB.prepare('INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)').bind(tokenHash, expires).run();
+  return token;
+}
+async function hasValidSession(request, env) {
+  try {
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(new RegExp('(?:^|;\\\\s*)' + COOKIE + '=([^;]+)'));
+    if (!match) return false;
+    const token = match[1];
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return false;
+    await ensureAdminSessionsTable(env);
+    const tokenHash = await hashSessionToken(token);
+    const row = await env.DB.prepare('SELECT expires_at FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).first();
+    if (!row) return false;
+    if (Number(row.expires_at) <= Math.floor(Date.now() / 1000)) {
+      await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Admin session validation failed:', error.message);
+    return false;
+  }
+}
+async function deleteAdminSession(request, env) {
+  const cookie = request.headers.get('Cookie') || '';
+  const match = cookie.match(new RegExp('(?:^|;\\\\s*)' + COOKIE + '=([^;]+)'));
+  if (!match) return;
+  await ensureAdminSessionsTable(env);
+  const tokenHash = await hashSessionToken(match[1]);
+  await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
+}
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
 
 async function ensureStudioLibraryTable(env) {
@@ -491,6 +539,7 @@ export default {
       }
       if (path === '/api/logout' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        await deleteAdminSession(request, env);
         return json({ ok: true }, 200, { 'set-cookie': clearAdminCookie() });
       }
       if (path === '/api/session' && request.method === 'GET') {
