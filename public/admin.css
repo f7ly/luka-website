@@ -1376,8 +1376,8 @@ body.auth-checking .app-container{
 .background-sound-track-copy h3{overflow-wrap:anywhere;font-size:clamp(17px,2vw,23px);letter-spacing:-.045em;margin:9px 0 6px}
 .background-sound-track-copy p{max-width:620px;margin:0;color:#858992;font-size:12px;line-height:1.75}
 .background-track-state{display:inline-flex;align-items:center;gap:8px;margin-top:13px;color:#777e87;font:9px 'DM Mono',monospace;letter-spacing:1.2px}
-.background-track-state i{width:6px;height:6px;border-radius:50%;background:#666;box-shadow:0 0 0 4px #ffffff0b}
-.background-track-state.is-ready{color:#c8d8cb}.background-track-state.is-ready i{background:#8ec99d;box-shadow:0 0 0 4px #8ec99d18}
+.background-track-state:before{content:'';width:6px;height:6px;border-radius:50%;background:#666;box-shadow:0 0 0 4px #ffffff0b;flex:none}
+.background-track-state.is-ready{color:#c8d8cb}.background-track-state.is-ready:before{background:#8ec99d;box-shadow:0 0 0 4px #8ec99d18}
 .background-sound-divider{height:1px;background:linear-gradient(90deg,#ffffff1a,#ffffff08 70%,transparent);width:100%}
 .background-sound-controls{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(180px,1fr));gap:14px;padding:24px 0}
 .background-sound-controls .studio-field,.background-range-card{display:flex;flex-direction:column;justify-content:center;gap:14px;min-width:0;min-height:116px;padding:17px;border:1px solid #ffffff14;border-radius:13px;background:linear-gradient(145deg,#ffffff08,#ffffff03)}
