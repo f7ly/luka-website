@@ -950,6 +950,7 @@ export default {
             ensureTicketsTable(env),
             ensureAnalyticsTable(env)
           ]);
+          await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
           const tableQueries = {
             settings: 'SELECT key,value FROM settings ORDER BY key',
             content: 'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
@@ -957,7 +958,8 @@ export default {
             site_visits: 'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
             studio_library: 'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
             release_metadata: 'SELECT * FROM release_metadata ORDER BY content_id',
-            studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id'
+            studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id',
+            youtube_oauth: 'SELECT id,refresh_token,channel_id,channel_title,updated_at FROM youtube_oauth ORDER BY id'
           };
           const entries = await Promise.all(Object.entries(tableQueries).map(async ([table, sql]) => {
             const result = await env.DB.prepare(sql).all();
@@ -971,7 +973,7 @@ export default {
             source: 'luka-content',
             generatedAt: new Date().toISOString(),
             includedTables: Object.keys(data),
-            excludedTables: ['admin_sessions', 'youtube_oauth', 'youtube_oauth_states'],
+            excludedTables: ['admin_sessions', 'youtube_oauth_states'],
             counts,
             data
           }, 200, {
@@ -999,7 +1001,8 @@ export default {
               ['site_visits', 'visit_date'],
               ['studio_library', 'id'],
               ['release_metadata', 'content_id'],
-              ['studio_activity', 'id']
+              ['studio_activity', 'id'],
+              ['youtube_oauth', 'id']
             ];
             for (const [table] of plan) {
               if (!Array.isArray(payload.data[table] ?? [])) {
@@ -1050,6 +1053,7 @@ export default {
               ensureTicketsTable(env),
               ensureAnalyticsTable(env)
             ]);
+            await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
             const tableQueries = {
               settings: 'SELECT key,value FROM settings ORDER BY key',
               content: 'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
@@ -1057,11 +1061,12 @@ export default {
               site_visits: 'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
               studio_library: 'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
               release_metadata: 'SELECT * FROM release_metadata ORDER BY content_id',
-              studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id'
+              studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id',
+              youtube_oauth: 'SELECT id,refresh_token,channel_id,channel_title,updated_at FROM youtube_oauth ORDER BY id'
             };
             const plan = [
               ['settings','key'],['content','id'],['tickets','id'],['site_visits','visit_date'],
-              ['studio_library','id'],['release_metadata','content_id'],['studio_activity','id']
+              ['studio_library','id'],['release_metadata','content_id'],['studio_activity','id'],['youtube_oauth','id']
             ];
             const payload = {};
             for (const [table, sql] of Object.entries(tableQueries)) {
@@ -1083,7 +1088,7 @@ export default {
               imported[table]=rows.length;
             }
             await supabase.rpc('reset_luka_identity_sequences');
-            return json({ok:true,provider:'supabase',source:'D1',imported,excluded:['admin_sessions','youtube_oauth','youtube_oauth_states'],sourcePreserved:true});
+            return json({ok:true,provider:'supabase',source:'D1',imported,excluded:['admin_sessions','youtube_oauth_states'],sourcePreserved:true});
           } catch(error) {
             console.error('Direct D1 to Supabase migration failed:',error?.message||error);
             return json({error:cleanText(error?.message||'تعذر ترحيل البيانات.',300)},500);
