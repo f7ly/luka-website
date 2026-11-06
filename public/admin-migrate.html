@@ -34,12 +34,17 @@
       <button id="check" type="button">Check connection</button>
     </section>
     <section class="step">
-      <strong>01 — Export existing D1 data</strong>
+      <strong>01 — Migrate directly from Cloudflare D1</strong>
+      <p>Recommended for iPhone. The Worker reads the existing D1 tables and copies them into Supabase on the server. No download or file selection is needed. D1 is not deleted or modified.</p>
+      <button id="direct" class="primary" type="button">Migrate D1 data to Supabase</button>
+    </section>
+    <section class="step">
+      <strong>02 — Export existing D1 data (manual fallback)</strong>
       <p>Open this while signed in to the admin dashboard. Save the downloaded JSON file to your iPhone Files app.</p>
       <a class="primary" href="/api/admin/export-d1">Download D1 export ↗</a>
     </section>
     <section class="step">
-      <strong>02 — Import the export into Supabase</strong>
+      <strong>03 — Import the export into Supabase</strong>
       <p>Select the JSON file you just downloaded. The import can be safely repeated and preserves record IDs.</p>
       <input id="file" type="file" accept=".json,application/json">
       <button id="import" class="primary" type="button">Import to Supabase</button>
@@ -52,6 +57,30 @@
     const button=document.getElementById('import');
     const checkButton=document.getElementById('check');
     const output=document.getElementById('result');
+    const directButton=document.getElementById('direct');
+    directButton.addEventListener('click',async()=>{
+      if(!confirm('Start copying the existing D1 records into Supabase? The D1 source will remain unchanged.'))return;
+      directButton.disabled=true;
+      directButton.textContent='Migrating…';
+      output.style.display='block';
+      output.textContent='Reading D1 data and copying records to Supabase…';
+      try{
+        const response=await fetch('/api/admin/migrate-d1-to-supabase',{
+          method:'POST',
+          credentials:'same-origin',
+          headers:{'content-type':'application/json'},
+          body:'{}'
+        });
+        const result=await response.json();
+        output.textContent=JSON.stringify(result,null,2);
+        if(!response.ok||!result.ok)throw new Error(result.error||'Migration failed.');
+        directButton.textContent='Migration completed';
+      }catch(error){
+        output.textContent+='\\n\\n'+(error.message||'Migration failed.');
+        directButton.textContent='Try migration again';
+        directButton.disabled=false;
+      }
+    });
     checkButton.addEventListener('click',async()=>{
       checkButton.disabled=true;
       output.style.display='block';
