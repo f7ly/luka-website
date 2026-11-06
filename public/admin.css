@@ -777,7 +777,7 @@ footer {
   color: #4ade80;
   text-decoration: none;
   font-size: 12px;
-  margin-left: auto; /* لدفع الرابط لليسار */
+  margin-left: auto;
 }
 
 .item-meta button {
@@ -815,18 +815,17 @@ footer {
 }
 
 /* ==========================================
-   ✅ الشريط الجانبي الجديد (Sidebar Dashboard Layout)
+   ✅ الشريط الجانبي الجديد (يشتغل مع HTML الجديد)
    ========================================== */
-.dashboard-layout {
+.dashboard {
   display: flex;
   min-height: 100vh;
-  width: 100%;
 }
 
 .sidebar {
   width: 260px;
   background: var(--panel);
-  border-left: 1px solid var(--line); /* RTL Support */
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   position: fixed;
@@ -834,100 +833,108 @@ footer {
   padding: 20px 0;
   z-index: 100;
   top: 0;
-  right: 0; /* RTL Support */
-}
-
-[dir="ltr"] .sidebar {
-  border-left: none;
-  border-right: 1px solid var(--line);
-  right: auto;
   left: 0;
 }
 
-.sidebar-brand {
-  font: 700 24px Manrope;
-  color: #fff;
-  text-decoration: none;
-  padding: 0 20px;
-  margin-bottom: 30px;
-  display: block;
-}
-
-.sidebar-brand span { font-size: 11px; vertical-align: top; }
-
-.sidebar-nav {
+.nav-menu {
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
-.sidebar-link {
+.nav-item {
   background: transparent;
   border: none;
-  text-align: right;
+  text-align: left;
   padding: 15px 20px;
   color: var(--muted);
   font: 13px 'DM Mono';
   cursor: pointer;
   transition: 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: block;
+  width: 100%;
   text-decoration: none;
 }
 
-[dir="ltr"] .sidebar-link {
-  text-align: left;
-}
-
-.sidebar-link:hover,
-.sidebar-link.active {
+.nav-item:hover,
+.nav-item.active {
   background: #151515;
   color: #fff;
-  border-right: 3px solid #4ade80;
-}
-
-[dir="ltr"] .sidebar-link:hover,
-[dir="ltr"] .sidebar-link.active {
-  border-right: none;
   border-left: 3px solid #4ade80;
 }
 
-.sidebar-footer {
+.view-site {
   margin-top: auto;
   border-top: 1px solid var(--line);
   padding-top: 15px;
 }
 
-.main-content-area {
+.main-content {
   flex: 1;
-  margin-right: 260px; /* RTL */
+  margin-left: 260px;
   padding: 40px;
   min-height: 100vh;
 }
 
-[dir="ltr"] .main-content-area {
-  margin-right: 0;
-  margin-left: 260px;
+/* Section Visibility */
+.section { display: none; }
+.section.active { display: block; }
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
 }
 
-/* Tab panel logic for Sidebar */
-.side-panel { display: none; }
-.side-panel.active { display: block; }
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
 
+.grid-2 .full { grid-column: span 2; }
+
+.list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+/* Responsive */
 @media (max-width: 768px) {
-  .dashboard-layout { flex-direction: column; }
+  .dashboard { flex-direction: column; }
   .sidebar {
     width: 100%;
     height: auto;
     position: relative;
-    border-left: none;
+    border-right: none;
     border-bottom: 1px solid var(--line);
-    padding: 10px;
+    padding: 10px 0;
   }
-  [dir="ltr"] .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
-  .sidebar-nav { flex-direction: row; overflow-x: auto; }
-  .sidebar-link { padding: 10px; white-space: nowrap; border-right: none !important; border-bottom: 2px solid transparent; }
-  .sidebar-link.active { border-bottom: 2px solid #4ade80; }
-  .main-content-area { margin-right: 0; margin-left: 0; padding: 20px; }
+  .nav-menu {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .nav-item {
+    padding: 10px 15px;
+    white-space: nowrap;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    text-align: center;
+  }
+  .nav-item.active {
+    border-left: none;
+    border-bottom: 2px solid #4ade80;
+  }
+  .main-content {
+    margin-left: 0;
+    padding: 20px;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .grid-2 .full {
+    grid-column: span 1;
+  }
 }
