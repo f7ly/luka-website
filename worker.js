@@ -300,8 +300,33 @@ export default {
       }
       if (path === '/api/session' && request.method === 'GET') return json({ authenticated: await hasValidSession(request, env) });
 
-      if ((path === '/admin' || path === '/admin/') && request.method === 'GET') {
-        return env.ASSETS.fetch(new Request(new URL('/admin.html', url.origin), request));
+      // Admin shell: serve the same static document for /admin, /admin/, and /admin.html.
+      if (['/admin', '/admin/', '/admin.html'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
+        if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+          console.error('Missing ASSETS binding while serving admin shell');
+          return new Response('Admin assets binding is not configured.', {
+            status: 503,
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
+          });
+        }
+
+        const assetUrl = new URL('/admin.html', url.origin);
+        const assetRequest = new Request(assetUrl.toString(), {
+          method: request.method,
+          headers: request.headers
+        });
+        const assetResponse = await env.ASSETS.fetch(assetRequest);
+        if (assetResponse.status === 404) {
+          console.error('Admin asset /admin.html was not found in the public assets directory');
+        }
+        const headers = new Headers(assetResponse.headers);
+        headers.set('cache-control', 'no-store');
+        headers.set('x-content-type-options', 'nosniff');
+        return new Response(assetResponse.body, {
+          status: assetResponse.status,
+          statusText: assetResponse.statusText,
+          headers
+        });
       }
 
       // --- Media Serving ---
@@ -549,7 +574,13 @@ export default {
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       return env.ASSETS.fetch(request);
     } catch (error) {
-      return json({ error: 'حدث خطأ في الخادم', detail: error.message }, 500);
+      console.error('Worker request failed:', error && error.stack ? error.stack : error);
+      return json({ error: 'حدث خطأ في الخادم', detail: String(error && error.message || error) }, 500);
     }
+  },
+
+  // Run ticket cleanup on the configured Cron Trigger, not on every request.
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(cleanupTickets(env));
   }
 };
