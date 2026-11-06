@@ -2905,7 +2905,8 @@
         backgroundSoundPreview.src = url;
         backgroundSoundPreview.load();
       }
-      setBackgroundTrackState(Boolean(url), url ? 'Background track is saved' : 'No background track selected');\n      setText('#backgroundPreviewState', 'READY TO PREVIEW');
+      setBackgroundTrackState(Boolean(url), url ? 'Background track is saved' : 'No background track selected');
+      setText('#backgroundPreviewState', 'READY TO PREVIEW');
       setText('#backgroundUploadLabel', url ? 'Replace audio file' : 'Choose an audio file');
       setText('#backgroundUploadMeta', url ? 'A saved track is connected' : 'Upload a loop for the website ambience');
       updateBackgroundPreviewVolume();
@@ -2943,7 +2944,8 @@
       backgroundSoundPreview.src = backgroundPreviewObjectUrl;
       backgroundSoundPreview.load();
     }
-    setBackgroundTrackState(true, file.name);\n    setText('#backgroundPreviewState', 'READY TO PREVIEW');
+    setBackgroundTrackState(true, file.name);
+    setText('#backgroundPreviewState', 'READY TO PREVIEW');
     setText('#backgroundUploadLabel', 'Selected: ' + file.name);
     setText('#backgroundUploadMeta', (file.size / (1024 * 1024)).toFixed(1) + ' MB · Ready to upload');
     updateBackgroundPreviewVolume();
@@ -2956,7 +2958,8 @@
     if (backgroundSoundPreview) { backgroundSoundPreview.pause(); backgroundSoundPreview.removeAttribute('src'); backgroundSoundPreview.load(); }
     const enabled = $('#backgroundSoundEnabled');
     if (enabled) enabled.checked = false;
-    setBackgroundTrackState(false);\n    setText('#backgroundPreviewState', 'NO PREVIEW');
+    setBackgroundTrackState(false);
+    setText('#backgroundPreviewState', 'NO PREVIEW');
     setText('#backgroundUploadLabel', 'Choose an audio file');
     setText('#backgroundUploadMeta', 'No track selected · Upload a new loop');
     showStatus('#backgroundSoundStatus', 'Track removed from this draft. Save to apply the change.');
