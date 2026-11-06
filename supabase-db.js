@@ -24,7 +24,7 @@ export function createSupabase(env) {
       method,
       headers: {
         apikey: serviceKey,
-        authorization: 'Bearer ' + serviceKey,
+        ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
         'content-type': 'application/json',
         ...(prefer ? { Prefer: prefer } : {}),
         ...headers
@@ -91,7 +91,7 @@ export function createSupabase(env) {
         method: 'POST',
         headers: {
           apikey: serviceKey,
-          authorization: 'Bearer ' + serviceKey,
+          ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
           'content-type': 'application/json'
         },
         body: JSON.stringify(args)
