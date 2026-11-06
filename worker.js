@@ -32,6 +32,22 @@ async function ensureAdminSessionsTable(env) {
         expires_at INTEGER NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`).run();
+
+      // Older deployments may already have this table with an incomplete schema.
+      // Migrate additively so existing sessions/data are not dropped.
+      const info = await env.DB.prepare('PRAGMA table_info(admin_sessions)').all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      if (!columns.has('token_hash')) {
+        await env.DB.prepare('ALTER TABLE admin_sessions ADD COLUMN token_hash TEXT').run();
+      }
+      if (!columns.has('expires_at')) {
+        await env.DB.prepare('ALTER TABLE admin_sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0').run();
+      }
+      if (!columns.has('created_at')) {
+        await env.DB.prepare("ALTER TABLE admin_sessions ADD COLUMN created_at TEXT NOT NULL DEFAULT ''").run();
+      }
+      await env.DB.prepare("UPDATE admin_sessions SET created_at=datetime('now') WHERE created_at IS NULL OR created_at=''").run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions(token_hash)').run();
       await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)').run();
     })().catch(error => {
       adminSessionsTableReady = null;
@@ -224,8 +240,8 @@ async function getYouTubeAccessToken(env) {
   return payload.access_token;
 }
 
-function adminCookie(token) { return COOKIE+'='+token+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+SESSION_SECONDS+'; Priority=High'; }
-function clearAdminCookie() { return COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0;'; }
+function adminCookie(token) { return COOKIE+'='+token+'; Path=/; Max-Age='+SESSION_SECONDS+'; HttpOnly; Secure; SameSite=Lax'; }
+function clearAdminCookie() { return COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'; }
 
 // ==========================================
 // Database Helpers
