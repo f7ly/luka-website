@@ -1266,3 +1266,18 @@ label{letter-spacing:.025em}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Boot fallback: never leave /admin as a blank black screen if admin.js
+   is delayed, blocked, or fails before it can reveal the sign-in gate. */
+body.auth-checking .auth-gate{
+  display:flex;
+  visibility:visible;
+  opacity:1;
+}
+body.auth-checking .auth-gate .auth-card{
+  visibility:visible;
+}
+body.auth-checking .app-container{
+  visibility:hidden;
+}
