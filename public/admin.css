@@ -381,7 +381,12 @@ body.auth-checking .app-container{visibility:hidden}
 .app-container[hidden]{display:none!important}
 .auth-gate{display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 20%,#171717 0%,#050505 58%)}
 .auth-gate.is-visible{display:flex}
+.auth-gate [hidden]{display:none!important}
 .auth-card{width:min(100%,420px);padding:38px;border:1px solid #292929;border-radius:16px;background:#090909;box-shadow:0 24px 90px #000b}
+.auth-error-card{display:block}
+.auth-error-card .auth-copy{line-height:1.8;overflow-wrap:anywhere}
+.auth-error-card .auth-submit{margin-top:8px}
+.auth-submit:disabled{opacity:.55;cursor:wait}
 .auth-brand{font-size:24px;font-weight:800;letter-spacing:-1px}
 .auth-brand span{margin-left:8px;color:#777;font:10px 'DM Mono',monospace;letter-spacing:2px}
 .auth-kicker{margin-top:32px;color:#888;font:10px 'DM Mono',monospace;letter-spacing:2px}
@@ -1464,3 +1469,5 @@ body.auth-checking .app-container{
 
 .background-sound-preview .ambient-orb.has-track{filter:brightness(1.08);box-shadow:0 0 0 9px #ffffff08,0 0 38px #ffffff18,inset 0 0 35px #fff3}
 .background-sound-panel.ambient-enabled .background-track-state.is-ready{color:#d8e8dc}
+
+@media(max-width:520px){.auth-gate{padding:18px}.auth-card{padding:28px 22px}.auth-card h1{font-size:27px}}
