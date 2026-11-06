@@ -1,0 +1,116 @@
+// Supabase REST data layer for the LuKa Cloudflare Worker.
+// Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
+export function createSupabase(env) {
+  const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+
+  if (!baseUrl || !/^https:\/\//i.test(baseUrl)) {
+    throw new Error('SUPABASE_URL is missing or invalid.');
+  }
+  if (!serviceKey) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured.');
+  }
+
+  async function request(table, {
+    method = 'GET',
+    query = '',
+    body,
+    prefer = '',
+    headers = {}
+  } = {}) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(table)) throw new Error('Invalid Supabase table name.');
+    const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
+    const response = await fetch(url, {
+      method,
+      headers: {
+        apikey: serviceKey,
+        ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
+        'content-type': 'application/json',
+        ...(prefer ? { Prefer: prefer } : {}),
+        ...headers
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+
+    const raw = await response.text();
+    let data = null;
+    if (raw) {
+      try { data = JSON.parse(raw); }
+      catch { data = raw; }
+    }
+    if (!response.ok) {
+      const message = data && typeof data === 'object'
+        ? (data.message || data.details || data.hint || data.code || 'Supabase request failed')
+        : 'Supabase request failed';
+      const error = new Error(String(message).slice(0, 500));
+      error.status = response.status;
+      error.code = data && typeof data === 'object' ? data.code : undefined;
+      throw error;
+    }
+    return data;
+  }
+
+  return Object.freeze({
+    select(table, query = 'select=*') {
+      return request(table, { query });
+    },
+    insert(table, rows, { returning = true } = {}) {
+      return request(table, {
+        method: 'POST',
+        body: rows,
+        prefer: returning ? 'return=representation' : 'return=minimal'
+      });
+    },
+    upsert(table, rows, { onConflict, returning = true } = {}) {
+      const query = onConflict ? 'on_conflict=' + encodeURIComponent(onConflict) : '';
+      return request(table, {
+        method: 'POST',
+        query,
+        body: rows,
+        prefer: 'resolution=merge-duplicates,' + (returning ? 'return=representation' : 'return=minimal')
+      });
+    },
+    update(table, query, values, { returning = true } = {}) {
+      return request(table, {
+        method: 'PATCH',
+        query,
+        body: values,
+        prefer: returning ? 'return=representation' : 'return=minimal'
+      });
+    },
+    remove(table, query, { returning = true } = {}) {
+      return request(table, {
+        method: 'DELETE',
+        query,
+        prefer: returning ? 'return=representation' : 'return=minimal'
+      });
+    },
+    async rpc(functionName, args = {}) {
+      if (!/^[a-z_][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid Supabase function name.');
+      const response = await fetch(baseUrl + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify(args)
+      });
+      const raw = await response.text();
+      let data = null;
+      if (raw) {
+        try { data = JSON.parse(raw); } catch { data = raw; }
+      }
+      if (!response.ok) {
+        const message = data && typeof data === 'object'
+          ? (data.message || data.details || data.hint || data.code || 'Supabase RPC failed')
+          : 'Supabase RPC failed';
+        const error = new Error(String(message).slice(0, 500));
+        error.status = response.status;
+        error.code = data && typeof data === 'object' ? data.code : undefined;
+        throw error;
+      }
+      return data;
+    }
+  });
+}
