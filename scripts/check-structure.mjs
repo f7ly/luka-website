@@ -8,7 +8,6 @@ const worker = read('src/worker/index.js');
 const entry = read('worker.js');
 const wrangler = read('wrangler.toml');
 
-const ids = [...adminHtml.matchAll(/\b id=["']([^"']+)["']/g)].map((match) => match[1]);
 const normalizedIds = [...adminHtml.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]);
 assert.equal(new Set(normalizedIds).size, normalizedIds.length, 'admin.html must not contain duplicate IDs');
 
