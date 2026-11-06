@@ -1717,3 +1717,47 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
     transition-duration:.01ms!important;
   }
 }
+
+/* Disc artwork intro and page reveal */
+.preloader {
+  animation:preloaderFadeIn 5.5s ease both;
+}
+.preloader-music-icon {
+  width:clamp(190px,34vw,330px);
+  aspect-ratio:1;
+  border-radius:0;
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  overflow:visible;
+}
+.preloader-music-icon::before { display:none; }
+.preloader-music-icon img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  border-radius:50%;
+  filter:drop-shadow(0 20px 34px rgba(0,0,0,.55));
+  animation:preloaderDiscFloat 4s ease-in-out infinite;
+}
+@keyframes preloaderFadeIn {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+@keyframes preloaderDiscFloat {
+  0%,100% { transform:translateY(0) rotate(-1.5deg); }
+  50% { transform:translateY(-9px) rotate(1.5deg); }
+}
+.header, main, footer {
+  animation:siteContentFadeIn 5.5s ease both;
+}
+@keyframes siteContentFadeIn {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .preloader,.header,main,footer,.preloader-music-icon img {
+    animation:none!important;
+  }
+}
