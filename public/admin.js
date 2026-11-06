@@ -2529,6 +2529,13 @@
     const restore = setButtonBusy(loginForm.querySelector('button[type="submit"]'),true,'Signing in...');
     try {
       await request('/api/login',{method:'POST',body:JSON.stringify({username:val('adminUsername'),password:val('adminPassword')})});
+      // Confirm the browser actually stored and returned the HttpOnly session cookie.
+      const session = await request('/api/session',{cache:'no-store'});
+      if (!session.authenticated) {
+        throw new Error(session.configured === false
+          ? 'إعدادات الدخول في Cloudflare غير مكتملة. يلزم ضبط ADMIN_PASSWORD و SESSION_SECRET.'
+          : 'تم قبول بيانات الدخول لكن الجلسة لم تُحفظ في المتصفح. جرّب فتح الصفحة في Safari العادي وتأكد من السماح بملفات تعريف الارتباط.');
+      }
       loginForm.reset();
       if ($('#adminUsername')) $('#adminUsername').value='LuKa';
       hideLoginGate();
@@ -2584,7 +2591,9 @@
       });
       const session = await response.json();
       if (!response.ok || !session.authenticated) {
-        showLoginGate();
+        showLoginGate(session.configured === false
+          ? 'Admin sign-in is not configured on Cloudflare. Set ADMIN_PASSWORD and SESSION_SECRET in Worker Secrets.'
+          : '');
         return;
       }
       hideLoginGate();
