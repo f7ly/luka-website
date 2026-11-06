@@ -318,6 +318,10 @@
     if (artworkInput) artworkInput.value = '';
     const artworkFallback = $('#artworkFileFallback');
     if (artworkFallback) artworkFallback.value = '';
+    const visualFile = $('#visualImageFile');
+    if (visualFile) visualFile.value = '';
+    const visualUrl = $('#visualImageUrl');
+    if (visualUrl) visualUrl.value = item?.kind === 'visual' ? (item.artwork_url || item.file_url || '') : '';
     const mode = $('#publishMode');
     if (mode) mode.value = item ? (item.external_url ? 'link' : 'file') : 'link';
     updatePublishMode();
@@ -335,17 +339,26 @@
   }
 
   function updatePublishMode() {
+    const isVisual = val('kind') === 'visual';
     const mode = val('publishMode') || 'link';
     const linkPanel = $('#linkPublishFields');
     const filePanel = $('#filePublishFields');
-    if (linkPanel) linkPanel.hidden = mode !== 'link';
-    if (filePanel) filePanel.hidden = mode !== 'file';
+    const visualPanel = $('#visualImageFields');
+    const methodField = $('#publishMode')?.closest('.input-group');
+    if (visualPanel) visualPanel.hidden = !isVisual;
+    if (methodField) methodField.hidden = isVisual;
+    if (linkPanel) linkPanel.hidden = isVisual || mode !== 'link';
+    if (filePanel) filePanel.hidden = isVisual || mode !== 'file';
     const audioInput = $('#mediaFile');
     const coverLink = $('#artworkFile');
     const coverFile = $('#artworkFileFallback');
-    if (audioInput) audioInput.disabled = mode !== 'file';
-    if (coverLink) coverLink.disabled = mode !== 'link';
-    if (coverFile) coverFile.disabled = mode !== 'file';
+    const visualFile = $('#visualImageFile');
+    const visualUrl = $('#visualImageUrl');
+    if (audioInput) audioInput.disabled = isVisual || mode !== 'file';
+    if (coverLink) coverLink.disabled = isVisual || mode !== 'link';
+    if (coverFile) coverFile.disabled = isVisual || mode !== 'file';
+    if (visualFile) visualFile.disabled = !isVisual;
+    if (visualUrl) visualUrl.disabled = !isVisual;
   }
 
   function resetLinkPreview() {
@@ -356,6 +369,7 @@
   }
 
   $('#publishMode')?.addEventListener('change', updatePublishMode);
+  $('#kind')?.addEventListener('change', updatePublishMode);
 
   async function fetchLinkPreview() {
     const url = val('externalUrl').trim();
@@ -523,7 +537,7 @@
       const published = Number(item.published) !== 0;
       const visibility = published ? 'Published' : 'Hidden';
       const statusClass = published ? 'published' : 'pending';
-      const media = safeUrl(item.file_url || item.external_url || item.artwork_url);
+      const media = safeUrl(item.kind === 'visual' ? (item.artwork_url || item.file_url) : (item.file_url || item.external_url || item.artwork_url));
 
       return `
         <article class="item-card">
@@ -607,7 +621,14 @@
           published: $('#published')?.checked ? 1 : 0
         };
         const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
-        if (mode === 'link') {
+        if (kind === 'visual') {
+          const imageFile = $('#visualImageFile')?.files?.[0];
+          const imageUrl = await uploadAdminMedia(imageFile);
+          payload.artwork_url = imageUrl || val('visualImageUrl').trim() || existingItem?.artwork_url || existingItem?.file_url || '';
+          if (!payload.artwork_url) throw new Error('Choose an image file or paste an image URL.');
+          payload.file_url = '';
+          payload.external_url = '';
+        } else if (mode === 'link') {
           const link = val('externalUrl').trim();
           if (!link) throw new Error('Paste the platform link first.');
           payload.external_url = link;
