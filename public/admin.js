@@ -322,6 +322,7 @@
     if (visualFile) visualFile.value = '';
     const visualUrl = $('#visualImageUrl');
     if (visualUrl) visualUrl.value = item?.kind === 'visual' ? (item.artwork_url || item.file_url || '') : '';
+    updateVisualCropPreview();
     const mode = $('#publishMode');
     if (mode) mode.value = item ? (item.external_url ? 'link' : 'file') : 'link';
     updatePublishMode();
@@ -370,6 +371,8 @@
 
   $('#publishMode')?.addEventListener('change', updatePublishMode);
   $('#kind')?.addEventListener('change', updatePublishMode);
+  $('#visualImageFile')?.addEventListener('change', updateVisualCropPreview);
+  $('#visualImagePreset')?.addEventListener('change', updateVisualCropPreview);
 
   async function fetchLinkPreview() {
     const url = val('externalUrl').trim();
@@ -410,6 +413,64 @@
     try { await fetchLinkPreview(); }
     catch (error) { const status = $('#linkPreviewStatus'); if (status) status.textContent = error.message || 'Add the cover manually if preview is unavailable.'; }
   });
+
+  const VISUAL_PRESETS = {
+    landscape: { width: 1920, height: 1080, ratio: 16 / 9, label: '1920 × 1080' },
+    story: { width: 1080, height: 1920, ratio: 9 / 16, label: '1080 × 1920' },
+    portrait: { width: 1080, height: 1350, ratio: 4 / 5, label: '1080 × 1350' },
+    square: { width: 1080, height: 1080, ratio: 1, label: '1080 × 1080' },
+    original: null
+  };
+
+  function updateVisualCropPreview() {
+    const file = $('#visualImageFile')?.files?.[0];
+    const preview = $('#visualCropPreview');
+    const image = $('#visualCropPreviewImage');
+    const dimensions = $('#visualCropDimensions');
+    const preset = val('visualImagePreset') || 'landscape';
+    const config = VISUAL_PRESETS[preset];
+    if (preview) {
+      preview.hidden = !file;
+      preview.dataset.ratio = config ? String(config.ratio) : 'auto';
+      preview.style.aspectRatio = config ? String(config.ratio) : 'auto';
+    }
+    if (image && file) {
+      if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
+      const url = URL.createObjectURL(file);
+      image.dataset.objectUrl = url;
+      image.src = url;
+    } else if (image) {
+      image.removeAttribute('src');
+    }
+    if (dimensions) dimensions.textContent = file ? (config ? 'Output: ' + config.label : 'Output: original image size') : '';
+  }
+
+  async function prepareVisualImage(file, preset) {
+    if (!file) return null;
+    if (preset === 'original') return file;
+    const config = VISUAL_PRESETS[preset] || VISUAL_PRESETS.landscape;
+    const bitmap = await createImageBitmap(file);
+    const sourceRatio = bitmap.width / bitmap.height;
+    let sx = 0, sy = 0, sw = bitmap.width, sh = bitmap.height;
+    if (sourceRatio > config.ratio) {
+      sw = bitmap.height * config.ratio;
+      sx = (bitmap.width - sw) / 2;
+    } else {
+      sh = bitmap.width / config.ratio;
+      sy = (bitmap.height - sh) / 2;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = config.width;
+    canvas.height = config.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not prepare the image. Try another image file.');
+    context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, config.width, config.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
+    if (!blob) throw new Error('Could not create the cropped image.');
+    const base = (file.name || 'visual').replace(/\\.[^.]+$/, '');
+    return new File([blob], base + '-' + preset + '.webp', { type: 'image/webp', lastModified: Date.now() });
+  }
 
   async function uploadAdminMedia(file) {
     if (!file) return '';
@@ -623,7 +684,8 @@
         const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
         if (kind === 'visual') {
           const imageFile = $('#visualImageFile')?.files?.[0];
-          const imageUrl = await uploadAdminMedia(imageFile);
+          const preparedImage = imageFile ? await prepareVisualImage(imageFile, val('visualImagePreset') || 'landscape') : null;
+          const imageUrl = await uploadAdminMedia(preparedImage);
           payload.artwork_url = imageUrl || val('visualImageUrl').trim() || existingItem?.artwork_url || existingItem?.file_url || '';
           if (!payload.artwork_url) throw new Error('Choose an image file or paste an image URL.');
           payload.file_url = '';
