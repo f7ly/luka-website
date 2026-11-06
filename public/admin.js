@@ -354,7 +354,6 @@
     const coverLink = $('#artworkFile');
     const coverFile = $('#artworkFileFallback');
     const visualFile = $('#visualImageFile');
-    const visualUrl = $('#visualImageUrl');
     if (audioInput) audioInput.disabled = isVisual || mode !== 'file';
     if (coverLink) coverLink.disabled = isVisual || mode !== 'link';
     if (coverFile) coverFile.disabled = isVisual || mode !== 'file';
@@ -463,7 +462,8 @@
     if (!canvas || !visualCropBitmap) return;
     const config = VISUAL_PRESETS[val('visualImagePreset')] || VISUAL_PRESETS.landscape;
     const width = 720, height = Math.round(width / config.ratio);
-    canvas.width = width; canvas.height = height;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const preview = $('#visualCropPreview');
     if (preview) preview.style.aspectRatio = String(config.ratio);
     const ctx = canvas.getContext('2d');
