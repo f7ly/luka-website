@@ -679,7 +679,9 @@
         }
         return;
       }
-      const videoId = this.youtubeId(track.external_url || mediaUrl);
+      // Check both CMS URL fields. The YouTube link may be stored in either one.
+      const youtubeSources = [track.external_url, mediaUrl].filter(Boolean);
+      const videoId = youtubeSources.map(value => this.youtubeId(value)).find(Boolean);
       if (videoId) {
         this.playYouTubeInFeatured(videoId, track.title || 'LuKa');
         return;
@@ -715,15 +717,17 @@
         playsinline: '1',
         rel: '0',
         modestbranding: '1',
+        enablejsapi: '1',
         origin: window.location.origin
       });
       frame.className = 'vinyl-track-frame';
-      frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+      frame.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
       frame.title = title;
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; web-share';
       frame.allowFullscreen = true;
       frame.loading = 'eager';
-      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:20;';
+      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border:0;background:#000;z-index:30;display:block;';
       wrap.appendChild(frame);
       const titleEl = $('#latestVideoTitle');
       if (titleEl) titleEl.textContent = title;
