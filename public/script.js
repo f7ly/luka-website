@@ -1143,6 +1143,38 @@
           }).join('');
         } else if (frequencyDeck) frequencyDeck.hidden = true;
 
+        // Published Audio and Video library items are part of the public CMS feed.
+        // Render each category independently so a missing media file cannot hide
+        // the other library or the rest of the homepage.
+        const publishedLibrary = Array.isArray(data.studioLibrary)
+          ? data.studioLibrary.filter(item => Number(item.published) === 1)
+          : [];
+        const renderPublicLibrary = (category, rootId, gridId) => {
+          const root = document.getElementById(rootId);
+          const grid = document.getElementById(gridId);
+          if (!root || !grid) return;
+          const entries = publishedLibrary.filter(item => item.category === category);
+          if (!entries.length) { root.hidden = true; grid.replaceChildren(); return; }
+          root.hidden = false;
+          grid.innerHTML = entries.map(item => {
+            const title = escapeHtml(item.title || 'Untitled');
+            const description = escapeHtml(item.description || '');
+            const media = safeURL(item.media_url || '');
+            const external = safeURL(item.external_url || '');
+            const artwork = safeURL(item.artwork_url || '');
+            const cover = artwork
+              ? '<img class="studio-public-cover" src="' + escapeHtml(artwork) + '" alt="' + title + ' artwork" loading="lazy">'
+              : '<div class="studio-public-cover studio-public-cover-empty" aria-hidden="true">♫</div>';
+            const player = category === 'audio'
+              ? (media ? '<audio controls preload="none" src="' + escapeHtml(media) + '">Your browser does not support audio playback.</audio>' : '')
+              : (media ? '<video controls playsinline preload="metadata"' + (artwork ? ' poster="' + escapeHtml(artwork) + '"' : '') + '><source src="' + escapeHtml(media) + '">Your browser does not support video playback.</video>' : '');
+            const open = external ? '<a class="studio-public-open" href="' + escapeHtml(external) + '" target="_blank" rel="noopener noreferrer">OPEN ↗</a>' : '';
+            return '<article class="studio-public-card">' + cover + '<div class="studio-public-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + player + open + '</div></article>';
+          }).join('');
+        };
+        renderPublicLibrary('audio', 'publicAudioLibrary', 'publicAudioGrid');
+        renderPublicLibrary('video', 'publicVideoLibrary', 'publicVideoGrid');
+
         const ambientUrl = safeURL(s.background_audio_url || '');
         if (ambientUrl && s.background_audio_enabled === '1') {
           let ambient = document.getElementById('lukaAmbientAudio');
