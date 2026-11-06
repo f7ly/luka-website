@@ -125,16 +125,17 @@
   const setButtonBusy = (button, busy, busyText = 'Saving...') => {
     if (!button) return () => {};
 
-    const originalText = button.dataset.originalText || button.textContent;
-    button.dataset.originalText = originalText;
+    const originalText = button.textContent;
+    const wasDisabled = button.disabled;
     button.disabled = busy;
     button.classList.toggle('is-loading', busy);
-    button.textContent = busy ? busyText : originalText;
+    if (busy) button.textContent = busyText;
 
     return () => {
-      button.disabled = false;
+      button.disabled = wasDisabled;
       button.classList.remove('is-loading');
-      button.textContent = originalText;
+      // Preserve a deliberate label change made while the request was running.
+      if (button.textContent === busyText) button.textContent = originalText;
     };
   };
 
