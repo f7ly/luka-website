@@ -147,19 +147,46 @@ async function ensureCoreTables(env) {
 }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
 
+// Section-to-table mapping: Audio, Videos and Frequencies all use studio_library,
+// separated by the category discriminator. No section writes into another category.
+let studioLibraryTableReady;
 async function ensureStudioLibraryTable(env) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS studio_library (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    category TEXT NOT NULL CHECK(category IN ('audio','video','frequency')),
-    title TEXT NOT NULL,
-    description TEXT DEFAULT '',
-    media_url TEXT DEFAULT '',
-    external_url TEXT DEFAULT '',
-    artwork_url TEXT DEFAULT '',
-    published INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    sort_order INTEGER NOT NULL DEFAULT 0
-  )`).run();
+  if (!studioLibraryTableReady) {
+    studioLibraryTableReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS studio_library (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL CHECK(category IN ('audio','video','frequency')),
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        media_url TEXT DEFAULT '',
+        external_url TEXT DEFAULT '',
+        artwork_url TEXT DEFAULT '',
+        published INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )`).run();
+      const info = await env.DB.prepare('PRAGMA table_info(studio_library)').all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      const additions = [
+        ['category', "TEXT NOT NULL DEFAULT 'audio'"],
+        ['title', "TEXT NOT NULL DEFAULT ''"],
+        ['description', "TEXT DEFAULT ''"],
+        ['media_url', "TEXT DEFAULT ''"],
+        ['external_url', "TEXT DEFAULT ''"],
+        ['artwork_url', "TEXT DEFAULT ''"],
+        ['published', 'INTEGER NOT NULL DEFAULT 1'],
+        ['created_at', "TEXT NOT NULL DEFAULT ''"],
+        ['sort_order', 'INTEGER NOT NULL DEFAULT 0']
+      ];
+      for (const [column, definition] of additions) {
+        if (!columns.has(column)) {
+          await env.DB.prepare('ALTER TABLE studio_library ADD COLUMN ' + column + ' ' + definition).run();
+        }
+      }
+      await env.DB.prepare("UPDATE studio_library SET created_at=datetime('now') WHERE created_at IS NULL OR created_at=''").run();
+    })().catch(error => { studioLibraryTableReady = null; throw error; });
+  }
+  await studioLibraryTableReady;
 }
 async function ensureYouTubeOAuthTables(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
@@ -223,6 +250,7 @@ let studioTablesReady;
 async function ensureStudioTables(env) {
   if (!studioTablesReady) {
     studioTablesReady = (async () => {
+      await ensureCoreTables(env);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS release_metadata (
         content_id INTEGER PRIMARY KEY,
         release_type TEXT NOT NULL DEFAULT 'single',
@@ -254,6 +282,22 @@ async function ensureStudioTables(env) {
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`).run();
       await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_studio_activity_created ON studio_activity(created_at DESC)').run();
+      const metadataInfo = await env.DB.prepare('PRAGMA table_info(release_metadata)').all();
+      const metadataColumns = new Set((metadataInfo.results || []).map(column => column.name));
+      const metadataAdditions = [
+        ['release_type', "TEXT NOT NULL DEFAULT 'single'"], ['release_date', "TEXT DEFAULT ''"],
+        ['label_name', "TEXT DEFAULT ''"], ['upc', "TEXT DEFAULT ''"], ['isrc', "TEXT DEFAULT ''"],
+        ['genre', "TEXT DEFAULT ''"], ['language', "TEXT DEFAULT ''"], ['explicit', "TEXT DEFAULT 'no'"],
+        ['copyright_line', "TEXT DEFAULT ''"], ['producer', "TEXT DEFAULT ''"], ['songwriter', "TEXT DEFAULT ''"],
+        ['duration', "TEXT DEFAULT ''"], ['spotify_url', "TEXT DEFAULT ''"], ['apple_music_url', "TEXT DEFAULT ''"],
+        ['youtube_music_url', "TEXT DEFAULT ''"], ['soundcloud_url', "TEXT DEFAULT ''"], ['tidal_url', "TEXT DEFAULT ''"],
+        ['notes', "TEXT DEFAULT ''"], ['updated_at', "TEXT NOT NULL DEFAULT ''"]
+      ];
+      for (const [column, definition] of metadataAdditions) {
+        if (!metadataColumns.has(column)) {
+          await env.DB.prepare('ALTER TABLE release_metadata ADD COLUMN ' + column + ' ' + definition).run();
+        }
+      }
     })().catch(error => { studioTablesReady = null; throw error; });
   }
   await studioTablesReady;
@@ -1013,6 +1057,9 @@ export default {
         }
         if (itemMatch && request.method === 'DELETE') {
           const id = Number(itemMatch[1]);
+          // Release metadata belongs to its parent content row; remove the child record first.
+          await ensureStudioTables(env);
+          await env.DB.prepare('DELETE FROM release_metadata WHERE content_id=?').bind(id).run();
           const result = await env.DB.prepare('DELETE FROM content WHERE id=?').bind(id).run();
           if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
           await env.DB.prepare("UPDATE settings SET value='' WHERE key='featured_content_id' AND value=?").bind(String(id)).run();
