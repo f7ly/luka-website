@@ -279,18 +279,7 @@
         ${t.image_url ? `<div style="margin-top:10px;"><a href="${escapeHtml(t.image_url)}" target="_blank" rel="noopener" style="color:#4ade80;font-size:12px;">📎 عرض المرفق</a></div>` : ''}
         
         <div class="ticket-actions">
-          <button class="ghost small" data-view="${t.id}">💬 عرض المحادثة</button>
-          
-          ${t.status === 'open' 
-            ? `<button class="ghost small" data-action="in_progress" data-id="${t.id}">📥 استلام</button>` 
-            : ''}
-          ${t.status === 'in_progress' 
-            ? `<button class="ghost small" data-action="closed" data-id="${t.id}">✅ إغلاق</button>` 
-            : ''}
-          ${t.status === 'closed' 
-            ? `<button class="ghost small" data-action="open" data-id="${t.id}">🔄 إعادة فتح</button>` 
-            : ''}
-          <button class="ghost danger small" data-action="delete" data-id="${t.id}">🗑️ حذف</button>
+          <button class="primary compact" data-view="${t.id}" style="width:100%;">💬 فتح المحادثة والتحكم</button>
         </div>
       </article>
     `).join('');
@@ -299,13 +288,12 @@
   }
 
   // ==========================================
-  // Ticket Modal (Chat View)
+  // Ticket Modal (Full Admin Control)
   // ==========================================
   function openTicketModal(ticketId) {
     const ticket = tickets.find(t => String(t.id) === String(ticketId));
     if (!ticket) return;
 
-    // Remove existing modal
     const existing = document.getElementById('ticketModal');
     if (existing) existing.remove();
 
@@ -313,7 +301,7 @@
     modal.id = 'ticketModal';
     modal.style.cssText = `
       position: fixed; inset: 0; z-index: 9999;
-      background: rgba(0, 0, 0, 0.92);
+      background: rgba(0, 0, 0, 0.95);
       display: flex; align-items: center; justify-content: center;
       padding: 20px;
     `;
@@ -321,10 +309,9 @@
     const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
     const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
 
-    // Build messages
     let messagesHtml = '';
 
-    // Original user message
+    // 1. Original User Message
     messagesHtml += `
       <div class="message user" style="background:#0a0a0a;border-right:3px solid #4ade80;padding:14px;border-radius:8px;margin-bottom:10px;">
         <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
@@ -335,7 +322,7 @@
       </div>
     `;
 
-    // Admin reply
+    // 2. Admin Reply
     if (ticket.admin_reply) {
       messagesHtml += `
         <div class="message admin" style="background:#111;border-right:3px solid #fbbf24;padding:14px;border-radius:8px;margin-bottom:10px;">
@@ -347,7 +334,7 @@
       `;
     }
 
-    // User follow-up replies
+    // 3. User Follow-up Replies (with images)
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
@@ -368,7 +355,7 @@
     }
 
     modal.innerHTML = `
-      <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:700px;width:100%;max-height:90vh;overflow-y:auto;">
+      <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:700px;width:100%;max-height:90vh;display:flex;flex-direction:column;">
         
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:16px;">
           <div>
@@ -380,34 +367,56 @@
           <span class="status-pill ${ticket.status}">${statusLabels[ticket.status]}</span>
         </div>
 
-        <div style="max-height:400px;overflow-y:auto;padding:10px 0;margin-bottom:20px;">
+        <div style="flex:1;overflow-y:auto;padding:10px 0;margin-bottom:20px;">
           ${messagesHtml}
         </div>
 
-        ${ticket.status !== 'closed' ? `
-          <div style="border-top:1px solid var(--line);padding-top:16px;">
+        <div style="border-top:1px solid var(--line);padding-top:16px;">
+          
+          ${ticket.status === 'open' ? `
+            <div style="text-align:center;margin-bottom:15px;">
+              <button id="modalReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;border:none;">📥 استلام التذكرة والبدء بالرد</button>
+            </div>
+          ` : ''}
+
+          ${ticket.status === 'in_progress' ? `
             <textarea id="modalReply" placeholder="اكتب ردك..." rows="3" style="width:100%;background:#090909;border:1px solid #333;color:#fff;padding:12px;border-radius:6px;font-size:13px;resize:vertical;margin-bottom:10px;"></textarea>
             <div style="display:flex;gap:10px;align-items:center;">
               <button id="modalSendReply" class="primary" type="button" style="padding:10px 20px;">إرسال الرد</button>
-              ${ticket.status === 'in_progress' ? `<button id="modalCloseTicket" class="ghost" type="button">✅ إغلاق التذكرة</button>` : ''}
-              <button id="modalClose" class="ghost" type="button" style="margin-right:auto;">إغلاق النافذة</button>
+              <button id="modalCloseTicketBtn" class="ghost" type="button" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
+              <button id="modalCloseBtn" class="ghost" type="button" style="margin-right:auto;">إغلاق النافذة</button>
             </div>
-          </div>
-        ` : `
-          <div style="border-top:1px solid var(--line);padding-top:16px;text-align:center;">
-            <p style="color:#888;font-size:13px;margin-bottom:10px;">هذه التذكرة مغلقة.</p>
-            <button id="modalReopen" class="ghost" type="button">🔄 إعادة فتح التذكرة</button>
-            <button id="modalClose" class="ghost" type="button">إغلاق النافذة</button>
-          </div>
-        `}
+          ` : ''}
+
+          ${ticket.status === 'closed' ? `
+            <div style="text-align:center;">
+              <p style="color:#888;font-size:13px;margin-bottom:10px;">هذه التذكرة مغلقة.</p>
+              <button id="modalReopenBtn" class="ghost" type="button">🔄 إعادة فتح</button>
+              <button id="modalCloseBtn" class="ghost" type="button">إغلاق النافذة</button>
+            </div>
+          ` : ''}
+        </div>
       </div>
     `;
 
     document.body.appendChild(modal);
 
     // Close handlers
-    modal.querySelector('#modalClose')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#modalCloseBtn')?.addEventListener('click', () => modal.remove());
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+    // Receive (Start Processing)
+    modal.querySelector('#modalReceiveBtn')?.addEventListener('click', async () => {
+      try {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'in_progress' })
+        });
+        modal.remove();
+        loadTickets();
+        alert('تم استلام التذكرة. يمكنك الآن الرد.');
+      } catch (err) { alert(err.message); }
+    });
 
     // Send reply
     modal.querySelector('#modalSendReply')?.addEventListener('click', async () => {
@@ -420,12 +429,13 @@
         });
         modal.remove();
         loadTickets();
+        alert('تم إرسال الرد!');
       } catch (err) { alert(err.message); }
     });
 
     // Close ticket
-    modal.querySelector('#modalCloseTicket')?.addEventListener('click', async () => {
-      if (!confirm('إغلاق هذه التذكرة؟')) return;
+    modal.querySelector('#modalCloseTicketBtn')?.addEventListener('click', async () => {
+      if (!confirm('هل أنت متأكد من إغلاق هذه التذكرة؟ (سيتم حذفها بعد 24 ساعة)')) return;
       try {
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
@@ -436,12 +446,12 @@
       } catch (err) { alert(err.message); }
     });
 
-    // Reopen ticket
-    modal.querySelector('#modalReopen')?.addEventListener('click', async () => {
+    // Reopen
+    modal.querySelector('#modalReopenBtn')?.addEventListener('click', async () => {
       try {
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ status: 'open' })
+          body: JSON.stringify({ status: 'in_progress' })
         });
         modal.remove();
         loadTickets();
@@ -450,34 +460,8 @@
   }
 
   function bindTicketActions() {
-    // Open modal
     $$('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => openTicketModal(btn.dataset.view));
-    });
-
-    // Other actions
-    $$('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const action = btn.dataset.action;
-        const id = btn.dataset.id;
-
-        if (action === 'delete') {
-          if (!confirm('حذف هذه التذكرة نهائياً؟')) return;
-          try {
-            await request(`/api/admin/tickets/${id}`, { method: 'DELETE' });
-            loadTickets();
-          } catch (e) { alert(e.message); }
-          return;
-        }
-
-        try {
-          await request(`/api/admin/tickets/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ status: action })
-          });
-          loadTickets();
-        } catch (e) { alert(e.message); }
-      });
     });
   }
 
