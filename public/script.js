@@ -924,7 +924,8 @@
         const latestVideo = latest[0] || popular[0];
         this.allVideos = [...latest, ...popular].filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i);
         
-        this.renderMainPlayer(latestVideo);
+        // Keep the homepage lightweight: load YouTube only after the visitor taps play.
+        this.renderMainPlayer(latestVideo, false, true, true);
         this.updateLatestTitle(latestVideo);
         this.bindFeaturedVideo(latestVideo);
 
@@ -987,9 +988,28 @@
       }
     },
 
-    renderMainPlayer(video, autoplay = true, muted = true) {
+    renderMainPlayer(video, autoplay = true, muted = true, lazy = false) {
       const wrap = $(SELECTORS.ytVideoWrap);
       if (!wrap || !video) return;
+
+      // Do not initialize YouTube's heavy iframe while the homepage is loading.
+      // Safari on mobile can become unresponsive when third-party media initializes eagerly.
+      if (lazy) {
+        const poster = video.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/hqdefault.jpg`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'yt-lazy-poster';
+        button.setAttribute('aria-label', `Play ${video.title || 'LuKa video'}`);
+        button.style.cssText = 'position:relative;display:block;width:100%;height:100%;min-height:300px;padding:0;border:0;cursor:pointer;background:#080808 center/cover no-repeat;';
+        button.style.backgroundImage = `linear-gradient(#0002,#0005),url("${safeURL(poster)}")`;
+        button.innerHTML = '<span aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border:1px solid #ffffffaa;border-radius:50%;display:grid;place-items:center;color:white;font-size:23px;background:#0008;">▶</span>';
+        button.addEventListener('click', () => this.renderMainPlayer(video, true, true, false), { once: true });
+        wrap.replaceChildren(button);
+        const title = $(SELECTORS.latestVideoTitle);
+        if (title) title.textContent = video.title || 'Latest Video';
+        return;
+      }
+
       const iframe = document.createElement('iframe');
       const params = new URLSearchParams({
         rel: '0',
