@@ -393,3 +393,14 @@ body.auth-checking .app-container{visibility:hidden}
 .auth-submit{width:100%;margin-top:22px;min-height:46px}
 .auth-status{min-height:18px;margin-top:14px;color:#ff7777;font-size:12px}
 @media(max-width:520px){.auth-card{padding:28px 22px}#adminLogoutBtn{font-size:11px;padding:8px}}
+
+
+/* Expanded inline ticket management */
+.ticket-inline-tools{display:grid;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#333)}
+.ticket-inline-tools label{display:flex;align-items:center;gap:10px;color:var(--text-muted,#999);font-size:12px}
+.ticket-inline-tools select,.ticket-inline-tools textarea{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line-strong,#333);border-radius:8px;background:#080808;color:#eee;font:inherit}
+.ticket-inline-tools textarea{resize:vertical;min-height:64px}
+.ticket-inline-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ticket-inline-actions .btn{flex:1;min-width:100px}
+.ticket-attachment{display:inline-block;margin-top:10px;color:var(--text-muted,#aaa);font-size:12px}
+@media(max-width:640px){.ticket-inline-actions{display:grid;grid-template-columns:1fr 1fr}.ticket-inline-actions .btn:first-child{grid-column:1/-1}}
