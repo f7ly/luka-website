@@ -284,7 +284,7 @@
       const startedAt = performance.now();
       let loadComplete = document.readyState === 'complete';
       let minimumTimer = null;
-      const creditTimer = setTimeout(() => {
+      this.creditTimer = setTimeout(() => {
         if (this.element && !this.hasHidden) this.element.classList.add('show-credit');
       }, 5200);
 
