@@ -1084,9 +1084,15 @@
           if (s.hero_title_2) { const el = $('.hero-title .line:last-child span'); if (el) el.textContent = s.hero_title_2; }
           if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
           
-          // قسم الموسيقى
+          // قسم 01 / التردد
+          if (s.music_section_title) { const el = $('.music .section-title'); if (el) el.textContent = s.music_section_title; }
           if (s.music_title) { const el = $('.music-info h3'); if (el) el.textContent = s.music_title; }
           if (s.music_desc) { const el = $('.music-info p'); if (el) el.textContent = s.music_desc; }
+          if (s.track_label) { const el = $('.track-label'); if (el) el.textContent = s.track_label; }
+          if (s.music_link_text) { const el = $('.music-info .track-link'); if (el) el.textContent = s.music_link_text; }
+          if (s.music_link_url) { const el = $('.music-info .track-link'); if (el) el.setAttribute('href', s.music_link_url); }
+          const musicSection = $('.music');
+          if (musicSection) musicSection.hidden = String(s.music_enabled) === '0' || String(s.music_enabled) === 'false';
           
           // قسم يوتيوب
           if (s.youtube_title) { const el = $('.youtube .section-title span:first-child'); if (el) el.textContent = s.youtube_title; }
@@ -1151,7 +1157,10 @@
           );
           const featuredTracks = releases.length ? releases : (featuredFallback ? [featuredFallback] : []);
           if (featuredTracks.length > 0) {
-            const latest = featuredTracks[0];
+            const selectedFeatured = s.featured_content_id
+            ? featuredTracks.find((item) => String(item.id) === String(s.featured_content_id))
+            : null;
+          const latest = selectedFeatured || featuredTracks[0];
             const vinyl = $('.vinyl');
             const art = latest.artwork_url || '';
             if (vinyl && art) vinyl.style.backgroundImage = `url("${safeURL(art)}")`;
@@ -1159,7 +1168,7 @@
             if (trackTitle) trackTitle.textContent = latest.title || 'Latest Release';
             const trackLabel = $('.track-label');
             if (trackLabel) trackLabel.textContent = 'Latest Release';
-            Player.init(featuredTracks);
+            Player.init([latest]);
           }
         }
       } catch (error) {
