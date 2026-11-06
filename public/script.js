@@ -615,8 +615,25 @@
       }
       this.updateTitle(this.tracks[0]);
       this.bindControls();
+      this.bindFeaturedButton();
       // The featured play button is bound to the latest YouTube API result,
       // not to a CMS release record. See YouTube.bindFeaturedVideo().
+    },
+
+    bindFeaturedButton() {
+      const button = $('.vinyl-wrap .play-btn');
+      if (!button || button.dataset.cmsPlayerBound === '1') return;
+      button.dataset.cmsPlayerBound = '1';
+      button.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!this.tracks.length) {
+          window.alert(document.documentElement.lang === 'ar' ? 'لا يوجد مقطع منشور في قسم التردد. اختر إصدارًا من لوحة التحكم أولاً.' : 'No published featured release is available. Select a release in the dashboard first.');
+          return;
+        }
+        if (this.audio && !this.audio.paused && this.audio.src) { this.audio.pause(); return; }
+        this.playCurrent();
+      });
     },
 
     isAudioUrl(value) {
@@ -658,16 +675,15 @@
         return;
       }
       if (mediaUrl && this.isVideoUrl(mediaUrl)) {
-        const wrap = $(SELECTORS.ytVideoWrap);
+        const wrap = $('.vinyl-wrap');
         if (wrap) {
+          wrap.querySelector('.vinyl-track-frame')?.remove();
           const video = document.createElement('video');
-          video.controls = true;
-          video.autoplay = true;
-          video.playsInline = true;
+          video.className = 'vinyl-track-frame';
+          video.controls = true; video.autoplay = true; video.playsInline = true;
           video.src = safeURL(mediaUrl);
-          video.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;';
-          wrap.replaceChildren(video);
-          $('.youtube')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:30;';
+          wrap.appendChild(video);
         }
         return;
       }
@@ -681,14 +697,14 @@
       if (track.external_url) {
         const embed = this.spotifyEmbed(track.external_url);
         if (embed) {
-          const wrap = $(SELECTORS.ytVideoWrap);
+          const wrap = $('.vinyl-wrap');
           if (wrap) {
+            wrap.querySelector('.vinyl-track-frame')?.remove();
             const frame = document.createElement('iframe');
-            frame.src = embed;
+            frame.className = 'vinyl-track-frame'; frame.src = embed;
             frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-            frame.style.cssText = 'width:100%;height:100%;min-height:300px;border:0;';
-            wrap.replaceChildren(frame);
-            $('.youtube')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border:0;background:#000;z-index:30;';
+            wrap.appendChild(frame);
           }
         }
       }
@@ -927,7 +943,6 @@
         // Keep the homepage lightweight: load YouTube only after the visitor taps play.
         this.renderMainPlayer(latestVideo, false, true, true);
         this.updateLatestTitle(latestVideo);
-        this.bindFeaturedVideo(latestVideo);
 
         const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
           .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
@@ -944,34 +959,11 @@
 
     updateLatestTitle(video) {
       const titleEl = $(SELECTORS.latestVideoTitle);
-      if (titleEl && video) titleEl.textContent = video.title || 'Latest Video';
+      if (titleEl && video && titleEl.dataset.cmsFeatured !== '1') titleEl.textContent = video.title || 'Latest Video';
     },
 
-    bindFeaturedVideo(video) {
-      const button = $('.vinyl-wrap .play-btn');
-      if (!button || !video?.id || button.dataset.featuredAudioBound === '1') return;
-      button.dataset.featuredAudioBound = '1';
-      button.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        // Keep the artwork visible and play a directly uploaded audio file.
-        // YouTube URLs cannot be converted to audio-only playback here.
-        const audioTrack = Player.tracks.find(track => Player.isAudioUrl(track.file_url));
-        if (!audioTrack || !Player.audio) {
-          const message = document.documentElement.lang === 'ar'
-            ? 'للتشغيل بدون واجهة يوتيوب، أضف ملف الأغنية MP3 أو M4A من لوحة التحكم.'
-            : 'To play audio without the YouTube player, upload an MP3 or M4A track in the dashboard.';
-          window.alert(message);
-          return;
-        }
-        Player.currentIndex = Player.tracks.indexOf(audioTrack);
-        Player.updateTitle(audioTrack);
-        if (Player.audio.src !== safeURL(audioTrack.file_url)) Player.audio.src = safeURL(audioTrack.file_url);
-        Player.audio.play().then(() => {
-          $('.vinyl-wrap')?.classList.add('is-playing');
-          Player.updatePlayButton(true);
-        }).catch(error => logError('Featured audio could not start:', error));
-      });
+    bindFeaturedVideo() {
+      // Section 01 playback is controlled by the selected D1 release.
     },
 
     showLoading() {
@@ -1068,116 +1060,109 @@
             if (visitResponse.ok) sessionStorage.setItem('luka_visit_tracked', '1');
           }
         } catch {}
-
         const data = await fetchJSON(CONFIG.api.publicData);
         if (!data) return;
-
-        // 1. تحديث النصوص من إعدادات الداتابيس
-        if (data.settings) {
-          const s = data.settings;
-          
-          if (s.artist_name) { const el = $('.logo'); if (el) el.textContent = s.artist_name; }
-          
-          // قسم الواجهة
-          if (s.hero_subtitle) { const el = $('.hero-subtitle'); if (el) el.textContent = s.hero_subtitle; }
-          if (s.hero_title_1) { const el = $('.hero-title .line:first-child span'); if (el) el.textContent = s.hero_title_1; }
-          if (s.hero_title_2) { const el = $('.hero-title .line:last-child span'); if (el) el.textContent = s.hero_title_2; }
-          if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
-          
-          // قسم 01 / التردد
-          if (s.music_section_title) { const el = $('.music .section-title'); if (el) el.textContent = s.music_section_title; }
-          if (s.music_title) { const el = $('.music-info h3'); if (el) el.textContent = s.music_title; }
-          if (s.music_desc) { const el = $('.music-info p'); if (el) el.textContent = s.music_desc; }
-          if (s.track_label) { const el = $('.track-label'); if (el) el.textContent = s.track_label; }
-          if (s.music_link_text) { const el = $('.music-info .track-link'); if (el) el.textContent = s.music_link_text; }
-          if (s.music_link_url) { const el = $('.music-info .track-link'); if (el) el.setAttribute('href', s.music_link_url); }
-          const musicSection = $('.music');
-          if (musicSection) musicSection.hidden = String(s.music_enabled) === '0' || String(s.music_enabled) === 'false';
-          
-          // قسم يوتيوب
-          if (s.youtube_title) { const el = $('.youtube .section-title span:first-child'); if (el) el.textContent = s.youtube_title; }
-          
-          if (s.hero_btn) { const el = $('.btn-circle span'); if (el) el.textContent = s.hero_btn; }
-          if (s.visuals_title) { const el = $('.visuals .section-title'); if (el) el.textContent = s.visuals_title; }
-          if (s.footer_text) { const el = $('.footer-inner p'); if (el) el.textContent = s.footer_text; }
-          const setCmsDescription = (selector,id,value) => {
-            if (!value) return;
-            const header=$(selector); if(!header)return;
-            let el=document.getElementById(id);
-            if(!el){el=document.createElement('p');el.id=id;el.className='cms-section-desc';header.appendChild(el);}
-            el.textContent=value;
-          };
-          setCmsDescription('.visuals .section-header','visualsSectionDesc',s.visuals_desc);
-          setCmsDescription('.youtube .section-header','youtubeSectionDesc',s.youtube_desc);
-          if (s.streaming_title) { const el = $('.streaming .section-title'); if (el) el.textContent = s.streaming_title; }
-          setCmsDescription('.streaming .section-header','streamingSectionDesc',s.streaming_desc);
-          // قسم الدعم
-          if (s.support_title) { const el = $('.support-info h3'); if (el) el.textContent = s.support_title; }
-          if (s.support_desc) { const el = $('.support-info p'); if (el) el.textContent = s.support_desc; }
-          
-          // Visibility and platform controls
-          const setVisible = (selector, enabled) => { const el = $(selector); if (el) el.hidden = String(enabled) === '0' || String(enabled) === 'false'; };
-          setVisible('.youtube', s.youtube_enabled);
-          setVisible('.support', s.support_enabled);
-          setVisible('.spotify-card', s.spotify_enabled);
-          setVisible('.apple-card', s.apple_music_enabled);
-          const streamingGrid = $('.streaming-grid');
-          if (streamingGrid && !streamingGrid.querySelector('.streaming-card:not([hidden])')) $('.streaming')?.setAttribute('hidden', '');
-          if (streamingGrid && streamingGrid.querySelector('.streaming-card:not([hidden])')) $('.streaming')?.removeAttribute('hidden');
-          if (s.spotify) { const el = $('.spotify-card'); if(el) el.href = s.spotify; }
-          if (s.apple_music) { const el = $('.apple-card'); if(el) el.href = s.apple_music; }
-          if (s.spotify_desc) { const el = $('.spotify-card .streaming-info p'); if(el) el.textContent = s.spotify_desc; }
-          if (s.apple_music_desc) { const el = $('.apple-card .streaming-info p'); if(el) el.textContent = s.apple_music_desc; }
-          if (s.youtube) { const el = $('.youtube .track-link'); if(el) el.href = s.youtube; }
+        const s = data.settings || {};
+        const items = Array.isArray(data.content) ? data.content : [];
+        const setText = (selector, value) => {
+          const el = $(selector);
+          if (el && value !== undefined && value !== null && value !== '') el.textContent = value;
+        };
+        const setLink = (selector, value) => {
+          const el = $(selector);
+          if (el && value) el.setAttribute('href', value);
+        };
+        const setVisible = (selector, value) => {
+          const el = $(selector);
+          if (el && value !== undefined && value !== null && value !== '') el.hidden = value === '0' || value === 'false' || value === false;
+        };
+        setText('.logo', s.artist_name);
+        setText('.hero-subtitle', s.hero_subtitle);
+        setText('.hero-title .line:first-child span', s.hero_title_1);
+        setText('.hero-title .line:last-child span', s.hero_title_2);
+        if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
+        setText('.btn-circle span', s.hero_btn);
+        setText('.music .section-title', s.music_section_title);
+        setText('.music-info h3', s.music_title);
+        setText('.music-info p', s.music_desc);
+        setText('.track-label', s.track_label);
+        setText('.music-info .track-link', s.music_link_text);
+        setText('.track-details .track-link', s.music_link_text);
+        setLink('.music-info .track-link', s.music_link_url);
+        setVisible('.music', s.music_enabled);
+        setText('.visuals .section-title', s.visuals_title);
+        setText('.youtube .section-title span:first-child', s.youtube_title);
+        setText('.streaming .section-title', s.streaming_title);
+        setText('.support-info h3', s.support_title);
+        setText('.support-info p', s.support_desc);
+        setText('.footer-inner p', s.footer_text);
+        const setCmsDescription = (selector, id, value) => {
+          if (!value) return;
+          const header = $(selector);
+          if (!header) return;
+          let el = document.getElementById(id);
+          if (!el) { el = document.createElement('p'); el.id = id; el.className = 'cms-section-desc'; header.appendChild(el); }
+          el.textContent = value;
+        };
+        setCmsDescription('.visuals .section-header', 'visualsSectionDesc', s.visuals_desc);
+        setCmsDescription('.youtube .section-header', 'youtubeSectionDesc', s.youtube_desc);
+        setCmsDescription('.streaming .section-header', 'streamingSectionDesc', s.streaming_desc);
+        setVisible('.youtube', s.youtube_enabled);
+        setVisible('.support', s.support_enabled);
+        setVisible('.spotify-card', s.spotify_enabled);
+        setVisible('.apple-card', s.apple_music_enabled);
+        setLink('.spotify-card', s.spotify);
+        setLink('.apple-card', s.apple_music);
+        setLink('.youtube .track-link', s.youtube);
+        setText('.spotify-card .streaming-info p', s.spotify_desc);
+        setText('.apple-card .streaming-info p', s.apple_music_desc);
+        const streamingGrid = $('.streaming-grid');
+        if (streamingGrid) {
+          const section = $('.streaming');
+          if (section) section.hidden = !streamingGrid.querySelector('.streaming-card:not([hidden])');
         }
-
-        // 2. تحديث صور المعرض (المرئيات) من المحتوى
-        if (data.content && Array.isArray(data.content)) {
-          const visuals = data.content.filter(item => item.kind === 'visual' && item.published == 1);
-          const galleryGrid = $('.gallery-grid');
-          
-          if (galleryGrid && visuals.length > 0) {
-            galleryGrid.innerHTML = visuals.map((item, index) => {
-              const sizeClass = index === 0 ? 'tall' : (index === 1 ? 'wide' : '');
-              const imgUrl = safeURL(item.artwork_url || item.file_url || '');
-              return `
-                <div class="gallery-item ${sizeClass} reveal visible">
-                  <div class="img-placeholder" style="background-image: url('${imgUrl}');"></div>
-                </div>
-              `;
-            }).join('');
-          }
-          
-          // Discography is independent from Visuals: use published Music Releases only.
-          const releases = data.content.filter(item => item.kind === 'release' && item.published == 1)
-            .sort((a,b) => (Number(a.sort_order)||0) - (Number(b.sort_order)||0));
-          // If the featured track was accidentally saved under Visuals, still find it by title.
-          const featuredFallback = data.content.find(item =>
-            item.published == 1 && /التردد|taraddud/i.test(String(item.title || ''))
-          );
-          const featuredTracks = releases.length ? releases : (featuredFallback ? [featuredFallback] : []);
-          if (featuredTracks.length > 0) {
-            const selectedFeatured = s.featured_content_id
-            ? featuredTracks.find((item) => String(item.id) === String(s.featured_content_id))
-            : null;
-          const latest = selectedFeatured || featuredTracks[0];
-            const vinyl = $('.vinyl');
-            const art = latest.artwork_url || '';
-            if (vinyl && art) vinyl.style.backgroundImage = `url("${safeURL(art)}")`;
-            const trackTitle = $('.track-details h4');
-            if (trackTitle) trackTitle.textContent = latest.title || 'Latest Release';
-            const trackLabel = $('.track-label');
-            if (trackLabel) trackLabel.textContent = 'Latest Release';
-            Player.init([latest]);
-          }
+        const visuals = items.filter(item => item.kind === 'visual' && Number(item.published) === 1);
+        const galleryGrid = $('.gallery-grid');
+        if (galleryGrid) {
+          galleryGrid.innerHTML = visuals.map((item, index) => {
+            const sizeClass = index === 0 ? 'tall' : (index === 1 ? 'wide' : '');
+            const imgUrl = safeURL(item.artwork_url || item.file_url || '');
+            return `<div class="gallery-item ${sizeClass} reveal visible"><div class="img-placeholder" style="background-image:url('${imgUrl}');"></div></div>`;
+          }).join('');
         }
-      } catch (error) {
-        logError('Failed to load public data:', error);
-      }
+        const releases = items.filter(item => item.kind === 'release' && Number(item.published) === 1)
+          .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+        const featured = s.featured_content_id ? releases.find(item => String(item.id) === String(s.featured_content_id)) : null;
+        const track = featured || releases[0] || null;
+        const titleEl = $(SELECTORS.latestVideoTitle);
+        const trackLabelEl = $('.track-label');
+        const artworkEl = $('.vinyl');
+        const detailLink = $('.track-details .track-link');
+        if (track) {
+          if (titleEl) { titleEl.textContent = track.title || 'Untitled Track'; titleEl.dataset.cmsFeatured = '1'; }
+          if (trackLabelEl) trackLabelEl.textContent = s.track_label || 'Featured Release';
+          if (artworkEl) {
+            const artwork = safeURL(track.artwork_url || '');
+            if (artwork) artworkEl.style.backgroundImage = `url("${artwork}")`;
+            else artworkEl.style.removeProperty('background-image');
+          }
+          if (detailLink) {
+            const destination = track.external_url || s.music_link_url || '#youtube';
+            detailLink.setAttribute('href', destination);
+            if (/^https?:\/\//i.test(destination)) { detailLink.setAttribute('target', '_blank'); detailLink.setAttribute('rel', 'noopener noreferrer'); }
+            else { detailLink.removeAttribute('target'); detailLink.removeAttribute('rel'); }
+          }
+          Player.init([track]);
+          Player.currentIndex = 0;
+        } else {
+          if (titleEl) delete titleEl.dataset.cmsFeatured;
+          if (trackLabelEl && s.track_label) trackLabelEl.textContent = s.track_label;
+          if (detailLink && s.music_link_url) detailLink.setAttribute('href', s.music_link_url);
+        }
+      } catch (error) { logError('Failed to load public data:', error); }
     },
   };
 
-  // ==========================================================================
   // 15. SMOOTH SCROLLING MODULE
   // ==========================================================================
   
@@ -1227,6 +1212,7 @@
     MyTickets.initButton();
 
     YouTube.init();
+    Player.bindFeaturedButton();
     PublicData.load();
 
     log('✅ All modules initialized.');
