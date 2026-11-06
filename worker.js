@@ -1,3 +1,4 @@
+import { createSupabase } from './supabase-db.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -1007,6 +1008,30 @@ export default {
             'content-disposition': 'attachment; filename="luka-d1-export.json"',
             'cache-control': 'no-store, private'
           });
+        }
+
+        // Supabase connectivity probe. This does not change the active D1 data path.
+        if (path === '/api/admin/supabase-status' && request.method === 'GET') {
+          try {
+            const supabase = createSupabase(env);
+            await supabase.select('settings', 'select=key&limit=1');
+            return json({
+              ok: true,
+              connected: true,
+              provider: 'supabase',
+              activeDatabase: 'D1',
+              message: 'Supabase credentials and REST connection are valid.'
+            });
+          } catch (error) {
+            console.error('Supabase connectivity check failed:', error?.message || error);
+            return json({
+              ok: false,
+              connected: false,
+              provider: 'supabase',
+              activeDatabase: 'D1',
+              error: cleanText(error?.message || 'Supabase connection failed', 240)
+            }, 503);
+          }
         }
 
         // Private, read-only inventory plus a temporary D1 write/read/delete probe.
