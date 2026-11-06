@@ -1366,3 +1366,45 @@ body.light-mode .cesium-language {border-color:rgba(0,0,0,.15);}
 @media(prefers-reduced-motion:reduce) {
  .cesium-icon-link,.cesium-login,.cesium-language {transition:none!important;}
 }
+
+
+/* CESIUM HEADER — match LuKa's original monochrome palette */
+.header.cesium-header {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color: var(--line-strong);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--line) 72%, transparent),
+    inset 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent),
+    0 12px 42px rgba(0,0,0,.34);
+}
+.cesium-icon-link,
+.cesium-chevron,
+.cesium-login { color: var(--text); }
+.cesium-icon-link.cesium-home { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.cesium-icon-link:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.cesium-sparkle { color: var(--text); }
+.cesium-sparkle svg { filter: none; }
+.cesium-account {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
+}
+.cesium-divider,
+.cesium-language { border-color: var(--line-strong); }
+.cesium-language { color: var(--text-muted); }
+.cesium-language:hover { color: var(--text); }
+body.light-mode .header.cesium-header {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 3px var(--line), inset 0 1px 2px rgba(255,255,255,.8), 0 12px 42px rgba(0,0,0,.08);
+}
+body.light-mode .cesium-icon-link,
+body.light-mode .cesium-chevron,
+body.light-mode .cesium-login { color: var(--text); }
+body.light-mode .cesium-icon-link.cesium-home,
+body.light-mode .cesium-icon-link:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+body.light-mode .cesium-account {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-color: var(--line);
+}
+body.light-mode .cesium-language { border-color: var(--line-strong); color: var(--text-muted); }
