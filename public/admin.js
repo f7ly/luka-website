@@ -843,7 +843,7 @@
   // YouTube Studio — channel intelligence and website controls
   // ------------------------------------------------------------
 
-  const youtubeStudioState = { data: null, feed: 'latest', loading: false };
+  const youtubeStudioState = { data: null, feed: 'latest', loading: false, search: '', sort: 'default' };
   const formatCompact = value => {
     const number = Number(value || 0);
     if (!Number.isFinite(number)) return '0';
@@ -855,7 +855,12 @@
     if (!data) return;
     const latest = Array.isArray(data.latest) ? data.latest : [];
     const popular = Array.isArray(data.popular) ? data.popular : [];
-    const selected = youtubeStudioState.feed === 'popular' ? popular : latest;
+    let selected = [...(youtubeStudioState.feed === 'popular' ? popular : latest)];
+    const query = youtubeStudioState.search.trim().toLocaleLowerCase();
+    if (query) selected = selected.filter(video => String(video.title || '').toLocaleLowerCase().includes(query));
+    if (youtubeStudioState.sort === 'views') selected.sort((a,b) => Number(b.views || 0) - Number(a.views || 0));
+    if (youtubeStudioState.sort === 'newest') selected.sort((a,b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0));
+    if (youtubeStudioState.sort === 'title') selected.sort((a,b) => String(a.title || '').localeCompare(String(b.title || '')));
     const top = [...popular].sort((a,b) => Number(b.views || 0) - Number(a.views || 0))[0];
     setText('#ytChannelName', data.channelTitle || 'Channel connected');
     setText('#ytChannelStatus', data.enabled ? 'Channel feed connected' : 'Channel connection needs attention');
@@ -901,6 +906,21 @@
   }
 
   $('#youtubeStudioRefresh')?.addEventListener('click', loadYouTubeStudio);
+  $('#youtubeStudioSearch')?.addEventListener('input', event => { youtubeStudioState.search = event.currentTarget.value || ''; renderYouTubeStudio(); });
+  $('#youtubeStudioSort')?.addEventListener('change', event => { youtubeStudioState.sort = event.currentTarget.value || 'default'; renderYouTubeStudio(); });
+  $('#youtubeStudioExport')?.addEventListener('click', () => {
+    const data = youtubeStudioState.data;
+    if (!data) return showStatus('#youtubeStudioStatus', 'Load channel data before exporting.', true);
+    const videos = youtubeStudioState.feed === 'popular' ? (data.popular || []) : (data.latest || []);
+    const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const rows = [['Title','URL','Published','Views'], ...videos.map(video => [video.title,video.url,video.publishedAt,video.views ?? ''])];
+    const csv = '\\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\\r\\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'luka-youtube-' + youtubeStudioState.feed + '.csv';
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+    showStatus('#youtubeStudioStatus', 'Video list exported.');
+  });
   $('#youtubeStudio [data-yt-feed]').forEach(button => button.addEventListener('click', () => {
     youtubeStudioState.feed = button.dataset.ytFeed;
     $('#youtubeStudio [data-yt-feed]').forEach(tab => tab.classList.toggle('active', tab === button));
