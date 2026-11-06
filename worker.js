@@ -1294,26 +1294,27 @@ export default {
 
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
         if (path === '/api/admin/analytics' && request.method === 'GET') {
-          await ensureAnalyticsTable(env);
           const allowedRanges = [7, 30, 90];
           const requestedRange = Number(url.searchParams.get('range') || 30);
           const rangeDays = allowedRanges.includes(requestedRange) ? requestedRange : 30;
-          const previousDays = rangeDays;
-          const [total, today, daily, previous] = await Promise.all([
-            env.DB.prepare('SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits').first(),
-            env.DB.prepare('SELECT COALESCE(visits, 0) AS total FROM site_visits WHERE visit_date = ?').bind(riyadhDate()).first(),
-            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date(?, '-' || ? || ' days') ORDER BY visit_date ASC").bind(riyadhDate(), rangeDays - 1).all(),
-            env.DB.prepare("SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits WHERE visit_date >= date(?, '-' || ? || ' days') AND visit_date < date(?, '-' || ? || ' days')").bind(riyadhDate(), (rangeDays * 2) - 1, riyadhDate(), rangeDays - 1).first()
-          ]);
-          const periodTotal = (daily.results || []).reduce((sum, row) => sum + Number(row.visits || 0), 0);
-          return json({
-            totalVisits: Number(total?.total || 0),
-            todayVisits: Number(today?.total || 0),
-            periodVisits: periodTotal,
-            previousPeriodVisits: Number(previous?.total || 0),
-            rangeDays,
-            daily: daily.results || []
-          });
+          const today = riyadhDate();
+          const shift = (date, days) => {
+            const value = new Date(date + 'T00:00:00Z');
+            value.setUTCDate(value.getUTCDate() + days);
+            return value.toISOString().slice(0,10);
+          };
+          const currentStart = shift(today, -(rangeDays - 1));
+          const previousStart = shift(today, -((rangeDays * 2) - 1));
+          const supabase = createSupabase(env);
+          const rows = await supabase.select('site_visits','select=visit_date,visits&order=visit_date.asc');
+          const totalVisits = (rows || []).reduce((sum,row)=>sum+Number(row.visits||0),0);
+          const todayVisits = Number((rows || []).find(row=>row.visit_date===today)?.visits||0);
+          const daily = (rows || []).filter(row=>row.visit_date>=currentStart && row.visit_date<=today);
+          const periodVisits = daily.reduce((sum,row)=>sum+Number(row.visits||0),0);
+          const previousPeriodVisits = (rows || [])
+            .filter(row=>row.visit_date>=previousStart && row.visit_date<currentStart)
+            .reduce((sum,row)=>sum+Number(row.visits||0),0);
+          return json({totalVisits,todayVisits,periodVisits,previousPeriodVisits,rangeDays,daily});
         }
 
         // Release metadata — independent of the public content payload.
@@ -1385,10 +1386,10 @@ export default {
 
         // Recent administrative activity.
         if (path === '/api/admin/activity' && request.method === 'GET') {
-          await ensureStudioTables(env);
           const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
-          const result = await env.DB.prepare('SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id DESC LIMIT ?').bind(limit).all();
-          return json({ activity: result.results || [] });
+          const supabase = createSupabase(env);
+          const activity = await supabase.select('studio_activity','select=id,action,entity,entity_id,detail,created_at&order=id.desc&limit='+limit);
+          return json({ activity });
         }
 
         // Content
