@@ -39,11 +39,11 @@ async function createSessionToken(env) {
 }
 async function hasValidSession(request, env) {
   try {
-    await ensureSupabaseMigrated(env);
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
     const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
     if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return false;
+    await ensureSupabaseMigrated(env);
     const tokenHash = await hashSessionToken(tokenValue);
     const supabase = createSupabase(env);
     const rows = await supabase.select('admin_sessions','select=expires_at&token_hash=eq.'+tokenHash+'&limit=1');
