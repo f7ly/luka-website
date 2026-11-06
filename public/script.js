@@ -232,19 +232,25 @@
         langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
       }
 
-      $$('[data-en][data-ar]').forEach(el => {
-        const text = el.getAttribute(`data-${lang}`);
+      $('[data-en][data-ar]').forEach(el => {
+        const value = el.getAttribute(`data-${lang}`) ?? '';
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-          el.placeholder = text;
-        } else if (el.tagName === 'OPTION') {
-          el.textContent = text;
-        } else {
-          if (text.includes('<a')) {
-            el.innerHTML = text;
-          } else {
-            el.textContent = text;
+          if (el.hasAttribute('data-en-placeholder') || el.hasAttribute('data-ar-placeholder')) {
+            el.placeholder = el.getAttribute(`data-${lang}-placeholder`) || value;
+          } else if (value) {
+            el.placeholder = value;
           }
+        } else if (el.tagName === 'OPTION') {
+          el.textContent = value;
+        } else if (/<[a-z][\\s\\S]*>/i.test(value)) {
+          el.innerHTML = value;
+        } else {
+          el.textContent = value;
         }
+        const aria = el.getAttribute(`data-${lang}-label`);
+        if (aria) el.setAttribute('aria-label', aria);
+        const title = el.getAttribute(`data-${lang}-title`);
+        if (title) el.setAttribute('title', title);
       });
     },
 
