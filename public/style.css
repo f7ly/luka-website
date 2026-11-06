@@ -913,3 +913,10 @@ html[lang="ar"] .input-group label { left: auto; right: 0; }
 
 /* CMS section descriptions */
 .cms-section-desc{flex-basis:100%;width:100%;max-width:680px;margin:14px 0 0;color:#888;font-size:14px;line-height:1.8}
+
+
+/* CMS visibility and inline YouTube playback cards */
+[hidden]{display:none!important}
+.yt-card{appearance:none;-webkit-appearance:none;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:inherit;cursor:pointer}
+.yt-inline-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:22px;text-shadow:0 2px 12px #000;opacity:.9}
+.yt-card:hover .yt-inline-play{transform:scale(1.15)}
