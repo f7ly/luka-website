@@ -489,9 +489,9 @@ export default {
             'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
             'music_title', 'music_desc',
             'visuals_title', 'visuals_desc',
-            'youtube_title', 'youtube_desc',
-            'streaming_title', 'streaming_desc',
-            'support_title', 'support_desc',
+            'youtube_title', 'youtube_desc', 'youtube_enabled',
+            'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
+            'support_title', 'support_desc', 'support_enabled',
             'footer_text'
           ];
           for (const [key, value] of Object.entries(body)) {
