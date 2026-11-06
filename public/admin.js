@@ -672,6 +672,13 @@
   // Delegated actions remain attached while cards are re-rendered.
   const contentList = $('#contentList');
   if (contentList) {
+    contentList.addEventListener('change', event => {
+      const checkbox = event.target.closest('[data-select-item]');
+      if (!checkbox) return;
+      if (checkbox.checked) state.selectedItems.add(checkbox.dataset.selectItem);
+      else state.selectedItems.delete(checkbox.dataset.selectItem);
+      renderItems();
+    });
     contentList.addEventListener('click', async (event) => {
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
       const editButton = target?.closest('[data-edit]');
@@ -783,13 +790,6 @@
   $('#refreshContentBtn')?.addEventListener('click', () => loadItems(true));
   $('#contentSelectAll')?.addEventListener('change', event => {
     getVisibleItems().forEach(item => event.target.checked ? state.selectedItems.add(String(item.id)) : state.selectedItems.delete(String(item.id)));
-    renderItems();
-  });
-  $('#contentBulkBar')?.addEventListener('change', event => {
-    const checkbox = event.target.closest('[data-select-item]');
-    if (!checkbox) return;
-    if (checkbox.checked) state.selectedItems.add(checkbox.dataset.selectItem);
-    else state.selectedItems.delete(checkbox.dataset.selectItem);
     renderItems();
   });
   $('#contentBulkBar')?.addEventListener('click', async event => {
