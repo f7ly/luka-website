@@ -609,7 +609,7 @@
       this.updateTitle(this.tracks[0]);
       this.bindControls();
       $$(SELECTORS.playButtons).forEach(btn => {
-        if (btn.dataset.playerBound) return;
+        if (btn.dataset.playerBound || btn.dataset.youtubePlayBound) return;
         btn.dataset.playerBound = '1';
         btn.addEventListener('click', event => {
           event.preventDefault();
@@ -886,7 +886,7 @@
 
         // The hero play button belongs to the YouTube feature, not the Discography CMS.
         const featuredPlayButton = $(SELECTORS.playButtons);
-        if (featuredPlayButton && !featuredPlayButton.dataset.youtubePlayBound) {
+        if (featuredPlayButton && !featuredPlayButton.dataset.youtubePlayBound && !featuredPlayButton.dataset.playerBound) {
           featuredPlayButton.dataset.youtubePlayBound = '1';
           featuredPlayButton.addEventListener('click', event => {
             event.preventDefault();
