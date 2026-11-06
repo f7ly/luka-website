@@ -232,6 +232,12 @@
         langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
       }
 
+      $('[data-en-label][data-ar-label]').forEach(el => {
+        const label = el.getAttribute(`data-${lang}-label`) || '';
+        el.setAttribute('aria-label', label);
+        el.setAttribute('title', label);
+      });
+
       $('[data-en][data-ar]').forEach(el => {
         const value = el.getAttribute(`data-${lang}`) ?? '';
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
@@ -242,7 +248,7 @@
           }
         } else if (el.tagName === 'OPTION') {
           el.textContent = value;
-        } else if (/<[a-z][\\s\\S]*>/i.test(value)) {
+        } else if (/<[a-z][\s\S]*>/i.test(value)) {
           el.innerHTML = value;
         } else {
           el.textContent = value;
