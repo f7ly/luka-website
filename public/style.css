@@ -1485,3 +1485,14 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
  .header.cesium-header .cesium-icon-link,
  .header.cesium-header .cesium-icon-link svg {transition:none!important;}
 }
+
+
+@media(max-width:430px) {
+  .header.cesium-header .cesium-nav {gap:1px;}
+  .header.cesium-header .cesium-icon-link {width:34px;height:34px;flex-basis:34px;}
+  .header.cesium-header .cesium-icon-link svg {width:20px;height:20px;}
+  .header.cesium-header .cesium-account {min-width:78px;padding:0 3px;}
+  .header.cesium-header .cesium-login {font-size:11px;padding:0 3px;}
+  .header.cesium-header .cesium-language {min-width:29px;padding:0 2px;}
+  .header.cesium-header .cesium-divider {margin-inline:0;}
+}
