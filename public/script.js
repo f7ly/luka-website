@@ -947,6 +947,13 @@
   const PublicData = {
     async load() {
       try {
+        try {
+          if (!sessionStorage.getItem('luka_visit_tracked')) {
+            const visitResponse = await fetch('/api/visit', { method: 'POST', keepalive: true });
+            if (visitResponse.ok) sessionStorage.setItem('luka_visit_tracked', '1');
+          }
+        } catch {}
+
         const data = await fetchJSON(CONFIG.api.publicData);
         if (!data) return;
 
