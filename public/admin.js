@@ -2885,7 +2885,7 @@
     setText('#backgroundTrackState', hasTrack ? 'TRACK READY' : 'NO TRACK LOADED');
     $('#backgroundTrackState')?.classList.toggle('is-ready', Boolean(hasTrack));
     if (backgroundPreviewWrap) backgroundPreviewWrap.hidden = !hasTrack;
-    if ($('#backgroundAmbientOrb')) $('#backgroundAmbientOrb').classList.toggle('is-playing', Boolean(hasTrack));
+    if ($('#backgroundAmbientOrb')) $('#backgroundAmbientOrb').classList.toggle('has-track', Boolean(hasTrack));
   }
 
   async function loadBackgroundSoundSettings() {
@@ -2923,6 +2923,15 @@
     input.addEventListener('input', sync, { passive: true });
     input.addEventListener('change', sync);
     sync();
+  });
+
+  $('#backgroundSoundEnabled')?.addEventListener('change', event => {
+    const enabled = event.currentTarget.checked;
+    const hint = $('#backgroundAmbientToggleHint');
+    if (hint) hint.textContent = enabled
+      ? 'Ambient playback is enabled for the public website. Save to publish this setting.'
+      : 'Ambient playback is disabled on the public website. Save to apply this setting.';
+    $('#backgroundSoundForm')?.classList.toggle('ambient-enabled', enabled);
   });
 
   backgroundSoundFile?.addEventListener('change', () => {
