@@ -258,21 +258,25 @@
                 <div class="input-group">
                   <label>Upload Audio / Video / Artwork</label>
                   <input id="mediaFile" type="file" accept="image/*,audio/*,video/*,.gif">
+                  <small class="form-hint">Upload one file at a time. Use Artwork URL for a separate cover image.</small>
                 </div>
 
                 <div class="input-group">
-                  <label>Audio / Media File URL</label>
+                  <label>Audio / Video File URL</label>
                   <input id="fileUrl" type="text" placeholder="https://.../track.mp3 or /media/uploads/...">
+                  <small class="form-hint">MP3 / M4A plays as audio. MP4 plays inside the featured player.</small>
                 </div>
 
                 <div class="input-group">
-                  <label>Artwork URL</label>
+                  <label>Cover / Thumbnail Image URL</label>
                   <input id="artworkUrl" type="url" placeholder="https://...">
+                  <small class="form-hint">This image is displayed as the cover in Section 01.</small>
                 </div>
 
                 <div class="input-group">
-                  <label>Playback / External Link (YouTube / Spotify)</label>
-                  <input id="externalUrl" type="url" placeholder="https://...">
+                  <label>YouTube / Spotify Video or Playback URL</label>
+                  <input id="externalUrl" type="url" placeholder="https://youtube.com/watch?v=...">
+                  <small class="form-hint">Paste the video link here. The play button opens it inside the Section 01 artwork.</small>
                 </div>
 
                 <div class="input-group">
@@ -570,7 +574,7 @@
     </main>
   </div>
 
-  <script src="/admin.js?v=20261106-4"></script>
+  <script src="/admin.js?v=20261106-5"></script>
 
 </body>
 </html>
