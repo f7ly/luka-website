@@ -464,6 +464,8 @@
     const config = VISUAL_PRESETS[val('visualImagePreset')] || VISUAL_PRESETS.landscape;
     const width = 720, height = Math.round(width / config.ratio);
     canvas.width = width; canvas.height = height;
+    const preview = $('#visualCropPreview');
+    if (preview) preview.style.aspectRatio = String(config.ratio);
     const ctx = canvas.getContext('2d');
     const crop = cropGeometry(visualCropBitmap, config);
     ctx.clearRect(0, 0, width, height);
@@ -508,7 +510,7 @@
     context.drawImage(visualCropBitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, config.width, config.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.92));
     if (!blob) throw new Error('Could not create the cropped image.');
-    const base = (file.name || 'visual').replace(/\\.[^.]+$/, '');
+    const base = (file.name || 'visual').replace(/\.[^.]+$/, '');
     return new File([blob], base + '-cropped.webp', { type: 'image/webp', lastModified: Date.now() });
   }
 
