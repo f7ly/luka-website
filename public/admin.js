@@ -26,32 +26,50 @@
     tickets: 'Support Inbox'
   };
 
+  // Never let a stalled API request freeze the admin interface indefinitely.
+  const REQUEST_TIMEOUT_MS = 15000;
+
   const request = async (url, options = {}) => {
     const headers = new Headers(options.headers || {});
     const isFormData = options.body instanceof FormData;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     if (options.body && !isFormData && !headers.has('content-type')) {
       headers.set('content-type', 'application/json');
     }
 
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      ...options,
-      headers
-    });
-
-    let data = {};
     try {
-      data = await response.json();
-    } catch {
-      data = {};
-    }
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers,
+        signal: controller.signal
+      });
 
-    if (!response.ok) {
-      throw new Error(data.error || data.message || `Request failed (${response.status})`);
-    }
+      let data = {};
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
 
-    return data;
+      if (!response.ok) {
+        throw new Error(data.error || data.message || `Request failed (${response.status})`);
+      }
+
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw new Error('The server took too long to respond. Please try again.');
+      }
+      if (error instanceof TypeError) {
+        throw new Error('Could not connect to the server. Check your connection and try again.');
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timeout);
+    }
   };
 
   const val = (id) => $('#' + id)?.value ?? '';
@@ -843,9 +861,15 @@
   }
 
   async function initializeData() {
-    await Promise.allSettled([loadItems(),loadSettings(),loadTickets(),loadAnalytics()]);
-    const active=$('.nav-item.active[data-section]')?.dataset.section;
-    if(active)setText('#pageTitle',tabTitles[active]||'Control Room');
+    // Prioritize the dashboard's lightweight essentials. Load large lists after
+    // the first render so a slow tickets/content query cannot hold the whole UI.
+    await Promise.allSettled([loadSettings(), loadAnalytics()]);
+
+    const active = $('.nav-item.active[data-section]')?.dataset.section;
+    if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
+
+    // Warm the content and inbox lists in the background after the dashboard is usable.
+    void Promise.allSettled([loadItems(), loadTickets()]);
   }
   async function initialize() {
     const controller = new AbortController();
