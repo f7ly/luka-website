@@ -2075,3 +2075,26 @@ body.is-loading .header.cesium-header {
   direction:rtl;
   unicode-bidi:isolate;
 }
+
+
+/* Creator portrait in the second intro scene */
+.preloader-credit-stack {
+  gap: 13px !important;
+}
+.preloader-portrait {
+  display: block;
+  width: clamp(112px, 20vw, 164px);
+  height: clamp(112px, 20vw, 164px);
+  object-fit: cover;
+  object-position: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 12px 55px rgba(255,255,255,.09), 0 0 0 7px rgba(255,255,255,.025);
+  margin-bottom: 5px;
+}
+@media (max-width: 480px) {
+  .preloader-portrait {
+    width: 126px;
+    height: 126px;
+  }
+}
