@@ -395,6 +395,11 @@
     const releases = state.items
       .filter((item) => item.kind === 'release' && Number(item.published) === 1)
       .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+    // Settings and Discography load independently; retain the saved ID until releases arrive.
+    if (!releases.length && selected) {
+      select.dataset.savedValue = selected;
+      return;
+    }
     select.innerHTML = '<option value="">Automatically use the first published release</option>' +
       releases.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title || 'Untitled release')}</option>`).join('');
     if (releases.some((item) => String(item.id) === selected)) select.value = selected;
@@ -580,6 +585,7 @@
           else element.value = settings[key];
         }
       });
+      renderFeaturedReleaseOptions();
     } catch (error) {
       console.error('Failed to load settings:', error);
       showStatus('#settingsStatus', 'Could not load settings.', true);
