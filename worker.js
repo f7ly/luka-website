@@ -419,7 +419,17 @@ export default {
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
           const body = await request.json();
-          const allowed = ['youtube', 'instagram', 'x', 'apple_music', 'spotify', 'artist_name', 'artist_bio'];
+          // ✅ تم إضافة الحقول الجديدة هنا للتحكم الكامل
+          const allowed = [
+            'youtube', 'instagram', 'x', 'apple_music', 'spotify', 'artist_name', 'artist_bio',
+            'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
+            'music_title', 'music_desc',
+            'visuals_title', 'visuals_desc',
+            'youtube_title', 'youtube_desc',
+            'streaming_title', 'streaming_desc',
+            'support_title', 'support_desc',
+            'footer_text'
+          ];
           for (const [key, value] of Object.entries(body)) {
             if (!allowed.includes(key)) continue;
             await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
