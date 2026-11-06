@@ -601,8 +601,14 @@
         this.audio.addEventListener('loadedmetadata', () => {
           if (this.durationEl) this.durationEl.textContent = formatTime(this.audio.duration);
         });
-        this.audio.addEventListener('play', () => this.updatePlayButton(true));
-        this.audio.addEventListener('pause', () => this.updatePlayButton(false));
+        this.audio.addEventListener('play', () => {
+          this.updatePlayButton(true);
+          $('.vinyl-wrap')?.classList.add('is-playing');
+        });
+        this.audio.addEventListener('pause', () => {
+          this.updatePlayButton(false);
+          $('.vinyl-wrap')?.classList.remove('is-playing');
+        });
         this.audio.addEventListener('ended', () => this.next());
         this.audio.addEventListener('error', () => logError('Audio playback failed. Check the uploaded audio file URL and format.'));
       }
@@ -641,9 +647,17 @@
       this.updateTitle(track);
       const mediaUrl = String(track.file_url || '').trim();
       if (mediaUrl && this.isAudioUrl(mediaUrl)) {
-        if (this.audio.src !== new URL(mediaUrl, location.href).href) this.audio.src = safeURL(mediaUrl);
-        this.bar.classList.remove('hidden');
-        this.audio.play().catch(error => logError('Audio could not start:', error));
+        const audioUrl = safeURL(mediaUrl);
+        if (!audioUrl) {
+          logError('Invalid audio URL for track:', track.title);
+          return;
+        }
+        if (this.audio.src !== audioUrl) this.audio.src = audioUrl;
+        this.bar?.classList.remove('hidden');
+        this.audio.play().then(() => {
+          $('.vinyl-wrap')?.classList.add('is-playing');
+          this.updatePlayButton(true);
+        }).catch(error => logError('Audio could not start:', error));
         return;
       }
       if (mediaUrl && this.isVideoUrl(mediaUrl)) {
@@ -662,8 +676,7 @@
       }
       const videoId = this.youtubeId(track.external_url || mediaUrl);
       if (videoId && window.YouTubeSitePlayer) {
-        window.YouTubeSitePlayer(videoId, true);
-        $('.youtube')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.YouTubeSitePlayer(videoId, true, false);
         return;
       }
       if (track.external_url) {
@@ -884,17 +897,6 @@
         this.renderMainPlayer(latestVideo);
         this.updateLatestTitle(latestVideo);
 
-        // The hero play button belongs to the YouTube feature, not the Discography CMS.
-        const featuredPlayButton = $(SELECTORS.playButtons);
-        if (featuredPlayButton && !featuredPlayButton.dataset.youtubePlayBound && !featuredPlayButton.dataset.playerBound) {
-          featuredPlayButton.dataset.youtubePlayBound = '1';
-          featuredPlayButton.addEventListener('click', event => {
-            event.preventDefault();
-            this.renderMainPlayer(latestVideo, true);
-            $('.youtube')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          });
-        }
-        
         const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
           .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
           .slice(0, 4);
@@ -927,11 +929,23 @@
       }
     },
 
-    renderMainPlayer(video, autoplay = false) {
+    renderMainPlayer(video, autoplay = true, muted = true) {
       const wrap = $(SELECTORS.ytVideoWrap);
       if (!wrap || !video) return;
       const iframe = document.createElement('iframe');
-      iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1&playsinline=1${autoplay ? '&autoplay=1' : ''}`;
+      const params = new URLSearchParams({
+        rel: '0',
+        modestbranding: '1',
+        playsinline: '1',
+        autoplay: autoplay ? '1' : '0',
+        mute: muted ? '1' : '0',
+        controls: '0',
+        loop: '1',
+        playlist: video.id,
+        iv_load_policy: '3',
+        disablekb: '1'
+      });
+      iframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?${params.toString()}`;
       iframe.title = video.title || 'LuKa video';
       iframe.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share';
       iframe.allowFullscreen = true;
@@ -941,9 +955,9 @@
       if (title) title.textContent = video.title || 'Latest Video';
     },
 
-    playVideoById(id, autoplay = true) {
+    playVideoById(id, autoplay = true, muted = true) {
       const video = this.allVideos.find(item => item.id === id) || { id, title: 'LuKa video' };
-      this.renderMainPlayer(video, autoplay);
+      this.renderMainPlayer(video, autoplay, muted);
     },
 
     renderSideVideos(videos) {
