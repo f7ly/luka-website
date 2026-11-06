@@ -1461,3 +1461,6 @@ body.auth-checking .app-container{
 .background-upload-field:focus-within .background-file-picker{border-color:#a0a5ad;background:#ffffff0a}
 .background-sound-footer .status-text:not(:empty){padding:8px 10px;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){.background-sound-preview .ambient-orb.is-playing{animation:none}}
+
+.background-sound-preview .ambient-orb.has-track{filter:brightness(1.08);box-shadow:0 0 0 9px #ffffff08,0 0 38px #ffffff18,inset 0 0 35px #fff3}
+.background-sound-panel.ambient-enabled .background-track-state.is-ready{color:#d8e8dc}
