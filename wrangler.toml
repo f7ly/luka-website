@@ -1,6 +1,7 @@
 name = "luka-website"
 main = "worker.js"
 compatibility_date = "2026-11-06"
+keep_vars = true
 
 [vars]
 SUPABASE_URL = "https://zqahlelnmxknwunixknl.supabase.co"
