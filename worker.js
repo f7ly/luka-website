@@ -712,37 +712,29 @@ export default {
       // Lightweight public diagnostic: confirms this domain reaches the expected Worker and bindings.
       if (path === '/api/health' && request.method === 'GET') {
         const bindings = {
-          DB: Boolean(env.DB && typeof env.DB.prepare === 'function'),
+          SUPABASE: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
+          LEGACY_D1: Boolean(env.DB && typeof env.DB.prepare === 'function'),
           MEDIA: Boolean(env.MEDIA && typeof env.MEDIA.put === 'function'),
           ASSETS: Boolean(env.ASSETS && typeof env.ASSETS.fetch === 'function')
         };
+        let databaseReady = false;
         let schemaReady = false;
-        if (bindings.DB) {
+        if (bindings.SUPABASE) {
           try {
-            await ensureCoreTables(env);
-            await ensureAdminSessionsTable(env);
-            await ensureTicketsTable(env);
-            await ensureStudioLibraryTable(env);
-            await ensureYouTubeOAuthTables(env);
-            await ensureAnalyticsTable(env);
-            await ensureStudioTables(env);
+            const supabase = createSupabase(env);
+            await Promise.all([
+              supabase.select('settings','select=key&limit=1'),
+              supabase.select('admin_sessions','select=token_hash&limit=1')
+            ]);
+            databaseReady = true;
             schemaReady = true;
           } catch (error) {
-            console.error('Health check schema bootstrap failed:', error.message);
-          }
-        }
-        let databaseReady = false;
-        if (bindings.DB) {
-          try {
-            const probe = await env.DB.prepare('SELECT 1 AS ok').first();
-            databaseReady = Number(probe?.ok) === 1;
-          } catch (error) {
-            console.error('Health check D1 probe failed:', error.message);
+            console.error('Health check Supabase probe failed:', error.message);
           }
         }
         const authConfigured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
-        const ok = schemaReady && databaseReady && bindings.MEDIA && bindings.ASSETS;
-        return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, authConfigured });
+        const ok = schemaReady && databaseReady && bindings.MEDIA && bindings.ASSETS && authConfigured;
+        return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, authConfigured, primaryDatabase:'Supabase' });
       }
 
       if (path === '/api/login' && request.method === 'POST') {
