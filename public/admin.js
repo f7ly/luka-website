@@ -32,11 +32,20 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
 
+  // ✅ تم تعديل دالة التاريخ لتتطابق مع صفحة التذكرة (بدون سنة 2026)
   const formatDate = (iso) => {
     if (!iso) return '—';
     try {
       const d = new Date(iso);
-      return d.toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' });
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleString('ar-SA', {
+        timeZone: 'Asia/Riyadh',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }).replace('،', ' · ');
     } catch { return iso; }
   };
 
