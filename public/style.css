@@ -1984,14 +1984,15 @@ body.is-loading .header.cesium-header {
   pointer-events:none;
 }
 .preloader-credit-stack {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  justify-content:center;
-  gap:7px;
-  text-align:center;
-  direction:ltr;
-  unicode-bidi:isolate;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:7px!important;
+  text-align:center!important;
+  direction:ltr!important;
+  unicode-bidi:isolate!important;
+  writing-mode:horizontal-tb!important;
 }
 .preloader-credit-question {
   color:rgba(255,255,255,.5);
@@ -2025,8 +2026,9 @@ body.is-loading .header.cesium-header {
   font-size:.78em;
   font-weight:500;
   letter-spacing:0;
-  direction:rtl;
-  unicode-bidi:isolate;
+  direction:rtl!important;
+  unicode-bidi:isolate!important;
+  writing-mode:horizontal-tb!important;
 }
 .preloader.show-credit .preloader-credit {
   opacity:1;
