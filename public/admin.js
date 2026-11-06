@@ -1,51 +1,22 @@
 (() => {
   'use strict';
 
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // LuKa Control Room — admin.js
+  // Keeps the existing API routes and HTML IDs/classes intact.
 
-  let items = [];
-  let tickets = [];
-  let ticketFilter = 'all';
-  let contentFilter = 'all';
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-  const request = async (url, opts = {}) => {
-    const res = await fetch(url, {
-      credentials: 'same-origin',
-      ...opts,
-      headers: {
-        ...(opts.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
-        ...(opts.headers || {})
-      }
-    });
-    let data = {};
-    try { data = await res.json(); } catch {}
-    if (!res.ok) throw new Error(data.error || 'Request failed');
-    return data;
+  const state = {
+    items: [],
+    tickets: [],
+    ticketFilter: 'all',
+    contentFilter: 'all',
+    search: '',
+    loadingItems: false,
+    loadingTickets: false
   };
 
-  const val = (id) => $('#' + id)?.value ?? '';
-
-  const escapeHtml = (value) =>
-    String(value ?? '').replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-
-  const formatDate = (iso) => {
-    if (!iso) return '—';
-    try {
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return '—';
-      return d.toLocaleString('en-GB', {
-        timeZone: 'Asia/Riyadh',
-        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
-      });
-    } catch { return iso; }
-  };
-
-  // ==========================================
-  // Navigation Logic & Page Titles
-  // ==========================================
   const tabTitles = {
     dashboard: 'Overview',
     content: 'Discography & Visuals',
@@ -54,101 +25,303 @@
     tickets: 'Support Inbox'
   };
 
-  $$('.nav-item[data-section]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      $$('.nav-item').forEach(b => b.classList.remove('active'));
-      $$('.section').forEach(s => s.classList.remove('active'));
-      btn.classList.add('active');
-      
-      const targetSection = $('#' + btn.dataset.section);
-      if (targetSection) targetSection.classList.add('active');
+  const request = async (url, options = {}) => {
+    const headers = new Headers(options.headers || {});
+    const isFormData = options.body instanceof FormData;
 
-      // Update Topbar Title
-      const titleEl = $('#pageTitle');
-      if (titleEl) titleEl.textContent = tabTitles[btn.dataset.section] || 'Control Room';
+    if (options.body && !isFormData && !headers.has('content-type')) {
+      headers.set('content-type', 'application/json');
+    }
 
-      // Load data on tab switch
-      if (btn.dataset.section === 'content') loadItems();
-      if (btn.dataset.section === 'tickets') loadTickets();
+    const response = await fetch(url, {
+      credentials: 'same-origin',
+      ...options,
+      headers
     });
-  });
 
-  // ==========================================
-  // Dashboard Stats Update
-  // ==========================================
-  function updateDashboardStats() {
-    // Content Badge
-    const contentBadge = $('#contentBadge');
-    if (contentBadge) {
-      contentBadge.textContent = items.length;
-      contentBadge.style.display = items.length > 0 ? 'inline-block' : 'none';
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
     }
 
-    // Tickets Badge & Dashboard Count
-    const openCount = tickets.filter((t) => t.status === 'open').length;
-    const ticketBadge = $('#ticketBadge');
-    if (ticketBadge) {
-      ticketBadge.textContent = openCount;
-      ticketBadge.style.display = openCount > 0 ? 'inline-block' : 'none';
+    if (!response.ok) {
+      throw new Error(data.error || data.message || `Request failed (${response.status})`);
     }
-    
-    const dashTickets = $('#dashboardTicketsCount');
-    if (dashTickets) dashTickets.textContent = openCount;
+
+    return data;
+  };
+
+  const val = (id) => $('#' + id)?.value ?? '';
+  const setText = (selector, value) => {
+    const element = $(selector);
+    if (element) element.textContent = value;
+  };
+
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[char]));
+
+  const safeUrl = (value) => {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw === '#') return '#';
+
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return escapeHtml(parsed.href);
+      }
+    } catch {
+      return '#';
+    }
+
+    return '#';
+  };
+
+  const formatDate = (value) => {
+    if (!value) return '—';
+
+    try {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+
+      return date.toLocaleString('en-GB', {
+        timeZone: 'Asia/Riyadh',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    } catch {
+      return '—';
+    }
+  };
+
+  const setButtonBusy = (button, busy, busyText = 'Saving...') => {
+    if (!button) return () => {};
+
+    const originalText = button.dataset.originalText || button.textContent;
+    button.dataset.originalText = originalText;
+    button.disabled = busy;
+    button.classList.toggle('is-loading', busy);
+    button.textContent = busy ? busyText : originalText;
+
+    return () => {
+      button.disabled = false;
+      button.classList.remove('is-loading');
+      button.textContent = originalText;
+    };
+  };
+
+  const showStatus = (selector, message, isError = false) => {
+    const element = $(selector);
+    if (!element) return;
+
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+    element.classList.toggle('success', !isError && Boolean(message));
+
+    if (element._statusTimer) window.clearTimeout(element._statusTimer);
+    if (message) {
+      element._statusTimer = window.setTimeout(() => {
+        element.textContent = '';
+        element.classList.remove('error', 'success');
+      }, 3500);
+    }
+  };
+
+  const matchesSearch = (...values) => {
+    const query = state.search.trim().toLocaleLowerCase();
+    if (!query) return true;
+
+    return values.some((value) =>
+      String(value ?? '').toLocaleLowerCase().includes(query)
+    );
+  };
+
+  // ------------------------------------------------------------
+  // Navigation
+  // ------------------------------------------------------------
+
+  function activateSection(sectionName) {
+    const target = $('#' + sectionName);
+    if (!target) return;
+
+    $$('.nav-item[data-section]').forEach((button) => {
+      const active = button.dataset.section === sectionName;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+
+    $$('.section').forEach((section) => {
+      section.classList.toggle('active', section.id === sectionName);
+    });
+
+    setText('#pageTitle', tabTitles[sectionName] || 'Control Room');
+
+    if (sectionName === 'content') loadItems();
+    if (sectionName === 'tickets') loadTickets();
   }
 
-  // ==========================================
-  // Content Editor (Discography)
-  // ==========================================
-  const newItemBtn = $('#addContentBtn');
-  const cancelEditBtn = $('#cancelEditBtn');
+  $$('.nav-item[data-section]').forEach((button) => {
+    button.addEventListener('click', () => activateSection(button.dataset.section));
+  });
+
+  // Supports the existing top-bar search field without requiring a new HTML ID.
+  const searchInput =
+    $('#globalSearch') ||
+    $('#searchInput') ||
+    $('#adminSearch') ||
+    $('.topbar input[type="search"]') ||
+    $('.topbar input[placeholder*="Search" i]') ||
+    $('.topbar input[placeholder*="search" i]');
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      state.search = searchInput.value || '';
+      renderItems();
+      renderTickets();
+    });
+
+    searchInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+
+      const activeSection = $('.section.active')?.id;
+      if (activeSection === 'content') renderItems();
+      else if (activeSection === 'tickets') renderTickets();
+    });
+  }
+
+  // ------------------------------------------------------------
+  // Dashboard statistics and navigation badges
+  // ------------------------------------------------------------
+
+  function updateDashboardStats() {
+    const publishedItems = state.items.filter((item) => Number(item.published) !== 0);
+    const openTickets = state.tickets.filter((ticket) => ticket.status === 'open');
+    const activeTickets = state.tickets.filter((ticket) => ticket.status !== 'closed');
+
+    const contentBadge = $('#contentBadge');
+    if (contentBadge) {
+      contentBadge.textContent = String(state.items.length);
+      contentBadge.style.display = state.items.length ? 'inline-flex' : 'none';
+    }
+
+    const ticketBadge = $('#ticketBadge');
+    if (ticketBadge) {
+      ticketBadge.textContent = String(openTickets.length);
+      ticketBadge.style.display = openTickets.length ? 'inline-flex' : 'none';
+    }
+
+    setText('#dashboardTicketsCount', String(openTickets.length));
+
+    // Update common stat targets when they exist in the supplied dashboard HTML.
+    setText('#dashboardReleasesCount', String(state.items.filter((item) => item.kind === 'release').length));
+    setText('#dashboardVisualsCount', String(state.items.filter((item) => item.kind === 'visual').length));
+    setText('#dashboardPublishedCount', String(publishedItems.length));
+    setText('#dashboardOpenTicketsCount', String(activeTickets.length));
+
+    const releasesStat = $('[data-stat="releases"]');
+    const visualsStat = $('[data-stat="visuals"]');
+    const ticketsStat = $('[data-stat="tickets"]');
+    if (releasesStat) releasesStat.textContent = String(state.items.filter((item) => item.kind === 'release').length);
+    if (visualsStat) visualsStat.textContent = String(state.items.filter((item) => item.kind === 'visual').length);
+    if (ticketsStat) ticketsStat.textContent = String(openTickets.length);
+  }
+
+  // ------------------------------------------------------------
+  // Content editor
+  // ------------------------------------------------------------
+
+  const contentForm = $('#contentForm');
   const contentFormWrap = $('#contentFormWrap');
-  
-  if (newItemBtn) newItemBtn.addEventListener('click', () => {
-    $('#contentForm').reset();
-    $('#itemId').value = '';
+  const newItemButton = $('#addContentBtn');
+  const cancelEditButton = $('#cancelEditBtn');
+
+  function closeEditor() {
+    contentFormWrap?.classList.add('hidden');
+  }
+
+  function openEditor(item = null) {
+    if (!contentForm || !contentFormWrap) return;
+
+    contentForm.reset();
+
+    const fields = {
+      itemId: item?.id ?? '',
+      kind: item?.kind || 'release',
+      title: item?.title || '',
+      description: item?.description || '',
+      externalUrl: item?.external_url || '',
+      artworkUrl: item?.artwork_url || '',
+      sortOrder: item?.sort_order ?? 0
+    };
+
+    Object.entries(fields).forEach(([id, value]) => {
+      const element = $('#' + id);
+      if (element) element.value = value;
+    });
+
+    const published = $('#published');
+    if (published) published.checked = item ? Number(item.published) !== 0 : true;
+
+    const fileInput = $('#mediaFile');
+    if (fileInput) fileInput.value = '';
+
     contentFormWrap.classList.remove('hidden');
     contentFormWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-  
-  if (cancelEditBtn) cancelEditBtn.addEventListener('click', () => contentFormWrap.classList.add('hidden'));
+  }
 
-  // Content Filters
-  $$('#content .btn-filter').forEach(btn => {
-    btn.addEventListener('click', () => {
-      $$('#content .btn-filter').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const text = btn.textContent.trim().toLowerCase();
-      if (text === 'all') contentFilter = 'all';
-      else if (text === 'music') contentFilter = 'release';
-      else if (text === 'visuals') contentFilter = 'visual';
+  if (newItemButton) {
+    newItemButton.addEventListener('click', () => openEditor());
+  }
+
+  if (cancelEditButton) {
+    cancelEditButton.addEventListener('click', closeEditor);
+  }
+
+  $$('#content .btn-filter').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('#content .btn-filter').forEach((filterButton) => {
+        filterButton.classList.toggle('active', filterButton === button);
+      });
+
+      const label = button.textContent.trim().toLowerCase();
+      state.contentFilter =
+        label === 'music' ? 'release' :
+        label === 'visuals' ? 'visual' : 'all';
+
       renderItems();
     });
   });
 
-  function openEditor(item = null) {
-    if (!contentFormWrap) return;
-    $('#contentForm').reset();
-    $('#itemId').value = item?.id || '';
-    $('#kind').value = item?.kind || 'release';
-    $('#title').value = item?.title || '';
-    $('#description').value = item?.description || '';
-    $('#externalUrl').value = item?.external_url || '';
-    $('#artworkUrl').value = item?.artwork_url || '';
-    $('#sortOrder').value = item?.sort_order ?? 0;
-    $('#published').checked = item ? Number(item.published) !== 0 : true;
-    contentFormWrap.classList.remove('hidden');
-    contentFormWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
   async function loadItems() {
+    if (state.loadingItems) return;
+    state.loadingItems = true;
+
+    const container = $('#contentList');
+    if (container && !state.items.length) {
+      container.innerHTML = '<div class="empty-state"><p>Loading content...</p></div>';
+    }
+
     try {
       const data = await request('/api/admin/content');
-      items = data.content || [];
+      state.items = Array.isArray(data.content) ? data.content : [];
       updateDashboardStats();
       renderItems();
     } catch (error) {
-      const container = $('#contentList');
-      if (container) container.innerHTML = '<div class="empty-state"><p>Failed to load content.</p></div>';
+      if (container) {
+        container.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message || 'Failed to load content.')}</p></div>`;
+      }
+    } finally {
+      state.loadingItems = false;
     }
   }
 
@@ -156,139 +329,213 @@
     const container = $('#contentList');
     if (!container) return;
 
-    let filtered = items;
-    if (contentFilter !== 'all') {
-      filtered = items.filter(i => i.kind === contentFilter);
+    let filtered = state.items;
+
+    if (state.contentFilter !== 'all') {
+      filtered = filtered.filter((item) => item.kind === state.contentFilter);
     }
 
+    filtered = filtered.filter((item) =>
+      matchesSearch(item.title, item.description, item.kind, item.external_url)
+    );
+
     if (!filtered.length) {
-      container.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><p>No content found. Click "Add New" to get started.</p></div>`;
+      const message = state.search
+        ? 'No content matches your search.'
+        : 'No content found. Click "Add New" to get started.';
+
+      container.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.5" width="48" height="48" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <p>${escapeHtml(message)}</p>
+        </div>`;
       return;
     }
 
     container.innerHTML = filtered.map((item) => {
+      const id = escapeHtml(item.id);
       const title = escapeHtml(item.title || 'Untitled');
       const kind = item.kind === 'release' ? 'Music' : 'Visual';
-      const visible = Number(item.published) !== 0 ? 'Published' : 'Hidden';
-      const media = item.file_url || item.external_url || item.artwork_url || '#';
-      const statusClass = Number(item.published) !== 0 ? 'published' : 'pending';
-      
+      const published = Number(item.published) !== 0;
+      const visibility = published ? 'Published' : 'Hidden';
+      const statusClass = published ? 'published' : 'pending';
+      const media = safeUrl(item.file_url || item.external_url || item.artwork_url);
+
       return `
         <article class="item-card">
           <div class="item-header">
-            <div><span class="badge">${kind}</span><h3>${title}</h3></div>
-            <span class="status-pill ${statusClass}">${visible}</span>
+            <div>
+              <span class="badge">${kind}</span>
+              <h3>${title}</h3>
+            </div>
+            <span class="status-pill ${statusClass}">${visibility}</span>
           </div>
           <p>${escapeHtml(item.description || 'No description')}</p>
           <div class="item-meta">
-            <a href="${escapeHtml(media)}" target="_blank" rel="noopener">View ↗</a>
-            <button class="btn btn-ghost" type="button" data-edit="${item.id}">Edit</button>
-            <button class="btn btn-ghost danger" type="button" data-delete="${item.id}">Delete</button>
+            <a href="${media}" target="_blank" rel="noopener noreferrer"
+              ${media === '#' ? 'aria-disabled="true" tabindex="-1"' : ''}>View ↗</a>
+            <button class="btn btn-ghost" type="button" data-edit="${id}">Edit</button>
+            <button class="btn btn-ghost danger" type="button" data-delete="${id}">Delete</button>
           </div>
-        </article>
-      `;
+        </article>`;
     }).join('');
-
-    $$('[data-edit]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const current = items.find((i) => String(i.id) === button.dataset.edit);
-        openEditor(current);
-      });
-    });
-
-    $$('[data-delete]').forEach((button) => {
-      button.addEventListener('click', async () => {
-        if (!confirm('Are you sure you want to delete this item?')) return;
-        try {
-          await request(`/api/admin/content/${button.dataset.delete}`, { method: 'DELETE' });
-          loadItems();
-        } catch (error) { alert(error.message); }
-      });
-    });
   }
 
-  const contentForm = $('#contentForm');
-  if (contentForm) {
-    contentForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const saveBtn = $('#contentForm button[type="submit"]');
-      const originalText = saveBtn.textContent;
-      
-      saveBtn.disabled = true;
-      saveBtn.textContent = 'Saving...';
+  // Delegated handlers continue working after the list is re-rendered.
+  const contentList = $('#contentList');
+  if (contentList) {
+    contentList.addEventListener('click', async (event) => {
+      const editButton = event.target.closest('[data-edit]');
+      const deleteButton = event.target.closest('[data-delete]');
 
-      try {
-        const id = val('itemId');
-        const payload = {
-          kind: val('kind'), title: val('title'), description: val('description'),
-          file_url: '', external_url: val('externalUrl'), artwork_url: val('artworkUrl'),
-          sort_order: Number(val('sortOrder')) || 0, published: $('#published').checked ? 1 : 0
-        };
+      if (editButton) {
+        const item = state.items.find((entry) => String(entry.id) === editButton.dataset.edit);
+        if (item) openEditor(item);
+        return;
+      }
 
-        const fileInput = $('#mediaFile');
-        if (fileInput.files && fileInput.files[0]) {
-          const formData = new FormData();
-          formData.append('file', fileInput.files[0]);
-          const upload = await request('/api/admin/upload', { method: 'POST', body: formData });
-          payload.file_url = upload.url || '';
+      if (deleteButton) {
+        const id = deleteButton.dataset.delete;
+        if (!window.confirm('Are you sure you want to delete this item?')) return;
+
+        const restoreButton = setButtonBusy(deleteButton, true, 'Deleting...');
+        try {
+          await request(`/api/admin/content/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          state.items = state.items.filter((item) => String(item.id) !== String(id));
+          updateDashboardStats();
+          renderItems();
+        } catch (error) {
+          window.alert(error.message);
+          restoreButton();
         }
-
-        if (id) await request(`/api/admin/content/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-        else await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
-
-        contentFormWrap.classList.add('hidden');
-        contentForm.reset();
-        loadItems();
-      } catch (error) {
-        alert(error.message);
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = originalText;
       }
     });
   }
 
-  // ==========================================
-  // Settings & Pages
-  // ==========================================
+  if (contentForm) {
+    contentForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+
+      const saveButton = $('#contentForm button[type="submit"]');
+      const restoreButton = setButtonBusy(saveButton, true, 'Saving...');
+
+      try {
+        const id = val('itemId');
+        const existingItem = id
+          ? state.items.find((item) => String(item.id) === String(id))
+          : null;
+
+        // Preserve the current media URL when editing without selecting a replacement file.
+        const payload = {
+          kind: val('kind'),
+          title: val('title').trim(),
+          description: val('description').trim(),
+          file_url: existingItem?.file_url || '',
+          external_url: val('externalUrl').trim(),
+          artwork_url: val('artworkUrl').trim(),
+          sort_order: Number(val('sortOrder')) || 0,
+          published: $('#published')?.checked ? 1 : 0
+        };
+
+        const fileInput = $('#mediaFile');
+        const selectedFile = fileInput?.files?.[0];
+
+        if (selectedFile) {
+          const formData = new FormData();
+          formData.append('file', selectedFile);
+
+          const upload = await request('/api/admin/upload', {
+            method: 'POST',
+            body: formData
+          });
+
+          if (!upload.url) throw new Error('The upload completed but no file URL was returned.');
+          payload.file_url = upload.url;
+        }
+
+        if (id) {
+          await request(`/api/admin/content/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          await request('/api/admin/content', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
+
+        closeEditor();
+        contentForm.reset();
+        await loadItems();
+      } catch (error) {
+        window.alert(error.message || 'Could not save content.');
+      } finally {
+        restoreButton();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------
+  // Settings and site pages
+  // ------------------------------------------------------------
+
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
       const settings = data.settings || {};
-      
-      const allKeys = [
-        'artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify',
-        'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc',
-        'music_title', 'music_desc', 'youtube_title', 'streaming_title', 'support_title', 'support_desc'
+
+      const keys = [
+        'artist_name', 'artist_bio', 'youtube', 'instagram', 'x',
+        'apple_music', 'spotify', 'hero_subtitle', 'hero_title_1',
+        'hero_title_2', 'hero_desc', 'music_title', 'music_desc',
+        'youtube_title', 'streaming_title', 'support_title', 'support_desc'
       ];
 
-      allKeys.forEach((key) => {
-        const el = $('#' + key);
-        if (el) el.value = settings[key] || '';
+      keys.forEach((key) => {
+        const element = $('#' + key);
+        if (element && settings[key] !== undefined && settings[key] !== null) {
+          element.value = settings[key];
+        }
       });
-
-    } catch (error) { console.error("Failed to load settings"); }
+    } catch (error) {
+      console.error('Failed to load settings:', error);
+      showStatus('#settingsStatus', 'Could not load settings.', true);
+    }
   }
 
   const settingsForm = $('#settingsForm');
   if (settingsForm) {
     settingsForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const btn = settingsForm.querySelector('button[type="submit"]');
-      const originalText = btn.textContent;
-      btn.textContent = 'Saving...';
-      
+
+      const button = settingsForm.querySelector('button[type="submit"]');
+      const restoreButton = setButtonBusy(button, true, 'Saving...');
       const body = {};
-      ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify'].forEach((key) => {
-        const el = $('#' + key); if (el) body[key] = el.value;
+
+      [
+        'artist_name', 'artist_bio', 'youtube', 'instagram',
+        'x', 'apple_music', 'spotify'
+      ].forEach((key) => {
+        const element = $('#' + key);
+        if (element) body[key] = element.value.trim();
       });
-      
+
       try {
-        await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
-        $('#settingsStatus').textContent = 'Saved ✓';
-        setTimeout(() => { $('#settingsStatus').textContent = ''; }, 3000);
-      } catch (error) { alert(error.message); } 
-      finally { btn.textContent = originalText; }
+        await request('/api/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+        showStatus('#settingsStatus', 'Saved ✓');
+      } catch (error) {
+        window.alert(error.message || 'Could not save profile settings.');
+        showStatus('#settingsStatus', 'Save failed.', true);
+      } finally {
+        restoreButton();
+      }
     });
   }
 
@@ -296,104 +543,214 @@
   if (pagesForm) {
     pagesForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const btn = pagesForm.querySelector('button[type="submit"]');
-      const originalText = btn.textContent;
-      btn.textContent = 'Saving...';
 
+      const button = pagesForm.querySelector('button[type="submit"]');
+      const restoreButton = setButtonBusy(button, true, 'Saving...');
       const body = {};
-      ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'music_title', 'music_desc', 'youtube_title', 'streaming_title', 'support_title', 'support_desc'].forEach((key) => {
-        const el = $('#' + key); if (el) body[key] = el.value;
+
+      [
+        'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc',
+        'music_title', 'music_desc', 'youtube_title', 'streaming_title',
+        'support_title', 'support_desc'
+      ].forEach((key) => {
+        const element = $('#' + key);
+        if (element) body[key] = element.value.trim();
       });
 
       try {
-        await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
-        $('#pagesStatus').textContent = 'Saved ✓';
-        setTimeout(() => { $('#pagesStatus').textContent = ''; }, 3000);
-      } catch (error) { alert(error.message); }
-      finally { btn.textContent = originalText; }
+        await request('/api/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+        showStatus('#pagesStatus', 'Saved ✓');
+      } catch (error) {
+        window.alert(error.message || 'Could not save page settings.');
+        showStatus('#pagesStatus', 'Save failed.', true);
+      } finally {
+        restoreButton();
+      }
     });
   }
 
-  // ==========================================
-  // Tickets (Support Inbox)
-  // ==========================================
-  
-  // Ticket Filters
-  $$('#tickets .btn-filter').forEach(btn => {
-    btn.addEventListener('click', () => {
-      $$('#tickets .btn-filter').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const text = btn.textContent.trim().toLowerCase();
-      
-      if (text === 'all tickets') ticketFilter = 'all';
-      else if (text === 'open') ticketFilter = 'open';
-      else if (text === 'closed') ticketFilter = 'closed';
-      
+  // ------------------------------------------------------------
+  // Support tickets
+  // ------------------------------------------------------------
+
+  $$('#tickets .btn-filter').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('#tickets .btn-filter').forEach((filterButton) => {
+        filterButton.classList.toggle('active', filterButton === button);
+      });
+
+      const label = button.textContent.trim().toLowerCase();
+      if (label === 'open') state.ticketFilter = 'open';
+      else if (label === 'closed') state.ticketFilter = 'closed';
+      else if (label.includes('progress')) state.ticketFilter = 'in_progress';
+      else state.ticketFilter = 'all';
+
       renderTickets();
     });
   });
 
   async function loadTickets() {
+    if (state.loadingTickets) return;
+    state.loadingTickets = true;
+
+    const list = $('#ticketsList');
+    if (list && !state.tickets.length) {
+      list.innerHTML = '<div class="empty-state"><p>Loading tickets...</p></div>';
+    }
+
+    const refreshButton = $('#refreshTicketsBtn');
+    const restoreButton = refreshButton
+      ? setButtonBusy(refreshButton, true, 'Refreshing...')
+      : () => {};
+
     try {
       const data = await request('/api/admin/tickets');
-      tickets = data.tickets || [];
+      state.tickets = Array.isArray(data.tickets) ? data.tickets : [];
       updateDashboardStats();
       renderTickets();
     } catch (error) {
-      const list = $('#ticketsList');
-      if (list) list.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message)}</p></div>`;
+      if (list) {
+        list.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message || 'Failed to load tickets.')}</p></div>`;
+      }
+    } finally {
+      state.loadingTickets = false;
+      restoreButton();
     }
   }
 
   function renderTickets() {
     const list = $('#ticketsList');
     if (!list) return;
-    
-    let filtered = tickets;
-    if (ticketFilter !== 'all') {
-      filtered = tickets.filter((t) => t.status === ticketFilter);
+
+    let filtered = state.tickets;
+
+    if (state.ticketFilter !== 'all') {
+      filtered = filtered.filter((ticket) => ticket.status === state.ticketFilter);
     }
 
+    filtered = filtered.filter((ticket) =>
+      matchesSearch(
+        ticket.id,
+        ticket.name,
+        ticket.email,
+        ticket.subject,
+        ticket.message,
+        ticket.status
+      )
+    );
+
     if (!filtered.length) {
-      list.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><p>No tickets found.</p></div>`;
+      const message = state.search
+        ? 'No tickets match your search.'
+        : 'No tickets found.';
+
+      list.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.5" width="48" height="48" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <p>${escapeHtml(message)}</p>
+        </div>`;
       return;
     }
 
-    const statusLabels = { open: 'Open', in_progress: 'In Progress', closed: 'Closed' };
-    const subjectLabels = { collab: 'Collaboration', inquiry: 'Inquiry', issue: 'Technical Issue' };
+    const statusLabels = {
+      open: 'Open',
+      in_progress: 'In Progress',
+      closed: 'Closed'
+    };
 
-    list.innerHTML = filtered.map((t) => `
-      <article class="ticket-card ${t.status === 'open' ? 'unread' : ''}" data-id="${t.id}">
-        <div class="ticket-head">
-          <div class="ticket-meta">
-            <strong>#${t.id} — ${escapeHtml(t.name)}</strong>
-            <small>${escapeHtml(t.email)} · ${formatDate(t.created_at)}</small>
-            <span class="ticket-subject-badge">${subjectLabels[t.subject] || t.subject}</span>
+    const subjectLabels = {
+      collab: 'Collaboration',
+      inquiry: 'Inquiry',
+      issue: 'Technical Issue'
+    };
+
+    list.innerHTML = filtered.map((ticket) => {
+      const id = escapeHtml(ticket.id);
+      const status = String(ticket.status || 'open');
+      const safeStatusClass = /^[a-z_-]+$/i.test(status) ? status : 'open';
+      const subject = subjectLabels[ticket.subject] || ticket.subject || 'General';
+
+      return `
+        <article class="ticket-card ${status === 'open' ? 'unread' : ''}" data-id="${id}">
+          <div class="ticket-head">
+            <div class="ticket-meta">
+              <strong>#${id} — ${escapeHtml(ticket.name)}</strong>
+              <small>${escapeHtml(ticket.email)} · ${formatDate(ticket.created_at)}</small>
+              <span class="ticket-subject-badge">${escapeHtml(subject)}</span>
+            </div>
+            <span class="status-pill ${safeStatusClass}">
+              ${escapeHtml(statusLabels[status] || status)}
+            </span>
           </div>
-          <span class="status-pill ${t.status}">${statusLabels[t.status] || t.status}</span>
-        </div>
-        <div class="ticket-body">${escapeHtml(t.message)}</div>
-        <div class="item-meta" style="margin-top:15px; border:none; padding:0;">
-          <button class="btn btn-primary" style="width:100%;" data-view="${t.id}">Open Ticket & Manage</button>
-        </div>
-      </article>
-    `).join('');
+          <div class="ticket-body">${escapeHtml(ticket.message)}</div>
+          <div class="item-meta" style="margin-top:15px; border:none; padding:0;">
+            <button class="btn btn-primary" style="width:100%;" type="button"
+              data-view="${id}">Open Ticket &amp; Manage</button>
+          </div>
+        </article>`;
+    }).join('');
+  }
 
-    $$('[data-view]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        window.location.href = `/ticket.html?id=${btn.dataset.view}&admin=1`;
-      });
+  const ticketsList = $('#ticketsList');
+  if (ticketsList) {
+    ticketsList.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-view]');
+      if (!button) return;
+
+      const id = button.dataset.view;
+      window.location.href = `/ticket.html?id=${encodeURIComponent(id)}&admin=1`;
     });
   }
 
-  const refreshBtn = $('#refreshTicketsBtn');
-  if (refreshBtn) refreshBtn.addEventListener('click', loadTickets);
+  const refreshTicketsButton = $('#refreshTicketsBtn');
+  if (refreshTicketsButton) {
+    refreshTicketsButton.addEventListener('click', loadTickets);
+  }
 
-  // ==========================================
-  // Boot / Initialization
-  // ==========================================
-  loadItems();
-  loadSettings();
-  loadTickets();
+  // ------------------------------------------------------------
+  // Header actions (only activate controls that exist in the HTML)
+  // ------------------------------------------------------------
 
+  const notificationButton =
+    $('#notificationBtn') ||
+    $('.topbar [aria-label*="notification" i]') ||
+    $('.topbar .notification-btn');
+
+  if (notificationButton) {
+    notificationButton.addEventListener('click', () => {
+      activateSection('tickets');
+    });
+  }
+
+  // Close the editor with Escape, without interfering with other dialogs.
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && contentFormWrap && !contentFormWrap.classList.contains('hidden')) {
+      closeEditor();
+    }
+  });
+
+  // ------------------------------------------------------------
+  // Initial load
+  // ------------------------------------------------------------
+
+  async function initialize() {
+    await Promise.allSettled([
+      loadItems(),
+      loadSettings(),
+      loadTickets()
+    ]);
+
+    const initialActive = $('.nav-item.active[data-section]')?.dataset.section;
+    if (initialActive) {
+      setText('#pageTitle', tabTitles[initialActive] || 'Control Room');
+    }
+  }
+
+  initialize();
 })();
