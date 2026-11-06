@@ -1132,6 +1132,30 @@
         const data = await fetchJSON(CONFIG.api.publicData);
         if (!data) return;
         const s = data.settings || {};
+        const ambientUrl = safeURL(s.background_audio_url || '');
+        if (ambientUrl && s.background_audio_enabled === '1') {
+          let ambient = document.getElementById('lukaAmbientAudio');
+          if (!ambient) { ambient = document.createElement('audio'); ambient.id='lukaAmbientAudio'; ambient.loop=true; ambient.preload='none'; ambient.setAttribute('aria-hidden','true'); document.body.appendChild(ambient); }
+          if (ambient.src !== ambientUrl) { ambient.src=ambientUrl; ambient.load(); }
+          ambient.volume = Math.max(0,Math.min(.25,Number(s.background_audio_volume ?? 8)/100));
+          const echoAmount = Math.max(0,Math.min(.35,Number(s.background_audio_echo ?? 12)/100));
+          if (!ambient.dataset.lukaGestureBound) {
+            ambient.dataset.lukaGestureBound='1';
+            const startAmbient = () => {
+              ambient.play().then(() => {
+                if (echoAmount > 0 && !ambient.dataset.echoReady) {
+                  try {
+                    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+                    if(AudioContextClass){const context=new AudioContextClass();const source=context.createMediaElementSource(ambient);const dry=context.createGain();const delay=context.createDelay(1);const feedback=context.createGain();const wet=context.createGain();delay.delayTime.value=.19;feedback.gain.value=Math.min(.22,echoAmount*.55);wet.gain.value=echoAmount*.32;source.connect(dry);dry.connect(context.destination);source.connect(delay);delay.connect(feedback);feedback.connect(delay);delay.connect(wet);wet.connect(context.destination);ambient.dataset.echoReady='1';}
+                  } catch {}
+                }
+              }).catch(()=>{});
+              ['pointerdown','touchstart','keydown'].forEach(type=>window.removeEventListener(type,startAmbient));
+            };
+            ['pointerdown','touchstart','keydown'].forEach(type=>window.addEventListener(type,startAmbient,{once:true,passive:true}));
+          }
+        }
+
         const items = Array.isArray(data.content) ? data.content : [];
         const setText = (selector, value) => {
           const el = $(selector);
