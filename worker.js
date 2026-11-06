@@ -19,6 +19,16 @@ function safeExt(name) {
   return (name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
 }
 
+const encoder = new TextEncoder();
+function base64UrlToBytes(value) { const normalized=value.replace(/-/g,'+').replace(/_/g,'/'); const padded=normalized+'='.repeat((4-normalized.length%4)%4); const binary=atob(padded); return Uint8Array.from(binary,c=>c.charCodeAt(0)); }
+function bytesToBase64Url(bytes) { let binary=''; for(const byte of new Uint8Array(bytes)) binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,''); }
+async function sessionKey(env) { const secret=String(env.SESSION_SECRET||''); if(secret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters'); return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']); }
+async function createSessionToken(env) { const expires=Math.floor(Date.now()/1000)+SESSION_SECONDS; const key=await sessionKey(env); const signature=await crypto.subtle.sign('HMAC',key,encoder.encode('luka_admin:'+expires)); return expires+'.'+bytesToBase64Url(signature); }
+async function hasValidSession(request,env) { try { const cookie=request.headers.get('Cookie')||''; const match=cookie.match(new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)')); if(!match)return false; const parts=match[1].split('.'); if(parts.length!==2)return false; const expires=Number(parts[0]); if(!Number.isSafeInteger(expires)||expires<=Math.floor(Date.now()/1000))return false; const key=await sessionKey(env); return await crypto.subtle.verify('HMAC',key,base64UrlToBytes(parts[1]),encoder.encode('luka_admin:'+expires)); } catch{return false;} }
+function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
+function adminCookie(token) { return COOKIE+'='+token+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+SESSION_SECONDS; }
+function clearAdminCookie() { return COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0;'; }
+
 // ==========================================
 // Database Helpers
 // ==========================================
@@ -253,15 +263,31 @@ export default {
     try {
       await cleanupTickets(env);
 
-      // --- Auth (Open Access) ---
+      // --- Secure Admin Authentication ---
       if (path === '/api/login' && request.method === 'POST') {
-        return json({ ok: true });
+        if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        const password = String(env.ADMIN_PASSWORD || '');
+        const secret = String(env.SESSION_SECRET || '');
+        if (password.length < 12 || secret.length < 32) return json({ error: 'إعدادات الدخول غير مكتملة. أضف ADMIN_PASSWORD و SESSION_SECRET في Cloudflare Secrets.' }, 503);
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'بيانات الدخول غير صالحة' }, 400); }
+        const username = String(body.username || '');
+        const supplied = String(body.password || '');
+        const a = encoder.encode(supplied), b = encoder.encode(password);
+        let diff = a.length ^ b.length;
+        for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
+        if (username !== ADMIN_USERNAME || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
+        const token = await createSessionToken(env);
+        return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
       }
       if (path === '/api/logout' && request.method === 'POST') {
-        return json({ ok: true });
+        if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        return json({ ok: true }, 200, { 'set-cookie': clearAdminCookie() });
       }
-      if (path === '/api/session' && request.method === 'GET') {
-        return json({ authenticated: true });
+      if (path === '/api/session' && request.method === 'GET') return json({ authenticated: await hasValidSession(request, env) });
+
+      if ((path === '/admin' || path === '/admin/') && request.method === 'GET') {
+        return env.ASSETS.fetch(new Request(new URL('/admin.html', url.origin), request));
       }
 
       // --- Media Serving ---
@@ -384,8 +410,10 @@ export default {
         }
       }
 
-      // --- Admin Routes (Open) ---
+      // --- Protected Admin Routes ---
       if (path.startsWith('/api/admin/')) {
+        if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
+        if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         // Content
         if (path === '/api/admin/content' && request.method === 'GET') {
           const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
