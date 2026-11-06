@@ -431,7 +431,7 @@
 
         <!-- RELEASE STUDIO -->
         <section id="releaseStudio" class="section">
-          <div class="studio-heading"><div><span class="studio-eyebrow">RELEASE OPERATIONS</span><h2>Release Studio</h2><p>Maintain delivery metadata, credits, identifiers and official listening destinations for every release in your catalog.</p></div><button class="btn btn-ghost" id="releaseStudioReload" type="button">Reload catalog</button></div>
+          <div class="studio-heading"><div><span class="studio-eyebrow">RELEASE OPERATIONS</span><h2>Release Studio</h2><p>Maintain delivery metadata, credits, identifiers and official listening destinations for every release in your catalog.</p></div><div class="studio-toolbar-actions"><button class="btn btn-ghost" id="releaseStudioExport" type="button">Export catalog</button><button class="btn btn-ghost" id="releaseStudioReload" type="button">Reload catalog</button></div></div>
           <div class="release-workspace">
             <aside class="panel release-picker-panel"><div class="panel-heading"><div><span class="studio-eyebrow">YOUR CATALOG</span><h3>Choose a release</h3></div><span id="releaseStudioCount" class="studio-count">0</span></div><input id="releaseStudioSearch" type="search" placeholder="Find a release…" aria-label="Search releases"><div id="releaseStudioList" class="release-picker-list"><div class="studio-empty">Loading catalog…</div></div></aside>
             <div class="panel release-editor-panel">
@@ -477,7 +477,7 @@
 
         <!-- ACTIVITY LOG -->
         <section id="activityLog" class="section">
-          <div class="studio-heading"><div><span class="studio-eyebrow">AUDIT TRAIL</span><h2>Activity Log</h2><p>A private record of changes made in LuKa Studio, including content edits, profile updates and media operations.</p></div><div class="studio-toolbar-actions"><select id="activityLogFilter" aria-label="Filter activity"><option value="all">All activity</option><option value="content">Content</option><option value="release metadata">Release metadata</option><option value="media">Media</option><option value="setting">Settings</option></select><button class="btn btn-primary" id="activityLogRefresh" type="button">Refresh log</button></div></div>
+          <div class="studio-heading"><div><span class="studio-eyebrow">AUDIT TRAIL</span><h2>Activity Log</h2><p>A private record of changes made in LuKa Studio, including content edits, profile updates and media operations.</p></div><div class="studio-toolbar-actions"><select id="activityLogFilter" aria-label="Filter activity"><option value="all">All activity</option><option value="content">Content</option><option value="release metadata">Release metadata</option><option value="media">Media</option><option value="setting">Settings</option></select><button class="btn btn-ghost" id="activityLogExport" type="button">Export log</button><button class="btn btn-primary" id="activityLogRefresh" type="button">Refresh log</button></div></div>
           <div class="panel activity-panel"><div class="panel-heading"><div><span class="studio-eyebrow">RECENT CHANGES</span><h3>Workspace history</h3></div><span id="activityLogCount" class="studio-count">0 events</span></div><div id="activityLogList" class="activity-log-list"><div class="studio-empty">No activity loaded.</div></div></div>
         </section>
 
