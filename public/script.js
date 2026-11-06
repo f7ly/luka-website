@@ -232,13 +232,13 @@
         langBtnText.textContent = lang === 'en' ? 'عربي' : 'English';
       }
 
-      $('[data-en-label][data-ar-label]').forEach(el => {
+      $$('[data-en-label][data-ar-label]').forEach(el => {
         const label = el.getAttribute(`data-${lang}-label`) || '';
         el.setAttribute('aria-label', label);
         el.setAttribute('title', label);
       });
 
-      $('[data-en][data-ar]').forEach(el => {
+      $$('[data-en][data-ar]').forEach(el => {
         const value = el.getAttribute(`data-${lang}`) ?? '';
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
           if (el.hasAttribute('data-en-placeholder') || el.hasAttribute('data-ar-placeholder')) {
