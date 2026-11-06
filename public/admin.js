@@ -286,7 +286,7 @@
   }
 
   // ==========================================
-  // Ticket Modal (Chat View - Identical to Client View)
+  // Ticket Modal (Chat View - Uses admin.css styles)
   // ==========================================
   function openTicketModal(ticketId) {
     const ticket = tickets.find(t => String(t.id) === String(ticketId));
@@ -297,40 +297,34 @@
 
     const modal = document.createElement('div');
     modal.id = 'ticketModal';
-    modal.style.cssText = `
-      position: fixed; inset: 0; z-index: 9999;
-      background: rgba(0, 0, 0, 0.92);
-      display: flex; align-items: center; justify-content: center;
-      padding: 20px;
-    `;
+    modal.className = 'ticket-modal';
 
     const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
     const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
 
-    // Build messages with identical styling to client
     let messagesHtml = '';
 
     // 1. Original User Message
     messagesHtml += `
-      <div class="admin-chat-message user">
-        <div class="admin-chat-head">
+      <div class="chat-message user">
+        <div class="chat-message-head">
           <span>${escapeHtml(ticket.name)}</span>
           <span>${formatDate(ticket.created_at)}</span>
         </div>
-        <div class="admin-chat-body">${escapeHtml(ticket.message)}</div>
-        ${ticket.image_url ? `<img src="${escapeHtml(ticket.image_url)}" class="admin-chat-image">` : ''}
+        <div class="chat-message-body">${escapeHtml(ticket.message)}</div>
+        ${ticket.image_url ? `<img src="${escapeHtml(ticket.image_url)}" class="chat-message-image">` : ''}
       </div>
     `;
 
     // 2. Admin Reply
     if (ticket.admin_reply) {
       messagesHtml += `
-        <div class="admin-chat-message admin">
-          <div class="admin-chat-head">
+        <div class="chat-message admin">
+          <div class="chat-message-head">
             <span>فريق LuKa</span>
             <span>${formatDate(ticket.admin_reply_at || ticket.updated_at)}</span>
           </div>
-          <div class="admin-chat-body">${escapeHtml(ticket.admin_reply)}</div>
+          <div class="chat-message-body">${escapeHtml(ticket.admin_reply)}</div>
         </div>
       `;
     }
@@ -342,13 +336,13 @@
         if (Array.isArray(replies)) {
           replies.forEach(r => {
             messagesHtml += `
-              <div class="admin-chat-message user">
-                <div class="admin-chat-head">
+              <div class="chat-message user">
+                <div class="chat-message-head">
                   <span>${escapeHtml(ticket.name)}</span>
                   <span>${formatDate(r.at)}</span>
                 </div>
-                <div class="admin-chat-body">${escapeHtml(r.message)}</div>
-                ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" class="admin-chat-image">` : ''}
+                <div class="chat-message-body">${escapeHtml(r.message)}</div>
+                ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" class="chat-message-image">` : ''}
               </div>
             `;
           });
@@ -357,64 +351,21 @@
     }
 
     modal.innerHTML = `
-      <style>
-        .admin-chat-message {
-          padding: 20px;
-          margin-bottom: 16px;
-          border-radius: 12px;
-          border: 1px solid #222;
-        }
-        .admin-chat-message.user {
-          background: #0a0a0a;
-          border-right: 3px solid #4ade80;
-          margin-left: 40px;
-        }
-        .admin-chat-message.admin {
-          background: #111;
-          border-right: 3px solid #fbbf24;
-          margin-right: 40px;
-        }
-        .admin-chat-head {
-          font-size: 11px;
-          font-family: 'DM Mono', monospace;
-          color: #888;
-          margin-bottom: 10px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .admin-chat-body {
-          color: #ddd;
-          font-size: 14px;
-          line-height: 1.7;
-          white-space: pre-wrap;
-        }
-        .admin-chat-image {
-          max-width: 100%;
-          border-radius: 8px;
-          margin-top: 15px;
-          display: block;
-          border: 1px solid #333;
-        }
-      </style>
-
-      <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:700px;width:100%;max-height:90vh;display:flex;flex-direction:column;">
+      <div class="ticket-modal-content">
         
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:16px;">
+        <div class="ticket-modal-head">
           <div>
-            <h2 style="margin:0;font-size:20px;">تذكرة #${ticket.id} — ${escapeHtml(ticket.name)}</h2>
-            <small style="color:#888;font-family:'DM Mono';font-size:11px;">
-              ${escapeHtml(ticket.email)} · ${subjectLabels[ticket.subject]} · ${formatDate(ticket.created_at)}
-            </small>
+            <h2>تذكرة #${ticket.id} — ${escapeHtml(ticket.name)}</h2>
+            <small>${escapeHtml(ticket.email)} · ${subjectLabels[ticket.subject]} · ${formatDate(ticket.created_at)}</small>
           </div>
           <span class="status-pill ${ticket.status}">${statusLabels[ticket.status]}</span>
         </div>
 
-        <div style="flex:1;overflow-y:auto;padding:10px 0;margin-bottom:20px;">
+        <div class="ticket-modal-body">
           ${messagesHtml}
         </div>
 
-        <div style="border-top:1px solid var(--line);padding-top:16px;">
+        <div class="ticket-modal-footer">
           ${ticket.status === 'open' ? `
             <div style="text-align:center;margin-bottom:15px;">
               <button id="modalReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;border:none;">📥 استلام التذكرة والبدء بالرد</button>
