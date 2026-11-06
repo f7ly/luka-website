@@ -2023,3 +2023,14 @@ body.is-loading .header.cesium-header {
     transition-duration:.01ms!important;
   }
 }
+
+.preloader-credit-ar {
+  display:inline-block;
+  margin-inline-start:.18em;
+  font-family:var(--font-main),sans-serif;
+  font-size:.88em;
+  font-weight:500;
+  letter-spacing:0;
+  direction:rtl;
+  unicode-bidi:isolate;
+}
