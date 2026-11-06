@@ -2,6 +2,9 @@ name = "luka-website"
 main = "worker.js"
 compatibility_date = "2026-11-06"
 
+[vars]
+SUPABASE_URL = "https://zqahlelnmxknwunixknl.supabase.co"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
