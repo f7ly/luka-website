@@ -277,14 +277,24 @@
   const cancelEditButton = $('#cancelEditBtn');
 
   function closeEditor() {
-    contentFormWrap?.classList.add('hidden');
+    if (contentForm) contentForm.reset();
+    if (contentFormWrap) {
+      contentFormWrap.classList.add('hidden');
+      contentFormWrap.setAttribute('aria-hidden', 'true');
+    }
+    const heading = $('#contentFormTitle') || $('#contentFormWrap .panel-header h3');
+    if (heading) heading.textContent = 'Add New Item';
+    const saveButton = $('#contentSaveBtn') || $('#contentForm button[type="submit"]');
+    if (saveButton) saveButton.textContent = 'Create Item';
+    if (newItemButton) newItemButton.setAttribute('aria-expanded', 'false');
   }
 
   function openEditor(item = null) {
-    if (!contentForm || !contentFormWrap) return;
-
+    if (!contentForm || !contentFormWrap) {
+      console.error('Discography editor markup is incomplete.');
+      return;
+    }
     contentForm.reset();
-
     const fields = {
       itemId: item?.id ?? '',
       kind: item?.kind || 'release',
@@ -295,24 +305,34 @@
       artworkUrl: item?.artwork_url || '',
       sortOrder: item?.sort_order ?? 0
     };
-
     Object.entries(fields).forEach(([id, value]) => {
       const element = $('#' + id);
       if (element) element.value = value;
     });
-
     const published = $('#published');
     if (published) published.checked = item ? Number(item.published) !== 0 : true;
-
     const fileInput = $('#mediaFile');
     if (fileInput) fileInput.value = '';
 
+    const heading = $('#contentFormTitle') || $('#contentFormWrap .panel-header h3');
+    if (heading) heading.textContent = item ? 'Edit Item' : 'Add New Item';
+    const saveButton = $('#contentSaveBtn') || $('#contentForm button[type="submit"]');
+    if (saveButton) saveButton.textContent = item ? 'Save Changes' : 'Create Item';
     contentFormWrap.classList.remove('hidden');
+    contentFormWrap.setAttribute('aria-hidden', 'false');
+    if (newItemButton) newItemButton.setAttribute('aria-expanded', 'true');
     contentFormWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!item) $('#title')?.focus({ preventScroll: true });
   }
 
   if (newItemButton) {
-    newItemButton.addEventListener('click', () => openEditor());
+    newItemButton.type = 'button';
+    newItemButton.setAttribute('aria-controls', 'contentFormWrap');
+    newItemButton.setAttribute('aria-expanded', 'false');
+    newItemButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      openEditor(null);
+    });
   }
 
   if (cancelEditButton) {
@@ -334,26 +354,35 @@
     });
   });
 
-  async function loadItems() {
-    if (state.loadingItems) return;
-    state.loadingItems = true;
-
+  let itemsLoadPromise = null;
+  async function loadItems(force = false) {
+    if (itemsLoadPromise && !force) return itemsLoadPromise;
     const container = $('#contentList');
     if (container && !state.items.length) {
       container.innerHTML = '<div class="empty-state"><p>Loading content...</p></div>';
     }
-
-    try {
-      const data = await request('/api/admin/content');
-      state.items = Array.isArray(data.content) ? data.content : [];
-      updateDashboardStats();
-      renderItems();
-      renderFeaturedReleaseOptions();
-    } catch (error) {
-      if (container) {
-        container.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message || 'Failed to load content.')}</p></div>`;
+    state.loadingItems = true;
+    const currentPromise = (async () => {
+      try {
+        const data = await request('/api/admin/content');
+        state.items = Array.isArray(data.content) ? data.content : [];
+        updateDashboardStats();
+        renderItems();
+        renderFeaturedReleaseOptions();
+        return state.items;
+      } catch (error) {
+        if (container) {
+          container.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message || 'Failed to load content.')}</p><button class="btn btn-ghost" type="button" id="retryContentBtn">Try again</button></div>`;
+          $('#retryContentBtn')?.addEventListener('click', () => loadItems(true), { once: true });
+        }
+        throw error;
       }
+    })();
+    itemsLoadPromise = currentPromise;
+    try {
+      return await currentPromise;
     } finally {
+      if (itemsLoadPromise === currentPromise) itemsLoadPromise = null;
       state.loadingItems = false;
     }
   }
@@ -430,31 +459,40 @@
     }).join('');
   }
 
-  // Delegated handlers continue working after the list is re-rendered.
+  // Delegated actions remain attached while cards are re-rendered.
   const contentList = $('#contentList');
   if (contentList) {
     contentList.addEventListener('click', async (event) => {
-      const editButton = event.target.closest('[data-edit]');
-      const deleteButton = event.target.closest('[data-delete]');
-
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const editButton = target?.closest('[data-edit]');
+      const deleteButton = target?.closest('[data-delete]');
       if (editButton) {
-        const item = state.items.find((entry) => String(entry.id) === editButton.dataset.edit);
-        if (item) openEditor(item);
+        event.preventDefault();
+        const item = state.items.find((entry) => String(entry.id) === String(editButton.dataset.edit));
+        if (!item) {
+          window.alert('This item is no longer in the list. Refreshing content...');
+          await loadItems(true);
+          return;
+        }
+        openEditor(item);
         return;
       }
-
       if (deleteButton) {
+        event.preventDefault();
         const id = deleteButton.dataset.delete;
-        if (!window.confirm('Are you sure you want to delete this item?')) return;
-
+        if (!id || deleteButton.disabled) return;
+        if (!window.confirm('Delete this item permanently?')) return;
         const restoreButton = setButtonBusy(deleteButton, true, 'Deleting...');
         try {
           await request(`/api/admin/content/${encodeURIComponent(id)}`, { method: 'DELETE' });
           state.items = state.items.filter((item) => String(item.id) !== String(id));
           updateDashboardStats();
           renderItems();
+          renderFeaturedReleaseOptions();
+          if (String(val('itemId')) === String(id)) closeEditor();
+          showStatus('#contentStatus', 'Item deleted successfully.');
         } catch (error) {
-          window.alert(error.message);
+          window.alert(error.message || 'Could not delete this item.');
           restoreButton();
         }
       }
@@ -464,62 +502,51 @@
   if (contentForm) {
     contentForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-
-      const saveButton = $('#contentForm button[type="submit"]');
+      if (contentForm.dataset.submitting === '1') return;
+      const saveButton = $('#contentSaveBtn') || $('#contentForm button[type="submit"]');
       const restoreButton = setButtonBusy(saveButton, true, 'Saving...');
-
+      contentForm.dataset.submitting = '1';
       try {
-        const id = val('itemId');
-        const existingItem = id
-          ? state.items.find((item) => String(item.id) === String(id))
-          : null;
-
-        // Preserve the current media URL when editing without selecting a replacement file.
+        const id = val('itemId').trim();
+        const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
+        const kind = val('kind');
+        const title = val('title').trim();
+        if (!['release', 'visual'].includes(kind)) throw new Error('Choose a valid content type.');
+        if (!title) throw new Error('Title is required.');
         const payload = {
-          kind: val('kind'),
-          title: val('title').trim(),
+          kind,
+          title,
           description: val('description').trim(),
           file_url: val('fileUrl').trim() || existingItem?.file_url || '',
           external_url: val('externalUrl').trim(),
-          artwork_url: val('artworkUrl').trim(),
+          artwork_url: val('artworkUrl').trim() || existingItem?.artwork_url || '',
           sort_order: Number(val('sortOrder')) || 0,
           published: $('#published')?.checked ? 1 : 0
         };
-
-        const fileInput = $('#mediaFile');
-        const selectedFile = fileInput?.files?.[0];
-
+        const selectedFile = $('#mediaFile')?.files?.[0];
         if (selectedFile) {
           const formData = new FormData();
           formData.append('file', selectedFile);
-
-          const upload = await request('/api/admin/upload', {
-            method: 'POST',
-            body: formData
-          });
-
-          if (!upload.url) throw new Error('The upload completed but no file URL was returned.');
-          payload.file_url = upload.url;
+          const upload = await request('/api/admin/upload', { method: 'POST', body: formData });
+          if (!upload.url) throw new Error('Upload failed: the server returned no file URL.');
+          if (selectedFile.type.startsWith('image/')) {
+            payload.artwork_url = upload.url;
+            if (kind === 'visual') payload.file_url = upload.url;
+          } else {
+            payload.file_url = upload.url;
+          }
         }
-
-        if (id) {
-          await request(`/api/admin/content/${encodeURIComponent(id)}`, {
-            method: 'PUT',
-            body: JSON.stringify(payload)
-          });
-        } else {
-          await request('/api/admin/content', {
-            method: 'POST',
-            body: JSON.stringify(payload)
-          });
-        }
-
+        const result = id
+          ? await request(`/api/admin/content/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+          : await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
+        if (result?.ok === false) throw new Error(result.error || 'The server did not save this item.');
         closeEditor();
-        contentForm.reset();
-        await loadItems();
+        await loadItems(true);
+        showStatus('#contentStatus', id ? 'Changes saved successfully.' : 'New item created successfully.');
       } catch (error) {
         window.alert(error.message || 'Could not save content.');
       } finally {
+        delete contentForm.dataset.submitting;
         restoreButton();
       }
     });
