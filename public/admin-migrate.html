@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>LuKa — Database Migration</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,sans-serif;background:#080808;color:#f5f5f5}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+    main{width:min(100%,620px);border:1px solid #292929;border-radius:18px;padding:clamp(22px,5vw,38px);background:#101010}
+    .eyebrow{font:11px ui-monospace,monospace;letter-spacing:.16em;color:#999;text-transform:uppercase}
+    h1{font-size:clamp(26px,6vw,38px);letter-spacing:-.05em;margin:14px 0 8px}
+    p{color:#aaa;line-height:1.65;font-size:14px}
+    .step{border-top:1px solid #292929;padding:20px 0}
+    .step strong{display:block;font-size:14px;margin-bottom:7px}
+    a,button,.file{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border:1px solid #444;border-radius:9px;padding:0 16px;color:#fff;background:#1b1b1b;text-decoration:none;font:600 13px inherit;cursor:pointer}
+    a.primary,button.primary{background:#f4f4f4;color:#080808;border-color:#f4f4f4}
+    input{display:block;width:100%;margin:14px 0;color:#aaa;font-size:13px}
+    button:disabled{opacity:.45;cursor:wait}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080808;border:1px solid #292929;border-radius:9px;padding:14px;color:#bbb;font-size:12px;line-height:1.5;display:none}
+    .warning{color:#d6b67b}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">LuKa® / System Utility</div>
+    <h1>Database migration</h1>
+    <p>Copy your existing Cloudflare D1 content into Supabase. The source database is read-only during this process and will not be deleted.</p>
+    <section class="step">
+      <strong>01 — Export existing D1 data</strong>
+      <p>Open this while signed in to the admin dashboard. Save the downloaded JSON file to your iPhone Files app.</p>
+      <a class="primary" href="/api/admin/export-d1">Download D1 export ↗</a>
+    </section>
+    <section class="step">
+      <strong>02 — Import the export into Supabase</strong>
+      <p>Select the JSON file you just downloaded. The import can be safely repeated and preserves record IDs.</p>
+      <input id="file" type="file" accept=".json,application/json">
+      <button id="import" class="primary" type="button">Import to Supabase</button>
+      <p class="warning">Keep this page open until the import finishes. Do not delete or disable D1.</p>
+    </section>
+    <pre id="result" aria-live="polite"></pre>
+  </main>
+  <script>
+    const fileInput=document.getElementById('file');
+    const button=document.getElementById('import');
+    const output=document.getElementById('result');
+    button.addEventListener('click',async()=>{
+      const file=fileInput.files&&fileInput.files[0];
+      output.style.display='block';
+      if(!file){output.textContent='Choose the D1 export JSON file first.';return;}
+      if(file.size>8*1024*1024){output.textContent='File is larger than the 8MB import limit.';return;}
+      button.disabled=true;
+      button.textContent='Importing…';
+      output.textContent='Reading export file…';
+      try{
+        const raw=await file.text();
+        const payload=JSON.parse(raw);
+        output.textContent='Sending data to Supabase…';
+        const response=await fetch('/api/admin/import-supabase',{
+          method:'POST',
+          credentials:'same-origin',
+          headers:{'content-type':'application/json'},
+          body:JSON.stringify(payload)
+        });
+        const result=await response.json();
+        output.textContent=JSON.stringify(result,null,2);
+        if(!response.ok||!result.ok)throw new Error(result.error||'Import failed.');
+        button.textContent='Import completed';
+      }catch(error){
+        output.textContent+='\n\n'+(error.message||'Import failed.');
+        button.textContent='Try import again';
+        button.disabled=false;
+      }
+    });
+  </script>
+</body>
+</html>
