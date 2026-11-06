@@ -56,7 +56,20 @@
             ? 'إعدادات الدخول في Cloudflare غير مكتملة. راجع ADMIN_PASSWORD و SESSION_SECRET.'
             : 'تم قبول الدخول لكن المتصفح لم يحفظ الجلسة. افتح الموقع في Safari العادي وفعّل ملفات تعريف الارتباط.');
         }
-        window.location.reload();
+        // Reveal the already-loaded dashboard immediately; do not rely on a page reload
+        // that can be served from a stale cached admin shell on mobile Safari.
+        const gate = document.getElementById('adminLoginGate');
+        const app = document.getElementById('adminApp');
+        if (app) app.hidden = false;
+        if (gate) {
+          gate.classList.remove('is-visible');
+          gate.setAttribute('aria-hidden', 'true');
+        }
+        document.body.classList.remove('auth-checking');
+        form.reset();
+        if (username) username.value = 'LuKa';
+        window.dispatchEvent(new Event('luka:admin-authenticated'));
+        if (status) status.textContent = '';
       } catch (error) {
         if (status) status.textContent = error.message || 'تعذر تسجيل الدخول. حاول مرة أخرى.';
         if (password) { password.value = ''; password.focus({ preventScroll: true }); }
@@ -790,7 +803,7 @@
     </main>
   </div>
 
-  <script src="/admin.js?v=20261106-auth-fix2"></script>
+  <script src="/admin.js?v=20261106-auth-fix3"></script>
 
 </body>
 </html>
