@@ -48,6 +48,56 @@ function riyadhDate() {
   return values.year + '-' + values.month + '-' + values.day;
 }
 
+let studioTablesReady;
+async function ensureStudioTables(env) {
+  if (!studioTablesReady) {
+    studioTablesReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS release_metadata (
+        content_id INTEGER PRIMARY KEY,
+        release_type TEXT NOT NULL DEFAULT 'single',
+        release_date TEXT DEFAULT '',
+        label_name TEXT DEFAULT '',
+        upc TEXT DEFAULT '',
+        isrc TEXT DEFAULT '',
+        genre TEXT DEFAULT '',
+        language TEXT DEFAULT '',
+        explicit TEXT DEFAULT 'no',
+        copyright_line TEXT DEFAULT '',
+        producer TEXT DEFAULT '',
+        songwriter TEXT DEFAULT '',
+        duration TEXT DEFAULT '',
+        spotify_url TEXT DEFAULT '',
+        apple_music_url TEXT DEFAULT '',
+        youtube_music_url TEXT DEFAULT '',
+        soundcloud_url TEXT DEFAULT '',
+        tidal_url TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS studio_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action TEXT NOT NULL,
+        entity TEXT NOT NULL DEFAULT '',
+        entity_id TEXT DEFAULT '',
+        detail TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`).run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_studio_activity_created ON studio_activity(created_at DESC)').run();
+    })().catch(error => { studioTablesReady = null; throw error; });
+  }
+  await studioTablesReady;
+}
+
+async function recordStudioActivity(env, action, entity, entityId, detail) {
+  try {
+    await ensureStudioTables(env);
+    await env.DB.prepare('INSERT INTO studio_activity (action,entity,entity_id,detail) VALUES (?,?,?,?)')
+      .bind(cleanText(action, 60), cleanText(entity, 60), cleanText(entityId, 80), cleanText(detail, 240)).run();
+  } catch (error) {
+    console.error('Studio activity log failed:', error.message);
+  }
+}
+
 async function getSettings(env) {
   const result = await env.DB.prepare('SELECT key, value FROM settings').all();
   return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
@@ -537,12 +587,103 @@ export default {
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
         if (path === '/api/admin/analytics' && request.method === 'GET') {
           await ensureAnalyticsTable(env);
-          const [total, today, daily] = await Promise.all([
+          const allowedRanges = [7, 30, 90];
+          const requestedRange = Number(url.searchParams.get('range') || 30);
+          const rangeDays = allowedRanges.includes(requestedRange) ? requestedRange : 30;
+          const previousDays = rangeDays;
+          const [total, today, daily, previous] = await Promise.all([
             env.DB.prepare('SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits').first(),
             env.DB.prepare('SELECT COALESCE(visits, 0) AS total FROM site_visits WHERE visit_date = ?').bind(riyadhDate()).first(),
-            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date(?, '-6 days') ORDER BY visit_date ASC").bind(riyadhDate()).all()
+            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date(?, '-' || ? || ' days') ORDER BY visit_date ASC").bind(riyadhDate(), rangeDays - 1).all(),
+            env.DB.prepare("SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits WHERE visit_date >= date(?, '-' || ? || ' days') AND visit_date < date(?, '-' || ? || ' days')").bind(riyadhDate(), (rangeDays * 2) - 1, riyadhDate(), rangeDays - 1).first()
           ]);
-          return json({ totalVisits: Number(total?.total || 0), todayVisits: Number(today?.total || 0), daily: daily.results || [] });
+          const periodTotal = (daily.results || []).reduce((sum, row) => sum + Number(row.visits || 0), 0);
+          return json({
+            totalVisits: Number(total?.total || 0),
+            todayVisits: Number(today?.total || 0),
+            periodVisits: periodTotal,
+            previousPeriodVisits: Number(previous?.total || 0),
+            rangeDays,
+            daily: daily.results || []
+          });
+        }
+
+        // Release metadata — independent of the public content payload.
+        const releaseMetadataMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/metadata$/);
+        if (releaseMetadataMatch && request.method === 'GET') {
+          await ensureStudioTables(env);
+          const contentId = Number(releaseMetadataMatch[1]);
+          const release = await env.DB.prepare("SELECT id FROM content WHERE id=? AND kind='release'").bind(contentId).first();
+          if (!release) return json({ error: 'الإصدار غير موجود.' }, 404);
+          const metadata = await env.DB.prepare('SELECT * FROM release_metadata WHERE content_id=?').bind(contentId).first();
+          return json({ metadata: metadata || { content_id: contentId } });
+        }
+        if (releaseMetadataMatch && request.method === 'PUT') {
+          await ensureStudioTables(env);
+          const contentId = Number(releaseMetadataMatch[1]);
+          const release = await env.DB.prepare("SELECT title FROM content WHERE id=? AND kind='release'").bind(contentId).first();
+          if (!release) return json({ error: 'الإصدار غير موجود.' }, 404);
+          const body = await request.json();
+          const fields = {
+            release_type: ['release_type', 30, 'single'],
+            release_date: ['release_date', 20, ''],
+            label_name: ['label_name', 120, ''],
+            upc: ['upc', 40, ''],
+            isrc: ['isrc', 40, ''],
+            genre: ['genre', 80, ''],
+            language: ['language', 40, ''],
+            explicit: ['explicit', 10, 'no'],
+            copyright_line: ['copyright_line', 180, ''],
+            producer: ['producer', 160, ''],
+            songwriter: ['songwriter', 160, ''],
+            duration: ['duration', 20, ''],
+            spotify_url: ['spotify_url', 500, ''],
+            apple_music_url: ['apple_music_url', 500, ''],
+            youtube_music_url: ['youtube_music_url', 500, ''],
+            soundcloud_url: ['soundcloud_url', 500, ''],
+            tidal_url: ['tidal_url', 500, ''],
+            notes: ['notes', 2000, '']
+          };
+          const values = Object.entries(fields).map(([key, config]) => cleanText(body[key] ?? config[2], config[1]));
+          const columns = Object.keys(fields);
+          const insertColumns = ['content_id', ...columns, 'updated_at'];
+          const placeholders = ['?', ...columns.map(() => '?'), "datetime('now')"];
+          const updates = columns.map(key => key + '=excluded.' + key).concat(["updated_at=datetime('now')"]);
+          await env.DB.prepare('INSERT INTO release_metadata (' + insertColumns.join(',') + ') VALUES (' + placeholders.join(',') + ') ON CONFLICT(content_id) DO UPDATE SET ' + updates.join(','))
+            .bind(contentId, ...values).run();
+          await recordStudioActivity(env, 'updated', 'release metadata', contentId, 'Updated release details: ' + release.title);
+          return json({ ok: true, content_id: contentId });
+        }
+
+        // Media library — only objects created under the controlled uploads prefix.
+        if (path === '/api/admin/media' && request.method === 'GET') {
+          const cursor = url.searchParams.get('cursor') || undefined;
+          const result = await env.MEDIA.list({ prefix: 'uploads/', limit: 100, cursor });
+          const objects = (result.objects || []).map(object => ({
+            key: object.key,
+            size: Number(object.size || 0),
+            uploaded: object.uploaded || null,
+            contentType: object.httpMetadata?.contentType || '',
+            name: object.customMetadata?.originalName || object.key.split('/').pop()
+          }));
+          return json({ objects, cursor: result.cursor || null, truncated: Boolean(result.truncated) });
+        }
+        const mediaMatch = path.match(/^\\/api\\/admin\\/media\\/(.+)$/);
+        if (mediaMatch && request.method === 'DELETE') {
+          let key = '';
+          try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
+          if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
+          await env.MEDIA.delete(key);
+          await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
+          return json({ ok: true, key });
+        }
+
+        // Recent administrative activity.
+        if (path === '/api/admin/activity' && request.method === 'GET') {
+          await ensureStudioTables(env);
+          const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
+          const result = await env.DB.prepare('SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id DESC LIMIT ?').bind(limit).all();
+          return json({ activity: result.results || [] });
         }
 
         // Content
@@ -559,6 +700,7 @@ export default {
           const result = await env.DB.prepare('INSERT INTO content (kind,title,description,file_url,external_url,artwork_url,sort_order,published) VALUES (?,?,?,?,?,?,?,?)')
             .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0)
             .run();
+          await recordStudioActivity(env, 'created', kind, result.meta.last_row_id, 'Created: ' + title);
           return json({ ok: true, id: result.meta.last_row_id });
         }
 
@@ -574,6 +716,7 @@ export default {
             .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0, id)
             .run();
           if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
+          await recordStudioActivity(env, 'updated', kind, id, 'Updated: ' + title);
           return json({ ok: true, id });
         }
         if (itemMatch && request.method === 'DELETE') {
@@ -581,6 +724,7 @@ export default {
           const result = await env.DB.prepare('DELETE FROM content WHERE id=?').bind(id).run();
           if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
           await env.DB.prepare("UPDATE settings SET value='' WHERE key='featured_content_id' AND value=?").bind(String(id)).run();
+          await recordStudioActivity(env, 'deleted', 'content', id, 'Deleted content item');
           return json({ ok: true, id });
         }
 
@@ -603,6 +747,7 @@ export default {
             if (!allowed.includes(key)) continue;
             await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
               .bind(key, cleanText(value, 1500)).run();
+            await recordStudioActivity(env, 'updated', 'setting', key, 'Updated setting: ' + key);
           }
           return json({ ok: true });
         }
@@ -621,6 +766,7 @@ export default {
           }
           const key = `uploads/${crypto.randomUUID()}.${ext || 'bin'}`;
           await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' }, customMetadata: { originalName: cleanText(file.name, 180) } });
+          await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
 
