@@ -253,7 +253,7 @@
             <div class="toolbar-left">
               <div class="filter-group">
                 <button class="btn-filter active">All</button>
-                <button class="btn-filter">Music</button>
+                <button class="btn-filter">Music Releases</button>
                 <button class="btn-filter">Visuals</button>
               </div>
             </div>
@@ -303,17 +303,22 @@
                 </div>
 
                 <div class="input-group">
-                  <label>Upload Artwork</label>
+                  <label>Upload Audio / Video / Artwork</label>
                   <input id="mediaFile" type="file" accept="image/*,audio/*,video/*,.gif">
                 </div>
 
                 <div class="input-group">
-                  <label>Or Image URL</label>
+                  <label>Audio / Media File URL</label>
+                  <input id="fileUrl" type="url" placeholder="https://.../track.mp3 or /media/uploads/...">
+                </div>
+
+                <div class="input-group">
+                  <label>Artwork URL</label>
                   <input id="artworkUrl" type="url" placeholder="https://...">
                 </div>
 
                 <div class="input-group">
-                  <label>External Link (YouTube/Spotify)</label>
+                  <label>Playback / External Link (YouTube / Spotify)</label>
                   <input id="externalUrl" type="url" placeholder="https://...">
                 </div>
 
@@ -422,14 +427,14 @@
                 <!-- VISUALS SECTION -->
                 <div class="form-section"><div class="form-section-header"><h3>Visuals Section</h3><p>Control the gallery heading and description.</p></div><div class="grid-2"><div class="input-group full"><label>Section Title</label><input id="visuals_title" placeholder="Not just what you hear."></div><div class="input-group full"><label>Section Description</label><textarea id="visuals_desc" rows="2" placeholder="Visual stories from the LuKa universe."></textarea></div></div></div><div class="form-divider"></div>
                 <!-- YOUTUBE SECTION -->
-                <div class="form-section"><div class="form-section-header"><h3>YouTube Section</h3></div><div class="grid-2"><div class="input-group full"><label>Section Heading</label><input id="youtube_title" placeholder="The channel"></div><div class="input-group full"><label>Section Description</label><textarea id="youtube_desc" rows="2" placeholder="Latest videos and moments from the channel."></textarea></div></div></div><div class="form-divider"></div>
+                <div class="form-section"><div class="form-section-header"><h3>YouTube Section</h3><p>Control its visibility and the text shown above the embedded player.</p></div><div class="grid-2"><div class="input-group full"><label>Section Heading</label><input id="youtube_title" placeholder="The channel"></div><div class="input-group full"><label>Section Description</label><textarea id="youtube_desc" rows="2" placeholder="Latest videos and moments from the channel."></textarea></div><div class="input-group full checkbox-group"><input type="checkbox" id="youtube_enabled" checked><label for="youtube_enabled">Show YouTube section on the website</label></div></div></div><div class="form-divider"></div>
                 <!-- STREAMING SECTION -->
-                <div class="form-section"><div class="form-section-header"><h3>Streaming Section</h3></div><div class="grid-2"><div class="input-group full"><label>Section Title</label><input id="streaming_title" placeholder="Stream on your platform."></div><div class="input-group full"><label>Section Description</label><textarea id="streaming_desc" rows="2" placeholder="Find LuKa on your favourite platforms."></textarea></div></div></div><div class="form-divider"></div>
+                <div class="form-section"><div class="form-section-header"><h3>Streaming Platforms</h3><p>Choose which platform cards appear and edit their supporting text.</p></div><div class="grid-2"><div class="input-group full"><label>Section Title</label><input id="streaming_title" placeholder="Stream on your platform."></div><div class="input-group full"><label>Section Description</label><textarea id="streaming_desc" rows="2" placeholder="Find LuKa on your favourite platforms."></textarea></div><div class="input-group checkbox-group"><input type="checkbox" id="spotify_enabled" checked><label for="spotify_enabled">Show Spotify card</label></div><div class="input-group checkbox-group"><input type="checkbox" id="apple_music_enabled" checked><label for="apple_music_enabled">Show Apple Music card</label></div><div class="input-group"><label>Spotify Card Description</label><input id="spotify_desc" placeholder="Stream all releases"></div><div class="input-group"><label>Apple Music Card Description</label><input id="apple_music_desc" placeholder="Latest releases & singles"></div></div></div><div class="form-divider"></div>
                 <!-- SUPPORT SECTION -->
                 <div class="form-section">
 
                   <div class="form-section-header">
-                    <h3>Support Section</h3>
+                    <h3>Support Section</h3><p>Control the support block and ticket form visibility.</p>
                   </div>
 
                   <div class="grid-2">
@@ -442,6 +447,8 @@
                     <div class="input-group full">
                       <label>Section Description</label>
                       <textarea id="support_desc" rows="2" placeholder="How can I help you?"></textarea>
+                    </div>
+                    <div class="input-group full checkbox-group"><input type="checkbox" id="support_enabled" checked><label for="support_enabled">Show Support section on the website</label>
                     </div>
 
                   </div>
@@ -548,6 +555,7 @@
               <div class="filter-group">
                 <button class="btn-filter active">All Tickets</button>
                 <button class="btn-filter">Open</button>
+                <button class="btn-filter">In Progress</button>
                 <button class="btn-filter">Closed</button>
               </div>
             </div>
