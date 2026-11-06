@@ -2603,26 +2603,47 @@
   const loginGate = $('#adminLoginGate');
   const adminApp = $('#adminApp');
   const loginForm = $('#adminLoginForm');
+  const authErrorCard = $('#adminAuthError');
+  let authRevision = 0;
+  let dashboardInitPromise = null;
+
   function showLoginGate(message = '') {
     if (adminApp) adminApp.hidden = true;
     document.body.classList.remove('auth-checking');
+    if (loginForm) loginForm.hidden = false;
+    if (authErrorCard) authErrorCard.hidden = true;
     loginGate?.classList.add('is-visible');
     loginGate?.setAttribute('aria-hidden','false');
     if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent = message;
-    $('#adminPassword')?.focus();
+    if (!message) $('#adminPassword')?.focus({ preventScroll: true });
+  }
+  function showAuthError(message = 'تعذر الاتصال بالخادم. حاول مرة أخرى.') {
+    if (adminApp) adminApp.hidden = true;
+    document.body.classList.remove('auth-checking');
+    if (loginForm) loginForm.hidden = true;
+    if (authErrorCard) authErrorCard.hidden = false;
+    if ($('#adminAuthErrorMessage')) $('#adminAuthErrorMessage').textContent = message;
+    loginGate?.classList.add('is-visible');
+    loginGate?.setAttribute('aria-hidden','false');
   }
   function hideLoginGate() {
     if (adminApp) adminApp.hidden = false;
     document.body.classList.remove('auth-checking');
+    if (loginForm) loginForm.hidden = false;
+    if (authErrorCard) authErrorCard.hidden = true;
     loginGate?.classList.remove('is-visible');
     loginGate?.setAttribute('aria-hidden','true');
     if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent = '';
   }
-  // The standalone login form dispatches this after the server confirms its session.
-  // This avoids a reload and initializes the dashboard in the current document.
+  // Ignore an older session check if a newer successful login has already happened.
   window.addEventListener('luka:admin-authenticated', () => {
+    authRevision++;
     hideLoginGate();
     void initializeData();
+  });
+  $('#adminAuthRetry')?.addEventListener('click', () => {
+    authRevision++;
+    void initialize();
   });
   if (loginForm && loginForm.dataset.authHandler !== 'ready') loginForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -2664,24 +2685,29 @@
   }
 
   async function initializeData() {
-    // Prioritize the dashboard's lightweight essentials. Load large lists after
-    // the first render so a slow tickets/content query cannot hold the whole UI.
-    await Promise.allSettled([loadSettings(), loadAnalytics()]);
+    if (dashboardInitPromise) return dashboardInitPromise;
+    dashboardInitPromise = (async () => {
+      // Prioritize the dashboard's lightweight essentials. Load large lists after
+      // the first render so a slow tickets/content query cannot hold the whole UI.
+      await Promise.allSettled([loadSettings(), loadAnalytics()]);
 
-    const active = $('.nav-item.active[data-section]')?.dataset.section;
-    if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
-    if (active === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
-    if (active === 'audioLibrary') void loadStudioLibrary('audio');
-    if (active === 'videoLibrary') void loadStudioLibrary('video');
-    if (active === 'frequencyLibrary') void loadStudioLibrary('frequency');
-    if (active === 'backgroundSound') void loadBackgroundSoundSettings();
+      const active = $('.nav-item.active[data-section]')?.dataset.section;
+      if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
+      if (active === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
+      if (active === 'audioLibrary') void loadStudioLibrary('audio');
+      if (active === 'videoLibrary') void loadStudioLibrary('video');
+      if (active === 'frequencyLibrary') void loadStudioLibrary('frequency');
+      if (active === 'backgroundSound') void loadBackgroundSoundSettings();
 
-    // Warm the content and inbox lists in the background after the dashboard is usable.
-    void Promise.allSettled([loadItems(), loadTickets()]);
-    if (active === 'artistInsights') void loadArtistInsights();
-    if (active === 'releaseStudio') void loadReleaseStudio();
-    if (active === 'mediaLibrary') void loadMediaLibrary(false);
-    if (active === 'activityLog') void loadActivityLog();
+      // Warm the content and inbox lists in the background after the dashboard is usable.
+      void Promise.allSettled([loadItems(), loadTickets()]);
+      if (active === 'artistInsights') void loadArtistInsights();
+      if (active === 'releaseStudio') void loadReleaseStudio();
+      if (active === 'mediaLibrary') void loadMediaLibrary(false);
+      if (active === 'activityLog') void loadActivityLog();
+    })();
+    try { return await dashboardInitPromise; }
+    finally { dashboardInitPromise = null; }
   }
 
   // Dedicated artist library: audio, video and frequency sessions are stored
@@ -2995,6 +3021,7 @@
   });
 
   async function initialize() {
+    const revisionAtStart = authRevision;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
@@ -3004,20 +3031,25 @@
         signal: controller.signal
       });
       const session = await response.json().catch(() => ({}));
+      // A login completed while this request was in flight; its result is stale.
+      if (revisionAtStart !== authRevision) return;
       if (!response.ok && response.status !== 401) {
-        showLoginGate('تعذر التحقق من الجلسة بسبب خطأ في الخادم (' + response.status + '). هذا لا يعني أن تسجيل الدخول انتهى؛ أعد المحاولة بعد قليل.');
+        showAuthError(session.error || 'تعذر التحقق من الجلسة بسبب خطأ في الخادم (' + response.status + '). لم يتم تسجيل خروجك. أعد المحاولة.');
         return;
       }
-      if (response.status === 401 || !session.authenticated) {
+      if (response.status === 401 || session.authenticated !== true) {
         showLoginGate(session.configured === false
-          ? 'Admin sign-in is not configured on Cloudflare. Set ADMIN_PASSWORD and SESSION_SECRET in Worker Secrets.'
+          ? 'إعدادات دخول الإدارة غير مكتملة في Cloudflare. راجع ADMIN_PASSWORD و SESSION_SECRET.'
           : '');
         return;
       }
       hideLoginGate();
       await initializeData();
-    } catch {
-      showLoginGate('Could not verify your session. Refresh and try again.');
+    } catch (error) {
+      if (revisionAtStart !== authRevision) return;
+      showAuthError(error?.name === 'AbortError'
+        ? 'انتهت مهلة الاتصال بالخادم. لم يتم إنهاء جلستك؛ أعد المحاولة.'
+        : 'تعذر الاتصال بالخادم. لم يتم إنهاء جلستك؛ تحقق من الاتصال ثم أعد المحاولة.');
     } finally {
       window.clearTimeout(timeout);
     }
