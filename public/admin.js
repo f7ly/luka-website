@@ -319,7 +319,7 @@
     const artworkFallback = $('#artworkFileFallback');
     if (artworkFallback) artworkFallback.value = '';
     const mode = $('#publishMode');
-    if (mode) mode.value = item?.external_url ? 'link' : 'file';
+    if (mode) mode.value = item ? (item.external_url ? 'link' : 'file') : 'link';
     updatePublishMode();
     resetLinkPreview();
 
@@ -369,6 +369,7 @@
       if (!result || result.ok === false) throw new Error(result?.error || 'Could not read this link.');
       const title = String(result.title || '').trim();
       const thumbnail = String(result.thumbnail || '').trim();
+      if (result.canonical_url && result.canonical_url !== url) $('#externalUrl').value = result.canonical_url;
       if (title && !val('title').trim()) $('#title').value = title;
       if (thumbnail && !val('artworkUrl').trim()) $('#artworkUrl').value = thumbnail;
       const preview = $('#linkPreview');
