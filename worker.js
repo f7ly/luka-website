@@ -146,6 +146,20 @@ async function ensureCoreTables(env) {
       }
       await env.DB.prepare("UPDATE content SET created_at = datetime('now') WHERE created_at IS NULL OR created_at = ''").run();
 
+      await env.DB.prepare(`INSERT OR IGNORE INTO settings (key,value) VALUES
+        ('youtube','https://youtube.com/@notlwka'),
+        ('instagram','https://instagram.com/lw.x'),
+        ('x','https://x.com/NotLwka'),
+        ('apple_music','https://music.apple.com/'),
+        ('spotify',''),
+        ('artist_name','LuKa'),
+        ('artist_bio','Independent artist building a world through sound, visuals and personal expression.'),
+        ('background_audio_url',''),
+        ('background_audio_enabled','0'),
+        ('background_audio_volume','8'),
+        ('background_audio_echo','12')
+      `).run();
+
       const settingsInfo = await env.DB.prepare('PRAGMA table_info(settings)').all();
       const settingsColumns = new Set((settingsInfo.results || []).map(column => column.name));
       if (!settingsColumns.has('key')) {
@@ -162,6 +176,62 @@ async function ensureCoreTables(env) {
   await coreTablesReady;
 }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
+
+
+// Support inbox schema — additive migration only; never drops or replaces ticket data.
+let ticketsTableReady;
+async function ensureTicketsTable(env) {
+  if (!ticketsTableReady) {
+    ticketsTableReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tickets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT 'inquiry',
+        message TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        admin_reply TEXT NOT NULL DEFAULT '',
+        admin_reply_at TEXT DEFAULT NULL,
+        user_replies TEXT NOT NULL DEFAULT '[]',
+        image_url TEXT NOT NULL DEFAULT '',
+        admin_image_url TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`).run();
+
+      const info = await env.DB.prepare('PRAGMA table_info(tickets)').all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      if (!columns.has('id')) throw new Error('D1 tickets table is missing its id column; existing data was not changed.');
+      const additions = [
+        ['name', "TEXT NOT NULL DEFAULT ''"],
+        ['email', "TEXT NOT NULL DEFAULT ''"],
+        ['subject', "TEXT NOT NULL DEFAULT 'inquiry'"],
+        ['message', "TEXT NOT NULL DEFAULT ''"],
+        ['status', "TEXT NOT NULL DEFAULT 'open'"],
+        ['admin_reply', "TEXT NOT NULL DEFAULT ''"],
+        ['admin_reply_at', 'TEXT DEFAULT NULL'],
+        ['user_replies', "TEXT NOT NULL DEFAULT '[]'"],
+        ['image_url', "TEXT NOT NULL DEFAULT ''"],
+        ['admin_image_url', "TEXT NOT NULL DEFAULT ''"],
+        ['created_at', "TEXT NOT NULL DEFAULT ''"],
+        ['updated_at', "TEXT NOT NULL DEFAULT ''"]
+      ];
+      for (const [column, definition] of additions) {
+        if (!columns.has(column)) {
+          await env.DB.prepare('ALTER TABLE tickets ADD COLUMN ' + column + ' ' + definition).run();
+        }
+      }
+      await env.DB.prepare("UPDATE tickets SET created_at=datetime('now') WHERE created_at IS NULL OR created_at=''").run();
+      await env.DB.prepare("UPDATE tickets SET updated_at=created_at WHERE updated_at IS NULL OR updated_at=''").run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status)').run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at DESC)').run();
+    })().catch(error => {
+      ticketsTableReady = null;
+      throw error;
+    });
+  }
+  await ticketsTableReady;
+}
 
 // Section-to-table mapping: Audio, Videos and Frequencies all use studio_library,
 // separated by the category discriminator. No section writes into another category.
@@ -758,6 +828,7 @@ export default {
       // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         try {
+          await ensureTicketsTable(env);
           const body = await request.json();
           const name = cleanText(body.name, 120);
           const email = cleanText(body.email, 200);
@@ -804,6 +875,7 @@ export default {
       const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
       if (publicTicketMatch && request.method === 'GET') {
         try {
+          await ensureTicketsTable(env);
           const id = Number(publicTicketMatch[1]);
           const ticket = await env.DB.prepare('SELECT * FROM tickets WHERE id=?').bind(id).first();
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
@@ -817,6 +889,7 @@ export default {
       const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
       if (publicReplyMatch && request.method === 'POST') {
         try {
+          await ensureTicketsTable(env);
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
           const message = cleanText(body.message, 5000);
@@ -1134,6 +1207,7 @@ export default {
         // Tickets (List)
         if (path === '/api/admin/tickets' && request.method === 'GET') {
           try {
+            await ensureTicketsTable(env);
             const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
             return json({ tickets: result.results || [] });
           } catch (err) {
@@ -1144,6 +1218,7 @@ export default {
         // Tickets (Update / Delete)
         const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
+          await ensureTicketsTable(env);
           const body = await request.json();
           const id = Number(ticketMatch[1]);
           const allowedStatuses = ['open', 'in_progress', 'closed'];
@@ -1160,6 +1235,7 @@ export default {
         }
 
         if (ticketMatch && request.method === 'DELETE') {
+          await ensureTicketsTable(env);
           await env.DB.prepare('DELETE FROM tickets WHERE id=?').bind(Number(ticketMatch[1])).run();
           return json({ ok: true });
         }
