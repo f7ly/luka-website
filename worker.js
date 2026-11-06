@@ -433,12 +433,11 @@ async function publicStudioLibrary(env) {
 
 async function cleanupTickets(env) {
   try {
-    await ensureTicketsTable(env);
-    await env.DB.prepare(
-      "DELETE FROM tickets WHERE status = 'closed' AND datetime(updated_at) <= datetime('now', '-1 day')"
-    ).run();
+    const supabase = createSupabase(env);
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    await supabase.remove('tickets', 'status=eq.closed&updated_at=lte.' + encodeURIComponent(cutoff), { returning: false });
   } catch (err) {
-    console.error('Cleanup error:', err.message);
+    console.error('Supabase ticket cleanup error:', err.message);
   }
 }
 
@@ -849,9 +848,8 @@ export default {
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
       if (path === '/api/visit' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
-        await ensureAnalyticsTable(env);
-        await env.DB.prepare('INSERT INTO site_visits (visit_date, visits) VALUES (?, 1) ON CONFLICT(visit_date) DO UPDATE SET visits = visits + 1')
-          .bind(riyadhDate()).run();
+        const supabase = createSupabase(env);
+        await supabase.rpc('increment_site_visit',{p_visit_date:riyadhDate()});
         return json({ ok: true });
       }
 
@@ -889,25 +887,23 @@ export default {
       // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         try {
-          await ensureTicketsTable(env);
           const body = await request.json();
           const name = cleanText(body.name, 120);
           const email = cleanText(body.email, 200);
           const subject = cleanText(body.subject, 80);
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-
           if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
           if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
-
-          const result = await env.DB.prepare(
-            "INSERT INTO tickets (name, email, subject, message, image_url, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', datetime('now'))"
-          ).bind(name, email, subject, message, image_url).run();
-
-          return json({ ok: true, ticketId: result.meta.last_row_id });
+          const supabase = createSupabase(env);
+          const inserted = await supabase.insert('tickets', {
+            name,email,subject,message,image_url,status:'open',
+            created_at:new Date().toISOString(),updated_at:new Date().toISOString()
+          });
+          return json({ ok: true, ticketId: Number(inserted?.[0]?.id || 0) });
         } catch (err) {
-          return json({ error: 'فشل حفظ التذكرة', detail: err.message }, 500);
+          return json({ error: 'فشل حفظ التذكرة', detail: cleanText(err.message,240) }, 500);
         }
       }
 
@@ -936,13 +932,14 @@ export default {
       const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
       if (publicTicketMatch && request.method === 'GET') {
         try {
-          await ensureTicketsTable(env);
           const id = Number(publicTicketMatch[1]);
-          const ticket = await env.DB.prepare('SELECT * FROM tickets WHERE id=?').bind(id).first();
+          const supabase = createSupabase(env);
+          const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
+          const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           return json({ ticket });
         } catch (err) {
-          return json({ error: err.message }, 500);
+          return json({ error: cleanText(err.message,240) }, 500);
         }
       }
 
@@ -950,30 +947,26 @@ export default {
       const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
       if (publicReplyMatch && request.method === 'POST') {
         try {
-          await ensureTicketsTable(env);
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-
           if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
-
-          const ticket = await env.DB.prepare('SELECT * FROM tickets WHERE id=?').bind(id).first();
+          const supabase = createSupabase(env);
+          const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
+          const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           if (ticket.status === 'closed') return json({ error: 'التذكرة مغلقة، لا يمكن الرد' }, 400);
-
           let replies = [];
           try { replies = JSON.parse(ticket.user_replies || '[]'); } catch {}
           if (!Array.isArray(replies)) replies = [];
-
           replies.push({ message, image_url, at: new Date().toISOString() });
-
-          await env.DB.prepare('UPDATE tickets SET user_replies=?, status=?, updated_at=datetime("now") WHERE id=?')
-            .bind(JSON.stringify(replies), 'open', id).run();
-
+          await supabase.update('tickets','id=eq.'+id,{
+            user_replies:JSON.stringify(replies),status:'open',updated_at:new Date().toISOString()
+          },{returning:false});
           return json({ ok: true });
         } catch (err) {
-          return json({ error: err.message }, 500);
+          return json({ error: cleanText(err.message,240) }, 500);
         }
       }
 
@@ -1505,36 +1498,39 @@ export default {
         // Tickets (List)
         if (path === '/api/admin/tickets' && request.method === 'GET') {
           try {
-            await ensureTicketsTable(env);
-            const result = await env.DB.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all();
-            return json({ tickets: result.results || [] });
+            const supabase = createSupabase(env);
+            const tickets = await supabase.select('tickets','select=*&order=created_at.desc');
+            return json({ tickets });
           } catch (err) {
-            return json({ tickets: [], error: err.message }, 500);
+            return json({ tickets: [], error: cleanText(err.message,240) }, 500);
           }
         }
 
         // Tickets (Update / Delete)
         const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
-          await ensureTicketsTable(env);
           const body = await request.json();
           const id = Number(ticketMatch[1]);
           const allowedStatuses = ['open', 'in_progress', 'closed'];
-
+          const values = { updated_at:new Date().toISOString() };
           if (body.status !== undefined) {
             if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
-            await env.DB.prepare('UPDATE tickets SET status=?, updated_at=datetime("now") WHERE id=?').bind(body.status, id).run();
+            values.status = body.status;
           }
           if (body.admin_reply !== undefined) {
-            await env.DB.prepare('UPDATE tickets SET admin_reply=?, admin_reply_at=datetime("now"), updated_at=datetime("now") WHERE id=?')
-              .bind(cleanText(body.admin_reply, 5000), id).run();
+            values.admin_reply = cleanText(body.admin_reply, 5000);
+            values.admin_reply_at = new Date().toISOString();
           }
+          const supabase = createSupabase(env);
+          const updated = await supabase.update('tickets','id=eq.'+id,values);
+          if (!updated?.length) return json({ error:'التذكرة غير موجودة' },404);
           return json({ ok: true });
         }
 
         if (ticketMatch && request.method === 'DELETE') {
-          await ensureTicketsTable(env);
-          await env.DB.prepare('DELETE FROM tickets WHERE id=?').bind(Number(ticketMatch[1])).run();
+          const supabase = createSupabase(env);
+          const deleted = await supabase.remove('tickets','id=eq.'+Number(ticketMatch[1]));
+          if (!deleted?.length) return json({error:'التذكرة غير موجودة'},404);
           return json({ ok: true });
         }
       }
