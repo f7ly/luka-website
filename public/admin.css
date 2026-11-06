@@ -1443,3 +1443,21 @@ body.auth-checking .app-container{
  .background-sound-footer .background-remove-btn,.background-sound-footer .background-save-btn{width:100%;margin:0;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.background-sound-section *{animation:none!important;transition:none!important}}
+
+
+/* Live ambience response */
+.background-sound-controls .studio-field,.background-range-card{transition:border-color .22s,background .22s,box-shadow .22s}
+.background-range-card:focus-within{border-color:#777e89;background:#ffffff0a;box-shadow:0 0 0 3px #ffffff08}
+.background-sound-controls input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18);box-shadow:0 0 0 7px #ffffff18,0 2px 10px #0009}
+.background-sound-controls input[type=range]::-webkit-slider-thumb{transition:transform .12s,box-shadow .12s}
+.background-sound-controls input[type=range]::-moz-range-thumb{transition:transform .12s,box-shadow .12s}
+.background-sound-preview .ambient-orb{--ambient-level:.32;--ambient-echo:.34;transition:filter .2s,box-shadow .2s}
+.background-sound-preview .ambient-orb.is-playing{animation:ambientPulse calc(2.8s - var(--ambient-level)*1.25s) ease-in-out infinite;box-shadow:0 0 0 9px #ffffff0a,0 0 calc(28px + var(--ambient-echo)*65px) #ffffff20,inset 0 0 35px #fff4}
+.background-sound-preview .ambient-orb.is-playing:after{animation-duration:calc(12s - var(--ambient-echo)*7s)}
+@keyframes ambientPulse{0%,100%{transform:scale(.97);filter:brightness(.88)}50%{transform:scale(calc(1 + var(--ambient-level)*.045));filter:brightness(1.18)}}
+#backgroundPreviewState{color:#c6cbd3;font:9px 'DM Mono',monospace;letter-spacing:1px}
+.background-switch input:checked+i{box-shadow:0 0 18px #ffffff1b}
+.background-toggle:has(.background-switch input:checked){border-color:#ffffff38;background:linear-gradient(100deg,#ffffff0b,#ffffff03)}
+.background-upload-field:focus-within .background-file-picker{border-color:#a0a5ad;background:#ffffff0a}
+.background-sound-footer .status-text:not(:empty){padding:8px 10px;border-radius:8px;background:#ffffff08}
+@media(prefers-reduced-motion:reduce){.background-sound-preview .ambient-orb.is-playing{animation:none}}
