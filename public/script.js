@@ -592,8 +592,8 @@
       this.progressEl = $(SELECTORS.playerProgress);
       this.currentTimeEl = $(SELECTORS.playerTimeCurrent);
       this.durationEl = $(SELECTORS.playerTimeDuration);
-      if (!this.bar) return;
 
+      // Audio must initialize even when the optional bottom player bar is absent.
       if (!this.audio) {
         this.audio = new Audio();
         this.audio.preload = 'metadata';
@@ -608,6 +608,7 @@
         this.audio.addEventListener('pause', () => {
           this.updatePlayButton(false);
           $('.vinyl-wrap')?.classList.remove('is-playing');
+          $('.vinyl-track-frame')?.remove();
         });
         this.audio.addEventListener('ended', () => this.next());
         this.audio.addEventListener('error', () => logError('Audio playback failed. Check the uploaded audio file URL and format.'));
@@ -635,6 +636,10 @@
     updateTitle(track) {
       if (this.titleEl && track) this.titleEl.textContent = track.title || 'Untitled Track';
       const vinyl = $('.vinyl');
+      const wrap = $('.vinyl-wrap');
+      const oldFrame = wrap?.querySelector('.vinyl-track-frame');
+      if (oldFrame) oldFrame.remove();
+      wrap?.classList.remove('is-playing');
       const art = track && (track.artwork_url || track.thumbnail);
       if (vinyl && art) vinyl.style.backgroundImage = `url("${safeURL(art)}")`;
       const latest = $('#latestVideoTitle');
@@ -675,8 +680,8 @@
         return;
       }
       const videoId = this.youtubeId(track.external_url || mediaUrl);
-      if (videoId && window.YouTubeSitePlayer) {
-        window.YouTubeSitePlayer(videoId, true, false);
+      if (videoId) {
+        this.playYouTubeInFeatured(videoId, track.title || 'LuKa');
         return;
       }
       if (track.external_url) {
@@ -693,6 +698,35 @@
           }
         }
       }
+    },
+
+    playYouTubeInFeatured(videoId, title) {
+      const wrap = $('.vinyl-wrap');
+      if (!wrap) return;
+      // Keep the track in its own artwork/player area; never jump to the YouTube section.
+      wrap.classList.add('is-playing');
+      const oldFrame = wrap.querySelector('.vinyl-track-frame');
+      if (oldFrame) oldFrame.remove();
+      const frame = document.createElement('iframe');
+      const params = new URLSearchParams({
+        autoplay: '1',
+        mute: '0',
+        controls: '1',
+        playsinline: '1',
+        rel: '0',
+        modestbranding: '1',
+        origin: window.location.origin
+      });
+      frame.className = 'vinyl-track-frame';
+      frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+      frame.title = title;
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.loading = 'eager';
+      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:20;';
+      wrap.appendChild(frame);
+      const titleEl = $('#latestVideoTitle');
+      if (titleEl) titleEl.textContent = title;
     },
 
     youtubeId(value) {
@@ -1067,8 +1101,13 @@
           // Discography is independent from Visuals: use published Music Releases only.
           const releases = data.content.filter(item => item.kind === 'release' && item.published == 1)
             .sort((a,b) => (Number(a.sort_order)||0) - (Number(b.sort_order)||0));
-          if (releases.length > 0) {
-            const latest = releases[0];
+          // If the featured track was accidentally saved under Visuals, still find it by title.
+          const featuredFallback = data.content.find(item =>
+            item.published == 1 && /التردد|taraddud/i.test(String(item.title || ''))
+          );
+          const featuredTracks = releases.length ? releases : (featuredFallback ? [featuredFallback] : []);
+          if (featuredTracks.length > 0) {
+            const latest = featuredTracks[0];
             const vinyl = $('.vinyl');
             const art = latest.artwork_url || '';
             if (vinyl && art) vinyl.style.backgroundImage = `url("${safeURL(art)}")`;
@@ -1076,7 +1115,7 @@
             if (trackTitle) trackTitle.textContent = latest.title || 'Latest Release';
             const trackLabel = $('.track-label');
             if (trackLabel) trackLabel.textContent = 'Latest Release';
-            Player.init(releases);
+            Player.init(featuredTracks);
           }
         }
       } catch (error) {
