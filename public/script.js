@@ -775,6 +775,10 @@
           return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=true&visual=true';
         if (['music.apple.com','www.music.apple.com'].includes(host))
           return 'https://embed.music.apple.com' + url.pathname + url.search;
+        if (['tidal.com','listen.tidal.com'].includes(host)) {
+          const match = url.pathname.match(/\/(track|album|playlist)\/(\d+)/i);
+          if (match) return 'https://embed.tidal.com/' + (match[1] === 'track' ? 'tracks' : match[1] === 'album' ? 'albums' : 'playlists') + '/' + match[2];
+        }
         if (['deezer.com','www.deezer.com'].includes(host)) {
           const match = url.pathname.match(/\/(track|album|playlist)\/(\d+)/i);
           if (match) return 'https://widget.deezer.com/widget/dark/' + match[1] + '/' + match[2];
