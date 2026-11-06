@@ -2799,8 +2799,86 @@
 
   function updateBackgroundPreviewVolume() {
     const player = backgroundSoundPreview;
-    if (player) player.volume = Math.min(1, Math.max(0, Number($('#backgroundSoundVolume')?.value || 8) / 100));
+    applyBackgroundPreviewMix();
   }
+
+  let backgroundAudioContext = null;
+  let backgroundAudioGraph = null;
+  let backgroundAudioGraphFailed = false;
+
+  function applyBackgroundPreviewMix() {
+    const player = backgroundSoundPreview;
+    if (!player) return;
+    const volume = Math.max(0, Math.min(0.25, Number($('#backgroundSoundVolume')?.value ?? 8) / 100));
+    const echo = Math.max(0, Math.min(0.35, Number($('#backgroundSoundEcho')?.value ?? 12) / 100));
+    if (backgroundAudioGraph) {
+      const now = backgroundAudioContext.currentTime;
+      backgroundAudioGraph.master.gain.setTargetAtTime(volume, now, 0.035);
+      backgroundAudioGraph.dry.gain.setTargetAtTime(1 - echo * 0.55, now, 0.035);
+      backgroundAudioGraph.wet.gain.setTargetAtTime(echo * 0.8, now, 0.035);
+      backgroundAudioGraph.feedback.gain.setTargetAtTime(Math.min(0.28, echo * 0.7), now, 0.035);
+      player.volume = 1;
+    } else {
+      player.volume = volume;
+    }
+    const orb = $('#backgroundAmbientOrb');
+    if (orb) {
+      orb.style.setProperty('--ambient-level', String(volume / 0.25));
+      orb.style.setProperty('--ambient-echo', String(echo / 0.35));
+    }
+  }
+
+  async function prepareBackgroundPreviewAudio() {
+    const player = backgroundSoundPreview;
+    if (!player || backgroundAudioGraph || backgroundAudioGraphFailed) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass || !window.MediaElementAudioSourceNode && !AudioContextClass) {
+      backgroundAudioGraphFailed = true;
+      return;
+    }
+    try {
+      backgroundAudioContext = new AudioContextClass();
+      const source = backgroundAudioContext.createMediaElementSource(player);
+      const master = backgroundAudioContext.createGain();
+      const dry = backgroundAudioContext.createGain();
+      const delay = backgroundAudioContext.createDelay(1);
+      const feedback = backgroundAudioContext.createGain();
+      const wet = backgroundAudioContext.createGain();
+      delay.delayTime.value = 0.22;
+      source.connect(dry);
+      dry.connect(master);
+      source.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(wet);
+      wet.connect(master);
+      master.connect(backgroundAudioContext.destination);
+      backgroundAudioGraph = { source, master, dry, delay, feedback, wet };
+      await backgroundAudioContext.resume();
+      applyBackgroundPreviewMix();
+    } catch (error) {
+      backgroundAudioGraphFailed = true;
+      backgroundAudioGraph = null;
+      if (backgroundAudioContext) { try { await backgroundAudioContext.close(); } catch {} }
+      backgroundAudioContext = null;
+      player.volume = Math.max(0, Math.min(0.25, Number($('#backgroundSoundVolume')?.value ?? 8) / 100));
+      console.warn('Background preview effects unavailable; using standard audio preview.', error);
+    }
+  }
+
+  backgroundSoundPreview?.addEventListener('play', async () => {
+    await prepareBackgroundPreviewAudio();
+    if (backgroundAudioContext?.state === 'suspended') {
+      try { await backgroundAudioContext.resume(); } catch {}
+    }
+    applyBackgroundPreviewMix();
+    $('#backgroundAmbientOrb')?.classList.add('is-playing');
+    setText('#backgroundPreviewState', 'PLAYING PREVIEW');
+  });
+  ['pause', 'ended'].forEach(type => backgroundSoundPreview?.addEventListener(type, () => {
+    $('#backgroundAmbientOrb')?.classList.remove('is-playing');
+    setText('#backgroundPreviewState', 'PREVIEW PAUSED');
+  }));
 
   function setBackgroundTrackState(hasTrack, label) {
     setText('#backgroundSoundFileName', label || (hasTrack ? 'Background track is ready' : 'No background track selected'));
@@ -2827,7 +2905,7 @@
         backgroundSoundPreview.src = url;
         backgroundSoundPreview.load();
       }
-      setBackgroundTrackState(Boolean(url), url ? 'Background track is saved' : 'No background track selected');
+      setBackgroundTrackState(Boolean(url), url ? 'Background track is saved' : 'No background track selected');\n      setText('#backgroundPreviewState', 'READY TO PREVIEW');
       setText('#backgroundUploadLabel', url ? 'Replace audio file' : 'Choose an audio file');
       setText('#backgroundUploadMeta', url ? 'A saved track is connected' : 'Upload a loop for the website ambience');
       updateBackgroundPreviewVolume();
@@ -2840,7 +2918,7 @@
     if (!input) return;
     const sync = () => {
       updateBackgroundRange(input, output);
-      if (input.id === 'backgroundSoundVolume') updateBackgroundPreviewVolume();
+      updateBackgroundPreviewVolume();
     };
     input.addEventListener('input', sync, { passive: true });
     input.addEventListener('change', sync);
@@ -2856,7 +2934,7 @@
       backgroundSoundPreview.src = backgroundPreviewObjectUrl;
       backgroundSoundPreview.load();
     }
-    setBackgroundTrackState(true, file.name);
+    setBackgroundTrackState(true, file.name);\n    setText('#backgroundPreviewState', 'READY TO PREVIEW');
     setText('#backgroundUploadLabel', 'Selected: ' + file.name);
     setText('#backgroundUploadMeta', (file.size / (1024 * 1024)).toFixed(1) + ' MB · Ready to upload');
     updateBackgroundPreviewVolume();
@@ -2869,7 +2947,7 @@
     if (backgroundSoundPreview) { backgroundSoundPreview.pause(); backgroundSoundPreview.removeAttribute('src'); backgroundSoundPreview.load(); }
     const enabled = $('#backgroundSoundEnabled');
     if (enabled) enabled.checked = false;
-    setBackgroundTrackState(false);
+    setBackgroundTrackState(false);\n    setText('#backgroundPreviewState', 'NO PREVIEW');
     setText('#backgroundUploadLabel', 'Choose an audio file');
     setText('#backgroundUploadMeta', 'No track selected · Upload a new loop');
     showStatus('#backgroundSoundStatus', 'Track removed from this draft. Save to apply the change.');
