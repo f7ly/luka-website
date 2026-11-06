@@ -320,8 +320,8 @@
     if (artworkFallback) artworkFallback.value = '';
     const visualFile = $('#visualImageFile');
     if (visualFile) visualFile.value = '';
-    const visualUrl = $('#visualImageUrl');
-    if (visualUrl) visualUrl.value = item?.kind === 'visual' ? (item.artwork_url || item.file_url || '') : '';
+    const currentImage = $('#visualCurrentImagePreview');
+    if (currentImage) currentImage.dataset.url = item?.kind === 'visual' ? (item.artwork_url || item.file_url || '') : '';
     updateVisualCropPreview();
     const mode = $('#publishMode');
     if (mode) mode.value = item ? (item.external_url ? 'link' : 'file') : 'link';
@@ -372,7 +372,31 @@
   $('#publishMode')?.addEventListener('change', updatePublishMode);
   $('#kind')?.addEventListener('change', updatePublishMode);
   $('#visualImageFile')?.addEventListener('change', updateVisualCropPreview);
-  $('#visualImagePreset')?.addEventListener('change', updateVisualCropPreview);
+  $('#visualImagePreset')?.addEventListener('change', drawVisualCrop);
+  $('#visualCropZoom')?.addEventListener('input', (event) => { visualCropZoom = Number(event.target.value) || 1; drawVisualCrop(); });
+  $('#visualCropReset')?.addEventListener('click', () => {
+    visualCropCenter = { x: 0.5, y: 0.5 }; visualCropZoom = 1;
+    const zoom = $('#visualCropZoom'); if (zoom) zoom.value = '1';
+    drawVisualCrop();
+  });
+  const cropCanvas = $('#visualCropCanvas');
+  cropCanvas?.addEventListener('pointerdown', (event) => {
+    if (!visualCropBitmap) return;
+    cropCanvas.setPointerCapture(event.pointerId);
+    visualCropDrag = { x: event.clientX, y: event.clientY, center: { ...visualCropCenter } };
+  });
+  cropCanvas?.addEventListener('pointermove', (event) => {
+    if (!visualCropDrag || !visualCropBitmap) return;
+    const config = VISUAL_PRESETS[val('visualImagePreset')] || VISUAL_PRESETS.landscape;
+    const crop = cropGeometry(visualCropBitmap, config);
+    const rect = cropCanvas.getBoundingClientRect();
+    visualCropCenter = {
+      x: Math.min(1, Math.max(0, visualCropDrag.center.x - (event.clientX - visualCropDrag.x) * crop.sw / rect.width / visualCropBitmap.width)),
+      y: Math.min(1, Math.max(0, visualCropDrag.center.y - (event.clientY - visualCropDrag.y) * crop.sh / rect.height / visualCropBitmap.height))
+    };
+    drawVisualCrop();
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => cropCanvas?.addEventListener(type, () => { visualCropDrag = null; }));
 
   async function fetchLinkPreview() {
     const url = val('externalUrl').trim();
@@ -418,58 +442,74 @@
     landscape: { width: 1920, height: 1080, ratio: 16 / 9, label: '1920 × 1080' },
     story: { width: 1080, height: 1920, ratio: 9 / 16, label: '1080 × 1920' },
     portrait: { width: 1080, height: 1350, ratio: 4 / 5, label: '1080 × 1350' },
-    square: { width: 1080, height: 1080, ratio: 1, label: '1080 × 1080' },
-    original: null
+    square: { width: 1080, height: 1080, ratio: 1, label: '1080 × 1080' }
   };
+  let visualCropBitmap = null;
+  let visualCropCenter = { x: 0.5, y: 0.5 };
+  let visualCropZoom = 1;
+  let visualCropDrag = null;
 
-  function updateVisualCropPreview() {
-    const file = $('#visualImageFile')?.files?.[0];
-    const preview = $('#visualCropPreview');
-    const image = $('#visualCropPreviewImage');
-    const dimensions = $('#visualCropDimensions');
-    const preset = val('visualImagePreset') || 'landscape';
-    const config = VISUAL_PRESETS[preset];
-    if (preview) {
-      preview.hidden = !file;
-      preview.dataset.ratio = config ? String(config.ratio) : 'auto';
-      preview.style.aspectRatio = config ? String(config.ratio) : 'auto';
-    }
-    if (image && file) {
-      if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
-      const url = URL.createObjectURL(file);
-      image.dataset.objectUrl = url;
-      image.src = url;
-    } else if (image) {
-      image.removeAttribute('src');
-    }
-    if (dimensions) dimensions.textContent = file ? (config ? 'Output: ' + config.label : 'Output: original image size') : '';
+  function cropGeometry(bitmap, config, zoom = visualCropZoom, center = visualCropCenter) {
+    const baseW = bitmap.width / bitmap.height > config.ratio ? bitmap.height * config.ratio : bitmap.width;
+    const baseH = baseW / config.ratio;
+    const width = baseW / zoom, height = baseH / zoom;
+    const cx = Math.min(bitmap.width - width / 2, Math.max(width / 2, center.x * bitmap.width));
+    const cy = Math.min(bitmap.height - height / 2, Math.max(height / 2, center.y * bitmap.height));
+    return { sx: cx - width / 2, sy: cy - height / 2, sw: width, sh: height };
   }
 
-  async function prepareVisualImage(file, preset) {
-    if (!file) return null;
-    if (preset === 'original') return file;
-    const config = VISUAL_PRESETS[preset] || VISUAL_PRESETS.landscape;
-    const bitmap = await createImageBitmap(file);
-    const sourceRatio = bitmap.width / bitmap.height;
-    let sx = 0, sy = 0, sw = bitmap.width, sh = bitmap.height;
-    if (sourceRatio > config.ratio) {
-      sw = bitmap.height * config.ratio;
-      sx = (bitmap.width - sw) / 2;
+  function drawVisualCrop() {
+    const canvas = $('#visualCropCanvas');
+    if (!canvas || !visualCropBitmap) return;
+    const config = VISUAL_PRESETS[val('visualImagePreset')] || VISUAL_PRESETS.landscape;
+    const width = 720, height = Math.round(width / config.ratio);
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const crop = cropGeometry(visualCropBitmap, config);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(visualCropBitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
+    const dimensions = $('#visualCropDimensions');
+    if (dimensions) dimensions.textContent = 'Output: ' + config.label + ' · Drag to reposition';
+  }
+
+  async function updateVisualCropPreview() {
+    const file = $('#visualImageFile')?.files?.[0];
+    const preview = $('#visualCropPreview');
+    const currentWrap = $('#visualCurrentImage');
+    if (file) {
+      if (visualCropBitmap?.close) visualCropBitmap.close();
+      visualCropBitmap = await createImageBitmap(file);
+      visualCropCenter = { x: 0.5, y: 0.5 }; visualCropZoom = 1;
+      const zoom = $('#visualCropZoom'); if (zoom) zoom.value = '1';
+      if (preview) preview.hidden = false;
+      if (currentWrap) currentWrap.hidden = true;
+      drawVisualCrop();
     } else {
-      sh = bitmap.width / config.ratio;
-      sy = (bitmap.height - sh) / 2;
+      if (visualCropBitmap?.close) visualCropBitmap.close();
+      visualCropBitmap = null;
+      if (preview) preview.hidden = true;
+      const currentUrl = $('#visualCurrentImagePreview')?.dataset.url || '';
+      if (currentWrap) currentWrap.hidden = !currentUrl;
+      const currentImg = $('#visualCurrentImagePreview');
+      if (currentImg && currentUrl) currentImg.src = currentUrl;
+      const dimensions = $('#visualCropDimensions');
+      if (dimensions) dimensions.textContent = 'Choose a new image to crop and replace the current one.';
     }
+  }
+
+  async function prepareVisualImage(file) {
+    if (!file || !visualCropBitmap) return file;
+    const config = VISUAL_PRESETS[val('visualImagePreset')] || VISUAL_PRESETS.landscape;
+    const crop = cropGeometry(visualCropBitmap, config);
     const canvas = document.createElement('canvas');
-    canvas.width = config.width;
-    canvas.height = config.height;
+    canvas.width = config.width; canvas.height = config.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Could not prepare the image. Try another image file.');
-    context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, config.width, config.height);
-    bitmap.close?.();
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
+    context.drawImage(visualCropBitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, config.width, config.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.92));
     if (!blob) throw new Error('Could not create the cropped image.');
-    const base = (file.name || 'visual').replace(/\.[^.]+$/, '');
-    return new File([blob], base + '-' + preset + '.webp', { type: 'image/webp', lastModified: Date.now() });
+    const base = (file.name || 'visual').replace(/\\.[^.]+$/, '');
+    return new File([blob], base + '-cropped.webp', { type: 'image/webp', lastModified: Date.now() });
   }
 
   async function uploadAdminMedia(file) {
@@ -684,10 +724,10 @@
         const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
         if (kind === 'visual') {
           const imageFile = $('#visualImageFile')?.files?.[0];
-          const preparedImage = imageFile ? await prepareVisualImage(imageFile, val('visualImagePreset') || 'landscape') : null;
+          const preparedImage = imageFile ? await prepareVisualImage(imageFile) : null;
           const imageUrl = await uploadAdminMedia(preparedImage);
-          payload.artwork_url = imageUrl || val('visualImageUrl').trim() || existingItem?.artwork_url || existingItem?.file_url || '';
-          if (!payload.artwork_url) throw new Error('Choose an image file or paste an image URL.');
+          payload.artwork_url = imageUrl || existingItem?.artwork_url || existingItem?.file_url || '';
+          if (!payload.artwork_url) throw new Error('Choose an image file first.');
           payload.file_url = '';
           payload.external_url = '';
         } else if (mode === 'link') {
