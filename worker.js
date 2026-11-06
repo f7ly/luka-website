@@ -510,7 +510,7 @@ export default {
           const allowed = [
             'youtube', 'instagram', 'x', 'apple_music', 'spotify', 'artist_name', 'artist_bio',
             'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
-            'music_title', 'music_desc',
+            'music_title', 'music_desc', 'music_section_title', 'music_enabled', 'featured_content_id', 'track_label', 'music_link_text', 'music_link_url',
             'visuals_title', 'visuals_desc',
             'youtube_title', 'youtube_desc', 'youtube_enabled',
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
