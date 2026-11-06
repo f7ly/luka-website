@@ -255,6 +255,18 @@
                   <textarea id="description" rows="2" placeholder="Optional details..."></textarea>
                 </div>
 
+                <div id="visualImageFields" class="input-group full publish-mode-panel" hidden>
+                  <div class="publish-mode-heading">
+                    <strong>Upload gallery image</strong>
+                    <span>Images only — no audio or playback is used in Visuals.</span>
+                  </div>
+                  <label for="visualImageFile">Image file</label>
+                  <input id="visualImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+                  <small class="form-hint">JPG, PNG, WEBP or GIF. The image will appear in the Visuals gallery.</small>
+                  <label for="visualImageUrl" style="margin-top:12px">Or use an existing image URL</label>
+                  <input id="visualImageUrl" type="url" inputmode="url" placeholder="https://.../image.jpg">
+                </div>
+
                 <div class="input-group full">
                   <label>Publishing Method</label>
                   <select id="publishMode">
