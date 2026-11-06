@@ -192,6 +192,7 @@
 
     if (sectionName === 'content') loadItems();
     if (sectionName === 'tickets') loadTickets();
+    if (sectionName === 'youtubeStudio') loadYouTubeStudio();
   }
 
   $$('.nav-item[data-section]').forEach((button) => {
