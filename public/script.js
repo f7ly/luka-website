@@ -1268,6 +1268,33 @@
         }
         const releases = items.filter(item => item.kind === 'release' && Number(item.published) === 1)
           .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+        const discographyRoot = document.getElementById('publicDiscography');
+        const discographyGrid = document.getElementById('publicDiscographyGrid');
+        if (discographyRoot && discographyGrid) {
+          if (!releases.length) {
+            discographyRoot.hidden = true;
+            discographyGrid.replaceChildren();
+          } else {
+            discographyRoot.hidden = false;
+            discographyGrid.innerHTML = releases.map(item => {
+              const title = escapeHtml(item.title || 'Untitled release');
+              const description = escapeHtml(item.description || '');
+              const artwork = safeURL(item.artwork_url || '');
+              const audio = safeURL(item.file_url || '');
+              const external = safeURL(item.external_url || '');
+              const cover = artwork
+                ? '<img class="studio-public-cover" src="' + escapeHtml(artwork) + '" alt="' + title + ' artwork" loading="lazy">'
+                : '<div class="studio-public-cover studio-public-cover-empty" aria-hidden="true">♫</div>';
+              const player = audio
+                ? '<audio controls preload="none" src="' + escapeHtml(audio) + '">Your browser does not support audio playback.</audio>'
+                : '';
+              const open = external
+                ? '<a class="studio-public-open" href="' + escapeHtml(external) + '" target="_blank" rel="noopener noreferrer">LISTEN ↗</a>'
+                : '';
+              return '<article class="studio-public-card">' + cover + '<div class="studio-public-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + player + open + '</div></article>';
+            }).join('');
+          }
+        }
         const featured = s.featured_content_id ? releases.find(item => String(item.id) === String(s.featured_content_id)) : null;
         const track = featured || releases[0] || null;
         const titleEl = $(SELECTORS.latestVideoTitle);
