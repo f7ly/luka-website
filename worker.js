@@ -1013,14 +1013,15 @@ export default {
         // Idempotent, authenticated import of the D1 export into Supabase.
         // D1 remains untouched; this endpoint only copies allowlisted application data.
         if (path === '/api/admin/import-supabase' && request.method === 'POST') {
-          const contentLength = Number(request.headers.get('content-length') || 0);
-          if (contentLength > 8 * 1024 * 1024) return json({ error: 'ملف التصدير أكبر من الحد المسموح (8MB).' }, 413);
           try {
-            const payload = await request.json();
-            if (payload?.exportVersion !== 1 || !payload?.data || typeof payload.data !== 'object') {
+            const rawPayload = await request.text();
+            if (new TextEncoder().encode(rawPayload).byteLength > 8 * 1024 * 1024) {
+              return json({ error: 'ملف التصدير أكبر من الحد المسموح (8MB).' }, 413);
+            }
+            const payload = JSON.parse(rawPayload);
+            if (payload?.exportVersion !== 1 || !payload?.data || typeof payload.data !== 'object' || Array.isArray(payload.data)) {
               return json({ error: 'صيغة ملف D1 غير معروفة.' }, 400);
             }
-            const supabase = createSupabase(env);
             const plan = [
               ['settings', 'key'],
               ['content', 'id'],
@@ -1030,13 +1031,25 @@ export default {
               ['release_metadata', 'content_id'],
               ['studio_activity', 'id']
             ];
+            for (const [table] of plan) {
+              if (!Array.isArray(payload.data[table] ?? [])) {
+                return json({ error: 'بيانات جدول غير صالحة: ' + table }, 400);
+              }
+            }
+            const totalRows = plan.reduce((sum, [table]) => sum + (payload.data[table] || []).length, 0);
+            if (totalRows > 50000) return json({ error: 'عدد السجلات يتجاوز الحد المسموح.' }, 413);
+            const supabase = createSupabase(env);
             const imported = {};
             for (const [table, conflict] of plan) {
-              const rows = payload.data[table] ?? [];
-              if (!Array.isArray(rows)) return json({ error: 'بيانات جدول غير صالحة: ' + table }, 400);
+              const rows = payload.data[table] || [];
               let count = 0;
               for (let offset = 0; offset < rows.length; offset += 100) {
-                const batch = rows.slice(offset, offset + 100);
+                const batch = rows.slice(offset, offset + 100).map(row => {
+                  if (table === 'studio_activity' && row.entity_id !== null && row.entity_id !== undefined) {
+                    return { ...row, entity_id: String(row.entity_id) };
+                  }
+                  return row;
+                });
                 if (batch.length) {
                   await supabase.upsert(table, batch, { onConflict: conflict, returning: false });
                   count += batch.length;
