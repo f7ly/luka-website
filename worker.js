@@ -909,6 +909,7 @@ export default {
             'youtube_title', 'youtube_desc', 'youtube_enabled',
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
+            'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
             'footer_text'
           ];
           for (const [key, value] of Object.entries(body)) {
