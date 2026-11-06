@@ -60,6 +60,8 @@
             <span class="nav-badge" id="contentBadge">0</span>
           </button>
 
+          <button class="nav-item" data-section="youtubeStudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>YouTube Studio</button>
+
           <button class="nav-item" data-section="pages">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -385,6 +387,17 @@
             </div>
           </div>
 
+        </section>
+
+        <!-- YOUTUBE STUDIO -->
+        <section id="youtubeStudio" class="section">
+          <div class="studio-heading"><div><span class="studio-eyebrow">CHANNEL INTELLIGENCE</span><h2>YouTube Studio</h2><p>Monitor your channel feed, discover top-performing uploads and manage how YouTube appears across your website.</p></div><button class="btn btn-primary" id="youtubeStudioRefresh" type="button">Refresh channel data</button></div>
+          <div class="studio-stats" id="youtubeStudioStats"><article class="studio-stat"><span>Channel</span><strong id="ytChannelName">—</strong><small id="ytChannelStatus">Waiting for channel data</small></article><article class="studio-stat"><span>Latest videos</span><strong id="ytLatestCount">—</strong><small>Recent uploads returned by YouTube</small></article><article class="studio-stat"><span>Top video views</span><strong id="ytTopViews">—</strong><small id="ytTopTitle">No video data yet</small></article><article class="studio-stat"><span>Feed status</span><strong id="ytFeedStatus">—</strong><small id="ytFeedMessage">Connect your channel to begin</small></article></div>
+          <div class="studio-grid">
+            <div class="panel studio-panel"><div class="panel-heading"><div><span class="studio-eyebrow">CHANNEL CONNECTION</span><h3>Channel profile</h3></div><span class="studio-live-dot">LIVE DATA</span></div><form id="youtubeStudioForm" class="studio-form"><label class="studio-field"><span>Channel URL or handle</span><input id="ytStudioChannel" type="url" placeholder="https://youtube.com/@notlwka"></label><label class="studio-field"><span>Section title</span><input id="ytStudioTitle" maxlength="120" placeholder="The channel"></label><label class="studio-field"><span>Section description</span><textarea id="ytStudioDescription" rows="3" maxlength="1500" placeholder="Latest videos and moments from the channel."></textarea></label><label class="studio-check"><input id="ytStudioEnabled" type="checkbox" checked><span><b>Show YouTube on the website</b><small>Turn the public YouTube section on or off.</small></span></label><button class="btn btn-primary" type="submit">Save channel settings</button><span class="status-text" id="youtubeStudioStatus" role="status"></span></form></div>
+            <div class="panel studio-panel"><div class="panel-heading"><div><span class="studio-eyebrow">CONTENT DISCOVERY</span><h3>Channel feed</h3></div><div class="studio-tabs" role="group" aria-label="Video feed"><button type="button" class="studio-tab active" data-yt-feed="latest">Latest</button><button type="button" class="studio-tab" data-yt-feed="popular">Popular</button></div></div><div class="studio-video-list" id="youtubeStudioVideos"><div class="studio-empty">Connect your channel and refresh to load videos.</div></div></div>
+          </div>
+          <div class="panel studio-insight"><div><span class="studio-eyebrow">WORKFLOW</span><h3>What this panel manages</h3><p>Channel connection, public section visibility, latest uploads, popular videos, video previews and direct channel navigation. Video publishing and deletion remain inside YouTube itself.</p></div><a id="youtubeStudioOpenChannel" class="btn btn-ghost" href="https://youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube ↗</a></div>
         </section>
 
         <!-- SITE PAGES -->
