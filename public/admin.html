@@ -15,7 +15,7 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="/admin.css?v=20261106-artist-workspace">
+  <link rel="stylesheet" href="/admin.css?v=20261107-artist-studio">
 </head>
 
 <body class="auth-checking">
@@ -96,67 +96,19 @@
       <div class="sidebar-scroll">
 
         <div class="nav-group">
-          <span class="nav-title">Manage</span>
-
-          <button class="nav-item active" data-section="dashboard">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="7" height="7"/>
-              <rect x="14" y="3" width="7" height="7"/>
-              <rect x="14" y="14" width="7" height="7"/>
-              <rect x="3" y="14" width="7" height="7"/>
-            </svg>
-            Overview
-          </button>
-
-          <button class="nav-item" data-section="content">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M9 18V5l12-2v13"/>
-              <circle cx="6" cy="18" r="3"/>
-              <circle cx="18" cy="16" r="3"/>
-            </svg>
-            Discography
-            <span class="nav-badge" id="contentBadge">0</span>
-          </button>
-
-          <button class="nav-item" data-section="youtubeStudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>YouTube Studio</button>
-
-          <button class="nav-item" data-section="artistInsights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 6-8"/></svg>Artist Insights</button>
-          <button class="nav-item" data-section="releaseStudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Release Studio</button>
-          <button class="nav-item" data-section="mediaLibrary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Media Library</button>
-          <button class="nav-item" data-section="activityLog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>Activity Log</button>
-
-          <button class="nav-item" data-section="pages">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/>
-              <line x1="16" y1="17" x2="8" y2="17"/>
-              <polyline points="10 9 9 9 8 9"/>
-            </svg>
-            Site Pages
-          </button>
+          <span class="nav-title">YOUR LIBRARY</span>
+          <button class="nav-item active" data-section="dashboard"><span class="nav-symbol">⌂</span> Overview</button>
+          <button class="nav-item" data-section="audioLibrary"><span class="nav-symbol">♫</span> Audio</button>
+          <button class="nav-item" data-section="videoLibrary"><span class="nav-symbol">▷</span> Videos</button>
+          <button class="nav-item" data-section="frequencyLibrary"><span class="nav-symbol">〰</span> Frequencies</button>
+          <button class="nav-item" data-section="backgroundSound"><span class="nav-symbol">◖</span> Background Sound</button>
         </div>
-
         <div class="nav-group">
-          
-
-          <button class="nav-item" data-section="settings">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-            Profile & Links
-          </button>
-
-          <button class="nav-item" data-section="tickets">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-            Support Inbox
-            <span class="nav-badge danger" id="ticketBadge">0</span>
-          </button>
+          <span class="nav-title">PUBLISH & ACCOUNT</span>
+          <button class="nav-item" data-section="youtubeStudio"><span class="nav-symbol">▶</span> YouTube Studio</button>
+          <button class="nav-item" data-section="settings"><span class="nav-symbol">⚙</span> Artist Profile</button>
+          <button class="nav-item" data-section="tickets"><span class="nav-symbol">✉</span> Support Inbox <span class="nav-badge danger" id="ticketBadge">0</span></button>
         </div>
-
       </div>
 
       <div class="sidebar-footer">
@@ -450,6 +402,37 @@
             </div>
           </div>
 
+        </section>
+
+        <!-- LUKA ARTIST LIBRARY -->
+        <section id="audioLibrary" class="section artist-library-section" data-library-section="audio">
+          <div class="artist-library-hero"><div><span class="studio-eyebrow">YOUR SOUND / 01</span><h2>Audio Library</h2><p>Singles, instrumentals, demos and audio moments. Upload a file or attach a streaming destination.</p></div><div class="library-hero-count"><strong id="audioLibraryCount">0</strong><span>TRACKS</span></div></div>
+          <div class="artist-library-layout">
+            <form class="panel library-editor" data-library-form="audio"><input type="hidden" name="id"><input type="hidden" name="category" value="audio"><div class="library-editor-head"><span>ADD TO YOUR CATALOG</span><h3>New audio</h3></div><label class="studio-field"><span>Track title</span><input name="title" maxlength="120" required placeholder="Track name"></label><label class="studio-field"><span>Description</span><textarea name="description" rows="3" maxlength="1000" placeholder="Credits, mood or notes"></textarea></label><label class="studio-field"><span>Audio file</span><input name="media" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg"></label><label class="studio-field"><span>Or streaming link</span><input name="external_url" type="url" placeholder="Spotify / SoundCloud / YouTube"></label><label class="studio-field"><span>Artwork</span><input name="artwork" type="file" accept="image/*"></label><label class="studio-check"><input name="published" type="checkbox" checked><span><b>Visible on website</b><small>Keep unchecked to save a private draft.</small></span></label><button class="btn btn-primary" type="submit">Save audio</button><button class="btn btn-ghost" type="reset">Clear form</button><p class="status-text" data-library-status></p></form>
+            <div class="panel library-catalog"><div class="library-catalog-head"><div><span class="studio-eyebrow">CATALOG</span><h3>Your audio</h3></div><input type="search" data-library-search="audio" placeholder="Search audio"></div><div id="audioLibraryList" class="artist-library-list"><div class="studio-empty">Your audio catalog will appear here.</div></div></div>
+          </div>
+        </section>
+        <section id="videoLibrary" class="section artist-library-section" data-library-section="video">
+          <div class="artist-library-hero"><div><span class="studio-eyebrow">YOUR MOVING IMAGE / 02</span><h2>Video Library</h2><p>Official videos, visualizers, live sessions and short-form edits — organized in one place.</p></div><div class="library-hero-count"><strong id="videoLibraryCount">0</strong><span>VIDEOS</span></div></div>
+          <div class="artist-library-layout">
+            <form class="panel library-editor" data-library-form="video"><input type="hidden" name="id"><input type="hidden" name="category" value="video"><div class="library-editor-head"><span>ADD TO YOUR CATALOG</span><h3>New video</h3></div><label class="studio-field"><span>Video title</span><input name="title" maxlength="120" required placeholder="Video title"></label><label class="studio-field"><span>Description</span><textarea name="description" rows="3" maxlength="1000" placeholder="Video details"></textarea></label><label class="studio-field"><span>Video file</span><input name="media" type="file" accept="video/*,.mp4,.mov,.webm,.m4v"></label><label class="studio-field"><span>Or video URL</span><input name="external_url" type="url" placeholder="YouTube / Vimeo / direct URL"></label><label class="studio-field"><span>Thumbnail</span><input name="artwork" type="file" accept="image/*"></label><label class="studio-check"><input name="published" type="checkbox" checked><span><b>Visible on website</b><small>Keep unchecked to save a private draft.</small></span></label><button class="btn btn-primary" type="submit">Save video</button><button class="btn btn-ghost" type="reset">Clear form</button><p class="status-text" data-library-status></p></form>
+            <div class="panel library-catalog"><div class="library-catalog-head"><div><span class="studio-eyebrow">CATALOG</span><h3>Your videos</h3></div><input type="search" data-library-search="video" placeholder="Search videos"></div><div id="videoLibraryList" class="artist-library-list"><div class="studio-empty">Your video catalog will appear here.</div></div></div>
+          </div>
+        </section>
+        <section id="frequencyLibrary" class="section artist-library-section" data-library-section="frequency">
+          <div class="artist-library-hero frequency-hero"><div><span class="studio-eyebrow">TUNING / 03</span><h2>Frequencies</h2><p>A dedicated listening space for frequency sessions. Add audio, cover art or an external player source and preview each session here.</p></div><div class="library-hero-count"><strong id="frequencyLibraryCount">0</strong><span>SESSIONS</span></div></div>
+          <div class="artist-library-layout">
+            <form class="panel library-editor" data-library-form="frequency"><input type="hidden" name="id"><input type="hidden" name="category" value="frequency"><div class="library-editor-head"><span>FREQUENCY CONTROL</span><h3>New session</h3></div><label class="studio-field"><span>Session name</span><input name="title" maxlength="120" required placeholder="e.g. 432 Hz — Deep Focus"></label><label class="studio-field"><span>Description</span><textarea name="description" rows="3" maxlength="1000" placeholder="Frequency, mood or session notes"></textarea></label><label class="studio-field"><span>Audio file</span><input name="media" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg"></label><label class="studio-field"><span>Or audio / platform URL</span><input name="external_url" type="url" placeholder="Direct audio, YouTube, Spotify…"></label><label class="studio-field"><span>Cover image</span><input name="artwork" type="file" accept="image/*"></label><label class="studio-check"><input name="published" type="checkbox" checked><span><b>Show on website</b><small>Private drafts remain visible only here.</small></span></label><button class="btn btn-primary" type="submit">Save frequency</button><button class="btn btn-ghost" type="reset">Clear form</button><p class="status-text" data-library-status></p></form>
+            <div class="panel library-catalog"><div class="library-catalog-head"><div><span class="studio-eyebrow">FREQUENCY DECK</span><h3>Your sessions</h3></div><input type="search" data-library-search="frequency" placeholder="Search sessions"></div><div id="frequencyLibraryList" class="artist-library-list"><div class="studio-empty">Your frequency sessions will appear here.</div></div><div class="frequency-preview"><div class="frequency-preview-art" id="frequencyPreviewArt">♫</div><div class="frequency-preview-info"><span class="studio-eyebrow">LIVE PREVIEW</span><strong id="frequencyPreviewTitle">Select a session</strong><audio id="frequencyPreviewPlayer" controls preload="none"></audio></div></div></div>
+          </div>
+        </section>
+        <section id="backgroundSound" class="section artist-library-section">
+          <div class="artist-library-hero"><div><span class="studio-eyebrow">AMBIENT IDENTITY / 04</span><h2>Background Sound</h2><p>A subtle sonic layer across the LuKa website. Choose the track, set its level and add a soft echo effect.</p></div><div class="library-hero-count"><strong>∞</strong><span>AMBIENT</span></div></div>
+          <form id="backgroundSoundForm" class="panel background-sound-panel">
+            <div class="background-sound-preview"><div class="ambient-orb"><span>♫</span></div><div><span class="studio-eyebrow">NOW IN THE BACKGROUND</span><h3 id="backgroundSoundFileName">No background track selected</h3><p>Autoplay starts after the visitor's first interaction because mobile browsers block audible autoplay.</p></div></div>
+            <div class="background-sound-controls"><label class="studio-field"><span>Upload background audio</span><input id="backgroundSoundFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"></label><label class="studio-field"><span>Volume <b id="backgroundVolumeValue">8%</b></span><input id="backgroundSoundVolume" type="range" min="0" max="25" value="8"></label><label class="studio-field"><span>Echo amount <b id="backgroundEchoValue">12%</b></span><input id="backgroundSoundEcho" type="range" min="0" max="35" value="12"></label></div>
+            <div class="background-sound-actions"><label class="studio-check"><input id="backgroundSoundEnabled" type="checkbox"><span><b>Enable ambient background sound</b><small>Loop continuously at a low volume.</small></span></label><audio id="backgroundSoundPreview" controls preload="none"></audio><button class="btn btn-primary" type="submit">Save background sound</button><span id="backgroundSoundStatus" class="status-text"></span></div>
+          </form>
         </section>
 
         <!-- YOUTUBE STUDIO -->
@@ -819,7 +802,7 @@
     </main>
   </div>
 
-  <script src="/admin.js?v=20261106-auth-fix3"></script>
+  <script src="/admin.js?v=20261107-artist-studio"></script>
 
 </body>
 </html>
