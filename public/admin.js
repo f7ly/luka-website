@@ -2524,6 +2524,12 @@
     loginGate?.setAttribute('aria-hidden','true');
     if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent = '';
   }
+  // The standalone login form dispatches this after the server confirms its session.
+  // This avoids a reload and initializes the dashboard in the current document.
+  window.addEventListener('luka:admin-authenticated', () => {
+    hideLoginGate();
+    void initializeData();
+  });
   if (loginForm && loginForm.dataset.authHandler !== 'ready') loginForm.addEventListener('submit', async event => {
     event.preventDefault();
     const restore = setButtonBusy(loginForm.querySelector('button[type="submit"]'),true,'Signing in...');
