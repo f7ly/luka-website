@@ -1896,7 +1896,10 @@ body.is-loading .header.cesium-header {
   font-size:clamp(12px,1.55vw,16px);
   letter-spacing:.2em;
 }
-.preloader.show-credit .preloader-core,
+.preloader.show-credit .preloader-core {
+  opacity:0;
+  transform:translate(-50%,-50%) scale(.97);
+}
 .preloader.show-credit .preloader-first-scene {
   opacity:0;
   transform:translate(-50%,10px) scale(.97);
