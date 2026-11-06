@@ -268,6 +268,38 @@ async function appleMusic(env, settings) {
   return { enabled: true, configured: true, artistUrl, latest };
 }
 
+// Resolve safe platform metadata for Discography's link publisher.
+async function previewPlatformLink(rawValue) {
+  let target;
+  try { target = new URL(String(rawValue || '').trim()); } catch { throw new Error('رابط غير صالح'); }
+  if (target.protocol !== 'https:') throw new Error('استخدم رابط HTTPS آمن');
+  const host = target.hostname.toLowerCase();
+  const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com'];
+  if (!allowedHosts.includes(host) && !host.endsWith('.bandcamp.com')) throw new Error('المنصة غير مدعومة حاليًا. جرّب YouTube أو Spotify أو SoundCloud أو Apple Music أو Deezer.');
+  let provider = 'Platform', endpoint = '';
+  if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(host)) {
+    provider = 'YouTube'; endpoint = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target.href);
+  } else if (host === 'open.spotify.com' || host === 'spotify.link') {
+    provider = 'Spotify'; endpoint = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(target.href);
+  } else if (host.includes('soundcloud.com')) {
+    provider = 'SoundCloud'; endpoint = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(target.href);
+  } else if (host.includes('apple.com')) provider = 'Apple Music';
+  else if (host.includes('deezer.com')) provider = 'Deezer';
+  else if (host.endsWith('bandcamp.com')) provider = 'Bandcamp';
+  let title = '', thumbnail = '';
+  if (endpoint) {
+    try {
+      const response = await fetch(endpoint, { headers: { accept: 'application/json' } });
+      if (response.ok) {
+        const data = await response.json();
+        title = cleanText(data.title, 180);
+        thumbnail = cleanText(data.thumbnail_url, 1000);
+      }
+    } catch {}
+  }
+  return { ok: true, provider, title, thumbnail };
+}
+
 // ==========================================
 // Main Worker
 // ==========================================
@@ -349,6 +381,14 @@ export default {
         await env.DB.prepare('INSERT INTO site_visits (visit_date, visits) VALUES (?, 1) ON CONFLICT(visit_date) DO UPDATE SET visits = visits + 1')
           .bind(riyadhDate()).run();
         return json({ ok: true });
+      }
+
+      // --- Public platform metadata preview (provider allowlist only) ---
+      if (path === '/api/media/preview' && request.method === 'GET') {
+        try {
+          const preview = await previewPlatformLink(url.searchParams.get('url'));
+          return json(preview, 200, { 'cache-control': 'public, max-age=3600' });
+        } catch (error) { return json({ ok: false, error: error.message || 'تعذر قراءة الرابط' }, 400); }
       }
 
       // --- Public APIs ---
@@ -541,7 +581,12 @@ export default {
           const file = form.get('file');
           if (!(file instanceof File)) return json({ error: 'اختر ملفًا أولاً' }, 400);
           if (file.size > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
+          const mime = String(file.type || '').toLowerCase();
           const ext = safeExt(file.name);
+          const allowedExt = ['mp3','m4a','aac','wav','ogg','oga','flac','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
+          if (!(mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/')) && !allowedExt.includes(ext)) {
+            return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
+          }
           const key = `uploads/${crypto.randomUUID()}.${ext || 'bin'}`;
           await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' }, customMetadata: { originalName: cleanText(file.name, 180) } });
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
