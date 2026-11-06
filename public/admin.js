@@ -2688,85 +2688,82 @@
   // Dedicated artist library: audio, video and frequency sessions are stored
   // independently from the legacy Discography records.
   const studioLibraryCache = { audio: [], video: [], frequency: [] };
+  const studioLibrarySelected = { audio: new Set(), video: new Set(), frequency: new Set() };
   const libraryLabels = { audio: 'audio', video: 'video', frequency: 'frequency session' };
   const htmlSafe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const libraryUrl = value => { const raw=String(value||''); return raw.startsWith('/media/uploads/') || /^https:\/\/[^\s"'<>]+$/i.test(raw) ? htmlSafe(raw) : ''; };
   async function loadStudioLibrary(category) {
     const list = $('#'+category+'LibraryList');
     if (list) list.innerHTML = '<div class="studio-empty">Loading your library…</div>';
     try {
       const data = await request('/api/admin/studio-library?category='+encodeURIComponent(category));
       studioLibraryCache[category] = Array.isArray(data.items) ? data.items : [];
-      renderStudioLibrary(category);
+      studioLibrarySelected[category].clear(); renderStudioLibrary(category);
     } catch (error) { if (list) list.innerHTML = '<div class="studio-empty">'+htmlSafe(error.message)+'</div>'; }
   }
   function renderStudioLibrary(category) {
-    const list = $('#'+category+'LibraryList');
-    if (!list) return;
-    const query = String($('[data-library-search="'+category+'"]')?.value || '').toLowerCase();
-    const items = studioLibraryCache[category].filter(item => (item.title+' '+(item.description||'')).toLowerCase().includes(query));
-    const count = $('#'+category+'LibraryCount'); if (count) count.textContent = String(studioLibraryCache[category].length);
-    if (!items.length) { list.innerHTML = '<div class="studio-empty">Nothing here yet. Add your first '+libraryLabels[category]+'.</div>'; return; }
-    list.innerHTML = items.map(item => {
-      const art = item.artwork_url ? '<img src="'+htmlSafe(item.artwork_url)+'" alt="" loading="lazy">' : '<span class="library-item-placeholder">'+(category==='video'?'▷':'♫')+'</span>';
-      const external = /^https:\/\/[^\\s"'<>]+$/i.test(item.external_url || '') ? htmlSafe(item.external_url) : '';
-      return '<article class="library-item" data-library-id="'+Number(item.id)+'"><div class="library-item-art">'+art+'</div><div class="library-item-copy"><strong>'+htmlSafe(item.title)+'</strong><small>'+htmlSafe(item.description||'')+'</small><span class="library-item-meta">'+(Number(item.published)?'PUBLISHED':'DRAFT')+' · '+(item.media_url?'UPLOADED FILE':item.external_url?'EXTERNAL LINK':'NO MEDIA')+'</span></div><div class="library-item-actions">'+(item.media_url && category!=='video' ? '<button type="button" data-library-play="'+Number(item.id)+'" class="btn btn-ghost">Preview</button>' : '')+(external ? '<a class="btn btn-ghost" href="'+external+'" target="_blank" rel="noopener noreferrer">Open ↗</a>' : '')+'<button type="button" data-library-edit="'+Number(item.id)+'" class="btn btn-ghost">Edit</button><button type="button" data-library-delete="'+Number(item.id)+'" class="btn btn-ghost danger">Delete</button></div></article>';
+    const list = $('#'+category+'LibraryList'); if (!list) return;
+    const query=String($('[data-library-search="'+category+'"]')?.value||'').trim().toLowerCase(), filter=$('[data-library-filter="'+category+'"]')?.value||'all', sort=$('[data-library-sort="'+category+'"]')?.value||'newest', all=studioLibraryCache[category];
+    const count=$('#'+category+'LibraryCount');if(count)count.textContent=String(all.length);
+    let items=all.filter(item=>(String(item.title||'')+' '+String(item.description||'')).toLowerCase().includes(query)&&(filter==='all'||(Number(item.published)?'published':'draft')===filter));
+    items=[...items].sort((a,b)=>sort==='oldest'?String(a.created_at||'').localeCompare(String(b.created_at||'')):sort==='title'?String(a.title||'').localeCompare(String(b.title||'')):sort==='order'?Number(a.sort_order||0)-Number(b.sort_order||0):String(b.created_at||'').localeCompare(String(a.created_at||'')));
+    const selected=studioLibrarySelected[category],bulk=$('[data-library-bulkbar="'+category+'"]');
+    if(bulk){bulk.classList.toggle('has-selection',selected.size>0);setText('[data-library-selected-count="'+category+'"]',selected.size+' selected');}
+    const selectAll=$('[data-library-select-all="'+category+'"]');
+    if(selectAll){selectAll.checked=items.length>0&&items.every(item=>selected.has(Number(item.id)));selectAll.indeterminate=items.some(item=>selected.has(Number(item.id)))&&!selectAll.checked;}
+    if(!items.length){list.innerHTML='<div class="studio-empty">'+(query||filter!=='all'?'No items match these filters.':'Nothing here yet. Add your first '+libraryLabels[category]+'.')+'</div>';return;}
+    list.innerHTML=items.map(item=>{
+      const id=Number(item.id),art=libraryUrl(item.artwork_url)?'<img src="'+libraryUrl(item.artwork_url)+'" alt="" loading="lazy">':'<span class="library-item-placeholder">'+(category==='video'?'▷':'♫')+'</span>',external=/^https:\/\/[^\s"'<>]+$/i.test(item.external_url||'')?htmlSafe(item.external_url):'',media=libraryUrl(item.media_url),isSelected=selected.has(id);
+      return '<article class="library-item '+(isSelected?'is-selected':'')+'" data-library-id="'+id+'"><label class="library-item-select" aria-label="Select '+htmlSafe(item.title)+'"><input type="checkbox" data-library-select="'+id+'" '+(isSelected?'checked':'')+'></label><div class="library-item-art">'+art+'</div><div class="library-item-copy"><strong>'+htmlSafe(item.title)+'</strong><small>'+htmlSafe(item.description||'No description added')+'</small><span class="library-item-meta">'+(Number(item.published)?'PUBLISHED':'DRAFT')+' · '+(media?'UPLOADED FILE':external?'EXTERNAL LINK':'NO MEDIA')+' · ORDER '+Number(item.sort_order||0)+'</span></div><div class="library-item-actions">'+(media?'<button type="button" data-library-play="'+id+'" class="btn btn-ghost">Preview</button>':'')+(external?'<a class="btn btn-ghost" href="'+external+'" target="_blank" rel="noopener noreferrer">Open ↗</a>':'')+'<button type="button" data-library-toggle="'+id+'" class="btn btn-ghost">'+(Number(item.published)?'Unpublish':'Publish')+'</button><button type="button" data-library-duplicate="'+id+'" class="btn btn-ghost">Duplicate</button><button type="button" data-library-edit="'+id+'" class="btn btn-ghost">Edit</button><button type="button" data-library-delete="'+id+'" class="btn btn-ghost danger">Delete</button></div><div class="library-item-preview" data-library-preview="'+id+'" hidden>'+(media?(category==='video'?'<video controls playsinline preload="metadata" src="'+media+'"></video>':'<audio controls preload="metadata" src="'+media+'"></audio>'):'')+'</div></article>';
     }).join('');
   }
   async function uploadStudioFile(file) {
-    if (!file) return '';
-    const form = new FormData(); form.append('file', file);
-    const response = await fetch('/api/admin/upload', { method:'POST', credentials:'same-origin', body:form, cache:'no-store' });
-    let data={}; try { data=await response.json(); } catch {}
-    if(!response.ok) throw new Error(data.error || 'Upload failed ('+response.status+').');
-    return data.url || '';
+    if(!file)return '';const form=new FormData();form.append('file',file);
+    const response=await fetch('/api/admin/upload',{method:'POST',credentials:'same-origin',body:form,cache:'no-store'});let data={};try{data=await response.json();}catch{}
+    if(!response.ok)throw new Error(data.error||'Upload failed ('+response.status+').');return data.url||'';
   }
-  document.querySelectorAll('[data-library-form]').forEach(form => {
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const category = form.dataset.libraryForm, data = new FormData(form), status = form.querySelector('[data-library-status]'), button = form.querySelector('button[type="submit"]');
-      const restore = setButtonBusy(button,true,'Saving…');
-      try {
-        let mediaUrl = form.dataset.currentMedia || '', artworkUrl = form.dataset.currentArtwork || '';
-        const mediaFile = data.get('media'), artworkFile = data.get('artwork');
-        if (mediaFile instanceof File && mediaFile.size) mediaUrl = await uploadStudioFile(mediaFile);
-        if (artworkFile instanceof File && artworkFile.size) artworkUrl = await uploadStudioFile(artworkFile);
-        const payload = { category, title:String(data.get('title')||'').trim(), description:String(data.get('description')||'').trim(), media_url:mediaUrl, external_url:String(data.get('external_url')||'').trim(), artwork_url:artworkUrl, published:data.get('published')==='on'?1:0 };
-        if (!payload.title) throw new Error('اكتب عنوان المحتوى أولاً.');
-        if (!payload.media_url && !payload.external_url) throw new Error('ارفع ملفًا أو أضف رابطًا للمحتوى.');
-        const id = String(data.get('id')||'');
-        await request(id?'/api/admin/studio-library/'+encodeURIComponent(id):'/api/admin/studio-library',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
-        form.reset(); delete form.dataset.currentMedia; delete form.dataset.currentArtwork; form.querySelector('[name="id"]').value='';
-        if (status) status.textContent='Saved successfully.';
-        await loadStudioLibrary(category);
-      } catch(error) { if (status) status.textContent=error.message||'Save failed.'; }
-      finally { restore(); }
+  document.querySelectorAll('[data-library-form]').forEach(form=>{
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();const category=form.dataset.libraryForm,data=new FormData(form),status=form.querySelector('[data-library-status]'),button=form.querySelector('button[type="submit"]'),restore=setButtonBusy(button,true,'Saving…');
+      try{
+        let mediaUrl=form.dataset.currentMedia||'',artworkUrl=form.dataset.currentArtwork||'';const mediaFile=data.get('media'),artworkFile=data.get('artwork');
+        if(mediaFile instanceof File&&mediaFile.size)mediaUrl=await uploadStudioFile(mediaFile);
+        if(artworkFile instanceof File&&artworkFile.size)artworkUrl=await uploadStudioFile(artworkFile);
+        const payload={category,title:String(data.get('title')||'').trim(),description:String(data.get('description')||'').trim(),media_url:mediaUrl,external_url:String(data.get('external_url')||'').trim(),artwork_url:artworkUrl,published:data.get('published')==='on'?1:0,sort_order:Math.max(0,Number(data.get('sort_order'))||0)};
+        if(!payload.title)throw new Error('اكتب عنوان المحتوى أولاً.');
+        if(!payload.media_url&&!payload.external_url)throw new Error('ارفع ملفًا أو أضف رابطًا للمحتوى.');
+        if(payload.external_url&&!/^https:\/\//i.test(payload.external_url))throw new Error('استخدم رابط HTTPS صالحًا.');
+        const id=String(data.get('id')||'');await request(id?'/api/admin/studio-library/'+encodeURIComponent(id):'/api/admin/studio-library',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+        form.reset();delete form.dataset.currentMedia;delete form.dataset.currentArtwork;form.querySelector('[name="id"]').value='';form.querySelector('button[type="submit"]').textContent='Save '+category;
+        if(status)status.textContent='Saved successfully.';await loadStudioLibrary(category);
+      }catch(error){if(status)status.textContent=error.message||'Save failed.';}finally{restore();}
     });
-    form.addEventListener('reset', () => { delete form.dataset.currentMedia; delete form.dataset.currentArtwork; setTimeout(()=>{const id=form.querySelector('[name="id"]');if(id)id.value='';},0); });
+    form.addEventListener('reset',()=>{delete form.dataset.currentMedia;delete form.dataset.currentArtwork;setTimeout(()=>{const id=form.querySelector('[name="id"]');if(id)id.value='';form.querySelector('button[type="submit"]').textContent='Save '+form.dataset.libraryForm;},0);});
   });
-  document.querySelectorAll('[data-library-search]').forEach(input => input.addEventListener('input',()=>renderStudioLibrary(input.dataset.librarySearch)));
-  document.querySelectorAll('[data-library-section]').forEach(section => section.addEventListener('click',async event => {
-    const category=section.dataset.librarySection, action=event.target.closest('[data-library-edit],[data-library-delete],[data-library-play]');
-    if(!action)return;
-    const id=Number(action.dataset.libraryEdit||action.dataset.libraryDelete||action.dataset.libraryPlay);
-    const item=studioLibraryCache[category].find(entry=>Number(entry.id)===id); if(!item)return;
-    if(action.hasAttribute('data-library-play')) {
-      const player=$('#frequencyPreviewPlayer'); if(player){player.src=item.media_url||item.external_url||'';player.load();player.play().catch(()=>{});}
-      setText('#frequencyPreviewTitle',item.title);
-      const art=$('#frequencyPreviewArt'); if(art){art.textContent='';art.style.backgroundImage=item.artwork_url?'url("'+item.artwork_url.replace(/["\\]/g,'')+'")':'';}
-      return;
-    }
-    if(action.hasAttribute('data-library-delete')) {
-      if(!confirm('Delete "'+item.title+'"?'))return;
-      try{await request('/api/admin/studio-library/'+id,{method:'DELETE'});await loadStudioLibrary(category);}catch(error){alert(error.message);}
-      return;
-    }
-    const form=$('[data-library-form="'+category+'"]'); if(!form)return;
-    form.querySelector('[name="id"]').value=item.id; form.querySelector('[name="title"]').value=item.title||'';
-    form.querySelector('[name="description"]').value=item.description||'';form.querySelector('[name="external_url"]').value=item.external_url||'';
-    form.querySelector('[name="published"]').checked=Number(item.published)!==0;
-    form.dataset.currentMedia=item.media_url||'';form.dataset.currentArtwork=item.artwork_url||'';
-    form.querySelector('button[type="submit"]').textContent='Save changes';
-    form.scrollIntoView({behavior:'smooth',block:'start'});
+  document.querySelectorAll('[data-library-search],[data-library-filter],[data-library-sort]').forEach(input=>input.addEventListener(input.matches('[data-library-search]')?'input':'change',()=>renderStudioLibrary(input.dataset.librarySearch||input.dataset.libraryFilter||input.dataset.librarySort)));
+  document.querySelectorAll('[data-library-refresh]').forEach(button=>button.addEventListener('click',()=>loadStudioLibrary(button.dataset.libraryRefresh)));
+  document.querySelectorAll('[data-library-select-all]').forEach(input=>input.addEventListener('change',()=>{
+    const category=input.dataset.librarySelectAll,query=String($('[data-library-search="'+category+'"]')?.value||'').toLowerCase(),filter=$('[data-library-filter="'+category+'"]')?.value||'all';
+    studioLibraryCache[category].filter(item=>(String(item.title||'')+' '+String(item.description||'')).toLowerCase().includes(query)&&(filter==='all'||(Number(item.published)?'published':'draft')===filter)).forEach(item=>input.checked?studioLibrarySelected[category].add(Number(item.id)):studioLibrarySelected[category].delete(Number(item.id)));renderStudioLibrary(category);
+  }));
+  document.querySelectorAll('[data-library-bulk]').forEach(button=>button.addEventListener('click',async()=>{
+    const category=button.dataset.libraryCategory,action=button.dataset.libraryBulk,ids=[...studioLibrarySelected[category]];if(!ids.length)return;if(action==='delete'&&!confirm('Delete '+ids.length+' selected items?'))return;
+    const restore=setButtonBusy(button,true,'Working…');
+    try{for(const id of ids){if(action==='delete')await request('/api/admin/studio-library/'+id,{method:'DELETE'});else{const item=studioLibraryCache[category].find(row=>Number(row.id)===id);if(item)await request('/api/admin/studio-library/'+id,{method:'PUT',body:JSON.stringify({...item,published:action==='publish'?1:0})});}}await loadStudioLibrary(category);}
+    catch(error){alert(error.message||'Bulk action failed.');}finally{restore();}
+  }));
+  document.querySelectorAll('[data-library-section]').forEach(section=>section.addEventListener('click',async event=>{
+    const category=section.dataset.librarySection,action=event.target.closest('[data-library-edit],[data-library-delete],[data-library-play],[data-library-toggle],[data-library-duplicate]'),selection=event.target.closest('[data-library-select]');
+    if(selection){const id=Number(selection.dataset.librarySelect);selection.checked?studioLibrarySelected[category].add(id):studioLibrarySelected[category].delete(id);renderStudioLibrary(category);return;}if(!action)return;
+    const id=Number(action.dataset.libraryEdit||action.dataset.libraryDelete||action.dataset.libraryPlay||action.dataset.libraryToggle||action.dataset.libraryDuplicate),item=studioLibraryCache[category].find(entry=>Number(entry.id)===id);if(!item)return;
+    if(action.hasAttribute('data-library-play')){const preview=$('[data-library-preview="'+id+'"]');if(preview){const show=preview.hidden;section.querySelectorAll('.library-item-preview').forEach(node=>{node.hidden=true;node.querySelectorAll('audio,video').forEach(player=>player.pause());});preview.hidden=!show;if(show)preview.querySelector('audio,video')?.play().catch(()=>{});}return;}
+    if(action.hasAttribute('data-library-toggle')){try{await request('/api/admin/studio-library/'+id,{method:'PUT',body:JSON.stringify({...item,published:Number(item.published)?0:1})});await loadStudioLibrary(category);}catch(error){alert(error.message);}return;}
+    if(action.hasAttribute('data-library-duplicate')){try{await request('/api/admin/studio-library',{method:'POST',body:JSON.stringify({...item,title:item.title+' (Copy)',published:0,sort_order:Number(item.sort_order||0)+1})});await loadStudioLibrary(category);}catch(error){alert(error.message);}return;}
+    if(action.hasAttribute('data-library-delete')){if(!confirm('Delete "'+item.title+'"?'))return;try{await request('/api/admin/studio-library/'+id,{method:'DELETE'});await loadStudioLibrary(category);}catch(error){alert(error.message);}return;}
+    const form=$('[data-library-form="'+category+'"]');if(!form)return;
+    form.querySelector('[name="id"]').value=item.id;form.querySelector('[name="title"]').value=item.title||'';form.querySelector('[name="description"]').value=item.description||'';form.querySelector('[name="external_url"]').value=item.external_url||'';form.querySelector('[name="published"]').checked=Number(item.published)!==0;
+    if(form.querySelector('[name="sort_order"]'))form.querySelector('[name="sort_order"]').value=Number(item.sort_order||0);
+    form.dataset.currentMedia=item.media_url||'';form.dataset.currentArtwork=item.artwork_url||'';form.querySelector('button[type="submit"]').textContent='Save changes';form.scrollIntoView({behavior:'smooth',block:'start'});
   }));
   async function loadBackgroundSoundSettings() {
     try {
