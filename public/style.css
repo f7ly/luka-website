@@ -1769,10 +1769,17 @@ body.is-loading footer {
   visibility:hidden!important;
   animation:none!important;
 }
-body.is-loaded .header,
+body.is-loaded .header {
+  /* Do not animate transform here: the pill header uses translateX(-50%) for centering. */
+  animation:siteHeaderReveal .9s ease both;
+}
 body.is-loaded main,
 body.is-loaded footer {
   animation:siteContentReveal .9s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes siteHeaderReveal {
+  from { opacity:0; }
+  to { opacity:1; }
 }
 @keyframes siteContentReveal {
   from { opacity:0; transform:translateY(10px); }
