@@ -20,7 +20,7 @@
 
   const tabTitles = {
     dashboard: 'Overview',
-    content: 'Discography & Visuals',
+    content: 'Discography',
     pages: 'Site Pages',
     settings: 'Profile & Links',
     tickets: 'Support Inbox'
@@ -605,7 +605,6 @@
       if (label === 'open') state.ticketFilter = 'open';
       else if (label.includes('progress')) state.ticketFilter = 'in_progress';
       else if (label === 'closed') state.ticketFilter = 'closed';
-      else if (label.includes('progress')) state.ticketFilter = 'in_progress';
       else state.ticketFilter = 'all';
 
       renderTickets();
