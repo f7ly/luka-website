@@ -358,7 +358,6 @@
     if (coverLink) coverLink.disabled = isVisual || mode !== 'link';
     if (coverFile) coverFile.disabled = isVisual || mode !== 'file';
     if (visualFile) visualFile.disabled = !isVisual;
-    if (visualUrl) visualUrl.disabled = !isVisual;
   }
 
   function resetLinkPreview() {
