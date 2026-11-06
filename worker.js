@@ -974,8 +974,9 @@ export default {
       if (path.startsWith('/api/admin/')) {
         if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
-        await ensureCoreTables(env);
-
+        // Supabase is active for public content, settings, CMS libraries,
+        // release metadata, support tickets, analytics and activity.
+        // D1 remains temporarily for admin sessions and YouTube OAuth state/tokens.
         // One-time, authenticated D1 export for the Supabase migration.
         // Sensitive auth/session and OAuth state tables are deliberately excluded.
         if (path === '/api/admin/export-d1' && request.method === 'GET') {
@@ -1134,7 +1135,7 @@ export default {
               ok: true,
               connected: true,
               provider: 'supabase',
-              activeDatabase: 'D1',
+              activeDatabase: 'Supabase',
               message: 'Supabase credentials and REST connection are valid.'
             });
           } catch (error) {
@@ -1143,7 +1144,7 @@ export default {
               ok: false,
               connected: false,
               provider: 'supabase',
-              activeDatabase: 'D1',
+              activeDatabase: 'Supabase',
               error: cleanText(error?.message || 'Supabase connection failed', 240)
             }, 503);
           }
