@@ -8,10 +8,11 @@ const worker = read('src/worker/index.js');
 const entry = read('worker.js');
 const wrangler = read('wrangler.toml');
 
-const ids = [...adminHtml.matchAll(/\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
-assert.equal(new Set(ids).size, ids.length, 'admin.html must not contain duplicate IDs');
+const ids = [...adminHtml.matchAll(/\b id=["']([^"']+)["']/g)].map((match) => match[1]);
+const normalizedIds = [...adminHtml.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+assert.equal(new Set(normalizedIds).size, normalizedIds.length, 'admin.html must not contain duplicate IDs');
 
-const sections = new Set([...adminHtml.matchAll(/<section\\b[^>]*id=["']([^"']+)["']/g)].map((match) => match[1]));
+const sections = new Set([...adminHtml.matchAll(/<section\b[^>]*id=["']([^"']+)["']/g)].map((match) => match[1]));
 const navTargets = [...adminHtml.matchAll(/data-section=["']([^"']+)["']/g)].map((match) => match[1]);
 for (const target of navTargets) {
   assert.ok(sections.has(target), 'Navigation target has no section: ' + target);
@@ -40,7 +41,7 @@ for (const route of [
   assert.ok(worker.includes(route), 'Missing Worker route contract: ' + route);
 }
 
-assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\\s*=/.test(adminJs), 'Supabase secret must never appear in browser code');
-assert.ok(!/DROP\\s+TABLE/i.test(worker), 'Routine Worker code must not drop production tables');
+assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(adminJs), 'Supabase secret must never appear in browser code');
+assert.ok(!/DROP\s+TABLE/i.test(worker), 'Routine Worker code must not drop production tables');
 
 console.log('LuKa repository structure checks passed.');
