@@ -914,7 +914,7 @@
     const videos = youtubeStudioState.feed === 'popular' ? (data.popular || []) : (data.latest || []);
     const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const rows = [['Title','URL','Published','Views'], ...videos.map(video => [video.title,video.url,video.publishedAt,video.views ?? ''])];
-    const csv = '\\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'luka-youtube-' + youtubeStudioState.feed + '.csv';
