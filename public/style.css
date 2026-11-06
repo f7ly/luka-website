@@ -1526,3 +1526,108 @@ html[dir="rtl"] .streaming-card .streaming-arrow {
 html[dir="rtl"] .streaming-card:hover .streaming-arrow {
   transform:translate(4px,-4px);
 }
+
+
+/* LuKa platform outbound icon — SVG in both language directions */
+.streaming-arrow {
+  width:34px;height:34px;display:grid;place-items:center;
+  color:var(--text-muted);font-size:0;line-height:0;
+  transition:color .25s ease,transform .3s cubic-bezier(.2,.8,.2,1);
+}
+.streaming-arrow svg {
+  width:22px;height:22px;display:block;max-width:none;
+  fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.streaming-card:hover .streaming-arrow {
+  color:var(--text);transform:translate(3px,-3px);
+}
+html[dir="rtl"] .streaming-card:hover .streaming-arrow {
+  transform:translate(3px,-3px);
+}
+
+/* LuKa cinematic loading screen */
+.preloader {
+  isolation:isolate;overflow:hidden;
+  background:
+    radial-gradient(ellipse at 50% 42%,rgba(255,255,255,.075),transparent 38%),
+    radial-gradient(ellipse at 50% 100%,rgba(255,255,255,.035),transparent 45%),
+    #030303;
+}
+.preloader::before,.preloader::after {
+  content:"";position:absolute;inset:7%;border:1px solid rgba(255,255,255,.055);
+  border-radius:50%;transform:scaleX(1.35) rotate(-18deg);
+  pointer-events:none;
+}
+.preloader::after {
+  inset:15%;transform:scaleX(.8) rotate(28deg);
+  border-color:rgba(255,255,255,.035);
+}
+.preloader-core {
+  position:absolute;width:min(68vw,560px);aspect-ratio:1;
+  left:50%;top:43%;transform:translate(-50%,-50%);
+  display:grid;place-items:center;pointer-events:none;
+}
+.preloader-glow {
+  position:absolute;width:48%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff 0%,#a6a6a6 8%,#343434 28%,#080808 62%,transparent 72%);
+  filter:blur(1px);opacity:.72;
+  box-shadow:0 0 70px rgba(255,255,255,.12),inset -18px -22px 36px rgba(0,0,0,.9);
+  animation:preloaderSphere 5s ease-in-out infinite alternate;
+}
+.preloader-orbit {
+  position:absolute;width:76%;height:34%;border:1px solid rgba(255,255,255,.22);
+  border-radius:50%;transform:rotate(-28deg);
+  box-shadow:0 0 22px rgba(255,255,255,.035);
+  animation:preloaderOrbit 8s linear infinite;
+}
+.preloader-orbit.orbit-two {
+  width:92%;height:48%;transform:rotate(58deg);
+  border-color:rgba(255,255,255,.12);animation-duration:12s;animation-direction:reverse;
+}
+.preloader-orbit.orbit-three {
+  width:62%;height:88%;transform:rotate(68deg);
+  border-color:rgba(255,255,255,.08);animation-duration:16s;
+}
+.preloader-brand {
+  position:relative;z-index:2;margin-top:min(42vh,300px);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+.preloader-text {
+  font-family:var(--font-main);font-size:clamp(54px,12vw,112px);
+  font-weight:600;letter-spacing:-.085em;line-height:.9;
+  color:#f4f4f4;text-shadow:0 4px 32px rgba(255,255,255,.16);
+  animation:preloaderWord 2.2s ease-in-out infinite alternate;
+}
+.preloader-reg {
+  display:inline-block;font-size:.16em;letter-spacing:0;
+  vertical-align:top;margin:.08em 0 0 .2em;font-weight:300;
+}
+.preloader-caption {
+  color:rgba(255,255,255,.52);font:10px/1 var(--font-mono);
+  letter-spacing:.34em;margin-left:.34em;
+}
+.preloader-progress {
+  display:block;position:relative;width:112px;height:1px;
+  margin-top:13px;background:rgba(255,255,255,.14);overflow:hidden;
+}
+.preloader-progress i {
+  display:block;width:38%;height:100%;background:#fff;
+  box-shadow:0 0 12px rgba(255,255,255,.8);
+  animation:preloaderProgress 1.8s cubic-bezier(.65,0,.35,1) infinite;
+}
+.preloader.hidden .preloader-core { animation:preloaderExit .8s ease forwards; }
+@keyframes preloaderSphere { from{transform:scale(.94) rotate(-8deg);filter:brightness(.8)} to{transform:scale(1.04) rotate(8deg);filter:brightness(1.2)} }
+@keyframes preloaderOrbit { to{rotate:360deg} }
+@keyframes preloaderWord { from{opacity:.72;transform:translateY(3px)} to{opacity:1;transform:translateY(-2px)} }
+@keyframes preloaderProgress { 0%{transform:translateX(-130%)} 100%{transform:translateX(360%)} }
+@keyframes preloaderExit { to{transform:translate(-50%,-50%) scale(1.12);opacity:0} }
+@media(max-width:600px) {
+  .preloader-core {top:40%;width:92vw;}
+  .preloader-brand {margin-top:38vh;}
+  .preloader-caption {font-size:9px;letter-spacing:.25em;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .preloader-text,.preloader-glow,.preloader-orbit,.preloader-progress i {animation:none!important;}
+  .preloader-progress i {width:65%;transform:none;}
+}
