@@ -221,6 +221,8 @@
     }
 
     setText('#dashboardTicketsCount', String(openTickets.length));
+    setText('#dashboardPublishedCount', String(publishedItems.length));
+    renderActivity();
 
     // Update common stat targets when they exist in the supplied dashboard HTML.
     setText('#dashboardReleasesCount', String(state.items.filter((item) => item.kind === 'release').length));
@@ -234,6 +236,16 @@
     if (releasesStat) releasesStat.textContent = String(state.items.filter((item) => item.kind === 'release').length);
     if (visualsStat) visualsStat.textContent = String(state.items.filter((item) => item.kind === 'visual').length);
     if (ticketsStat) ticketsStat.textContent = String(openTickets.length);
+  }
+
+  function renderActivity() {
+    const body=$('#activityList'); if(!body)return;
+    const entries=[
+      ...state.items.map(item=>({action:item.kind==='release'?'Release added':'Visual added',item:item.title||'Untitled',date:item.created_at,status:Number(item.published)?'Published':'Hidden',cls:Number(item.published)?'published':'pending'})),
+      ...state.tickets.map(ticket=>({action:'Support ticket received',item:'#'+ticket.id+' — '+(ticket.subject||'Support'),date:ticket.created_at,status:ticket.status==='closed'?'Closed':ticket.status==='in_progress'?'In Progress':'Open',cls:ticket.status==='closed'?'published':'pending'}))
+    ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,8);
+    if(!entries.length){body.innerHTML='<tr><td colspan="4">No activity yet.</td></tr>';return;}
+    body.innerHTML=entries.map(e=>`<tr><td>${escapeHtml(e.action)}</td><td>${escapeHtml(e.item)}</td><td>${escapeHtml(formatDate(e.date))}</td><td><span class="status-pill ${e.cls}">${escapeHtml(e.status)}</span></td></tr>`).join('');
   }
 
   // ------------------------------------------------------------
@@ -491,8 +503,9 @@
       const keys = [
         'artist_name', 'artist_bio', 'youtube', 'instagram', 'x',
         'apple_music', 'spotify', 'hero_subtitle', 'hero_title_1',
-        'hero_title_2', 'hero_desc', 'music_title', 'music_desc',
-        'youtube_title', 'streaming_title', 'support_title', 'support_desc'
+        'hero_title_2', 'hero_desc', 'hero_btn', 'music_title', 'music_desc',
+        'visuals_title', 'visuals_desc', 'youtube_title', 'youtube_desc',
+        'streaming_title', 'streaming_desc', 'support_title', 'support_desc', 'footer_text'
       ];
 
       keys.forEach((key) => {
@@ -549,9 +562,10 @@
       const body = {};
 
       [
-        'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc',
-        'music_title', 'music_desc', 'youtube_title', 'streaming_title',
-        'support_title', 'support_desc'
+        'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
+        'music_title', 'music_desc', 'visuals_title', 'visuals_desc',
+        'youtube_title', 'youtube_desc', 'streaming_title', 'streaming_desc',
+        'support_title', 'support_desc', 'footer_text'
       ].forEach((key) => {
         const element = $('#' + key);
         if (element) body[key] = element.value.trim();
@@ -739,18 +753,52 @@
   // Initial load
   // ------------------------------------------------------------
 
-  async function initialize() {
-    await Promise.allSettled([
-      loadItems(),
-      loadSettings(),
-      loadTickets()
-    ]);
-
-    const initialActive = $('.nav-item.active[data-section]')?.dataset.section;
-    if (initialActive) {
-      setText('#pageTitle', tabTitles[initialActive] || 'Control Room');
-    }
+  const loginGate = $('#adminLoginGate');
+  const adminApp = $('#adminApp');
+  const loginForm = $('#adminLoginForm');
+  function showLoginGate(message = '') {
+    if (adminApp) adminApp.hidden = true;
+    document.body.classList.remove('auth-checking');
+    loginGate?.classList.add('is-visible');
+    loginGate?.setAttribute('aria-hidden','false');
+    if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent = message;
+    $('#adminPassword')?.focus();
   }
-
+  function hideLoginGate() {
+    if (adminApp) adminApp.hidden = false;
+    document.body.classList.remove('auth-checking');
+    loginGate?.classList.remove('is-visible');
+    loginGate?.setAttribute('aria-hidden','true');
+    if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent = '';
+  }
+  if (loginForm) loginForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const restore = setButtonBusy(loginForm.querySelector('button[type="submit"]'),true,'Signing in...');
+    try {
+      await request('/api/login',{method:'POST',body:JSON.stringify({username:val('adminUsername'),password:val('adminPassword')})});
+      loginForm.reset();
+      if ($('#adminUsername')) $('#adminUsername').value='LuKa';
+      hideLoginGate();
+      await initializeData();
+    } catch(error) {
+      if ($('#adminLoginStatus')) $('#adminLoginStatus').textContent=error.message||'Sign in failed.';
+      $('#adminPassword')?.focus();
+    } finally { restore(); }
+  });
+  $('#adminLogoutBtn')?.addEventListener('click',async()=>{try{await request('/api/logout',{method:'POST'});}catch{}window.location.reload();});
+  async function initializeData() {
+    await Promise.allSettled([loadItems(),loadSettings(),loadTickets()]);
+    const active=$('.nav-item.active[data-section]')?.dataset.section;
+    if(active)setText('#pageTitle',tabTitles[active]||'Control Room');
+  }
+  async function initialize() {
+    try {
+      const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
+      const session=await response.json();
+      if(!response.ok||!session.authenticated){showLoginGate();return;}
+      hideLoginGate();
+      await initializeData();
+    } catch { showLoginGate('Could not verify your session. Refresh and try again.'); }
+  }
   initialize();
 })();
