@@ -744,6 +744,23 @@ export default {
           MEDIA: Boolean(env.MEDIA && typeof env.MEDIA.put === 'function'),
           ASSETS: Boolean(env.ASSETS && typeof env.ASSETS.fetch === 'function')
         };
+        let schemaReady = false;
+        if (bindings.DB) {
+          try {
+            await Promise.all([
+              ensureCoreTables(env),
+              ensureAdminSessionsTable(env),
+              ensureTicketsTable(env),
+              ensureStudioLibraryTable(env),
+              ensureYouTubeOAuthTables(env),
+              ensureAnalyticsTable(env),
+              ensureStudioTables(env)
+            ]);
+            schemaReady = true;
+          } catch (error) {
+            console.error('Health check schema bootstrap failed:', error.message);
+          }
+        }
         let databaseReady = false;
         if (bindings.DB) {
           try {
@@ -754,8 +771,8 @@ export default {
           }
         }
         const authConfigured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
-        const ok = databaseReady && bindings.MEDIA && bindings.ASSETS;
-        return json({ ok, service: 'luka-official-site', bindings, databaseReady, authConfigured });
+        const ok = schemaReady && databaseReady && bindings.MEDIA && bindings.ASSETS;
+        return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, authConfigured });
       }
 
       if (path === '/api/login' && request.method === 'POST') {
