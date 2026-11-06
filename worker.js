@@ -1,5 +1,5 @@
 const COOKIE = 'luka_admin';
-const SESSION_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
 const APPLE_STOREFRONT = 'us';
 
@@ -27,6 +27,20 @@ async function createSessionToken(env) { const expires=Math.floor(Date.now()/100
 async function hasValidSession(request,env) { try { const cookie=request.headers.get('Cookie')||''; const match=cookie.match(new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)')); if(!match)return false; const parts=match[1].split('.'); if(parts.length!==2)return false; const expires=Number(parts[0]); if(!Number.isSafeInteger(expires)||expires<=Math.floor(Date.now()/1000))return false; const key=await sessionKey(env); return await crypto.subtle.verify('HMAC',key,base64UrlToBytes(parts[1]),encoder.encode('luka_admin:'+expires)); } catch{return false;} }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
 
+async function ensureStudioLibraryTable(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS studio_library (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL CHECK(category IN ('audio','video','frequency')),
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    media_url TEXT DEFAULT '',
+    external_url TEXT DEFAULT '',
+    artwork_url TEXT DEFAULT '',
+    published INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`).run();
+}
 async function ensureYouTubeOAuthTables(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth_states (state TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)").run();
@@ -63,7 +77,7 @@ async function getYouTubeAccessToken(env) {
   return payload.access_token;
 }
 
-function adminCookie(token) { return COOKIE+'='+token+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+SESSION_SECONDS; }
+function adminCookie(token) { return COOKIE+'='+token+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+SESSION_SECONDS+'; Priority=High'; }
 function clearAdminCookie() { return COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0;'; }
 
 // ==========================================
@@ -541,8 +555,8 @@ export default {
 
       // --- Public APIs ---
       if (path === '/api/public' && request.method === 'GET') {
-        const [settings, content] = await Promise.all([getSettings(env), publicContent(env)]);
-        return json({ settings, content });
+        const [settings, content, studioLibrary] = await Promise.all([getSettings(env), publicContent(env), ensureStudioLibraryTable(env).then(() => env.DB.prepare('SELECT id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published FROM studio_library WHERE published=1 ORDER BY sort_order ASC,created_at DESC').all())]);
+        return json({ settings, content, studioLibrary: studioLibrary?.results || [] });
       }
 
       if (path === '/api/youtube' && request.method === 'GET') {
@@ -700,6 +714,42 @@ export default {
           if (!uploadUrl) return json({error:'YouTube did not return a resumable upload URL.'},502);
           await recordStudioActivity(env,'upload started','youtube',title,'Started YouTube video upload');
           return json({uploadUrl,accessToken,expiresIn:3600});
+        }
+
+        if (path === '/api/admin/studio-library' && request.method === 'GET') {
+          await ensureStudioLibraryTable(env);
+          const category=url.searchParams.get('category')||'audio';
+          if(!['audio','video','frequency'].includes(category)) return json({error:'نوع المكتبة غير صالح.'},400);
+          const result=await env.DB.prepare('SELECT * FROM studio_library WHERE category=? ORDER BY sort_order ASC,created_at DESC').bind(category).all();
+          return json({items:result.results||[]});
+        }
+        if (path === '/api/admin/studio-library' && request.method === 'POST') {
+          await ensureStudioLibraryTable(env);
+          const body=await request.json(), category=String(body.category||''), title=cleanText(body.title,120);
+          if(!['audio','video','frequency'].includes(category)||!title) return json({error:'بيانات المحتوى غير مكتملة.'},400);
+          const result=await env.DB.prepare('INSERT INTO studio_library (category,title,description,media_url,external_url,artwork_url,published,sort_order) VALUES (?,?,?,?,?,?,?,?)')
+            .bind(category,title,cleanText(body.description,1000),cleanText(body.media_url,1000),cleanText(body.external_url,1000),cleanText(body.artwork_url,1000),Number(body.published)?1:0,Number(body.sort_order)||0).run();
+          await recordStudioActivity(env,'created',category,result.meta.last_row_id,'Added '+category+': '+title);
+          return json({ok:true,id:result.meta.last_row_id});
+        }
+        const studioItemMatch=path.match(/^\/api\/admin\/studio-library\/(\d+)$/);
+        if(studioItemMatch&&request.method==='PUT'){
+          await ensureStudioLibraryTable(env);
+          const id=Number(studioItemMatch[1]),body=await request.json(),title=cleanText(body.title,120);
+          if(!title)return json({error:'العنوان مطلوب.'},400);
+          const result=await env.DB.prepare('UPDATE studio_library SET title=?,description=?,media_url=?,external_url=?,artwork_url=?,published=?,sort_order=? WHERE id=?')
+            .bind(title,cleanText(body.description,1000),cleanText(body.media_url,1000),cleanText(body.external_url,1000),cleanText(body.artwork_url,1000),Number(body.published)?1:0,Number(body.sort_order)||0,id).run();
+          if(!result.meta.changes)return json({error:'العنصر غير موجود.'},404);
+          await recordStudioActivity(env,'updated','studio library',id,'Updated: '+title);
+          return json({ok:true,id});
+        }
+        if(studioItemMatch&&request.method==='DELETE'){
+          await ensureStudioLibraryTable(env);
+          const id=Number(studioItemMatch[1]);
+          const result=await env.DB.prepare('DELETE FROM studio_library WHERE id=?').bind(id).run();
+          if(!result.meta.changes)return json({error:'العنصر غير موجود.'},404);
+          await recordStudioActivity(env,'deleted','studio library',id,'Deleted library item');
+          return json({ok:true,id});
         }
 
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
