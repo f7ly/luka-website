@@ -26,6 +26,43 @@ async function sessionKey(env) { const secret=String(env.SESSION_SECRET||''); if
 async function createSessionToken(env) { const expires=Math.floor(Date.now()/1000)+SESSION_SECONDS; const key=await sessionKey(env); const signature=await crypto.subtle.sign('HMAC',key,encoder.encode('luka_admin:'+expires)); return expires+'.'+bytesToBase64Url(signature); }
 async function hasValidSession(request,env) { try { const cookie=request.headers.get('Cookie')||''; const match=cookie.match(new RegExp('(?:^|;\\s*)'+COOKIE+'=([^;]+)')); if(!match)return false; const parts=match[1].split('.'); if(parts.length!==2)return false; const expires=Number(parts[0]); if(!Number.isSafeInteger(expires)||expires<=Math.floor(Date.now()/1000))return false; const key=await sessionKey(env); return await crypto.subtle.verify('HMAC',key,base64UrlToBytes(parts[1]),encoder.encode('luka_admin:'+expires)); } catch{return false;} }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
+
+async function ensureYouTubeOAuthTables(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth_states (state TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)").run();
+}
+async function youtubeTokenKey(env) {
+  const secret = String(env.SESSION_SECRET || '');
+  if (secret.length < 32) throw new Error('SESSION_SECRET is not configured');
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(secret + ':youtube-oauth-token:v1'));
+  return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt','decrypt']);
+}
+async function encryptYouTubeToken(env, value) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, await youtubeTokenKey(env), encoder.encode(value));
+  return bytesToBase64Url(iv) + '.' + bytesToBase64Url(new Uint8Array(encrypted));
+}
+async function decryptYouTubeToken(env, value) {
+  const [ivPart, dataPart] = String(value || '').split('.');
+  if (!ivPart || !dataPart) throw new Error('Stored YouTube token is invalid');
+  const decrypted = await crypto.subtle.decrypt({ name:'AES-GCM', iv:base64UrlToBytes(ivPart) }, await youtubeTokenKey(env), base64UrlToBytes(dataPart));
+  return new TextDecoder().decode(decrypted);
+}
+async function getYouTubeAccessToken(env) {
+  await ensureYouTubeOAuthTables(env);
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) throw new Error('أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في Cloudflare Worker Secrets أولاً.');
+  const row = await env.DB.prepare('SELECT refresh_token FROM youtube_oauth WHERE id=1').first();
+  if (!row?.refresh_token) throw new Error('اربط قناة YouTube أولاً من لوحة التحكم.');
+  const refreshToken = await decryptYouTubeToken(env, row.refresh_token);
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,refresh_token:refreshToken,grant_type:'refresh_token'})
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.access_token) throw new Error(payload.error_description || payload.error || 'Google token refresh failed');
+  return payload.access_token;
+}
+
 function adminCookie(token) { return COOKIE+'='+token+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+SESSION_SECONDS; }
 function clearAdminCookie() { return COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0;'; }
 
@@ -391,6 +428,36 @@ export default {
     const path = url.pathname;
 
     try {
+
+      // YouTube OAuth callback — state is single-use and stored server-side.
+      if (path === '/api/youtube/oauth/callback' && request.method === 'GET') {
+        const code = url.searchParams.get('code') || '';
+        const state = url.searchParams.get('state') || '';
+        if (!code || !state) return new Response('Google authorization was cancelled or incomplete.', { status:400 });
+        await ensureYouTubeOAuthTables(env);
+        const stateRow = await env.DB.prepare('SELECT state FROM youtube_oauth_states WHERE state=? AND expires_at>?').bind(state, Math.floor(Date.now()/1000)).first();
+        await env.DB.prepare('DELETE FROM youtube_oauth_states WHERE state=?').bind(state).run();
+        if (!stateRow) return new Response('Authorization state expired. Return to LuKa Studio and connect again.', { status:400 });
+        if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return new Response('Google OAuth secrets are missing in Cloudflare.', { status:503 });
+        const redirectUri = url.origin + '/api/youtube/oauth/callback';
+        const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:redirectUri,grant_type:'authorization_code'}) });
+        const tokenData = await tokenResponse.json();
+        if (!tokenResponse.ok || !tokenData.access_token) return new Response('Google token exchange failed: ' + cleanText(tokenData.error_description || tokenData.error, 300), { status:400 });
+        const channelResponse = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet%2Cid&mine=true', { headers:{authorization:'Bearer '+tokenData.access_token} });
+        const channelData = await channelResponse.json();
+        const channel = channelData.items?.[0];
+        if (!channel) return new Response('No YouTube channel was found on this Google account.', { status:400 });
+        let refreshToken = tokenData.refresh_token;
+        if (!refreshToken) {
+          const old = await env.DB.prepare('SELECT refresh_token FROM youtube_oauth WHERE id=1').first();
+          if (old?.refresh_token) refreshToken = await decryptYouTubeToken(env, old.refresh_token);
+        }
+        if (!refreshToken) return new Response('Google did not issue a refresh token. Revoke the existing LuKa Studio app access in your Google Account and connect again.', { status:400 });
+        const encrypted = await encryptYouTubeToken(env, refreshToken);
+        await env.DB.prepare("INSERT INTO youtube_oauth (id,refresh_token,channel_id,channel_title,updated_at) VALUES (1,?,?,?,datetime('now')) ON CONFLICT(id) DO UPDATE SET refresh_token=excluded.refresh_token,channel_id=excluded.channel_id,channel_title=excluded.channel_title,updated_at=datetime('now')").bind(encrypted, channel.id, cleanText(channel.snippet?.title, 160)).run();
+        return Response.redirect(url.origin + '/admin?youtube=connected', 302);
+      }
+
       // --- Secure Admin Authentication ---
       if (path === '/api/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
@@ -583,6 +650,58 @@ export default {
       if (path.startsWith('/api/admin/')) {
         if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+
+        if (path === '/api/admin/youtube/connect' && request.method === 'GET') {
+          if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error:'أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في Cloudflare Worker Secrets.' },503);
+          await ensureYouTubeOAuthTables(env);
+          const state = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+          await env.DB.prepare('INSERT INTO youtube_oauth_states (state,expires_at) VALUES (?,?)').bind(state,Math.floor(Date.now()/1000)+600).run();
+          const redirectUri = url.origin + '/api/youtube/oauth/callback';
+          const params = new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly',access_type:'offline',prompt:'consent',include_granted_scopes:'true',state});
+          return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString()});
+        }
+        if (path === '/api/admin/youtube/status' && request.method === 'GET') {
+          await ensureYouTubeOAuthTables(env);
+          const row = await env.DB.prepare('SELECT channel_id,channel_title,updated_at FROM youtube_oauth WHERE id=1').first();
+          return json({configured:Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),connected:Boolean(row),channelId:row?.channel_id||'',channelTitle:row?.channel_title||'',updatedAt:row?.updated_at||''});
+        }
+        if (path === '/api/admin/youtube/disconnect' && request.method === 'POST') {
+          await ensureYouTubeOAuthTables(env);
+          await env.DB.prepare('DELETE FROM youtube_oauth WHERE id=1').run();
+          await recordStudioActivity(env,'disconnected','youtube','channel','Disconnected YouTube channel');
+          return json({ok:true});
+        }
+        if (path === '/api/admin/youtube/upload-session' && request.method === 'POST') {
+          const body = await request.json();
+          const fileSize = Number(body.size || 0);
+          const mimeType = cleanText(body.mimeType || 'application/octet-stream',120);
+          const metadata = body.metadata || {};
+          const title = cleanText(metadata.title,100);
+          if (!title) return json({error:'عنوان الفيديو مطلوب.'},400);
+          if (!Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 256 * 1024 * 1024 * 1024) return json({error:'حجم الملف غير صالح أو يتجاوز حد YouTube البالغ 256GB.'},400);
+          const privacy = ['private','unlisted','public'].includes(metadata.privacyStatus) ? metadata.privacyStatus : 'private';
+          const publishAt = cleanText(metadata.publishAt,40);
+          if (publishAt && privacy !== 'private') return json({error:'الجدولة تتطلب جعل الفيديو خاصاً أولاً.'},400);
+          const accessToken = await getYouTubeAccessToken(env);
+          const videoResource = {
+            snippet:{title,description:cleanText(metadata.description,5000),tags:Array.isArray(metadata.tags)?metadata.tags.slice(0,30).map(tag=>cleanText(tag,50)).filter(Boolean):[],categoryId:/^\d{1,3}$/.test(String(metadata.categoryId||''))?String(metadata.categoryId):'10'},
+            status:{privacyStatus:privacy,selfDeclaredMadeForKids:Boolean(metadata.madeForKids),...(publishAt?{publishAt}: {})}
+          };
+          const initResponse = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet%2Cstatus', {
+            method:'POST',
+            headers:{authorization:'Bearer '+accessToken,'content-type':'application/json; charset=UTF-8','x-upload-content-length':String(fileSize),'x-upload-content-type':mimeType},
+            body:JSON.stringify(videoResource)
+          });
+          if (!initResponse.ok) {
+            const detail = await initResponse.text();
+            return json({error:'YouTube upload session failed: '+cleanText(detail,500)},initResponse.status);
+          }
+          const uploadUrl = initResponse.headers.get('Location');
+          if (!uploadUrl) return json({error:'YouTube did not return a resumable upload URL.'},502);
+          await recordStudioActivity(env,'upload started','youtube',title,'Started YouTube video upload');
+          return json({uploadUrl,accessToken,expiresIn:3600});
+        }
+
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
         if (path === '/api/admin/analytics' && request.method === 'GET') {
           await ensureAnalyticsTable(env);
