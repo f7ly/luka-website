@@ -169,6 +169,9 @@ async function ensureCoreTables(env) {
         ('background_audio_echo','12')
       `).run();
 
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_content_public_order ON content(published,sort_order ASC,created_at DESC)').run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_content_kind_order ON content(kind,sort_order ASC,created_at DESC)').run();
+
     })().catch(error => {
       coreTablesReady = null;
       throw error;
@@ -321,9 +324,16 @@ function clearAdminCookie() { return COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Sec
 let analyticsTableReady;
 async function ensureAnalyticsTable(env) {
   if (!analyticsTableReady) {
-    analyticsTableReady = env.DB.prepare(
-      'CREATE TABLE IF NOT EXISTS site_visits (visit_date TEXT PRIMARY KEY, visits INTEGER NOT NULL DEFAULT 0)'
-    ).run().catch(error => { analyticsTableReady = null; throw error; });
+    analyticsTableReady = (async () => {
+      await env.DB.prepare(
+        'CREATE TABLE IF NOT EXISTS site_visits (visit_date TEXT PRIMARY KEY, visits INTEGER NOT NULL DEFAULT 0)'
+      ).run();
+      const info = await env.DB.prepare('PRAGMA table_info(site_visits)').all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      if (!columns.has('visit_date')) throw new Error('D1 site_visits table is missing visit_date; existing data was not changed.');
+      if (!columns.has('visits')) await env.DB.prepare('ALTER TABLE site_visits ADD COLUMN visits INTEGER NOT NULL DEFAULT 0').run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date)').run();
+    })().catch(error => { analyticsTableReady = null; throw error; });
   }
   await analyticsTableReady;
 }
