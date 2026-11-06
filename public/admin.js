@@ -10,6 +10,9 @@
 
   const editor = $('#editor');
 
+  // ==========================================
+  // HTTP Helper
+  // ==========================================
   const request = async (url, opts = {}) => {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -40,6 +43,9 @@
     } catch { return iso; }
   };
 
+  // ==========================================
+  // Tabs
+  // ==========================================
   $$('.tab').forEach((button) => {
     button.addEventListener('click', () => {
       $$('.tab').forEach((tab) => tab.classList.toggle('active', tab === button));
@@ -51,6 +57,9 @@
     });
   });
 
+  // ==========================================
+  // Content Editor
+  // ==========================================
   $('#newItem').addEventListener('click', () => openEditor());
   $('#cancelEdit').addEventListener('click', () => editor.classList.add('hidden'));
 
@@ -180,6 +189,9 @@
     }
   });
 
+  // ==========================================
+  // Settings
+  // ==========================================
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
@@ -210,6 +222,9 @@
     }
   });
 
+  // ==========================================
+  // TICKETS (ADMIN ONLY)
+  // ==========================================
   async function loadTickets() {
     try {
       const data = await request('/api/admin/tickets');
@@ -273,7 +288,8 @@
   function bindTicketActions() {
     $$('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        window.open(`/ticket.html?id=${btn.dataset.view}&admin=1`, '_blank');
+        // الانتقال مباشرة لنفس صفحة الزائر في نفس التبويب
+        window.location.href = `/ticket.html?id=${btn.dataset.view}&admin=1`;
       });
     });
   }
@@ -288,6 +304,9 @@
 
   $('#refreshTickets')?.addEventListener('click', loadTickets);
 
+  // ==========================================
+  // INIT
+  // ==========================================
   loadItems();
   loadSettings();
   loadTickets();
