@@ -15,7 +15,7 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="/admin.css?v=20261106-4">
+  <link rel="stylesheet" href="/admin.css?v=20261106-library-workspace">
 </head>
 
 <body class="auth-checking">
@@ -212,6 +212,9 @@
             </div>
 
             <div class="toolbar-right">
+              <label class="library-control"><span>Visibility</span><select id="contentVisibilityFilter"><option value="all">All items</option><option value="published">Published</option><option value="hidden">Hidden drafts</option></select></label>
+              <label class="library-control"><span>Sort</span><select id="contentSort"><option value="newest">Recently added</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option><option value="order">Custom order</option></select></label>
+              <button id="refreshContentBtn" class="btn btn-ghost" type="button">Refresh</button>
               <button id="addContentBtn" class="btn btn-primary" type="button" aria-controls="contentFormWrap" aria-expanded="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                   <line x1="12" y1="5" x2="12" y2="19"/>
@@ -360,6 +363,16 @@
               </div>
 
             </form>
+          </div>
+          <div id="contentBulkBar" class="content-bulk-bar" hidden>
+            <label><input id="contentSelectAll" type="checkbox"> Select all visible</label>
+            <span id="contentSelectionCount">0 selected</span>
+            <div class="bulk-actions">
+              <button type="button" class="btn btn-ghost" data-bulk-action="publish">Publish</button>
+              <button type="button" class="btn btn-ghost" data-bulk-action="hide">Hide</button>
+              <button type="button" class="btn btn-ghost danger" data-bulk-action="delete">Delete selected</button>
+              <button type="button" class="btn btn-ghost" data-bulk-action="clear">Clear</button>
+            </div>
           </div>
           <span id="contentStatus" class="status-text" role="status" aria-live="polite"></span>
 
