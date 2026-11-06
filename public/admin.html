@@ -260,26 +260,32 @@
                     <strong>Upload gallery image</strong>
                     <span>Images only — no audio or playback is used in Visuals.</span>
                   </div>
-                  <label for="visualImageFile">Image file</label>
+                  <label for="visualImageFile">Choose image to upload or replace</label>
                   <input id="visualImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+                  <small class="form-hint">No links needed. When editing, leave this empty to keep the current image.</small>
                   <div class="visual-crop-controls">
-                    <label for="visualImagePreset">Image format / crop size</label>
+                    <label for="visualImagePreset">Canvas format</label>
                     <select id="visualImagePreset">
-                      <option value="landscape">YouTube / Landscape — 16:9</option>
-                      <option value="story">Snapchat / Story — 9:16</option>
-                      <option value="portrait">Portrait post — 4:5</option>
-                      <option value="square">Square — 1:1</option>
-                      <option value="original">Keep original dimensions</option>
+                      <option value="landscape">Landscape · 16:9</option>
+                      <option value="story">Story / Snapchat · 9:16</option>
+                      <option value="portrait">Portrait · 4:5</option>
+                      <option value="square">Square · 1:1</option>
                     </select>
-                    <small class="form-hint">The image is cropped and resized before upload. The preview shows exactly what will be published.</small>
-                    <div id="visualCropPreview" class="visual-crop-preview" data-ratio="16 / 9" hidden>
-                      <img id="visualCropPreviewImage" alt="Image crop preview">
+                    <div id="visualCropPreview" class="visual-crop-preview" hidden>
+                      <canvas id="visualCropCanvas" aria-label="Interactive image crop area"></canvas>
+                      <span class="crop-help">Drag image to adjust crop</span>
                     </div>
-                    <small id="visualCropDimensions" class="form-hint"></small>
+                    <label for="visualCropZoom">Zoom</label>
+                    <input id="visualCropZoom" type="range" min="1" max="3" step="0.01" value="1">
+                    <div class="crop-actions">
+                      <small id="visualCropDimensions" class="form-hint"></small>
+                      <button type="button" id="visualCropReset" class="btn btn-ghost">Reset crop</button>
+                    </div>
                   </div>
-                  <small class="form-hint">JPG, PNG, WEBP or GIF. The website receives a correctly sized image.</small>
-                  <label for="visualImageUrl" style="margin-top:12px">Or use an existing image URL</label>
-                  <input id="visualImageUrl" type="url" inputmode="url" placeholder="https://.../image.jpg">
+                  <div id="visualCurrentImage" class="visual-current-image" hidden>
+                    <small class="form-hint">Current published image</small>
+                    <img id="visualCurrentImagePreview" alt="Current visual image">
+                  </div>
                 </div>
 
                 <div class="input-group full">
