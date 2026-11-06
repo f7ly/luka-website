@@ -276,8 +276,6 @@
         </div>
         <div class="ticket-body">${escapeHtml(t.message)}</div>
         
-        ${t.image_url ? `<div style="margin-top:10px;"><a href="${escapeHtml(t.image_url)}" target="_blank" rel="noopener" style="color:#4ade80;font-size:12px;">📎 عرض المرفق</a></div>` : ''}
-        
         <div class="ticket-actions">
           <button class="primary compact" data-view="${t.id}" style="width:100%;">💬 فتح المحادثة والتحكم</button>
         </div>
@@ -288,7 +286,7 @@
   }
 
   // ==========================================
-  // Ticket Modal (Full Admin Control)
+  // Ticket Modal (Chat View - Identical to Client View)
   // ==========================================
   function openTicketModal(ticketId) {
     const ticket = tickets.find(t => String(t.id) === String(ticketId));
@@ -301,7 +299,7 @@
     modal.id = 'ticketModal';
     modal.style.cssText = `
       position: fixed; inset: 0; z-index: 9999;
-      background: rgba(0, 0, 0, 0.95);
+      background: rgba(0, 0, 0, 0.92);
       display: flex; align-items: center; justify-content: center;
       padding: 20px;
     `;
@@ -309,44 +307,48 @@
     const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
     const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
 
+    // Build messages with identical styling to client
     let messagesHtml = '';
 
     // 1. Original User Message
     messagesHtml += `
-      <div class="message user" style="background:#0a0a0a;border-right:3px solid #4ade80;padding:14px;border-radius:8px;margin-bottom:10px;">
-        <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
-          <strong>${escapeHtml(ticket.name)}</strong> · ${formatDate(ticket.created_at)}
+      <div class="admin-chat-message user">
+        <div class="admin-chat-head">
+          <span>${escapeHtml(ticket.name)}</span>
+          <span>${formatDate(ticket.created_at)}</span>
         </div>
-        <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(ticket.message)}</div>
-        ${ticket.image_url ? `<img src="${escapeHtml(ticket.image_url)}" style="max-width:100%;border-radius:6px;margin-top:10px;border:1px solid #333;">` : ''}
+        <div class="admin-chat-body">${escapeHtml(ticket.message)}</div>
+        ${ticket.image_url ? `<img src="${escapeHtml(ticket.image_url)}" class="admin-chat-image">` : ''}
       </div>
     `;
 
     // 2. Admin Reply
     if (ticket.admin_reply) {
       messagesHtml += `
-        <div class="message admin" style="background:#111;border-right:3px solid #fbbf24;padding:14px;border-radius:8px;margin-bottom:10px;">
-          <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
-            <strong>فريق LuKa</strong> · ${formatDate(ticket.admin_reply_at || ticket.updated_at)}
+        <div class="admin-chat-message admin">
+          <div class="admin-chat-head">
+            <span>فريق LuKa</span>
+            <span>${formatDate(ticket.admin_reply_at || ticket.updated_at)}</span>
           </div>
-          <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(ticket.admin_reply)}</div>
+          <div class="admin-chat-body">${escapeHtml(ticket.admin_reply)}</div>
         </div>
       `;
     }
 
-    // 3. User Follow-up Replies (with images)
+    // 3. User Follow-up Replies
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
         if (Array.isArray(replies)) {
           replies.forEach(r => {
             messagesHtml += `
-              <div class="message user" style="background:#0a0a0a;border-right:3px solid #4ade80;padding:14px;border-radius:8px;margin-bottom:10px;">
-                <div style="font-size:10px;color:#888;margin-bottom:6px;font-family:'DM Mono';">
-                  <strong>${escapeHtml(ticket.name)}</strong> · ${formatDate(r.at)}
+              <div class="admin-chat-message user">
+                <div class="admin-chat-head">
+                  <span>${escapeHtml(ticket.name)}</span>
+                  <span>${formatDate(r.at)}</span>
                 </div>
-                <div style="color:#ddd;font-size:14px;line-height:1.6;">${escapeHtml(r.message)}</div>
-                ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" style="max-width:100%;border-radius:6px;margin-top:10px;border:1px solid #333;">` : ''}
+                <div class="admin-chat-body">${escapeHtml(r.message)}</div>
+                ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" class="admin-chat-image">` : ''}
               </div>
             `;
           });
@@ -355,6 +357,47 @@
     }
 
     modal.innerHTML = `
+      <style>
+        .admin-chat-message {
+          padding: 20px;
+          margin-bottom: 16px;
+          border-radius: 12px;
+          border: 1px solid #222;
+        }
+        .admin-chat-message.user {
+          background: #0a0a0a;
+          border-right: 3px solid #4ade80;
+          margin-left: 40px;
+        }
+        .admin-chat-message.admin {
+          background: #111;
+          border-right: 3px solid #fbbf24;
+          margin-right: 40px;
+        }
+        .admin-chat-head {
+          font-size: 11px;
+          font-family: 'DM Mono', monospace;
+          color: #888;
+          margin-bottom: 10px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        .admin-chat-body {
+          color: #ddd;
+          font-size: 14px;
+          line-height: 1.7;
+          white-space: pre-wrap;
+        }
+        .admin-chat-image {
+          max-width: 100%;
+          border-radius: 8px;
+          margin-top: 15px;
+          display: block;
+          border: 1px solid #333;
+        }
+      </style>
+
       <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:700px;width:100%;max-height:90vh;display:flex;flex-direction:column;">
         
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:16px;">
@@ -372,7 +415,6 @@
         </div>
 
         <div style="border-top:1px solid var(--line);padding-top:16px;">
-          
           ${ticket.status === 'open' ? `
             <div style="text-align:center;margin-bottom:15px;">
               <button id="modalReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;border:none;">📥 استلام التذكرة والبدء بالرد</button>
@@ -401,11 +443,9 @@
 
     document.body.appendChild(modal);
 
-    // Close handlers
     modal.querySelector('#modalCloseBtn')?.addEventListener('click', () => modal.remove());
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
 
-    // Receive (Start Processing)
     modal.querySelector('#modalReceiveBtn')?.addEventListener('click', async () => {
       try {
         await request(`/api/admin/tickets/${ticket.id}`, {
@@ -418,7 +458,6 @@
       } catch (err) { alert(err.message); }
     });
 
-    // Send reply
     modal.querySelector('#modalSendReply')?.addEventListener('click', async () => {
       const reply = modal.querySelector('#modalReply').value.trim();
       if (reply.length < 2) return alert('اكتب رسالة أطول');
@@ -433,9 +472,8 @@
       } catch (err) { alert(err.message); }
     });
 
-    // Close ticket
     modal.querySelector('#modalCloseTicketBtn')?.addEventListener('click', async () => {
-      if (!confirm('هل أنت متأكد من إغلاق هذه التذكرة؟ (سيتم حذفها بعد 24 ساعة)')) return;
+      if (!confirm('هل أنت متأكد من إغلاق هذه التذكرة؟')) return;
       try {
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
@@ -446,7 +484,6 @@
       } catch (err) { alert(err.message); }
     });
 
-    // Reopen
     modal.querySelector('#modalReopenBtn')?.addEventListener('click', async () => {
       try {
         await request(`/api/admin/tickets/${ticket.id}`, {
