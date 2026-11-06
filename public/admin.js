@@ -272,6 +272,7 @@
       kind: item?.kind || 'release',
       title: item?.title || '',
       description: item?.description || '',
+      fileUrl: item?.file_url || '',
       externalUrl: item?.external_url || '',
       artworkUrl: item?.artwork_url || '',
       sortOrder: item?.sort_order ?? 0
