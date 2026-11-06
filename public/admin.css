@@ -1363,3 +1363,83 @@ body.auth-checking .app-container{
 .library-upload-preview audio{width:220px;max-width:100%}
 .library-upload-preview figcaption{font:8px 'DM Mono',monospace;letter-spacing:.12em;color:#999}
 #backgroundSoundRemove{border:1px solid #ffffff20;color:#bbb}
+
+
+/* Background Sound — responsive control surface and real, accessible inputs */
+.background-sound-section{max-width:1480px;margin-inline:auto}
+.background-sound-hero{overflow:hidden;border:1px solid #ffffff16;border-radius:18px}
+.background-sound-panel{display:grid;gap:0;margin-top:18px;padding:clamp(18px,3vw,34px);border:1px solid #ffffff18;border-radius:18px;background:radial-gradient(ellipse at 85% 0%,#ffffff0c,transparent 38%),linear-gradient(150deg,#151618 0%,#0c0d0f 58%,#090a0b 100%);min-width:0}
+.background-sound-preview{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:25px;padding:4px 0 25px}
+.background-sound-preview .ambient-orb{width:104px;height:104px;display:grid;place-items:center;flex:none}
+.background-sound-preview .ambient-orb span{font-size:34px;color:#111}
+.background-sound-track-copy{min-width:0}
+.background-sound-track-copy h3{overflow-wrap:anywhere;font-size:clamp(17px,2vw,23px);letter-spacing:-.045em;margin:9px 0 6px}
+.background-sound-track-copy p{max-width:620px;margin:0;color:#858992;font-size:12px;line-height:1.75}
+.background-track-state{display:inline-flex;align-items:center;gap:8px;margin-top:13px;color:#777e87;font:9px 'DM Mono',monospace;letter-spacing:1.2px}
+.background-track-state i{width:6px;height:6px;border-radius:50%;background:#666;box-shadow:0 0 0 4px #ffffff0b}
+.background-track-state.is-ready{color:#c8d8cb}.background-track-state.is-ready i{background:#8ec99d;box-shadow:0 0 0 4px #8ec99d18}
+.background-sound-divider{height:1px;background:linear-gradient(90deg,#ffffff1a,#ffffff08 70%,transparent);width:100%}
+.background-sound-controls{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(180px,1fr));gap:14px;padding:24px 0}
+.background-sound-controls .studio-field,.background-range-card{display:flex;flex-direction:column;justify-content:center;gap:14px;min-width:0;min-height:116px;padding:17px;border:1px solid #ffffff14;border-radius:13px;background:linear-gradient(145deg,#ffffff08,#ffffff03)}
+.background-field-heading{display:flex;flex-direction:column;gap:5px;color:#e1e3e7;font-size:12px;font-weight:700}
+.background-field-heading small{color:#777e87;font-size:9px;font-weight:400;line-height:1.5}
+.background-upload-field{position:relative;cursor:pointer}
+.background-upload-field input[type=file]{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;overflow:hidden!important;pointer-events:none}
+.background-file-picker{display:flex;align-items:center;gap:11px;min-width:0;padding:11px;border:1px dashed #454a52;border-radius:10px;background:#08090b}
+.background-file-icon{display:grid;place-items:center;width:35px;height:35px;flex:none;border-radius:9px;background:#ffffff12;color:#fff;font-size:18px}
+.background-file-picker>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}
+.background-file-picker b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e5e7eb;font-size:10px}
+.background-file-picker small{color:#777e87;font-size:9px}
+.background-browse{padding:8px 10px;border:1px solid #ffffff20;border-radius:7px;background:#ffffff0a;color:#e5e7eb;font-size:10px;white-space:nowrap}
+.background-range-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#c3c7ce;font-size:11px;font-weight:650}
+.background-range-heading output{min-width:44px;padding:5px 8px;border:1px solid #ffffff18;border-radius:7px;background:#ffffff0a;color:#fff;text-align:center;font:11px 'DM Mono',monospace;font-variant-numeric:tabular-nums}
+.background-sound-controls input[type=range]{--range-progress:32%;appearance:none;-webkit-appearance:none;width:100%;height:5px;margin:9px 0 5px;border:0;border-radius:99px;outline:none;background:linear-gradient(90deg,#f4f5f6 0 var(--range-progress),#393d44 var(--range-progress) 100%);cursor:pointer;touch-action:pan-y}
+.background-sound-controls input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:19px;height:19px;border:3px solid #fff;border-radius:50%;background:#aeb3bb;box-shadow:0 2px 10px #0009}
+.background-sound-controls input[type=range]::-moz-range-thumb{width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:#aeb3bb;box-shadow:0 2px 10px #0009}
+.background-sound-controls input[type=range]:focus-visible{outline:2px solid #aeb4bf;outline-offset:8px}
+.background-range-scale{display:flex;justify-content:space-between;gap:8px;color:#6e747e;font-size:9px}
+.background-sound-bottom{display:grid;gap:18px;padding-top:21px}
+.background-toggle{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:17px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff04;cursor:pointer}
+.background-toggle-copy{display:grid;gap:5px}.background-toggle-copy b{color:#e6e8eb;font-size:12px}.background-toggle-copy small{color:#777e87;font-size:10px;line-height:1.5}
+.background-switch{position:relative;display:block;width:49px;height:28px;flex:none}
+.background-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:2}
+.background-switch i{position:absolute;inset:0;border:1px solid #41464e;border-radius:99px;background:#292d33;transition:background .2s,border-color .2s}
+.background-switch i:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#b9bec6;box-shadow:0 2px 5px #0008;transition:transform .2s,background .2s}
+.background-switch input:checked+i{border-color:#e5e7eb;background:#e5e7eb}
+.background-switch input:checked+i:after{transform:translateX(21px);background:#111}
+.background-switch input:focus-visible+i{outline:2px solid #fff;outline-offset:3px}
+.background-sound-preview-player{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px;border:1px solid #ffffff14;border-radius:11px;background:#ffffff04}
+.background-sound-preview-player[hidden]{display:none}
+.background-sound-preview-player>div{display:grid;gap:5px}.background-sound-preview-player small{color:#7f858f;font-size:10px}
+.background-sound-preview-player audio{width:min(390px,58%);height:38px;accent-color:#fff}
+.background-sound-footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.background-sound-footer .status-text{flex:1;min-width:130px;margin:0;font-size:10px}
+.background-sound-footer .background-save-btn{display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:46px;padding:0 18px;border-radius:9px}
+.background-sound-footer .background-remove-btn{min-height:43px}
+.background-sound-footer .background-save-btn span:last-child{font-size:16px}
+.background-sound-footer .btn:disabled{opacity:.55;cursor:wait}
+@media(max-width:900px){.background-sound-controls{grid-template-columns:1fr 1fr}.background-upload-field{grid-column:1/-1}}
+@media(max-width:600px){
+ .background-sound-section .artist-library-hero{align-items:flex-start;gap:10px;padding:22px 18px;min-height:0}
+ .background-sound-section .artist-library-hero h2{font-size:clamp(29px,8vw,36px);line-height:1.05}
+ .background-sound-section .artist-library-hero p{font-size:11px;max-width:34ch}
+ .background-sound-section .library-hero-count{min-width:62px;padding:9px}.background-sound-section .library-hero-count strong{font-size:30px}
+ .background-sound-panel{padding:17px;border-radius:14px}
+ .background-sound-preview{grid-template-columns:64px minmax(0,1fr);gap:15px;padding-bottom:19px}
+ .background-sound-preview .ambient-orb{width:58px;height:58px;box-shadow:0 0 0 6px #ffffff08,0 0 30px #ffffff10}
+ .background-sound-preview .ambient-orb span{font-size:23px}
+ .background-sound-track-copy h3{font-size:15px;margin:6px 0}
+ .background-sound-track-copy p{font-size:10px;line-height:1.55}
+ .background-track-state{font-size:8px;margin-top:9px}
+ .background-sound-controls{grid-template-columns:1fr;gap:10px;padding:17px 0}
+ .background-sound-controls .studio-field,.background-range-card{min-height:0;padding:14px;gap:12px}
+ .background-upload-field{grid-column:auto}
+ .background-sound-preview-player{align-items:flex-start;flex-direction:column}
+ .background-sound-preview-player audio{width:100%;max-width:100%}
+ .background-toggle{padding:14px;gap:12px}
+ .background-toggle-copy b{font-size:11px}.background-toggle-copy small{font-size:9px}
+ .background-sound-footer{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ .background-sound-footer .status-text{grid-column:1/-1;grid-row:1}
+ .background-sound-footer .background-remove-btn,.background-sound-footer .background-save-btn{width:100%;margin:0;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.background-sound-section *{animation:none!important;transition:none!important}}
