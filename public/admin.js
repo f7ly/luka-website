@@ -548,7 +548,7 @@
         const element = $('#' + key);
         if (element && settings[key] !== undefined && settings[key] !== null) {
           if (element.type === 'checkbox') element.checked = settings[key] !== '0' && settings[key] !== 'false';
-          else if (element.tagName === 'SELECT' && !element.querySelector('option[value="' + CSS.escape(String(settings[key])) + '"]')) element.dataset.savedValue = settings[key];
+          else if (element.tagName === 'SELECT') element.dataset.savedValue = settings[key];
           else element.value = settings[key];
         }
       });
