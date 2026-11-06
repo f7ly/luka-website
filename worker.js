@@ -43,7 +43,9 @@ async function ensureAnalyticsTable(env) {
   await analyticsTableReady;
 }
 function riyadhDate() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + '-' + values.month + '-' + values.day;
 }
 
 async function getSettings(env) {
@@ -443,7 +445,7 @@ export default {
           const [total, today, daily] = await Promise.all([
             env.DB.prepare('SELECT COALESCE(SUM(visits), 0) AS total FROM site_visits').first(),
             env.DB.prepare('SELECT COALESCE(visits, 0) AS total FROM site_visits WHERE visit_date = ?').bind(riyadhDate()).first(),
-            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date('now', '-6 days') ORDER BY visit_date ASC").all()
+            env.DB.prepare("SELECT visit_date, visits FROM site_visits WHERE visit_date >= date(?, '-6 days') ORDER BY visit_date ASC").bind(riyadhDate()).all()
           ]);
           return json({ totalVisits: Number(total?.total || 0), todayVisits: Number(today?.total || 0), daily: daily.results || [] });
         }
