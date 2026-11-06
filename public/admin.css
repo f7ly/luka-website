@@ -1355,3 +1355,11 @@ body.auth-checking .app-container{
 @media(max-width:1150px){.artist-library-layout{grid-template-columns:minmax(250px,.8fr) minmax(0,1.3fr)}.library-item{grid-template-columns:18px 56px minmax(0,1fr)}.library-item-actions{grid-column:3}.library-item-art{width:56px;height:56px}}
 @media(max-width:900px){.artist-library-layout{grid-template-columns:1fr}.library-editor{position:static;order:1}.library-catalog{order:2}.library-item{grid-template-columns:18px 58px minmax(0,1fr)}.library-item-actions{grid-column:3}.artist-library-hero{padding:30px;min-height:180px}}
 @media(max-width:600px){.artist-library-hero{padding:22px;min-height:160px;gap:12px}.artist-library-hero h2{font-size:34px}.artist-library-hero p{font-size:11px}.library-hero-count{min-width:70px;padding:10px}.library-hero-count strong{font-size:34px}.library-catalog{padding:16px}.library-tools{width:100%;display:grid;grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1;min-width:0}.library-tools select{min-width:0;width:100%}.library-item{grid-template-columns:16px 52px minmax(0,1fr);gap:8px}.library-item-art{width:52px;height:52px}.library-item-copy strong{font-size:11px}.library-item-copy small{font-size:9px}.library-item-actions{grid-column:2/-1;justify-content:flex-start}.library-item-actions .btn{font-size:9px;padding:6px}.library-item-preview{grid-column:2/-1}.library-bulkbar>span{width:100%;margin:0}.background-sound-panel{padding:19px}.background-sound-preview{gap:16px}.background-sound-preview h3{font-size:16px}}
+
+.library-upload-preview{display:flex;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #ffffff16;border-radius:11px;background:#ffffff04}
+.library-upload-preview[hidden]{display:none}
+.library-upload-preview figure{display:grid;gap:6px;min-width:120px;max-width:220px;margin:0}
+.library-upload-preview img,.library-upload-preview video{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:8px;background:#050505}
+.library-upload-preview audio{width:220px;max-width:100%}
+.library-upload-preview figcaption{font:8px 'DM Mono',monospace;letter-spacing:.12em;color:#999}
+#backgroundSoundRemove{border:1px solid #ffffff20;color:#bbb}
