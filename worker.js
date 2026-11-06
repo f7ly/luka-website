@@ -135,7 +135,6 @@ async function ensureCoreTables(env) {
       if (!settingsColumns.has('key') || !settingsColumns.has('value')) {
         throw new Error('D1 settings table must contain key and value columns. Existing data was not changed.');
       }
-      await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_key_unique ON settings(key)').run();
     })().catch(error => {
       coreTablesReady = null;
       throw error;
@@ -1036,8 +1035,13 @@ export default {
           ];
           for (const [key, value] of Object.entries(body)) {
             if (!allowed.includes(key)) continue;
-            await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-              .bind(key, cleanText(value, 1500)).run();
+            const settingValue = cleanText(value, 1500);
+            const updated = await env.DB.prepare('UPDATE settings SET value=? WHERE key=?')
+              .bind(settingValue, key).run();
+            if (!Number(updated.meta?.changes || 0)) {
+              await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?)')
+                .bind(key, settingValue).run();
+            }
             await recordStudioActivity(env, 'updated', 'setting', key, 'Updated setting: ' + key);
           }
           return json({ ok: true });
