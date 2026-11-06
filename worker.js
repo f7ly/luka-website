@@ -39,6 +39,7 @@ async function createSessionToken(env) {
 }
 async function hasValidSession(request, env) {
   try {
+    await ensureSupabaseMigrated(env);
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
     const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
@@ -379,10 +380,69 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
   }
 }
 
+let supabaseMigrationPromise;
+async function ensureSupabaseMigrated(env) {
+  const supabase = createSupabase(env);
+  const markerRows = await supabase.select('settings','select=value&key=eq._system_d1_migrated_at&limit=1');
+  if (markerRows?.length) {
+    let previous = {};
+    try { previous = JSON.parse(markerRows[0].value || '{}'); } catch {}
+    return { alreadyMigrated:true, imported:previous.imported || {} };
+  }
+  if (supabaseMigrationPromise) return supabaseMigrationPromise;
+  supabaseMigrationPromise = (async () => {
+    if (!env.DB || typeof env.DB.prepare !== 'function') throw new Error('D1 source is unavailable for the one-time data migration.');
+    await Promise.all([
+      ensureStudioTables(env),
+      ensureStudioLibraryTable(env),
+      ensureTicketsTable(env),
+      ensureAnalyticsTable(env)
+    ]);
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+    const tableQueries = {
+      settings:'SELECT key,value FROM settings ORDER BY key',
+      content:'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
+      tickets:'SELECT id,name,email,subject,message,status,admin_reply,admin_reply_at,user_replies,image_url,admin_image_url,created_at,updated_at FROM tickets ORDER BY id',
+      site_visits:'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
+      studio_library:'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
+      release_metadata:'SELECT * FROM release_metadata ORDER BY content_id',
+      studio_activity:'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id',
+      youtube_oauth:'SELECT id,refresh_token,channel_id,channel_title,updated_at FROM youtube_oauth ORDER BY id'
+    };
+    const plan=[['settings','key'],['content','id'],['tickets','id'],['site_visits','visit_date'],['studio_library','id'],['release_metadata','content_id'],['studio_activity','id'],['youtube_oauth','id']];
+    const data={};
+    for (const [table,query] of Object.entries(tableQueries)) {
+      const result=await env.DB.prepare(query).all();
+      data[table]=result.results||[];
+    }
+    const totalRows=plan.reduce((sum,[table])=>sum+data[table].length,0);
+    if(totalRows>50000) throw new Error('D1 contains more than 50,000 rows. Use the manual export/import process.');
+    const imported={};
+    for(const [table,conflict] of plan) {
+      const rows=data[table];
+      for(let offset=0;offset<rows.length;offset+=100) {
+        const batch=rows.slice(offset,offset+100).map(row=>
+          table==='studio_activity' && row.entity_id!=null ? {...row,entity_id:String(row.entity_id)} : row
+        );
+        if(batch.length) await supabase.upsert(table,batch,{onConflict:conflict,returning:false});
+      }
+      imported[table]=rows.length;
+    }
+    await supabase.rpc('reset_luka_identity_sequences');
+    const completed={at:new Date().toISOString(),imported};
+    await supabase.upsert('settings',{key:'_system_d1_migrated_at',value:JSON.stringify(completed)},{onConflict:'key',returning:false});
+    return {alreadyMigrated:false,imported};
+  })().catch(error=>{supabaseMigrationPromise=null;throw error;});
+  return supabaseMigrationPromise;
+}
+
 async function getSettings(env) {
+  await ensureSupabaseMigrated(env);
   const supabase = createSupabase(env);
   const rows = await supabase.select('settings', 'select=key,value&order=key.asc');
-  return Object.fromEntries((rows || []).map(row => [row.key, row.value]));
+  const settings = Object.fromEntries((rows || []).map(row => [row.key, row.value]));
+  delete settings._system_d1_migrated_at;
+  return settings;
 }
 
 async function publicContent(env) {
