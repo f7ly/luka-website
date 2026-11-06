@@ -16,8 +16,8 @@
   
   const CONFIG = {
     animations: {
-      preloaderMinTime: 800,
-      preloaderFallback: 4000,
+      preloaderMinTime: 5000,
+      preloaderFallback: 12000,
       cursorDotSpeed: 0.5,
       cursorFollowerSpeed: 0.15,
       revealThreshold: 0.15,
@@ -280,14 +280,27 @@
       this.element = $(SELECTORS.preloader);
       if (!this.element) return;
       document.body.style.overflow = 'hidden';
+      const startedAt = performance.now();
+      let loadComplete = document.readyState === 'complete';
+      let minimumTimer = null;
 
-      if (document.readyState === 'complete') {
-        setTimeout(() => this.hide(), CONFIG.animations.preloaderMinTime);
-      } else {
+      const revealWhenReady = () => {
+        if (!loadComplete || this.hasHidden) return;
+        const elapsed = performance.now() - startedAt;
+        const remaining = Math.max(0, CONFIG.animations.preloaderMinTime - elapsed);
+        clearTimeout(minimumTimer);
+        minimumTimer = setTimeout(() => this.hide(), remaining);
+      };
+
+      if (!loadComplete) {
         window.addEventListener('load', () => {
-          setTimeout(() => this.hide(), CONFIG.animations.preloaderMinTime);
-        });
+          loadComplete = true;
+          revealWhenReady();
+        }, { once: true });
       }
+      // Keep the intro visible for a full five seconds, measured from first paint.
+      revealWhenReady();
+      // Safety valve: don't leave the visitor behind the loader if a resource stalls.
       setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
     },
 
