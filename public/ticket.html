@@ -10,6 +10,9 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="admin.css">
   <style>
+    /* ✅ هذا السطر الوحيد اللي أضفته لحل مشكلة ظهور رسالة الخطأ فوق التذكرة */
+    .hidden { display: none !important; }
+
     .ticket-page {
       max-width: 800px;
       margin: 40px auto;
@@ -205,6 +208,16 @@
       border: none;
       cursor: pointer;
     }
+
+    /* ✅ تنسيقات الهيدر الأساسية (عشان ما تخرب لو تغير admin.css) */
+    .shell { max-width: 1120px; margin: auto; padding: 0 28px; }
+    .top { height: 78px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #292929; font: 11px 'DM Mono'; letter-spacing: 1.5px; color: #aaa; }
+    .brand { font: 700 24px Manrope; color: #fff; text-decoration: none; letter-spacing: -2px; }
+    .brand span { font: 11px Manrope; vertical-align: top; margin-left: 3px; }
+    .status-dot { display: inline-block; width: 6px; height: 6px; background: #ddd; border-radius: 50%; margin-left: 8px; box-shadow: 0 0 10px #fff; }
+    .ghost { background: transparent; color: #bbb; border: 1px solid #333; padding: 9px 12px; border-radius: 5px; cursor: pointer; text-decoration: none; }
+    .ghost:hover { background: #151515; color: #fff; }
+    footer { display: flex; justify-content: space-between; border-top: 1px solid #292929; margin-top: 70px; padding: 22px 0; color: #777; font: 9px 'DM Mono'; letter-spacing: 1px; }
   </style>
 </head>
 <body>
@@ -218,12 +231,12 @@
     <div class="ticket-page">
       <!-- صفحة التذكرة -->
       <div id="ticketView" class="ticket-detail hidden">
-        <div class="panel" style="padding: 30px;">
+        <div class="panel" style="padding: 30px; background: linear-gradient(145deg, #151515, #0d0d0d); border: 1px solid #292929; border-radius: 12px;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;">
             <div>
-              <p class="eyebrow" style="margin:0 0 10px 0;">TICKET</p>
+              <p class="eyebrow" style="margin:0 0 10px 0; font: 10px 'DM Mono'; color: #999;">TICKET</p>
               <h2 style="margin:0;font-size:28px;" id="ticketTitle">#—</h2>
-              <p class="muted" style="margin:10px 0 0 0;" id="ticketMeta">—</p>
+              <p class="muted" style="margin:10px 0 0 0; color: #888; font-size: 13px;" id="ticketMeta">—</p>
             </div>
             <span class="status-badge" id="ticketStatus">—</span>
           </div>
@@ -235,7 +248,7 @@
         <!-- للزائر: صندوق الرد العادي -->
         <div id="replyBox" class="reply-box hidden">
           <h3 style="margin:0 0 10px 0;font-size:16px;">أضف رداً</h3>
-          <p class="muted" style="margin:0;font-size:13px;">سيرى فريق LuKa ردك ويتم الرد عليك.</p>
+          <p class="muted" style="margin:0;font-size:13px; color: #888;">سيرى فريق LuKa ردك ويتم الرد عليك.</p>
           <textarea id="replyMessage" placeholder="اكتب ردك هنا..." rows="4"></textarea>
           
           <div style="margin-bottom:15px;">
@@ -247,8 +260,8 @@
           </div>
 
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <button id="sendReply" class="primary" type="button">إرسال الرد</button>
-            <span id="replyStatus" class="muted" style="font-size:13px;"></span>
+            <button id="sendReply" class="primary" type="button" style="background: #fff; color: #000; padding: 10px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; border: none;">إرسال الرد</button>
+            <span id="replyStatus" class="muted" style="font-size:13px; color: #888;"></span>
           </div>
         </div>
 
@@ -261,11 +274,11 @@
         <p style="font-size:48px;margin:0;">⚠</p>
         <h2 id="errorTitle">التذكرة غير موجودة</h2>
         <p class="muted" id="errorMessage">تأكد من رقم التذكرة.</p>
-        <a href="/" class="primary" style="display:inline-block;width:auto;padding:12px 30px;margin-top:20px;text-decoration:none;">رجوع للرئيسية</a>
+        <a href="/" class="primary" style="display:inline-block;width:auto;padding:12px 30px;margin-top:20px;text-decoration:none; background: #fff; color: #000; border-radius: 6px; font-weight: bold;">رجوع للرئيسية</a>
       </div>
     </div>
 
-    <footer style="margin-top:60px;">LuKa® — SUPPORT CENTER <span>TRACK YOUR TICKET</span></footer>
+    <footer>LuKa® — SUPPORT CENTER <span>TRACK YOUR TICKET</span></footer>
   </div>
 
   <script src="ticket.js"></script>
