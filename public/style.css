@@ -1697,19 +1697,28 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
   transition:opacity 1.05s cubic-bezier(.22,.75,.25,1),visibility 1.05s ease;
 }
 .preloader.hidden {
+  /* Keep the dark backdrop in place until the foreground has disappeared. */
   opacity:0;
   visibility:hidden;
   pointer-events:none;
+  transition:opacity .8s ease .7s,visibility .8s ease 1.5s;
 }
+.preloader.hidden .preloader-core,
 .preloader.hidden .preloader-brand {
   opacity:0;
-  transform:translate(-50%,14px);
-  transition:opacity .55s ease,transform .75s cubic-bezier(.2,.8,.2,1);
+  transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1);
 }
+.preloader.hidden .preloader-brand {
+  transform:translate(-50%,14px);
+}
+.preloader.hidden .preloader-core {
+  transform:translate(-50%,-50%) scale(1.08);
+}
+/* Background ornaments fade with the backdrop, after the content. */
 .preloader.hidden::before,
 .preloader.hidden::after {
   opacity:0;
-  transition:opacity .7s ease;
+  transition:opacity .8s ease .7s;
 }
 @media(prefers-reduced-motion:reduce) {
   .preloader,.preloader.hidden .preloader-brand,
