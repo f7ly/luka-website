@@ -29,6 +29,8 @@
     .status-badge.open { background: #1a3a1a; color: #4ade80; }
     .status-badge.in_progress { background: #3a341a; color: #fbbf24; }
     .status-badge.closed { background: #2a2a2a; color: #888; }
+    
+    /* تنسيقات المحادثة */
     .conversation {
       margin: 30px 0;
       padding: 0;
@@ -58,11 +60,23 @@
       justify-content: space-between;
       align-items: center;
     }
+    
+    /* ✅ الإصلاح الأهم: عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
+    .message-time {
+      direction: ltr; /* جعل التوقيت يقرأ من اليسار لليمين */
+      unicode-bidi: isolate; /* عزل التوقيت تماماً عن النص العربي */
+      text-align: left;
+      display: inline-block;
+    }
+
     .message-body {
       color: #ddd;
       font-size: 14px;
       line-height: 1.7;
       white-space: pre-wrap;
+      /* ✅ إصلاح اتجاه النص لعلامات الترقيم */
+      unicode-bidi: plaintext; 
+      text-align: right;
     }
     .ticket-image {
       max-width: 100%;
@@ -71,6 +85,8 @@
       display: block;
       border: 1px solid #333;
     }
+    
+    /* صندوق الرد */
     .reply-box {
       margin-top: 30px;
       padding: 20px;
@@ -91,11 +107,32 @@
       font-size: 13px;
       resize: vertical;
     }
+    
+    /* ✅ تحسين شكل زر إرفاق الصورة */
+    .file-upload-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border: 1px dashed #444;
+      border-radius: 6px;
+      cursor: pointer;
+      color: #bbb;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+    .file-upload-label:hover {
+      border-color: #4ade80;
+      color: #4ade80;
+    }
+
     .error-box {
       text-align: center;
       padding: 40px;
       color: #ff8585;
     }
+    
+    /* لوحة تحكم الإدارة */
     .admin-controls {
       margin-top: 20px;
       padding: 20px;
@@ -123,6 +160,29 @@
       font: inherit;
       font-size: 13px;
       resize: vertical;
+    }
+
+    /* تنسيقات مساعدة جديدة من التعديل السابق */
+    .text-muted {
+      color: #888;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .btn-receive {
+      padding: 12px 24px;
+      background: #4ade80;
+      color: #000;
+      font-weight: bold;
+    }
+    .admin-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .btn-close-ticket {
+      color: #f87171;
+      border-color: #f87171;
     }
   </style>
 </head>
@@ -156,13 +216,15 @@
           <h3 style="margin:0 0 10px 0;font-size:16px;">أضف رداً</h3>
           <p class="muted" style="margin:0;font-size:13px;">سيرى فريق LuKa ردك ويتم الرد عليك.</p>
           <textarea id="replyMessage" placeholder="اكتب ردك هنا..." rows="4"></textarea>
-          <div style="margin-bottom:10px;">
-            <label for="replyImage" style="display:inline-block;padding:10px;border:1px dashed #555;border-radius:6px;cursor:pointer;color:#888;font-size:12px;">
+          
+          <div style="margin-bottom:15px;">
+            <label for="replyImage" class="file-upload-label">
               📎 إرفاق صورة (اختياري)
             </label>
             <input type="file" id="replyImage" accept="image/*" style="display:none;">
-            <span id="imagePreviewName" style="font-size:12px;color:#888;"></span>
+            <span id="imagePreviewName" style="font-size:12px;color:#888;margin-right:10px;"></span>
           </div>
+
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <button id="sendReply" class="primary" type="button">إرسال الرد</button>
             <span id="replyStatus" class="muted" style="font-size:13px;"></span>
