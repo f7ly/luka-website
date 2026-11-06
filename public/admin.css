@@ -1281,3 +1281,34 @@ body.auth-checking .auth-gate .auth-card{
 body.auth-checking .app-container{
   visibility:hidden;
 }
+
+
+/* Stable sign-in layout on mobile Safari; prevent the gate/card from shifting
+   when the password field receives focus or the submit button is pressed. */
+#adminLoginGate.auth-gate{
+  position:fixed;
+  inset:0;
+  width:100%;
+  min-height:100vh;
+  min-height:100dvh;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+}
+#adminLoginGate .auth-card{
+  flex:0 0 auto;
+  margin:auto;
+  transform:none!important;
+  animation:none!important;
+}
+#adminLoginGate .auth-submit{
+  touch-action:manipulation;
+  -webkit-appearance:none;
+}
+#adminLoginGate .auth-submit:disabled{
+  opacity:.72;
+  cursor:wait;
+}
