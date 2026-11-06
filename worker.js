@@ -480,10 +480,12 @@ export default {
         }
         if (path === '/api/admin/content' && request.method === 'POST') {
           const body = await request.json();
-          const kind = ['release', 'visual'].includes(body.kind) ? body.kind : 'visual';
-          if (!cleanText(body.title, 120)) return json({ error: 'العنوان مطلوب.' }, 400);
+          const kind = String(body.kind || '');
+          const title = cleanText(body.title, 120);
+          if (!['release', 'visual'].includes(kind)) return json({ error: 'نوع المحتوى غير صالح.' }, 400);
+          if (!title) return json({ error: 'العنوان مطلوب.' }, 400);
           const result = await env.DB.prepare('INSERT INTO content (kind,title,description,file_url,external_url,artwork_url,sort_order,published) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(kind, cleanText(body.title, 120), cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0)
+            .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0)
             .run();
           return json({ ok: true, id: result.meta.last_row_id });
         }
@@ -491,15 +493,23 @@ export default {
         const itemMatch = path.match(/^\/api\/admin\/content\/(\d+)$/);
         if (itemMatch && request.method === 'PUT') {
           const body = await request.json();
-          if (!cleanText(body.title, 120)) return json({ error: 'العنوان مطلوب.' }, 400);
-          await env.DB.prepare('UPDATE content SET kind=?,title=?,description=?,file_url=?,external_url=?,artwork_url=?,sort_order=?,published=? WHERE id=?')
-            .bind(['release', 'visual'].includes(body.kind) ? body.kind : 'visual', cleanText(body.title, 120), cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0, Number(itemMatch[1]))
+          const id = Number(itemMatch[1]);
+          const kind = String(body.kind || '');
+          const title = cleanText(body.title, 120);
+          if (!['release', 'visual'].includes(kind)) return json({ error: 'نوع المحتوى غير صالح.' }, 400);
+          if (!title) return json({ error: 'العنوان مطلوب.' }, 400);
+          const result = await env.DB.prepare('UPDATE content SET kind=?,title=?,description=?,file_url=?,external_url=?,artwork_url=?,sort_order=?,published=? WHERE id=?')
+            .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0, id)
             .run();
-          return json({ ok: true });
+          if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
+          return json({ ok: true, id });
         }
         if (itemMatch && request.method === 'DELETE') {
-          await env.DB.prepare('DELETE FROM content WHERE id=?').bind(Number(itemMatch[1])).run();
-          return json({ ok: true });
+          const id = Number(itemMatch[1]);
+          const result = await env.DB.prepare('DELETE FROM content WHERE id=?').bind(id).run();
+          if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
+          await env.DB.prepare("UPDATE settings SET value='' WHERE key='featured_content_id' AND value=?").bind(String(id)).run();
+          return json({ ok: true, id });
         }
 
         // Settings
