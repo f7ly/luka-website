@@ -12,15 +12,30 @@
 <body>
   <div class="dashboard">
     
-    <!-- Sidebar -->
+    <!-- Sidebar Navigation -->
     <aside class="sidebar">
       <div class="brand">LuKa<span>®</span></div>
       <nav class="nav-menu">
-        <button class="nav-item active" data-section="dashboard">Home</button>
-        <button class="nav-item" data-section="content">Music & Images</button>
-        <button class="nav-item" data-section="pages">Page Text</button>
-        <button class="nav-item" data-section="settings">Social Links</button>
-        <button class="nav-item" data-section="tickets">Tickets</button>
+        <button class="nav-item active" data-section="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          Dashboard
+        </button>
+        <button class="nav-item" data-section="content">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          Content Library
+        </button>
+        <button class="nav-item" data-section="pages">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          Site Pages
+        </button>
+        <button class="nav-item" data-section="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Profile & Links
+        </button>
+        <button class="nav-item" data-section="tickets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          Support Inbox
+        </button>
       </nav>
       <a href="/" class="nav-item view-site">← View Site</a>
     </aside>
@@ -28,17 +43,17 @@
     <!-- Main Content -->
     <main class="main-content">
       
-      <!-- 1. Home Tab -->
+      <!-- 1. Dashboard Tab -->
       <section id="dashboard" class="section active">
-        <h1>Control Panel</h1>
-        <p class="muted">Welcome. Use the menu to manage your site.</p>
+        <h1>Overview</h1>
+        <p class="muted">Welcome back. Manage your site from the menu.</p>
       </section>
 
-      <!-- 2. Music & Images Tab -->
+      <!-- 2. Content Library Tab -->
       <section id="content" class="section">
         <div class="section-header">
-          <h1>Music & Images</h1>
-          <button id="addContentBtn" class="btn primary">+ Add New</button>
+          <h1>Content Library</h1>
+          <button id="addContentBtn" class="btn primary">+ Add New Item</button>
         </div>
 
         <div id="contentFormWrap" class="panel hidden" style="margin-bottom: 20px;">
@@ -91,26 +106,26 @@
         <div id="contentList" class="list-grid"></div>
       </section>
 
-      <!-- 3. Page Text Tab -->
+      <!-- 3. Site Pages Tab -->
       <section id="pages" class="section">
-        <div class="section-header"><h1>Page Text</h1></div>
+        <div class="section-header"><h1>Site Pages</h1></div>
         <form id="pagesForm" class="panel">
           
-          <h3>Main Page Text</h3>
+          <h3>Homepage</h3>
           <div class="grid-2">
             <div><label>Subtitle</label><input id="hero_subtitle"></div>
-            <div><label>Title Line 1</label><input id="hero_title_1"></div>
-            <div><label>Title Line 2</label><input id="hero_title_2"></div>
+            <div><label>Title (Line 1)</label><input id="hero_title_1"></div>
+            <div><label>Title (Line 2)</label><input id="hero_title_2"></div>
             <div class="full"><label>Description</label><textarea id="hero_desc" rows="2"></textarea></div>
           </div>
           
-          <h3>Music Text</h3>
+          <h3>Music Section</h3>
           <div class="grid-2">
             <div class="full"><label>Title</label><input id="music_title"></div>
             <div class="full"><label>Description</label><input id="music_desc"></div>
           </div>
 
-          <h3>Support Text</h3>
+          <h3>Support Section</h3>
           <div class="grid-2">
             <div class="full"><label>Title</label><input id="support_title"></div>
             <div class="full"><label>Description</label><textarea id="support_desc" rows="2"></textarea></div>
@@ -123,9 +138,9 @@
         </form>
       </section>
 
-      <!-- 4. Social Links Tab -->
+      <!-- 4. Profile & Links Tab -->
       <section id="settings" class="section">
-        <div class="section-header"><h1>Social Links</h1></div>
+        <div class="section-header"><h1>Profile & Links</h1></div>
         <form id="settingsForm" class="panel">
           <div class="grid-2">
             <div><label>Artist Name</label><input id="artist_name"></div>
@@ -143,10 +158,10 @@
         </form>
       </section>
 
-      <!-- 5. Tickets Tab -->
+      <!-- 5. Support Inbox Tab -->
       <section id="tickets" class="section">
         <div class="section-header">
-          <h1>Tickets</h1>
+          <h1>Support Inbox</h1>
           <button id="refreshTicketsBtn" class="btn ghost">Refresh</button>
         </div>
         <div id="ticketsList" class="list-grid"></div>
