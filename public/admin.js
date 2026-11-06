@@ -39,28 +39,18 @@
       if (isNaN(d.getTime())) return '—';
       return d.toLocaleString('ar-SA', {
         timeZone: 'Asia/Riyadh',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
+        month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
       }).replace('،', ' · ');
     } catch { return iso; }
   };
 
-  // ==========================================
-  // Tabs Navigation (تم إضافة قسم الأقسام)
-  // ==========================================
+  // Tabs
   $$('.tab').forEach((button) => {
     button.addEventListener('click', () => {
       $$('.tab').forEach((tab) => tab.classList.toggle('active', tab === button));
       const card = button.dataset.tab;
-      
-      $('#contentTab').classList.toggle('hidden', card !== 'content');
-      $('#linksTab').classList.toggle('hidden', card !== 'links');
-      $('#sectionsTab')?.classList.toggle('hidden', card !== 'sections'); // التبويب الجديد
+      $('#mainTab').classList.toggle('hidden', card !== 'main');
       $('#ticketsTab')?.classList.toggle('hidden', card !== 'tickets');
-      
       if (card === 'tickets') loadTickets();
     });
   });
@@ -150,14 +140,9 @@
     try {
       const id = val('itemId');
       const payload = {
-        kind: val('kind'),
-        title: val('title'),
-        description: val('description'),
-        file_url: '',
-        external_url: val('externalUrl'),
-        artwork_url: val('artworkUrl'),
-        sort_order: Number(val('sortOrder')) || 0,
-        published: $('#published').checked ? 1 : 0
+        kind: val('kind'), title: val('title'), description: val('description'),
+        file_url: '', external_url: val('externalUrl'), artwork_url: val('artworkUrl'),
+        sort_order: Number(val('sortOrder')) || 0, published: $('#published').checked ? 1 : 0
       };
 
       const fileInput = $('#mediaFile');
@@ -168,11 +153,8 @@
         payload.file_url = upload.url || '';
       }
 
-      if (id) {
-        await request(`/api/admin/content/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-      } else {
-        await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
-      }
+      if (id) await request(`/api/admin/content/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      else await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
 
       editor.classList.add('hidden');
       $('#contentForm').reset();
@@ -186,68 +168,53 @@
   });
 
   // ==========================================
-  // Settings (الروابط والمعلومات)
+  // Settings & Sections
   // ==========================================
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
       const settings = data.settings || {};
       
-      // 1. تعبئة حقول "معلوماتي" والروابط
-      ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify'].forEach((key) => {
+      const allKeys = [
+        'artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify',
+        'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc',
+        'music_title', 'music_desc', 'youtube_title', 'streaming_title', 'support_title', 'support_desc'
+      ];
+
+      allKeys.forEach((key) => {
         const el = $('#' + key);
         if (el) el.value = settings[key] || '';
       });
 
-      // 2. تعبئة حقول "أقسام الموقع"
-      ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 
-       'music_title', 'music_desc', 
-       'youtube_title', 
-       'support_title', 'support_desc'].forEach((key) => {
-        const el = $('#' + key);
-        if (el) el.value = settings[key] || '';
-      });
-
-    } catch (error) {
-      console.error("Failed to load settings:", error);
-    }
+    } catch (error) { console.error("Failed to load settings"); }
   }
 
-  // حفظ الروابط والمعلومات
+  // حفظ الروابط
   $('#settingsForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = {};
     ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify'].forEach((key) => {
-      const el = $('#' + key);
-      if (el) body[key] = el.value;
+      const el = $('#' + key); if (el) body[key] = el.value;
     });
     try {
       await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
       $('#settingsStatus').textContent = 'تم الحفظ ✓';
       setTimeout(() => { $('#settingsStatus').textContent = ''; }, 3000);
-    } catch (error) {
-      $('#settingsStatus').textContent = error.message;
-    }
+    } catch (error) { $('#settingsStatus').textContent = error.message; }
   });
 
-  // ✅ حفظ نصوص الأقسام (التبويب الجديد)
+  // حفظ النصوص
   $('#sectionsForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = {};
-    ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 
-     'music_title', 'music_desc', 
-     'youtube_title', 
-     'support_title', 'support_desc'].forEach((key) => {
-      const el = $('#' + key);
-      if (el) body[key] = el.value;
+    ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'music_title', 'music_desc', 'youtube_title', 'streaming_title', 'support_title', 'support_desc'].forEach((key) => {
+      const el = $('#' + key); if (el) body[key] = el.value;
     });
     try {
       await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
       $('#sectionsStatus').textContent = 'تم حفظ النصوص ✓';
       setTimeout(() => { $('#sectionsStatus').textContent = ''; }, 3000);
-    } catch (error) {
-      $('#sectionsStatus').textContent = error.message;
-    }
+    } catch (error) { $('#sectionsStatus').textContent = error.message; }
   });
 
   // ==========================================
@@ -268,10 +235,7 @@
   function updateTicketBadge() {
     const openCount = tickets.filter((t) => t.status === 'open').length;
     const badge = $('#ticketBadge');
-    if (badge) {
-      badge.textContent = openCount;
-      badge.classList.toggle('hidden', openCount === 0);
-    }
+    if (badge) { badge.textContent = openCount; badge.classList.toggle('hidden', openCount === 0); }
   }
 
   function renderTickets() {
