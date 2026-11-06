@@ -1,11 +1,13 @@
 (() => {
   'use strict';
 
+  // دالة مساعدة لاختيار العناصر
   const $ = (s, r = document) => r.querySelector(s);
 
   const ticketView = $('#ticketView');
   const errorView = $('#errorView');
 
+  // دالة مساعدة لطلب البيانات من السيرفر
   const request = async (url, opts = {}) => {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -20,15 +22,19 @@
     return data;
   };
 
+  // حماية الموقع من ثغرات XSS
   const escapeHtml = (str) => String(str ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 
-  // ✅ التاريخ بتوقيت السعودية بأرقام إنجليزية
+  // ✅ تنسيق التاريخ: تم إصلاحه ليكون دقيقاً وبدون أرقام غريبة
   const formatDate = (iso) => {
     if (!iso) return '—';
     try {
       const d = new Date(iso);
+      // التأكد من أن التاريخ صالح
+      if (isNaN(d.getTime())) return '—';
+      
       return d.toLocaleString('en-GB', {
         timeZone: 'Asia/Riyadh',
         year: 'numeric',
@@ -38,7 +44,9 @@
         minute: '2-digit',
         hour12: true
       }).replace(',', '');
-    } catch { return iso; }
+    } catch { 
+      return iso; 
+    }
   };
 
   const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
@@ -60,6 +68,23 @@
     }
   }
 
+  // ✅ دالة مساعدة لإنشاء هيكل الرسالة (لتقليل تكرار الكود)
+  function buildMessage({ name, time, message, image_url, type }) {
+    let html = `
+      <div class="message ${type}">
+        <div class="message-head">
+          <span>${escapeHtml(name)}</span>
+          <span class="message-time">${formatDate(time)}</span>
+        </div>
+        <div class="message-body">${escapeHtml(message)}</div>
+    `;
+    if (image_url) {
+      html += `<img src="${escapeHtml(image_url)}" alt="مرفق" class="ticket-image">`;
+    }
+    html += `</div>`;
+    return html;
+  }
+
   function renderTicket(ticket, isAdmin) {
     errorView.classList.add('hidden');
     ticketView.classList.remove('hidden');
@@ -74,60 +99,53 @@
     const conversation = $('#conversation');
     const messages = [];
 
-    // ===== 1. رسالة الزائر الأصلية =====
-    let originalMsg = `
-      <div class="message user">
-        <div class="message-head">
-          <span>${escapeHtml(ticket.name)}</span>
-          <span>${formatDate(ticket.created_at)}</span>
-        </div>
-        <div class="message-body">${escapeHtml(ticket.message)}</div>
-    `;
-    if (ticket.image_url) {
-      originalMsg += `<img src="${escapeHtml(ticket.image_url)}" alt="مرفق" class="ticket-image">`;
-    }
-    originalMsg += `</div>`;
-    messages.push({ html: originalMsg, time: ticket.created_at });
+    // 1. رسالة الزائر الأصلية
+    messages.push({
+      html: buildMessage({
+        name: ticket.name,
+        time: ticket.created_at,
+        message: ticket.message,
+        image_url: ticket.image_url,
+        type: 'user'
+      }),
+      time: ticket.created_at
+    });
 
-    // ===== 2. رد الإدارة =====
+    // 2. رد الإدارة
     if (ticket.admin_reply) {
-      let adminMsg = `
-        <div class="message admin">
-          <div class="message-head">
-            <span>فريق LuKa</span>
-            <span>${formatDate(ticket.admin_reply_at || ticket.updated_at)}</span>
-          </div>
-          <div class="message-body">${escapeHtml(ticket.admin_reply)}</div>
-      `;
-      if (ticket.admin_image_url) {
-        adminMsg += `<img src="${escapeHtml(ticket.admin_image_url)}" alt="مرفق الإدارة" class="ticket-image">`;
-      }
-      adminMsg += `</div>`;
-      messages.push({ html: adminMsg, time: ticket.admin_reply_at || ticket.updated_at });
+      messages.push({
+        html: buildMessage({
+          name: 'فريق LuKa',
+          time: ticket.admin_reply_at || ticket.updated_at,
+          message: ticket.admin_reply,
+          image_url: ticket.admin_image_url,
+          type: 'admin'
+        }),
+        time: ticket.admin_reply_at || ticket.updated_at
+      });
     }
 
-    // ===== 3. ردود الزائر اللاحقة (مع الصور) =====
+    // 3. ردود الزائر اللاحقة
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
         if (Array.isArray(replies)) {
           replies.forEach(r => {
-            let replyHtml = `
-              <div class="message user">
-                <div class="message-head">
-                  <span>${escapeHtml(ticket.name)}</span>
-                  <span>${formatDate(r.at)}</span>
-                </div>
-                <div class="message-body">${escapeHtml(r.message)}</div>
-            `;
-            if (r.image_url) {
-              replyHtml += `<img src="${escapeHtml(r.image_url)}" alt="مرفق" class="ticket-image">`;
-            }
-            replyHtml += `</div>`;
-            messages.push({ html: replyHtml, time: r.at });
+            messages.push({
+              html: buildMessage({
+                name: ticket.name,
+                time: r.at,
+                message: r.message,
+                image_url: r.image_url,
+                type: 'user'
+              }),
+              time: r.at
+            });
           });
         }
-      } catch {}
+      } catch (e) {
+        console.warn('خطأ في قراءة ردود المستخدم', e);
+      }
     }
 
     // ✅ ترتيب الرسائل من الأقدم للأحدث
@@ -165,8 +183,8 @@
     if (ticket.status === 'open') {
       container.innerHTML = `
         <h3>📥 تذكرة جديدة</h3>
-        <p style="color:#888;font-size:13px;">قم باستلام التذكرة للبدء بالرد.</p>
-        <button id="adminReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;">استلام التذكرة</button>
+        <p class="text-muted">قم باستلام التذكرة للبدء بالرد.</p>
+        <button id="adminReceiveBtn" class="primary btn-receive">استلام التذكرة</button>
       `;
       $('#adminReceiveBtn').addEventListener('click', async () => {
         await request(`/api/admin/tickets/${ticket.id}`, {
@@ -179,10 +197,10 @@
     else if (ticket.status === 'in_progress') {
       container.innerHTML = `
         <h3>✍️ أضف رداً (كأدمن)</h3>
-        <textarea id="adminReplyMessage" placeholder="اكتب ردك..." rows="4" style="width:100%;min-height:100px;margin:10px 0;background:#090909;border:1px solid #333;color:#fff;padding:12px;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
-        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;">
+        <textarea id="adminReplyMessage" class="admin-textarea" placeholder="اكتب ردك..." rows="4"></textarea>
+        <div class="admin-actions">
           <button id="adminSendReply" class="primary">إرسال الرد</button>
-          <button id="adminCloseTicket" class="ghost" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
+          <button id="adminCloseTicket" class="ghost btn-close-ticket">✅ إغلاق التذكرة</button>
         </div>
       `;
       $('#adminSendReply').addEventListener('click', async () => {
@@ -206,7 +224,7 @@
     else if (ticket.status === 'closed') {
       container.innerHTML = `
         <h3>🔒 التذكرة مغلقة</h3>
-        <p style="color:#888;font-size:13px;">لا يمكن إضافة ردود جديدة.</p>
+        <p class="text-muted">لا يمكن إضافة ردود جديدة.</p>
         <button id="adminReopenBtn" class="ghost">🔄 إعادة فتح التذكرة</button>
       `;
       $('#adminReopenBtn').addEventListener('click', async () => {
