@@ -1496,3 +1496,33 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
   .header.cesium-header .cesium-language {min-width:29px;padding:0 2px;}
   .header.cesium-header .cesium-divider {margin-inline:0;}
 }
+
+
+/* Stable layout direction: language changes text flow, not platform artwork/order */
+.streaming-grid {
+  direction:ltr;
+}
+.streaming-card {
+  direction:ltr;
+  text-align:left;
+}
+.streaming-icon,
+.streaming-icon svg,
+.streaming-arrow {
+  direction:ltr;
+  flex-shrink:0;
+}
+.streaming-info {
+  direction:ltr;
+  text-align:left;
+}
+html[dir="rtl"] .streaming-info {
+  direction:rtl;
+  text-align:right;
+}
+html[dir="rtl"] .streaming-card .streaming-arrow {
+  transform:scaleX(1);
+}
+html[dir="rtl"] .streaming-card:hover .streaming-arrow {
+  transform:translate(4px,-4px);
+}
