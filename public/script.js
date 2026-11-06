@@ -284,6 +284,9 @@
       const startedAt = performance.now();
       let loadComplete = document.readyState === 'complete';
       let minimumTimer = null;
+      const creditTimer = setTimeout(() => {
+        if (this.element && !this.hasHidden) this.element.classList.add('show-credit');
+      }, 5200);
 
       const revealWhenReady = () => {
         if (!loadComplete || this.hasHidden) return;
@@ -308,6 +311,7 @@
     hide() {
       if (this.hasHidden || !this.element) return;
       this.hasHidden = true;
+      clearTimeout(this.creditTimer);
       this.element.classList.add('hidden');
       setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
