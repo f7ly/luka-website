@@ -309,7 +309,7 @@
 
       const label = button.textContent.trim().toLowerCase();
       state.contentFilter =
-        label === 'music' ? 'release' :
+        label.includes('music') ? 'release' :
         label === 'visuals' ? 'visual' : 'all';
 
       renderItems();
