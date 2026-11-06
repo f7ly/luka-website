@@ -2723,6 +2723,19 @@
     if(!response.ok)throw new Error(data.error||'Upload failed ('+response.status+').');return data.url||'';
   }
   document.querySelectorAll('[data-library-form]').forEach(form=>{
+    const category=form.dataset.libraryForm, preview=form.querySelector('[data-library-upload-preview]');
+    const mediaInput=form.querySelector('[name="media"]'),artInput=form.querySelector('[name="artwork"]');
+    const localUrls=[];
+    const showLocalPreview=()=>{
+      if(!preview)return;
+      localUrls.forEach(url=>URL.revokeObjectURL(url));localUrls.length=0;
+      const media=mediaInput?.files?.[0],art=artInput?.files?.[0];let markup='';
+      if(art&&art.type.startsWith('image/')){const url=URL.createObjectURL(art);localUrls.push(url);markup+='<figure><img src="'+url+'" alt="Artwork preview"><figcaption>NEW ARTWORK</figcaption></figure>';}
+      if(media){const url=URL.createObjectURL(media);localUrls.push(url);markup+=category==='video'?'<figure><video controls playsinline src="'+url+'"></video><figcaption>VIDEO PREVIEW</figcaption></figure>':'<figure><audio controls src="'+url+'"></audio><figcaption>AUDIO PREVIEW</figcaption></figure>';}
+      preview.innerHTML=markup;preview.hidden=!markup;
+    };
+    mediaInput?.addEventListener('change',showLocalPreview);artInput?.addEventListener('change',showLocalPreview);
+    form.addEventListener('reset',()=>{localUrls.forEach(url=>URL.revokeObjectURL(url));localUrls.length=0;if(preview){preview.innerHTML='';preview.hidden=true;}});
     form.addEventListener('submit',async event=>{
       event.preventDefault();const category=form.dataset.libraryForm,data=new FormData(form),status=form.querySelector('[data-library-status]'),button=form.querySelector('button[type="submit"]'),restore=setButtonBusy(button,true,'Saving…');
       try{
@@ -2777,6 +2790,14 @@
       const file=$('#backgroundSoundFile');if(file)file.dataset.currentUrl=s.background_audio_url||'';
     }catch(error){showStatus('#backgroundSoundStatus',error.message,true);}
   }
+  $('#backgroundSoundRemove')?.addEventListener('click',()=>{
+    const file=$('#backgroundSoundFile'),player=$('#backgroundSoundPreview');
+    if(file){file.value='';file.dataset.currentUrl='';}
+    if(player){player.pause();player.removeAttribute('src');player.load();}
+    $('#backgroundSoundEnabled').checked=false;
+    setText('#backgroundSoundFileName','No background track selected');
+    showStatus('#backgroundSoundStatus','Track removed. Save to apply the change.');
+  });
   $('#backgroundSoundVolume')?.addEventListener('input',e=>setText('#backgroundVolumeValue',e.target.value+'%'));
   $('#backgroundSoundEcho')?.addEventListener('input',e=>setText('#backgroundEchoValue',e.target.value+'%'));
   $('#backgroundSoundFile')?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)setText('#backgroundSoundFileName',f.name);});
