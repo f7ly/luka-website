@@ -62,6 +62,11 @@
 
           <button class="nav-item" data-section="youtubeStudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>YouTube Studio</button>
 
+          <button class="nav-item" data-section="artistInsights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 6-8"/></svg>Artist Insights</button>
+          <button class="nav-item" data-section="releaseStudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Release Studio</button>
+          <button class="nav-item" data-section="mediaLibrary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Media Library</button>
+          <button class="nav-item" data-section="activityLog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>Activity Log</button>
+
           <button class="nav-item" data-section="pages">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -398,6 +403,82 @@
             <div class="panel studio-panel"><div class="panel-heading"><div><span class="studio-eyebrow">CONTENT DISCOVERY</span><h3>Channel feed</h3></div><div class="studio-tabs" role="group" aria-label="Video feed"><button type="button" class="studio-tab active" data-yt-feed="latest">Latest</button><button type="button" class="studio-tab" data-yt-feed="popular">Popular</button></div></div><div class="studio-feed-tools"><input id="youtubeStudioSearch" type="search" placeholder="Search video titles..." aria-label="Search video titles"><select id="youtubeStudioSort" aria-label="Sort videos"><option value="default">Default order</option><option value="views">Most views</option><option value="newest">Newest first</option><option value="title">Title A–Z</option></select><button id="youtubeStudioExport" class="btn btn-ghost" type="button">Export list</button></div><div class="studio-video-list" id="youtubeStudioVideos"><div class="studio-empty">Connect your channel and refresh to load videos.</div></div></div>
           </div>
           <div class="panel studio-insight"><div><span class="studio-eyebrow">WORKFLOW</span><h3>What this panel manages</h3><p>Channel connection, public section visibility, latest uploads, popular videos, video previews and direct channel navigation. Video publishing and deletion remain inside YouTube itself.</p></div><a id="youtubeStudioOpenChannel" class="btn btn-ghost" href="https://youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube ↗</a></div>
+        </section>
+
+        <!-- ARTIST INSIGHTS -->
+        <section id="artistInsights" class="section">
+          <div class="studio-heading">
+            <div><span class="studio-eyebrow">ARTIST PERFORMANCE</span><h2>Artist Insights</h2><p>Understand activity across your official website. Platform stream counts are not shown unless a music service provides an authorized analytics connection.</p></div>
+            <div class="studio-toolbar-actions"><label class="library-control"><span>Reporting period</span><select id="artistInsightsRange"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label><button class="btn btn-primary" id="artistInsightsRefresh" type="button">Refresh insights</button></div>
+          </div>
+          <div class="studio-stats insights-stats">
+            <article class="studio-stat"><span>All-time website visits</span><strong id="insightTotalVisits">—</strong><small>Since visit tracking was enabled</small></article>
+            <article class="studio-stat"><span>Visits in selected period</span><strong id="insightPeriodVisits">—</strong><small id="insightPeriodLabel">Last 30 days</small></article>
+            <article class="studio-stat"><span>Today</span><strong id="insightTodayVisits">—</strong><small>Saudi Arabia time</small></article>
+            <article class="studio-stat"><span>Period comparison</span><strong id="insightChange">—</strong><small id="insightChangeLabel">Compared with previous period</small></article>
+          </div>
+          <div class="panel insights-chart-panel">
+            <div class="panel-heading"><div><span class="studio-eyebrow">TRAFFIC OVER TIME</span><h3>Daily website visits</h3></div><span id="insightChartTotal" class="insight-chart-total">—</span></div>
+            <div id="artistAnalyticsChart" class="artist-chart" role="img" aria-label="Daily website visits chart"><div class="studio-empty">Loading analytics…</div></div>
+            <div id="artistAnalyticsAxis" class="artist-chart-axis"></div>
+          </div>
+          <div class="insights-bottom-grid">
+            <div class="panel insights-breakdown"><div class="panel-heading"><div><span class="studio-eyebrow">CATALOG HEALTH</span><h3>Discography overview</h3></div></div><div class="insight-breakdown-list"><div><span>Published releases</span><b id="insightPublishedReleases">—</b></div><div><span>Hidden drafts</span><b id="insightDraftReleases">—</b></div><div><span>Visual assets</span><b id="insightVisualAssets">—</b></div><div><span>Releases with artwork</span><b id="insightArtworkCoverage">—</b></div><div><span>Releases with audio or link</span><b id="insightPlayableCoverage">—</b></div></div></div>
+            <div class="panel insights-note"><span class="studio-eyebrow">DATA TRANSPARENCY</span><h3>What these numbers mean</h3><p>Website visits are counted as daily aggregate totals. No visitor IP addresses or personal identities are stored. This panel does not estimate Spotify or Apple Music plays, listeners, royalties, or saves.</p><button class="btn btn-ghost" id="insightsExport" type="button">Export report CSV</button></div>
+          </div>
+          <div class="panel insights-table-panel"><div class="panel-heading"><div><span class="studio-eyebrow">DAILY REPORT</span><h3>Visit history</h3></div></div><div class="table-scroll"><table class="studio-data-table"><thead><tr><th>Date</th><th>Visits</th><th>Share of period</th></tr></thead><tbody id="artistInsightsRows"><tr><td colspan="3">Loading…</td></tr></tbody></table></div></div>
+        </section>
+
+        <!-- RELEASE STUDIO -->
+        <section id="releaseStudio" class="section">
+          <div class="studio-heading"><div><span class="studio-eyebrow">RELEASE OPERATIONS</span><h2>Release Studio</h2><p>Maintain delivery metadata, credits, identifiers and official listening destinations for every release in your catalog.</p></div><button class="btn btn-ghost" id="releaseStudioReload" type="button">Reload catalog</button></div>
+          <div class="release-workspace">
+            <aside class="panel release-picker-panel"><div class="panel-heading"><div><span class="studio-eyebrow">YOUR CATALOG</span><h3>Choose a release</h3></div><span id="releaseStudioCount" class="studio-count">0</span></div><input id="releaseStudioSearch" type="search" placeholder="Find a release…" aria-label="Search releases"><div id="releaseStudioList" class="release-picker-list"><div class="studio-empty">Loading catalog…</div></div></aside>
+            <div class="panel release-editor-panel">
+              <div class="panel-heading"><div><span class="studio-eyebrow">RELEASE METADATA</span><h3 id="releaseEditorTitle">Select a release</h3><p id="releaseEditorSubtitle">Details are stored privately in your artist workspace.</p></div><span id="releaseMetadataStatus" class="status-text" role="status"></span></div>
+              <form id="releaseMetadataForm">
+                <input type="hidden" id="releaseMetadataContentId">
+                <div class="release-form-section"><h4>Release identity</h4><div class="release-form-grid">
+                  <label class="studio-field"><span>Release type</span><select id="release_type"><option value="single">Single</option><option value="EP">EP</option><option value="album">Album</option><option value="mixtape">Mixtape</option><option value="soundtrack">Soundtrack</option></select></label>
+                  <label class="studio-field"><span>Release date</span><input id="release_date" type="date"></label>
+                  <label class="studio-field"><span>Genre</span><input id="genre" maxlength="80" placeholder="Hip-Hop / R&B"></label>
+                  <label class="studio-field"><span>Language</span><input id="language" maxlength="40" placeholder="Arabic"></label>
+                  <label class="studio-field"><span>Explicit content</span><select id="explicit"><option value="no">Clean / No</option><option value="yes">Explicit</option><option value="unknown">Not specified</option></select></label>
+                  <label class="studio-field"><span>Duration</span><input id="duration" maxlength="20" placeholder="03:24"></label>
+                  <label class="studio-field"><span>Record label</span><input id="label_name" maxlength="120" placeholder="Independent"></label>
+                  <label class="studio-field"><span>UPC / EAN</span><input id="upc" maxlength="40" placeholder="Barcode identifier"></label>
+                  <label class="studio-field"><span>ISRC</span><input id="isrc" maxlength="40" placeholder="Track recording identifier"></label>
+                  <label class="studio-field"><span>Copyright line</span><input id="copyright_line" maxlength="180" placeholder="℗ 2026 LuKa"></label>
+                </div></div>
+                <div class="release-form-section"><h4>Credits</h4><div class="release-form-grid">
+                  <label class="studio-field"><span>Producer</span><input id="producer" maxlength="160"></label>
+                  <label class="studio-field"><span>Songwriter / Composer</span><input id="songwriter" maxlength="160"></label>
+                </div></div>
+                <div class="release-form-section"><h4>Official platform links</h4><div class="release-form-grid">
+                  <label class="studio-field"><span>Spotify</span><input id="spotify_url" type="url" placeholder="https://open.spotify.com/…"></label>
+                  <label class="studio-field"><span>Apple Music</span><input id="apple_music_url" type="url" placeholder="https://music.apple.com/…"></label>
+                  <label class="studio-field"><span>YouTube Music</span><input id="youtube_music_url" type="url" placeholder="https://music.youtube.com/…"></label>
+                  <label class="studio-field"><span>SoundCloud</span><input id="soundcloud_url" type="url" placeholder="https://soundcloud.com/…"></label>
+                  <label class="studio-field"><span>TIDAL</span><input id="tidal_url" type="url" placeholder="https://tidal.com/…"></label>
+                </div></div>
+                <div class="release-form-section"><h4>Private notes</h4><label class="studio-field"><span>Internal notes (not public)</span><textarea id="release_notes" rows="4" maxlength="2000" placeholder="Distributor notes, delivery checklist, campaign notes…"></textarea></label></div>
+                <div class="release-editor-actions"><button class="btn btn-primary" id="saveReleaseMetadata" type="submit" disabled>Save release details</button><button class="btn btn-ghost" id="openReleaseInLibrary" type="button" disabled>Open in Discography</button><span class="form-hint">These fields do not change distributor records or platform listings.</span></div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- MEDIA LIBRARY -->
+        <section id="mediaLibrary" class="section">
+          <div class="studio-heading"><div><span class="studio-eyebrow">ASSET MANAGEMENT</span><h2>Media Library</h2><p>Browse files uploaded to your private R2 media bucket, copy their public paths or remove unused assets.</p></div><button class="btn btn-primary" id="mediaLibraryRefresh" type="button">Refresh library</button></div>
+          <div class="studio-stats media-stats"><article class="studio-stat"><span>Files loaded</span><strong id="mediaFilesCount">0</strong><small>Current library page</small></article><article class="studio-stat"><span>Total size loaded</span><strong id="mediaFilesSize">0 B</strong><small>Current library page</small></article><article class="studio-stat"><span>Images</span><strong id="mediaImagesCount">0</strong><small>Image assets</small></article><article class="studio-stat"><span>Audio / video</span><strong id="mediaAVCount">0</strong><small>Media assets</small></article></div>
+          <div class="panel media-library-panel"><div class="media-library-tools"><input id="mediaLibrarySearch" type="search" placeholder="Search file names or paths…" aria-label="Search media files"><select id="mediaLibraryType" aria-label="Filter media type"><option value="all">All file types</option><option value="image">Images</option><option value="audio">Audio</option><option value="video">Video</option><option value="other">Other</option></select><button class="btn btn-ghost" id="mediaLibraryLoadMore" type="button" hidden>Load more</button></div><div id="mediaLibraryGrid" class="media-library-grid"><div class="studio-empty">Your media library will appear here.</div></div><p id="mediaLibraryStatus" class="status-text" role="status"></p></div>
+        </section>
+
+        <!-- ACTIVITY LOG -->
+        <section id="activityLog" class="section">
+          <div class="studio-heading"><div><span class="studio-eyebrow">AUDIT TRAIL</span><h2>Activity Log</h2><p>A private record of changes made in LuKa Studio, including content edits, profile updates and media operations.</p></div><div class="studio-toolbar-actions"><select id="activityLogFilter" aria-label="Filter activity"><option value="all">All activity</option><option value="content">Content</option><option value="release metadata">Release metadata</option><option value="media">Media</option><option value="setting">Settings</option></select><button class="btn btn-primary" id="activityLogRefresh" type="button">Refresh log</button></div></div>
+          <div class="panel activity-panel"><div class="panel-heading"><div><span class="studio-eyebrow">RECENT CHANGES</span><h3>Workspace history</h3></div><span id="activityLogCount" class="studio-count">0 events</span></div><div id="activityLogList" class="activity-log-list"><div class="studio-empty">No activity loaded.</div></div></div>
         </section>
 
         <!-- SITE PAGES -->
