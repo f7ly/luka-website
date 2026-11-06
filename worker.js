@@ -381,16 +381,21 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
 }
 
 let supabaseMigrationPromise;
+let supabaseMigrationDone = false;
+let supabaseMigrationSummary = {};
 async function ensureSupabaseMigrated(env) {
-  const supabase = createSupabase(env);
-  const markerRows = await supabase.select('settings','select=value&key=eq._system_d1_migrated_at&limit=1');
-  if (markerRows?.length) {
-    let previous = {};
-    try { previous = JSON.parse(markerRows[0].value || '{}'); } catch {}
-    return { alreadyMigrated:true, imported:previous.imported || {} };
-  }
+  if (supabaseMigrationDone) return { alreadyMigrated:true, imported:supabaseMigrationSummary.imported || {} };
   if (supabaseMigrationPromise) return supabaseMigrationPromise;
   supabaseMigrationPromise = (async () => {
+    const supabase = createSupabase(env);
+    const markerRows = await supabase.select('settings','select=value&key=eq._system_d1_migrated_at&limit=1');
+    if (markerRows?.length) {
+      let previous = {};
+      try { previous = JSON.parse(markerRows[0].value || '{}'); } catch {}
+      supabaseMigrationSummary = previous;
+      supabaseMigrationDone = true;
+      return { alreadyMigrated:true, imported:previous.imported || {} };
+    }
     if (!env.DB || typeof env.DB.prepare !== 'function') throw new Error('D1 source is unavailable for the one-time data migration.');
     await Promise.all([
       ensureStudioTables(env),
@@ -431,6 +436,8 @@ async function ensureSupabaseMigrated(env) {
     await supabase.rpc('reset_luka_identity_sequences');
     const completed={at:new Date().toISOString(),imported};
     await supabase.upsert('settings',{key:'_system_d1_migrated_at',value:JSON.stringify(completed)},{onConflict:'key',returning:false});
+    supabaseMigrationSummary=completed;
+    supabaseMigrationDone=true;
     return {alreadyMigrated:false,imported};
   })().catch(error=>{supabaseMigrationPromise=null;throw error;});
   return supabaseMigrationPromise;
