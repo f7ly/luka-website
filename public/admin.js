@@ -199,7 +199,8 @@
     if (sectionName === 'videoLibrary') loadStudioLibrary('video');
     if (sectionName === 'frequencyLibrary') loadStudioLibrary('frequency');
     if (sectionName === 'backgroundSound') loadBackgroundSoundSettings();
-    if (sectionName === 'content') loadItems();
+    if (sectionName === 'content') loadItems(true);
+    if (sectionName === 'pages' || sectionName === 'settings') loadSettings();
     if (sectionName === 'tickets') loadTickets();
     if (sectionName === 'youtubeStudio') { loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
     if (sectionName === 'artistInsights') loadArtistInsights();
