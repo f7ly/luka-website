@@ -196,7 +196,7 @@
 
     if (sectionName === 'content') loadItems();
     if (sectionName === 'tickets') loadTickets();
-    if (sectionName === 'youtubeStudio') loadYouTubeStudio();
+    if (sectionName === 'youtubeStudio') { loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
     if (sectionName === 'artistInsights') loadArtistInsights();
     if (sectionName === 'releaseStudio') loadReleaseStudio();
     if (sectionName === 'mediaLibrary') loadMediaLibrary(false);
@@ -912,6 +912,95 @@
       restore();
     }
   }
+
+  let youtubeUploadConnected = false;
+  async function refreshYouTubeUploadConnection() {
+    const badge = $('#ytOAuthBadge'), channel = $('#ytOAuthChannel'), help = $('#ytOAuthHelp');
+    try {
+      const data = await request('/api/admin/youtube/status');
+      youtubeUploadConnected = Boolean(data.connected);
+      if (badge) badge.textContent = youtubeUploadConnected ? 'Connected' : 'Not connected';
+      if (channel) channel.textContent = youtubeUploadConnected ? (data.channelTitle || 'YouTube channel connected') : 'YouTube channel not connected';
+      if (help) help.textContent = youtubeUploadConnected ? (data.channelId ? 'Channel ID: ' + data.channelId : 'Ready to upload videos.') : (data.configured ? 'Connect your Google account to authorize uploads.' : 'Cloudflare is missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET.');
+      if ($('#ytConnectButton')) $('#ytConnectButton').textContent = youtubeUploadConnected ? 'Reconnect Google account' : 'Connect Google account';
+      if ($('#ytDisconnectButton')) $('#ytDisconnectButton').hidden = !youtubeUploadConnected;
+      if ($('#ytUploadSubmit')) $('#ytUploadSubmit').disabled = !youtubeUploadConnected;
+    } catch (error) {
+      youtubeUploadConnected = false;
+      if (help) help.textContent = error.message || 'Could not check YouTube connection.';
+    }
+  }
+  $('#ytConnectButton')?.addEventListener('click', async () => {
+    try {
+      const result = await request('/api/admin/youtube/connect');
+      if (result.url) window.location.assign(result.url);
+    } catch (error) { showStatus('#ytUploadStatus', error.message || 'Could not start Google authorization.', true); }
+  });
+  $('#ytDisconnectButton')?.addEventListener('click', async () => {
+    if (!window.confirm('Disconnect this YouTube channel from LuKa Studio?')) return;
+    try { await request('/api/admin/youtube/disconnect', { method: 'POST', body: '{}' }); await refreshYouTubeUploadConnection(); showStatus('#ytUploadStatus', 'YouTube account disconnected.'); }
+    catch (error) { showStatus('#ytUploadStatus', error.message || 'Could not disconnect account.', true); }
+  });
+  $('#ytUploadForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget, file = $('#ytUploadFile')?.files?.[0];
+    if (!file) return showStatus('#ytUploadStatus', 'Choose a video file first.', true);
+    if (!youtubeUploadConnected) return showStatus('#ytUploadStatus', 'Connect your YouTube channel first.', true);
+    const title = val('ytUploadTitle').trim();
+    if (!title) return showStatus('#ytUploadStatus', 'Video title is required.', true);
+    const scheduleValue = val('ytUploadSchedule');
+    if (scheduleValue && val('ytUploadPrivacy') !== 'private') return showStatus('#ytUploadStatus', 'Scheduled videos must be set to Private.', true);
+    const button = $('#ytUploadSubmit'), restore = setButtonBusy(button, true, 'Preparing upload...');
+    const wrap = $('#ytUploadProgressWrap'), bar = $('#ytUploadProgressBar'), pct = $('#ytUploadProgressText'), detail = $('#ytUploadProgressDetail');
+    if (wrap) wrap.hidden = false;
+    if (bar) bar.style.width = '0%';
+    try {
+      const metadata = {
+        title, description: val('ytUploadDescription'), tags: val('ytUploadTags').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 30),
+        categoryId: val('ytUploadCategory') || '10', privacyStatus: val('ytUploadPrivacy'),
+        madeForKids: Boolean($('#ytUploadMadeForKids')?.checked),
+        publishAt: scheduleValue ? new Date(scheduleValue).toISOString() : ''
+      };
+      const session = await request('/api/admin/youtube/upload-session', { method: 'POST', body: JSON.stringify({ metadata, fileName: file.name, mimeType: file.type || 'video/*', size: file.size }) });
+      if (!session.uploadUrl || !session.accessToken) throw new Error('YouTube did not return an upload session.');
+      if (button) button.textContent = 'Uploading…';
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', session.uploadUrl, true);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + session.accessToken);
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        xhr.upload.onprogress = event => {
+          if (!event.lengthComputable) return;
+          const value = Math.min(100, Math.round(event.loaded / event.total * 100));
+          if (bar) bar.style.width = value + '%';
+          if (pct) pct.textContent = value + '%';
+          if (detail) detail.textContent = (event.loaded / 1048576).toFixed(1) + ' / ' + (event.total / 1048576).toFixed(1) + ' MB';
+        };
+        xhr.onload = () => {
+          let result = {};
+          try { result = JSON.parse(xhr.responseText || '{}'); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300 && result.id) resolve(result);
+          else reject(new Error(result.error?.message || 'YouTube upload failed (' + xhr.status + ').'));
+        };
+        xhr.onerror = () => reject(new Error('Upload connection failed. Try again on a stable network.'));
+        xhr.onabort = () => reject(new Error('Upload was cancelled.'));
+        xhr.send(file);
+      }).then(async video => {
+        if (pct) pct.textContent = '100%';
+        if (bar) bar.style.width = '100%';
+        if (detail) detail.textContent = 'YouTube received the video. Processing may continue in the background.';
+        const link = 'https://youtu.be/' + encodeURIComponent(video.id);
+        showStatus('#ytUploadStatus', 'Video uploaded successfully: ' + link);
+        const status = $('#ytUploadStatus');
+        if (status) status.innerHTML = 'Uploaded successfully — <a href="' + link + '" target="_blank" rel="noopener noreferrer">Open video ↗</a>';
+        form.reset();
+        await loadYouTubeStudio();
+      });
+    } catch (error) {
+      showStatus('#ytUploadStatus', error.message || 'Video upload failed.', true);
+      if (detail) detail.textContent = 'Upload did not complete.';
+    } finally { restore(); if (button && youtubeUploadConnected) button.disabled = false; }
+  });
 
   $('#youtubeStudioRefresh')?.addEventListener('click', loadYouTubeStudio);
   $('#youtubeStudioSearch')?.addEventListener('input', event => { youtubeStudioState.search = event.currentTarget.value || ''; renderYouTubeStudio(); });
@@ -2576,7 +2665,7 @@
 
     const active = $('.nav-item.active[data-section]')?.dataset.section;
     if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
-    if (active === 'youtubeStudio') void loadYouTubeStudio();
+    if (active === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
 
     // Warm the content and inbox lists in the background after the dashboard is usable.
     void Promise.allSettled([loadItems(), loadTickets()]);
@@ -2584,7 +2673,7 @@
     if (active === 'releaseStudio') void loadReleaseStudio();
     if (active === 'mediaLibrary') void loadMediaLibrary(false);
     if (active === 'activityLog') void loadActivityLog();
-    if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') void loadYouTubeStudio();
+    if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
   }
   async function initialize() {
     const controller = new AbortController();
