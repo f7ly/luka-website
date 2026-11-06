@@ -273,12 +273,16 @@ async function previewPlatformLink(rawValue) {
   let target;
   try { target = new URL(String(rawValue || '').trim()); } catch { throw new Error('رابط غير صالح'); }
   if (target.protocol !== 'https:') throw new Error('استخدم رابط HTTPS آمن');
-  const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com','tidal.com','listen.tidal.com'];
+  const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com','tidal.com','listen.tidal.com','vimeo.com','www.vimeo.com','player.vimeo.com','mixcloud.com','www.mixcloud.com'];
   const isAllowed = hostname => allowedHosts.includes(hostname.toLowerCase()) || hostname.toLowerCase().endsWith('.bandcamp.com');
   if (!isAllowed(target.hostname)) throw new Error('المنصة غير مدعومة حاليًا. جرّب YouTube أو Spotify أو SoundCloud أو Apple Music أو Deezer أو Tidal.');
   let provider = 'Platform', endpoint = '';
   if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(target.hostname)) {
     provider = 'YouTube'; endpoint = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target.href);
+  } else if (['vimeo.com','www.vimeo.com','player.vimeo.com'].includes(target.hostname)) {
+    provider = 'Vimeo'; endpoint = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(target.href);
+  } else if (['mixcloud.com','www.mixcloud.com'].includes(target.hostname)) {
+    provider = 'Mixcloud'; endpoint = 'https://www.mixcloud.com/oembed/?format=json&url=' + encodeURIComponent(target.href);
   } else if (target.hostname === 'open.spotify.com' || target.hostname === 'spotify.link') {
     provider = 'Spotify';
     if (target.hostname === 'spotify.link') {
