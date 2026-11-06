@@ -273,19 +273,29 @@ async function previewPlatformLink(rawValue) {
   let target;
   try { target = new URL(String(rawValue || '').trim()); } catch { throw new Error('رابط غير صالح'); }
   if (target.protocol !== 'https:') throw new Error('استخدم رابط HTTPS آمن');
-  const host = target.hostname.toLowerCase();
-  const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com'];
-  if (!allowedHosts.includes(host) && !host.endsWith('.bandcamp.com')) throw new Error('المنصة غير مدعومة حاليًا. جرّب YouTube أو Spotify أو SoundCloud أو Apple Music أو Deezer.');
+  const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com','tidal.com','listen.tidal.com'];
+  const isAllowed = hostname => allowedHosts.includes(hostname.toLowerCase()) || hostname.toLowerCase().endsWith('.bandcamp.com');
+  if (!isAllowed(target.hostname)) throw new Error('المنصة غير مدعومة حاليًا. جرّب YouTube أو Spotify أو SoundCloud أو Apple Music أو Deezer أو Tidal.');
   let provider = 'Platform', endpoint = '';
-  if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(host)) {
+  if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(target.hostname)) {
     provider = 'YouTube'; endpoint = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target.href);
-  } else if (host === 'open.spotify.com' || host === 'spotify.link') {
-    provider = 'Spotify'; endpoint = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(target.href);
-  } else if (host.includes('soundcloud.com')) {
+  } else if (target.hostname === 'open.spotify.com' || target.hostname === 'spotify.link') {
+    provider = 'Spotify';
+    if (target.hostname === 'spotify.link') {
+      try {
+        const resolved = await fetch(target.href, { method: 'HEAD', redirect: 'follow' });
+        const finalUrl = new URL(resolved.url || target.href);
+        if (finalUrl.hostname === 'open.spotify.com') target = finalUrl;
+      } catch {}
+    }
+    endpoint = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(target.href);
+  } else if (target.hostname.includes('soundcloud.com')) {
     provider = 'SoundCloud'; endpoint = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(target.href);
-  } else if (host.includes('apple.com')) provider = 'Apple Music';
-  else if (host.includes('deezer.com')) provider = 'Deezer';
-  else if (host.endsWith('bandcamp.com')) provider = 'Bandcamp';
+  } else if (target.hostname.includes('apple.com')) provider = 'Apple Music';
+  else if (target.hostname.includes('deezer.com')) provider = 'Deezer';
+  else if (target.hostname.endsWith('bandcamp.com')) provider = 'Bandcamp';
+  else if (target.hostname.includes('tidal.com')) provider = 'Tidal';
+
   let title = '', thumbnail = '';
   if (endpoint) {
     try {
@@ -297,7 +307,25 @@ async function previewPlatformLink(rawValue) {
       }
     } catch {}
   }
-  return { ok: true, provider, title, thumbnail };
+  if (!title || !thumbnail) {
+    try {
+      const response = await fetch(target.href, { headers: { accept: 'text/html' }, redirect: 'follow' });
+      const finalUrl = new URL(response.url || target.href);
+      if (isAllowed(finalUrl.hostname) && response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
+        const page = (await response.text()).slice(0, 700000);
+        for (const tagMatch of page.matchAll(/<meta\b[^>]*>/gi)) {
+          const tag = tagMatch[0];
+          const key = (tag.match(/\b(?:property|name)=["']([^"']+)["']/i) || [])[1]?.toLowerCase();
+          const value = (tag.match(/\bcontent=["']([^"']*)["']/i) || [])[1] || '';
+          if (!key || !value) continue;
+          const decoded = value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+          if (!title && (key === 'og:title' || key === 'twitter:title')) title = cleanText(decoded, 180);
+          if (!thumbnail && (key === 'og:image' || key === 'twitter:image')) thumbnail = cleanText(decoded, 1000);
+        }
+      }
+    } catch {}
+  }
+  return { ok: true, provider, title, thumbnail, canonical_url: target.href };
 }
 
 // ==========================================
