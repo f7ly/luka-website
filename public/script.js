@@ -311,7 +311,7 @@
       setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
         document.body.style.overflow = '';
-      }, 900);
+      }, 1150);
     },
   };
 
