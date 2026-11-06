@@ -146,6 +146,15 @@ async function ensureCoreTables(env) {
       }
       await env.DB.prepare("UPDATE content SET created_at = datetime('now') WHERE created_at IS NULL OR created_at = ''").run();
 
+      const settingsInfo = await env.DB.prepare('PRAGMA table_info(settings)').all();
+      const settingsColumns = new Set((settingsInfo.results || []).map(column => column.name));
+      if (!settingsColumns.has('key')) {
+        await env.DB.prepare("ALTER TABLE settings ADD COLUMN key TEXT NOT NULL DEFAULT ''").run();
+      }
+      if (!settingsColumns.has('value')) {
+        await env.DB.prepare("ALTER TABLE settings ADD COLUMN value TEXT NOT NULL DEFAULT ''").run();
+      }
+
       await env.DB.prepare(`INSERT OR IGNORE INTO settings (key,value) VALUES
         ('youtube','https://youtube.com/@notlwka'),
         ('instagram','https://instagram.com/lw.x'),
@@ -160,14 +169,6 @@ async function ensureCoreTables(env) {
         ('background_audio_echo','12')
       `).run();
 
-      const settingsInfo = await env.DB.prepare('PRAGMA table_info(settings)').all();
-      const settingsColumns = new Set((settingsInfo.results || []).map(column => column.name));
-      if (!settingsColumns.has('key')) {
-        await env.DB.prepare("ALTER TABLE settings ADD COLUMN key TEXT NOT NULL DEFAULT ''").run();
-      }
-      if (!settingsColumns.has('value')) {
-        await env.DB.prepare("ALTER TABLE settings ADD COLUMN value TEXT NOT NULL DEFAULT ''").run();
-      }
     })().catch(error => {
       coreTablesReady = null;
       throw error;
@@ -413,6 +414,7 @@ async function publicContent(env) {
 
 async function cleanupTickets(env) {
   try {
+    await ensureTicketsTable(env);
     await env.DB.prepare(
       "DELETE FROM tickets WHERE status = 'closed' AND datetime(updated_at) <= datetime('now', '-1 day')"
     ).run();
@@ -725,6 +727,27 @@ export default {
       }
 
       // --- Secure Admin Authentication ---
+      // Lightweight public diagnostic: confirms this domain reaches the expected Worker and bindings.
+      if (path === '/api/health' && request.method === 'GET') {
+        const bindings = {
+          DB: Boolean(env.DB && typeof env.DB.prepare === 'function'),
+          MEDIA: Boolean(env.MEDIA && typeof env.MEDIA.put === 'function'),
+          ASSETS: Boolean(env.ASSETS && typeof env.ASSETS.fetch === 'function')
+        };
+        let databaseReady = false;
+        if (bindings.DB) {
+          try {
+            const probe = await env.DB.prepare('SELECT 1 AS ok').first();
+            databaseReady = Number(probe?.ok) === 1;
+          } catch (error) {
+            console.error('Health check D1 probe failed:', error.message);
+          }
+        }
+        const authConfigured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
+        const ok = databaseReady && bindings.MEDIA && bindings.ASSETS;
+        return json({ ok, service: 'luka-official-site', bindings, databaseReady, authConfigured });
+      }
+
       if (path === '/api/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         const password = String(env.ADMIN_PASSWORD || '');
