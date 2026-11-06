@@ -2712,10 +2712,13 @@
       return '<article class="library-item" data-library-id="'+Number(item.id)+'"><div class="library-item-art">'+art+'</div><div class="library-item-copy"><strong>'+htmlSafe(item.title)+'</strong><small>'+htmlSafe(item.description||'')+'</small><span class="library-item-meta">'+(Number(item.published)?'PUBLISHED':'DRAFT')+' · '+(item.media_url?'UPLOADED FILE':item.external_url?'EXTERNAL LINK':'NO MEDIA')+'</span></div><div class="library-item-actions">'+(source && category!=='video' ? '<button type="button" data-library-play="'+Number(item.id)+'" class="btn btn-ghost">Preview</button>' : '')+'<button type="button" data-library-edit="'+Number(item.id)+'" class="btn btn-ghost">Edit</button><button type="button" data-library-delete="'+Number(item.id)+'" class="btn btn-ghost danger">Delete</button></div></article>';
     }).join('');
   }
-  function uploadStudioFile(file) {
-    if (!file) return Promise.resolve('');
+  async function uploadStudioFile(file) {
+    if (!file) return '';
     const form = new FormData(); form.append('file', file);
-    return request('/api/admin/upload', { method:'POST', body:form }).then(data => data.url || '');
+    const response = await fetch('/api/admin/upload', { method:'POST', credentials:'same-origin', body:form, cache:'no-store' });
+    let data={}; try { data=await response.json(); } catch {}
+    if(!response.ok) throw new Error(data.error || 'Upload failed ('+response.status+').');
+    return data.url || '';
   }
   document.querySelectorAll('[data-library-form]').forEach(form => {
     form.addEventListener('submit', async event => {
