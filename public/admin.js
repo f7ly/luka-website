@@ -32,7 +32,6 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
 
-  // ✅ تم تعديل دالة التاريخ لتتطابق مع صفحة التذكرة (بدون سنة 2026)
   const formatDate = (iso) => {
     if (!iso) return '—';
     try {
@@ -49,19 +48,26 @@
     } catch { return iso; }
   };
 
-  // Tabs
+  // ==========================================
+  // Tabs Navigation (تم إضافة قسم الأقسام)
+  // ==========================================
   $$('.tab').forEach((button) => {
     button.addEventListener('click', () => {
       $$('.tab').forEach((tab) => tab.classList.toggle('active', tab === button));
       const card = button.dataset.tab;
+      
       $('#contentTab').classList.toggle('hidden', card !== 'content');
       $('#linksTab').classList.toggle('hidden', card !== 'links');
+      $('#sectionsTab')?.classList.toggle('hidden', card !== 'sections'); // التبويب الجديد
       $('#ticketsTab')?.classList.toggle('hidden', card !== 'tickets');
+      
       if (card === 'tickets') loadTickets();
     });
   });
 
+  // ==========================================
   // Content Editor
+  // ==========================================
   $('#newItem').addEventListener('click', () => openEditor());
   $('#cancelEdit').addEventListener('click', () => editor.classList.add('hidden'));
 
@@ -179,18 +185,35 @@
     }
   });
 
-  // Settings
+  // ==========================================
+  // Settings (الروابط والمعلومات)
+  // ==========================================
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
       const settings = data.settings || {};
+      
+      // 1. تعبئة حقول "معلوماتي" والروابط
       ['artist_name', 'artist_bio', 'youtube', 'instagram', 'x', 'apple_music', 'spotify'].forEach((key) => {
         const el = $('#' + key);
         if (el) el.value = settings[key] || '';
       });
-    } catch (error) {}
+
+      // 2. تعبئة حقول "أقسام الموقع"
+      ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 
+       'music_title', 'music_desc', 
+       'youtube_title', 
+       'support_title', 'support_desc'].forEach((key) => {
+        const el = $('#' + key);
+        if (el) el.value = settings[key] || '';
+      });
+
+    } catch (error) {
+      console.error("Failed to load settings:", error);
+    }
   }
 
+  // حفظ الروابط والمعلومات
   $('#settingsForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = {};
@@ -207,7 +230,29 @@
     }
   });
 
+  // ✅ حفظ نصوص الأقسام (التبويب الجديد)
+  $('#sectionsForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = {};
+    ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 
+     'music_title', 'music_desc', 
+     'youtube_title', 
+     'support_title', 'support_desc'].forEach((key) => {
+      const el = $('#' + key);
+      if (el) body[key] = el.value;
+    });
+    try {
+      await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+      $('#sectionsStatus').textContent = 'تم حفظ النصوص ✓';
+      setTimeout(() => { $('#sectionsStatus').textContent = ''; }, 3000);
+    } catch (error) {
+      $('#sectionsStatus').textContent = error.message;
+    }
+  });
+
+  // ==========================================
   // Tickets
+  // ==========================================
   async function loadTickets() {
     try {
       const data = await request('/api/admin/tickets');
@@ -277,6 +322,7 @@
 
   $('#refreshTickets')?.addEventListener('click', loadTickets);
 
+  // Boot
   loadItems();
   loadSettings();
   loadTickets();
