@@ -8,8 +8,6 @@
   let tickets = [];
   let ticketFilter = 'all';
 
-  const editor = $('#editor');
-
   const request = async (url, opts = {}) => {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -44,9 +42,7 @@
     } catch { return iso; }
   };
 
-  // ==========================================
-  // Navigation Logic (Sidebar)
-  // ==========================================
+  // Navigation Logic
   $$('.nav-item[data-section]').forEach(btn => {
     btn.addEventListener('click', () => {
       $$('.nav-item').forEach(b => b.classList.remove('active'));
@@ -56,23 +52,26 @@
       const targetSection = $('#' + btn.dataset.section);
       if (targetSection) targetSection.classList.add('active');
 
-      // Load data when switching tabs
       if (btn.dataset.section === 'content') loadItems();
       if (btn.dataset.section === 'tickets') loadTickets();
     });
   });
 
-  // ==========================================
   // Content Editor
-  // ==========================================
-  const newItemBtn = $('#newItem');
-  const cancelEditBtn = $('#cancelEdit');
+  const newItemBtn = $('#addContentBtn');
+  const cancelEditBtn = $('#cancelEditBtn');
+  const contentFormWrap = $('#contentFormWrap');
   
-  if (newItemBtn) newItemBtn.addEventListener('click', () => openEditor());
-  if (cancelEditBtn) cancelEditBtn.addEventListener('click', () => editor.classList.add('hidden'));
+  if (newItemBtn) newItemBtn.addEventListener('click', () => {
+    $('#contentForm').reset();
+    $('#itemId').value = '';
+    contentFormWrap.classList.remove('hidden');
+  });
+  
+  if (cancelEditBtn) cancelEditBtn.addEventListener('click', () => contentFormWrap.classList.add('hidden'));
 
   function openEditor(item = null) {
-    if (!editor) return;
+    if (!contentFormWrap) return;
     $('#contentForm').reset();
     $('#itemId').value = item?.id || '';
     $('#kind').value = item?.kind || 'release';
@@ -82,9 +81,7 @@
     $('#artworkUrl').value = item?.artwork_url || '';
     $('#sortOrder').value = item?.sort_order ?? 0;
     $('#published').checked = item ? Number(item.published) !== 0 : true;
-    $('#editorTitle').textContent = item ? 'Edit Content' : 'Add New Content';
-    editor.classList.remove('hidden');
-    editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    contentFormWrap.classList.remove('hidden');
   }
 
   async function loadItems() {
@@ -93,13 +90,13 @@
       items = data.content || [];
       renderItems();
     } catch (error) {
-      const container = $('#items');
+      const container = $('#contentList');
       if (container) container.innerHTML = '<div class="empty">Failed to load content.</div>';
     }
   }
 
   function renderItems() {
-    const container = $('#items');
+    const container = $('#contentList');
     if (!container) return;
 
     if (!items.length) {
@@ -114,7 +111,7 @@
       const media = item.file_url || item.external_url || item.artwork_url || '#';
       
       return `
-        <article class="item-card panel">
+        <article class="item-card">
           <div class="item-header">
             <div><span class="badge">${kind}</span><h3>${title}</h3></div>
             <span class="status-pill">${visible}</span>
@@ -122,8 +119,8 @@
           <p>${escapeHtml(item.description || 'No description')}</p>
           <div class="item-meta">
             <a href="${escapeHtml(media)}" target="_blank" rel="noopener">View ↗</a>
-            <button class="ghost small" type="button" data-edit="${item.id}">Edit</button>
-            <button class="ghost danger small" type="button" data-delete="${item.id}">Delete</button>
+            <button class="btn ghost" type="button" data-edit="${item.id}">Edit</button>
+            <button class="btn ghost danger" type="button" data-delete="${item.id}">Delete</button>
           </div>
         </article>
       `;
@@ -151,10 +148,9 @@
   if (contentForm) {
     contentForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      $('#formError').textContent = '';
-      const saveBtn = $('#saveItem');
+      const saveBtn = $('#contentForm button[type="submit"]');
       saveBtn.disabled = true;
-      $('#uploadStatus').textContent = 'Saving content...';
+      saveBtn.textContent = 'Saving...';
 
       try {
         const id = val('itemId');
@@ -175,21 +171,19 @@
         if (id) await request(`/api/admin/content/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
         else await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
 
-        editor.classList.add('hidden');
+        contentFormWrap.classList.add('hidden');
         contentForm.reset();
         loadItems();
       } catch (error) {
-        $('#formError').textContent = error.message;
+        alert(error.message);
       } finally {
         saveBtn.disabled = false;
-        $('#uploadStatus').textContent = '';
+        saveBtn.textContent = 'Save Item';
       }
     });
   }
 
-  // ==========================================
   // Settings & Sections
-  // ==========================================
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
@@ -209,7 +203,6 @@
     } catch (error) { console.error("Failed to load settings"); }
   }
 
-  // Save Settings (Links)
   const settingsForm = $('#settingsForm');
   if (settingsForm) {
     settingsForm.addEventListener('submit', async (event) => {
@@ -222,14 +215,13 @@
         await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
         $('#settingsStatus').textContent = 'Saved ✓';
         setTimeout(() => { $('#settingsStatus').textContent = ''; }, 3000);
-      } catch (error) { $('#settingsStatus').textContent = error.message; }
+      } catch (error) { alert(error.message); }
     });
   }
 
-  // Save Sections (Texts)
-  const sectionsForm = $('#sectionsForm');
-  if (sectionsForm) {
-    sectionsForm.addEventListener('submit', async (event) => {
+  const pagesForm = $('#pagesForm');
+  if (pagesForm) {
+    pagesForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const body = {};
       ['hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'music_title', 'music_desc', 'youtube_title', 'streaming_title', 'support_title', 'support_desc'].forEach((key) => {
@@ -237,31 +229,22 @@
       });
       try {
         await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
-        $('#sectionsStatus').textContent = 'Texts Saved ✓';
-        setTimeout(() => { $('#sectionsStatus').textContent = ''; }, 3000);
-      } catch (error) { $('#sectionsStatus').textContent = error.message; }
+        $('#pagesStatus').textContent = 'Texts Saved ✓';
+        setTimeout(() => { $('#pagesStatus').textContent = ''; }, 3000);
+      } catch (error) { alert(error.message); }
     });
   }
 
-  // ==========================================
   // Tickets
-  // ==========================================
   async function loadTickets() {
     try {
       const data = await request('/api/admin/tickets');
       tickets = data.tickets || [];
-      updateTicketBadge();
       renderTickets();
     } catch (error) {
       const list = $('#ticketsList');
       if (list) list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
     }
-  }
-
-  function updateTicketBadge() {
-    const openCount = tickets.filter((t) => t.status === 'open').length;
-    const badge = $('#ticketBadge');
-    if (badge) { badge.textContent = openCount; badge.classList.toggle('hidden', openCount === 0); }
   }
 
   function renderTickets() {
@@ -271,7 +254,7 @@
     if (ticketFilter !== 'all') filtered = tickets.filter((t) => t.status === ticketFilter);
 
     if (!filtered.length) {
-      list.innerHTML = `<div class="empty">${ticketFilter === 'all' ? 'No tickets found.' : 'No tickets in this status.'}</div>`;
+      list.innerHTML = `<div class="empty">No tickets found.</div>`;
       return;
     }
 
@@ -289,8 +272,8 @@
           <span class="status-pill ${t.status}">${statusLabels[t.status] || t.status}</span>
         </div>
         <div class="ticket-body">${escapeHtml(t.message)}</div>
-        <div class="ticket-actions">
-          <button class="primary compact" data-view="${t.id}" style="width:100%;">💬 Open Ticket & Manage</button>
+        <div class="item-meta" style="margin-top:15px; border:none; padding:0;">
+          <button class="btn primary" style="width:100%;" data-view="${t.id}">Open Ticket & Manage</button>
         </div>
       </article>
     `).join('');
@@ -302,15 +285,7 @@
     });
   }
 
-  $$('.filter-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ticketFilter = btn.dataset.filter;
-      $$('.filter-btn').forEach((b) => b.classList.toggle('active', b === btn));
-      renderTickets();
-    });
-  });
-
-  const refreshBtn = $('#refreshTickets');
+  const refreshBtn = $('#refreshTicketsBtn');
   if (refreshBtn) refreshBtn.addEventListener('click', loadTickets);
 
   // Boot
