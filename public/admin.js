@@ -314,6 +314,14 @@
     if (published) published.checked = item ? Number(item.published) !== 0 : true;
     const fileInput = $('#mediaFile');
     if (fileInput) fileInput.value = '';
+    const artworkInput = $('#artworkFile');
+    if (artworkInput) artworkInput.value = '';
+    const artworkFallback = $('#artworkFileFallback');
+    if (artworkFallback) artworkFallback.value = '';
+    const mode = $('#publishMode');
+    if (mode) mode.value = item?.external_url ? 'link' : 'file';
+    updatePublishMode();
+    resetLinkPreview();
 
     const heading = $('#contentFormTitle') || $('#contentFormWrap .panel-header h3');
     if (heading) heading.textContent = item ? 'Edit Item' : 'Add New Item';
@@ -324,6 +332,77 @@
     if (newItemButton) newItemButton.setAttribute('aria-expanded', 'true');
     contentFormWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (!item) $('#title')?.focus({ preventScroll: true });
+  }
+
+  function updatePublishMode() {
+    const mode = val('publishMode') || 'link';
+    const linkPanel = $('#linkPublishFields');
+    const filePanel = $('#filePublishFields');
+    if (linkPanel) linkPanel.hidden = mode !== 'link';
+    if (filePanel) filePanel.hidden = mode !== 'file';
+    const audioInput = $('#mediaFile');
+    const coverLink = $('#artworkFile');
+    const coverFile = $('#artworkFileFallback');
+    if (audioInput) audioInput.disabled = mode !== 'file';
+    if (coverLink) coverLink.disabled = mode !== 'link';
+    if (coverFile) coverFile.disabled = mode !== 'file';
+  }
+
+  function resetLinkPreview() {
+    const preview = $('#linkPreview');
+    if (preview) preview.hidden = true;
+    const status = $('#linkPreviewStatus');
+    if (status) status.textContent = '';
+  }
+
+  $('#publishMode')?.addEventListener('change', updatePublishMode);
+
+  async function fetchLinkPreview() {
+    const url = val('externalUrl').trim();
+    if (!url) throw new Error('Paste a platform link first.');
+    const button = $('#fetchLinkPreviewBtn');
+    const restore = setButtonBusy(button, true, 'Fetching...');
+    const status = $('#linkPreviewStatus');
+    if (status) status.textContent = 'Reading platform details…';
+    try {
+      const result = await request('/api/media/preview?url=' + encodeURIComponent(url));
+      if (!result || result.ok === false) throw new Error(result?.error || 'Could not read this link.');
+      const title = String(result.title || '').trim();
+      const thumbnail = String(result.thumbnail || '').trim();
+      if (title && !val('title').trim()) $('#title').value = title;
+      if (thumbnail && !val('artworkUrl').trim()) $('#artworkUrl').value = thumbnail;
+      const preview = $('#linkPreview');
+      const image = $('#linkPreviewImage');
+      if (preview && image && thumbnail) {
+        image.src = thumbnail;
+        image.hidden = false;
+        preview.hidden = false;
+      } else if (preview) preview.hidden = true;
+      setText('#linkPreviewTitle', title || 'Platform link detected');
+      setText('#linkPreviewProvider', result.provider || 'Media platform');
+      if (status) status.textContent = thumbnail ? 'Title and cover detected.' : 'Link detected. Add a cover if you want one.';
+      return result;
+    } finally { restore(); }
+  }
+
+  $('#fetchLinkPreviewBtn')?.addEventListener('click', async () => {
+    try { await fetchLinkPreview(); }
+    catch (error) { const status = $('#linkPreviewStatus'); if (status) status.textContent = error.message || 'Could not fetch link details.'; }
+  });
+
+  $('#externalUrl')?.addEventListener('change', async () => {
+    if (val('publishMode') !== 'link' || !val('externalUrl').trim()) return;
+    try { await fetchLinkPreview(); }
+    catch (error) { const status = $('#linkPreviewStatus'); if (status) status.textContent = error.message || 'Add the cover manually if preview is unavailable.'; }
+  });
+
+  async function uploadAdminMedia(file) {
+    if (!file) return '';
+    const formData = new FormData();
+    formData.append('file', file);
+    const result = await request('/api/admin/upload', { method: 'POST', body: formData });
+    if (!result.url) throw new Error('Upload failed: the server returned no file URL.');
+    return result.url;
   }
 
   if (newItemButton) {
@@ -510,47 +589,49 @@
       event.preventDefault();
       if (contentForm.dataset.submitting === '1') return;
       const saveButton = $('#contentSaveBtn') || $('#contentForm button[type="submit"]');
-      const restoreButton = setButtonBusy(saveButton, true, 'Saving...');
+      const restoreButton = setButtonBusy(saveButton, true, 'Publishing...');
       contentForm.dataset.submitting = '1';
       try {
         const id = val('itemId').trim();
-        const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
         const kind = val('kind');
         const title = val('title').trim();
+        const mode = val('publishMode') || 'link';
         if (!['release', 'visual'].includes(kind)) throw new Error('Choose a valid content type.');
-        if (!title) throw new Error('Title is required.');
+        if (!title) throw new Error('Add a song or content title first.');
+        if (!['link', 'file'].includes(mode)) throw new Error('Choose a publishing method.');
         const payload = {
-          kind,
-          title,
-          description: val('description').trim(),
-          file_url: val('fileUrl').trim(),
-          external_url: val('externalUrl').trim(),
-          artwork_url: val('artworkUrl').trim(),
+          kind, title, description: val('description').trim(),
+          file_url: '', external_url: '', artwork_url: '',
           sort_order: Number(val('sortOrder')) || 0,
           published: $('#published')?.checked ? 1 : 0
         };
-        const selectedFile = $('#mediaFile')?.files?.[0];
-        if (selectedFile) {
-          const formData = new FormData();
-          formData.append('file', selectedFile);
-          const upload = await request('/api/admin/upload', { method: 'POST', body: formData });
-          if (!upload.url) throw new Error('Upload failed: the server returned no file URL.');
-          if (selectedFile.type.startsWith('image/')) {
-            payload.artwork_url = upload.url;
-            if (kind === 'visual') payload.file_url = upload.url;
-          } else {
-            payload.file_url = upload.url;
-          }
+        const existingItem = id ? state.items.find((item) => String(item.id) === String(id)) : null;
+        if (mode === 'link') {
+          const link = val('externalUrl').trim();
+          if (!link) throw new Error('Paste the platform link first.');
+          payload.external_url = link;
+          if (!val('artworkUrl').trim()) { try { await fetchLinkPreview(); } catch {} }
+          payload.artwork_url = val('artworkUrl').trim();
+          const customCover = $('#artworkFile')?.files?.[0];
+          if (customCover) payload.artwork_url = await uploadAdminMedia(customCover);
+        } else {
+          const audioFile = $('#mediaFile')?.files?.[0];
+          const audioUrl = await uploadAdminMedia(audioFile);
+          payload.file_url = audioUrl || val('fileUrl').trim();
+          if (!payload.file_url) throw new Error('Choose an audio file or paste an existing audio URL.');
+          const coverFile = $('#artworkFileFallback')?.files?.[0];
+          const coverUrl = await uploadAdminMedia(coverFile);
+          payload.artwork_url = coverUrl || existingItem?.artwork_url || '';
         }
         const result = id
-          ? await request(`/api/admin/content/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+          ? await request('/api/admin/content/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(payload) })
           : await request('/api/admin/content', { method: 'POST', body: JSON.stringify(payload) });
         if (result?.ok === false) throw new Error(result.error || 'The server did not save this item.');
         closeEditor();
         await loadItems(true);
-        showStatus('#contentStatus', id ? 'Changes saved successfully.' : 'New item created successfully.');
+        showStatus('#contentStatus', id ? 'Changes saved successfully.' : 'Published successfully.');
       } catch (error) {
-        window.alert(error.message || 'Could not save content.');
+        window.alert(error.message || 'Could not publish this item.');
       } finally {
         delete contentForm.dataset.submitting;
         restoreButton();
