@@ -27,23 +27,24 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 
-  // ✅ تنسيق التاريخ: تم إصلاحه ليكون دقيقاً وبدون أرقام غريبة
+  // ✅ تنسيق التاريخ: تم إصلاحه بالكامل (بدون سنة، وبدون أرقام ملتصقة، وباللغة العربية)
   const formatDate = (iso) => {
     if (!iso) return '—';
     try {
       const d = new Date(iso);
-      // التأكد من أن التاريخ صالح
       if (isNaN(d.getTime())) return '—';
       
-      return d.toLocaleString('en-GB', {
+      // استخدام اللغة العربية (ar-SA) لإظهار الشهر بالعربي (نوفمبر)
+      // إزالة السنة تماماً لتجنب ظهور 2026
+      // استخدام replace لتنظيف أي رموز غريبة
+      return d.toLocaleString('ar-SA', {
         timeZone: 'Asia/Riyadh',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      }).replace(',', '');
+        month: 'long',  // الشهر بالكامل (نوفمبر)
+        day: 'numeric', // اليوم (5)
+        hour: '2-digit', // الساعة
+        minute: '2-digit', // الدقيقة
+        hour12: true // صباحاً / مساءً
+      }).replace('،', ' · '); // استبدال الفاصلة العربية بنقطة للفصل بين التاريخ والوقت
     } catch { 
       return iso; 
     }
@@ -68,7 +69,7 @@
     }
   }
 
-  // ✅ دالة مساعدة لإنشاء هيكل الرسالة (لتقليل تكرار الكود)
+  // دالة مساعدة لإنشاء هيكل الرسالة
   function buildMessage({ name, time, message, image_url, type }) {
     let html = `
       <div class="message ${type}">
@@ -148,7 +149,7 @@
       }
     }
 
-    // ✅ ترتيب الرسائل من الأقدم للأحدث
+    // ترتيب الرسائل من الأقدم للأحدث
     messages.sort((a, b) => new Date(a.time) - new Date(b.time));
     conversation.innerHTML = messages.map(m => m.html).join('');
 
