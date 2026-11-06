@@ -40,6 +40,16 @@ WHERE type = 'table'
 ORDER BY name;
 ```
 
+## Export existing D1 data for the Supabase migration
+
+After the updated Worker has been deployed, sign in to the existing admin dashboard in the same browser and open:
+
+`https://lukahere.com/api/admin/export-d1`
+
+The endpoint requires the existing admin session cookie and returns a private, no-store JSON export. It includes settings, content, support tickets, daily visit totals, studio library items, release metadata and studio activity. It does not export admin sessions or YouTube OAuth tokens/states; admin users sign in again and the YouTube channel can be reconnected after the database cutover. R2 media objects are not copied because they remain in the existing `luka-media` bucket and their stored URLs/keys are preserved.
+
+Keep the downloaded export private. It contains support-ticket contact details and messages. Import it into Supabase only after reviewing the table counts, then verify the imported counts before changing the Worker database connection. Do not delete the original D1 database.
+
 ## Important safety notes
 
 - Do **not** run `schema.sql` from old copies or any SQL containing `DROP TABLE`. The canonical migration files are the safe source of truth.
