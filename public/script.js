@@ -1132,6 +1132,17 @@
         const data = await fetchJSON(CONFIG.api.publicData);
         if (!data) return;
         const s = data.settings || {};
+        const frequencyItems = (Array.isArray(data.studioLibrary) ? data.studioLibrary : []).filter(item => item.category === 'frequency' && Number(item.published) === 1);
+        window.__lukaFrequencyItems = frequencyItems;
+        const frequencyDeck = $('#frequencyDeck'), frequencyGrid = $('#frequencyDeckGrid');
+        if (frequencyDeck && frequencyGrid && frequencyItems.length) {
+          frequencyDeck.hidden = false;
+          frequencyGrid.innerHTML = frequencyItems.map((item,index) => {
+            const art = safeURL(item.artwork_url || '');
+            return '<article class="frequency-deck-card"><div class="frequency-deck-cover" style="'+(art?'background-image:url(&quot;'+art+'&quot;)':'')+'">'+(art?'':'♫')+'</div><div class="frequency-deck-card-copy"><span>SESSION '+String(index+1).padStart(2,'0')+'</span><strong>'+String(item.title||'Untitled').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))+'</strong><small>'+String(item.description||'').replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))+'</small></div><div class="frequency-deck-actions">'+(item.media_url?'<button type="button" data-frequency-play="'+String(item.id)+'">PLAY</button>':'')+(item.external_url?'<a href="'+safeURL(item.external_url)+'" target="_blank" rel="noopener noreferrer">OPEN ↗</a>':'')+'</div></article>';
+          }).join('');
+        } else if (frequencyDeck) frequencyDeck.hidden = true;
+
         const ambientUrl = safeURL(s.background_audio_url || '');
         if (ambientUrl && s.background_audio_enabled === '1') {
           let ambient = document.getElementById('lukaAmbientAudio');
@@ -1257,6 +1268,17 @@
     },
   };
 
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-frequency-play]');
+    if (!button) return;
+    const item = (window.__lukaFrequencyItems || []).find(entry => String(entry.id) === button.dataset.frequencyPlay);
+    if (!item?.media_url) return;
+    const audio = $('#frequencyDeckAudio');
+    if (!audio) return;
+    audio.src = safeURL(item.media_url);
+    setTimeout(() => audio.play().catch(() => {}), 0);
+    const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
+  });
   // 15. SMOOTH SCROLLING MODULE
   // ==========================================================================
   
