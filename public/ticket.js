@@ -6,9 +6,6 @@
   const ticketView = $('#ticketView');
   const errorView = $('#errorView');
 
-  // ==========================================
-  // HTTP Helper
-  // ==========================================
   const request = async (url, opts = {}) => {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -27,10 +24,20 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 
+  // ✅ التاريخ بتوقيت السعودية بأرقام إنجليزية
   const formatDate = (iso) => {
     if (!iso) return '—';
     try {
-      return new Date(iso).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' });
+      const d = new Date(iso);
+      return d.toLocaleString('en-GB', {
+        timeZone: 'Asia/Riyadh',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }).replace(',', '');
     } catch { return iso; }
   };
 
@@ -44,9 +51,6 @@
     $('#errorMessage').textContent = msg;
   }
 
-  // ==========================================
-  // Load & render
-  // ==========================================
   async function loadTicket(id, isAdmin = false) {
     try {
       const data = await request(`/api/public/tickets/${encodeURIComponent(id)}`);
@@ -67,13 +71,10 @@
     status.textContent = statusLabels[ticket.status] || ticket.status;
     status.className = `status-badge ${ticket.status}`;
 
-    // ==========================================
-    // Build conversation
-    // ==========================================
     const conversation = $('#conversation');
     const messages = [];
 
-    // 1. رسالة الزائر الأصلية
+    // ===== 1. رسالة الزائر الأصلية =====
     let originalMsg = `
       <div class="message user">
         <div class="message-head">
@@ -86,22 +87,26 @@
       originalMsg += `<img src="${escapeHtml(ticket.image_url)}" alt="مرفق" class="ticket-image">`;
     }
     originalMsg += `</div>`;
-    messages.push(originalMsg);
+    messages.push({ html: originalMsg, time: ticket.created_at });
 
-    // 2. رد الإدارة
+    // ===== 2. رد الإدارة =====
     if (ticket.admin_reply) {
-      messages.push(`
+      let adminMsg = `
         <div class="message admin">
           <div class="message-head">
             <span>فريق LuKa</span>
             <span>${formatDate(ticket.admin_reply_at || ticket.updated_at)}</span>
           </div>
           <div class="message-body">${escapeHtml(ticket.admin_reply)}</div>
-        </div>
-      `);
+      `;
+      if (ticket.admin_image_url) {
+        adminMsg += `<img src="${escapeHtml(ticket.admin_image_url)}" alt="مرفق الإدارة" class="ticket-image">`;
+      }
+      adminMsg += `</div>`;
+      messages.push({ html: adminMsg, time: ticket.admin_reply_at || ticket.updated_at });
     }
 
-    // 3. ردود الزائر اللاحقة
+    // ===== 3. ردود الزائر اللاحقة (مع الصور) =====
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
@@ -119,29 +124,26 @@
               replyHtml += `<img src="${escapeHtml(r.image_url)}" alt="مرفق" class="ticket-image">`;
             }
             replyHtml += `</div>`;
-            messages.push(replyHtml);
+            messages.push({ html: replyHtml, time: r.at });
           });
         }
       } catch {}
     }
 
-    conversation.innerHTML = messages.join('');
+    // ✅ ترتيب الرسائل من الأقدم للأحدث
+    messages.sort((a, b) => new Date(a.time) - new Date(b.time));
+    conversation.innerHTML = messages.map(m => m.html).join('');
 
-    // ==========================================
-    // Show the right controls
-    // ==========================================
+    // ===== التحكم =====
     const replyBox = $('#replyBox');
     const adminControls = $('#adminControls');
 
     if (isAdmin) {
-      // ====== المطور ======
       replyBox.classList.add('hidden');
       adminControls.classList.remove('hidden');
       renderAdminControls(ticket, adminControls);
     } else {
-      // ====== الزائر ======
       adminControls.classList.add('hidden');
-
       if (ticket.status === 'closed') {
         replyBox.classList.add('hidden');
       } else {
@@ -177,9 +179,11 @@
     else if (ticket.status === 'in_progress') {
       container.innerHTML = `
         <h3>✍️ أضف رداً (كأدمن)</h3>
-        <textarea id="adminReplyMessage" placeholder="اكتب ردك..." rows="4"></textarea>
-        <button id="adminSendReply" class="primary">إرسال الرد</button>
-        <button id="adminCloseTicket" class="ghost" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
+        <textarea id="adminReplyMessage" placeholder="اكتب ردك..." rows="4" style="width:100%;min-height:100px;margin:10px 0;background:#090909;border:1px solid #333;color:#fff;padding:12px;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;">
+          <button id="adminSendReply" class="primary">إرسال الرد</button>
+          <button id="adminCloseTicket" class="ghost" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
+        </div>
       `;
       $('#adminSendReply').addEventListener('click', async () => {
         const msg = $('#adminReplyMessage').value.trim();
