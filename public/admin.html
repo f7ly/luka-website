@@ -212,7 +212,7 @@
             </div>
 
             <div class="toolbar-right">
-              <button id="addContentBtn" class="btn btn-primary">
+              <button id="addContentBtn" class="btn btn-primary" type="button" aria-controls="contentFormWrap" aria-expanded="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                   <line x1="12" y1="5" x2="12" y2="19"/>
                   <line x1="5" y1="12" x2="19" y2="12"/>
@@ -227,7 +227,7 @@
           <div id="contentFormWrap" class="panel form-panel hidden mb-20">
 
             <div class="panel-header">
-              <h3>Add New Item</h3>
+              <h3 id="contentFormTitle">Add New Item</h3>
               <button type="button" id="cancelEditBtn" class="icon-btn">✕</button>
             </div>
 
@@ -288,10 +288,12 @@
               </div>
 
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Save Content</button>
+                <button id="contentSaveBtn" type="submit" class="btn btn-primary">Create Item</button>
               </div>
 
             </form>
+          </div>
+            <span id="contentStatus" class="status-text" role="status" aria-live="polite"></span>
           </div>
 
           <div id="contentList" class="content-grid">
