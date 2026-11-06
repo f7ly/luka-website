@@ -1023,9 +1023,9 @@
     document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
     showStatus('#youtubeStudioStatus', 'Video list exported.');
   });
-  $('#youtubeStudio [data-yt-feed]').forEach(button => button.addEventListener('click', () => {
+  $$('#youtubeStudio [data-yt-feed]').forEach(button => button.addEventListener('click', () => {
     youtubeStudioState.feed = button.dataset.ytFeed;
-    $('#youtubeStudio [data-yt-feed]').forEach(tab => tab.classList.toggle('active', tab === button));
+    $$('#youtubeStudio [data-yt-feed]').forEach(tab => tab.classList.toggle('active', tab === button));
     renderYouTubeStudio();
   }));
   $('#youtubeStudioVideos')?.addEventListener('click', async event => {
