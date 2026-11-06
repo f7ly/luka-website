@@ -1920,6 +1920,22 @@ body.is-loading .header.cesium-header {
   height:auto!important;
   aspect-ratio:1;
 }
+.preloader-first-scene .preloader-brand {
+  position:static!important;
+  inset:auto!important;
+  left:auto!important;
+  right:auto!important;
+  bottom:auto!important;
+  z-index:auto;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:0!important;
+  width:auto;
+  margin:0!important;
+  transform:none!important;
+}
 .preloader-first-scene .preloader-tagline {
   display:block;
   margin:0!important;
