@@ -1,7 +1,8 @@
 -- ==========================================
--- Content table (existing)
+-- Content table
 -- ==========================================
-CREATE TABLE IF NOT EXISTS content (
+DROP TABLE IF EXISTS content;
+CREATE TABLE content (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL CHECK(kind IN ('release','visual')),
   title TEXT NOT NULL,
@@ -15,9 +16,10 @@ CREATE TABLE IF NOT EXISTS content (
 );
 
 -- ==========================================
--- Settings table (existing)
+-- Settings table
 -- ==========================================
-CREATE TABLE IF NOT EXISTS settings (
+DROP TABLE IF EXISTS settings;
+CREATE TABLE settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL DEFAULT ''
 );
@@ -32,9 +34,10 @@ INSERT OR IGNORE INTO settings (key,value) VALUES
 ('artist_bio','Independent artist building a world through sound, visuals and personal expression.');
 
 -- ==========================================
--- Tickets table (NEW)
+-- Tickets table
 -- ==========================================
-CREATE TABLE IF NOT EXISTS tickets (
+DROP TABLE IF EXISTS tickets;
+CREATE TABLE tickets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   email TEXT NOT NULL,
@@ -42,7 +45,12 @@ CREATE TABLE IF NOT EXISTS tickets (
   message TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','closed')),
   admin_reply TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  admin_reply_at DATETIME DEFAULT NULL,
+  user_replies TEXT DEFAULT '[]', 
+  image_url TEXT DEFAULT '',
+  admin_image_url TEXT DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
