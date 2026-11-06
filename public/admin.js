@@ -468,7 +468,7 @@
     bitmap.close?.();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
     if (!blob) throw new Error('Could not create the cropped image.');
-    const base = (file.name || 'visual').replace(/\\.[^.]+$/, '');
+    const base = (file.name || 'visual').replace(/\.[^.]+$/, '');
     return new File([blob], base + '-' + preset + '.webp', { type: 'image/webp', lastModified: Date.now() });
   }
 
