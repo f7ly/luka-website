@@ -23,6 +23,7 @@
 
   const tabTitles = {
     dashboard: 'Overview',
+    audioLibrary: 'Audio Library', videoLibrary: 'Video Library', frequencyLibrary: 'Frequencies', backgroundSound: 'Background Sound',
     youtubeStudio: 'YouTube Studio',
     artistInsights: 'Artist Insights',
     releaseStudio: 'Release Studio',
@@ -194,6 +195,10 @@
 
     setText('#pageTitle', tabTitles[sectionName] || 'Control Room');
 
+    if (sectionName === 'audioLibrary') loadStudioLibrary('audio');
+    if (sectionName === 'videoLibrary') loadStudioLibrary('video');
+    if (sectionName === 'frequencyLibrary') loadStudioLibrary('frequency');
+    if (sectionName === 'backgroundSound') loadBackgroundSoundSettings();
     if (sectionName === 'content') loadItems();
     if (sectionName === 'tickets') loadTickets();
     if (sectionName === 'youtubeStudio') { loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
@@ -2666,6 +2671,10 @@
     const active = $('.nav-item.active[data-section]')?.dataset.section;
     if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
     if (active === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
+    if (active === 'audioLibrary') void loadStudioLibrary('audio');
+    if (active === 'videoLibrary') void loadStudioLibrary('video');
+    if (active === 'frequencyLibrary') void loadStudioLibrary('frequency');
+    if (active === 'backgroundSound') void loadBackgroundSoundSettings();
 
     // Warm the content and inbox lists in the background after the dashboard is usable.
     void Promise.allSettled([loadItems(), loadTickets()]);
@@ -2675,6 +2684,115 @@
     if (active === 'activityLog') void loadActivityLog();
     if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') { void loadYouTubeStudio(); void refreshYouTubeUploadConnection(); }
   }
+
+  // Dedicated artist library: audio, video and frequency sessions are stored
+  // independently from the legacy Discography records.
+  const studioLibraryCache = { audio: [], video: [], frequency: [] };
+  const libraryLabels = { audio: 'audio', video: 'video', frequency: 'frequency session' };
+  const htmlSafe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  async function loadStudioLibrary(category) {
+    const list = $('#'+category+'LibraryList');
+    if (list) list.innerHTML = '<div class="studio-empty">Loading your library…</div>';
+    try {
+      const data = await request('/api/admin/studio-library?category='+encodeURIComponent(category));
+      studioLibraryCache[category] = Array.isArray(data.items) ? data.items : [];
+      renderStudioLibrary(category);
+    } catch (error) { if (list) list.innerHTML = '<div class="studio-empty">'+htmlSafe(error.message)+'</div>'; }
+  }
+  function renderStudioLibrary(category) {
+    const list = $('#'+category+'LibraryList');
+    if (!list) return;
+    const query = String($('[data-library-search="'+category+'"]')?.value || '').toLowerCase();
+    const items = studioLibraryCache[category].filter(item => (item.title+' '+(item.description||'')).toLowerCase().includes(query));
+    const count = $('#'+category+'LibraryCount'); if (count) count.textContent = String(studioLibraryCache[category].length);
+    if (!items.length) { list.innerHTML = '<div class="studio-empty">Nothing here yet. Add your first '+libraryLabels[category]+'.</div>'; return; }
+    list.innerHTML = items.map(item => {
+      const art = item.artwork_url ? '<img src="'+htmlSafe(item.artwork_url)+'" alt="" loading="lazy">' : '<span class="library-item-placeholder">'+(category==='video'?'▷':'♫')+'</span>';
+      const source = item.media_url || item.external_url || '';
+      return '<article class="library-item" data-library-id="'+Number(item.id)+'"><div class="library-item-art">'+art+'</div><div class="library-item-copy"><strong>'+htmlSafe(item.title)+'</strong><small>'+htmlSafe(item.description||'')+'</small><span class="library-item-meta">'+(Number(item.published)?'PUBLISHED':'DRAFT')+' · '+(item.media_url?'UPLOADED FILE':item.external_url?'EXTERNAL LINK':'NO MEDIA')+'</span></div><div class="library-item-actions">'+(source && category!=='video' ? '<button type="button" data-library-play="'+Number(item.id)+'" class="btn btn-ghost">Preview</button>' : '')+'<button type="button" data-library-edit="'+Number(item.id)+'" class="btn btn-ghost">Edit</button><button type="button" data-library-delete="'+Number(item.id)+'" class="btn btn-ghost danger">Delete</button></div></article>';
+    }).join('');
+  }
+  function uploadStudioFile(file) {
+    if (!file) return Promise.resolve('');
+    const form = new FormData(); form.append('file', file);
+    return request('/api/admin/upload', { method:'POST', body:form }).then(data => data.url || '');
+  }
+  document.querySelectorAll('[data-library-form]').forEach(form => {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const category = form.dataset.libraryForm, data = new FormData(form), status = form.querySelector('[data-library-status]'), button = form.querySelector('button[type="submit"]');
+      const restore = setButtonBusy(button,true,'Saving…');
+      try {
+        let mediaUrl = form.dataset.currentMedia || '', artworkUrl = form.dataset.currentArtwork || '';
+        const mediaFile = data.get('media'), artworkFile = data.get('artwork');
+        if (mediaFile instanceof File && mediaFile.size) mediaUrl = await uploadStudioFile(mediaFile);
+        if (artworkFile instanceof File && artworkFile.size) artworkUrl = await uploadStudioFile(artworkFile);
+        const payload = { category, title:String(data.get('title')||'').trim(), description:String(data.get('description')||'').trim(), media_url:mediaUrl, external_url:String(data.get('external_url')||'').trim(), artwork_url:artworkUrl, published:data.get('published')==='on'?1:0 };
+        if (!payload.title) throw new Error('اكتب عنوان المحتوى أولاً.');
+        if (!payload.media_url && !payload.external_url) throw new Error('ارفع ملفًا أو أضف رابطًا للمحتوى.');
+        const id = String(data.get('id')||'');
+        await request(id?'/api/admin/studio-library/'+encodeURIComponent(id):'/api/admin/studio-library',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+        form.reset(); delete form.dataset.currentMedia; delete form.dataset.currentArtwork; form.querySelector('[name="id"]').value='';
+        if (status) status.textContent='Saved successfully.';
+        await loadStudioLibrary(category);
+      } catch(error) { if (status) status.textContent=error.message||'Save failed.'; }
+      finally { restore(); }
+    });
+    form.addEventListener('reset', () => { delete form.dataset.currentMedia; delete form.dataset.currentArtwork; setTimeout(()=>{const id=form.querySelector('[name="id"]');if(id)id.value='';},0); });
+  });
+  document.querySelectorAll('[data-library-search]').forEach(input => input.addEventListener('input',()=>renderStudioLibrary(input.dataset.librarySearch)));
+  document.querySelectorAll('[data-library-section]').forEach(section => section.addEventListener('click',async event => {
+    const category=section.dataset.librarySection, action=event.target.closest('[data-library-edit],[data-library-delete],[data-library-play]');
+    if(!action)return;
+    const id=Number(action.dataset.libraryEdit||action.dataset.libraryDelete||action.dataset.libraryPlay);
+    const item=studioLibraryCache[category].find(entry=>Number(entry.id)===id); if(!item)return;
+    if(action.hasAttribute('data-library-play')) {
+      const player=$('#frequencyPreviewPlayer'); if(player){player.src=item.media_url||item.external_url||'';player.load();player.play().catch(()=>{});}
+      setText('#frequencyPreviewTitle',item.title);
+      const art=$('#frequencyPreviewArt'); if(art){art.textContent='';art.style.backgroundImage=item.artwork_url?'url("'+item.artwork_url.replace(/["\\]/g,'')+'")':'';}
+      return;
+    }
+    if(action.hasAttribute('data-library-delete')) {
+      if(!confirm('Delete "'+item.title+'"?'))return;
+      try{await request('/api/admin/studio-library/'+id,{method:'DELETE'});await loadStudioLibrary(category);}catch(error){alert(error.message);}
+      return;
+    }
+    const form=$('[data-library-form="'+category+'"]'); if(!form)return;
+    form.querySelector('[name="id"]').value=item.id; form.querySelector('[name="title"]').value=item.title||'';
+    form.querySelector('[name="description"]').value=item.description||'';form.querySelector('[name="external_url"]').value=item.external_url||'';
+    form.querySelector('[name="published"]').checked=Number(item.published)!==0;
+    form.dataset.currentMedia=item.media_url||'';form.dataset.currentArtwork=item.artwork_url||'';
+    form.querySelector('button[type="submit"]').textContent='Save changes';
+    form.scrollIntoView({behavior:'smooth',block:'start'});
+  }));
+  async function loadBackgroundSoundSettings() {
+    try {
+      const data=await request('/api/admin/settings'), s=data.settings||{};
+      const enabled=$('#backgroundSoundEnabled'), volume=$('#backgroundSoundVolume'), echo=$('#backgroundSoundEcho');
+      if(enabled)enabled.checked=s.background_audio_enabled==='1';
+      if(volume){volume.value=s.background_audio_volume||'8';setText('#backgroundVolumeValue',volume.value+'%');}
+      if(echo){echo.value=s.background_audio_echo||'12';setText('#backgroundEchoValue',echo.value+'%');}
+      setText('#backgroundSoundFileName',s.background_audio_url?'Background track is set':'No background track selected');
+      const player=$('#backgroundSoundPreview');if(player&&s.background_audio_url)player.src=s.background_audio_url;
+      const file=$('#backgroundSoundFile');if(file)file.dataset.currentUrl=s.background_audio_url||'';
+    }catch(error){showStatus('#backgroundSoundStatus',error.message,true);}
+  }
+  $('#backgroundSoundVolume')?.addEventListener('input',e=>setText('#backgroundVolumeValue',e.target.value+'%'));
+  $('#backgroundSoundEcho')?.addEventListener('input',e=>setText('#backgroundEchoValue',e.target.value+'%'));
+  $('#backgroundSoundFile')?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)setText('#backgroundSoundFileName',f.name);});
+  $('#backgroundSoundForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();const button=event.currentTarget.querySelector('button[type="submit"]'),restore=setButtonBusy(button,true,'Saving…');
+    try{
+      let audioUrl=$('#backgroundSoundFile')?.dataset.currentUrl||'';
+      const file=$('#backgroundSoundFile')?.files?.[0];if(file)audioUrl=await uploadStudioFile(file);
+      const body={background_audio_url:audioUrl,background_audio_enabled:$('#backgroundSoundEnabled')?.checked?'1':'0',background_audio_volume:$('#backgroundSoundVolume')?.value||'8',background_audio_echo:$('#backgroundSoundEcho')?.value||'12'};
+      await request('/api/admin/settings',{method:'PUT',body:JSON.stringify(body)});
+      const preview=$('#backgroundSoundPreview');if(preview&&audioUrl)preview.src=audioUrl;
+      setText('#backgroundSoundFileName',audioUrl?'Background track is set':'No background track selected');
+      showStatus('#backgroundSoundStatus','Background sound settings saved.');
+    }catch(error){showStatus('#backgroundSoundStatus',error.message,true);}finally{restore();}
+  });
+
   async function initialize() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
