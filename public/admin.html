@@ -27,12 +27,16 @@
         </div>
       </section>
 
+      <!-- التبويبات -->
       <div class="tabs">
         <button class="tab active" type="button" data-tab="content">
           المحتوى
         </button>
         <button class="tab" type="button" data-tab="links">
-          معلوماتي
+          معلوماتي والروابط
+        </button>
+        <button class="tab" type="button" data-tab="sections">
+          أقسام الموقع
         </button>
         <button class="tab" type="button" data-tab="tickets">
           التذاكر <span id="ticketBadge" class="badge-count hidden">0</span>
@@ -120,7 +124,7 @@
         <div class="section-head">
           <div>
             <p class="eyebrow">02 / IDENTITY</p>
-            <h2>معلوماتي</h2>
+            <h2>معلوماتي والروابط</h2>
           </div>
         </div>
 
@@ -161,10 +165,85 @@
             <span id="settingsStatus" class="muted"></span>
           </div>
         </form>
+      </section>
 
-        <div class="note">
-          <strong>ملاحظة:</strong> إضافة أغنية هنا تعرضها على موقعك فقط. لن يتم رفعها تلقائيًا إلى Spotify أو Apple Music أو YouTube.
+      <!-- ============ SECTIONS TAB (أقسام الموقع) ============ -->
+      <section id="sectionsTab" class="tab-panel hidden">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">04 / SITE TEXT</p>
+            <h2>أقسام الموقع والنصوص</h2>
+          </div>
         </div>
+
+        <form id="sectionsForm" class="panel settings">
+          <!-- قسم الواجهة -->
+          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">الواجهة (Hero)</h3>
+          <div class="form-grid">
+            <div>
+              <label>النص الفرعي (Subtitle)</label>
+              <input id="hero_subtitle" placeholder="Independent Artist / Saudi Arabia">
+            </div>
+            <div>
+              <label>العنوان (السطر الأول)</label>
+              <input id="hero_title_1" placeholder="LuKa">
+            </div>
+            <div>
+              <label>العنوان (السطر الثاني)</label>
+              <input id="hero_title_2" placeholder="World.">
+            </div>
+            <div class="wide">
+              <label>الوصف (Description)</label>
+              <textarea id="hero_desc" rows="2" placeholder="An unfiltered state of sound..."></textarea>
+            </div>
+          </div>
+
+          <hr style="border-color:#222;margin:30px 0;">
+
+          <!-- قسم الموسيقى -->
+          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">قسم الموسيقى</h3>
+          <div class="form-grid">
+            <div class="wide">
+              <label>عنوان القسم</label>
+              <input id="music_title" placeholder="Latest Release">
+            </div>
+            <div class="wide">
+              <label>وصف القسم</label>
+              <textarea id="music_desc" rows="2" placeholder="Every track is a different place..."></textarea>
+            </div>
+          </div>
+
+          <hr style="border-color:#222;margin:30px 0;">
+
+          <!-- قسم يوتيوب -->
+          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">قسم يوتيوب</h3>
+          <div class="form-grid">
+            <div class="wide">
+              <label>عنوان القسم</label>
+              <input id="youtube_title" placeholder="The channel in motion.">
+            </div>
+          </div>
+
+          <hr style="border-color:#222;margin:30px 0;">
+
+          <!-- قسم الدعم -->
+          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">قسم الدعم</h3>
+          <div class="form-grid">
+            <div class="wide">
+              <label>عنوان القسم</label>
+              <input id="support_title" placeholder="Open a Ticket">
+            </div>
+            <div class="wide">
+              <label>الوصف</label>
+              <textarea id="support_desc" rows="2" placeholder="Whether it's a collaboration request..."></textarea>
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:30px;">
+            <button class="primary" type="submit">حفظ نصوص الأقسام</button>
+            <span id="sectionsStatus" class="muted"></span>
+          </div>
+        </form>
       </section>
 
       <!-- ============ TICKETS TAB ============ -->
