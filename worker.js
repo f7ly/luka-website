@@ -24,50 +24,17 @@ const encoder = new TextEncoder();
 function base64UrlToBytes(value) { const normalized=value.replace(/-/g,'+').replace(/_/g,'/'); const padded=normalized+'='.repeat((4-normalized.length%4)%4); const binary=atob(padded); return Uint8Array.from(binary,c=>c.charCodeAt(0)); }
 function bytesToBase64Url(bytes) { let binary=''; for(const byte of new Uint8Array(bytes)) binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,''); }
 async function sessionKey(env) { const secret=String(env.SESSION_SECRET||''); if(secret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters'); return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']); }
-let adminSessionsTableReady;
-async function ensureAdminSessionsTable(env) {
-  if (!adminSessionsTableReady) {
-    adminSessionsTableReady = (async () => {
-      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_sessions (
-        token_hash TEXT PRIMARY KEY,
-        expires_at INTEGER NOT NULL,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`).run();
-
-      // Older deployments may already have this table with an incomplete schema.
-      // Migrate additively so existing sessions/data are not dropped.
-      const info = await env.DB.prepare('PRAGMA table_info(admin_sessions)').all();
-      const columns = new Set((info.results || []).map(column => column.name));
-      if (!columns.has('token_hash')) {
-        await env.DB.prepare('ALTER TABLE admin_sessions ADD COLUMN token_hash TEXT').run();
-      }
-      if (!columns.has('expires_at')) {
-        await env.DB.prepare('ALTER TABLE admin_sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0').run();
-      }
-      if (!columns.has('created_at')) {
-        await env.DB.prepare("ALTER TABLE admin_sessions ADD COLUMN created_at TEXT NOT NULL DEFAULT ''").run();
-      }
-      await env.DB.prepare("UPDATE admin_sessions SET created_at=datetime('now') WHERE created_at IS NULL OR created_at=''").run();
-      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions(token_hash)').run();
-      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)').run();
-    })().catch(error => {
-      adminSessionsTableReady = null;
-      throw error;
-    });
-  }
-  await adminSessionsTableReady;
-}
 async function hashSessionToken(token) {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
   return bytesToBase64Url(new Uint8Array(digest));
 }
 async function createSessionToken(env) {
-  await ensureAdminSessionsTable(env);
   const token = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const tokenHash = await hashSessionToken(token);
-  await env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
-  await env.DB.prepare('INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)').bind(tokenHash, expires).run();
+  const supabase = createSupabase(env);
+  await supabase.remove('admin_sessions','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false});
+  await supabase.insert('admin_sessions',{token_hash:tokenHash,expires_at:expires},{returning:false});
   return token;
 }
 async function hasValidSession(request, env) {
@@ -75,33 +42,30 @@ async function hasValidSession(request, env) {
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
     const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
-    if (!tokenValue) return false;
-    const token = tokenValue;
-    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return false;
-    await ensureAdminSessionsTable(env);
-    const tokenHash = await hashSessionToken(token);
-    const row = await env.DB.prepare('SELECT expires_at FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).first();
+    if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return false;
+    const tokenHash = await hashSessionToken(tokenValue);
+    const supabase = createSupabase(env);
+    const rows = await supabase.select('admin_sessions','select=expires_at&token_hash=eq.'+tokenHash+'&limit=1');
+    const row = rows?.[0];
     if (!row) return false;
-    if (Number(row.expires_at) <= Math.floor(Date.now() / 1000)) {
-      await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
+    if (Number(row.expires_at) <= Math.floor(Date.now()/1000)) {
+      await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false});
       return false;
     }
     return true;
   } catch (error) {
-    // A D1 outage/schema error is a server failure, not an expired login.
-    // Do not turn database faults into a false 401 that appears to sign users out.
-    console.error('Admin session validation failed:', error && error.stack ? error.stack : error);
+    console.error('Supabase admin session validation failed:', error && error.stack ? error.stack : error);
     throw error;
   }
 }
 async function deleteAdminSession(request, env) {
   const cookie = request.headers.get('Cookie') || '';
   const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
-    const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
+  const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
   if (!tokenValue) return;
-  await ensureAdminSessionsTable(env);
   const tokenHash = await hashSessionToken(tokenValue);
-  await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
+  const supabase = createSupabase(env);
+  await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false});
 }
 
  // Core D1 schema — additive only. Existing rows and tables are never dropped.
@@ -279,9 +243,8 @@ async function ensureStudioLibraryTable(env) {
   }
   await studioLibraryTableReady;
 }
-async function ensureYouTubeOAuthTables(env) {
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth (id INTEGER PRIMARY KEY CHECK(id=1), refresh_token TEXT NOT NULL, channel_id TEXT DEFAULT '', channel_title TEXT DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS youtube_oauth_states (state TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)").run();
+async function ensureYouTubeOAuthTables() {
+  // OAuth credentials and temporary states are stored in Supabase.
 }
 async function youtubeTokenKey(env) {
   const secret = String(env.SESSION_SECRET || '');
@@ -301,9 +264,10 @@ async function decryptYouTubeToken(env, value) {
   return new TextDecoder().decode(decrypted);
 }
 async function getYouTubeAccessToken(env) {
-  await ensureYouTubeOAuthTables(env);
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) throw new Error('أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في Cloudflare Worker Secrets أولاً.');
-  const row = await env.DB.prepare('SELECT refresh_token FROM youtube_oauth WHERE id=1').first();
+  const supabase = createSupabase(env);
+  const rows = await supabase.select('youtube_oauth','select=refresh_token&id=eq.1&limit=1');
+  const row = rows?.[0];
   if (!row?.refresh_token) throw new Error('اربط قناة YouTube أولاً من لوحة التحكم.');
   const refreshToken = await decryptYouTubeToken(env, row.refresh_token);
   const response = await fetch('https://oauth2.googleapis.com/token', {
@@ -720,10 +684,10 @@ export default {
         const code = url.searchParams.get('code') || '';
         const state = url.searchParams.get('state') || '';
         if (!code || !state) return new Response('Google authorization was cancelled or incomplete.', { status:400 });
-        await ensureYouTubeOAuthTables(env);
-        const stateRow = await env.DB.prepare('SELECT state FROM youtube_oauth_states WHERE state=? AND expires_at>?').bind(state, Math.floor(Date.now()/1000)).first();
-        await env.DB.prepare('DELETE FROM youtube_oauth_states WHERE state=?').bind(state).run();
-        if (!stateRow) return new Response('Authorization state expired. Return to LuKa Studio and connect again.', { status:400 });
+        const supabase = createSupabase(env);
+        const stateRows = await supabase.select('youtube_oauth_states','select=state&state=eq.'+encodeURIComponent(state)+'&expires_at=gt.'+Math.floor(Date.now()/1000)+'&limit=1');
+        await supabase.remove('youtube_oauth_states','state=eq.'+encodeURIComponent(state),{returning:false});
+        if (!stateRows?.length) return new Response('Authorization state expired. Return to LuKa Studio and connect again.', { status:400 });
         if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return new Response('Google OAuth secrets are missing in Cloudflare.', { status:503 });
         const redirectUri = url.origin + '/api/youtube/oauth/callback';
         const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:redirectUri,grant_type:'authorization_code'}) });
@@ -735,12 +699,12 @@ export default {
         if (!channel) return new Response('No YouTube channel was found on this Google account.', { status:400 });
         let refreshToken = tokenData.refresh_token;
         if (!refreshToken) {
-          const old = await env.DB.prepare('SELECT refresh_token FROM youtube_oauth WHERE id=1').first();
-          if (old?.refresh_token) refreshToken = await decryptYouTubeToken(env, old.refresh_token);
+          const oldRows = await supabase.select('youtube_oauth','select=refresh_token&id=eq.1&limit=1');
+          if (oldRows?.[0]?.refresh_token) refreshToken = await decryptYouTubeToken(env, oldRows[0].refresh_token);
         }
         if (!refreshToken) return new Response('Google did not issue a refresh token. Revoke the existing LuKa Studio app access in your Google Account and connect again.', { status:400 });
         const encrypted = await encryptYouTubeToken(env, refreshToken);
-        await env.DB.prepare("INSERT INTO youtube_oauth (id,refresh_token,channel_id,channel_title,updated_at) VALUES (1,?,?,?,datetime('now')) ON CONFLICT(id) DO UPDATE SET refresh_token=excluded.refresh_token,channel_id=excluded.channel_id,channel_title=excluded.channel_title,updated_at=datetime('now')").bind(encrypted, channel.id, cleanText(channel.snippet?.title, 160)).run();
+        await supabase.upsert('youtube_oauth',{id:1,refresh_token:encrypted,channel_id:channel.id,channel_title:cleanText(channel.snippet?.title,160),updated_at:new Date().toISOString()},{onConflict:'id',returning:false});
         return Response.redirect(url.origin + '/admin?youtube=connected', 302);
       }
 
@@ -1200,21 +1164,23 @@ export default {
 
         if (path === '/api/admin/youtube/connect' && request.method === 'GET') {
           if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error:'أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في Cloudflare Worker Secrets.' },503);
-          await ensureYouTubeOAuthTables(env);
           const state = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-          await env.DB.prepare('INSERT INTO youtube_oauth_states (state,expires_at) VALUES (?,?)').bind(state,Math.floor(Date.now()/1000)+600).run();
+          const supabase = createSupabase(env);
+          await supabase.remove('youtube_oauth_states','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false});
+          await supabase.insert('youtube_oauth_states',{state,expires_at:Math.floor(Date.now()/1000)+600},{returning:false});
           const redirectUri = url.origin + '/api/youtube/oauth/callback';
           const params = new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirectUri,response_type:'code',scope:'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly',access_type:'offline',prompt:'consent',include_granted_scopes:'true',state});
           return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString()});
         }
         if (path === '/api/admin/youtube/status' && request.method === 'GET') {
-          await ensureYouTubeOAuthTables(env);
-          const row = await env.DB.prepare('SELECT channel_id,channel_title,updated_at FROM youtube_oauth WHERE id=1').first();
+          const supabase = createSupabase(env);
+          const rows = await supabase.select('youtube_oauth','select=channel_id,channel_title,updated_at&id=eq.1&limit=1');
+          const row = rows?.[0];
           return json({configured:Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),connected:Boolean(row),channelId:row?.channel_id||'',channelTitle:row?.channel_title||'',updatedAt:row?.updated_at||''});
         }
         if (path === '/api/admin/youtube/disconnect' && request.method === 'POST') {
-          await ensureYouTubeOAuthTables(env);
-          await env.DB.prepare('DELETE FROM youtube_oauth WHERE id=1').run();
+          const supabase = createSupabase(env);
+          await supabase.remove('youtube_oauth','id=eq.1',{returning:false});
           await recordStudioActivity(env,'disconnected','youtube','channel','Disconnected YouTube channel');
           return json({ok:true});
         }
