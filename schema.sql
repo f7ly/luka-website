@@ -1,7 +1,15 @@
 -- LuKa D1 schema snapshot (SAFE / NON-DESTRUCTIVE)
--- Prefer ordered files in migrations/ for production updates.
+-- Mirrors the runtime Worker schema. Existing rows and tables are preserved.
 -- This file intentionally contains no DROP, DELETE, or table-replacement statements.
 -- Safe to execute repeatedly; existing rows are preserved.
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS content (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
