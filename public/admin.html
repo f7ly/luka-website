@@ -10,165 +10,436 @@
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-  <div class="dashboard">
+  
+  <!-- App Layout -->
+  <div class="app-container">
     
-    <!-- Sidebar Navigation -->
+    <!-- 1. Sidebar Navigation -->
     <aside class="sidebar">
-      <div class="brand">LuKa<span>®</span></div>
-      <nav class="nav-menu">
-        <button class="nav-item active" data-section="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-          Dashboard
-        </button>
-        <button class="nav-item" data-section="content">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-          Content Library
-        </button>
-        <button class="nav-item" data-section="pages">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-          Site Pages
-        </button>
-        <button class="nav-item" data-section="settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          Profile & Links
-        </button>
-        <button class="nav-item" data-section="tickets">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-          Support Inbox
-        </button>
-      </nav>
-      <a href="/" class="nav-item view-site">← View Site</a>
+      <div class="sidebar-header">
+        <a href="/" class="sidebar-brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          LuKa <span class="brand-badge">Studio</span>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group">
+          <span class="nav-title">Workspace</span>
+          <button class="nav-item active" data-section="dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+            Overview
+          </button>
+          <button class="nav-item" data-section="content">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+            Discography
+            <span class="nav-badge" id="contentBadge">0</span>
+          </button>
+          <button class="nav-item" data-section="pages">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Site Pages
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <span class="nav-title">Configuration</span>
+          <button class="nav-item" data-section="settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            Profile & Links
+          </button>
+          <button class="nav-item" data-section="tickets">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            Support Inbox
+            <span class="nav-badge danger" id="ticketBadge">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="/" class="btn-ghost">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+          View Live Site
+        </a>
+      </div>
     </aside>
 
-    <!-- Main Content -->
+    <!-- 2. Main Content Area -->
     <main class="main-content">
       
-      <!-- 1. Dashboard Tab -->
-      <section id="dashboard" class="section active">
-        <h1>Overview</h1>
-        <p class="muted">Welcome back. Manage your site from the menu.</p>
-      </section>
-
-      <!-- 2. Content Library Tab -->
-      <section id="content" class="section">
-        <div class="section-header">
-          <h1>Content Library</h1>
-          <button id="addContentBtn" class="btn primary">+ Add New Item</button>
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="pageTitle">Overview</h1>
         </div>
+        <div class="topbar-right">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" placeholder="Search anything...">
+            <kbd>⌘K</kbd>
+          </div>
+          <button class="icon-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            <span class="notification-dot"></span>
+          </button>
+          <div class="user-profile">
+            <div class="avatar">LK</div>
+            <div class="user-info">
+              <span class="user-name">LuKa</span>
+              <span class="user-role">Artist</span>
+            </div>
+          </div>
+        </div>
+      </header>
 
-        <div id="contentFormWrap" class="panel hidden" style="margin-bottom: 20px;">
-          <form id="contentForm">
-            <input type="hidden" id="itemId">
-            <div class="grid-2">
-              <div>
-                <label>Type</label>
-                <select id="kind">
-                  <option value="release">Music</option>
-                  <option value="visual">Image</option>
-                </select>
+      <!-- Pages Wrapper -->
+      <div class="page-wrapper">
+
+        <!-- ==========================================
+             TAB 1: DASHBOARD
+             ========================================== -->
+        <section id="dashboard" class="section active">
+          <div class="dashboard-grid">
+            
+            <!-- Stat Cards -->
+            <div class="stat-card">
+              <div class="stat-icon-wrapper bg-blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
               </div>
-              <div>
-                <label>Title</label>
-                <input id="title" required placeholder="Name">
-              </div>
-              <div class="full">
-                <label>Description</label>
-                <textarea id="description" rows="2"></textarea>
-              </div>
-              <div>
-                <label>Upload File</label>
-                <input id="mediaFile" type="file">
-              </div>
-              <div>
-                <label>Or Image URL</label>
-                <input id="artworkUrl" type="url">
-              </div>
-              <div>
-                <label>External URL</label>
-                <input id="externalUrl" type="url">
-              </div>
-              <div>
-                <label>Sort Order</label>
-                <input id="sortOrder" type="number" value="0">
-              </div>
-              <div class="full" style="flex-direction:row; align-items:center; gap:10px; display:flex;">
-                <input type="checkbox" id="published" checked style="width:auto;">
-                <label for="published" style="margin:0;">Publish to site</label>
+              <div class="stat-content">
+                <span class="stat-label">Total Releases</span>
+                <span class="stat-value">12</span>
+                <span class="stat-trend positive">+2 this month</span>
               </div>
             </div>
-            <div style="margin-top:20px; display:flex; gap:10px;">
-              <button type="submit" class="btn primary">Save Item</button>
-              <button type="button" id="cancelEditBtn" class="btn ghost">Cancel</button>
+
+            <div class="stat-card">
+              <div class="stat-icon-wrapper bg-purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+              </div>
+              <div class="stat-content">
+                <span class="stat-label">Visuals</span>
+                <span class="stat-value">48</span>
+                <span class="stat-trend positive">+5 this week</span>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-icon-wrapper bg-orange">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+              </div>
+              <div class="stat-content">
+                <span class="stat-label">Open Tickets</span>
+                <span class="stat-value" id="dashboardTicketsCount">0</span>
+                <span class="stat-trend negative">Needs attention</span>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-icon-wrapper bg-green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+              </div>
+              <div class="stat-content">
+                <span class="stat-label">Total Visitors</span>
+                <span class="stat-value">1.2K</span>
+                <span class="stat-trend positive">+12% this week</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Activity Table -->
+          <div class="panel mt-30">
+            <div class="panel-header">
+              <h3>Recent Activity</h3>
+              <a href="#" class="btn-text">View All</a>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Item</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Added New Release</td>
+                    <td>Midnight Vibes</td>
+                    <td>2 hours ago</td>
+                    <td><span class="status-pill published">Published</span></td>
+                  </tr>
+                  <tr>
+                    <td>Updated Page Text</td>
+                    <td>Homepage Header</td>
+                    <td>5 hours ago</td>
+                    <td><span class="status-pill published">Live</span></td>
+                  </tr>
+                  <tr>
+                    <td>Received Support Ticket</td>
+                    <td>Collab Request</td>
+                    <td>1 day ago</td>
+                    <td><span class="status-pill pending">Open</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             TAB 2: CONTENT
+             ========================================== -->
+        <section id="content" class="section">
+          <div class="section-toolbar">
+            <div class="toolbar-left">
+              <div class="filter-group">
+                <button class="btn-filter active">All</button>
+                <button class="btn-filter">Music</button>
+                <button class="btn-filter">Visuals</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <button id="addContentBtn" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                Add New
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Form (Hidden by default) -->
+          <div id="contentFormWrap" class="panel form-panel hidden mb-20">
+            <div class="panel-header">
+              <h3>Add New Item</h3>
+              <button type="button" id="cancelEditBtn" class="icon-btn">✕</button>
+            </div>
+            <form id="contentForm">
+              <input type="hidden" id="itemId">
+              <div class="grid-2">
+                <div class="input-group">
+                  <label>Content Type</label>
+                  <select id="kind">
+                    <option value="release">Music Release</option>
+                    <option value="visual">Visual / Image</option>
+                  </select>
+                </div>
+                <div class="input-group">
+                  <label>Title / Name</label>
+                  <input id="title" required placeholder="e.g., Midnight Vibes">
+                </div>
+                <div class="input-group full">
+                  <label>Description</label>
+                  <textarea id="description" rows="2" placeholder="Optional details..."></textarea>
+                </div>
+                <div class="input-group">
+                  <label>Upload Artwork</label>
+                  <input id="mediaFile" type="file" accept="image/*">
+                </div>
+                <div class="input-group">
+                  <label>Or Image URL</label>
+                  <input id="artworkUrl" type="url" placeholder="https://...">
+                </div>
+                <div class="input-group">
+                  <label>External Link (YouTube/Spotify)</label>
+                  <input id="externalUrl" type="url" placeholder="https://...">
+                </div>
+                <div class="input-group">
+                  <label>Sort Order</label>
+                  <input id="sortOrder" type="number" value="0">
+                </div>
+                <div class="input-group full checkbox-group">
+                  <input type="checkbox" id="published" checked>
+                  <label for="published">Publish immediately to site</label>
+                </div>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save Content</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="contentList" class="content-grid">
+            <!-- JS will populate cards here -->
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+              <p>No content found. Click "Add New" to get started.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             TAB 3: PAGES
+             ========================================== -->
+        <section id="pages" class="section">
+          <form id="pagesForm">
+            <div class="form-layout">
+              <!-- Sidebar Tabs for Pages (Optional, but for structure) -->
+              
+              <!-- Main Form Content -->
+              <div class="panel">
+                
+                <div class="form-section">
+                  <div class="form-section-header">
+                    <h3>Homepage Header</h3>
+                    <p>Manage the main text displayed on the front page.</p>
+                  </div>
+                  <div class="grid-2">
+                    <div class="input-group">
+                      <label>Subtitle</label>
+                      <input id="hero_subtitle" placeholder="Independent Artist / Saudi Arabia">
+                    </div>
+                    <div class="input-group">
+                      <label>Title (Line 1)</label>
+                      <input id="hero_title_1" placeholder="LuKa">
+                    </div>
+                    <div class="input-group">
+                      <label>Title (Line 2)</label>
+                      <input id="hero_title_2" placeholder="World.">
+                    </div>
+                    <div class="input-group full">
+                      <label>Description Text</label>
+                      <textarea id="hero_desc" rows="3" placeholder="An unfiltered state of sound..."></textarea>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-divider"></div>
+
+                <div class="form-section">
+                  <div class="form-section-header">
+                    <h3>Music Section</h3>
+                  </div>
+                  <div class="grid-2">
+                    <div class="input-group full">
+                      <label>Section Title</label>
+                      <input id="music_title" placeholder="Latest Release">
+                    </div>
+                    <div class="input-group full">
+                      <label>Section Description</label>
+                      <input id="music_desc" placeholder="Every track is a different place...">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-divider"></div>
+
+                <div class="form-section">
+                  <div class="form-section-header">
+                    <h3>Support Section</h3>
+                  </div>
+                  <div class="grid-2">
+                    <div class="input-group full">
+                      <label>Section Title</label>
+                      <input id="support_title" placeholder="Open a Ticket">
+                    </div>
+                    <div class="input-group full">
+                      <label>Section Description</label>
+                      <textarea id="support_desc" rows="2" placeholder="How can I help you?"></textarea>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-actions sticky-actions">
+                  <button type="submit" class="btn btn-primary">Save Changes</button>
+                  <span id="pagesStatus" class="status-text"></span>
+                </div>
+
+              </div>
             </div>
           </form>
-        </div>
+        </section>
 
-        <div id="contentList" class="list-grid"></div>
-      </section>
+        <!-- ==========================================
+             TAB 4: SETTINGS
+             ========================================== -->
+        <section id="settings" class="section">
+          <form id="settingsForm">
+            <div class="panel">
+              <div class="form-section">
+                <div class="form-section-header">
+                  <h3>Artist Profile</h3>
+                  <p>Your main identity across the site.</p>
+                </div>
+                <div class="grid-2">
+                  <div class="input-group">
+                    <label>Artist Name (Logo)</label>
+                    <input id="artist_name" placeholder="LuKa">
+                  </div>
+                  <div class="input-group">
+                    <label>Short Bio</label>
+                    <input id="artist_bio" placeholder="Independent artist...">
+                  </div>
+                </div>
+              </div>
 
-      <!-- 3. Site Pages Tab -->
-      <section id="pages" class="section">
-        <div class="section-header"><h1>Site Pages</h1></div>
-        <form id="pagesForm" class="panel">
-          
-          <h3>Homepage</h3>
-          <div class="grid-2">
-            <div><label>Subtitle</label><input id="hero_subtitle"></div>
-            <div><label>Title (Line 1)</label><input id="hero_title_1"></div>
-            <div><label>Title (Line 2)</label><input id="hero_title_2"></div>
-            <div class="full"><label>Description</label><textarea id="hero_desc" rows="2"></textarea></div>
+              <div class="form-divider"></div>
+
+              <div class="form-section">
+                <div class="form-section-header">
+                  <h3>Platform Links</h3>
+                  <p>Where users can find your music and updates.</p>
+                </div>
+                <div class="grid-2">
+                  <div class="input-group">
+                    <label>YouTube Channel URL</label>
+                    <input id="youtube" type="url" placeholder="https://youtube.com/@...">
+                  </div>
+                  <div class="input-group">
+                    <label>Spotify Artist URL</label>
+                    <input id="spotify" type="url" placeholder="https://open.spotify.com/artist/...">
+                  </div>
+                  <div class="input-group">
+                    <label>Apple Music URL</label>
+                    <input id="apple_music" type="url" placeholder="https://music.apple.com/...">
+                  </div>
+                  <div class="input-group">
+                    <label>Instagram URL</label>
+                    <input id="instagram" type="url" placeholder="https://instagram.com/...">
+                  </div>
+                  <div class="input-group">
+                    <label>X (Twitter) URL</label>
+                    <input id="x" type="url" placeholder="https://x.com/...">
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-actions sticky-actions">
+                <button type="submit" class="btn btn-primary">Save Profile</button>
+                <span id="settingsStatus" class="status-text"></span>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- ==========================================
+             TAB 5: TICKETS
+             ========================================== -->
+        <section id="tickets" class="section">
+          <div class="section-toolbar">
+            <div class="toolbar-left">
+              <div class="filter-group">
+                <button class="btn-filter active">All Tickets</button>
+                <button class="btn-filter">Open</button>
+                <button class="btn-filter">Closed</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <button id="refreshTicketsBtn" class="btn btn-ghost">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                Refresh
+              </button>
+            </div>
           </div>
-          
-          <h3>Music Section</h3>
-          <div class="grid-2">
-            <div class="full"><label>Title</label><input id="music_title"></div>
-            <div class="full"><label>Description</label><input id="music_desc"></div>
-          </div>
 
-          <h3>Support Section</h3>
-          <div class="grid-2">
-            <div class="full"><label>Title</label><input id="support_title"></div>
-            <div class="full"><label>Description</label><textarea id="support_desc" rows="2"></textarea></div>
+          <div id="ticketsList" class="tickets-grid">
+            <!-- JS will populate tickets here -->
           </div>
+        </section>
 
-          <div style="margin-top:20px;">
-            <button type="submit" class="btn primary">Save Text</button>
-            <span id="pagesStatus" class="status-text"></span>
-          </div>
-        </form>
-      </section>
-
-      <!-- 4. Profile & Links Tab -->
-      <section id="settings" class="section">
-        <div class="section-header"><h1>Profile & Links</h1></div>
-        <form id="settingsForm" class="panel">
-          <div class="grid-2">
-            <div><label>Artist Name</label><input id="artist_name"></div>
-            <div><label>Artist Bio</label><input id="artist_bio"></div>
-            <div><label>YouTube Link</label><input id="youtube" type="url"></div>
-            <div><label>Spotify Link</label><input id="spotify" type="url"></div>
-            <div><label>Apple Music Link</label><input id="apple_music" type="url"></div>
-            <div><label>Instagram Link</label><input id="instagram" type="url"></div>
-            <div><label>X (Twitter) Link</label><input id="x" type="url"></div>
-          </div>
-          <div style="margin-top:20px;">
-            <button type="submit" class="btn primary">Save Links</button>
-            <span id="settingsStatus" class="status-text"></span>
-          </div>
-        </form>
-      </section>
-
-      <!-- 5. Support Inbox Tab -->
-      <section id="tickets" class="section">
-        <div class="section-header">
-          <h1>Support Inbox</h1>
-          <button id="refreshTicketsBtn" class="btn ghost">Refresh</button>
-        </div>
-        <div id="ticketsList" class="list-grid"></div>
-      </section>
-
+      </div>
     </main>
   </div>
+  
   <script src="admin.js"></script>
 </body>
 </html>
