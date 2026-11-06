@@ -695,7 +695,7 @@
         return;
       }
       if (track.external_url) {
-        const embed = this.spotifyEmbed(track.external_url);
+        const embed = this.spotifyEmbed(track.external_url) || this.platformEmbed(track.external_url);
         if (embed) {
           const wrap = $('.vinyl-wrap');
           if (wrap) {
@@ -703,10 +703,14 @@
             const frame = document.createElement('iframe');
             frame.className = 'vinyl-track-frame'; frame.src = embed;
             frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+            frame.allowFullscreen = true;
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
             frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border:0;background:#000;z-index:30;';
             wrap.appendChild(frame);
           }
+          return;
         }
+        window.open(track.external_url, '_blank', 'noopener,noreferrer');
       }
     },
 
@@ -757,8 +761,29 @@
     },
 
     spotifyEmbed(value) {
-      const match = String(value || '').match(/open\.spotify\.com\/(track|album)\/([A-Za-z0-9]+)/i);
+      const match = String(value || '').match(/open\.spotify\.com\/(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/i);
       return match ? `https://open.spotify.com/embed/${match[1]}/${match[2]}` : '';
+    },
+
+    platformEmbed(value) {
+      const raw = String(value || '').trim();
+      if (!raw) return '';
+      try {
+        const url = new URL(raw);
+        const host = url.hostname.toLowerCase();
+        if (['soundcloud.com','www.soundcloud.com','m.soundcloud.com'].includes(host))
+          return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=true&visual=true';
+        if (['music.apple.com','www.music.apple.com'].includes(host))
+          return 'https://embed.music.apple.com' + url.pathname + url.search;
+        if (['deezer.com','www.deezer.com'].includes(host)) {
+          const match = url.pathname.match(/\/(track|album|playlist)\/(\d+)/i);
+          if (match) return 'https://widget.deezer.com/widget/dark/' + match[1] + '/' + match[2];
+        }
+        if (host === 'bandcamp.com' || host.endsWith('.bandcamp.com')) {
+          if (url.pathname.includes('/EmbeddedPlayer/')) return url.href;
+        }
+      } catch {}
+      return '';
     },
 
     bindControls() {
