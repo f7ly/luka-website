@@ -29,6 +29,11 @@
     <h1>Database migration</h1>
     <p>Copy your existing Cloudflare D1 content into Supabase. The source database is read-only during this process and will not be deleted.</p>
     <section class="step">
+      <strong>00 — Verify Supabase connection</strong>
+      <p>Confirm the Worker can reach Supabase using its encrypted Cloudflare secrets.</p>
+      <button id="check" type="button">Check connection</button>
+    </section>
+    <section class="step">
       <strong>01 — Export existing D1 data</strong>
       <p>Open this while signed in to the admin dashboard. Save the downloaded JSON file to your iPhone Files app.</p>
       <a class="primary" href="/api/admin/export-d1">Download D1 export ↗</a>
@@ -45,7 +50,22 @@
   <script>
     const fileInput=document.getElementById('file');
     const button=document.getElementById('import');
+    const checkButton=document.getElementById('check');
     const output=document.getElementById('result');
+    checkButton.addEventListener('click',async()=>{
+      checkButton.disabled=true;
+      output.style.display='block';
+      output.textContent='Checking Supabase connection…';
+      try{
+        const response=await fetch('/api/admin/supabase-status',{credentials:'same-origin'});
+        const result=await response.json();
+        output.textContent=JSON.stringify(result,null,2);
+      }catch(error){
+        output.textContent=error.message||'Connection check failed.';
+      }finally{
+        checkButton.disabled=false;
+      }
+    });
     button.addEventListener('click',async()=>{
       const file=fileInput.files&&fileInput.files[0];
       output.style.display='block';
