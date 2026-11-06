@@ -683,9 +683,18 @@
     },
 
     youtubeId(value) {
-      const raw = String(value || '');
-      const match = raw.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/i);
-      return match ? match[1] : (/^[A-Za-z0-9_-]{11}$/.test(raw) ? raw : '');
+      const raw = String(value || '').trim();
+      if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+      try {
+        const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
+        if (url.hostname.endsWith('youtu.be')) return url.pathname.split('/').filter(Boolean)[0] || '';
+        const fromQuery = url.searchParams.get('v');
+        if (fromQuery && /^[A-Za-z0-9_-]{11}$/.test(fromQuery)) return fromQuery;
+        const parts = url.pathname.split('/').filter(Boolean);
+        const marker = parts.findIndex(part => ['embed', 'shorts', 'live'].includes(part));
+        if (marker >= 0 && /^[A-Za-z0-9_-]{11}$/.test(parts[marker + 1] || '')) return parts[marker + 1];
+      } catch {}
+      return '';
     },
 
     spotifyEmbed(value) {
