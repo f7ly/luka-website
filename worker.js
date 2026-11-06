@@ -54,7 +54,7 @@ async function getSettings(env) {
 }
 
 async function publicContent(env) {
-  const result = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
+  const result = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order, published FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
   return result.results || [];
 }
 
