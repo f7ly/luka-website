@@ -1083,6 +1083,55 @@ export default {
           }
         }
 
+        // Direct, authenticated D1 -> Supabase migration. D1 remains untouched.
+        if (path === '/api/admin/migrate-d1-to-supabase' && request.method === 'POST') {
+          try {
+            await Promise.all([
+              ensureStudioTables(env),
+              ensureStudioLibraryTable(env),
+              ensureTicketsTable(env),
+              ensureAnalyticsTable(env)
+            ]);
+            const tableQueries = {
+              settings: 'SELECT key,value FROM settings ORDER BY key',
+              content: 'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
+              tickets: 'SELECT id,name,email,subject,message,status,admin_reply,admin_reply_at,user_replies,image_url,admin_image_url,created_at,updated_at FROM tickets ORDER BY id',
+              site_visits: 'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
+              studio_library: 'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
+              release_metadata: 'SELECT * FROM release_metadata ORDER BY content_id',
+              studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id'
+            };
+            const plan = [
+              ['settings','key'],['content','id'],['tickets','id'],['site_visits','visit_date'],
+              ['studio_library','id'],['release_metadata','content_id'],['studio_activity','id']
+            ];
+            const payload = {};
+            for (const [table, sql] of Object.entries(tableQueries)) {
+              const result = await env.DB.prepare(sql).all();
+              payload[table] = result.results || [];
+            }
+            const totalRows = plan.reduce((sum,[table])=>sum+payload[table].length,0);
+            if (totalRows > 50000) return json({error:'عدد السجلات يتجاوز الحد المسموح (50,000). استخدم التصدير والاستيراد المجزأ.'},413);
+            const supabase = createSupabase(env);
+            const imported = {};
+            for (const [table, conflict] of plan) {
+              const rows = payload[table];
+              for (let offset=0; offset<rows.length; offset+=100) {
+                const batch = rows.slice(offset,offset+100).map(row =>
+                  table==='studio_activity' && row.entity_id!=null ? {...row,entity_id:String(row.entity_id)} : row
+                );
+                if(batch.length) await supabase.upsert(table,batch,{onConflict:conflict,returning:false});
+              }
+              imported[table]=rows.length;
+            }
+            await supabase.rpc('reset_luka_identity_sequences');
+            return json({ok:true,provider:'supabase',source:'D1',imported,excluded:['admin_sessions','youtube_oauth','youtube_oauth_states'],sourcePreserved:true});
+          } catch(error) {
+            console.error('Direct D1 to Supabase migration failed:',error?.message||error);
+            return json({error:cleanText(error?.message||'تعذر ترحيل البيانات.',300)},500);
+          }
+        }
+
         // Supabase connectivity probe. This does not change the active D1 data path.
         if (path === '/api/admin/supabase-status' && request.method === 'GET') {
           try {
@@ -1277,18 +1326,18 @@ export default {
         // Release metadata — independent of the public content payload.
         const releaseMetadataMatch = path.match(/^\/api\/admin\/releases\/(\d+)\/metadata$/);
         if (releaseMetadataMatch && request.method === 'GET') {
-          await ensureStudioTables(env);
           const contentId = Number(releaseMetadataMatch[1]);
-          const release = await env.DB.prepare("SELECT id FROM content WHERE id=? AND kind='release'").bind(contentId).first();
-          if (!release) return json({ error: 'الإصدار غير موجود.' }, 404);
-          const metadata = await env.DB.prepare('SELECT * FROM release_metadata WHERE content_id=?').bind(contentId).first();
-          return json({ metadata: metadata || { content_id: contentId } });
+          const supabase = createSupabase(env);
+          const releases = await supabase.select('content', 'select=id,title&kind=eq.release&id=eq.' + contentId + '&limit=1');
+          if (!releases?.length) return json({ error: 'الإصدار غير موجود.' }, 404);
+          const rows = await supabase.select('release_metadata', 'select=*&content_id=eq.' + contentId + '&limit=1');
+          return json({ metadata: rows?.[0] || { content_id: contentId } });
         }
         if (releaseMetadataMatch && request.method === 'PUT') {
-          await ensureStudioTables(env);
           const contentId = Number(releaseMetadataMatch[1]);
-          const release = await env.DB.prepare("SELECT title FROM content WHERE id=? AND kind='release'").bind(contentId).first();
-          if (!release) return json({ error: 'الإصدار غير موجود.' }, 404);
+          const supabase = createSupabase(env);
+          const releases = await supabase.select('content', 'select=id,title&kind=eq.release&id=eq.' + contentId + '&limit=1');
+          if (!releases?.length) return json({ error: 'الإصدار غير موجود.' }, 404);
           const body = await request.json();
           const fields = {
             release_type: ['release_type', 30, 'single'],
@@ -1310,14 +1359,11 @@ export default {
             tidal_url: ['tidal_url', 500, ''],
             notes: ['notes', 2000, '']
           };
-          const values = Object.entries(fields).map(([key, config]) => cleanText(body[key] ?? config[2], config[1]));
-          const columns = Object.keys(fields);
-          const insertColumns = ['content_id', ...columns, 'updated_at'];
-          const placeholders = ['?', ...columns.map(() => '?'), "datetime('now')"];
-          const updates = columns.map(key => key + '=excluded.' + key).concat(["updated_at=datetime('now')"]);
-          await env.DB.prepare('INSERT INTO release_metadata (' + insertColumns.join(',') + ') VALUES (' + placeholders.join(',') + ') ON CONFLICT(content_id) DO UPDATE SET ' + updates.join(','))
-            .bind(contentId, ...values).run();
-          await recordStudioActivity(env, 'updated', 'release metadata', contentId, 'Updated release details: ' + release.title);
+          const metadata = Object.fromEntries(Object.entries(fields).map(([key, config]) => [key, cleanText(body[key] ?? config[2], config[1])]));
+          metadata.content_id = contentId;
+          metadata.updated_at = new Date().toISOString();
+          await supabase.upsert('release_metadata', metadata, { onConflict: 'content_id', returning: false });
+          await recordStudioActivity(env, 'updated', 'release metadata', contentId, 'Updated release details: ' + releases[0].title);
           return json({ ok: true, content_id: contentId });
         }
 
