@@ -1408,3 +1408,80 @@ body.light-mode .cesium-account {
   border-color: var(--line);
 }
 body.light-mode .cesium-language { border-color: var(--line-strong); color: var(--text-muted); }
+
+
+/* LuKa icon system — consistent stroke, scale and interaction */
+.header.cesium-header .cesium-nav {
+  justify-content:space-between;
+  gap:clamp(9px,1.8vw,24px);
+}
+.header.cesium-header .cesium-icon-link {
+  appearance:none;
+  -webkit-appearance:none;
+  position:relative;
+  width:58px;height:58px;flex:0 0 58px;
+  display:grid;place-items:center;
+  padding:0;border:1px solid transparent;border-radius:50%;
+  color:var(--text);background:transparent;
+  transition:color .22s ease,background .22s ease,border-color .22s ease,transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s ease;
+}
+.header.cesium-header .cesium-icon-link svg {
+  display:block;width:30px;height:30px;max-width:none;
+  fill:none;stroke:currentColor;stroke-width:1.75;
+  stroke-linecap:round;stroke-linejoin:round;
+  transition:transform .28s ease,opacity .22s ease;
+}
+.header.cesium-header .cesium-icon-link:hover {
+  color:var(--text);
+  background:color-mix(in srgb,var(--text) 8%,transparent);
+  border-color:var(--line);
+  transform:translateY(-2px);
+  box-shadow:0 7px 20px rgba(0,0,0,.12),inset 0 1px 0 color-mix(in srgb,var(--text) 8%,transparent);
+}
+.header.cesium-header .cesium-icon-link:hover svg { transform:scale(1.07); }
+.header.cesium-header .cesium-icon-link.active,
+.header.cesium-header .cesium-home {
+  background:color-mix(in srgb,var(--text) 10%,transparent);
+  border-color:var(--line);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 9%,transparent);
+}
+.header.cesium-header .cesium-theme { cursor:pointer; }
+.header.cesium-header .cesium-theme svg { width:29px;height:29px;stroke-width:1.8; }
+.header.cesium-header .cesium-divider {
+  height:58px;width:1px;flex:0 0 1px;
+  margin-inline:clamp(2px,.7vw,9px);
+  background:var(--line-strong);
+}
+.header.cesium-header .cesium-account {
+  min-width:clamp(220px,35%,390px);
+  border-color:var(--line);
+}
+.header.cesium-header .cesium-language svg {
+  width:28px;height:28px;stroke-width:1.8;
+}
+.header.cesium-header .cesium-icon-link:focus-visible,
+.header.cesium-header .cesium-language:focus-visible,
+.header.cesium-header .cesium-login:focus-visible {
+  outline:2px solid var(--text);outline-offset:3px;
+}
+@media(max-width:768px) {
+ .header.cesium-header .cesium-nav {gap:3px;}
+ .header.cesium-header .cesium-icon-link {
+   width:43px;height:43px;flex-basis:43px;
+ }
+ .header.cesium-header .cesium-icon-link svg {width:24px;height:24px;stroke-width:1.8;}
+ .header.cesium-header .cesium-theme svg {width:23px;height:23px;}
+ .header.cesium-header .cesium-divider {height:42px;margin-inline:1px;}
+ .header.cesium-header .cesium-account {min-width:0;flex:1;}
+ .header.cesium-header .cesium-language svg {width:23px;height:23px;}
+}
+@media(max-width:390px) {
+ .header.cesium-header .cesium-icon-link {width:36px;height:36px;flex-basis:36px;}
+ .header.cesium-header .cesium-icon-link svg {width:21px;height:21px;}
+ .header.cesium-header .cesium-theme svg {width:20px;height:20px;}
+ .header.cesium-header .cesium-account {min-width:0;}
+}
+@media(prefers-reduced-motion:reduce) {
+ .header.cesium-header .cesium-icon-link,
+ .header.cesium-header .cesium-icon-link svg {transition:none!important;}
+}
