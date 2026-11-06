@@ -183,7 +183,8 @@
     },
 
     initTheme() {
-      const savedTheme = localStorage.getItem('luka_theme') || 'dark';
+      let savedTheme = 'dark';
+      try { savedTheme = localStorage.getItem('luka_theme') || 'dark'; } catch {}
       if (savedTheme === 'light') {
         document.body.classList.add('light-mode');
         this.updateThemeIcon('light');
@@ -194,7 +195,7 @@
 
     toggleTheme() {
       const isLight = document.body.classList.toggle('light-mode');
-      localStorage.setItem('luka_theme', isLight ? 'light' : 'dark');
+      try { localStorage.setItem('luka_theme', isLight ? 'light' : 'dark'); } catch {}
       this.updateThemeIcon(isLight ? 'light' : 'dark');
     },
 
@@ -212,7 +213,8 @@
     },
 
     initLanguage() {
-      const savedLang = localStorage.getItem('luka_lang') || 'en';
+      let savedLang = 'en';
+      try { savedLang = localStorage.getItem('luka_lang') || 'en'; } catch {}
       this.setLanguage(savedLang);
     },
 
@@ -225,7 +227,7 @@
     setLanguage(lang) {
       document.documentElement.lang = lang;
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-      localStorage.setItem('luka_lang', lang);
+      try { localStorage.setItem('luka_lang', lang); } catch {}
 
       const langBtnText = $('.lang-text');
       if (langBtnText) {
@@ -1248,21 +1250,27 @@
   function initApp() {
     log('🚀 Initializing LuKa Website...');
 
-    Preferences.init();
-    Preloader.init();
-    Cursor.init();
-    ScrollProgress.init();
-    Navigation.init();
-    ScrollReveal.init();
-    MagneticButtons.init();
-    TicketForm.init();
-    SmoothScroll.init();
-    MyTickets.initButton();
+    // Start the loader first: a preference/storage error must never trap the page behind it.
+    try { Preloader.init(); } catch (error) { logError('Preloader init failed:', error); }
+    const startModule = (name, callback) => {
+      try { callback(); }
+      catch (error) { logError(name + ' initialization failed:', error); }
+    };
 
-    YouTube.init();
-    Player.bindFeaturedButton();
-    PublicData.load();
+    startModule('Preferences', () => Preferences.init());
+    startModule('Cursor', () => Cursor.init());
+    startModule('Scroll progress', () => ScrollProgress.init());
+    startModule('Navigation', () => Navigation.init());
+    startModule('Scroll reveal', () => ScrollReveal.init());
+    startModule('Magnetic buttons', () => MagneticButtons.init());
+    startModule('Ticket form', () => TicketForm.init());
+    startModule('Smooth scrolling', () => SmoothScroll.init());
+    startModule('My tickets', () => MyTickets.initButton());
+    startModule('YouTube', () => YouTube.init());
+    startModule('Player', () => Player.bindFeaturedButton());
 
+    // Never let a failed API request or module prevent the rest of the page from working.
+    PublicData.load().catch(error => logError('Public data request failed:', error));
     log('✅ All modules initialized.');
   }
 
