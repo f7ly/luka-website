@@ -23,13 +23,22 @@ const encoder = new TextEncoder();
 function base64UrlToBytes(value) { const normalized=value.replace(/-/g,'+').replace(/_/g,'/'); const padded=normalized+'='.repeat((4-normalized.length%4)%4); const binary=atob(padded); return Uint8Array.from(binary,c=>c.charCodeAt(0)); }
 function bytesToBase64Url(bytes) { let binary=''; for(const byte of new Uint8Array(bytes)) binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,''); }
 async function sessionKey(env) { const secret=String(env.SESSION_SECRET||''); if(secret.length<32) throw new Error('SESSION_SECRET must be at least 32 characters'); return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']); }
+let adminSessionsTableReady;
 async function ensureAdminSessionsTable(env) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_sessions (
-    token_hash TEXT PRIMARY KEY,
-    expires_at INTEGER NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)').run();
+  if (!adminSessionsTableReady) {
+    adminSessionsTableReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_sessions (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`).run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)').run();
+    })().catch(error => {
+      adminSessionsTableReady = null;
+      throw error;
+    });
+  }
+  await adminSessionsTableReady;
 }
 async function hashSessionToken(token) {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
