@@ -1631,3 +1631,42 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
   .preloader-text,.preloader-glow,.preloader-orbit,.preloader-progress i {animation:none!important;}
   .preloader-progress i {width:65%;transform:none;}
 }
+
+
+/* Five-second intro: polished, controlled reveal */
+.preloader {
+  opacity:1;
+  visibility:visible;
+  transition:opacity 1.05s cubic-bezier(.22,.75,.25,1),visibility 1.05s ease;
+}
+.preloader.hidden {
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+.preloader.hidden .preloader-brand {
+  opacity:0;
+  transform:translate(-50%,14px);
+  transition:opacity .55s ease,transform .75s cubic-bezier(.2,.8,.2,1);
+}
+.preloader.hidden .preloader-orbit {
+  opacity:0;
+  transition:opacity .65s ease;
+}
+.preloader.hidden .preloader-glow {
+  opacity:0;
+  transform:scale(1.22);
+  transition:opacity .8s ease,transform 1s cubic-bezier(.2,.8,.2,1);
+}
+.preloader.hidden::before,
+.preloader.hidden::after {
+  opacity:0;
+  transition:opacity .7s ease;
+}
+@media(prefers-reduced-motion:reduce) {
+  .preloader,.preloader.hidden .preloader-brand,
+  .preloader.hidden .preloader-orbit,
+  .preloader.hidden .preloader-glow {
+    transition-duration:.01ms!important;
+  }
+}
