@@ -102,6 +102,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   font-size: 13px; font-weight: 500; transition: var(--transition); border: 1px solid var(--border);
 }
 
+/* ✅ إصلاح حجم أيقونة View Site */
 .btn-ghost svg { width: 16px !important; height: 16px !important; flex-shrink: 0; }
 
 .btn-ghost:hover {
@@ -174,8 +175,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 24px; display: flex; align-items: flex-start; gap: 16px;
   transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s, border-color 0.4s;
-  position: relative; overflow: hidden;
-  transform-style: preserve-3d;
+  position: relative; overflow: hidden; transform-style: preserve-3d;
 }
 
 .stat-card:hover {
@@ -187,12 +187,11 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 
 .stat-icon-wrapper {
   width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0; background: #151515; color: #fff; border: 1px solid #222;
-  transition: var(--transition);
+  flex-shrink: 0; background: #151515; color: #fff; border: 1px solid #222; transition: var(--transition);
 }
 .stat-card:hover .stat-icon-wrapper { transform: translateZ(20px); border-color: #444; }
-
 .stat-icon-wrapper svg { width: 24px; height: 24px; }
+
 .stat-content { display: flex; flex-direction: column; gap: 4px; transform: translateZ(10px); }
 .stat-label { font-size: 13px; color: var(--text-muted); font-weight: 500; }
 .stat-value { font-size: 28px; font-weight: 700; letter-spacing: -1px; color: var(--text-main); }
@@ -318,7 +317,7 @@ input[type=file]::file-selector-button:hover { background: #333; }
 .empty-state svg { margin-bottom: 16px; opacity: 0.5; }
 
 /* ==========================================
-   MOBILE RESPONSIVE (FIXED VIEW SITE BUTTON)
+   MOBILE RESPONSIVE (FIXED)
    ========================================== */
 @media (max-width: 1024px) {
   .dashboard-grid { grid-template-columns: repeat(2, 1fr); }
