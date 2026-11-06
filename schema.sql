@@ -13,7 +13,7 @@ CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_a
 
 CREATE TABLE IF NOT EXISTS content (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK(kind IN ('release','visual')),
+  kind TEXT NOT NULL DEFAULT 'release' CHECK(kind IN ('release','visual')),
   title TEXT NOT NULL,
   description TEXT DEFAULT '',
   file_url TEXT DEFAULT '',
@@ -44,18 +44,18 @@ INSERT OR IGNORE INTO settings (key,value) VALUES
 
 CREATE TABLE IF NOT EXISTS tickets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  subject TEXT NOT NULL,
-  message TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL DEFAULT 'inquiry',
+  message TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','closed')),
   admin_reply TEXT DEFAULT '',
   admin_reply_at DATETIME DEFAULT NULL,
   user_replies TEXT DEFAULT '[]',
   image_url TEXT DEFAULT '',
   admin_image_url TEXT DEFAULT '',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at DESC);
