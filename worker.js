@@ -277,8 +277,6 @@ export default {
     const path = url.pathname;
 
     try {
-      await cleanupTickets(env);
-
       // --- Secure Admin Authentication ---
       if (path === '/api/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
