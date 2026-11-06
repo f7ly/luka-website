@@ -948,12 +948,28 @@
 
     bindFeaturedVideo(video) {
       const button = $('.vinyl-wrap .play-btn');
-      if (!button || !video?.id) return;
-      button.dataset.youtubePlayBound = '1';
+      if (!button || !video?.id || button.dataset.featuredAudioBound === '1') return;
+      button.dataset.featuredAudioBound = '1';
       button.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
-        Player.playYouTubeInFeatured(video.id, video.title || 'LuKa');
+        // Keep the artwork visible and play a directly uploaded audio file.
+        // YouTube URLs cannot be converted to audio-only playback here.
+        const audioTrack = Player.tracks.find(track => Player.isAudioUrl(track.file_url));
+        if (!audioTrack || !Player.audio) {
+          const message = document.documentElement.lang === 'ar'
+            ? 'للتشغيل بدون واجهة يوتيوب، أضف ملف الأغنية MP3 أو M4A من لوحة التحكم.'
+            : 'To play audio without the YouTube player, upload an MP3 or M4A track in the dashboard.';
+          window.alert(message);
+          return;
+        }
+        Player.currentIndex = Player.tracks.indexOf(audioTrack);
+        Player.updateTitle(audioTrack);
+        if (Player.audio.src !== safeURL(audioTrack.file_url)) Player.audio.src = safeURL(audioTrack.file_url);
+        Player.audio.play().then(() => {
+          $('.vinyl-wrap')?.classList.add('is-playing');
+          Player.updatePlayButton(true);
+        }).catch(error => logError('Featured audio could not start:', error));
       });
     },
 
