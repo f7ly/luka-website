@@ -609,7 +609,7 @@ export default {
         }
 
         // Release metadata — independent of the public content payload.
-        const releaseMetadataMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/metadata$/);
+        const releaseMetadataMatch = path.match(/^\/api\/admin\/releases\/(\d+)\/metadata$/);
         if (releaseMetadataMatch && request.method === 'GET') {
           await ensureStudioTables(env);
           const contentId = Number(releaseMetadataMatch[1]);
@@ -668,7 +668,7 @@ export default {
           }));
           return json({ objects, cursor: result.cursor || null, truncated: Boolean(result.truncated) });
         }
-        const mediaMatch = path.match(/^\\/api\\/admin\\/media\\/(.+)$/);
+        const mediaMatch = path.match(/^\/api\/admin\/media\/(.+)$/);
         if (mediaMatch && request.method === 'DELETE') {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
