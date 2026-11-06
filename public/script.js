@@ -3,7 +3,7 @@
  * LuKa® - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
- * Version     : 5.4.0 (My Tickets Modal)
+ * Version     : 5.5.0 (Dynamic CMS Integration)
  * ============================================================================
  */
 
@@ -570,7 +570,7 @@
   };
 
   // ==========================================================================
-  // 11. AUDIO PLAYER MODULE (WITH YOUTUBE THUMBNAIL)
+  // 11. AUDIO PLAYER MODULE
   // ==========================================================================
   
   const Player = {
@@ -941,16 +941,72 @@
   };
 
   // ==========================================================================
-  // 14. PUBLIC DATA MODULE
+  // 14. PUBLIC DATA MODULE (✅ الربط مع لوحة التحكم)
   // ==========================================================================
   
   const PublicData = {
     async load() {
       try {
         const data = await fetchJSON(CONFIG.api.publicData);
-        if (data.settings?.artist_name) {
-          const logo = $('.logo');
-          if (logo) logo.textContent = data.settings.artist_name;
+        if (!data) return;
+
+        // 1. تحديث النصوص من إعدادات الداتابيس
+        if (data.settings) {
+          const s = data.settings;
+          
+          if (s.artist_name) { const el = $('.logo'); if (el) el.textContent = s.artist_name; }
+          
+          // قسم الواجهة
+          if (s.hero_subtitle) { const el = $('.hero-subtitle'); if (el) el.textContent = s.hero_subtitle; }
+          if (s.hero_title_1) { const el = $('.hero-title .line:first-child span'); if (el) el.textContent = s.hero_title_1; }
+          if (s.hero_title_2) { const el = $('.hero-title .line:last-child span'); if (el) el.textContent = s.hero_title_2; }
+          if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
+          
+          // قسم الموسيقى
+          if (s.music_title) { const el = $('.music-info h3'); if (el) el.textContent = s.music_title; }
+          if (s.music_desc) { const el = $('.music-info p'); if (el) el.textContent = s.music_desc; }
+          
+          // قسم يوتيوب
+          if (s.youtube_title) { const el = $('.youtube .section-title span:first-child'); if (el) el.textContent = s.youtube_title; }
+          
+          // قسم الدعم
+          if (s.support_title) { const el = $('.support-info h3'); if (el) el.textContent = s.support_title; }
+          if (s.support_desc) { const el = $('.support-info p'); if (el) el.textContent = s.support_desc; }
+          
+          // روابط المنصات
+          if (s.spotify) { const el = $('.spotify-card'); if(el) el.href = s.spotify; }
+          if (s.apple_music) { const el = $('.apple-card'); if(el) el.href = s.apple_music; }
+          if (s.youtube) { const el = $('.youtube .track-link'); if(el) el.href = s.youtube; }
+        }
+
+        // 2. تحديث صور المعرض (المرئيات) من المحتوى
+        if (data.content && Array.isArray(data.content)) {
+          const visuals = data.content.filter(item => item.kind === 'visual' && item.published == 1);
+          const galleryGrid = $('.gallery-grid');
+          
+          if (galleryGrid && visuals.length > 0) {
+            galleryGrid.innerHTML = visuals.map((item, index) => {
+              const sizeClass = index === 0 ? 'tall' : (index === 1 ? 'wide' : '');
+              const imgUrl = safeURL(item.artwork_url || item.file_url || '');
+              return `
+                <div class="gallery-item ${sizeClass} reveal visible">
+                  <div class="img-placeholder" style="background-image: url('${imgUrl}');"></div>
+                </div>
+              `;
+            }).join('');
+          }
+          
+          // تحديث صورة الألبوم في قسم الموسيقى
+          const releases = data.content.filter(item => item.kind === 'release' && item.published == 1);
+          if (releases.length > 0) {
+            const latest = releases[0]; 
+            const vinyl = $('.vinyl');
+            if (vinyl && latest.artwork_url) { 
+              vinyl.style.backgroundImage = `url(${safeURL(latest.artwork_url)})`; 
+            }
+            const trackTitle = $('.track-details h4');
+            if (trackTitle) trackTitle.textContent = latest.title;
+          }
         }
       } catch (error) {
         logError('Failed to load public data:', error);
