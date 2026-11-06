@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const adminHtml = read('public/admin.html');
+const adminJs = read('public/assets/admin/admin.js');
+const worker = read('src/worker/index.js');
+const entry = read('worker.js');
+const wrangler = read('wrangler.toml');
+
+const ids = [...adminHtml.matchAll(/\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+assert.equal(new Set(ids).size, ids.length, 'admin.html must not contain duplicate IDs');
+
+const sections = new Set([...adminHtml.matchAll(/<section\\b[^>]*id=["']([^"']+)["']/g)].map((match) => match[1]));
+const navTargets = [...adminHtml.matchAll(/data-section=["']([^"']+)["']/g)].map((match) => match[1]);
+for (const target of navTargets) {
+  assert.ok(sections.has(target), 'Navigation target has no section: ' + target);
+}
+
+assert.ok(adminHtml.includes('/assets/admin/admin.css'), 'admin.html must load the relocated admin stylesheet');
+assert.ok(adminHtml.includes('/assets/admin/admin.js'), 'admin.html must load the relocated admin script');
+assert.ok(adminJs.startsWith('(() =>'), 'Admin script must retain its isolated application wrapper');
+assert.ok(entry.includes("./src/worker/index.js"), 'Root Worker entrypoint must re-export src/worker/index.js');
+assert.ok(worker.includes("from './supabase-db.js'"), 'Worker implementation must use its colocated Supabase adapter');
+assert.ok(wrangler.includes('main = "worker.js"'), 'Wrangler must keep the stable root entrypoint');
+assert.ok(wrangler.includes('directory = "./public"'), 'Wrangler must serve static assets from public/');
+assert.ok(wrangler.includes('keep_vars = true'), 'Deployments must preserve dashboard variables');
+
+for (const route of [
+  '/api/health',
+  '/api/session',
+  '/api/admin/content',
+  '/api/admin/settings',
+  '/api/admin/studio-library',
+  '/api/admin/analytics',
+  '/api/admin/media',
+  '/api/admin/tickets',
+  '/api/admin/diagnostics'
+]) {
+  assert.ok(worker.includes(route), 'Missing Worker route contract: ' + route);
+}
+
+assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\\s*=/.test(adminJs), 'Supabase secret must never appear in browser code');
+assert.ok(!/DROP\\s+TABLE/i.test(worker), 'Routine Worker code must not drop production tables');
+
+console.log('LuKa repository structure checks passed.');
