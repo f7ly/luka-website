@@ -403,24 +403,32 @@ async function ensureStudioTables(env) {
 
 async function recordStudioActivity(env, action, entity, entityId, detail) {
   try {
-    await ensureStudioTables(env);
-    await env.DB.prepare('INSERT INTO studio_activity (action,entity,entity_id,detail) VALUES (?,?,?,?)')
-      .bind(cleanText(action, 60), cleanText(entity, 60), cleanText(entityId, 80), cleanText(detail, 240)).run();
+    const supabase = createSupabase(env);
+    await supabase.insert('studio_activity', {
+      action: cleanText(action, 60),
+      entity: cleanText(entity, 60),
+      entity_id: cleanText(entityId, 80),
+      detail: cleanText(detail, 240)
+    }, { returning: false });
   } catch (error) {
-    console.error('Studio activity log failed:', error.message);
+    console.error('Supabase studio activity log failed:', error.message);
   }
 }
 
 async function getSettings(env) {
-  await ensureCoreTables(env);
-  const result = await env.DB.prepare('SELECT key, value FROM settings').all();
-  return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
+  const supabase = createSupabase(env);
+  const rows = await supabase.select('settings', 'select=key,value&order=key.asc');
+  return Object.fromEntries((rows || []).map(row => [row.key, row.value]));
 }
 
 async function publicContent(env) {
-  await ensureCoreTables(env);
-  const result = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order, published FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
-  return result.results || [];
+  const supabase = createSupabase(env);
+  return await supabase.select('content', 'select=id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
+}
+
+async function publicStudioLibrary(env) {
+  const supabase = createSupabase(env);
+  return await supabase.select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
 
 async function cleanupTickets(env) {
@@ -857,8 +865,12 @@ export default {
 
       // --- Public APIs ---
       if (path === '/api/public' && request.method === 'GET') {
-        const [settings, content, studioLibrary] = await Promise.all([getSettings(env), publicContent(env), ensureStudioLibraryTable(env).then(() => env.DB.prepare('SELECT id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published FROM studio_library WHERE published=1 ORDER BY sort_order ASC,created_at DESC').all())]);
-        return json({ settings, content, studioLibrary: studioLibrary?.results || [] });
+        const [settings, content, studioLibrary] = await Promise.all([
+          getSettings(env),
+          publicContent(env),
+          publicStudioLibrary(env)
+        ]);
+        return json({ settings, content, studioLibrary });
       }
 
       if (path === '/api/youtube' && request.method === 'GET') {
@@ -1195,37 +1207,45 @@ export default {
         }
 
         if (path === '/api/admin/studio-library' && request.method === 'GET') {
-          await ensureStudioLibraryTable(env);
           const category=url.searchParams.get('category')||'audio';
           if(!['audio','video','frequency'].includes(category)) return json({error:'نوع المكتبة غير صالح.'},400);
-          const result=await env.DB.prepare('SELECT * FROM studio_library WHERE category=? ORDER BY sort_order ASC,created_at DESC').bind(category).all();
-          return json({items:result.results||[]});
+          const supabase = createSupabase(env);
+          const items = await supabase.select('studio_library', 'select=*&category=eq.' + category + '&order=sort_order.asc,created_at.desc');
+          return json({items});
         }
         if (path === '/api/admin/studio-library' && request.method === 'POST') {
-          await ensureStudioLibraryTable(env);
           const body=await request.json(), category=String(body.category||''), title=cleanText(body.title,120);
           if(!['audio','video','frequency'].includes(category)||!title) return json({error:'بيانات المحتوى غير مكتملة.'},400);
-          const result=await env.DB.prepare('INSERT INTO studio_library (category,title,description,media_url,external_url,artwork_url,published,sort_order) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(category,title,cleanText(body.description,1000),cleanText(body.media_url,1000),cleanText(body.external_url,1000),cleanText(body.artwork_url,1000),Number(body.published)?1:0,Number(body.sort_order)||0).run();
-          await recordStudioActivity(env,'created',category,result.meta.last_row_id,'Added '+category+': '+title);
-          return json({ok:true,id:result.meta.last_row_id});
+          const supabase = createSupabase(env);
+          const inserted=await supabase.insert('studio_library', {
+            category,title,description:cleanText(body.description,1000),
+            media_url:cleanText(body.media_url,1000),external_url:cleanText(body.external_url,1000),
+            artwork_url:cleanText(body.artwork_url,1000),published:Number(body.published)?1:0,
+            sort_order:Number(body.sort_order)||0
+          });
+          const id=Number(inserted?.[0]?.id||0);
+          await recordStudioActivity(env,'created',category,id,'Added '+category+': '+title);
+          return json({ok:true,id});
         }
         const studioItemMatch=path.match(/^\/api\/admin\/studio-library\/(\d+)$/);
         if(studioItemMatch&&request.method==='PUT'){
-          await ensureStudioLibraryTable(env);
           const id=Number(studioItemMatch[1]),body=await request.json(),title=cleanText(body.title,120);
           if(!title)return json({error:'العنوان مطلوب.'},400);
-          const result=await env.DB.prepare('UPDATE studio_library SET title=?,description=?,media_url=?,external_url=?,artwork_url=?,published=?,sort_order=? WHERE id=?')
-            .bind(title,cleanText(body.description,1000),cleanText(body.media_url,1000),cleanText(body.external_url,1000),cleanText(body.artwork_url,1000),Number(body.published)?1:0,Number(body.sort_order)||0,id).run();
-          if(!result.meta.changes)return json({error:'العنصر غير موجود.'},404);
+          const supabase = createSupabase(env);
+          const updated=await supabase.update('studio_library','id=eq.'+id,{
+            title,description:cleanText(body.description,1000),media_url:cleanText(body.media_url,1000),
+            external_url:cleanText(body.external_url,1000),artwork_url:cleanText(body.artwork_url,1000),
+            published:Number(body.published)?1:0,sort_order:Number(body.sort_order)||0
+          });
+          if(!updated?.length)return json({error:'العنصر غير موجود.'},404);
           await recordStudioActivity(env,'updated','studio library',id,'Updated: '+title);
           return json({ok:true,id});
         }
         if(studioItemMatch&&request.method==='DELETE'){
-          await ensureStudioLibraryTable(env);
           const id=Number(studioItemMatch[1]);
-          const result=await env.DB.prepare('DELETE FROM studio_library WHERE id=?').bind(id).run();
-          if(!result.meta.changes)return json({error:'العنصر غير موجود.'},404);
+          const supabase = createSupabase(env);
+          const deleted=await supabase.remove('studio_library','id=eq.'+id);
+          if(!deleted?.length)return json({error:'العنصر غير موجود.'},404);
           await recordStudioActivity(env,'deleted','studio library',id,'Deleted library item');
           return json({ok:true,id});
         }
@@ -1334,8 +1354,9 @@ export default {
 
         // Content
         if (path === '/api/admin/content' && request.method === 'GET') {
-          const result = await env.DB.prepare('SELECT * FROM content ORDER BY created_at DESC').all();
-          return json({ content: result.results || [] });
+          const supabase = createSupabase(env);
+          const content = await supabase.select('content', 'select=*&order=created_at.desc');
+          return json({ content });
         }
         if (path === '/api/admin/content' && request.method === 'POST') {
           const body = await request.json();
@@ -1343,11 +1364,19 @@ export default {
           const title = cleanText(body.title, 120);
           if (!['release', 'visual'].includes(kind)) return json({ error: 'نوع المحتوى غير صالح.' }, 400);
           if (!title) return json({ error: 'العنوان مطلوب.' }, 400);
-          const result = await env.DB.prepare('INSERT INTO content (kind,title,description,file_url,external_url,artwork_url,sort_order,published) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0)
-            .run();
-          await recordStudioActivity(env, 'created', kind, result.meta.last_row_id, 'Created: ' + title);
-          return json({ ok: true, id: result.meta.last_row_id });
+          const supabase = createSupabase(env);
+          const inserted = await supabase.insert('content', {
+            kind, title,
+            description: cleanText(body.description, 1000),
+            file_url: cleanText(body.file_url, 500),
+            external_url: cleanText(body.external_url, 1000),
+            artwork_url: cleanText(body.artwork_url, 1000),
+            sort_order: Number(body.sort_order) || 0,
+            published: Number(body.published) ? 1 : 0
+          });
+          const id = Number(inserted?.[0]?.id || 0);
+          await recordStudioActivity(env, 'created', kind, id, 'Created: ' + title);
+          return json({ ok: true, id });
         }
 
         const itemMatch = path.match(/^\/api\/admin\/content\/(\d+)$/);
@@ -1358,21 +1387,27 @@ export default {
           const title = cleanText(body.title, 120);
           if (!['release', 'visual'].includes(kind)) return json({ error: 'نوع المحتوى غير صالح.' }, 400);
           if (!title) return json({ error: 'العنوان مطلوب.' }, 400);
-          const result = await env.DB.prepare('UPDATE content SET kind=?,title=?,description=?,file_url=?,external_url=?,artwork_url=?,sort_order=?,published=? WHERE id=?')
-            .bind(kind, title, cleanText(body.description, 1000), cleanText(body.file_url, 500), cleanText(body.external_url, 1000), cleanText(body.artwork_url, 1000), Number(body.sort_order) || 0, Number(body.published) ? 1 : 0, id)
-            .run();
-          if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
+          const supabase = createSupabase(env);
+          const updated = await supabase.update('content', 'id=eq.' + id, {
+            kind, title,
+            description: cleanText(body.description, 1000),
+            file_url: cleanText(body.file_url, 500),
+            external_url: cleanText(body.external_url, 1000),
+            artwork_url: cleanText(body.artwork_url, 1000),
+            sort_order: Number(body.sort_order) || 0,
+            published: Number(body.published) ? 1 : 0
+          });
+          if (!updated?.length) return json({ error: 'العنصر غير موجود.' }, 404);
           await recordStudioActivity(env, 'updated', kind, id, 'Updated: ' + title);
           return json({ ok: true, id });
         }
         if (itemMatch && request.method === 'DELETE') {
           const id = Number(itemMatch[1]);
-          // Release metadata belongs to its parent content row; remove the child record first.
-          await ensureStudioTables(env);
-          await env.DB.prepare('DELETE FROM release_metadata WHERE content_id=?').bind(id).run();
-          const result = await env.DB.prepare('DELETE FROM content WHERE id=?').bind(id).run();
-          if (!result.meta.changes) return json({ error: 'العنصر غير موجود.' }, 404);
-          await env.DB.prepare("UPDATE settings SET value='' WHERE key='featured_content_id' AND value=?").bind(String(id)).run();
+          const supabase = createSupabase(env);
+          await supabase.remove('release_metadata', 'content_id=eq.' + id, { returning: false });
+          const deleted = await supabase.remove('content', 'id=eq.' + id);
+          if (!deleted?.length) return json({ error: 'العنصر غير موجود.' }, 404);
+          await supabase.update('settings', 'key=eq.featured_content_id', { value: '' }, { returning: false });
           await recordStudioActivity(env, 'deleted', 'content', id, 'Deleted content item');
           return json({ ok: true, id });
         }
@@ -1381,7 +1416,6 @@ export default {
         if (path === '/api/admin/settings' && request.method === 'GET') return json({ settings: await getSettings(env) });
         if (path === '/api/admin/settings' && request.method === 'PUT') {
           const body = await request.json();
-          // ✅ تم إضافة الحقول الجديدة هنا للتحكم الكامل
           const allowed = [
             'youtube', 'instagram', 'x', 'apple_music', 'spotify', 'artist_name', 'artist_bio',
             'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
@@ -1393,18 +1427,15 @@ export default {
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
             'footer_text'
           ];
-          for (const [key, value] of Object.entries(body)) {
-            if (!allowed.includes(key)) continue;
-            const settingValue = cleanText(value, 1500);
-            const updated = await env.DB.prepare('UPDATE settings SET value=? WHERE key=?')
-              .bind(settingValue, key).run();
-            if (!Number(updated.meta?.changes || 0)) {
-              await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?)')
-                .bind(key, settingValue).run();
-            }
-            await recordStudioActivity(env, 'updated', 'setting', key, 'Updated setting: ' + key);
+          const rows = Object.entries(body)
+            .filter(([key]) => allowed.includes(key))
+            .map(([key, value]) => ({ key, value: cleanText(value, 1500) }));
+          if (rows.length) {
+            const supabase = createSupabase(env);
+            await supabase.upsert('settings', rows, { onConflict: 'key', returning: false });
+            for (const row of rows) await recordStudioActivity(env, 'updated', 'setting', row.key, 'Updated setting: ' + row.key);
           }
-          return json({ ok: true });
+          return json({ ok: true, updated: rows.length });
         }
 
         // Upload
