@@ -348,6 +348,7 @@
       state.items = Array.isArray(data.content) ? data.content : [];
       updateDashboardStats();
       renderItems();
+      renderFeaturedReleaseOptions();
     } catch (error) {
       if (container) {
         container.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message || 'Failed to load content.')}</p></div>`;
@@ -355,6 +356,18 @@
     } finally {
       state.loadingItems = false;
     }
+  }
+
+  function renderFeaturedReleaseOptions() {
+    const select = $('#featured_content_id');
+    if (!select) return;
+    const selected = select.value;
+    const releases = state.items
+      .filter((item) => item.kind === 'release' && Number(item.published) === 1)
+      .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+    select.innerHTML = '<option value="">Automatically use the first published release</option>' +
+      releases.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title || 'Untitled release')}</option>`).join('');
+    if (releases.some((item) => String(item.id) === selected)) select.value = selected;
   }
 
   function renderItems() {
@@ -524,6 +537,7 @@
         'artist_name', 'artist_bio', 'youtube', 'instagram', 'x',
         'apple_music', 'spotify', 'hero_subtitle', 'hero_title_1',
         'hero_title_2', 'hero_desc', 'hero_btn', 'music_title', 'music_desc',
+        'music_section_title', 'music_enabled', 'featured_content_id', 'track_label', 'music_link_text', 'music_link_url',
         'visuals_title', 'visuals_desc', 'youtube_title', 'youtube_desc', 'youtube_enabled',
         'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
         'support_title', 'support_desc', 'support_enabled', 'footer_text'
@@ -585,7 +599,7 @@
 
       [
         'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
-        'music_title', 'music_desc', 'visuals_title', 'visuals_desc',
+        'music_title', 'music_desc', 'music_section_title', 'music_enabled', 'featured_content_id', 'track_label', 'music_link_text', 'music_link_url', 'visuals_title', 'visuals_desc',
         'youtube_title', 'youtube_desc', 'youtube_enabled', 'streaming_title', 'streaming_desc',
         'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
         'support_title', 'support_desc', 'support_enabled', 'footer_text'
