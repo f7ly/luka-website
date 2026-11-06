@@ -446,7 +446,7 @@
           kind: val('kind'),
           title: val('title').trim(),
           description: val('description').trim(),
-          file_url: existingItem?.file_url || '',
+          file_url: val('fileUrl').trim() || existingItem?.file_url || '',
           external_url: val('externalUrl').trim(),
           artwork_url: val('artworkUrl').trim(),
           sort_order: Number(val('sortOrder')) || 0,
@@ -505,14 +505,16 @@
         'artist_name', 'artist_bio', 'youtube', 'instagram', 'x',
         'apple_music', 'spotify', 'hero_subtitle', 'hero_title_1',
         'hero_title_2', 'hero_desc', 'hero_btn', 'music_title', 'music_desc',
-        'visuals_title', 'visuals_desc', 'youtube_title', 'youtube_desc',
-        'streaming_title', 'streaming_desc', 'support_title', 'support_desc', 'footer_text'
+        'visuals_title', 'visuals_desc', 'youtube_title', 'youtube_desc', 'youtube_enabled',
+        'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
+        'support_title', 'support_desc', 'support_enabled', 'footer_text'
       ];
 
       keys.forEach((key) => {
         const element = $('#' + key);
         if (element && settings[key] !== undefined && settings[key] !== null) {
-          element.value = settings[key];
+          if (element.type === 'checkbox') element.checked = settings[key] !== '0' && settings[key] !== 'false';
+          else element.value = settings[key];
         }
       });
     } catch (error) {
@@ -535,7 +537,7 @@
         'x', 'apple_music', 'spotify'
       ].forEach((key) => {
         const element = $('#' + key);
-        if (element) body[key] = element.value.trim();
+        if (element) body[key] = element.type === 'checkbox' ? (element.checked ? '1' : '0') : element.value.trim();
       });
 
       try {
@@ -565,8 +567,9 @@
       [
         'hero_subtitle', 'hero_title_1', 'hero_title_2', 'hero_desc', 'hero_btn',
         'music_title', 'music_desc', 'visuals_title', 'visuals_desc',
-        'youtube_title', 'youtube_desc', 'streaming_title', 'streaming_desc',
-        'support_title', 'support_desc', 'footer_text'
+        'youtube_title', 'youtube_desc', 'youtube_enabled', 'streaming_title', 'streaming_desc',
+        'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
+        'support_title', 'support_desc', 'support_enabled', 'footer_text'
       ].forEach((key) => {
         const element = $('#' + key);
         if (element) body[key] = element.value.trim();
@@ -599,6 +602,7 @@
 
       const label = button.textContent.trim().toLowerCase();
       if (label === 'open') state.ticketFilter = 'open';
+      else if (label.includes('progress')) state.ticketFilter = 'in_progress';
       else if (label === 'closed') state.ticketFilter = 'closed';
       else if (label.includes('progress')) state.ticketFilter = 'in_progress';
       else state.ticketFilter = 'all';
@@ -704,9 +708,11 @@
             </span>
           </div>
           <div class="ticket-body">${escapeHtml(ticket.message)}</div>
-          <div class="item-meta" style="margin-top:15px; border:none; padding:0;">
-            <button class="btn btn-primary" style="width:100%;" type="button"
-              data-view="${id}">Open Ticket &amp; Manage</button>
+          ${ticket.image_url ? `<a class="ticket-attachment" href="${escapeHtml(safeUrl(ticket.image_url))}" target="_blank" rel="noopener">View attachment ↗</a>` : ''}
+          <div class="ticket-inline-tools">
+            <label>Status <select data-ticket-status="${id}"><option value="open" ${status === 'open' ? 'selected' : ''}>Open</option><option value="in_progress" ${status === 'in_progress' ? 'selected' : ''}>In Progress</option><option value="closed" ${status === 'closed' ? 'selected' : ''}>Closed</option></select></label>
+            <textarea data-ticket-reply="${id}" rows="2" placeholder="Quick reply to this ticket..."></textarea>
+            <div class="ticket-inline-actions"><button class="btn btn-primary" type="button" data-reply="${id}">Send Reply</button><button class="btn btn-ghost" type="button" data-view="${id}">Full Conversation</button><button class="btn btn-ghost danger" type="button" data-delete-ticket="${id}">Delete</button></div>
           </div>
         </article>`;
     }).join('');
@@ -714,12 +720,44 @@
 
   const ticketsList = $('#ticketsList');
   if (ticketsList) {
-    ticketsList.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-view]');
-      if (!button) return;
-
-      const id = button.dataset.view;
-      window.location.href = `/ticket.html?id=${encodeURIComponent(id)}&admin=1`;
+    ticketsList.addEventListener('change', async (event) => {
+      const select = event.target.closest('[data-ticket-status]');
+      if (!select) return;
+      try {
+        await request(`/api/admin/tickets/${encodeURIComponent(select.dataset.ticketStatus)}`, { method: 'PUT', body: JSON.stringify({ status: select.value }) });
+        await loadTickets();
+      } catch (error) { window.alert(error.message || 'Could not update ticket status.'); }
+    });
+    ticketsList.addEventListener('click', async (event) => {
+      const viewButton = event.target.closest('[data-view]');
+      const replyButton = event.target.closest('[data-reply]');
+      const deleteButton = event.target.closest('[data-delete-ticket]');
+      if (viewButton) {
+        window.location.href = `/ticket.html?id=${encodeURIComponent(viewButton.dataset.view)}&admin=1`;
+        return;
+      }
+      if (replyButton) {
+        const id = replyButton.dataset.reply;
+        const field = ticketsList.querySelector(`[data-ticket-reply="${id}"]`);
+        const message = field?.value.trim() || '';
+        if (message.length < 2) return window.alert('Write a reply first.');
+        const restore = setButtonBusy(replyButton, true, 'Sending...');
+        try {
+          await request(`/api/admin/tickets/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ admin_reply: message, status: 'in_progress' }) });
+          await loadTickets();
+        } catch (error) { window.alert(error.message || 'Could not send reply.'); }
+        finally { restore(); }
+        return;
+      }
+      if (deleteButton) {
+        const id = deleteButton.dataset.deleteTicket;
+        if (!window.confirm(`Delete ticket #${id}? This cannot be undone.`)) return;
+        try {
+          await request(`/api/admin/tickets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          state.tickets = state.tickets.filter(ticket => String(ticket.id) !== String(id));
+          updateDashboardStats(); renderTickets();
+        } catch (error) { window.alert(error.message || 'Could not delete ticket.'); }
+      }
     });
   }
 
