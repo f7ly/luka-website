@@ -676,7 +676,7 @@ footer {
   gap: 12px;
   align-items: center;
   margin-top: 15px;
-  flex-wrap: wrap; /* عشان لو الشاشة صغيرة ينزلوا تحت بعض */
+  flex-wrap: wrap;
 }
 
 .admin-actions button {
@@ -718,4 +718,98 @@ footer {
   border-radius: 8px;
   border: none;
   cursor: pointer;
+}
+
+/* ==========================================
+   ✅ تنسيقات بطاقات المحتوى (لإصلاح اختفاء المحتوى)
+   ========================================== */
+.item-card {
+  background: #0d0d0d !important;
+  border: 1px solid #292929 !important;
+  border-radius: 8px !important;
+  padding: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.item-header h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #fff;
+}
+
+.badge {
+  display: inline-block;
+  background: #222;
+  color: #aaa;
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  font-family: 'DM Mono', monospace;
+}
+
+.item-card p {
+  color: #999;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #222;
+  padding-top: 12px;
+  margin-top: auto;
+}
+
+.item-meta a {
+  color: #4ade80;
+  text-decoration: none;
+  font-size: 12px;
+  margin-left: auto; /* لدفع الرابط لليسار */
+}
+
+.item-meta button {
+  background: transparent;
+  border: 1px solid #333;
+  color: #ccc;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.2s;
+}
+
+.item-meta button:hover {
+  background: #222;
+  color: #fff;
+}
+
+.item-meta button.danger {
+  color: #ff8585;
+  border-color: #5a2525;
+}
+
+.item-meta button.danger:hover {
+  background: rgba(255, 107, 107, 0.1);
+}
+
+.status-pill {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
+  background: #222;
+  color: #888;
 }
