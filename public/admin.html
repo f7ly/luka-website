@@ -255,28 +255,59 @@
                   <textarea id="description" rows="2" placeholder="Optional details..."></textarea>
                 </div>
 
-                <div class="input-group">
-                  <label>Upload Audio / Video / Artwork</label>
-                  <input id="mediaFile" type="file" accept="image/*,audio/*,video/*,.gif">
-                  <small class="form-hint">Upload one file at a time. Use Artwork URL for a separate cover image.</small>
+                <div class="input-group full">
+                  <label>Publishing Method</label>
+                  <select id="publishMode">
+                    <option value="link">Publish from a platform link</option>
+                    <option value="file">Publish from uploaded files</option>
+                  </select>
+                  <small class="form-hint">Choose one method. The website player and cover will follow this source.</small>
                 </div>
 
-                <div class="input-group">
-                  <label>Audio / Video File URL</label>
-                  <input id="fileUrl" type="text" placeholder="https://.../track.mp3 or /media/uploads/...">
-                  <small class="form-hint">MP3 / M4A plays as audio. MP4 plays inside the featured player.</small>
+                <div id="linkPublishFields" class="input-group full publish-mode-panel">
+                  <div class="publish-mode-heading">
+                    <strong>Platform link</strong>
+                    <span>YouTube · Spotify · SoundCloud · Apple Music · Deezer</span>
+                  </div>
+                  <label for="externalUrl">Song / Video URL</label>
+                  <input id="externalUrl" type="url" inputmode="url" placeholder="Paste a YouTube, Spotify or supported platform link">
+                  <div class="publish-preview-actions">
+                    <button type="button" id="fetchLinkPreviewBtn" class="btn btn-ghost">Get title & cover automatically</button>
+                    <span id="linkPreviewStatus" class="form-hint" role="status" aria-live="polite"></span>
+                  </div>
+                  <div id="linkPreview" class="link-preview" hidden>
+                    <img id="linkPreviewImage" alt="Detected song or video cover">
+                    <div><strong id="linkPreviewTitle"></strong><small id="linkPreviewProvider"></small></div>
+                  </div>
+                  <div class="input-group publish-cover-upload">
+                    <label for="artworkFile">Optional: use your own cover image</label>
+                    <input id="artworkFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+                    <small class="form-hint">If you upload a cover, it replaces the platform thumbnail.</small>
+                  </div>
+                  <input id="artworkUrl" type="hidden">
                 </div>
 
-                <div class="input-group">
-                  <label>Cover / Thumbnail Image URL</label>
-                  <input id="artworkUrl" type="url" placeholder="https://...">
-                  <small class="form-hint">This image is displayed as the cover in Section 01.</small>
-                </div>
-
-                <div class="input-group">
-                  <label>YouTube / Spotify Video or Playback URL</label>
-                  <input id="externalUrl" type="url" placeholder="https://youtube.com/watch?v=...">
-                  <small class="form-hint">Paste the video link here. The play button opens it inside the Section 01 artwork.</small>
+                <div id="filePublishFields" class="input-group full publish-mode-panel" hidden>
+                  <div class="publish-mode-heading">
+                    <strong>Upload your files</strong>
+                    <span>Audio file + optional cover image</span>
+                  </div>
+                  <div class="grid-2">
+                    <div class="input-group">
+                      <label for="mediaFile">Audio file</label>
+                      <input id="mediaFile" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/flac,.mp3,.m4a,.aac,.wav,.ogg,.flac">
+                      <small class="form-hint">MP3, M4A, AAC, WAV, OGG or FLAC · max 100MB.</small>
+                    </div>
+                    <div class="input-group">
+                      <label for="artworkFileFallback">Optional cover image</label>
+                      <input id="artworkFileFallback" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+                      <small class="form-hint">Upload the cover separately. It is not required.</small>
+                    </div>
+                  </div>
+                  <div class="input-group">
+                    <label for="fileUrl">Or use an existing audio file URL</label>
+                    <input id="fileUrl" type="url" placeholder="https://.../track.mp3">
+                  </div>
                 </div>
 
                 <div class="input-group">
@@ -574,7 +605,7 @@
     </main>
   </div>
 
-  <script src="/admin.js?v=20261106-6"></script>
+  <script src="/admin.js?v=20261106-7"></script>
 
 </body>
 </html>
