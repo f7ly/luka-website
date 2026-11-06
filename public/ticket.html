@@ -61,10 +61,10 @@
       align-items: center;
     }
     
-    /* ✅ الإصلاح الأهم: عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
+    /* ✅ عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
     .message-time {
-      direction: ltr; /* جعل التوقيت يقرأ من اليسار لليمين */
-      unicode-bidi: isolate; /* عزل التوقيت تماماً عن النص العربي */
+      direction: ltr;
+      unicode-bidi: isolate;
       text-align: left;
       display: inline-block;
     }
@@ -145,9 +145,6 @@
       font-size: 16px;
       color: #4ade80;
     }
-    .admin-controls button {
-      margin: 5px 5px 5px 0;
-    }
     .admin-controls textarea {
       width: 100%;
       min-height: 100px;
@@ -162,7 +159,38 @@
       resize: vertical;
     }
 
-    /* تنسيقات مساعدة جديدة من التعديل السابق */
+    /* ✅ تنسيقات أزرار لوحة الإدارة لتبدو مرتبة */
+    .admin-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-top: 15px;
+    }
+    .admin-actions button {
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+    .admin-actions .primary {
+      background: #fff; 
+      color: #000;
+      font-weight: 600;
+    }
+    .admin-actions .primary:hover {
+      background: #ddd;
+    }
+    .btn-close-ticket {
+      background: transparent;
+      color: #f87171;
+      border-color: #f87171;
+    }
+    .btn-close-ticket:hover {
+      background: rgba(248, 113, 113, 0.1);
+    }
     .text-muted {
       color: #888;
       font-size: 13px;
@@ -173,16 +201,9 @@
       background: #4ade80;
       color: #000;
       font-weight: bold;
-    }
-    .admin-actions {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      margin-top: 10px;
-    }
-    .btn-close-ticket {
-      color: #f87171;
-      border-color: #f87171;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
     }
   </style>
 </head>
