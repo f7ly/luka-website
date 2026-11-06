@@ -71,8 +71,10 @@ async function hasValidSession(request, env) {
     }
     return true;
   } catch (error) {
-    console.error('Admin session validation failed:', error.message);
-    return false;
+    // A D1 outage/schema error is a server failure, not an expired login.
+    // Do not turn database faults into a false 401 that appears to sign users out.
+    console.error('Admin session validation failed:', error && error.stack ? error.stack : error);
+    throw error;
   }
 }
 async function deleteAdminSession(request, env) {
@@ -83,6 +85,63 @@ async function deleteAdminSession(request, env) {
   await ensureAdminSessionsTable(env);
   const tokenHash = await hashSessionToken(tokenValue);
   await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
+}
+
+ // Core D1 schema — additive only. Existing rows and tables are never dropped.
+let coreTablesReady;
+async function ensureCoreTables(env) {
+  if (!coreTablesReady) {
+    coreTablesReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS content (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT 'release',
+        title TEXT NOT NULL DEFAULT '',
+        description TEXT DEFAULT '',
+        file_url TEXT DEFAULT '',
+        external_url TEXT DEFAULT '',
+        artwork_url TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        published INTEGER NOT NULL DEFAULT 1
+      )`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT ''
+      )`).run();
+
+      const contentInfo = await env.DB.prepare('PRAGMA table_info(content)').all();
+      const contentColumns = new Set((contentInfo.results || []).map(column => column.name));
+      if (!contentColumns.has('id')) throw new Error('D1 content table is missing its id column; existing data was not changed.');
+      const contentAdditions = [
+        ['kind', "TEXT NOT NULL DEFAULT 'release'"],
+        ['title', "TEXT NOT NULL DEFAULT ''"],
+        ['description', "TEXT DEFAULT ''"],
+        ['file_url', "TEXT DEFAULT ''"],
+        ['external_url', "TEXT DEFAULT ''"],
+        ['artwork_url', "TEXT DEFAULT ''"],
+        ['created_at', "TEXT NOT NULL DEFAULT ''"],
+        ['sort_order', 'INTEGER NOT NULL DEFAULT 0'],
+        ['published', 'INTEGER NOT NULL DEFAULT 1']
+      ];
+      for (const [column, definition] of contentAdditions) {
+        if (!contentColumns.has(column)) {
+          await env.DB.prepare('ALTER TABLE content ADD COLUMN ' + column + ' ' + definition).run();
+        }
+      }
+      await env.DB.prepare("UPDATE content SET created_at = datetime('now') WHERE created_at IS NULL OR created_at = ''").run();
+
+      const settingsInfo = await env.DB.prepare('PRAGMA table_info(settings)').all();
+      const settingsColumns = new Set((settingsInfo.results || []).map(column => column.name));
+      if (!settingsColumns.has('key') || !settingsColumns.has('value')) {
+        throw new Error('D1 settings table must contain key and value columns. Existing data was not changed.');
+      }
+      await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_key_unique ON settings(key)').run();
+    })().catch(error => {
+      coreTablesReady = null;
+      throw error;
+    });
+  }
+  await coreTablesReady;
 }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
 
@@ -209,11 +268,13 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
 }
 
 async function getSettings(env) {
+  await ensureCoreTables(env);
   const result = await env.DB.prepare('SELECT key, value FROM settings').all();
   return Object.fromEntries((result.results || []).map(row => [row.key, row.value]));
 }
 
 async function publicContent(env) {
+  await ensureCoreTables(env);
   const result = await env.DB.prepare('SELECT id, kind, title, description, file_url, external_url, artwork_url, created_at, sort_order, published FROM content WHERE published = 1 ORDER BY sort_order ASC, created_at DESC').all();
   return result.results || [];
 }
@@ -724,6 +785,7 @@ export default {
       if (path.startsWith('/api/admin/')) {
         if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        await ensureCoreTables(env);
 
         if (path === '/api/admin/youtube/connect' && request.method === 'GET') {
           if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error:'أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في Cloudflare Worker Secrets.' },503);
