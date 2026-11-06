@@ -2778,40 +2778,131 @@
     if(form.querySelector('[name="sort_order"]'))form.querySelector('[name="sort_order"]').value=Number(item.sort_order||0);
     form.dataset.currentMedia=item.media_url||'';form.dataset.currentArtwork=item.artwork_url||'';form.querySelector('button[type="submit"]').textContent='Save changes';form.scrollIntoView({behavior:'smooth',block:'start'});
   }));
+  // Background Sound — isolated, resilient controls. Keep this setup independent
+  // from the other dashboard modules so a library widget cannot disable these controls.
+  const backgroundSoundForm = $('#backgroundSoundForm');
+  const backgroundSoundFile = $('#backgroundSoundFile');
+  const backgroundSoundPreview = $('#backgroundSoundPreview');
+  const backgroundPreviewWrap = $('#backgroundPreviewWrap');
+  let backgroundPreviewObjectUrl = '';
+
+  function updateBackgroundRange(input, output, suffix = '%') {
+    if (!input || !output) return;
+    const min = Number(input.min || 0), max = Number(input.max || 100);
+    const value = Math.min(max, Math.max(min, Number(input.value) || 0));
+    const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+    output.value = value + suffix;
+    output.textContent = value + suffix;
+    input.style.setProperty('--range-progress', percent + '%');
+    input.setAttribute('aria-valuetext', value + suffix);
+  }
+
+  function updateBackgroundPreviewVolume() {
+    const player = backgroundSoundPreview;
+    if (player) player.volume = Math.min(1, Math.max(0, Number($('#backgroundSoundVolume')?.value || 8) / 100));
+  }
+
+  function setBackgroundTrackState(hasTrack, label) {
+    setText('#backgroundSoundFileName', label || (hasTrack ? 'Background track is ready' : 'No background track selected'));
+    setText('#backgroundTrackState', hasTrack ? 'TRACK READY' : 'NO TRACK LOADED');
+    $('#backgroundTrackState')?.classList.toggle('is-ready', Boolean(hasTrack));
+    if (backgroundPreviewWrap) backgroundPreviewWrap.hidden = !hasTrack;
+    if ($('#backgroundAmbientOrb')) $('#backgroundAmbientOrb').classList.toggle('is-playing', Boolean(hasTrack));
+  }
+
   async function loadBackgroundSoundSettings() {
     try {
-      const data=await request('/api/admin/settings'), s=data.settings||{};
-      const enabled=$('#backgroundSoundEnabled'), volume=$('#backgroundSoundVolume'), echo=$('#backgroundSoundEcho');
-      if(enabled)enabled.checked=s.background_audio_enabled==='1';
-      if(volume){volume.value=s.background_audio_volume||'8';setText('#backgroundVolumeValue',volume.value+'%');}
-      if(echo){echo.value=s.background_audio_echo||'12';setText('#backgroundEchoValue',echo.value+'%');}
-      setText('#backgroundSoundFileName',s.background_audio_url?'Background track is set':'No background track selected');
-      const player=$('#backgroundSoundPreview');if(player&&s.background_audio_url)player.src=s.background_audio_url;
-      const file=$('#backgroundSoundFile');if(file)file.dataset.currentUrl=s.background_audio_url||'';
-    }catch(error){showStatus('#backgroundSoundStatus',error.message,true);}
+      const data = await request('/api/admin/settings');
+      const settings = data.settings || {};
+      const enabled = $('#backgroundSoundEnabled');
+      const volume = $('#backgroundSoundVolume');
+      const echo = $('#backgroundSoundEcho');
+      if (enabled) enabled.checked = settings.background_audio_enabled === '1';
+      if (volume) { volume.value = settings.background_audio_volume ?? '8'; updateBackgroundRange(volume, $('#backgroundVolumeValue')); }
+      if (echo) { echo.value = settings.background_audio_echo ?? '12'; updateBackgroundRange(echo, $('#backgroundEchoValue')); }
+      const url = settings.background_audio_url || '';
+      if (backgroundSoundFile) backgroundSoundFile.dataset.currentUrl = url;
+      if (backgroundSoundPreview) {
+        backgroundSoundPreview.pause();
+        backgroundSoundPreview.src = url;
+        backgroundSoundPreview.load();
+      }
+      setBackgroundTrackState(Boolean(url), url ? 'Background track is saved' : 'No background track selected');
+      setText('#backgroundUploadLabel', url ? 'Replace audio file' : 'Choose an audio file');
+      setText('#backgroundUploadMeta', url ? 'A saved track is connected' : 'Upload a loop for the website ambience');
+      updateBackgroundPreviewVolume();
+    } catch (error) {
+      showStatus('#backgroundSoundStatus', error.message, true);
+    }
   }
-  $('#backgroundSoundRemove')?.addEventListener('click',()=>{
-    const file=$('#backgroundSoundFile'),player=$('#backgroundSoundPreview');
-    if(file){file.value='';file.dataset.currentUrl='';}
-    if(player){player.pause();player.removeAttribute('src');player.load();}
-    $('#backgroundSoundEnabled').checked=false;
-    setText('#backgroundSoundFileName','No background track selected');
-    showStatus('#backgroundSoundStatus','Track removed. Save to apply the change.');
+
+  [[$('#backgroundSoundVolume'), $('#backgroundVolumeValue')], [$('#backgroundSoundEcho'), $('#backgroundEchoValue')]].forEach(([input, output]) => {
+    if (!input) return;
+    const sync = () => {
+      updateBackgroundRange(input, output);
+      if (input.id === 'backgroundSoundVolume') updateBackgroundPreviewVolume();
+    };
+    input.addEventListener('input', sync, { passive: true });
+    input.addEventListener('change', sync);
+    sync();
   });
-  $('#backgroundSoundVolume')?.addEventListener('input',e=>setText('#backgroundVolumeValue',e.target.value+'%'));
-  $('#backgroundSoundEcho')?.addEventListener('input',e=>setText('#backgroundEchoValue',e.target.value+'%'));
-  $('#backgroundSoundFile')?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)setText('#backgroundSoundFileName',f.name);});
-  $('#backgroundSoundForm')?.addEventListener('submit',async event=>{
-    event.preventDefault();const button=event.currentTarget.querySelector('button[type="submit"]'),restore=setButtonBusy(button,true,'Saving…');
-    try{
-      let audioUrl=$('#backgroundSoundFile')?.dataset.currentUrl||'';
-      const file=$('#backgroundSoundFile')?.files?.[0];if(file)audioUrl=await uploadStudioFile(file);
-      const body={background_audio_url:audioUrl,background_audio_enabled:$('#backgroundSoundEnabled')?.checked?'1':'0',background_audio_volume:$('#backgroundSoundVolume')?.value||'8',background_audio_echo:$('#backgroundSoundEcho')?.value||'12'};
-      await request('/api/admin/settings',{method:'PUT',body:JSON.stringify(body)});
-      const preview=$('#backgroundSoundPreview');if(preview&&audioUrl)preview.src=audioUrl;
-      setText('#backgroundSoundFileName',audioUrl?'Background track is set':'No background track selected');
-      showStatus('#backgroundSoundStatus','Background sound settings saved.');
-    }catch(error){showStatus('#backgroundSoundStatus',error.message,true);}finally{restore();}
+
+  backgroundSoundFile?.addEventListener('change', () => {
+    const file = backgroundSoundFile.files?.[0];
+    if (!file) return;
+    if (backgroundPreviewObjectUrl) URL.revokeObjectURL(backgroundPreviewObjectUrl);
+    backgroundPreviewObjectUrl = URL.createObjectURL(file);
+    if (backgroundSoundPreview) {
+      backgroundSoundPreview.src = backgroundPreviewObjectUrl;
+      backgroundSoundPreview.load();
+    }
+    setBackgroundTrackState(true, file.name);
+    setText('#backgroundUploadLabel', 'Selected: ' + file.name);
+    setText('#backgroundUploadMeta', (file.size / (1024 * 1024)).toFixed(1) + ' MB · Ready to upload');
+    updateBackgroundPreviewVolume();
+    showStatus('#backgroundSoundStatus', 'Preview ready. Save to publish this track.');
+  });
+
+  $('#backgroundSoundRemove')?.addEventListener('click', () => {
+    if (backgroundSoundFile) { backgroundSoundFile.value = ''; backgroundSoundFile.dataset.currentUrl = ''; }
+    if (backgroundPreviewObjectUrl) { URL.revokeObjectURL(backgroundPreviewObjectUrl); backgroundPreviewObjectUrl = ''; }
+    if (backgroundSoundPreview) { backgroundSoundPreview.pause(); backgroundSoundPreview.removeAttribute('src'); backgroundSoundPreview.load(); }
+    const enabled = $('#backgroundSoundEnabled');
+    if (enabled) enabled.checked = false;
+    setBackgroundTrackState(false);
+    setText('#backgroundUploadLabel', 'Choose an audio file');
+    setText('#backgroundUploadMeta', 'No track selected · Upload a new loop');
+    showStatus('#backgroundSoundStatus', 'Track removed from this draft. Save to apply the change.');
+  });
+
+  backgroundSoundForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = $('#backgroundSoundSave');
+    const restore = setButtonBusy(button, true, 'Saving…');
+    try {
+      let audioUrl = backgroundSoundFile?.dataset.currentUrl || '';
+      const file = backgroundSoundFile?.files?.[0];
+      if (file) audioUrl = await uploadStudioFile(file);
+      const body = {
+        background_audio_url: audioUrl,
+        background_audio_enabled: $('#backgroundSoundEnabled')?.checked ? '1' : '0',
+        background_audio_volume: String($('#backgroundSoundVolume')?.value ?? 8),
+        background_audio_echo: String($('#backgroundSoundEcho')?.value ?? 12)
+      };
+      await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+      if (backgroundSoundFile) backgroundSoundFile.dataset.currentUrl = audioUrl;
+      if (backgroundSoundPreview && audioUrl && !file) backgroundSoundPreview.src = audioUrl;
+      setBackgroundTrackState(Boolean(audioUrl), audioUrl ? 'Background track is saved' : 'No background track selected');
+      setText('#backgroundUploadLabel', audioUrl ? 'Replace audio file' : 'Choose an audio file');
+      setText('#backgroundUploadMeta', audioUrl ? 'Your ambience is saved and ready' : 'No track selected · Upload a new loop');
+      showStatus('#backgroundSoundStatus', 'Background sound settings saved successfully.');
+      if (backgroundPreviewObjectUrl) { URL.revokeObjectURL(backgroundPreviewObjectUrl); backgroundPreviewObjectUrl = ''; }
+      if (backgroundSoundFile) backgroundSoundFile.value = '';
+    } catch (error) {
+      showStatus('#backgroundSoundStatus', error.message || 'Could not save background sound.', true);
+    } finally {
+      restore();
+    }
   });
 
   async function initialize() {
