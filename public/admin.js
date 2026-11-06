@@ -1272,7 +1272,7 @@
     const now = Number(current || 0);
     const before = Number(previous || 0);
     if (before === 0) {
-      return now > 0 ? { value: 100, label: '+100%', direction: 'up' } : { value: 0, label: '—', direction: 'flat' };
+      return now > 0 ? { value: 0, label: 'New', direction: 'up' } : { value: 0, label: '—', direction: 'flat' };
     }
     const value = ((now - before) / before) * 100;
     const rounded = Math.round(value * 10) / 10;
@@ -1483,21 +1483,17 @@
     if (!container) return;
 
     const query = releaseStudioState.search.trim().toLocaleLowerCase();
-    const releases = state.items
+    const releases = sortCatalogByReleaseDate(state.items
       .filter((item) => item.kind === 'release')
       .filter((item) => !query || [
         item.title,
         item.description,
         item.external_url,
         item.file_url
-      ].some((value) => String(value || '').toLocaleLowerCase().includes(query)))
-      .sort((a, b) => {
-        const dateA = new Date(a.created_at || 0).getTime();
-        const dateB = new Date(b.created_at || 0).getTime();
-        return dateB - dateA;
-      });
+      ].some((value) => String(value || '').toLocaleLowerCase().includes(query))));
 
-    setText('#releaseStudioCount', String(releases.length));
+    const summary = getCatalogSummary();
+    setText('#releaseStudioCount', summary.total + ' releases' + (summary.duplicates ? ' · ' + summary.duplicates + ' duplicate title(s)' : ''));
 
     if (!releases.length) {
       container.innerHTML = '<div class="studio-empty">No releases found. Add a release in Discography first.</div>';
@@ -1547,9 +1543,11 @@
 
     $('#releaseMetadataContentId').value = String(release.id);
     $('#releaseEditorTitle').textContent = release.title || 'Untitled release';
+    const checklist = buildReleaseChecklist(release, metadata);
     $('#releaseEditorSubtitle').textContent =
       (Number(release.published) === 1 ? 'Published on the website' : 'Hidden draft') +
-      ' · ' + formatStudioDate(release.created_at);
+      ' · ' + formatStudioDate(release.created_at) + ' · ' + describeReleaseCompleteness(release, metadata) +
+      (checklist.ready ? '' : ' · ' + checklist.missing.slice(0, 3).join(', '));
 
     RELEASE_METADATA_FIELDS.forEach((key) => {
       setReleaseFormValue(key, metadata[key] || '');
@@ -1599,7 +1597,7 @@
       payload[key] = readReleaseFormValue(key).slice(0, RELEASE_TEXT_LIMITS[key] || 500);
     });
     payload.notes = readReleaseFormValue('release_notes').slice(0, 2000);
-    return payload;
+    return normalizeReleaseMetadataPayload(payload);
   };
 
   const saveReleaseMetadata = async (event) => {
@@ -1611,7 +1609,7 @@
     }
 
     const payload = collectReleaseMetadata();
-    const errors = validateReleaseMetadata(payload);
+    const errors = validateReleaseBeforeSave(payload);
     if (errors.length) {
       showStatus('#releaseMetadataStatus', errors[0], true);
       return;
@@ -1708,6 +1706,8 @@
     }
   });
 
+  $('#releaseStudioExport')?.addEventListener('click', exportReleaseCatalog);
+
   $('#releaseStudioReload')?.addEventListener('click', async () => {
     await loadItems(true);
     await loadReleaseStudio();
@@ -1752,10 +1752,11 @@
   };
 
   const updateMediaLibraryStats = () => {
+    const summary = getMediaSummary();
+    const imageCount = summary.images;
+    const avCount = summary.audio + summary.video;
+    const totalBytes = summary.bytes;
     const objects = mediaLibraryState.objects;
-    const imageCount = objects.filter((item) => mediaFileType(item) === 'image').length;
-    const avCount = objects.filter((item) => ['audio', 'video'].includes(mediaFileType(item))).length;
-    const totalBytes = objects.reduce((sum, item) => sum + Number(item.size || 0), 0);
     setText('#mediaFilesCount', formatNumber(objects.length));
     setText('#mediaFilesSize', formatBytes(totalBytes));
     setText('#mediaImagesCount', formatNumber(imageCount));
@@ -1777,7 +1778,7 @@
   const renderMediaLibrary = () => {
     const grid = $('#mediaLibraryGrid');
     if (!grid) return;
-    const objects = getVisibleMedia();
+    const objects = sortMediaByUploadDate(getVisibleMedia(), 'desc');
 
     updateMediaLibraryStats();
 
@@ -1957,7 +1958,9 @@
     const container = $('#activityLogList');
     if (!container) return;
     const entries = getVisibleActivity();
-    setText('#activityLogCount', entries.length + ' events');
+    const counts = getActivityCounts();
+    const actionCount = Object.values(counts).reduce((sum, value) => sum + value, 0);
+    setText('#activityLogCount', entries.length + ' / ' + actionCount + ' events');
 
     if (!entries.length) {
       container.innerHTML = '<div class="studio-empty">No activity for this filter yet.</div>';
@@ -1998,6 +2001,8 @@
       restore();
     }
   }
+
+  $('#activityLogExport')?.addEventListener('click', exportActivityLog);
 
   $('#activityLogRefresh')?.addEventListener('click', () => {
     void loadActivityLog();
