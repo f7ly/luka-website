@@ -47,9 +47,10 @@ async function createSessionToken(env) {
 async function hasValidSession(request, env) {
   try {
     const cookie = request.headers.get('Cookie') || '';
-    const match = cookie.match(new RegExp('(?:^|;\\\\s*)' + COOKIE + '=([^;]+)'));
-    if (!match) return false;
-    const token = match[1];
+    const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
+    const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
+    if (!tokenValue) return false;
+    const token = tokenValue;
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return false;
     await ensureAdminSessionsTable(env);
     const tokenHash = await hashSessionToken(token);
@@ -67,10 +68,11 @@ async function hasValidSession(request, env) {
 }
 async function deleteAdminSession(request, env) {
   const cookie = request.headers.get('Cookie') || '';
-  const match = cookie.match(new RegExp('(?:^|;\\\\s*)' + COOKIE + '=([^;]+)'));
-  if (!match) return;
+  const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
+    const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
+  if (!tokenValue) return;
   await ensureAdminSessionsTable(env);
-  const tokenHash = await hashSessionToken(match[1]);
+  const tokenHash = await hashSessionToken(tokenValue);
   await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
 }
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
