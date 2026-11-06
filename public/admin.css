@@ -149,9 +149,9 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .user-profile {
   display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 4px;
   border-radius: 30px; background: var(--surface); border: 1px solid var(--border);
-  cursor: pointer; transition: var(--transition);
+  cursor: default; transition: var(--transition);
 }
-.user-profile:hover { border-color: var(--text-muted); transform: scale(1.02); }
+.user-profile:hover { border-color: var(--border); transform: none; }
 .avatar { width: 32px; height: 32px; background: #ffffff; color: #000000; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; }
 .user-info { display: flex; flex-direction: column; }
 .user-name { font-size: 13px; font-weight: 600; color: var(--text-main); }
