@@ -132,8 +132,11 @@ async function ensureCoreTables(env) {
 
       const settingsInfo = await env.DB.prepare('PRAGMA table_info(settings)').all();
       const settingsColumns = new Set((settingsInfo.results || []).map(column => column.name));
-      if (!settingsColumns.has('key') || !settingsColumns.has('value')) {
-        throw new Error('D1 settings table must contain key and value columns. Existing data was not changed.');
+      if (!settingsColumns.has('key')) {
+        await env.DB.prepare("ALTER TABLE settings ADD COLUMN key TEXT NOT NULL DEFAULT ''").run();
+      }
+      if (!settingsColumns.has('value')) {
+        await env.DB.prepare("ALTER TABLE settings ADD COLUMN value TEXT NOT NULL DEFAULT ''").run();
       }
     })().catch(error => {
       coreTablesReady = null;
