@@ -16,8 +16,8 @@
   
   const CONFIG = {
     animations: {
-      preloaderMinTime: 5000,
-      preloaderFallback: 12000,
+      preloaderMinTime: 10000,
+      preloaderFallback: 15000,
       cursorDotSpeed: 0.5,
       cursorFollowerSpeed: 0.15,
       revealThreshold: 0.15,
@@ -298,7 +298,7 @@
           revealWhenReady();
         }, { once: true });
       }
-      // Keep the intro visible for a full five seconds, measured from first paint.
+      // Keep the intro visible for a full ten seconds, measured from first paint.
       revealWhenReady();
       // Safety valve: don't leave the visitor behind the loader if a resource stalls.
       setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
