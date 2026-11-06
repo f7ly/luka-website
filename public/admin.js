@@ -10,9 +10,6 @@
 
   const editor = $('#editor');
 
-  // ==========================================
-  // HTTP Helper
-  // ==========================================
   const request = async (url, opts = {}) => {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -43,9 +40,7 @@
     } catch { return iso; }
   };
 
-  // ==========================================
   // Tabs
-  // ==========================================
   $$('.tab').forEach((button) => {
     button.addEventListener('click', () => {
       $$('.tab').forEach((tab) => tab.classList.toggle('active', tab === button));
@@ -57,9 +52,7 @@
     });
   });
 
-  // ==========================================
   // Content Editor
-  // ==========================================
   $('#newItem').addEventListener('click', () => openEditor());
   $('#cancelEdit').addEventListener('click', () => editor.classList.add('hidden'));
 
@@ -85,7 +78,6 @@
       renderItems();
     } catch (error) {
       $('#items').innerHTML = '<div class="empty">تعذّر تحميل المحتوى.</div>';
-      console.error(error);
     }
   }
 
@@ -94,7 +86,6 @@
       $('#items').innerHTML = '<div class="empty">ما أضفت أي محتوى حتى الآن.</div>';
       return;
     }
-
     $('#items').innerHTML = items.map((item) => {
       const title = escapeHtml(item.title || 'بدون عنوان');
       const kind = item.kind === 'release' ? 'أغنية' : 'مرئي';
@@ -103,10 +94,7 @@
       return `
         <article class="item-card panel">
           <div class="item-header">
-            <div>
-              <span class="badge">${kind}</span>
-              <h3>${title}</h3>
-            </div>
+            <div><span class="badge">${kind}</span><h3>${title}</h3></div>
             <span class="status-pill">${visible}</span>
           </div>
           <p>${escapeHtml(item.description || 'لا يوجد وصف')}</p>
@@ -132,9 +120,7 @@
         try {
           await request(`/api/admin/content/${button.dataset.delete}`, { method: 'DELETE' });
           loadItems();
-        } catch (error) {
-          alert(error.message);
-        }
+        } catch (error) { alert(error.message); }
       });
     });
   }
@@ -142,7 +128,6 @@
   $('#contentForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     $('#formError').textContent = '';
-
     const saveBtn = $('#saveItem');
     saveBtn.disabled = true;
     $('#uploadStatus').textContent = 'جارٍ حفظ المحتوى...';
@@ -164,12 +149,8 @@
       if (fileInput.files && fileInput.files[0]) {
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
-        const upload = await request('/api/admin/upload', {
-          method: 'POST',
-          body: formData
-        });
+        const upload = await request('/api/admin/upload', { method: 'POST', body: formData });
         payload.file_url = upload.url || '';
-        $('#uploadStatus').textContent = 'تم رفع الملف';
       }
 
       if (id) {
@@ -189,9 +170,7 @@
     }
   });
 
-  // ==========================================
   // Settings
-  // ==========================================
   async function loadSettings() {
     try {
       const data = await request('/api/admin/settings');
@@ -200,9 +179,7 @@
         const el = $('#' + key);
         if (el) el.value = settings[key] || '';
       });
-    } catch (error) {
-      console.error('Settings load failed:', error);
-    }
+    } catch (error) {}
   }
 
   $('#settingsForm').addEventListener('submit', async (event) => {
@@ -212,7 +189,6 @@
       const el = $('#' + key);
       if (el) body[key] = el.value;
     });
-
     try {
       await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
       $('#settingsStatus').textContent = 'تم الحفظ ✓';
@@ -222,9 +198,7 @@
     }
   });
 
-  // ==========================================
-  // TICKETS (ADMIN ONLY)
-  // ==========================================
+  // Tickets
   async function loadTickets() {
     try {
       const data = await request('/api/admin/tickets');
@@ -234,7 +208,6 @@
     } catch (error) {
       const list = $('#ticketsList');
       if (list) list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
-      console.error(error);
     }
   }
 
@@ -250,11 +223,8 @@
   function renderTickets() {
     const list = $('#ticketsList');
     if (!list) return;
-
     let filtered = tickets;
-    if (ticketFilter !== 'all') {
-      filtered = tickets.filter((t) => t.status === ticketFilter);
-    }
+    if (ticketFilter !== 'all') filtered = tickets.filter((t) => t.status === ticketFilter);
 
     if (!filtered.length) {
       list.innerHTML = `<div class="empty">${ticketFilter === 'all' ? 'لا توجد تذاكر حتى الآن.' : 'لا توجد تذاكر بهذه الحالة.'}</div>`;
@@ -275,20 +245,14 @@
           <span class="status-pill ${t.status}">${statusLabels[t.status] || t.status}</span>
         </div>
         <div class="ticket-body">${escapeHtml(t.message)}</div>
-        
         <div class="ticket-actions">
           <button class="primary compact" data-view="${t.id}" style="width:100%;">💬 فتح المحادثة والتحكم</button>
         </div>
       </article>
     `).join('');
 
-    bindTicketActions();
-  }
-
-  function bindTicketActions() {
     $$('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        // الانتقال مباشرة لنفس صفحة الزائر في نفس التبويب
         window.location.href = `/ticket.html?id=${btn.dataset.view}&admin=1`;
       });
     });
@@ -304,9 +268,6 @@
 
   $('#refreshTickets')?.addEventListener('click', loadTickets);
 
-  // ==========================================
-  // INIT
-  // ==========================================
   loadItems();
   loadSettings();
   loadTickets();
