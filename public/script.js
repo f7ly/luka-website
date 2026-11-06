@@ -773,6 +773,12 @@
         const host = url.hostname.toLowerCase();
         if (['soundcloud.com','www.soundcloud.com','m.soundcloud.com'].includes(host))
           return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=true&visual=true';
+        if (['vimeo.com','www.vimeo.com','player.vimeo.com'].includes(host)) {
+          const match = url.pathname.match(/\/(?:video\/)?(\d+)/);
+          if (match) return 'https://player.vimeo.com/video/' + match[1] + '?autoplay=1';
+        }
+        if (['mixcloud.com','www.mixcloud.com'].includes(host))
+          return 'https://www.mixcloud.com/widget/iframe/?hide_cover=1&autoplay=1&feed=' + encodeURIComponent(url.pathname);
         if (['music.apple.com','www.music.apple.com'].includes(host))
           return 'https://embed.music.apple.com' + url.pathname + url.search;
         if (['tidal.com','listen.tidal.com'].includes(host)) {
