@@ -1,221 +1,148 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080808">
   <title>LuKa — Control Room</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-  <div class="shell">
-    <header class="top">
-      <a class="brand" href="/">LuKa<span>®</span></a>
-      <div class="status"><span class="status-dot"></span> CONTROL ROOM</div>
-      <a href="/" class="ghost" style="text-decoration:none;display:inline-flex;align-items:center;">← الموقع</a>
-    </header>
+  <div class="dashboard">
+    
+    <aside class="sidebar">
+      <div class="brand">LuKa<span>®</span></div>
+      <nav class="nav-menu">
+        <button class="nav-item active" data-section="dashboard">Dashboard</button>
+        <button class="nav-item" data-section="content">Content Library</button>
+        <button class="nav-item" data-section="pages">Site Texts</button>
+        <button class="nav-item" data-section="settings">Social & Links</button>
+        <button class="nav-item" data-section="tickets">Support Inbox</button>
+      </nav>
+      <a href="/" class="nav-item view-site">← View Site</a>
+    </aside>
 
-    <main id="dashboard">
-      <section class="welcome">
-        <div>
-          <p class="eyebrow">YOUR UNIVERSE / YOUR RULES</p>
-          <h1>مساحة <em>التحكم.</em></h1>
-          <p class="muted">تحكم كامل في كل ما يظهر للزوار: المحتوى، النصوص، الروابط، والمنصات.</p>
-        </div>
+    <main class="main-content">
+      
+      <section id="dashboard" class="section active">
+        <h1>Dashboard</h1>
+        <p class="muted">Welcome to your control center.</p>
       </section>
 
-      <!-- التبويبات -->
-      <div class="tabs">
-        <button class="tab active" type="button" data-tab="main">
-          إدارة تحكم بالموقع
-        </button>
-        <button class="tab" type="button" data-tab="tickets">
-          التذاكر <span id="ticketBadge" class="badge-count hidden">0</span>
-        </button>
-      </div>
+      <section id="content" class="section">
+        <div class="section-header">
+          <h1>Content Library</h1>
+          <button id="addContentBtn" class="btn primary">+ Add New</button>
+        </div>
 
-      <!-- ============ MAIN CONTROL TAB ============ -->
-      <section id="mainTab" class="tab-panel">
-        
-        <!-- 1. قسم المحتوى والترددات -->
-        <div class="panel settings" style="margin-bottom: 30px;">
-          <div class="section-head" style="margin-top:0;">
-            <div>
-              <p class="eyebrow">01 / CONTENT</p>
-              <h2>المحتوى والترددات (صور وأسماء)</h2>
-            </div>
-            <button id="newItem" class="primary compact" type="button">+ إضافة محتوى</button>
-          </div>
-
-          <div id="editor" class="panel editor hidden" style="background:#050505; border-color:#333; margin-bottom:20px;">
-            <div class="editor-head">
-              <h3 id="editorTitle">إضافة محتوى جديد</h3>
-              <button id="cancelEdit" class="ghost" type="button">إغلاق ×</button>
-            </div>
-            <form id="contentForm">
-              <input type="hidden" id="itemId">
-              <div class="form-grid">
-                <div>
-                  <label>نوع المحتوى</label>
-                  <select id="kind">
-                    <option value="release">أغنية / إصدار موسيقي (يظهر في قسم الموسيقى)</option>
-                    <option value="visual">مقطع مرئي / صورة (يظهر في الترددات)</option>
-                  </select>
-                </div>
-                <div>
-                  <label>العنوان / الاسم</label>
-                  <input id="title" maxlength="120" required placeholder="اسم الأغنية أو المقطع">
-                </div>
-                <div class="wide">
-                  <label>وصف مختصر (اختياري)</label>
-                  <textarea id="description" rows="2" placeholder="اكتب وصفًا يظهر في الموقع"></textarea>
-                </div>
-                <div>
-                  <label>رفع صورة / ملف</label>
-                  <input id="mediaFile" type="file" accept="image/*,audio/*,video/*">
-                </div>
-                <div>
-                  <label>رابط الصورة (اختياري)</label>
-                  <input id="artworkUrl" type="url" placeholder="https://...">
-                </div>
-                <div>
-                  <label>رابط خارجي (يوتيوب / منصة)</label>
-                  <input id="externalUrl" type="url" placeholder="https://...">
-                </div>
-                <div>
-                  <label>ترتيب العرض</label>
-                  <input id="sortOrder" type="number" value="0">
-                </div>
-                <div class="check">
-                  <label><input id="published" type="checkbox" checked> إظهار المحتوى للزوار</label>
-                </div>
+        <div id="contentFormWrap" class="panel hidden" style="margin-bottom: 20px;">
+          <form id="contentForm">
+            <input type="hidden" id="itemId">
+            <div class="grid-2">
+              <div>
+                <label>Type</label>
+                <select id="kind">
+                  <option value="release">Music Release</option>
+                  <option value="visual">Visual / Image</option>
+                </select>
               </div>
-              <div class="actions">
-                <button class="primary" id="saveItem" type="submit">حفظ المحتوى</button>
-                <span id="uploadStatus" class="muted"></span>
+              <div>
+                <label>Title</label>
+                <input id="title" required placeholder="Name">
               </div>
-              <p id="formError" class="error"></p>
-            </form>
-          </div>
-
-          <div id="items" class="items">
-            <div class="empty">جاري تحميل المحتوى...</div>
-          </div>
+              <div class="full">
+                <label>Description</label>
+                <textarea id="description" rows="2"></textarea>
+              </div>
+              <div>
+                <label>Upload File</label>
+                <input id="mediaFile" type="file">
+              </div>
+              <div>
+                <label>Or Image URL</label>
+                <input id="artworkUrl" type="url">
+              </div>
+              <div>
+                <label>External URL (YT)</label>
+                <input id="externalUrl" type="url">
+              </div>
+              <div>
+                <label>Sort Order</label>
+                <input id="sortOrder" type="number" value="0">
+              </div>
+              <div class="full" style="flex-direction:row; align-items:center; gap:10px; display:flex;">
+                <input type="checkbox" id="published" checked style="width:auto;">
+                <label for="published" style="margin:0;">Publish to site</label>
+              </div>
+            </div>
+            <div style="margin-top:20px; display:flex; gap:10px;">
+              <button type="submit" class="btn primary">Save Item</button>
+              <button type="button" id="cancelEditBtn" class="btn ghost">Cancel</button>
+            </div>
+          </form>
         </div>
 
-        <hr style="border-color:#222; margin: 40px 0;">
+        <div id="contentList" class="list-grid"></div>
+      </section>
 
-        <!-- 2. قسم معلوماتي والمنصات -->
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">02 / IDENTITY & PLATFORMS</p>
-            <h2>معلوماتي والمنصات (روابط)</h2>
+      <section id="pages" class="section">
+        <div class="section-header"><h1>Site Texts</h1></div>
+        <form id="pagesForm" class="panel">
+          <h3>Hero Section</h3>
+          <div class="grid-2">
+            <div><label>Subtitle</label><input id="hero_subtitle"></div>
+            <div><label>Title Line 1</label><input id="hero_title_1"></div>
+            <div><label>Title Line 2</label><input id="hero_title_2"></div>
+            <div class="full"><label>Description</label><textarea id="hero_desc" rows="2"></textarea></div>
           </div>
-        </div>
-        <form id="settingsForm" class="panel settings" style="margin-bottom: 30px;">
-          <div class="form-grid">
-            <div>
-              <label>اسم الفنان (اللوجو)</label>
-              <input id="artist_name" placeholder="LuKa">
-            </div>
-            <div>
-              <label>نبذة الفنان</label>
-              <input id="artist_bio" placeholder="نبذة قصيرة">
-            </div>
-            <div>
-              <label>رابط قناة YouTube</label>
-              <input id="youtube" type="url" placeholder="https://youtube.com/@...">
-            </div>
-            <div>
-              <label>رابط حساب Spotify</label>
-              <input id="spotify" type="url" placeholder="https://open.spotify.com/artist/...">
-            </div>
-            <div>
-              <label>رابط حساب Apple Music</label>
-              <input id="apple_music" type="url" placeholder="https://music.apple.com/...">
-            </div>
-            <div>
-              <label>Instagram</label>
-              <input id="instagram" type="url" placeholder="https://instagram.com/...">
-            </div>
-            <div>
-              <label>X (Twitter)</label>
-              <input id="x" type="url" placeholder="https://x.com/...">
-            </div>
+          <h3>Music Section</h3>
+          <div class="grid-2">
+            <div class="full"><label>Title</label><input id="music_title"></div>
+            <div class="full"><label>Description Subtitle</label><input id="music_desc"></div>
           </div>
-          <div class="actions">
-            <button class="primary" type="submit">حفظ الروابط والمعلومات</button>
-            <span id="settingsStatus" class="muted"></span>
+          <h3>Support Section</h3>
+          <div class="grid-2">
+            <div class="full"><label>Title</label><input id="support_title"></div>
+            <div class="full"><label>Description</label><textarea id="support_desc" rows="2"></textarea></div>
           </div>
-        </form>
-
-        <hr style="border-color:#222; margin: 40px 0;">
-
-        <!-- 3. قسم نصوص وأقسام الموقع -->
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">03 / SITE TEXT</p>
-            <h2>نصوص وأقسام الموقع (عناوين ونصوص)</h2>
-          </div>
-        </div>
-        <form id="sectionsForm" class="panel settings">
-          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">الواجهة الرئيسية (Hero)</h3>
-          <div class="form-grid" style="margin-bottom:25px;">
-            <div><label>النص الفرعي (Subtitle)</label><input id="hero_subtitle" placeholder="Independent Artist"></div>
-            <div><label>العنوان (السطر الأول)</label><input id="hero_title_1" placeholder="LuKa"></div>
-            <div><label>العنوان (السطر الثاني)</label><input id="hero_title_2" placeholder="World."></div>
-            <div class="wide"><label>الوصف (Description)</label><textarea id="hero_desc" rows="2"></textarea></div>
-          </div>
-
-          <h3 style="color:#4ade80;margin-bottom:15px;font-size:16px;">أقسام الموقع</h3>
-          <div class="form-grid">
-            <div class="wide"><label>عنوان قسم الموسيقى</label><input id="music_title"></div>
-            <div class="wide"><label>وصف قسم الموسيقى</label><textarea id="music_desc" rows="2"></textarea></div>
-            
-            <div class="wide"><label>عنوان قسم اليوتيوب</label><input id="youtube_title"></div>
-            
-            <div class="wide"><label>عنوان قسم المنصات (Spotify/Apple)</label><input id="streaming_title"></div>
-            
-            <div class="wide"><label>عنوان قسم الدعم</label><input id="support_title"></div>
-            <div class="wide"><label>وصف قسم الدعم</label><textarea id="support_desc" rows="2"></textarea></div>
-          </div>
-
-          <div class="actions" style="margin-top:30px;">
-            <button class="primary" type="submit">حفظ نصوص الأقسام</button>
-            <span id="sectionsStatus" class="muted"></span>
+          <div style="margin-top:20px;">
+            <button type="submit" class="btn primary">Save Texts</button>
+            <span id="pagesStatus" class="status-text"></span>
           </div>
         </form>
       </section>
 
-      <!-- ============ TICKETS TAB ============ -->
-      <section id="ticketsTab" class="tab-panel hidden">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">04 / INBOX</p>
-            <h2>تذاكر الدعم</h2>
+      <section id="settings" class="section">
+        <div class="section-header"><h1>Social & Links</h1></div>
+        <form id="settingsForm" class="panel">
+          <div class="grid-2">
+            <div><label>Artist Name</label><input id="artist_name"></div>
+            <div><label>Artist Bio</label><input id="artist_bio"></div>
+            <div><label>YouTube</label><input id="youtube" type="url"></div>
+            <div><label>Spotify</label><input id="spotify" type="url"></div>
+            <div><label>Apple Music</label><input id="apple_music" type="url"></div>
+            <div><label>Instagram</label><input id="instagram" type="url"></div>
+            <div><label>X (Twitter)</label><input id="x" type="url"></div>
           </div>
-          <button id="refreshTickets" class="ghost compact" type="button">تحديث ↻</button>
-        </div>
-
-        <div class="tickets-filter">
-          <button class="filter-btn active" data-filter="all" type="button">الكل</button>
-          <button class="filter-btn" data-filter="open" type="button">مفتوحة</button>
-          <button class="filter-btn" data-filter="in_progress" type="button">قيد المعالجة</button>
-          <button class="filter-btn" data-filter="closed" type="button">مغلقة</button>
-        </div>
-
-        <div id="ticketsList" class="items">
-          <div class="empty">جاري تحميل التذاكر...</div>
-        </div>
+          <div style="margin-top:20px;">
+            <button type="submit" class="btn primary">Save Links</button>
+            <span id="settingsStatus" class="status-text"></span>
+          </div>
+        </form>
       </section>
+
+      <section id="tickets" class="section">
+        <div class="section-header">
+          <h1>Support Inbox</h1>
+          <button id="refreshTicketsBtn" class="btn ghost">Refresh</button>
+        </div>
+        <div id="ticketsList" class="list-grid"></div>
+      </section>
+
     </main>
-
-    <footer>LuKa® — PRIVATE CONTROL ROOM <span>OPEN ACCESS</span></footer>
   </div>
-
   <script src="admin.js"></script>
 </body>
 </html>
