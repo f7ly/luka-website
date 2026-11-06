@@ -2685,12 +2685,55 @@
     }
   }
 
+  const diagnosticTableLabels = {
+    content: 'Discography', settings: 'Site settings', studio_library: 'Audio / Video / Frequency',
+    release_metadata: 'Release metadata', site_visits: 'Visitor analytics',
+    studio_activity: 'Activity log', tickets: 'Support inbox', admin_sessions: 'Admin sessions'
+  };
+
+  async function loadSystemDiagnostics() {
+    const status = $('#systemDiagnosticsStatus');
+    const grid = $('#systemDiagnosticsGrid');
+    if (status) status.textContent = 'Checking database tables and write access…';
+    if (grid) grid.innerHTML = '';
+    try {
+      const result = await request('/api/admin/diagnostics', { cache: 'no-store' });
+      if (grid) {
+        grid.innerHTML = Object.entries(diagnosticTableLabels).map(([key, label]) => {
+          const passed = result.checks?.[key] === true;
+          const count = result.counts?.[key];
+          return '<article class="system-health-item ' + (passed ? 'is-ok' : 'is-error') + '"><span>' +
+            escapeHtml(label) + '</span><strong>' + (passed ? Number(count || 0).toLocaleString() : 'Unavailable') +
+            '</strong><small>' + (passed ? 'D1 responding' : 'Check failed') + '</small></article>';
+        }).join('') +
+        '<article class="system-health-item ' + (result.writeProbe ? 'is-ok' : 'is-error') + '"><span>D1 write / read / delete</span><strong>' +
+          (result.writeProbe ? 'PASS' : 'FAIL') + '</strong><small>' +
+          escapeHtml(result.probeError || (result.writeProbe ? 'Temporary probe cleaned up' : 'Probe did not complete')) +
+        '</small></article>';
+      }
+      if (status) {
+        status.textContent = result.ok
+          ? 'All database checks passed · ' + new Date(result.checkedAt).toLocaleString()
+          : 'Some database checks failed. Review the results below.';
+        status.classList.toggle('is-error', !result.ok);
+        status.classList.toggle('is-ok', Boolean(result.ok));
+      }
+    } catch (error) {
+      if (status) {
+        status.textContent = error.message || 'Unable to run database diagnostics.';
+        status.classList.add('is-error');
+      }
+    }
+  }
+
+  $('#systemDiagnosticsRefresh')?.addEventListener('click', loadSystemDiagnostics);
+
   async function initializeData() {
     if (dashboardInitPromise) return dashboardInitPromise;
     dashboardInitPromise = (async () => {
       // Prioritize the dashboard's lightweight essentials. Load large lists after
       // the first render so a slow tickets/content query cannot hold the whole UI.
-      await Promise.allSettled([loadSettings(), loadAnalytics()]);
+      await Promise.allSettled([loadSettings(), loadAnalytics(), loadSystemDiagnostics()]);
 
       const active = $('.nav-item.active[data-section]')?.dataset.section;
       if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
