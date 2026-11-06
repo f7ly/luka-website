@@ -1549,7 +1549,7 @@ export default {
         });
       }
       const assetResponse = await env.ASSETS.fetch(request);
-      if (path === '/admin.js' || path === '/admin.css') {
+      if (path === '/admin.js' || path === '/admin.css' || path === '/assets/admin/admin.js' || path === '/assets/admin/admin.css') {
         const headers = new Headers(assetResponse.headers);
         headers.set('cache-control', 'no-store');
         headers.set('x-content-type-options', 'nosniff');
