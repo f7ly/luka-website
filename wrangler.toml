@@ -1,13 +1,13 @@
 name = "luka-official-site"
 main = "worker.js"
-compatibility_date = "2026-11-05"
+compatibility_date = "2026-11-07"
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
-# Route requests through the Worker first; it explicitly falls back to ASSETS.
-# This keeps the admin shell, JavaScript, CSS, and API on one predictable route.
-run_worker_first = ["/api/*", "/media/*", "/admin", "/admin/", "/admin.html", "/admin.js", "/admin.css"]
+# Route every request through the Worker; worker.js explicitly serves APIs,
+# the admin shell, and falls back to ASSETS for static files.
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
@@ -20,4 +20,3 @@ bucket_name = "luka-media"
 
 [triggers]
 crons = ["0 3 * * *"]
-
