@@ -23,6 +23,7 @@
 
   const tabTitles = {
     dashboard: 'Overview',
+    youtubeStudio: 'YouTube Studio',
     content: 'Discography',
     pages: 'Site Pages',
     settings: 'Profile & Links',
@@ -838,6 +839,102 @@
   });
 
   // ------------------------------------------------------------
+  // YouTube Studio — channel intelligence and website controls
+  // ------------------------------------------------------------
+
+  const youtubeStudioState = { data: null, feed: 'latest', loading: false };
+  const formatCompact = value => {
+    const number = Number(value || 0);
+    if (!Number.isFinite(number)) return '0';
+    return new Intl.NumberFormat('en', { notation: number >= 1000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(number);
+  };
+
+  function renderYouTubeStudio() {
+    const data = youtubeStudioState.data;
+    if (!data) return;
+    const latest = Array.isArray(data.latest) ? data.latest : [];
+    const popular = Array.isArray(data.popular) ? data.popular : [];
+    const selected = youtubeStudioState.feed === 'popular' ? popular : latest;
+    const top = [...popular].sort((a,b) => Number(b.views || 0) - Number(a.views || 0))[0];
+    setText('#ytChannelName', data.channelTitle || 'Channel connected');
+    setText('#ytChannelStatus', data.enabled ? 'Channel feed connected' : 'Channel connection needs attention');
+    setText('#ytLatestCount', String(latest.length));
+    setText('#ytTopViews', top ? formatCompact(top.views) : '—');
+    setText('#ytTopTitle', top?.title || 'No video data returned');
+    setText('#ytFeedStatus', data.enabled ? 'Connected' : 'Unavailable');
+    setText('#ytFeedMessage', data.error || (data.enabled ? 'YouTube Data API response received' : 'Check channel URL and API configuration'));
+    const channelLink = safeUrl(data.channelUrl || val('ytStudioChannel') || 'https://youtube.com');
+    const open = $('#youtubeStudioOpenChannel');
+    if (open) open.href = channelLink === '#' ? 'https://youtube.com' : channelLink;
+    const list = $('#youtubeStudioVideos');
+    if (!list) return;
+    if (!selected.length) {
+      list.innerHTML = `<div class="studio-empty">${escapeHtml(data.error || 'No videos were returned for this feed.')}</div>`;
+      return;
+    }
+    list.innerHTML = selected.map((video,index) => {
+      const link = safeUrl(video.url);
+      const thumb = safeUrl(video.thumbnail);
+      return `<article class="studio-video"><span class="studio-video-rank">${String(index+1).padStart(2,'0')}</span><img src="${thumb}" alt="" loading="lazy"><div class="studio-video-copy"><b>${escapeHtml(video.title || 'Untitled video')}</b><small>${video.publishedAt ? formatDate(video.publishedAt) : 'YouTube upload'}${video.views !== undefined ? ' · ' + formatCompact(video.views) + ' views' : ''}</small></div><div class="studio-video-actions"><button type="button" class="btn btn-ghost" data-yt-copy="${escapeHtml(video.url || '')}">Copy link</button><a class="btn btn-ghost" href="${link}" target="_blank" rel="noopener noreferrer" ${link === '#' ? 'aria-disabled="true"' : ''}>Open ↗</a></div></article>`;
+    }).join('');
+  }
+
+  async function loadYouTubeStudio() {
+    if (youtubeStudioState.loading) return;
+    youtubeStudioState.loading = true;
+    const button = $('#youtubeStudioRefresh');
+    const restore = setButtonBusy(button, true, 'Refreshing...');
+    try {
+      const data = await request('/api/youtube');
+      youtubeStudioState.data = data;
+      renderYouTubeStudio();
+      if (!data.enabled) showStatus('#youtubeStudioStatus', data.error || 'YouTube feed is not available.', true);
+    } catch (error) {
+      showStatus('#youtubeStudioStatus', error.message || 'Could not load YouTube data.', true);
+      const list = $('#youtubeStudioVideos');
+      if (list) list.innerHTML = `<div class="studio-empty">${escapeHtml(error.message || 'YouTube data unavailable.')}</div>`;
+    } finally {
+      youtubeStudioState.loading = false;
+      restore();
+    }
+  }
+
+  $('#youtubeStudioRefresh')?.addEventListener('click', loadYouTubeStudio);
+  $('#youtubeStudio [data-yt-feed]').forEach(button => button.addEventListener('click', () => {
+    youtubeStudioState.feed = button.dataset.ytFeed;
+    $('#youtubeStudio [data-yt-feed]').forEach(tab => tab.classList.toggle('active', tab === button));
+    renderYouTubeStudio();
+  }));
+  $('#youtubeStudioVideos')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-yt-copy]');
+    if (!button) return;
+    try {
+      await navigator.clipboard.writeText(button.dataset.ytCopy || '');
+      showStatus('#youtubeStudioStatus', 'Video link copied.');
+    } catch {
+      showStatus('#youtubeStudioStatus', 'Clipboard access is unavailable in this browser.', true);
+    }
+  });
+  $('#youtubeStudioForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const restore = setButtonBusy(form.querySelector('button[type="submit"]'), true, 'Saving...');
+    try {
+      await request('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+        youtube: $('#ytStudioChannel')?.value.trim() || '',
+        youtube_title: $('#ytStudioTitle')?.value.trim() || '',
+        youtube_desc: $('#ytStudioDescription')?.value.trim() || '',
+        youtube_enabled: $('#ytStudioEnabled')?.checked ? '1' : '0'
+      }) });
+      if (state.settingsCache) Object.assign(state.settingsCache, { youtube: $('#ytStudioChannel')?.value.trim() || '', youtube_title: $('#ytStudioTitle')?.value.trim() || '', youtube_desc: $('#ytStudioDescription')?.value.trim() || '', youtube_enabled: $('#ytStudioEnabled')?.checked ? '1' : '0' });
+      showStatus('#youtubeStudioStatus', 'Channel settings saved.');
+      await loadYouTubeStudio();
+    } catch (error) {
+      showStatus('#youtubeStudioStatus', error.message || 'Could not save channel settings.', true);
+    } finally { restore(); }
+  });
+
+  // ------------------------------------------------------------
   // Settings and site pages
   // ------------------------------------------------------------
 
@@ -845,6 +942,11 @@
     try {
       const data = await request('/api/admin/settings');
       const settings = data.settings || {};
+      state.settingsCache = settings;
+      if ($('#ytStudioChannel')) $('#ytStudioChannel').value = settings.youtube || '';
+      if ($('#ytStudioTitle')) $('#ytStudioTitle').value = settings.youtube_title || '';
+      if ($('#ytStudioDescription')) $('#ytStudioDescription').value = settings.youtube_desc || '';
+      if ($('#ytStudioEnabled')) $('#ytStudioEnabled').checked = settings.youtube_enabled !== '0' && settings.youtube_enabled !== 'false';
 
       const keys = [
         'artist_name', 'artist_bio', 'youtube', 'instagram', 'x',
@@ -1196,9 +1298,11 @@
 
     const active = $('.nav-item.active[data-section]')?.dataset.section;
     if (active) setText('#pageTitle', tabTitles[active] || 'Control Room');
+    if (active === 'youtubeStudio') void loadYouTubeStudio();
 
     // Warm the content and inbox lists in the background after the dashboard is usable.
     void Promise.allSettled([loadItems(), loadTickets()]);
+    if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') void loadYouTubeStudio();
   }
   async function initialize() {
     const controller = new AbortController();
