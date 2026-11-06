@@ -1140,6 +1140,7 @@
         const detailLink = $('.track-details .track-link');
         if (track) {
           if (titleEl) { titleEl.textContent = track.title || 'Untitled Track'; titleEl.dataset.cmsFeatured = '1'; }
+          setText('.music-info p', track.description || s.music_desc);
           if (trackLabelEl) trackLabelEl.textContent = s.track_label || 'Featured Release';
           if (artworkEl) {
             const artwork = safeURL(track.artwork_url || '');
