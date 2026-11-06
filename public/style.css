@@ -1590,7 +1590,7 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
   border-color:rgba(255,255,255,.08);animation-duration:16s;
 }
 .preloader-brand {
-  position:relative;z-index:2;margin-top:min(42vh,300px);
+  position:absolute;z-index:2;left:50%;bottom:13vh;transform:translateX(-50%);margin:0;
   display:flex;flex-direction:column;align-items:center;gap:12px;
 }
 .preloader-text {
@@ -1624,7 +1624,7 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
 @keyframes preloaderExit { to{transform:translate(-50%,-50%) scale(1.12);opacity:0} }
 @media(max-width:600px) {
   .preloader-core {top:40%;width:92vw;}
-  .preloader-brand {margin-top:38vh;}
+  .preloader-brand {bottom:12vh;}
   .preloader-caption {font-size:9px;letter-spacing:.25em;}
 }
 @media(prefers-reduced-motion:reduce) {
