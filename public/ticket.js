@@ -5,7 +5,6 @@
 
   const ticketView = $('#ticketView');
   const errorView = $('#errorView');
-  const toast = $('#notificationToast');
 
   // ==========================================
   // HTTP Helper
@@ -36,7 +35,7 @@
   };
 
   const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
-  const subjectLabels = { collab: 'طلب تنزيل صورة سياره خاصة', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
+  const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
 
   function showError(title, msg) {
     ticketView.classList.add('hidden');
@@ -45,22 +44,15 @@
     $('#errorMessage').textContent = msg;
   }
 
-  function showToast(message) {
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add('show');
-    setTimeout(() => { toast.classList.remove('show'); }, 4000);
-  }
-
   // ==========================================
-  // Load & render ticket
+  // Load & render
   // ==========================================
   async function loadTicket(id, isAdmin = false) {
     try {
       const data = await request(`/api/public/tickets/${encodeURIComponent(id)}`);
       renderTicket(data.ticket, isAdmin);
     } catch (err) {
-      showError('التذكرة غير موجودة', err.message || 'تأكد من الرقم وحاول مرة أخرى.');
+      showError('التذكرة غير موجودة', err.message || 'تأكد من الرقم.');
     }
   }
 
@@ -75,11 +67,14 @@
     status.textContent = statusLabels[ticket.status] || ticket.status;
     status.className = `status-badge ${ticket.status}`;
 
+    // ==========================================
+    // Build conversation
+    // ==========================================
     const conversation = $('#conversation');
     const messages = [];
 
-    // 1. Original user message
-    let originalMsgHtml = `
+    // 1. رسالة الزائر الأصلية
+    let originalMsg = `
       <div class="message user">
         <div class="message-head">
           <span>${escapeHtml(ticket.name)}</span>
@@ -88,12 +83,12 @@
         <div class="message-body">${escapeHtml(ticket.message)}</div>
     `;
     if (ticket.image_url) {
-      originalMsgHtml += `<img src="${escapeHtml(ticket.image_url)}" alt="مرفق" class="ticket-image">`;
+      originalMsg += `<img src="${escapeHtml(ticket.image_url)}" alt="مرفق" class="ticket-image">`;
     }
-    originalMsgHtml += `</div>`;
-    messages.push(originalMsgHtml);
+    originalMsg += `</div>`;
+    messages.push(originalMsg);
 
-    // 2. Admin reply
+    // 2. رد الإدارة
     if (ticket.admin_reply) {
       messages.push(`
         <div class="message admin">
@@ -106,7 +101,7 @@
       `);
     }
 
-    // 3. User follow-up replies
+    // 3. ردود الزائر اللاحقة
     if (ticket.user_replies) {
       try {
         const replies = JSON.parse(ticket.user_replies);
@@ -133,72 +128,20 @@
     conversation.innerHTML = messages.join('');
 
     // ==========================================
-    // ADMIN CONTROLS
+    // Show the right controls
     // ==========================================
     const replyBox = $('#replyBox');
+    const adminControls = $('#adminControls');
 
     if (isAdmin) {
-      replyBox.classList.remove('hidden');
-      
-      if (ticket.status === 'open') {
-        replyBox.innerHTML = `
-          <h3 style="margin:0 0 10px 0;font-size:16px;color:#4ade80;">تذكرة جديدة!</h3>
-          <p style="color:#888;font-size:13px;margin-bottom:15px;">قم باستلام التذكرة للبدء بالرد.</p>
-          <button id="adminReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;border:none;">📥 استلام التذكرة</button>
-        `;
-        $('#adminReceiveBtn').addEventListener('click', async () => {
-          await request(`/api/admin/tickets/${ticket.id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ status: 'in_progress' })
-          });
-          loadTicket(ticket.id, true);
-        });
-      } 
-      else if (ticket.status === 'in_progress') {
-        replyBox.innerHTML = `
-          <h3 style="margin:0 0 10px 0;font-size:16px;">أضف رداً (كأدمن)</h3>
-          <p style="color:#888;font-size:13px;margin-bottom:15px;">سيرى الزائر ردك فوراً.</p>
-          <textarea id="adminReplyMessage" placeholder="اكتب ردك..." rows="4" style="width:100%;background:#090909;border:1px solid #333;color:#fff;padding:12px;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
-          <div style="display:flex;gap:10px;align-items:center;margin-top:10px;">
-            <button id="adminSendReply" class="primary">إرسال الرد</button>
-            <button id="adminCloseTicket" class="ghost" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
-          </div>
-        `;
-        $('#adminSendReply').addEventListener('click', async () => {
-          const msg = $('#adminReplyMessage').value.trim();
-          if (msg.length < 2) return alert('اكتب رسالة أطول');
-          await request(`/api/admin/tickets/${ticket.id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ admin_reply: msg })
-          });
-          loadTicket(ticket.id, true);
-        });
-        $('#adminCloseTicket').addEventListener('click', async () => {
-          if (!confirm('إغلاق التذكرة؟')) return;
-          await request(`/api/admin/tickets/${ticket.id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ status: 'closed' })
-          });
-          loadTicket(ticket.id, true);
-        });
-      } 
-      else if (ticket.status === 'closed') {
-        replyBox.innerHTML = `
-          <h3 style="margin:0 0 10px 0;font-size:16px;color:#888;">التذكرة مغلقة</h3>
-          <p style="color:#888;font-size:13px;margin-bottom:15px;">لا يمكن إضافة ردود جديدة.</p>
-          <button id="adminReopenBtn" class="ghost">🔄 إعادة فتح التذكرة</button>
-        `;
-        $('#adminReopenBtn').addEventListener('click', async () => {
-          await request(`/api/admin/tickets/${ticket.id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ status: 'in_progress' })
-          });
-          loadTicket(ticket.id, true);
-        });
-      }
-    } 
-    else {
-      // Zawaer (regular user) view
+      // ====== المطور ======
+      replyBox.classList.add('hidden');
+      adminControls.classList.remove('hidden');
+      renderAdminControls(ticket, adminControls);
+    } else {
+      // ====== الزائر ======
+      adminControls.classList.add('hidden');
+
       if (ticket.status === 'closed') {
         replyBox.classList.add('hidden');
       } else {
@@ -210,20 +153,70 @@
       }
     }
 
-    // Notification toast for zawaer
-    if (!isAdmin && ticket.admin_reply && ticket.admin_reply_at) {
-      const lastSeen = localStorage.getItem(`luka_ticket_seen_${ticket.id}`);
-      if (lastSeen !== ticket.admin_reply_at) {
-        showToast('🔔 تم إضافة رد جديد على تذكرتك!');
-        localStorage.setItem(`luka_ticket_seen_${ticket.id}`, ticket.admin_reply_at);
-      }
-    }
-
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   // ==========================================
-  // Image preview on selection (for zawaer)
+  // Admin Controls
+  // ==========================================
+  function renderAdminControls(ticket, container) {
+    if (ticket.status === 'open') {
+      container.innerHTML = `
+        <h3>📥 تذكرة جديدة</h3>
+        <p style="color:#888;font-size:13px;">قم باستلام التذكرة للبدء بالرد.</p>
+        <button id="adminReceiveBtn" class="primary" style="padding:12px 24px;background:#4ade80;color:#000;">استلام التذكرة</button>
+      `;
+      $('#adminReceiveBtn').addEventListener('click', async () => {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'in_progress' })
+        });
+        loadTicket(ticket.id, true);
+      });
+    } 
+    else if (ticket.status === 'in_progress') {
+      container.innerHTML = `
+        <h3>✍️ أضف رداً (كأدمن)</h3>
+        <textarea id="adminReplyMessage" placeholder="اكتب ردك..." rows="4"></textarea>
+        <button id="adminSendReply" class="primary">إرسال الرد</button>
+        <button id="adminCloseTicket" class="ghost" style="color:#f87171;border-color:#f87171;">✅ إغلاق التذكرة</button>
+      `;
+      $('#adminSendReply').addEventListener('click', async () => {
+        const msg = $('#adminReplyMessage').value.trim();
+        if (msg.length < 2) return alert('اكتب رسالة أطول');
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ admin_reply: msg })
+        });
+        loadTicket(ticket.id, true);
+      });
+      $('#adminCloseTicket').addEventListener('click', async () => {
+        if (!confirm('إغلاق التذكرة؟ (سيتم حذفها بعد 24 ساعة)')) return;
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'closed' })
+        });
+        loadTicket(ticket.id, true);
+      });
+    } 
+    else if (ticket.status === 'closed') {
+      container.innerHTML = `
+        <h3>🔒 التذكرة مغلقة</h3>
+        <p style="color:#888;font-size:13px;">لا يمكن إضافة ردود جديدة.</p>
+        <button id="adminReopenBtn" class="ghost">🔄 إعادة فتح التذكرة</button>
+      `;
+      $('#adminReopenBtn').addEventListener('click', async () => {
+        await request(`/api/admin/tickets/${ticket.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'in_progress' })
+        });
+        loadTicket(ticket.id, true);
+      });
+    }
+  }
+
+  // ==========================================
+  // الزائر: صورة + رد
   // ==========================================
   $('#replyImage').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -236,9 +229,6 @@
     }
   });
 
-  // ==========================================
-  // Submit reply (for zawaer)
-  // ==========================================
   $('#sendReply').addEventListener('click', async () => {
     const id = new URLSearchParams(location.search).get('id');
     const message = $('#replyMessage').value.trim();
@@ -258,7 +248,6 @@
 
     try {
       let imageUrl = '';
-
       if (fileInput.files && fileInput.files[0]) {
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
@@ -276,7 +265,6 @@
 
       await loadTicket(id, false);
       status.textContent = '';
-      showToast('✅ تم إرسال ردك بنجاح!');
     } catch (err) {
       status.textContent = err.message || 'حدث خطأ.';
       status.style.color = '#ff8585';
@@ -286,7 +274,7 @@
   });
 
   // ==========================================
-  // Boot: check URL for ?id= and ?admin=
+  // Boot
   // ==========================================
   const urlId = new URLSearchParams(location.search).get('id');
   const isAdmin = new URLSearchParams(location.search).get('admin') === '1';
