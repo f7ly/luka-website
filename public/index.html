@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400&family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261106-three-scene-layout">
+  <link rel="stylesheet" href="style.css?v=20261107-frequency-deck">
 </head>
 <body>
 
@@ -150,6 +150,11 @@
               <a href="#youtube" class="track-link" data-en="Watch Now ↗" data-ar="شاهد الآن ↗">Watch Now ↗</a>
             </div>
           </div>
+        </div>
+        <div class="frequency-deck" id="frequencyDeck" hidden>
+          <div class="frequency-deck-heading"><span class="section-num">LUKA / FREQUENCY SESSIONS</span><h3>Enter the <em>frequency.</em></h3></div>
+          <div class="frequency-deck-grid" id="frequencyDeckGrid"></div>
+          <div class="frequency-deck-player"><div class="frequency-deck-now"><span>NOW PLAYING</span><strong id="frequencyDeckTitle">Choose a frequency</strong></div><audio id="frequencyDeckAudio" controls preload="none"></audio></div>
         </div>
       </div>
     </section>
