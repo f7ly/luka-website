@@ -12,28 +12,32 @@
 <body>
   <div class="dashboard">
     
+    <!-- Sidebar -->
     <aside class="sidebar">
       <div class="brand">LuKa<span>®</span></div>
       <nav class="nav-menu">
-        <button class="nav-item active" data-section="dashboard">Dashboard</button>
-        <button class="nav-item" data-section="content">Content Library</button>
-        <button class="nav-item" data-section="pages">Site Texts</button>
-        <button class="nav-item" data-section="settings">Social & Links</button>
-        <button class="nav-item" data-section="tickets">Support Inbox</button>
+        <button class="nav-item active" data-section="dashboard">Home</button>
+        <button class="nav-item" data-section="content">Music & Images</button>
+        <button class="nav-item" data-section="pages">Page Text</button>
+        <button class="nav-item" data-section="settings">Social Links</button>
+        <button class="nav-item" data-section="tickets">Tickets</button>
       </nav>
       <a href="/" class="nav-item view-site">← View Site</a>
     </aside>
 
+    <!-- Main Content -->
     <main class="main-content">
       
+      <!-- 1. Home Tab -->
       <section id="dashboard" class="section active">
-        <h1>Dashboard</h1>
-        <p class="muted">Welcome to your control center.</p>
+        <h1>Control Panel</h1>
+        <p class="muted">Welcome. Use the menu to manage your site.</p>
       </section>
 
+      <!-- 2. Music & Images Tab -->
       <section id="content" class="section">
         <div class="section-header">
-          <h1>Content Library</h1>
+          <h1>Music & Images</h1>
           <button id="addContentBtn" class="btn primary">+ Add New</button>
         </div>
 
@@ -44,8 +48,8 @@
               <div>
                 <label>Type</label>
                 <select id="kind">
-                  <option value="release">Music Release</option>
-                  <option value="visual">Visual / Image</option>
+                  <option value="release">Music</option>
+                  <option value="visual">Image</option>
                 </select>
               </div>
               <div>
@@ -65,7 +69,7 @@
                 <input id="artworkUrl" type="url">
               </div>
               <div>
-                <label>External URL (YT)</label>
+                <label>External URL</label>
                 <input id="externalUrl" type="url">
               </div>
               <div>
@@ -87,44 +91,50 @@
         <div id="contentList" class="list-grid"></div>
       </section>
 
+      <!-- 3. Page Text Tab -->
       <section id="pages" class="section">
-        <div class="section-header"><h1>Site Texts</h1></div>
+        <div class="section-header"><h1>Page Text</h1></div>
         <form id="pagesForm" class="panel">
-          <h3>Hero Section</h3>
+          
+          <h3>Main Page Text</h3>
           <div class="grid-2">
             <div><label>Subtitle</label><input id="hero_subtitle"></div>
             <div><label>Title Line 1</label><input id="hero_title_1"></div>
             <div><label>Title Line 2</label><input id="hero_title_2"></div>
             <div class="full"><label>Description</label><textarea id="hero_desc" rows="2"></textarea></div>
           </div>
-          <h3>Music Section</h3>
+          
+          <h3>Music Text</h3>
           <div class="grid-2">
             <div class="full"><label>Title</label><input id="music_title"></div>
-            <div class="full"><label>Description Subtitle</label><input id="music_desc"></div>
+            <div class="full"><label>Description</label><input id="music_desc"></div>
           </div>
-          <h3>Support Section</h3>
+
+          <h3>Support Text</h3>
           <div class="grid-2">
             <div class="full"><label>Title</label><input id="support_title"></div>
             <div class="full"><label>Description</label><textarea id="support_desc" rows="2"></textarea></div>
           </div>
+
           <div style="margin-top:20px;">
-            <button type="submit" class="btn primary">Save Texts</button>
+            <button type="submit" class="btn primary">Save Text</button>
             <span id="pagesStatus" class="status-text"></span>
           </div>
         </form>
       </section>
 
+      <!-- 4. Social Links Tab -->
       <section id="settings" class="section">
-        <div class="section-header"><h1>Social & Links</h1></div>
+        <div class="section-header"><h1>Social Links</h1></div>
         <form id="settingsForm" class="panel">
           <div class="grid-2">
             <div><label>Artist Name</label><input id="artist_name"></div>
             <div><label>Artist Bio</label><input id="artist_bio"></div>
-            <div><label>YouTube</label><input id="youtube" type="url"></div>
-            <div><label>Spotify</label><input id="spotify" type="url"></div>
-            <div><label>Apple Music</label><input id="apple_music" type="url"></div>
-            <div><label>Instagram</label><input id="instagram" type="url"></div>
-            <div><label>X (Twitter)</label><input id="x" type="url"></div>
+            <div><label>YouTube Link</label><input id="youtube" type="url"></div>
+            <div><label>Spotify Link</label><input id="spotify" type="url"></div>
+            <div><label>Apple Music Link</label><input id="apple_music" type="url"></div>
+            <div><label>Instagram Link</label><input id="instagram" type="url"></div>
+            <div><label>X (Twitter) Link</label><input id="x" type="url"></div>
           </div>
           <div style="margin-top:20px;">
             <button type="submit" class="btn primary">Save Links</button>
@@ -133,9 +143,10 @@
         </form>
       </section>
 
+      <!-- 5. Tickets Tab -->
       <section id="tickets" class="section">
         <div class="section-header">
-          <h1>Support Inbox</h1>
+          <h1>Tickets</h1>
           <button id="refreshTicketsBtn" class="btn ghost">Refresh</button>
         </div>
         <div id="ticketsList" class="list-grid"></div>
