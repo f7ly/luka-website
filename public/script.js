@@ -615,14 +615,8 @@
       }
       this.updateTitle(this.tracks[0]);
       this.bindControls();
-      $$(SELECTORS.playButtons).forEach(btn => {
-        if (btn.dataset.playerBound || btn.dataset.youtubePlayBound) return;
-        btn.dataset.playerBound = '1';
-        btn.addEventListener('click', event => {
-          event.preventDefault();
-          this.playCurrent();
-        });
-      });
+      // The featured play button is bound to the latest YouTube API result,
+      // not to a CMS release record. See YouTube.bindFeaturedVideo().
     },
 
     isAudioUrl(value) {
@@ -642,8 +636,6 @@
       wrap?.classList.remove('is-playing');
       const art = track && (track.artwork_url || track.thumbnail);
       if (vinyl && art) vinyl.style.backgroundImage = `url("${safeURL(art)}")`;
-      const latest = $('#latestVideoTitle');
-      if (latest && track) latest.textContent = track.title || 'Latest Release';
     },
 
     playCurrent() {
@@ -934,6 +926,7 @@
         
         this.renderMainPlayer(latestVideo);
         this.updateLatestTitle(latestVideo);
+        this.bindFeaturedVideo(latestVideo);
 
         const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
           .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
@@ -951,6 +944,17 @@
     updateLatestTitle(video) {
       const titleEl = $(SELECTORS.latestVideoTitle);
       if (titleEl && video) titleEl.textContent = video.title || 'Latest Video';
+    },
+
+    bindFeaturedVideo(video) {
+      const button = $('.vinyl-wrap .play-btn');
+      if (!button || !video?.id) return;
+      button.dataset.youtubePlayBound = '1';
+      button.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        Player.playYouTubeInFeatured(video.id, video.title || 'LuKa');
+      });
     },
 
     showLoading() {
