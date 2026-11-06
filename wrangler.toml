@@ -5,7 +5,9 @@ compatibility_date = "2026-11-05"
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/media/*", "/admin", "/admin/", "/admin.html"]
+# Route requests through the Worker first; it explicitly falls back to ASSETS.
+# This keeps the admin shell, JavaScript, CSS, and API on one predictable route.
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
