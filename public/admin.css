@@ -648,3 +648,74 @@ footer {
   display: block;
   border: 1px solid #333;
 }
+
+/* ==========================================
+   ✅ إضافات لحل مشاكل صفحة التذكرة
+   ========================================== */
+
+/* 1. عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
+.message-time,
+.chat-message-head span:last-child {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+  display: inline-block;
+  font-family: 'DM Mono', monospace;
+}
+
+/* 2. إصلاح اتجاه النص لعلامات الترقيم */
+.message-body,
+.chat-message-body {
+  unicode-bidi: plaintext;
+  text-align: right;
+}
+
+/* 3. تنسيق أزرار لوحة التحكم (حل مشكلة الأزرار المتراكبة) */
+.admin-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 15px;
+  flex-wrap: wrap; /* عشان لو الشاشة صغيرة ينزلوا تحت بعض */
+}
+
+.admin-actions button {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: 1px solid transparent;
+}
+
+.admin-actions .primary {
+  background: #fff; 
+  color: #000;
+  font-weight: 600;
+}
+
+.admin-actions .primary:hover {
+  background: #ddd;
+}
+
+.btn-close-ticket {
+  background: transparent;
+  color: #f87171;
+  border-color: #f87171;
+}
+
+.btn-close-ticket:hover {
+  background: rgba(248, 113, 113, 0.1);
+}
+
+/* 4. زر استلام التذكرة */
+.btn-receive {
+  padding: 12px 24px;
+  background: #4ade80;
+  color: #000;
+  font-weight: bold;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+}
