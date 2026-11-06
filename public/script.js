@@ -969,6 +969,20 @@
           // قسم يوتيوب
           if (s.youtube_title) { const el = $('.youtube .section-title span:first-child'); if (el) el.textContent = s.youtube_title; }
           
+          if (s.hero_btn) { const el = $('.btn-circle span'); if (el) el.textContent = s.hero_btn; }
+          if (s.visuals_title) { const el = $('.visuals .section-title'); if (el) el.textContent = s.visuals_title; }
+          if (s.footer_text) { const el = $('.footer-inner p'); if (el) el.textContent = s.footer_text; }
+          const setCmsDescription = (selector,id,value) => {
+            if (!value) return;
+            const header=$(selector); if(!header)return;
+            let el=document.getElementById(id);
+            if(!el){el=document.createElement('p');el.id=id;el.className='cms-section-desc';header.appendChild(el);}
+            el.textContent=value;
+          };
+          setCmsDescription('.visuals .section-header','visualsSectionDesc',s.visuals_desc);
+          setCmsDescription('.youtube .section-header','youtubeSectionDesc',s.youtube_desc);
+          if (s.streaming_title) { const el = $('.streaming .section-title'); if (el) el.textContent = s.streaming_title; }
+          setCmsDescription('.streaming .section-header','streamingSectionDesc',s.streaming_desc);
           // قسم الدعم
           if (s.support_title) { const el = $('.support-info h3'); if (el) el.textContent = s.support_title; }
           if (s.support_desc) { const el = $('.support-info p'); if (el) el.textContent = s.support_desc; }
