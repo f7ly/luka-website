@@ -18,9 +18,10 @@
   <link rel="stylesheet" href="admin.css">
 </head>
 
-<body>
+<body class="auth-checking">
 
-  <div class="app-container">
+  <div id="adminLoginGate" class="auth-gate" aria-hidden="true"><form id="adminLoginForm" class="auth-card"><div class="auth-brand">LuKa <span>STUDIO</span></div><p class="auth-kicker">PRIVATE CONTROL ROOM</p><h1>Welcome back.</h1><p class="auth-copy">Sign in to manage your artist universe.</p><label for="adminUsername">Username</label><input id="adminUsername" name="username" autocomplete="username" value="LuKa" required><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" autocomplete="current-password" required><button class="btn btn-primary auth-submit" type="submit">Enter Control Room</button><p id="adminLoginStatus" class="auth-status" role="status"></p></form></div>
+  <div class="app-container" id="adminApp" hidden>
 
     <!-- SIDEBAR -->
     <aside class="sidebar">
@@ -135,6 +136,7 @@
             <span class="notification-dot"></span>
           </button>
 
+          <button class="btn btn-ghost" id="adminLogoutBtn" type="button">Sign out</button>
           <div class="user-profile">
             <div class="avatar">LK</div>
             <div class="user-info">
@@ -164,7 +166,7 @@
               </div>
               <div class="stat-content">
                 <span class="stat-label">Total Releases</span>
-                <span class="stat-value">12</span>
+                <span class="stat-value" id="dashboardReleasesCount">0</span>
                 <span class="stat-trend positive">+2 this month</span>
               </div>
             </div>
@@ -179,7 +181,7 @@
               </div>
               <div class="stat-content">
                 <span class="stat-label">Visuals</span>
-                <span class="stat-value">48</span>
+                <span class="stat-value" id="dashboardVisualsCount">0</span>
                 <span class="stat-trend positive">+5 this week</span>
               </div>
             </div>
@@ -207,9 +209,9 @@
                 </svg>
               </div>
               <div class="stat-content">
-                <span class="stat-label">Total Visitors</span>
-                <span class="stat-value">1.2K</span>
-                <span class="stat-trend positive">+12% this week</span>
+                <span class="stat-label">Published Items</span>
+                <span class="stat-value" id="dashboardPublishedCount">0</span>
+                <span class="stat-trend">Live on website</span>
               </div>
             </div>
 
@@ -235,28 +237,7 @@
                   </tr>
                 </thead>
 
-                <tbody>
-                  <tr>
-                    <td>Added New Release</td>
-                    <td>Midnight Vibes</td>
-                    <td>2 hours ago</td>
-                    <td><span class="status-pill published">Published</span></td>
-                  </tr>
-
-                  <tr>
-                    <td>Updated Page Text</td>
-                    <td>Homepage Header</td>
-                    <td>5 hours ago</td>
-                    <td><span class="status-pill published">Live</span></td>
-                  </tr>
-
-                  <tr>
-                    <td>Received Support Ticket</td>
-                    <td>Collab Request</td>
-                    <td>1 day ago</td>
-                    <td><span class="status-pill pending">Open</span></td>
-                  </tr>
-                </tbody>
+                <tbody id="activityList"><tr><td colspan="4">No activity yet.</td></tr></tbody>
 
               </table>
             </div>
@@ -323,7 +304,7 @@
 
                 <div class="input-group">
                   <label>Upload Artwork</label>
-                  <input id="mediaFile" type="file" accept="image/*">
+                  <input id="mediaFile" type="file" accept="image/*,audio/*,video/*,.gif">
                 </div>
 
                 <div class="input-group">
@@ -434,6 +415,12 @@
 
                 <div class="form-divider"></div>
 
+                <!-- VISUALS SECTION -->
+                <div class="form-section"><div class="form-section-header"><h3>Visuals Section</h3><p>Control the gallery heading and description.</p></div><div class="grid-2"><div class="input-group full"><label>Section Title</label><input id="visuals_title" placeholder="Not just what you hear."></div><div class="input-group full"><label>Section Description</label><textarea id="visuals_desc" rows="2" placeholder="Visual stories from the LuKa universe."></textarea></div></div></div><div class="form-divider"></div>
+                <!-- YOUTUBE SECTION -->
+                <div class="form-section"><div class="form-section-header"><h3>YouTube Section</h3></div><div class="grid-2"><div class="input-group full"><label>Section Description</label><textarea id="youtube_desc" rows="2" placeholder="Latest videos and moments from the channel."></textarea></div></div></div><div class="form-divider"></div>
+                <!-- STREAMING SECTION -->
+                <div class="form-section"><div class="form-section-header"><h3>Streaming Section</h3></div><div class="grid-2"><div class="input-group full"><label>Section Title</label><input id="streaming_title" placeholder="Stream on your platform."></div><div class="input-group full"><label>Section Description</label><textarea id="streaming_desc" rows="2" placeholder="Find LuKa on your favourite platforms."></textarea></div></div></div><div class="form-divider"></div>
                 <!-- SUPPORT SECTION -->
                 <div class="form-section">
 
@@ -456,6 +443,7 @@
                   </div>
                 </div>
 
+                <div class="input-group full"><label>Footer Text</label><input id="footer_text" placeholder="© 2026 LuKa All Rights Reserved."></div>
                 <div class="form-actions sticky-actions">
                   <button type="submit" class="btn btn-primary">Save Changes</button>
                   <span id="pagesStatus" class="status-text"></span>
