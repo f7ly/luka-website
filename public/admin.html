@@ -410,13 +410,46 @@
                   <div class="grid-2">
 
                     <div class="input-group full">
-                      <label>Section Title</label>
-                      <input id="music_title" placeholder="Latest Release">
+                      <label>Section Heading</label>
+                      <input id="music_section_title" placeholder="Latest Release">
+                    </div>
+
+                    <div class="input-group">
+                      <label>Featured Track Title</label>
+                      <input id="music_title" placeholder="Experience the newest frequencies">
+                    </div>
+
+                    <div class="input-group">
+                      <label>Featured Track Description</label>
+                      <input id="music_desc" placeholder="Every track is a different place...">
                     </div>
 
                     <div class="input-group full">
-                      <label>Section Description</label>
-                      <input id="music_desc" placeholder="Every track is a different place...">
+                      <label>Track to Feature (from Discography)</label>
+                      <select id="featured_content_id">
+                        <option value="">Automatically use the first published release</option>
+                      </select>
+                      <small class="form-hint">Add or edit audio, artwork and track name from Discography.</small>
+                    </div>
+
+                    <div class="input-group">
+                      <label>Featured Track Label</label>
+                      <input id="track_label" placeholder="Latest Release">
+                    </div>
+
+                    <div class="input-group">
+                      <label>Listen Link Text</label>
+                      <input id="music_link_text" placeholder="Listen on streaming platforms ↗">
+                    </div>
+
+                    <div class="input-group full">
+                      <label>Listen Link URL</label>
+                      <input id="music_link_url" type="url" placeholder="#streaming or https://...">
+                    </div>
+
+                    <div class="input-group full checkbox-group">
+                      <input type="checkbox" id="music_enabled" checked>
+                      <label for="music_enabled">Show Section 01 on the website</label>
                     </div>
 
                   </div>
