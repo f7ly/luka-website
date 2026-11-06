@@ -85,9 +85,32 @@ export function createSupabase(env) {
         prefer: returning ? 'return=representation' : 'return=minimal'
       });
     },
-    rpc(functionName, args = {}) {
+    async rpc(functionName, args = {}) {
       if (!/^[a-z_][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid Supabase function name.');
-      return request('rpc/' + functionName, { method: 'POST', body: args });
+      const response = await fetch(baseUrl + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          authorization: 'Bearer ' + serviceKey,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify(args)
+      });
+      const raw = await response.text();
+      let data = null;
+      if (raw) {
+        try { data = JSON.parse(raw); } catch { data = raw; }
+      }
+      if (!response.ok) {
+        const message = data && typeof data === 'object'
+          ? (data.message || data.details || data.hint || data.code || 'Supabase RPC failed')
+          : 'Supabase RPC failed';
+        const error = new Error(String(message).slice(0, 500));
+        error.status = response.status;
+        error.code = data && typeof data === 'object' ? data.code : undefined;
+        throw error;
+      }
+      return data;
     }
   });
 }
