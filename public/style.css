@@ -1794,3 +1794,88 @@ body.is-loaded footer {
     animation:none!important;
   }
 }
+
+
+/* Final intro polish + restore the pill header to its original centered position. */
+.preloader-music-icon {
+  width:clamp(150px,25vw,230px);
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  overflow:visible;
+}
+.preloader-music-icon::before { display:none!important; }
+.preloader-music-icon img {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  object-position:center;
+  display:block;
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.62));
+}
+.preloader-brand {
+  bottom:18vh!important;
+  gap:13px;
+}
+.preloader-text {
+  line-height:.92;
+  margin-bottom:2px;
+}
+.preloader-tagline {
+  display:inline-block;
+  color:rgba(255,255,255,.78);
+  font-family:'Space Grotesk',sans-serif;
+  font-size:clamp(11px,1.5vw,15px);
+  font-weight:500;
+  letter-spacing:.22em;
+  text-transform:none;
+  margin:0;
+  background:linear-gradient(100deg,rgba(255,255,255,.42) 15%,#fff 48%,rgba(255,255,255,.42) 82%);
+  background-size:220% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:musicLifeShimmer 3.4s ease-in-out infinite;
+}
+@keyframes musicLifeShimmer {
+  0%,100% {background-position:100% 50%;opacity:.72;transform:translateY(0)}
+  50% {background-position:0 50%;opacity:1;transform:translateY(-2px)}
+}
+/* Keep the navigation capsule centered; reveal must never animate its transform. */
+.header.cesium-header {
+  position:absolute!important;
+  top:clamp(18px,3vw,36px)!important;
+  left:50%!important;
+  right:auto!important;
+  width:min(90.5%,1088px)!important;
+  height:86px!important;
+  margin:0!important;
+  transform:translate3d(-50%,0,0)!important;
+  animation:none!important;
+}
+@media(max-width:768px) {
+  .header.cesium-header {
+    top:14px!important;
+    left:50%!important;
+    width:calc(100% - 28px)!important;
+    height:68px!important;
+    transform:translate3d(-50%,0,0)!important;
+  }
+  .preloader-brand {bottom:17vh!important}
+  .preloader-music-icon {width:clamp(145px,42vw,205px)}
+}
+@media(max-width:390px) {
+  .header.cesium-header {
+    width:calc(100% - 20px)!important;
+    height:62px!important;
+  }
+}
+body.is-loaded .header.cesium-header {
+  animation:none!important;
+  opacity:1;
+  visibility:visible;
+}
+body.is-loading .header.cesium-header {
+  opacity:0!important;
+  visibility:hidden!important;
+}
