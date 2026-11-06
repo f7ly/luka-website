@@ -518,9 +518,9 @@
           kind,
           title,
           description: val('description').trim(),
-          file_url: val('fileUrl').trim() || existingItem?.file_url || '',
+          file_url: val('fileUrl').trim(),
           external_url: val('externalUrl').trim(),
-          artwork_url: val('artworkUrl').trim() || existingItem?.artwork_url || '',
+          artwork_url: val('artworkUrl').trim(),
           sort_order: Number(val('sortOrder')) || 0,
           published: $('#published')?.checked ? 1 : 0
         };
