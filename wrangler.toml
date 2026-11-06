@@ -1,4 +1,4 @@
-name = "luka-official-site"
+name = "luka-website"
 main = "worker.js"
 compatibility_date = "2026-11-06"
 
