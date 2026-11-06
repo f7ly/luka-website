@@ -18,12 +18,16 @@
     sortMode: 'newest',
     loadingItems: false,
     loadingTickets: false,
-    analytics: { totalVisits: 0, todayVisits: 0, daily: [] }
+    analytics: { totalVisits: 0, todayVisits: 0, daily: [], periodVisits: 0, previousPeriodVisits: 0, rangeDays: 30 }
   };
 
   const tabTitles = {
     dashboard: 'Overview',
     youtubeStudio: 'YouTube Studio',
+    artistInsights: 'Artist Insights',
+    releaseStudio: 'Release Studio',
+    mediaLibrary: 'Media Library',
+    activityLog: 'Activity Log',
     content: 'Discography',
     pages: 'Site Pages',
     settings: 'Profile & Links',
@@ -193,6 +197,10 @@
     if (sectionName === 'content') loadItems();
     if (sectionName === 'tickets') loadTickets();
     if (sectionName === 'youtubeStudio') loadYouTubeStudio();
+    if (sectionName === 'artistInsights') loadArtistInsights();
+    if (sectionName === 'releaseStudio') loadReleaseStudio();
+    if (sectionName === 'mediaLibrary') loadMediaLibrary(false);
+    if (sectionName === 'activityLog') loadActivityLog();
   }
 
   $$('.nav-item[data-section]').forEach((button) => {
@@ -1061,6 +1069,1237 @@
     });
   }
 
+
+
+  // ============================================================
+  // LuKa Artist Workspace — Insights, Release Studio, Media and Audit
+  // This workspace uses first-party website data only. It never
+  // fabricates streaming, listener, royalty or platform-play counts.
+  // ============================================================
+
+  const artistInsightsState = {
+    range: 30,
+    data: null,
+    loading: false,
+    lastLoadedAt: null
+  };
+
+  const releaseStudioState = {
+    selectedId: null,
+    metadata: null,
+    loading: false,
+    search: '',
+    dirty: false
+  };
+
+  const mediaLibraryState = {
+    objects: [],
+    cursor: null,
+    truncated: false,
+    loading: false,
+    search: '',
+    type: 'all',
+    loadedAll: false
+  };
+
+  const activityLogState = {
+    entries: [],
+    filter: 'all',
+    loading: false,
+    lastLoadedAt: null
+  };
+
+  const RELEASE_METADATA_FIELDS = [
+    'release_type',
+    'release_date',
+    'label_name',
+    'upc',
+    'isrc',
+    'genre',
+    'language',
+    'explicit',
+    'copyright_line',
+    'producer',
+    'songwriter',
+    'duration',
+    'spotify_url',
+    'apple_music_url',
+    'youtube_music_url',
+    'soundcloud_url',
+    'tidal_url'
+  ];
+
+  const RELEASE_TEXT_LIMITS = {
+    release_type: 30,
+    release_date: 20,
+    label_name: 120,
+    upc: 40,
+    isrc: 40,
+    genre: 80,
+    language: 40,
+    explicit: 10,
+    copyright_line: 180,
+    producer: 160,
+    songwriter: 160,
+    duration: 20,
+    spotify_url: 500,
+    apple_music_url: 500,
+    youtube_music_url: 500,
+    soundcloud_url: 500,
+    tidal_url: 500
+  };
+
+  const formatNumber = (value) => {
+    const number = Number(value || 0);
+    return Number.isFinite(number)
+      ? new Intl.NumberFormat('en-US').format(number)
+      : '0';
+  };
+
+  const formatCompactNumber = (value) => {
+    const number = Number(value || 0);
+    if (!Number.isFinite(number)) return '0';
+    return new Intl.NumberFormat('en-US', {
+      notation: number >= 1000 ? 'compact' : 'standard',
+      maximumFractionDigits: 1
+    }).format(number);
+  };
+
+  const formatBytes = (value) => {
+    const bytes = Math.max(0, Number(value || 0));
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  };
+
+  const formatStudioDate = (value, options = {}) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      ...options
+    }).format(date);
+  };
+
+  const formatStudioDateTime = (value) => {
+    if (!value) return '—';
+    const date = new Date(String(value).replace(' ', 'T') + (String(value).includes('Z') ? '' : 'Z'));
+    if (Number.isNaN(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(date);
+  };
+
+  const safeExternalLink = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      return parsed.href;
+    } catch {
+      return '';
+    }
+  };
+
+  const getPublishedReleases = () => state.items.filter((item) =>
+    item.kind === 'release' && Number(item.published) === 1
+  );
+
+  const getHiddenReleases = () => state.items.filter((item) =>
+    item.kind === 'release' && Number(item.published) !== 1
+  );
+
+  const getVisualAssets = () => state.items.filter((item) => item.kind === 'visual');
+
+  const getReleaseById = (id) => state.items.find((item) =>
+    item.kind === 'release' && String(item.id) === String(id)
+  );
+
+  const updateInsightCatalogStats = () => {
+    const releases = state.items.filter((item) => item.kind === 'release');
+    const published = releases.filter((item) => Number(item.published) === 1);
+    const hidden = releases.filter((item) => Number(item.published) !== 1);
+    const visuals = getVisualAssets();
+    const artwork = releases.filter((item) => Boolean(String(item.artwork_url || '').trim()));
+    const playable = releases.filter((item) =>
+      Boolean(String(item.file_url || '').trim() || String(item.external_url || '').trim())
+    );
+
+    setText('#insightPublishedReleases', formatNumber(published.length));
+    setText('#insightDraftReleases', formatNumber(hidden.length));
+    setText('#insightVisualAssets', formatNumber(visuals.length));
+    setText('#insightArtworkCoverage', artwork.length + ' / ' + releases.length);
+    setText('#insightPlayableCoverage', playable.length + ' / ' + releases.length);
+  };
+
+  const buildAnalyticsPoints = (rows, range) => {
+    const map = new Map();
+    (Array.isArray(rows) ? rows : []).forEach((row) => {
+      if (!row || !row.visit_date) return;
+      map.set(String(row.visit_date), Math.max(0, Number(row.visits || 0)));
+    });
+
+    const points = [];
+    const today = new Date();
+    const count = Math.max(1, Number(range || 30));
+    for (let offset = count - 1; offset >= 0; offset -= 1) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - offset);
+      const key = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')
+      ].join('-');
+      points.push({
+        date: key,
+        label: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(date),
+        visits: map.get(key) || 0
+      });
+    }
+    return points;
+  };
+
+  const getPeriodChange = (current, previous) => {
+    const now = Number(current || 0);
+    const before = Number(previous || 0);
+    if (before === 0) {
+      return now > 0 ? { value: 100, label: '+100%', direction: 'up' } : { value: 0, label: '—', direction: 'flat' };
+    }
+    const value = ((now - before) / before) * 100;
+    const rounded = Math.round(value * 10) / 10;
+    return {
+      value: rounded,
+      label: (rounded > 0 ? '+' : '') + rounded + '%',
+      direction: rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat'
+    };
+  };
+
+  const renderArtistChart = (points) => {
+    const container = $('#artistAnalyticsChart');
+    const axis = $('#artistAnalyticsAxis');
+    if (!container) return;
+
+    if (!points.length) {
+      container.innerHTML = '<div class="studio-empty">No visits have been recorded for this period.</div>';
+      if (axis) axis.innerHTML = '';
+      return;
+    }
+
+    const width = 920;
+    const height = 250;
+    const left = 24;
+    const right = 18;
+    const top = 18;
+    const bottom = 28;
+    const graphWidth = width - left - right;
+    const graphHeight = height - top - bottom;
+    const maxValue = Math.max(1, ...points.map((point) => point.visits));
+    const tickValues = [0, Math.ceil(maxValue / 3), Math.ceil((maxValue * 2) / 3), maxValue];
+    const x = (index) => left + (points.length <= 1 ? graphWidth / 2 : (index / (points.length - 1)) * graphWidth);
+    const y = (value) => top + graphHeight - (value / maxValue) * graphHeight;
+
+    const linePath = points.map((point, index) =>
+      (index === 0 ? 'M' : 'L') + x(index).toFixed(2) + ' ' + y(point.visits).toFixed(2)
+    ).join(' ');
+
+    const areaPath = linePath +
+      ' L ' + x(points.length - 1).toFixed(2) + ' ' + (top + graphHeight) +
+      ' L ' + x(0).toFixed(2) + ' ' + (top + graphHeight) + ' Z';
+
+    const grid = tickValues.map((tick) => {
+      const tickY = y(tick);
+      return '<g class="chart-grid-line"><line x1="' + left + '" y1="' + tickY +
+        '" x2="' + (width - right) + '" y2="' + tickY +
+        '"></line><text x="0" y="' + (tickY + 4) + '">' + formatCompactNumber(tick) + '</text></g>';
+    }).join('');
+
+    const dots = points.map((point, index) => {
+      const radius = points.length > 45 ? 2 : 3.5;
+      return '<circle class="chart-point" cx="' + x(index) + '" cy="' + y(point.visits) +
+        '" r="' + radius + '"><title>' + escapeHtml(point.date) + ': ' +
+        formatNumber(point.visits) + ' visits</title></circle>';
+    }).join('');
+
+    const firstLabel = points[0]?.label || '';
+    const middleLabel = points[Math.floor(points.length / 2)]?.label || '';
+    const lastLabel = points[points.length - 1]?.label || '';
+
+    container.innerHTML =
+      '<svg class="artist-chart-svg" viewBox="0 0 ' + width + ' ' + height +
+      '" role="img" aria-label="Daily visits line chart">' +
+      grid +
+      '<path class="chart-area" d="' + areaPath + '"></path>' +
+      '<path class="chart-line" d="' + linePath + '"></path>' +
+      dots +
+      '</svg>';
+
+    if (axis) {
+      axis.innerHTML = '<span>' + escapeHtml(firstLabel) + '</span><span>' +
+        escapeHtml(middleLabel) + '</span><span>' + escapeHtml(lastLabel) + '</span>';
+    }
+  };
+
+  const renderArtistInsightsRows = (points, total) => {
+    const body = $('#artistInsightsRows');
+    if (!body) return;
+    const safeTotal = Math.max(0, Number(total || 0));
+    const rows = [...points].reverse();
+
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="3">No data available.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = rows.map((point) => {
+      const share = safeTotal ? (point.visits / safeTotal) * 100 : 0;
+      return '<tr><td>' + escapeHtml(formatStudioDate(point.date)) +
+        '</td><td>' + formatNumber(point.visits) +
+        '</td><td><span class="table-share"><i style="width:' + Math.min(100, share).toFixed(1) +
+        '%"></i></span><small>' + share.toFixed(1) + '%</small></td></tr>';
+    }).join('');
+  };
+
+  const renderArtistInsights = () => {
+    const data = artistInsightsState.data;
+    if (!data) return;
+
+    const range = Number(data.rangeDays || artistInsightsState.range);
+    const points = buildAnalyticsPoints(data.daily, range);
+    const period = points.reduce((sum, point) => sum + point.visits, 0);
+    const previous = Number(data.previousPeriodVisits || 0);
+    const change = getPeriodChange(period, previous);
+
+    setText('#insightTotalVisits', formatNumber(data.totalVisits));
+    setText('#insightPeriodVisits', formatNumber(period));
+    setText('#insightTodayVisits', formatNumber(data.todayVisits));
+    setText('#insightPeriodLabel', 'Last ' + range + ' days');
+    setText('#insightChange', change.label);
+    setText('#insightChangeLabel',
+      change.direction === 'up' ? 'Compared with previous period · higher' :
+      change.direction === 'down' ? 'Compared with previous period · lower' :
+      'Compared with previous period'
+    );
+    setText('#insightChartTotal', formatNumber(period) + ' visits');
+    $('#insightChange')?.classList.toggle('positive', change.direction === 'up');
+    $('#insightChange')?.classList.toggle('negative', change.direction === 'down');
+
+    renderArtistChart(points);
+    renderArtistInsightsRows(points, period);
+    updateInsightCatalogStats();
+  };
+
+  async function loadArtistInsights() {
+    if (artistInsightsState.loading) return;
+    artistInsightsState.loading = true;
+    const refresh = $('#artistInsightsRefresh');
+    const restore = setButtonBusy(refresh, true, 'Loading…');
+
+    try {
+      const range = Number($('#artistInsightsRange')?.value || artistInsightsState.range || 30);
+      artistInsightsState.range = [7, 30, 90].includes(range) ? range : 30;
+      const data = await request('/api/admin/analytics?range=' + artistInsightsState.range);
+      artistInsightsState.data = {
+        totalVisits: Number(data.totalVisits || 0),
+        todayVisits: Number(data.todayVisits || 0),
+        periodVisits: Number(data.periodVisits || 0),
+        previousPeriodVisits: Number(data.previousPeriodVisits || 0),
+        rangeDays: Number(data.rangeDays || artistInsightsState.range),
+        daily: Array.isArray(data.daily) ? data.daily : [],
+        periodVisits: Number(data.periodVisits || 0),
+        previousPeriodVisits: Number(data.previousPeriodVisits || 0),
+        rangeDays: Number(data.rangeDays || 30)
+      };
+      artistInsightsState.lastLoadedAt = new Date();
+      renderArtistInsights();
+      showStatus('#insightChangeLabel', 'Updated ' + artistInsightsState.lastLoadedAt.toLocaleTimeString());
+    } catch (error) {
+      const chart = $('#artistAnalyticsChart');
+      if (chart) chart.innerHTML = '<div class="studio-empty">' + escapeHtml(error.message || 'Analytics could not be loaded.') + '</div>';
+      showStatus('#insightChangeLabel', 'Analytics unavailable', true);
+    } finally {
+      artistInsightsState.loading = false;
+      restore();
+    }
+  }
+
+  const exportArtistInsights = () => {
+    const data = artistInsightsState.data;
+    if (!data) {
+      window.alert('Load analytics before exporting the report.');
+      return;
+    }
+    const points = buildAnalyticsPoints(data.daily, data.rangeDays);
+    const rows = [
+      ['Date', 'Website visits', 'Period days'],
+      ...points.map((point) => [point.date, point.visits, data.rangeDays])
+    ];
+    rows.push([]);
+    rows.push(['All-time visits', data.totalVisits]);
+    rows.push(['Selected period visits', points.reduce((sum, point) => sum + point.visits, 0)]);
+    rows.push(['Previous period visits', data.previousPeriodVisits]);
+    downloadStudioCsv('luka-artist-insights-' + data.rangeDays + '-days.csv', rows);
+  };
+
+  const downloadStudioCsv = (filename, rows) => {
+    const quote = (value) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + rows.map((row) => row.map(quote).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  };
+
+  $('#artistInsightsRange')?.addEventListener('change', () => {
+    artistInsightsState.range = Number($('#artistInsightsRange').value || 30);
+    void loadArtistInsights();
+  });
+
+  $('#artistInsightsRefresh')?.addEventListener('click', () => {
+    void loadArtistInsights();
+  });
+
+  $('#insightsExport')?.addEventListener('click', exportArtistInsights);
+
+  // ------------------------------------------------------------
+  // Release Studio — private metadata and distribution checklist
+  // ------------------------------------------------------------
+
+  const renderReleaseStudioList = () => {
+    const container = $('#releaseStudioList');
+    if (!container) return;
+
+    const query = releaseStudioState.search.trim().toLocaleLowerCase();
+    const releases = state.items
+      .filter((item) => item.kind === 'release')
+      .filter((item) => !query || [
+        item.title,
+        item.description,
+        item.external_url,
+        item.file_url
+      ].some((value) => String(value || '').toLocaleLowerCase().includes(query)))
+      .sort((a, b) => {
+        const dateA = new Date(a.created_at || 0).getTime();
+        const dateB = new Date(b.created_at || 0).getTime();
+        return dateB - dateA;
+      });
+
+    setText('#releaseStudioCount', String(releases.length));
+
+    if (!releases.length) {
+      container.innerHTML = '<div class="studio-empty">No releases found. Add a release in Discography first.</div>';
+      return;
+    }
+
+    container.innerHTML = releases.map((item) => {
+      const selected = String(item.id) === String(releaseStudioState.selectedId);
+      const artwork = safeUrl(item.artwork_url);
+      const status = Number(item.published) === 1 ? 'Published' : 'Draft';
+      return '<button type="button" class="release-picker-item' + (selected ? ' active' : '') +
+        '" data-release-select="' + escapeHtml(item.id) + '">' +
+        (artwork !== '#' ? '<img src="' + artwork + '" alt="" loading="lazy">' : '<span class="release-picker-placeholder">♪</span>') +
+        '<span class="release-picker-copy"><b>' + escapeHtml(item.title || 'Untitled release') +
+        '</b><small>' + status + ' · ' + escapeHtml(formatStudioDate(item.created_at)) +
+        '</small></span><span class="release-picker-arrow">›</span></button>';
+    }).join('');
+  };
+
+  const clearReleaseMetadataForm = () => {
+    const form = $('#releaseMetadataForm');
+    if (!form) return;
+    form.reset();
+    $('#releaseMetadataContentId').value = '';
+    $('#releaseEditorTitle').textContent = 'Select a release';
+    $('#releaseEditorSubtitle').textContent = 'Details are stored privately in your artist workspace.';
+    $('#saveReleaseMetadata').disabled = true;
+    $('#openReleaseInLibrary').disabled = true;
+    releaseStudioState.metadata = null;
+    releaseStudioState.selectedId = null;
+    releaseStudioState.dirty = false;
+  };
+
+  const setReleaseFormValue = (key, value) => {
+    const field = $('#' + key);
+    if (!field) return;
+    field.value = value === null || value === undefined ? '' : String(value);
+  };
+
+  const readReleaseFormValue = (key) => {
+    const field = $('#' + key);
+    return field ? String(field.value || '').trim() : '';
+  };
+
+  const populateReleaseMetadataForm = (release, metadata = {}) => {
+    if (!release) return clearReleaseMetadataForm();
+
+    $('#releaseMetadataContentId').value = String(release.id);
+    $('#releaseEditorTitle').textContent = release.title || 'Untitled release';
+    $('#releaseEditorSubtitle').textContent =
+      (Number(release.published) === 1 ? 'Published on the website' : 'Hidden draft') +
+      ' · ' + formatStudioDate(release.created_at);
+
+    RELEASE_METADATA_FIELDS.forEach((key) => {
+      setReleaseFormValue(key, metadata[key] || '');
+    });
+
+    setReleaseFormValue('release_type', metadata.release_type || 'single');
+    setReleaseFormValue('explicit', metadata.explicit || 'no');
+    setReleaseFormValue('release_notes', metadata.notes || '');
+
+    $('#saveReleaseMetadata').disabled = false;
+    $('#openReleaseInLibrary').disabled = false;
+    releaseStudioState.selectedId = String(release.id);
+    releaseStudioState.metadata = { ...metadata };
+    releaseStudioState.dirty = false;
+  };
+
+  const validateReleaseMetadata = (payload) => {
+    const errors = [];
+
+    if (payload.release_date && !/^\d{4}-\d{2}-\d{2}$/.test(payload.release_date)) {
+      errors.push('Release date must use the YYYY-MM-DD format.');
+    }
+
+    if (payload.duration && !/^\d{1,3}:([0-5]\d)$/.test(payload.duration)) {
+      errors.push('Duration should use minutes:seconds, for example 03:24.');
+    }
+
+    if (payload.upc && !/^[0-9]{8,14}$/.test(payload.upc)) {
+      errors.push('UPC / EAN should contain 8 to 14 digits.');
+    }
+
+    if (payload.isrc && !/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/i.test(payload.isrc)) {
+      errors.push('ISRC format looks invalid. Example: USABC2600001.');
+    }
+
+    for (const key of ['spotify_url', 'apple_music_url', 'youtube_music_url', 'soundcloud_url', 'tidal_url']) {
+      if (!payload[key]) continue;
+      if (!safeExternalLink(payload[key])) errors.push('Enter a valid http or https URL for ' + key.replace('_url', '') + '.');
+    }
+
+    return errors;
+  };
+
+  const collectReleaseMetadata = () => {
+    const payload = {};
+    RELEASE_METADATA_FIELDS.forEach((key) => {
+      payload[key] = readReleaseFormValue(key).slice(0, RELEASE_TEXT_LIMITS[key] || 500);
+    });
+    payload.notes = readReleaseFormValue('release_notes').slice(0, 2000);
+    return payload;
+  };
+
+  const saveReleaseMetadata = async (event) => {
+    event.preventDefault();
+    const id = String($('#releaseMetadataContentId')?.value || '');
+    if (!id) {
+      showStatus('#releaseMetadataStatus', 'Choose a release first.', true);
+      return;
+    }
+
+    const payload = collectReleaseMetadata();
+    const errors = validateReleaseMetadata(payload);
+    if (errors.length) {
+      showStatus('#releaseMetadataStatus', errors[0], true);
+      return;
+    }
+
+    const button = $('#saveReleaseMetadata');
+    const restore = setButtonBusy(button, true, 'Saving…');
+
+    try {
+      await request('/api/admin/releases/' + encodeURIComponent(id) + '/metadata', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      releaseStudioState.metadata = { ...payload, content_id: id };
+      releaseStudioState.dirty = false;
+      showStatus('#releaseMetadataStatus', 'Release details saved.');
+      await loadActivityLog(true);
+    } catch (error) {
+      showStatus('#releaseMetadataStatus', error.message || 'Could not save release metadata.', true);
+    } finally {
+      restore();
+    }
+  };
+
+  async function selectReleaseStudioItem(id) {
+    const release = getReleaseById(id);
+    if (!release) {
+      showStatus('#releaseMetadataStatus', 'Release not found. Refresh the catalog.', true);
+      return;
+    }
+
+    if (releaseStudioState.dirty) {
+      const proceed = window.confirm('You have unsaved release details. Discard those changes?');
+      if (!proceed) return;
+    }
+
+    releaseStudioState.loading = true;
+    showStatus('#releaseMetadataStatus', 'Loading release details…');
+
+    try {
+      const result = await request('/api/admin/releases/' + encodeURIComponent(id) + '/metadata');
+      populateReleaseMetadataForm(release, result.metadata || {});
+      renderReleaseStudioList();
+      showStatus('#releaseMetadataStatus', 'Release details loaded.');
+    } catch (error) {
+      populateReleaseMetadataForm(release, {});
+      showStatus('#releaseMetadataStatus', error.message || 'Metadata could not be loaded.', true);
+    } finally {
+      releaseStudioState.loading = false;
+    }
+  }
+
+  async function loadReleaseStudio() {
+    if (releaseStudioState.loading) return;
+    releaseStudioState.loading = true;
+    try {
+      await loadItems();
+      renderReleaseStudioList();
+
+      const current = releaseStudioState.selectedId;
+      if (current && getReleaseById(current)) {
+        await selectReleaseStudioItem(current);
+      } else {
+        const first = state.items.find((item) => item.kind === 'release');
+        if (first) await selectReleaseStudioItem(first.id);
+        else clearReleaseMetadataForm();
+      }
+    } catch (error) {
+      const list = $('#releaseStudioList');
+      if (list) list.innerHTML = '<div class="studio-empty">' + escapeHtml(error.message || 'Could not load releases.') + '</div>';
+    } finally {
+      releaseStudioState.loading = false;
+    }
+  }
+
+  $('#releaseStudioList')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-release-select]');
+    if (!button) return;
+    void selectReleaseStudioItem(button.dataset.releaseSelect);
+  });
+
+  $('#releaseStudioSearch')?.addEventListener('input', (event) => {
+    releaseStudioState.search = event.currentTarget.value || '';
+    renderReleaseStudioList();
+  });
+
+  $('#releaseMetadataForm')?.addEventListener('submit', saveReleaseMetadata);
+
+  $('#releaseMetadataForm')?.addEventListener('input', (event) => {
+    if (event.target.matches('input, textarea, select')) {
+      releaseStudioState.dirty = true;
+      const status = $('#releaseMetadataStatus');
+      if (status) status.textContent = 'Unsaved changes';
+    }
+  });
+
+  $('#releaseStudioReload')?.addEventListener('click', async () => {
+    await loadItems(true);
+    await loadReleaseStudio();
+  });
+
+  $('#openReleaseInLibrary')?.addEventListener('click', () => {
+    const id = releaseStudioState.selectedId;
+    if (!id) return;
+    const item = getReleaseById(id);
+    if (!item) return;
+    activateSection('content');
+    window.setTimeout(() => {
+      const card = $('#contentList [data-item-id="' + CSS.escape(String(id)) + '"]');
+      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+  });
+
+  // ------------------------------------------------------------
+  // Media Library — browse, filter, copy and delete R2 assets
+  // ------------------------------------------------------------
+
+  const mediaFileType = (item) => {
+    const mime = String(item.contentType || '').toLowerCase();
+    const name = String(item.name || item.key || '').toLowerCase();
+    if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|svg)$/.test(name)) return 'image';
+    if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|oga|flac)$/.test(name)) return 'audio';
+    if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/.test(name)) return 'video';
+    return 'other';
+  };
+
+  const getVisibleMedia = () => {
+    const query = mediaLibraryState.search.trim().toLocaleLowerCase();
+    return mediaLibraryState.objects.filter((item) => {
+      const matchesType = mediaLibraryState.type === 'all' || mediaFileType(item) === mediaLibraryState.type;
+      const matchesText = !query || [
+        item.name,
+        item.key,
+        item.contentType
+      ].some((value) => String(value || '').toLocaleLowerCase().includes(query));
+      return matchesType && matchesText;
+    });
+  };
+
+  const updateMediaLibraryStats = () => {
+    const objects = mediaLibraryState.objects;
+    const imageCount = objects.filter((item) => mediaFileType(item) === 'image').length;
+    const avCount = objects.filter((item) => ['audio', 'video'].includes(mediaFileType(item))).length;
+    const totalBytes = objects.reduce((sum, item) => sum + Number(item.size || 0), 0);
+    setText('#mediaFilesCount', formatNumber(objects.length));
+    setText('#mediaFilesSize', formatBytes(totalBytes));
+    setText('#mediaImagesCount', formatNumber(imageCount));
+    setText('#mediaAVCount', formatNumber(avCount));
+    const more = $('#mediaLibraryLoadMore');
+    if (more) more.hidden = !mediaLibraryState.truncated;
+  };
+
+  const mediaPreviewMarkup = (item) => {
+    const type = mediaFileType(item);
+    const url = safeUrl('/media/' + String(item.key || '').split('/').map(encodeURIComponent).join('/'));
+    if (type === 'image') {
+      return '<img src="' + url + '" alt="" loading="lazy">';
+    }
+    const symbol = type === 'audio' ? '♫' : type === 'video' ? '▶' : '▤';
+    return '<span class="media-file-symbol" aria-hidden="true">' + symbol + '</span>';
+  };
+
+  const renderMediaLibrary = () => {
+    const grid = $('#mediaLibraryGrid');
+    if (!grid) return;
+    const objects = getVisibleMedia();
+
+    updateMediaLibraryStats();
+
+    if (!objects.length) {
+      grid.innerHTML = '<div class="studio-empty">' +
+        (mediaLibraryState.objects.length ? 'No files match the current search or filter.' : 'No files have been uploaded yet.') +
+        '</div>';
+      return;
+    }
+
+    grid.innerHTML = objects.map((item) => {
+      const type = mediaFileType(item);
+      const publicUrl = '/media/' + String(item.key || '').split('/').map(encodeURIComponent).join('/');
+      return '<article class="media-file-card" data-media-key="' + escapeHtml(item.key) + '">' +
+        '<div class="media-file-preview media-type-' + type + '">' + mediaPreviewMarkup(item) +
+        '<span class="media-type-label">' + type + '</span></div>' +
+        '<div class="media-file-info"><b title="' + escapeHtml(item.name || '') + '">' +
+        escapeHtml(item.name || 'Untitled file') + '</b><small>' + formatBytes(item.size) +
+        ' · ' + escapeHtml(formatStudioDate(item.uploaded)) + '</small><code>' +
+        escapeHtml(item.key || '') + '</code></div>' +
+        '<div class="media-file-actions"><button class="btn btn-ghost" type="button" data-media-copy="' +
+        escapeHtml(publicUrl) + '">Copy path</button><button class="btn btn-ghost danger-action" type="button" data-media-delete="' +
+        escapeHtml(item.key) + '">Delete</button></div></article>';
+    }).join('');
+  };
+
+  async function loadMediaLibrary(append = false) {
+    if (mediaLibraryState.loading) return;
+    mediaLibraryState.loading = true;
+    const refresh = $('#mediaLibraryRefresh');
+    const restore = append ? () => {} : setButtonBusy(refresh, true, 'Loading…');
+
+    try {
+      const query = append && mediaLibraryState.cursor
+        ? '?cursor=' + encodeURIComponent(mediaLibraryState.cursor)
+        : '';
+      const result = await request('/api/admin/media' + query);
+      const objects = Array.isArray(result.objects) ? result.objects : [];
+
+      if (append) {
+        const known = new Set(mediaLibraryState.objects.map((item) => item.key));
+        mediaLibraryState.objects.push(...objects.filter((item) => !known.has(item.key)));
+      } else {
+        mediaLibraryState.objects = objects;
+      }
+
+      mediaLibraryState.cursor = result.cursor || null;
+      mediaLibraryState.truncated = Boolean(result.truncated);
+      mediaLibraryState.loadedAll = !mediaLibraryState.truncated;
+      renderMediaLibrary();
+      showStatus('#mediaLibraryStatus', objects.length + ' files received.');
+    } catch (error) {
+      const grid = $('#mediaLibraryGrid');
+      if (grid && !mediaLibraryState.objects.length) {
+        grid.innerHTML = '<div class="studio-empty">' + escapeHtml(error.message || 'Could not load media.') + '</div>';
+      }
+      showStatus('#mediaLibraryStatus', error.message || 'Media library unavailable.', true);
+    } finally {
+      mediaLibraryState.loading = false;
+      restore();
+    }
+  }
+
+  const copyStudioText = async (value, successMessage, statusSelector) => {
+    const text = String(value || '');
+    if (!text) {
+      showStatus(statusSelector, 'Nothing to copy.', true);
+      return false;
+    }
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = text;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) throw new Error('Copy command was blocked.');
+      }
+      showStatus(statusSelector, successMessage || 'Copied.');
+      return true;
+    } catch {
+      showStatus(statusSelector, 'Clipboard access is unavailable.', true);
+      return false;
+    }
+  };
+
+  const deleteMediaFile = async (key, button) => {
+    if (!key || !String(key).startsWith('uploads/')) return;
+    const item = mediaLibraryState.objects.find((entry) => entry.key === key);
+    const label = item?.name || key;
+    if (!window.confirm('Permanently delete "' + label + '" from the media bucket? This cannot be undone.')) return;
+
+    const restore = setButtonBusy(button, true, 'Deleting…');
+    try {
+      await request('/api/admin/media/' + encodeURIComponent(key), { method: 'DELETE' });
+      mediaLibraryState.objects = mediaLibraryState.objects.filter((entry) => entry.key !== key);
+      renderMediaLibrary();
+      showStatus('#mediaLibraryStatus', 'File deleted.');
+      await loadActivityLog(true);
+    } catch (error) {
+      showStatus('#mediaLibraryStatus', error.message || 'Could not delete file.', true);
+    } finally {
+      restore();
+    }
+  };
+
+  $('#mediaLibraryGrid')?.addEventListener('click', async (event) => {
+    const copyButton = event.target.closest('[data-media-copy]');
+    if (copyButton) {
+      await copyStudioText(copyButton.dataset.mediaCopy, 'Media path copied.', '#mediaLibraryStatus');
+      return;
+    }
+
+    const deleteButton = event.target.closest('[data-media-delete]');
+    if (deleteButton) {
+      await deleteMediaFile(deleteButton.dataset.mediaDelete, deleteButton);
+    }
+  });
+
+  $('#mediaLibraryRefresh')?.addEventListener('click', () => {
+    mediaLibraryState.cursor = null;
+    void loadMediaLibrary(false);
+  });
+
+  $('#mediaLibraryLoadMore')?.addEventListener('click', () => {
+    if (mediaLibraryState.cursor) void loadMediaLibrary(true);
+  });
+
+  $('#mediaLibrarySearch')?.addEventListener('input', (event) => {
+    mediaLibraryState.search = event.currentTarget.value || '';
+    renderMediaLibrary();
+  });
+
+  $('#mediaLibraryType')?.addEventListener('change', (event) => {
+    mediaLibraryState.type = event.currentTarget.value || 'all';
+    renderMediaLibrary();
+  });
+
+  // ------------------------------------------------------------
+  // Activity Log — auditable history of Studio operations
+  // ------------------------------------------------------------
+
+  const activityIcon = (entry) => {
+    const action = String(entry.action || '').toLowerCase();
+    if (action === 'created') return '+';
+    if (action === 'updated') return '↻';
+    if (action === 'deleted') return '−';
+    if (action === 'uploaded') return '↑';
+    return '•';
+  };
+
+  const activityDescription = (entry) => {
+    const detail = String(entry.detail || '').trim();
+    if (detail) return detail;
+    const entity = String(entry.entity || 'workspace item');
+    const action = String(entry.action || 'changed');
+    return action.charAt(0).toUpperCase() + action.slice(1) + ' ' + entity;
+  };
+
+  const getVisibleActivity = () => {
+    if (activityLogState.filter === 'all') return activityLogState.entries;
+    return activityLogState.entries.filter((entry) => {
+      const entity = String(entry.entity || '').toLowerCase();
+      if (activityLogState.filter === 'content') return ['release', 'visual', 'content'].includes(entity);
+      return entity === activityLogState.filter;
+    });
+  };
+
+  const renderActivityLog = () => {
+    const container = $('#activityLogList');
+    if (!container) return;
+    const entries = getVisibleActivity();
+    setText('#activityLogCount', entries.length + ' events');
+
+    if (!entries.length) {
+      container.innerHTML = '<div class="studio-empty">No activity for this filter yet.</div>';
+      return;
+    }
+
+    container.innerHTML = entries.map((entry) => {
+      const action = String(entry.action || 'changed').toLowerCase();
+      const entity = String(entry.entity || 'workspace');
+      return '<article class="activity-log-entry">' +
+        '<span class="activity-log-icon action-' + escapeHtml(action) + '">' + activityIcon(entry) + '</span>' +
+        '<div class="activity-log-copy"><b>' + escapeHtml(activityDescription(entry)) +
+        '</b><small>' + escapeHtml(entity) + (entry.entity_id ? ' · ' + escapeHtml(entry.entity_id) : '') +
+        '</small></div><time>' + escapeHtml(formatStudioDateTime(entry.created_at)) +
+        '</time></article>';
+    }).join('');
+  };
+
+  async function loadActivityLog(silent = false) {
+    if (activityLogState.loading) return;
+    activityLogState.loading = true;
+    const button = $('#activityLogRefresh');
+    const restore = silent ? () => {} : setButtonBusy(button, true, 'Loading…');
+
+    try {
+      const result = await request('/api/admin/activity?limit=100');
+      activityLogState.entries = Array.isArray(result.activity) ? result.activity : [];
+      activityLogState.lastLoadedAt = new Date();
+      renderActivityLog();
+    } catch (error) {
+      const container = $('#activityLogList');
+      if (container && !activityLogState.entries.length) {
+        container.innerHTML = '<div class="studio-empty">' + escapeHtml(error.message || 'Activity log unavailable.') + '</div>';
+      }
+      if (!silent) window.console.warn('Activity log unavailable:', error);
+    } finally {
+      activityLogState.loading = false;
+      restore();
+    }
+  }
+
+  $('#activityLogRefresh')?.addEventListener('click', () => {
+    void loadActivityLog();
+  });
+
+  $('#activityLogFilter')?.addEventListener('change', (event) => {
+    activityLogState.filter = event.currentTarget.value || 'all';
+    renderActivityLog();
+  });
+
+  // ------------------------------------------------------------
+  // Studio navigation and keyboard helpers
+  // ------------------------------------------------------------
+
+  const refreshCurrentStudioSection = () => {
+    const active = $('.section.active')?.id;
+    if (active === 'artistInsights') return loadArtistInsights();
+    if (active === 'releaseStudio') return loadReleaseStudio();
+    if (active === 'mediaLibrary') return loadMediaLibrary(false);
+    if (active === 'activityLog') return loadActivityLog();
+    if (active === 'youtubeStudio') return loadYouTubeStudio();
+    if (active === 'content') return loadItems(true);
+    return Promise.resolve();
+  };
+
+  document.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r') {
+      const active = $('.section.active')?.id;
+      if (['artistInsights', 'releaseStudio', 'mediaLibrary', 'activityLog', 'youtubeStudio'].includes(active)) {
+        event.preventDefault();
+        void refreshCurrentStudioSection();
+      }
+    }
+
+    if (event.key === 'Escape') {
+      const activeElement = document.activeElement;
+      if (activeElement && activeElement.matches('input[type="search"]')) {
+        activeElement.value = '';
+        activeElement.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+  });
+
+  // ------------------------------------------------------------
+  // Additional release quality checks and helpers
+  // ------------------------------------------------------------
+
+  const getReleaseCompleteness = (release, metadata = {}) => {
+    const checks = [
+      Boolean(release?.title),
+      Boolean(release?.artwork_url),
+      Boolean(release?.file_url || release?.external_url),
+      Boolean(metadata.release_date),
+      Boolean(metadata.genre),
+      Boolean(metadata.isrc),
+      Boolean(metadata.spotify_url || metadata.apple_music_url)
+    ];
+    const completed = checks.filter(Boolean).length;
+    return {
+      completed,
+      total: checks.length,
+      percentage: Math.round((completed / checks.length) * 100)
+    };
+  };
+
+  const describeReleaseCompleteness = (release, metadata = {}) => {
+    const result = getReleaseCompleteness(release, metadata);
+    if (result.percentage === 100) return 'Release details look complete.';
+    return result.completed + ' of ' + result.total + ' release details completed.';
+  };
+
+  const getMissingReleaseFields = (release, metadata = {}) => {
+    const missing = [];
+    if (!release?.title) missing.push('title');
+    if (!release?.artwork_url) missing.push('artwork');
+    if (!release?.file_url && !release?.external_url) missing.push('audio or listening link');
+    if (!metadata.release_date) missing.push('release date');
+    if (!metadata.genre) missing.push('genre');
+    if (!metadata.isrc) missing.push('ISRC');
+    if (!metadata.spotify_url && !metadata.apple_music_url) missing.push('streaming destination');
+    return missing;
+  };
+
+  const buildReleaseChecklist = (release, metadata = {}) => {
+    const missing = getMissingReleaseFields(release, metadata);
+    return {
+      ready: missing.length === 0,
+      missing,
+      message: missing.length
+        ? 'Still needed: ' + missing.join(', ')
+        : 'Core release information is complete.'
+    };
+  };
+
+  const normalizeCatalogSearch = (value) => String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .trim();
+
+  const findCatalogDuplicates = () => {
+    const seen = new Map();
+    const duplicates = [];
+    state.items.filter((item) => item.kind === 'release').forEach((item) => {
+      const key = normalizeCatalogSearch(item.title);
+      if (!key) return;
+      if (seen.has(key)) duplicates.push({ first: seen.get(key), duplicate: item });
+      else seen.set(key, item);
+    });
+    return duplicates;
+  };
+
+  const getCatalogSummary = () => {
+    const releases = state.items.filter((item) => item.kind === 'release');
+    const duplicates = findCatalogDuplicates();
+    return {
+      total: releases.length,
+      published: releases.filter((item) => Number(item.published) === 1).length,
+      drafts: releases.filter((item) => Number(item.published) !== 1).length,
+      withArtwork: releases.filter((item) => Boolean(item.artwork_url)).length,
+      withAudio: releases.filter((item) => Boolean(item.file_url)).length,
+      withLinks: releases.filter((item) => Boolean(item.external_url)).length,
+      duplicates: duplicates.length
+    };
+  };
+
+  const sortCatalogByReleaseDate = (items, direction = 'desc') => {
+    const sorted = [...items];
+    return sorted.sort((a, b) => {
+      const dateA = Date.parse(a.release_date || a.created_at || 0) || 0;
+      const dateB = Date.parse(b.release_date || b.created_at || 0) || 0;
+      return direction === 'asc' ? dateA - dateB : dateB - dateA;
+    });
+  };
+
+  const createReleaseExportRows = () => {
+    const headers = [
+      'Title', 'Description', 'Website status', 'Created',
+      'Audio URL', 'External URL', 'Artwork URL'
+    ];
+    const rows = state.items.filter((item) => item.kind === 'release').map((item) => [
+      item.title,
+      item.description,
+      Number(item.published) === 1 ? 'Published' : 'Draft',
+      item.created_at,
+      item.file_url,
+      item.external_url,
+      item.artwork_url
+    ]);
+    return [headers, ...rows];
+  };
+
+  const exportReleaseCatalog = () => {
+    downloadStudioCsv('luka-discography.csv', createReleaseExportRows());
+  };
+
+  const getMediaSummary = () => {
+    const objects = mediaLibraryState.objects;
+    return {
+      total: objects.length,
+      bytes: objects.reduce((sum, item) => sum + Number(item.size || 0), 0),
+      images: objects.filter((item) => mediaFileType(item) === 'image').length,
+      audio: objects.filter((item) => mediaFileType(item) === 'audio').length,
+      video: objects.filter((item) => mediaFileType(item) === 'video').length,
+      other: objects.filter((item) => mediaFileType(item) === 'other').length
+    };
+  };
+
+  const filterMediaByExtension = (objects, extensions = []) => {
+    const allowed = new Set(extensions.map((extension) => String(extension).toLowerCase().replace(/^\./, '')));
+    return objects.filter((item) => {
+      const name = String(item.name || item.key || '');
+      const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+      return allowed.has(extension);
+    });
+  };
+
+  const sortMediaByUploadDate = (objects, direction = 'desc') => {
+    return [...objects].sort((a, b) => {
+      const dateA = Date.parse(a.uploaded || 0) || 0;
+      const dateB = Date.parse(b.uploaded || 0) || 0;
+      return direction === 'asc' ? dateA - dateB : dateB - dateA;
+    });
+  };
+
+  const buildActivityExportRows = () => {
+    return [
+      ['Action', 'Entity', 'Entity ID', 'Details', 'Created at'],
+      ...activityLogState.entries.map((entry) => [
+        entry.action,
+        entry.entity,
+        entry.entity_id,
+        entry.detail,
+        entry.created_at
+      ])
+    ];
+  };
+
+  const exportActivityLog = () => {
+    downloadStudioCsv('luka-studio-activity.csv', buildActivityExportRows());
+  };
+
+  const getActivityCounts = () => {
+    const counts = {};
+    activityLogState.entries.forEach((entry) => {
+      const key = String(entry.entity || 'other');
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return counts;
+  };
+
+  const validateStudioHttpUrl = (value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol);
+    } catch {
+      return false;
+    }
+  };
+
+  const normalizeIdentifier = (value) => String(value || '').trim().toUpperCase().replace(/\s+/g, '');
+
+  const normalizeReleaseMetadataPayload = (payload) => {
+    const normalized = { ...payload };
+    normalized.isrc = normalizeIdentifier(normalized.isrc);
+    normalized.upc = String(normalized.upc || '').replace(/\s+/g, '');
+    return normalized;
+  };
+
+  const isValidReleaseDate = (value) => {
+    if (!value) return true;
+    const date = new Date(value + 'T00:00:00');
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
+
+  const validateReleaseBeforeSave = (payload) => {
+    const errors = validateReleaseMetadata(payload);
+    if (!isValidReleaseDate(payload.release_date)) errors.push('Release date is not a real calendar date.');
+    return errors;
+  };
+
+  const getReleasePlatformLinks = (metadata = {}) => [
+    { name: 'Spotify', url: metadata.spotify_url },
+    { name: 'Apple Music', url: metadata.apple_music_url },
+    { name: 'YouTube Music', url: metadata.youtube_music_url },
+    { name: 'SoundCloud', url: metadata.soundcloud_url },
+    { name: 'TIDAL', url: metadata.tidal_url }
+  ].filter((entry) => Boolean(safeExternalLink(entry.url)));
+
+  const renderReleasePlatformSummary = (metadata = {}) => {
+    const links = getReleasePlatformLinks(metadata);
+    if (!links.length) return 'No platform links added.';
+    return links.map((entry) => entry.name).join(' · ');
+  };
+
+  const getReleaseMetadataPreview = (release, metadata = {}) => ({
+    title: release?.title || 'Untitled release',
+    releaseDate: metadata.release_date || 'Date not set',
+    type: metadata.release_type || 'single',
+    genre: metadata.genre || 'Genre not set',
+    platforms: renderReleasePlatformSummary(metadata),
+    completeness: getReleaseCompleteness(release, metadata)
+  });
+
+  const setReleaseStudioStatus = (message, isError = false) => {
+    showStatus('#releaseMetadataStatus', message, isError);
+  };
+
+  const setMediaLibraryStatus = (message, isError = false) => {
+    showStatus('#mediaLibraryStatus', message, isError);
+  };
+
+  const setActivityLogStatus = (message, isError = false) => {
+    const target = $('#activityLogList');
+    if (!target) return;
+    target.dataset.status = isError ? 'error' : 'success';
+    target.setAttribute('aria-label', message);
+  };
+
+  // Export controls can be invoked by assistive technology or other admin
+  // actions without duplicating the CSV encoding implementation.
+  $('#releaseStudioReload')?.setAttribute('aria-label', 'Reload releases from the content database');
+  $('#mediaLibraryRefresh')?.setAttribute('aria-label', 'Reload uploaded media from R2');
+  $('#activityLogRefresh')?.setAttribute('aria-label', 'Reload recent studio activity');
+
+  // Prime independent workspaces after authentication without blocking login.
+  const warmArtistWorkspace = () => {
+    const active = $('.section.active')?.id;
+    if (active === 'artistInsights') void loadArtistInsights();
+    if (active === 'releaseStudio') void loadReleaseStudio();
+    if (active === 'mediaLibrary') void loadMediaLibrary(false);
+    if (active === 'activityLog') void loadActivityLog();
+  };
+
+  // A small delay lets the shell paint before any non-critical panel is loaded.
+  window.requestAnimationFrame(() => {
+    if (document.body.classList.contains('auth-checking')) return;
+    warmArtistWorkspace();
+  });
+
+
   // ------------------------------------------------------------
   // Support tickets
   // ------------------------------------------------------------
@@ -1297,7 +2536,7 @@
   $('#adminLogoutBtn')?.addEventListener('click',async()=>{try{await request('/api/logout',{method:'POST'});}catch{}window.location.reload();});
   async function loadAnalytics() {
     try {
-      const data = await request('/api/admin/analytics');
+      const data = await request('/api/admin/analytics?range=30');
       state.analytics = {
         totalVisits: Number(data.totalVisits || 0),
         todayVisits: Number(data.todayVisits || 0),
@@ -1323,6 +2562,10 @@
 
     // Warm the content and inbox lists in the background after the dashboard is usable.
     void Promise.allSettled([loadItems(), loadTickets()]);
+    if (active === 'artistInsights') void loadArtistInsights();
+    if (active === 'releaseStudio') void loadReleaseStudio();
+    if (active === 'mediaLibrary') void loadMediaLibrary(false);
+    if (active === 'activityLog') void loadActivityLog();
     if ($('.nav-item.active[data-section]')?.dataset.section === 'youtubeStudio') void loadYouTubeStudio();
   }
   async function initialize() {
