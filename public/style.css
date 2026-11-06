@@ -1729,7 +1729,10 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
 
 /* Disc artwork intro and page reveal */
 .preloader {
-  animation:preloaderFadeIn 5.5s ease both;
+  animation:none!important;
+  opacity:1;
+  visibility:visible;
+  background:#030303;
 }
 .preloader-music-icon {
   width:clamp(190px,34vw,330px);
@@ -1758,8 +1761,22 @@ html[dir="rtl"] .streaming-card:hover .streaming-arrow {
   0%,100% { transform:translateY(0) rotate(-1.5deg); }
   50% { transform:translateY(-9px) rotate(1.5deg); }
 }
-.header, main, footer {
-  animation:siteContentFadeIn 5.5s ease both;
+/* Keep the actual site completely hidden behind the intro. */
+body.is-loading .header,
+body.is-loading main,
+body.is-loading footer {
+  opacity:0!important;
+  visibility:hidden!important;
+  animation:none!important;
+}
+body.is-loaded .header,
+body.is-loaded main,
+body.is-loaded footer {
+  animation:siteContentReveal .9s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes siteContentReveal {
+  from { opacity:0; transform:translateY(10px); }
+  to { opacity:1; transform:translateY(0); }
 }
 @keyframes siteContentFadeIn {
   from { opacity:0; }
