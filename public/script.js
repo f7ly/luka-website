@@ -279,6 +279,7 @@
     init() {
       this.element = $(SELECTORS.preloader);
       if (!this.element) return;
+      document.body.classList.add('is-loading');
       document.body.style.overflow = 'hidden';
       const startedAt = performance.now();
       let loadComplete = document.readyState === 'complete';
@@ -310,6 +311,8 @@
       this.element.classList.add('hidden');
       setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
+        document.body.classList.remove('is-loading');
+        document.body.classList.add('is-loaded');
         document.body.style.overflow = '';
       }, 1150);
     },
