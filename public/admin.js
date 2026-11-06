@@ -848,13 +848,26 @@
     if(active)setText('#pageTitle',tabTitles[active]||'Control Room');
   }
   async function initialize() {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
-      const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
-      const session=await response.json();
-      if(!response.ok||!session.authenticated){showLoginGate();return;}
+      const response = await fetch('/api/session', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      const session = await response.json();
+      if (!response.ok || !session.authenticated) {
+        showLoginGate();
+        return;
+      }
       hideLoginGate();
       await initializeData();
-    } catch { showLoginGate('Could not verify your session. Refresh and try again.'); }
+    } catch {
+      showLoginGate('Could not verify your session. Refresh and try again.');
+    } finally {
+      window.clearTimeout(timeout);
+    }
   }
   initialize();
 })();
