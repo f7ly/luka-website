@@ -26,12 +26,12 @@ CLOUDFLARE SETUP (one-time)
    Copy the database_id from the output into wrangler.toml, replacing REPLACE_WITH_YOUR_D1_DATABASE_ID.
 4. Create storage: wrangler r2 bucket create luka-media
 5. Create the tables: wrangler d1 execute luka-content --remote --file=./schema.sql
-6. Set an admin password (do not put it in any file): wrangler secret put ADMIN_PASSWORD
-7. Set a long random session secret: wrangler secret put SESSION_SECRET
+6. Set an admin password of at least 12 characters (do not put it in any file): wrangler secret put ADMIN_PASSWORD
+7. Set a random SESSION_SECRET of at least 32 characters: wrangler secret put SESSION_SECRET
 8. Optional YouTube API key: wrangler secret put YOUTUBE_API_KEY
    Restrict the key in Google Cloud to YouTube Data API v3. Never put the key in browser JavaScript or share it in chat.
 9. Deploy: wrangler deploy
-10. Open https://YOUR-WORKER-URL/admin.html and sign in.
+10. Open https://YOUR-WORKER-URL/admin and sign in (username: LuKa).
 
 DOMAIN / EXISTING SITE SAFETY
 This project deploys as a separate Worker named luka-official-site. Test its workers.dev URL first. Do NOT change the current lukahere.com DNS records or replace your existing Worker until this new version is tested. After testing, attach the domain/route to this Worker in Cloudflare, or merge the API and assets configuration into your existing Worker. Only one Worker should own the same route.
