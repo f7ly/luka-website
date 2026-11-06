@@ -15,3 +15,7 @@ database_id = "968241c3-7140-4565-81b0-7bf4c19b4f5b"
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "luka-media"
+
+[triggers]
+crons = ["0 3 * * *"]
+
