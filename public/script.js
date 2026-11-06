@@ -883,6 +883,17 @@
         
         this.renderMainPlayer(latestVideo);
         this.updateLatestTitle(latestVideo);
+
+        // The hero play button belongs to the YouTube feature, not the Discography CMS.
+        const featuredPlayButton = $(SELECTORS.playButtons);
+        if (featuredPlayButton && !featuredPlayButton.dataset.youtubePlayBound) {
+          featuredPlayButton.dataset.youtubePlayBound = '1';
+          featuredPlayButton.addEventListener('click', event => {
+            event.preventDefault();
+            this.renderMainPlayer(latestVideo, true);
+            $('.youtube')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
         
         const sideVideos = [...latest.slice(1, 4), ...popular.slice(0, 3)]
           .filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i)
