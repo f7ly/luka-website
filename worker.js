@@ -747,15 +747,13 @@ export default {
         let schemaReady = false;
         if (bindings.DB) {
           try {
-            await Promise.all([
-              ensureCoreTables(env),
-              ensureAdminSessionsTable(env),
-              ensureTicketsTable(env),
-              ensureStudioLibraryTable(env),
-              ensureYouTubeOAuthTables(env),
-              ensureAnalyticsTable(env),
-              ensureStudioTables(env)
-            ]);
+            await ensureCoreTables(env);
+            await ensureAdminSessionsTable(env);
+            await ensureTicketsTable(env);
+            await ensureStudioLibraryTable(env);
+            await ensureYouTubeOAuthTables(env);
+            await ensureAnalyticsTable(env);
+            await ensureStudioTables(env);
             schemaReady = true;
           } catch (error) {
             console.error('Health check schema bootstrap failed:', error.message);
