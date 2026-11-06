@@ -970,6 +970,45 @@ export default {
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         await ensureCoreTables(env);
 
+        // One-time, authenticated D1 export for the Supabase migration.
+        // Sensitive auth/session and OAuth state tables are deliberately excluded.
+        if (path === '/api/admin/export-d1' && request.method === 'GET') {
+          await Promise.all([
+            ensureStudioTables(env),
+            ensureStudioLibraryTable(env),
+            ensureTicketsTable(env),
+            ensureAnalyticsTable(env)
+          ]);
+          const tableQueries = {
+            settings: 'SELECT key,value FROM settings ORDER BY key',
+            content: 'SELECT id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published FROM content ORDER BY id',
+            tickets: 'SELECT id,name,email,subject,message,status,admin_reply,admin_reply_at,user_replies,image_url,admin_image_url,created_at,updated_at FROM tickets ORDER BY id',
+            site_visits: 'SELECT visit_date,visits FROM site_visits ORDER BY visit_date',
+            studio_library: 'SELECT id,category,title,description,media_url,external_url,artwork_url,published,created_at,sort_order FROM studio_library ORDER BY id',
+            release_metadata: 'SELECT * FROM release_metadata ORDER BY content_id',
+            studio_activity: 'SELECT id,action,entity,entity_id,detail,created_at FROM studio_activity ORDER BY id'
+          };
+          const entries = await Promise.all(Object.entries(tableQueries).map(async ([table, sql]) => {
+            const result = await env.DB.prepare(sql).all();
+            return [table, result.results || []];
+          }));
+          const data = Object.fromEntries(entries);
+          const counts = Object.fromEntries(Object.entries(data).map(([table, rows]) => [table, rows.length]));
+          return json({
+            ok: true,
+            exportVersion: 1,
+            source: 'luka-content',
+            generatedAt: new Date().toISOString(),
+            includedTables: Object.keys(data),
+            excludedTables: ['admin_sessions', 'youtube_oauth', 'youtube_oauth_states'],
+            counts,
+            data
+          }, 200, {
+            'content-disposition': 'attachment; filename="luka-d1-export.json"',
+            'cache-control': 'no-store, private'
+          });
+        }
+
         // Private, read-only inventory plus a temporary D1 write/read/delete probe.
         // The probe is removed immediately and never touches artist content or tickets.
         if (path === '/api/admin/diagnostics' && request.method === 'GET') {
