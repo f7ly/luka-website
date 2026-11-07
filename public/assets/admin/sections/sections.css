@@ -114,10 +114,13 @@
 #page[data-section="library"] .library-current a{color:#e1e5eb;text-decoration:underline;overflow-wrap:anywhere}
 #page[data-section="library"] .library-check{display:flex;align-items:center;gap:8px;margin-top:10px;color:#9ca5b0;font-size:10px}
 #page[data-section="library"] .library-check input{accent-color:#e1e5eb}
-#page[data-section="library"] .library-upload-progress{display:flex;align-items:center;gap:9px;margin-top:9px}
+#page[data-section="library"] .library-upload-progress{position:relative;display:flex;align-items:center;gap:9px;min-height:22px;margin-top:9px;padding-right:42px}
 #page[data-section="library"] .library-upload-progress[hidden]{display:none}
-#page[data-section="library"] .library-upload-progress:before{content:"";height:5px;flex:1;border-radius:8px;background:#ffffff15}
-#page[data-section="library"] .library-upload-progress i{position:absolute;height:5px;max-width:calc(100% - 42px);border-radius:8px;background:#dce2ea;transition:width .12s}
-#page[data-section="library"] .library-upload-progress span{min-width:34px;color:#aeb6c1;font:10px 'DM Mono',monospace}
+#page[data-section="library"] .library-upload-progress:after{content:"";position:absolute;left:0;top:8px;width:calc(100% - 42px);height:5px;border-radius:8px;background:#ffffff15}
+#page[data-section="library"] .library-upload-progress i{position:absolute;z-index:1;left:0;top:8px;width:0;height:5px;border-radius:8px;background:#dce2ea;transition:width .12s}
+#page[data-section="library"] .library-upload-progress span{position:absolute;right:0;top:2px;min-width:34px;color:#aeb6c1;font:10px 'DM Mono',monospace}
+#page[data-section="library"] .library-local-preview{display:grid;gap:7px;margin-top:10px;padding:10px;border:1px solid #ffffff16;border-radius:9px;background:#ffffff04}
+#page[data-section="library"] .library-local-preview[hidden]{display:none}
+#page[data-section="library"] .library-local-preview small{color:#929ba7;font-size:10px}
 #page[data-section="library"] .library-save-status{min-height:18px;margin:12px 0;color:#aab3be;font-size:11px}
 @media(max-width:760px){#page[data-section="library"] .library-tools{grid-template-columns:1fr 1fr}#page[data-section="library"] .library-search{grid-column:1/-1}#page[data-section="library"] .library-tools>.muted{grid-column:1/-1}#page[data-section="library"] .table-wrap{overflow-x:auto}#page[data-section="library"] table{min-width:850px}}
