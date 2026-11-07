@@ -2,18 +2,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const admin=read('public/admin.html');
-const platform=read('public/assets/admin/platform.js');
+const platform=read('public/assets/admin/admin.js');
+const sectionNames=["overview","analytics","releases","catalog","library","media","campaigns","milestones","youtube","profile","builder","links","inbox","team","activity","system"];
+const sectionSources=Object.fromEntries(sectionNames.map(name=>[name,read('public/assets/admin/sections/'+name+'.js')]));
 const platformCss=read('public/assets/admin/platform.css');
-const youtubeModule=read('public/assets/admin/modules/youtube.js');
-const teamModule=read('public/assets/admin/modules/team.js');
-const profileModule=read('public/assets/admin/modules/profile.js');
-const insightsModule=read('public/assets/admin/modules/insights.js');
-const catalogModule=read('public/assets/admin/modules/catalog.js');
-const growthModule=read('public/assets/admin/modules/growth.js');
-const libraryMediaModule=read('public/assets/admin/modules/library-media.js');
-const websiteModule=read('public/assets/admin/modules/website.js');
-const inboxModule=read('public/assets/admin/modules/inbox.js');
-const operationsModule=read('public/assets/admin/modules/operations.js');
+const youtubeSection=read('public/assets/admin/sections/youtube.js');
+const teamSection=read('public/assets/admin/sections/team.js');
+const profileSection=read('public/assets/admin/sections/profile.js');
+const overviewSection=read('public/assets/admin/sections/overview.js');
+const analyticsSection=read('public/assets/admin/sections/analytics.js');
+const catalogSection=read('public/assets/admin/sections/catalog.js');
+const releasesSection=read('public/assets/admin/sections/releases.js');
+const campaignsSection=read('public/assets/admin/sections/campaigns.js');
+const milestonesSection=read('public/assets/admin/sections/milestones.js');
+const librarySection=read('public/assets/admin/sections/library.js');
+const mediaSection=read('public/assets/admin/sections/media.js');
+const builderSection=read('public/assets/admin/sections/builder.js');
+const linksSection=read('public/assets/admin/sections/links.js');
+const inboxSection=read('public/assets/admin/sections/inbox.js');
+const activitySection=read('public/assets/admin/sections/activity.js');
+const systemSection=read('public/assets/admin/sections/system.js');
 const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
@@ -24,24 +32,28 @@ const inviteHtml=read('public/accept-invite.html');
 const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
 
-assert.ok(admin.includes('/assets/admin/platform.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
-for(const moduleName of ['insights','catalog','growth','library-media','website','inbox','operations','youtube','team','profile']) assert.ok(admin.indexOf('modules/'+moduleName+'.js')>=0&&admin.indexOf('modules/'+moduleName+'.js')<admin.indexOf('/assets/admin/platform.js'),'Module must load before core: '+moduleName);
+assert.ok(admin.includes('/assets/admin/admin.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
+for(const pageName of sectionNames) assert.ok(admin.indexOf('/sections/'+pageName+'.js')>=0&&admin.indexOf('/sections/'+pageName+'.js')<admin.indexOf('/assets/admin/admin.js'),'Section must load before core: '+pageName);
 assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
-assert.ok(admin.includes('platform.js?v=20261107-bootstrap-06'),'Studio core asset version must be bumped when the login bootstrap changes');
+assert.ok(admin.includes('admin.js?v=20261107-sections-05')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
-for(const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system','team']){
-  assert.ok(platform.includes(page+':'), 'Studio page missing: '+page);
+for(const page of sectionNames){
+  assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
+  assert.ok(sectionSources[page].includes('LuKaStudioSections.'+page), 'Section entry missing its own registry: '+page);
+  const directRoutes={overview:'overview:loadOverview',analytics:'analytics:loadAnalytics',releases:'releases:loadReleases',catalog:'catalog:loadCatalog',library:'library:loadLibrary',media:'media:loadMedia',campaigns:'campaigns:loadCampaigns',milestones:'milestones:loadMilestones',youtube:'youtube:loadYoutube',profile:'profile:loadProfile',builder:'builder:loadBuilder',links:'links:loadLinks',inbox:'inbox:loadInbox',team:'team:loadTeam',activity:'activity:loadActivity',system:'system:loadSystem'};
+  assert.ok(platform.includes(directRoutes[page]), 'Core route missing section binding: '+page);
 }
-const frontendSource=platform+youtubeModule+teamModule+profileModule+insightsModule+catalogModule+growthModule+libraryMediaModule+websiteModule+inboxModule+operationsModule;
+const frontendSource=platform+Object.values(sectionSources).join('\\n')+overviewSection+analyticsSection+catalogSection+releasesSection+campaignsSection+milestonesSection+librarySection+mediaSection+builderSection+linksSection+activitySection+systemSection;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
-assert.ok(libraryMediaModule.includes('xhr.upload.onprogress')&&libraryMediaModule.includes('new FormData()'),'Media vault must upload real files with progress');
-assert.ok(insightsModule.includes('parseCsv')&&insightsModule.includes('/api/admin/metrics/import'),'Audience analytics must import real CSV reports');
-assert.ok(profileModule.includes('profileExperienceForm')&&profileModule.includes('profile_config'),'Artist profile editor must persist its structured configuration');
+assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('new FormData()'),'Media vault must upload real files with progress');
+assert.ok(analyticsSection.includes('parseCsv')&&analyticsSection.includes('/api/admin/metrics/import'),'Audience analytics must own CSV parsing and report import.');
+assert.ok(overviewSection.includes('async function loadOverview')&&overviewSection.includes('healthSummary'),'Overview must own its page rendering and system summary.');
+assert.ok(profileSection.includes('profileExperienceForm')&&profileSection.includes('profile_config'),'Artist profile editor must persist its structured configuration');
 assert.ok(platform.includes('commandPalette')&&platform.includes('metaKey')&&platform.includes('ctrlKey'),'Command palette must support keyboard shortcuts');
 assert.ok(platformCss.includes('@media(max-width:800px)')&&platformCss.includes('.sidebar.open'),'Studio must have a responsive mobile navigation drawer');
 
@@ -61,13 +73,13 @@ assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
 assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
-assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/modules/insights.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/modules/operations.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/platform.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
+assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/overview.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/analytics.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/activity.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
 
-assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeModule.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
-assert.ok(youtubeModule.includes("setRequestHeader('Content-Range'")&&youtubeModule.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
+assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeSection.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
+assert.ok(youtubeSection.includes("setRequestHeader('Content-Range'")&&youtubeSection.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
 
 assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
-assert.ok(profileModule.includes('Playlist tracks (one per line')&&profileModule.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
+assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSection.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
 
 console.log('LuKa Studio platform structure checks passed.');
