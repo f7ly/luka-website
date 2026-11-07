@@ -1,4 +1,4 @@
-import { createSupabase } from '../supabase-db.js';
+import { createSupabase, createSupabaseStorage } from '../supabase-db.js';
 
 const TABLES = [
   ['content', 'id'],
@@ -65,8 +65,27 @@ export async function runAdminDiagnostics(env) {
     }
   }
 
+  const storage = createSupabaseStorage(env);
+  const storageProbeKey = 'diagnostics/' + crypto.randomUUID() + '.txt';
+  let storageProbe = false;
+  let storageError = '';
+  try {
+    await storage.upload(storageProbeKey, 'LuKa storage diagnostic', { contentType: 'text/plain', upsert: false });
+    const downloaded = await storage.download(storageProbeKey);
+    storageProbe = downloaded.ok && (await downloaded.text()) === 'LuKa storage diagnostic';
+    if (!storageProbe) storageError = 'Storage object did not match the uploaded probe.';
+  } catch (error) {
+    storageError = String(error?.message || 'Supabase Storage probe failed').slice(0, 240);
+  } finally {
+    try { await storage.remove(storageProbeKey); }
+    catch (error) {
+      storageError = [storageError, 'Storage probe cleanup failed: ' + String(error?.message || error).slice(0, 160)].filter(Boolean).join(' · ');
+      console.error('Supabase Storage diagnostics cleanup failed:', error?.message || error);
+    }
+  }
+
   return {
-    ok: Object.values(checks).every(Boolean) && writeProbe && !probeError,
+    ok: Object.values(checks).every(Boolean) && writeProbe && !probeError && storageProbe && !storageError,
     provider: 'supabase',
     activeDatabase: 'Supabase',
     checkedAt: new Date().toISOString(),
@@ -74,6 +93,8 @@ export async function runAdminDiagnostics(env) {
     checks,
     errors,
     writeProbe,
-    probeError
+    probeError,
+    storageProbe,
+    storageError
   };
 }
