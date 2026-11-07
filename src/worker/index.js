@@ -1435,7 +1435,7 @@ export default {
             const updated = await supabase.update('tickets','id=eq.'+id,values);
             let saved = Array.isArray(updated) ? updated[0] : null;
             if (!saved) {
-              const verification = await supabase.select('tickets','select=id,status& id=eq.'+id+'&limit=1'.replace(' ', ''));
+              const verification = await supabase.select('tickets','select=id,status&id=eq.'+id+'&limit=1');
               saved = verification?.[0] || null;
             }
             if (!saved || (values.status && saved.status !== values.status)) {
