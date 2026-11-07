@@ -873,7 +873,7 @@ export default {
           const unique=new Map();
           for(const row of body.rows){
             const date=String(row.metric_date||''),metric=String(row.metric||''),value=Number(row.value);
-            if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!allowedMetrics.has(metric)||!Number.isFinite(value)||value<0)continue;
+                        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!allowedMetrics.has(metric)||!Number.isFinite(value)||value<0)continue;
             const item={source,metric,metric_date:date,value,track_title:cleanText(row.track_title,180),country_code:/^[A-Za-z]{2}$/.test(String(row.country_code||''))?String(row.country_code).toUpperCase():'',city:cleanText(row.city,100)};
             unique.set([item.source,item.metric,item.metric_date,item.track_title,item.country_code,item.city].join('¦'),item);
           }
