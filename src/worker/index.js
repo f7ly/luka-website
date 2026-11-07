@@ -980,6 +980,45 @@ export default {
           return json({ok:true,content_id:contentId});
         }
 
+        // Campaign planning — private artist workspace records stored in Supabase.
+        if (path === '/api/admin/campaigns' && request.method === 'GET') {
+          const supabase=createSupabase(env);
+          const campaigns=await supabase.select('artist_campaigns','select=*&order=created_at.desc');
+          return json({campaigns});
+        }
+        if (path === '/api/admin/campaigns' && request.method === 'POST') {
+          const body=await request.json(),title=cleanText(body.title,140),type=String(body.campaign_type||'release'),status=String(body.status||'draft'),budget=Number(body.budget||0);
+          if(!title)return json({error:'Campaign title is required.'},400);
+          if(!['release','pre_save','social','video','playlist_pitch','other'].includes(type)||!['draft','planned','active','paused','completed'].includes(status))return json({error:'Invalid campaign type or status.'},400);
+          if(!Number.isFinite(budget)||budget<0||budget>10000000)return json({error:'Campaign budget is invalid.'},400);
+          if(body.start_date&&body.end_date&&String(body.end_date)<String(body.start_date))return json({error:'End date cannot be before start date.'},400);
+          const landing=String(body.landing_url||'').trim();if(landing){try{if(new URL(landing).protocol!=='https:')throw Error();}catch{return json({error:'Campaign destination must be a valid HTTPS URL.'},400)}}
+          const supabase=createSupabase(env),payload={title,campaign_type:type,status,release_id:body.release_id?Number(body.release_id):null,goal:cleanText(body.goal,500),budget,start_date:body.start_date||null,end_date:body.end_date||null,landing_url:landing,notes:cleanText(body.notes,5000)};
+          const inserted=await supabase.insert('artist_campaigns',payload),id=Number(inserted?.[0]?.id||0);
+          await recordStudioActivity(env,'created','campaign',id,'Created campaign: '+title);
+          return json({ok:true,id});
+        }
+        const campaignMatch=path.match(/^\/api\/admin\/campaigns\/(\d+)$/);
+        if(campaignMatch&&request.method==='PUT'){
+          const id=Number(campaignMatch[1]),body=await request.json(),title=cleanText(body.title,140),type=String(body.campaign_type||'release'),status=String(body.status||'draft'),budget=Number(body.budget||0);
+          if(!title)return json({error:'Campaign title is required.'},400);
+          if(!['release','pre_save','social','video','playlist_pitch','other'].includes(type)||!['draft','planned','active','paused','completed'].includes(status))return json({error:'Invalid campaign type or status.'},400);
+          if(!Number.isFinite(budget)||budget<0||budget>10000000)return json({error:'Campaign budget is invalid.'},400);
+          if(body.start_date&&body.end_date&&String(body.end_date)<String(body.start_date))return json({error:'End date cannot be before start date.'},400);
+          const landing=String(body.landing_url||'').trim();if(landing){try{if(new URL(landing).protocol!=='https:')throw Error();}catch{return json({error:'Campaign destination must be a valid HTTPS URL.'},400)}}
+          const supabase=createSupabase(env),payload={title,campaign_type:type,status,release_id:body.release_id?Number(body.release_id):null,goal:cleanText(body.goal,500),budget,start_date:body.start_date||null,end_date:body.end_date||null,landing_url:landing,notes:cleanText(body.notes,5000),updated_at:new Date().toISOString()};
+          const updated=await supabase.update('artist_campaigns','id=eq.'+id,payload);
+          if(!updated?.length)return json({error:'Campaign not found.'},404);
+          await recordStudioActivity(env,'updated','campaign',id,'Updated campaign: '+title);
+          return json({ok:true,id});
+        }
+        if(campaignMatch&&request.method==='DELETE'){
+          const id=Number(campaignMatch[1]),supabase=createSupabase(env),deleted=await supabase.remove('artist_campaigns','id=eq.'+id);
+          if(!deleted?.length)return json({error:'Campaign not found.'},404);
+          await recordStudioActivity(env,'deleted','campaign',id,'Deleted campaign');
+          return json({ok:true,id});
+        }
+
         // Artist milestones — manually verified achievements, never inferred from fabricated stream data.
         if (path === '/api/admin/milestones' && request.method === 'GET') {
           const supabase = createSupabase(env);

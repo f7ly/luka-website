@@ -63,3 +63,10 @@ Never expose the Supabase service-role/secret key to browser JavaScript, HTML, p
 - The Worker accesses these records server-side with its Supabase service credential. Public and authenticated Data API roles have no table grants; RLS remains enabled.
 
 - `artist_metrics` stores normalized platform report metrics imported by the artist (plays, listeners, Shazam count, radio spins, purchases and video views). It does not claim live Apple Music API access. The admin Worker is the only application writer/reader.
+
+## Campaign planning
+
+- `artist_campaigns` stores private campaign plans for releases, pre-saves, social rollouts, videos, playlist pitching and other promotional work.
+- Campaign records include status, linked release, goal, planned budget in SAR, start/end dates, destination URL and working notes.
+- Records are private to the Worker service role. Anonymous and authenticated Data API roles have no table grants; RLS is enabled.
+- Campaign plans are planning records only. They do not submit Spotify playlist pitches, purchase ads, create pre-saves or report campaign conversions automatically.
