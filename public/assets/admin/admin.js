@@ -37,7 +37,6 @@ async function login(e){e.preventDefault();const b=$('button[type=submit]',e.cur
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginPassword').value=''}
 async function load(k){if(!titles[k])return;state.section=k;$('#topTitle').textContent=titles[k];$$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));$('#sidebar').classList.remove('open');$('#page').innerHTML='<div class="loading">LOADING '+esc(k.toUpperCase())+'…</div>';try{const fn=pages[k];if(!fn)throw new Error('Section is not available');await fn()}catch(err){$('#page').innerHTML='<div class="error-banner">'+esc(err.message)+'</div><button class="btn" data-action="reload-page">Retry</button>';if(err.status===401)logout()}}
 const moduleContext={state,$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal};
-const catalogModule=window.LuKaStudioModules?.catalog?.(moduleContext)||{};
 const growthModule=window.LuKaStudioModules?.growth?.(moduleContext)||{};
 const libraryModule=window.LuKaStudioModules?.['library-media']?.(moduleContext)||{};
 const websiteModule=window.LuKaStudioModules?.website?.(moduleContext)||{};
@@ -46,7 +45,6 @@ const operationsModule=window.LuKaStudioModules?.operations?.(moduleContext)||{}
 const youtubeModule=window.LuKaStudioModules?.youtube?.(moduleContext)||{};
 const teamModule=window.LuKaStudioModules?.team?.(moduleContext)||{};
 const profileModule=window.LuKaStudioModules?.profile?.(moduleContext)||{};
-const {loadCatalog,contentForm,saveContent,loadReleases,showRelease,saveRelease,saveLyrics}=catalogModule;
 const {loadCampaigns,campaignForm,saveCampaign,loadMilestones,milestoneForm,saveMilestone}=growthModule;
 const {loadLibrary,libraryForm,saveLibrary,loadMedia,uploadMedia}=libraryModule;
 const {loadBuilder,saveBuilder,loadLinks,saveLinks}=websiteModule;
@@ -55,17 +53,21 @@ const {loadActivity,loadSystem}=operationsModule;
 const {loadYoutube,uploadYoutubeVideo,connectYoutube,disconnectYoutube}=youtubeModule;
 const {loadTeam,inviteTeamForm,sendTeamInvite,editTeamForm,saveTeamMember}=teamModule;
 const {loadProfile,saveProfile,saveProfileExperience}=profileModule;
-const domains={catalog:catalogModule,growth:growthModule,library:libraryModule,youtube:youtubeModule,profile:profileModule,website:websiteModule,inbox:inboxModule,operations:operationsModule,team:teamModule};
+const domains={growth:growthModule,library:libraryModule,youtube:youtubeModule,profile:profileModule,website:websiteModule,inbox:inboxModule,operations:operationsModule,team:teamModule};
 const sectionRegistry=window.LuKaStudioSections||{};
 const overviewSection=sectionRegistry.overview(moduleContext);
 const analyticsSection=sectionRegistry.analytics(moduleContext);
+const catalogSection=sectionRegistry.catalog(moduleContext);
+const releasesSection=sectionRegistry.releases(moduleContext);
 const {loadOverview}=overviewSection;
 const {loadAnalytics,importForm,importMetrics}=analyticsSection;
+const {loadCatalog,contentForm,saveContent}=catalogSection;
+const {loadReleases,showRelease,saveRelease,saveLyrics}=releasesSection;
 const pages={
 overview:loadOverview,
 analytics:loadAnalytics,
-releases:sectionRegistry.releases(domains),
-catalog:sectionRegistry.catalog(domains),
+releases:loadReleases,
+catalog:loadCatalog,
 library:sectionRegistry.library(domains),
 media:sectionRegistry.media(domains),
 campaigns:sectionRegistry.campaigns(domains),
