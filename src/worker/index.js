@@ -832,7 +832,13 @@ export default {
       }
       if (path === '/api/logout' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
-        await deleteAdminSession(request, env);
+        // Always expire the browser cookie, even if Supabase is temporarily unavailable.
+        // The database row contains only a token hash and expires naturally after 30 days.
+        try {
+          await deleteAdminSession(request, env);
+        } catch (error) {
+          console.error('Supabase admin logout cleanup failed:', error && error.stack ? error.stack : error);
+        }
         return json({ ok: true }, 200, { 'set-cookie': clearAdminCookie() });
       }
       if (path === '/api/session' && request.method === 'GET') {
