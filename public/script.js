@@ -16,8 +16,8 @@
   
   const CONFIG = {
     animations: {
-      preloaderMinTime: 0,
-      preloaderFallback: 8000,
+      preloaderMinTime: 10000,
+      preloaderFallback: 15000,
       cursorDotSpeed: 0.5,
       cursorFollowerSpeed: 0.15,
       revealThreshold: 0.15,
@@ -286,7 +286,7 @@
       let minimumTimer = null;
       this.creditTimer = setTimeout(() => {
         if (this.element && !this.hasHidden) this.element.classList.add('show-credit');
-      }, 2200);
+      }, 5200);
 
       const revealWhenReady = () => {
         if (!loadComplete || this.hasHidden) return;
@@ -463,12 +463,12 @@
     observer: null,
     init() {
       if (!CONFIG.features.revealAnimations) return;
-      const elements = $(SELECTORS.revealElements);
+      const elements = $$(SELECTORS.revealElements);
       if (!elements.length) return;
-      // Render every scene on the first page entry. Do not leave visual sections
-      // hidden until the visitor scrolls; the intro/audio experience starts together.
-      elements.forEach((el) => el.classList.add('visible'));
-      return;
+      if (!('IntersectionObserver' in window) || prefersReducedMotion) {
+        elements.forEach((el) => el.classList.add('visible'));
+        return;
+      }
       this.observer = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
