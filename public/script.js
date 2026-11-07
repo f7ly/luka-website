@@ -1372,9 +1372,6 @@
         // Published Audio and Video library items are part of the public CMS feed.
         // Render each category independently so a missing media file cannot hide
         // the other library or the rest of the homepage.
-        const publishedLibrary = Array.isArray(data.studioLibrary)
-          ? data.studioLibrary.filter(item => Number(item.published) === 1)
-          : [];
         const renderPublicLibrary = (category, rootId, gridId) => {
           const root = document.getElementById(rootId);
           const grid = document.getElementById(gridId);
