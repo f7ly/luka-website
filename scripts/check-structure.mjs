@@ -29,6 +29,19 @@ assert.ok(!/env\\.DB/.test(diagnostics), 'Diagnostics must not query legacy D1')
 assert.ok(worker.includes("const releaseMetadataMatch = path.match"), 'Release metadata route must be present');
 assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'GET')"), 'Release metadata read handler must be present');
 assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'PUT')"), 'Release metadata save handler must be present');
+assert.ok(diagnostics.includes("'youtube_oauth_states'"), 'Diagnostics must check YouTube OAuth state storage');
+assert.ok(adminJs.includes("/api/admin/releases/"), 'Admin must call release metadata endpoints');
+assert.ok(!adminJs.includes('D1 responding') && !adminJs.includes('D1 write / read / delete'), 'Admin diagnostics must describe Supabase, not D1');
+
+const buttonIds = [...adminHtml.matchAll(/<button\\b[^>]*\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+for (const id of buttonIds) {
+  assert.ok(adminJs.includes('#' + id), 'Admin button has no JS binding reference: ' + id);
+}
+const formIds = [...adminHtml.matchAll(/<form\\b[^>]*\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+for (const id of formIds) {
+  assert.ok(adminJs.includes('#' + id), 'Admin form has no JS binding reference: ' + id);
+}
+
 assert.ok(wrangler.includes('main = "worker.js"'), 'Wrangler must keep the stable root entrypoint');
 assert.ok(wrangler.includes('directory = "./public"'), 'Wrangler must serve static assets from public/');
 assert.ok(wrangler.includes('keep_vars = true'), 'Deployments must preserve dashboard variables');
