@@ -62,3 +62,8 @@ assert.ok(worker.includes("path === '/api/admin/milestones'") && worker.includes
 assert.ok(js.includes('data-form="metrics-import"') && js.includes("function parseMetricsCsv"), 'Trends must import normalized artist report CSV files');
 assert.ok(js.includes('data-action="download-metrics-template"') && js.includes("/api/admin/metrics/import"), 'Trends report template and import action must be wired');
 assert.ok(worker.includes("path === '/api/admin/metrics'") && worker.includes("artist_metrics"), 'Worker must query and store imported artist metrics');
+assert.ok(js.includes("'campaigns'") && js.includes("function campaignRows()") && js.includes("function campaignForm(x={})"), 'Campaign Manager must render and edit campaign plans');
+assert.ok(js.includes("data-form=\"campaign\"") && js.includes("/api/admin/campaigns"), 'Campaign forms must persist through the admin API');
+assert.ok(worker.includes("path === '/api/admin/campaigns'") && worker.includes("artist_campaigns"), 'Worker must expose Supabase campaign CRUD');
+assert.ok(js.includes("a==='new-campaign'") && js.includes("a==='delete-campaign'"), 'Campaign create and delete actions must be wired');
+assert.ok(html.includes('studio-dark.css') && html.includes('content=\"#090a0c\"') && !html.includes('\\\\n<link'), 'Admin must load its dark LuKa theme without malformed stylesheet markup');
