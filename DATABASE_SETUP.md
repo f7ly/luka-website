@@ -68,5 +68,5 @@ Never expose the Supabase service-role/secret key to browser JavaScript, HTML, p
 
 - `artist_campaigns` stores private campaign plans for releases, pre-saves, social rollouts, videos, playlist pitching and other promotional work.
 - Campaign records include status, linked release, goal, planned budget in SAR, start/end dates, destination URL and working notes.
-- Records are private to the Worker service role. Anonymous and authenticated Data API roles have no table grants; RLS is enabled.
+- Records and identity-sequence access are private to the Worker service role. Anonymous and authenticated Data API roles have no table or sequence grants; RLS is enabled.
 - Campaign plans are planning records only. They do not submit Spotify playlist pitches, purchase ads, create pre-saves or report campaign conversions automatically.
