@@ -2182,3 +2182,9 @@ html[lang="ar"] .hero-title .outline > span {
 .studio-public-open:hover{border-color:var(--text)}
 @media(max-width:700px){.studio-public-grid{grid-template-columns:1fr}.studio-public-card{grid-template-columns:76px minmax(0,1fr);gap:12px;padding:11px}.studio-public-cover{width:76px;height:76px}.studio-public-copy h4{font-size:13px}.studio-public-copy audio{height:32px}}
 @media(prefers-reduced-motion:reduce){.studio-public-card{transition:none!important}}
+
+
+/* Minimal persistent background sound toggle */
+.luka-sound-toggle{position:fixed;right:22px;bottom:24px;z-index:var(--z-player);border:1px solid rgba(255,255,255,.32);border-radius:999px;background:rgba(10,10,10,.82);backdrop-filter:blur(12px);color:#eee;padding:10px 14px;font:10px var(--font-mono);letter-spacing:.12em;cursor:pointer;transition:background .2s,border-color .2s}
+.luka-sound-toggle:hover{background:#eee;color:#080808;border-color:#eee}
+@media(max-width:768px){.luka-sound-toggle{right:14px;bottom:18px;padding:9px 12px}}
