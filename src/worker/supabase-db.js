@@ -145,3 +145,50 @@ export function createSupabase(env) {
     }
   });
 }
+
+
+// Supabase Storage adapter. All uploads and object management stay server-side.
+const STORAGE_BUCKET = 'luka-media';
+function storagePath(key) {
+  return String(key || '').split('/').map(part => encodeURIComponent(part)).join('/');
+}
+export function createSupabaseStorage(env) {
+  const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+  if (!baseUrl || !/^https:\/\//i.test(baseUrl) || !serviceKey) throw new Error('Supabase Storage configuration is missing.');
+  const headers = { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}) };
+  async function request(path, options = {}) {
+    const response = await fetch(baseUrl + '/storage/v1' + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    if (!response.ok) {
+      const raw = await response.text();
+      let message = 'Supabase Storage request failed (' + response.status + ')';
+      try { const parsed = JSON.parse(raw); message = parsed.message || parsed.error || parsed.statusCode || message; } catch {}
+      const error = new Error(String(message).slice(0, 400)); error.status = response.status; throw error;
+    }
+    return response;
+  }
+  return Object.freeze({
+    async upload(key, body, { contentType = 'application/octet-stream', upsert = true } = {}) {
+      const response = await request('/object/' + STORAGE_BUCKET + '/' + storagePath(key), {
+        method: 'POST', headers: { 'content-type': contentType, 'x-upsert': upsert ? 'true' : 'false', 'cache-control': 'max-age=31536000' }, body
+      });
+      return response.json();
+    },
+    async download(key) {
+      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
+    },
+    async list(prefix = '', { limit = 100, offset = 0 } = {}) {
+      const response = await request('/object/list/' + STORAGE_BUCKET, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prefix, limit, offset, sortBy: { column: 'name', order: 'asc' } })
+      });
+      return response.json();
+    },
+    async remove(key) {
+      const response = await request('/object/' + STORAGE_BUCKET, {
+        method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: [String(key || '')] })
+      });
+      return response.json().catch(() => ({}));
+    }
+  });
+}
