@@ -93,7 +93,7 @@ async function loadProfile(){
   textarea('Profile bio','bio',cfg.bio||s.artist_bio||'',true)+
   field('Badges (comma separated)','badges',Array.isArray(cfg.badges)?cfg.badges.join(', '):'Official Artist, Musician')+
   textarea('Social / streaming buttons (one per line: Label | https://url)','links',linksText,true)+
-  '</div><div class="notice-banner">Profile card tilt, background effects, badges, link buttons and audio player are rendered on the public website. Use public HTTPS image/audio URLs or files uploaded to the Media Vault.</div><div class="form-actions"><button type="button" class="btn" data-action="close-modal"> </button><button class="btn primary" type="submit">Save profile experience</button></div></form></section>';
+  '</div><div class="notice-banner">Profile card tilt, background effects, badges, link buttons and audio player are rendered on the public website. Use public HTTPS image/audio URLs or files uploaded to the Media Vault.</div><div class="form-actions"><button class="btn primary" type="submit">Save profile experience</button></div></form></section>';
 }
 async function saveProfile(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));await api('/api/admin/settings',{method:'PUT',body:json(d)});toast('Artist information updated');await loadProfile()}
 async function saveProfileExperience(e){
