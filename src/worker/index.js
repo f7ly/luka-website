@@ -1364,7 +1364,7 @@ export default {
           if (file.size > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
           const mime = String(file.type || '').toLowerCase();
           const ext = safeExt(file.name);
-          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
+          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','ape','mpc','wv','dsf','dff','tta','tak','ra','ram','ac3','eac3','dts','m4r','voc','snd','spx','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
           if (!(mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/')) && !allowedExt.includes(ext)) {
             return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
           }
