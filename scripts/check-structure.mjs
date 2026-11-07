@@ -85,3 +85,14 @@ assert.ok(platform.includes('xhr.upload.onprogress') && platform.includes('Supab
 assert.ok(platformCss.includes('@media(max-width:800px)') && platformCss.includes('.sidebar.open'), 'Studio platform must have a mobile navigation drawer');
 assert.ok(platform.includes('parseCsv') && platform.includes('/api/admin/metrics/import'), 'Analytics must import real CSV reports');
 assert.ok(platform.includes('THIRD_PARTY_NOTICES.md'), 'Third-party inspirations must be documented');
+
+
+// Artist profile builder is backed by Supabase settings and rendered publicly.
+const publicScript = read('public/script.js');
+const publicHtml = read('public/index.html');
+const profileCss = read('public/assets/artist-profile.css');
+assert.ok(worker.includes("'profile_config'") && worker.includes("key === 'profile_config' ? 12000"), 'Worker settings API must persist structured artist profile config');
+assert.ok(platform.includes('profileExperienceForm') && platform.includes('saveProfileExperience') && platform.includes('profile_config'), 'Studio must expose the full artist profile builder');
+assert.ok(publicScript.includes('renderArtistProfile(s)') && publicScript.includes('lukaProfileExperience'), 'Public website must render the saved artist profile');
+assert.ok(publicHtml.includes('artist-profile.css') && profileCss.includes('.lpe-card'), 'Public artist profile must load its dedicated visual system');
+assert.ok(publicScript.includes('lpe-effect-') && publicScript.includes('data-lpe-tilt'), 'Profile must support background effects and 3D card interaction');
