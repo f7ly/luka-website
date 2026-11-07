@@ -86,3 +86,14 @@
 @media(max-width:900px){#page[data-section]>.page-heading{align-items:flex-start;flex-direction:column;padding:22px}#page[data-section] .heading-actions{width:100%}#page[data-section] .heading-actions .btn{flex:1}#page[data-section="releases"] #releaseEditor .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){#page[data-section]>.page-heading{padding:19px;border-radius:15px}#page[data-section]>.page-heading h2{font-size:27px}#page[data-section] .kpi{min-height:105px;padding:14px}#page[data-section] .kpi strong{font-size:23px}#page[data-section] .panel{border-radius:13px}#page[data-section] .toolbar{align-items:stretch}#page[data-section="releases"] #releaseEditor .form-grid,#page[data-section="links"] .form-grid{grid-template-columns:1fr}#page[data-section="catalog"] #catalogSearch{max-width:none;width:100%}#page[data-section="media"] .file-drop{padding:16px}}
 @media(prefers-reduced-motion:reduce){#page[data-section] *{transition:none!important}}
+
+/* Ticket inbox conversation layout */
+.ticket-modal-summary,.ticket-modal-thread{margin:14px 0;padding:16px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.025)}
+.ticket-modal-thread{max-height:52vh;overflow:auto}
+.ticket-thread-message{padding:14px 15px;margin:10px 0;border:1px solid rgba(255,255,255,.1);border-radius:13px;background:rgba(255,255,255,.035)}
+.ticket-thread-message.visitor{border-inline-start:2px solid rgba(210,216,225,.65)}
+.ticket-thread-message.admin{border-inline-start:2px solid rgba(145,161,184,.7);background:rgba(125,140,165,.07)}
+.ticket-thread-message header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#cbd0d8;font-size:11px}
+.ticket-thread-message time{color:#858c97;font:10px "DM Mono",monospace;direction:ltr}
+.ticket-thread-message p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;color:#f0f1f3}
+.ticket-thread-message a{color:#d8dce3;font-size:11px}
