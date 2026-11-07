@@ -723,7 +723,7 @@
       // Audio must initialize even when the optional bottom player bar is absent.
       if (!this.audio) {
         this.audio = new Audio();
-        this.audio.preload = 'metadata';
+        this.audio.preload = 'auto';
         this.audio.addEventListener('timeupdate', () => this.updateProgress());
         this.audio.addEventListener('loadedmetadata', () => {
           if (this.durationEl) this.durationEl.textContent = formatTime(this.audio.duration);
@@ -764,7 +764,7 @@
     },
 
     isAudioUrl(value) {
-      return /\.(mp3|m4a|aac|wav|ogg|oga|flac)(?:[?#].*)?$/i.test(String(value || ''));
+      return /\.(mp3|m4a|m4b|aac|wav|wave|ogg|oga|opus|flac|aif|aiff|caf|mp2|mpga)(?:[?#].*)?$/i.test(String(value || ''));
     },
 
     isVideoUrl(value) {
@@ -1370,10 +1370,16 @@
   const PublicData = {
     async load() {
       try {
+        // Visit analytics must never delay the public music/catalog payload.
         try {
           if (!sessionStorage.getItem('luka_visit_tracked')) {
-            const visitResponse = await fetch('/api/visit', { method: 'POST', keepalive: true });
-            if (visitResponse.ok) sessionStorage.setItem('luka_visit_tracked', '1');
+            fetch('/api/visit', { method: 'POST', keepalive: true })
+              .then(response => {
+                if (response.ok) {
+                  try { sessionStorage.setItem('luka_visit_tracked', '1'); } catch {}
+                }
+              })
+              .catch(() => {});
           }
         } catch {}
         const data = await fetchJSON(CONFIG.api.publicData);
@@ -1443,6 +1449,8 @@
           playerRoot.hidden = false;
           let activeIndex = 0;
           let seeking = false;
+          let pendingAutoplay = false;
+          let playbackAttempt = null;
           // Keep the native media element as the playback path so iOS Safari can
           // continue audio in the background without a suspended Web Audio graph.
           audio.preload = 'auto';
@@ -1459,9 +1467,8 @@
               const destination = safeURL(item.external_url || '');
               const embedUrl = destination ? platformEmbedURL(destination, true) : '';
               if (!embedUrl || !platformFrame || !platformEmbed) return false;
-              if (activePlatformEmbed !== embedUrl || fromUserGesture) {
+              if (activePlatformEmbed !== embedUrl) {
                 activePlatformEmbed = embedUrl;
-                if (fromUserGesture && platformFrame.src) platformFrame.src = 'about:blank';
                 platformFrame.src = embedUrl;
               }
               platformEmbed.hidden = false;
@@ -1472,23 +1479,39 @@
                 toggle.setAttribute('aria-label','Use the embedded streaming player');
                 toggle.title = 'Use the embedded streaming player';
               }
+              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar'
+                ? 'إذا لم يبدأ البث تلقائيًا، اضغط تشغيل داخل مشغّل المنصة.'
+                : 'If streaming does not start automatically, press play inside the platform player.';
               return true;
             }
-            try {
-              // Call play() before any awaited Web Audio work so iOS Safari can
-              // associate it with the visitor's actual tap gesture.
-              const playback = audio.play();
-              await playback;
-              if (playerStatus) playerStatus.textContent = '';
+            if (!audio.paused) {
+              pendingAutoplay = false;
               return true;
-            } catch (error) {
-              if (toggle) {
-                toggle.setAttribute('aria-label','Tap to start playback');
-                toggle.title = 'Your browser may require a tap to play sound';
+            }
+            if (playbackAttempt) return playbackAttempt;
+            playbackAttempt = (async () => {
+              try {
+                // Invoke play synchronously in the gesture path for iOS Safari.
+                const playback = audio.play();
+                await playback;
+                pendingAutoplay = false;
+                if (playerStatus) playerStatus.textContent = '';
+                return true;
+              } catch (error) {
+                pendingAutoplay = true;
+                if (toggle) {
+                  toggle.setAttribute('aria-label','Tap to start playback');
+                  toggle.title = 'Your browser may require a tap to play sound';
+                }
+                if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar'
+                  ? 'الصوت جاهز؛ اضغط تشغيل إذا منع المتصفح التشغيل التلقائي.'
+                  : 'Audio is ready. Press play if your browser blocks autoplay.';
+                return false;
+              } finally {
+                playbackAttempt = null;
               }
-              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'اضغط تشغيل لبدء الموسيقى؛ قد يمنع المتصفح التشغيل التلقائي.' : 'Press play to start music; your browser may block autoplay.';
-              return false;
-            }
+            })();
+            return playbackAttempt;
           };
           const clock = value => {
             const seconds = Number(value);
@@ -1533,7 +1556,17 @@
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
             if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
             playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
-            if (autoplay && hasDirectAudio) audio.play().catch(() => { if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'اضغط تشغيل لبدء الموسيقى.' : 'Press play to start music.'; });
+            pendingAutoplay = Boolean(autoplay);
+            if (pendingAutoplay) {
+              const startWhenReady = () => {
+                if (pendingAutoplay) attemptStart(false);
+              };
+              if (hasDirectAudio && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+                audio.addEventListener('canplay', startWhenReady, { once: true });
+              } else {
+                startWhenReady();
+              }
+            }
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
@@ -1577,7 +1610,19 @@
               if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
               seeking = false;
             });
-            audio.addEventListener('canplay', () => { if (playerStatus) playerStatus.textContent = ''; });
+            audio.addEventListener('canplay', () => {
+              if (playerStatus && !pendingAutoplay) playerStatus.textContent = '';
+              if (pendingAutoplay && audio.paused) attemptStart(false);
+            });
+            audio.addEventListener('playing', () => {
+              pendingAutoplay = false;
+              if (playerStatus) playerStatus.textContent = '';
+            });
+            audio.addEventListener('stalled', () => {
+              if (playerStatus && audio.paused) playerStatus.textContent = document.documentElement.lang === 'ar'
+                ? 'الاتصال بالصوت متوقف مؤقتًا؛ جارٍ إعادة المحاولة.'
+                : 'Audio is buffering. Waiting for the connection…';
+            });
             audio.addEventListener('error', () => {
               if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'تعذر تشغيل هذا الملف الصوتي؛ تحقق من الرابط أو صيغة الملف.' : 'Unable to play this audio file. Check its link or format.';
               if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Retry playback'); }
@@ -1587,25 +1632,28 @@
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
           renderTrack(0, true);
-          // Request playback as soon as the first direct-audio track is ready.
-          // Browsers may still require a user gesture before audible playback.
-          const startFirstTrack = () => { attemptStart(); };
-          if (audioItems[0]?.media_url) {
-            if (audio.readyState >= 2) startFirstTrack();
-            else audio.addEventListener('canplay', startFirstTrack, { once:true });
-          } else {
-            startFirstTrack();
-          }
+          // Keep a single, page-wide gesture fallback. This is required on iOS
+          // because audible autoplay is intentionally blocked until user interaction.
           const unlockOnFirstGesture = async event => {
-            if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext')) return;
+            if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek')) return;
             const started = await attemptStart(true);
-            if (started) {
+            if (started && safeURL(audioItems[activeIndex]?.media_url)) {
               document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
               document.removeEventListener('keydown', unlockOnFirstGesture, true);
             }
           };
           document.addEventListener('pointerdown', unlockOnFirstGesture, true);
           document.addEventListener('keydown', unlockOnFirstGesture, true);
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+              attemptStart(false);
+            }
+          });
+          window.addEventListener('pageshow', () => {
+            if (pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+              attemptStart(false);
+            }
+          });
         } else if (playerRoot) {
           playerRoot.hidden = true;
           playerRoot.closest('#featuredFrequencySlot')?.classList.add('is-empty');
@@ -1760,6 +1808,27 @@
           }
           Player.init([track]);
           Player.currentIndex = 0;
+          // The frequency deck is the primary player when the studio library
+          // contains audio. Otherwise use the selected featured release as the
+          // page-entry soundtrack, with an iOS-safe first-gesture retry.
+          if (!audioItems.length) {
+            const featuredAudioUrl = safeURL(track.file_url || '');
+            const isDirectFeaturedAudio = !!featuredAudioUrl && Player.isAudioUrl(featuredAudioUrl);
+            Player.playCurrent();
+            if (isDirectFeaturedAudio) {
+              const unlockFeaturedAudio = event => {
+                if (event.target?.closest?.('.vinyl-wrap .play-btn, #playPauseTrack, #prevTrack, #nextTrack')) return;
+                if (Player.audio && !Player.audio.paused) {
+                  document.removeEventListener('pointerdown', unlockFeaturedAudio, true);
+                  document.removeEventListener('keydown', unlockFeaturedAudio, true);
+                  return;
+                }
+                Player.playCurrent();
+              };
+              document.addEventListener('pointerdown', unlockFeaturedAudio, true);
+              document.addEventListener('keydown', unlockFeaturedAudio, true);
+            }
+          }
         } else {
           if (titleEl) delete titleEl.dataset.cmsFeatured;
           if (trackLabelEl && s.track_label) trackLabelEl.textContent = s.track_label;
