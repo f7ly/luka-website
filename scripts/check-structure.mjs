@@ -63,11 +63,13 @@ assert.ok(publicJs.includes('/api/public/tickets'), 'Public ticket form must hav
 assert.ok(worker.includes("path === '/api/public/tickets'"), 'Public ticket creation route must exist');
 
 
-const buttonIds = [...adminHtml.matchAll(/<button\\b[^>]*\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+const buttonIds = [...adminHtml.matchAll(/<button\b[^>]*\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+assert.ok(buttonIds.length > 0, 'Button binding check must inspect actual admin buttons');
 for (const id of buttonIds) {
   assert.ok(adminJs.includes('#' + id), 'Admin button has no JS binding reference: ' + id);
 }
-const formIds = [...adminHtml.matchAll(/<form\\b[^>]*\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+const formIds = [...adminHtml.matchAll(/<form\b[^>]*\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+assert.ok(formIds.length > 0, 'Form binding check must inspect actual admin forms');
 for (const id of formIds) {
   assert.ok(adminJs.includes('#' + id), 'Admin form has no JS binding reference: ' + id);
 }
