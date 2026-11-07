@@ -1332,6 +1332,13 @@
               if (parts.length >= 2 && ['track','album','playlist','episode','show'].includes(parts[0]))
                 return 'https://open.spotify.com/embed/' + parts[0] + '/' + parts[1] + '?utm_source=generator' + (autoplay ? '&autoplay=1' : '');
             }
+            if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(url.hostname)) {
+              let videoId='';
+              if(url.hostname==='youtu.be')videoId=url.pathname.split('/').filter(Boolean)[0]||'';
+              else if(url.pathname==='/watch')videoId=url.searchParams.get('v')||'';
+              else {const match=url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/);if(match)videoId=match[1];}
+              if(videoId)return 'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?autoplay='+(autoplay?'1':'0')+'&rel=0&modestbranding=1';
+            }
             if (url.hostname.includes('soundcloud.com'))
               return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=' + (autoplay ? 'true' : 'false') + '&visual=true';
           } catch {}
