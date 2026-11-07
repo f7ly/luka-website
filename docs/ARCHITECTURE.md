@@ -18,8 +18,9 @@
 ## Admin control room
 
 - `public/admin.html` is the markup shell and login bootstrap.
-- `public/assets/admin/admin.js` owns navigation, form handlers, list rendering and same-origin API calls.
-- `public/assets/admin/admin.css` owns control-room presentation.
+- `public/assets/admin/platform.js` owns navigation, routing, shared API calls and form handlers.
+- `public/assets/admin/platform.css` owns the Studio presentation.
+- Feature modules under `public/assets/admin/modules/` own their corresponding dashboard sections.
 - The session cookie is HttpOnly; admin requests use same-origin credentials.
 - Admin diagnostics verify database tables and perform temporary database and Storage write/read/delete probes, cleaning up both probes afterward.
 
