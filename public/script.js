@@ -1125,16 +1125,17 @@
       document.getElementById('lukaProfileExperience')?.remove();
       return;
     }
-    const hero = document.querySelector('.hero');
-    if (!hero) return;
+    const musicSection = document.querySelector('#music');
+    if (!musicSection) return;
     let root = document.getElementById('lukaProfileExperience');
     if (!root) {
       root = document.createElement('section');
       root.id = 'lukaProfileExperience';
       root.className = 'lpe-section';
       root.setAttribute('aria-label', 'LuKa artist profile');
-      hero.insertAdjacentElement('afterend', root);
     }
+    // The artist profile is the second content section, after The Sound.
+    if (musicSection.nextElementSibling !== root) musicSection.insertAdjacentElement('afterend', root);
     const safeText = value => escapeHtml(String(value || ''));
     const name = config.displayName || settings.artist_name || 'LuKa';
     const username = config.username || '@notlwka';
@@ -1161,8 +1162,14 @@
     root.style.setProperty('--lpe-accent', profileAccent);
     root.style.setProperty('--lpe-cover', background ? 'url("' + background.replace(/"/g,'%22') + '")' : 'none');
     root.innerHTML =
-      '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
-      '<div class="lpe-card" data-lpe-tilt>' +
+      '<div class="container lpe-container">' +
+        '<div class="section-header lpe-section-header">' +
+          '<div><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
+          '<h2 class="section-title"><span data-en="The" data-ar="عالم">The</span> <span class="italic" data-en="Artist." data-ar="الفنان.">Artist.</span></h2></div>' +
+          '<span class="lpe-header-note">LUKA / OFFICIAL PROFILE</span>' +
+        '</div>' +
+        '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
+        '<div class="lpe-card" data-lpe-tilt>' +
         '<div class="lpe-cover"></div>' +
         '<div class="lpe-profile-main">' +
           '<div class="lpe-avatar">' + (avatar ? '<img src="' + avatar + '" alt="' + safeText(name) + '">' : '<span>L</span>') + '</div>' +
@@ -1173,6 +1180,7 @@
           (playlist.length ? '<div class="lpe-audio" id="lpeAudioPlayer"><div class="lpe-audio-meta"><small>NOW PLAYING</small><b id="lpeSongTitle">' + safeText(playlist[0].title) + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio id="lpeAudio" preload="metadata"></audio><div class="lpe-audio-controls"><div class="lpe-audio-transport"><button type="button" data-lpe-prev aria-label="Previous track">|◀</button><button type="button" data-lpe-play aria-label="Play or pause">▶</button><button type="button" data-lpe-next aria-label="Next track">▶|</button></div><div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div><input data-lpe-volume type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div></div>' : '') +
         '</div>' +
         '<div class="lpe-card-foot"><span>LuKa / ARTIST PROFILE</span><span>EST. IN SOUND</span></div>' +
+        '</div>' +
       '</div>';
     const card = root.querySelector('[data-lpe-tilt]');
     if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
