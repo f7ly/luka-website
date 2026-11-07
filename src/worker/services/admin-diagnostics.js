@@ -4,6 +4,7 @@ const TABLES = [
   ['content', 'id'],
   ['site_places', 'visit_date'],
   ['artist_milestones', 'id'],
+  ['artist_metrics', 'id'],
   ['settings', 'key'],
   ['studio_library', 'id'],
   ['release_metadata', 'content_id'],
