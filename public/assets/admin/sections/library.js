@@ -47,8 +47,8 @@ root.LuKaStudioSections.library=function(ctx){
    textarea('Description (optional)','description',v.description||'',true)+
    '<div class="field wide library-source-field" id="libraryPlatformField" hidden><label>STREAMING LINK</label><input type="url" name="external_url" id="libraryPlatformUrl" value="'+esc(v.external_url||'')+'" placeholder="Paste Spotify, Apple Music or SoundCloud track link"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewLink">Fetch title & cover</button><span id="libraryPreviewStatus" class="muted" aria-live="polite">We’ll try to retrieve the title and cover automatically.</span></div><div id="libraryLinkPreview" class="library-link-preview" hidden></div></div>'+
    '<div class="field wide library-source-field" id="libraryDirectField" hidden><label>DIRECT AUDIO URL OR YOUTUBE LINK</label><input type="url" name="media_url" id="libraryDirectUrl" value="'+esc(initialMode==='direct'?v.media_url||'':'')+'" placeholder="https://…"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewDirect">Fetch title & cover</button><span id="libraryDirectPreviewStatus" class="muted" aria-live="polite">YouTube details and thumbnail can be fetched automatically.</span></div><div id="libraryDirectPreview" class="library-link-preview" hidden></div></div>'+
-   '<input type="hidden" name="artwork_url" value="'+esc(v.artwork_url||'')+'">'+
-   '<div class="field wide library-source-field" id="libraryUploadField"><label>'+(audio?'AUDIO FILE':'MEDIA FILE')+' (OPTIONAL)</label><input type="file" name="audio_file" id="libraryAudioFile" accept="'+(audio?audioAccept:'audio/*,video/*,image/*')+'"><small class="hint">'+(audio?'Choose an audio file. Upload accepts a broad range of extensions; actual playback support depends on the browser codec.':'Choose a media file supported by the browser.')+' Leave empty to keep the current file.</small>'+mediaPreview+'<div class="library-upload-progress" id="libraryAudioProgress" hidden><i></i><span>0%</span></div></div>'+
+   '<input type="hidden" name="artwork_url" value="'+esc(v.artwork_url||'')+'"><input type="hidden" name="current_media_url" value="'+esc(v.media_url||'')+'">'+
+   '<div class="field wide library-source-field" id="libraryUploadField"><label>'+(audio?'AUDIO FILE':'MEDIA FILE')+' (OPTIONAL)</label><input type="file" name="audio_file" id="libraryAudioFile" accept="'+(audio?audioAccept:'audio/*,video/*,image/*')+'"><small class="hint">'+(audio?'Choose an audio file. Upload accepts a broad range of extensions; actual playback support depends on the browser codec.':'Choose a media file supported by the browser.')+' Leave empty to keep the current file.</small>'+mediaPreview+'<label class="library-check"><input type="checkbox" name="remove_media" value="1" '+(!v.media_url?'disabled':'')+'> Remove current media file</label><div class="library-upload-progress" id="libraryAudioProgress" hidden><i></i><span>0%</span></div></div>'+
    '<div class="field wide"><label>ARTWORK / COVER (OPTIONAL)</label><input type="file" name="artwork_file" id="libraryArtworkFile" accept="image/*"><small class="hint">Choose a cover image from your device. No image URL needed.</small>'+coverPreview+'<label class="library-check"><input type="checkbox" name="remove_artwork" value="1" '+(!v.artwork_url?'disabled':'')+'> Remove current cover</label></div>'+
    field('Sort order','sort_order',v.sort_order??0,'number')+
    selectField('Visibility','published',String(v.published??1),[['1','Published'],['0','Draft']])+
@@ -124,8 +124,8 @@ root.LuKaStudioSections.library=function(ctx){
    if(!['audio','video','frequency'].includes(category))throw new Error('Choose a valid collection.');
    if(mode==='upload'){
     raw.external_url='';
-    if(audioFile){setStatus('Uploading media…');raw.media_url=await uploadOptionalFile(audioFile,'libraryAudioProgress');}
-    else if(removeMedia)raw.media_url='';
+    if(audioFile){setStatus('Uploading media and artwork…');raw.media_url=await uploadOptionalFile(audioFile,'libraryAudioProgress');}
+    else raw.media_url=removeMedia?'':String(raw.current_media_url||'');
    }else if(mode==='platform'){
     raw.media_url='';
     const link=String(raw.external_url||'').trim();
@@ -148,8 +148,9 @@ root.LuKaStudioSections.library=function(ctx){
      }else raw.media_url=link;
     }else if(removeMedia)raw.media_url='';
    }else throw new Error('Choose how to add this item.');
-   if(artworkFile){setStatus('Uploading cover…');raw.artwork_url=await uploadOptionalFile(artworkFile,'libraryArtworkProgress');}
+   if(artworkFile){setStatus(audioFile?'Finishing uploads…':'Uploading cover…');raw.artwork_url=await uploadOptionalFile(artworkFile,'libraryArtworkProgress');}
    if(removeArtwork)raw.artwork_url='';
+   delete raw.current_media_url;
    if(!String(raw.title||'').trim())raw.title=audioFile?audioFile.name.replace(/\.[^.]+$/,''):(state.library.find(item=>String(item.id)===id)?.title||'Untitled');
    raw.published=Number(raw.published??1)?1:0;
    raw.sort_order=Number.isFinite(Number(raw.sort_order))?Number(raw.sort_order):0;
