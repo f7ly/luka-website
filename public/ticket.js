@@ -48,7 +48,7 @@
   }
   function buildMessage({name,time,message,image_url,type}){
     return '<article class="message '+type+'"><div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div><div class="message-body">'+escapeHtml(message||'')+'</div>'+
-      (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener"><img src="'+escapeHtml(image_url)+'" alt="مرفق من المحادثة" class="ticket-image"><span>عرض المرفق ↗</span></a>':'')+'</article>';
+      (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</article>';
   }
   function renderTicket(ticket,isAdmin){
     errorView?.classList.add('hidden');
