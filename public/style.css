@@ -2213,3 +2213,48 @@ html[lang="ar"] .hero-title .outline > span {
 #frequencyDeck{scroll-margin-top:100px}
 #frequencyDeck .frequency-deck-heading{margin-bottom:16px}
 #frequencyDeck .frequency-glass-player{box-shadow:0 28px 90px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* =========================================================
+   LuKa / Section 02 — Artist profile + unified glass header
+   ========================================================= */
+#lukaProfileExperience.lpe-section{padding:clamp(76px,9vw,116px) 22px;background:radial-gradient(ellipse at 14% 22%,rgba(196,202,214,.075),transparent 36%),radial-gradient(ellipse at 86% 78%,rgba(115,125,145,.07),transparent 40%),#050607;border-top:1px solid rgba(255,255,255,.075);border-bottom:1px solid rgba(255,255,255,.075)}
+#lukaProfileExperience .lpe-container{position:relative;z-index:1;width:min(100%,1200px);margin-inline:auto}
+#lukaProfileExperience .lpe-section-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 clamp(26px,4vw,44px);padding-bottom:22px;border-bottom:1px solid rgba(255,255,255,.11)}
+#lukaProfileExperience .lpe-header-note{font:9px 'JetBrains Mono',monospace;letter-spacing:.18em;color:#777f89;white-space:nowrap;padding-bottom:7px}
+#lukaProfileExperience .lpe-atmosphere{inset:8% -10%;opacity:.48;filter:blur(54px)}
+#lukaProfileExperience .lpe-card{width:100%;max-width:1000px;margin-inline:auto;border-radius:24px;background:linear-gradient(135deg,rgba(27,30,35,.94),rgba(10,12,15,.94));border-color:rgba(255,255,255,.13);box-shadow:0 30px 100px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.055)}
+#lukaProfileExperience .lpe-cover{height:clamp(115px,18vw,190px)}
+#lukaProfileExperience .lpe-profile-main{padding-inline:clamp(24px,5vw,56px)}
+#lukaProfileExperience .lpe-avatar{width:clamp(82px,10vw,112px);height:clamp(82px,10vw,112px);border-color:#101317}
+#lukaProfileExperience .lpe-identity h2{font-size:clamp(32px,5vw,52px)}
+#lukaProfileExperience .lpe-bio{font-size:clamp(13px,1.3vw,15px);max-width:680px}
+#lukaProfileExperience .lpe-links a{min-height:42px;border-radius:999px;padding-inline:16px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.15)}
+#lukaProfileExperience .lpe-links a:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.36)}
+#lukaProfileExperience .lpe-card-foot{padding:16px clamp(20px,4vw,36px);letter-spacing:.16em}
+.header.cesium-header{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;width:min(94%,1120px);height:72px;min-height:72px;padding:7px 12px;border-radius:999px;background:rgba(13,14,16,.78);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:blur(28px) saturate(135%);-webkit-backdrop-filter:blur(28px) saturate(135%)}
+.header.cesium-header .cesium-nav{gap:clamp(5px,1vw,14px)}
+.header.cesium-header .cesium-icon-link{width:46px;height:46px;flex:0 0 46px;color:#e8eaee}
+.header.cesium-header .cesium-icon-link svg{width:23px;height:23px;stroke-width:1.8}
+.header.cesium-header .cesium-icon-link:hover,.header.cesium-header .cesium-icon-link.cesium-home{background:rgba(255,255,255,.09)}
+.header.cesium-header .cesium-account{height:48px;min-width:clamp(125px,20%,240px);background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.1)}
+.header.cesium-header .cesium-login{font-size:clamp(12px,1.1vw,15px);font-weight:500;letter-spacing:.02em}
+.header.cesium-header .cesium-language{height:38px;min-width:48px;color:#c7cbd2}
+.header.cesium-header .cesium-language svg{width:21px;height:21px;stroke-width:1.8}
+@media(max-width:768px){
+ .header.cesium-header{top:calc(env(safe-area-inset-top,0px) + 8px);width:calc(100% - 22px);height:60px;min-height:60px;padding:5px 6px}
+ .header.cesium-header .cesium-nav{gap:1px}
+ .header.cesium-header .cesium-icon-link{width:clamp(30px,8.6vw,38px);height:38px;flex-basis:clamp(30px,8.6vw,38px)}
+ .header.cesium-header .cesium-icon-link svg{width:20px;height:20px}
+ .header.cesium-header .cesium-account{height:40px;min-width:72px;padding:0 3px}
+ .header.cesium-header .cesium-login{font-size:11px;padding:0 3px}
+ .header.cesium-header .cesium-language{min-width:30px;height:34px;padding:0 2px}
+ .header.cesium-header .cesium-language svg{width:19px;height:19px}
+ #lukaProfileExperience.lpe-section{padding:64px 14px}
+ #lukaProfileExperience .lpe-section-header{align-items:flex-start;flex-direction:column;gap:8px;margin-bottom:24px;padding-bottom:16px}
+ #lukaProfileExperience .lpe-header-note{padding:0;font-size:8px}
+ #lukaProfileExperience .lpe-card{border-radius:20px}
+ #lukaProfileExperience .lpe-cover{height:104px}
+ #lukaProfileExperience .lpe-profile-main{padding:0 20px 26px}
+ #lukaProfileExperience .lpe-card-foot{font-size:7px;padding:13px 16px}
+}
+@media(prefers-reduced-motion:reduce){.header.cesium-header{scroll-behavior:auto}}
