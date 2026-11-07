@@ -1013,8 +1013,8 @@ export default {
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
-        // D1 remains temporarily for admin sessions and YouTube OAuth state/tokens.
-        // One-time, authenticated D1 export for the Supabase migration.
+        // Supabase is the active store for sessions, content, and YouTube OAuth state.
+        // D1 routes below are retained only for explicit legacy export/import operations.
         // Sensitive auth/session and OAuth state tables are deliberately excluded.
         if (path === '/api/admin/export-d1' && request.method === 'GET') {
           await Promise.all([
@@ -1128,7 +1128,7 @@ export default {
           }
         }
 
-        // Supabase connectivity probe. This does not change the active D1 data path.
+        // Supabase connectivity probe for the active primary database.
         if (path === '/api/admin/supabase-status' && request.method === 'GET') {
           try {
             const supabase = createSupabase(env);
