@@ -1158,9 +1158,9 @@
     root.innerHTML =
       '<div class="container lpe-container">' +
         '<div class="section-header lpe-section-header">' +
-          '<div><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
+          '<div class="lpe-heading-main"><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
           '<h2 class="section-title"><span data-en="The" data-ar="عالم">The</span> <span class="italic" data-en="Artist." data-ar="الفنان.">Artist.</span></h2></div>' +
-          '<span class="lpe-header-note">LUKA / OFFICIAL PROFILE</span>' +
+          '<div class="lpe-heading-aside"><span class="lpe-header-index">LK / 02</span><span class="lpe-header-note">OFFICIAL ARTIST PROFILE</span></div>' +
         '</div>' +
         '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
         '<div class="lpe-card" data-lpe-tilt>' +
