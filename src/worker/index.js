@@ -1364,12 +1364,25 @@ export default {
           if (file.size > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
           const mime = String(file.type || '').toLowerCase();
           const ext = safeExt(file.name);
-          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
+          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','ape','mpc','wv','dsf','dff','tta','tak','ra','ram','ac3','eac3','dts','m4r','voc','snd','spx','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
           if (!(mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/')) && !allowedExt.includes(ext)) {
             return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
           }
           const key = `uploads/${crypto.randomUUID()}.${ext || 'bin'}`;
-          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: file.type || 'application/octet-stream' });
+          const audioMimeByExt = {
+            mp3:'audio/mpeg', m4a:'audio/mp4', m4b:'audio/mp4', m4p:'audio/mp4',
+            aac:'audio/aac', m4r:'audio/mp4', wav:'audio/wav', wave:'audio/wav',
+            ogg:'audio/ogg', oga:'audio/ogg', opus:'audio/ogg', flac:'audio/flac',
+            aiff:'audio/aiff', aif:'audio/aiff', alac:'audio/mp4', wma:'audio/x-ms-wma',
+            amr:'audio/amr', '3gp':'audio/3gpp', mka:'audio/x-matroska', caf:'audio/x-caf',
+            au:'audio/basic', mid:'audio/midi', midi:'audio/midi', ape:'audio/ape',
+            mpc:'audio/x-musepack', wv:'audio/wavpack', dsf:'audio/dsf', dff:'audio/dff',
+            tta:'audio/tta', tak:'audio/tak', ra:'audio/vnd.rn-realaudio', ram:'audio/vnd.rn-realaudio',
+            ac3:'audio/ac3', eac3:'audio/eac3', dts:'audio/vnd.dts', voc:'audio/x-voc',
+            snd:'audio/basic', spx:'audio/ogg'
+          };
+          const contentType = mime || audioMimeByExt[ext] || 'application/octet-stream';
+          await createSupabaseStorage(env).upload(key, file.stream(), { contentType });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
