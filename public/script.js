@@ -1311,6 +1311,56 @@
           playerRoot.hidden = false;
           let activeIndex = 0;
           let seeking = false;
+          let spatialContext = null;
+          let spatialReady = false;
+          const enableSpatialSound = async () => {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            try {
+              if (!spatialContext) {
+                spatialContext = new AudioContextClass();
+                const source = spatialContext.createMediaElementSource(audio);
+                const dry = spatialContext.createGain();
+                const delay = spatialContext.createDelay(0.8);
+                const feedback = spatialContext.createGain();
+                const wet = spatialContext.createGain();
+                const output = spatialContext.createGain();
+                delay.delayTime.value = 0.19;
+                feedback.gain.value = 0.13;
+                wet.gain.value = 0.12;
+                dry.gain.value = 0.92;
+                output.gain.value = 0.92;
+                source.connect(dry);
+                dry.connect(output);
+                source.connect(delay);
+                delay.connect(feedback);
+                feedback.connect(delay);
+                delay.connect(wet);
+                wet.connect(output);
+                output.connect(spatialContext.destination);
+                spatialReady = true;
+              }
+              if (spatialContext.state === 'suspended') await spatialContext.resume();
+            } catch (error) {
+              // Keep native playback available if Web Audio is unavailable or blocked.
+              console.warn('LuKa spatial audio unavailable:', error);
+            }
+          };
+          audio.crossOrigin = 'anonymous';
+          const attemptStart = async () => {
+            const item = audioItems[activeIndex];
+            if (!item || !String(item.media_url || '').trim()) return;
+            try {
+              await enableSpatialSound();
+              await audio.play();
+            } catch (error) {
+              // Audible autoplay is restricted by iOS/Safari until a user gesture.
+              if (toggle) {
+                toggle.setAttribute('aria-label','Tap to enable playback');
+                toggle.title = 'Tap to enable sound';
+              }
+            }
+          };
           const clock = value => {
             const seconds = Number(value);
             if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -1337,17 +1387,17 @@
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
-            toggle?.addEventListener('click', () => {
+            toggle?.addEventListener('click', async () => {
               const item=audioItems[activeIndex];
               if(!String(item?.media_url||'').trim()){
                 const destination=safeURL(item?.external_url||'');
                 if(destination)window.open(destination,'_blank','noopener,noreferrer');
                 return;
               }
-              if (audio.paused) audio.play().then(() => {
-                toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause');
-              }).catch(() => {});
-              else { audio.pause(); toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); }
+              if (audio.paused) {
+                await enableSpatialSound();
+                audio.play().catch(() => {});
+              } else audio.pause();
             });
             prev?.addEventListener('click', () => renderTrack(activeIndex - 1, true));
             next?.addEventListener('click', () => renderTrack(activeIndex + 1, true));
@@ -1368,7 +1418,18 @@
               if (event.target !== audio && (event.target instanceof HTMLAudioElement || event.target instanceof HTMLVideoElement)) audio.pause();
             }, true);
           }
-          renderTrack(0, true);
+          renderTrack(0, false);
+          // Try immediately, then retry after the first interaction anywhere on the page.
+          // Safari/iOS may reject audible autoplay; this makes the first tap unlock sound.
+          attemptStart();
+          const unlockOnFirstGesture = async event => {
+            if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext')) return;
+            await attemptStart();
+            document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+            document.removeEventListener('keydown', unlockOnFirstGesture, true);
+          };
+          document.addEventListener('pointerdown', unlockOnFirstGesture, true);
+          document.addEventListener('keydown', unlockOnFirstGesture, true);
         } else if (playerRoot) {
           playerRoot.hidden = true;
           if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
