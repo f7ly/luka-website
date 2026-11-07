@@ -1365,8 +1365,12 @@
           if (soundToggle && !soundToggle.dataset.bound) {
             soundToggle.dataset.bound = '1';
             soundToggle.addEventListener('click', () => {
-              ambient.muted = !ambient.muted;
-              if (!ambient.muted && ambient.paused) ambient.play().catch(() => {});
+              if (ambient.paused) {
+                ambient.muted = false;
+                ambient.play().catch(() => {});
+              } else {
+                ambient.muted = !ambient.muted;
+              }
               syncSoundToggle();
             });
           }
