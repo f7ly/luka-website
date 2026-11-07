@@ -1164,11 +1164,11 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text'
+            'footer_text', 'profile_config'
           ];
           const rows = Object.entries(body)
             .filter(([key]) => allowed.includes(key))
-            .map(([key, value]) => ({ key, value: cleanText(value, 1500) }));
+            .map(([key, value]) => ({ key, value: cleanText(value, key === 'profile_config' ? 12000 : 1500) }));
           if (rows.length) {
             const supabase = createSupabase(env);
             await supabase.upsert('settings', rows, { onConflict: 'key', returning: false });
