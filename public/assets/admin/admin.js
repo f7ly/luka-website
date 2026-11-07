@@ -2718,7 +2718,7 @@
           const count = result.counts?.[key];
           return '<article class="system-health-item ' + (passed ? 'is-ok' : 'is-error') + '"><span>' +
             escapeHtml(label) + '</span><strong>' + (passed ? Number(count || 0).toLocaleString() : 'Unavailable') +
-            '</strong><small>' + (passed ? 'Supabase responding' : 'Check failed') + '</small></article>';
+            '</strong><small>' + (passed ? 'Supabase responding' : escapeHtml(result.errors?.[key] || 'Check failed')) + '</small></article>';
         }).join('') +
         '<article class="system-health-item ' + (result.writeProbe ? 'is-ok' : 'is-error') + '"><span>Supabase write / read / delete</span><strong>' +
           (result.writeProbe ? 'PASS' : 'FAIL') + '</strong><small>' +
