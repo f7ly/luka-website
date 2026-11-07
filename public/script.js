@@ -1315,6 +1315,34 @@
         const toggle = $('#frequencyPlayerToggle');
         const prev = $('#frequencyPlayerPrev');
         const next = $('#frequencyPlayerNext');
+        const platformEmbed = $('#frequencyPlatformEmbed');
+        const platformFrame = $('#frequencyPlatformFrame');
+        const platformOpen = $('#frequencyPlatformOpen');
+        let activePlatformEmbed = '';
+        const platformEmbedURL = value => {
+          try {
+            const url = new URL(value);
+            if (url.hostname === 'music.apple.com' || url.hostname === 'www.music.apple.com') {
+              url.hostname = 'embed.music.apple.com';
+              return url.href;
+            }
+            if (url.hostname === 'open.spotify.com') {
+              const parts = url.pathname.split('/').filter(Boolean);
+              if (parts.length >= 2 && ['track','album','playlist','episode','show'].includes(parts[0]))
+                return 'https://open.spotify.com/embed/' + parts[0] + '/' + parts[1] + '?utm_source=generator';
+            }
+            if (url.hostname.includes('soundcloud.com'))
+              return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=false&visual=true';
+          } catch {}
+          return '';
+        };
+        const closePlatformEmbed = () => {
+          activePlatformEmbed = '';
+          if (platformFrame) platformFrame.src = 'about:blank';
+          if (platformEmbed) platformEmbed.hidden = true;
+          playerRoot?.classList.remove('is-embedded');
+          if (toggle) { toggle.textContent = '↗'; toggle.setAttribute('aria-label','Play on streaming platform'); }
+        };
         if (playerRoot && audio && audioItems.length) {
           playerRoot.hidden = false;
           let activeIndex = 0;
@@ -1377,6 +1405,7 @@
           const renderTrack = (index, autoplay) => {
             activeIndex = (index + audioItems.length) % audioItems.length;
             const item = audioItems[activeIndex];
+            closePlatformEmbed();
             audio.pause();
             const hasDirectAudio=!!String(item.media_url||'').trim();
             if(hasDirectAudio){audio.src=safeURL(item.media_url);audio.load();}
@@ -1411,6 +1440,18 @@
               const item=audioItems[activeIndex];
               if(!String(item?.media_url||'').trim()){
                 const destination=safeURL(item?.external_url||'');
+                const embedUrl=destination?platformEmbedURL(destination):'';
+                if(embedUrl&&platformFrame&&platformEmbed){
+                  if(activePlatformEmbed===embedUrl){closePlatformEmbed();return;}
+                  activePlatformEmbed=embedUrl;
+                  platformFrame.src=embedUrl;
+                  platformEmbed.hidden=false;
+                  if(platformOpen)platformOpen.href=destination;
+                  playerRoot?.classList.add('is-embedded');
+                  toggle.textContent='×';
+                  toggle.setAttribute('aria-label','Close streaming player');
+                  return;
+                }
                 if(destination)window.location.assign(destination);
                 return;
               }
