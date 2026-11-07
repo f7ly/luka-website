@@ -761,7 +761,7 @@ export default {
 
           const body = await request.json();
           const name = cleanText(body.name, 120);
-          const email = cleanText(body.email, 200);
+          const email = '';
           const subject = cleanText(body.subject, 80);
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
@@ -822,7 +822,7 @@ export default {
           const body = await request.json();
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-          if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
+          if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
