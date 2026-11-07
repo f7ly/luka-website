@@ -16,7 +16,7 @@ const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/platform.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
-assert.ok(admin.includes('loginForm')&&platform.includes("api('/api/login'")&&platform.includes("'/api/team/login'"),'Owner and team login paths must be wired');
+assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 for(const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system','team']){
   assert.ok(platform.includes(page+':'), 'Studio page missing: '+page);
