@@ -21,7 +21,7 @@ Every Studio page has its own implementation file in this directory. Each file r
 | Activity Log | `activity.js` |
 | System Health | `system.js` |
 
-`admin.js` is intentionally limited to the application shell, session bootstrap, navigation, shared UI helpers, route dispatch, and delegated event handling. It does not own page markup or page data workflows.
+`admin.js` is intentionally limited to the application shell, session bootstrap, navigation, shared UI helpers, route dispatch, delegated event handling, and setting the active section identifier. `sections.css` provides isolated visual rules for each page without coupling page styles to the shared shell. It does not own page markup or page data workflows.
 
 Load order is explicit in `public/admin.html`: all section entrypoints load before the core. Every new page must be added to that script list, the core route registry, and `scripts/check-structure.mjs`.
 
