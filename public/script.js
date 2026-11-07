@@ -1473,7 +1473,11 @@
                 const destination=safeURL(item?.external_url||'');
                 const embedUrl=destination?platformEmbedURL(destination,true):'';
                 if(embedUrl&&platformFrame&&platformEmbed){
-                  if(activePlatformEmbed===embedUrl){closePlatformEmbed();return;}
+                  if(activePlatformEmbed===embedUrl){
+                    // The embed is already present from the page-entry autoplay attempt.
+                    // Reload it with autoplay requested instead of closing it when Play is tapped.
+                    platformFrame.src='about:blank';
+                  }
                   activePlatformEmbed=embedUrl;
                   platformFrame.src=embedUrl;
                   platformEmbed.hidden=false;
