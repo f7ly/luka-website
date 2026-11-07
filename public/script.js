@@ -16,8 +16,8 @@
   
   const CONFIG = {
     animations: {
-      preloaderMinTime: 10000,
-      preloaderFallback: 15000,
+      preloaderMinTime: 0,
+      preloaderFallback: 8000,
       cursorDotSpeed: 0.5,
       cursorFollowerSpeed: 0.15,
       revealThreshold: 0.15,
@@ -286,7 +286,7 @@
       let minimumTimer = null;
       this.creditTimer = setTimeout(() => {
         if (this.element && !this.hasHidden) this.element.classList.add('show-credit');
-      }, 5200);
+      }, 2200);
 
       const revealWhenReady = () => {
         if (!loadComplete || this.hasHidden) return;
@@ -463,24 +463,11 @@
     observer: null,
     init() {
       if (!CONFIG.features.revealAnimations) return;
-      const elements = $$(SELECTORS.revealElements);
+      // Use the plural selector and reveal every scene on the first page entry.
+      // This avoids leaving the remaining sections hidden behind scroll-triggered reveals.
+      const elements = $(SELECTORS.revealElements);
       if (!elements.length) return;
-      if (!('IntersectionObserver' in window) || prefersReducedMotion) {
-        elements.forEach((el) => el.classList.add('visible'));
-        return;
-      }
-      this.observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('visible');
-              this.observer.unobserve(entry.target);
-            }
-          });
-        },
-        { threshold: CONFIG.animations.revealThreshold, rootMargin: '0px 0px -50px 0px' }
-      );
-      elements.forEach((el) => this.observer.observe(el));
+      elements.forEach((el) => el.classList.add('visible'));
     },
   };
 
