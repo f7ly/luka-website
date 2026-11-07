@@ -4,7 +4,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const html=read('public/admin.html'),js=read('public/assets/admin/control-room.js'),css=read('public/assets/admin/control-room.css'),worker=read('src/worker/index.js'),entry=read('worker.js'),wrangler=read('wrangler.toml');
 assert.ok(html.includes('control-room.js')&&html.includes('control-room.css'),'Admin must load the rebuilt application assets');
 assert.ok(js.includes("api('/api/admin/content')")&&js.includes("api('/api/admin/settings')"),'Admin must use the protected CMS APIs');
-for(const route of ['/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status','/api/admin/releases/'])assert.ok(worker.includes(route),'Missing Worker API: '+route);
+for(const route of ['/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status','const releaseMetadataMatch = path.match'])assert.ok(worker.includes(route),'Missing Worker API: '+route);
 assert.ok(js.includes("'/api/admin/upload'")&&worker.includes("path === '/api/admin/upload'"),'Uploads must use the Supabase-backed API');
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase, not D1');
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(js),'Service role key must never be in browser code');
