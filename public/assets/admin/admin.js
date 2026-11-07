@@ -2381,7 +2381,7 @@
   // Export controls can be invoked by assistive technology or other admin
   // actions without duplicating the CSV encoding implementation.
   $('#releaseStudioReload')?.setAttribute('aria-label', 'Reload releases from the content database');
-  $('#mediaLibraryRefresh')?.setAttribute('aria-label', 'Reload uploaded media from R2');
+  $('#mediaLibraryRefresh')?.setAttribute('aria-label', 'Reload uploaded media from Supabase Storage');
   $('#activityLogRefresh')?.setAttribute('aria-label', 'Reload recent studio activity');
 
   // Prime independent workspaces after authentication without blocking login.
