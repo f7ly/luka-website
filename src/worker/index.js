@@ -786,7 +786,8 @@ export default {
         const isTeam=path.startsWith('/api/admin/team');
         if (role==='analyst' && (!isRead || isTeam)) return json({error:'صلاحية المحلل للقراءة فقط.'},403);
         if (role==='support' && (!path.startsWith('/api/admin/tickets') || !['GET','HEAD','OPTIONS','PUT'].includes(request.method))) return json({error:'ليس لديك صلاحية لهذا القسم.'},403);
-        if (role==='editor' && !isRead && !/^\\/api\\/admin\\/(content|releases|studio-library|upload|media|campaigns|milestones|settings)(\\/|$)/.test(path)) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
+        const editorWriteAllowed=['/api/admin/content','/api/admin/releases','/api/admin/studio-library','/api/admin/upload','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/settings'].some(prefix=>path===prefix||path.startsWith(prefix+'/'));
+        if (role==='editor' && !isRead && !editorWriteAllowed) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
