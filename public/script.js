@@ -180,7 +180,7 @@
     init() {
       this.nav = $('.cesium-nav');
       if (!this.nav) return;
-      this.links = $('a.cesium-icon-link[href^="#"]', this.nav);
+      this.links = $$('a.cesium-icon-link[href^="#"]', this.nav);
       if (!this.links.length) return;
       this.indicator = createElement('span', 'cesium-active-indicator');
       this.indicator.setAttribute('aria-hidden', 'true');
@@ -208,7 +208,7 @@
       this.positionIndicator(immediate);
     },
     refresh() {
-      const allLinks = $('a.cesium-icon-link[href^="#"]', this.nav);
+      const allLinks = $$('a.cesium-icon-link[href^="#"]', this.nav);
       allLinks.forEach(link => {
         const id = decodeURIComponent(link.getAttribute('href').slice(1));
         link.hidden = !document.getElementById(id);
