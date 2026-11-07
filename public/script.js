@@ -1395,15 +1395,16 @@
             }
           };
           audio.crossOrigin = 'anonymous';
-          const attemptStart = async () => {
+          const attemptStart = async (fromUserGesture = false) => {
             const item = audioItems[activeIndex];
             if (!item) return false;
             if (!String(item.media_url || '').trim()) {
               const destination = safeURL(item.external_url || '');
               const embedUrl = destination ? platformEmbedURL(destination, true) : '';
               if (!embedUrl || !platformFrame || !platformEmbed) return false;
-              if (activePlatformEmbed !== embedUrl) {
+              if (activePlatformEmbed !== embedUrl || fromUserGesture) {
                 activePlatformEmbed = embedUrl;
+                if (fromUserGesture && platformFrame.src) platformFrame.src = 'about:blank';
                 platformFrame.src = embedUrl;
               }
               platformEmbed.hidden = false;
@@ -1417,8 +1418,11 @@
               return true;
             }
             try {
-              await enableSpatialSound();
-              await audio.play();
+              // Call play() before any awaited Web Audio work so iOS Safari can
+              // associate it with the visitor's actual tap gesture.
+              const playback = audio.play();
+              enableSpatialSound();
+              await playback;
               return true;
             } catch (error) {
               if (toggle) {
@@ -1491,8 +1495,9 @@
                 return;
               }
               if (audio.paused) {
-                await enableSpatialSound();
-                audio.play().catch(() => {});
+                const playback = audio.play();
+                enableSpatialSound();
+                playback.catch(() => {});
               } else audio.pause();
             });
             prev?.addEventListener('click', () => renderTrack(activeIndex - 1, true));
@@ -1526,7 +1531,7 @@
           }
           const unlockOnFirstGesture = async event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext')) return;
-            await attemptStart();
+            await attemptStart(true);
             document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
             document.removeEventListener('keydown', unlockOnFirstGesture, true);
           };
