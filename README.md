@@ -48,8 +48,8 @@ Cloudflare runs the website and API at the edge. Supabase owns the persistent ap
 - **Media Vault:** uploads and deletes files in Supabase Storage.
 - **Campaign Manager:** campaign planning, status, schedule, budget, goals, and destinations. It does not automatically buy ads, create pre-saves, pitch playlists, or claim conversions.
 - **Milestones:** manually verified artist achievements.
-- **YouTube Studio:** official Google OAuth connection and channel management endpoints.
-- **Artist Profile:** artist identity plus a configurable profile card with badges, links, background effects, layout presets, 3D tilt, and optional audio player.
+- **YouTube Studio:** official Google OAuth connection and resumable 8 MB chunk video uploads.
+- **Artist Profile:** artist identity plus a configurable profile card with badges, links, background effects, layout presets, a ported MIT-licensed 3D tilt algorithm, and a playlist audio player.
 - **Website Builder:** homepage copy and visibility settings.
 - **Messages & Support:** ticket inbox, status, replies, and visitor follow-up.
 - **Team & Permissions:** Supabase Auth invitations and server-side roles (owner, admin, editor, analyst, support).
