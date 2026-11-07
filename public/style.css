@@ -2354,3 +2354,36 @@ html[lang="ar"] .hero-title .outline > span {
  #music .frequency-player-controls button svg{width:15px;height:15px}
  #music .frequency-player-controls .frequency-player-toggle{width:44px;height:44px;min-width:44px}
 }
+
+/* Provider playback uses the provider's own artwork/player: never stack two covers. */
+#music .frequency-deck.is-embedded .frequency-glass-player{
+  grid-template-columns:minmax(0,1fr);
+  min-height:0;
+  padding:clamp(18px,3vw,30px);
+}
+#music .frequency-deck.is-embedded .frequency-player-art-frame{display:none!important}
+#music .frequency-deck.is-embedded .frequency-player-main{width:100%;grid-template-columns:minmax(0,1fr);gap:16px}
+#music .frequency-deck.is-embedded .frequency-player-meta strong{white-space:normal;overflow-wrap:anywhere}
+#music .frequency-deck.is-embedded .frequency-player-controls #frequencyPlayerToggle{display:none!important}
+#music .frequency-deck.is-embedded .frequency-platform-embed{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto;
+  width:100%;
+  margin:0;
+  gap:14px;
+}
+#music .frequency-deck.is-embedded .frequency-platform-embed iframe{
+  width:100%;
+  min-width:0;
+  height:180px;
+  border-radius:14px;
+  background:#090a0c;
+}
+#music .frequency-deck.is-embedded .frequency-platform-embed a{align-self:center}
+#music .frequency-deck.is-embedded.is-platform-track .frequency-player-controls{justify-content:flex-end}
+@media(max-width:760px){
+ #music .frequency-deck.is-embedded .frequency-glass-player{grid-template-columns:1fr;padding:16px}
+ #music .frequency-deck.is-embedded .frequency-platform-embed{grid-template-columns:1fr}
+ #music .frequency-deck.is-embedded .frequency-platform-embed iframe{height:190px}
+ #music .frequency-deck.is-embedded .frequency-platform-embed a{justify-self:end}
+}
