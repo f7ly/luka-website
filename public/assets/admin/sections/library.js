@@ -54,7 +54,15 @@ root.LuKaStudioSections.library=function(ctx){
   };
   previewButton?.addEventListener('click',preview);
   if(urlInput&&v.external_url&&v.artwork_url&&v.title&&previewBox){previewBox.innerHTML='<img src="'+esc(v.artwork_url)+'" alt="Track cover"><div><strong>'+esc(v.title)+'</strong><small>Saved platform artwork</small></div>';previewBox.hidden=false;}
-  if(urlInput){let timer;urlInput.addEventListener('change',preview);}
+  const sourceSelect=form?.querySelector('[name="source_mode"]');
+  const sourceFields={
+   platform:form?.querySelector('#libraryPlatformUrl')?.closest('.field'),
+   direct:form?.querySelector('[name="media_url"]')?.closest('.field'),
+   upload:form?.querySelector('[name="audio_file"]')?.closest('.field')
+  };
+  const syncSourceFields=()=>{const mode=sourceSelect?.value||'upload';Object.entries(sourceFields).forEach(([key,node])=>{if(node)node.hidden=mode!==key;});};
+  sourceSelect?.addEventListener('change',syncSourceFields);syncSourceFields();
+  if(urlInput)urlInput.addEventListener('change',preview);
 
  }
  async function uploadOptionalFile(file){
