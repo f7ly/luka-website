@@ -2184,7 +2184,7 @@ html[lang="ar"] .hero-title .outline > span {
 @media(prefers-reduced-motion:reduce){.studio-public-card{transition:none!important}}
 
 /* Frequency glass audio player */
-.frequency-deck{margin-top:58px;padding-top:26px;border-top:1px solid var(--line)}
+.frequency-deck{margin:10px 0 42px;padding:0;border:0}
 .frequency-deck-heading{margin:0 0 18px}
 .frequency-glass-player{position:relative;display:grid;grid-template-columns:196px minmax(0,1fr);align-items:center;gap:28px;min-height:220px;padding:24px 30px;border:1px solid rgba(255,255,255,.2);border-radius:34px;overflow:hidden;background:linear-gradient(115deg,rgba(255,255,255,.15),rgba(255,255,255,.055));box-shadow:0 24px 80px rgba(0,0,0,.2);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px)}
 .frequency-glass-player:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 15% 15%,rgba(255,255,255,.13),transparent 48%);pointer-events:none}
@@ -2208,3 +2208,8 @@ html[lang="ar"] .hero-title .outline > span {
 .frequency-player-timeline input:disabled::-webkit-slider-thumb{display:none}
 .frequency-player-controls button{transition:opacity .18s ease,transform .18s ease}
 .frequency-player-controls button:active{transform:scale(.94)}
+
+/* Frequency player now leads the sound section */
+#frequencyDeck{scroll-margin-top:100px}
+#frequencyDeck .frequency-deck-heading{margin-bottom:16px}
+#frequencyDeck .frequency-glass-player{box-shadow:0 28px 90px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
