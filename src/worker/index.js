@@ -119,8 +119,30 @@ async function getYouTubeAccessToken(env) {
   return payload.access_token;
 }
 
-function adminCookie(token) { return COOKIE+'='+token+'; Path=/; Max-Age='+SESSION_SECONDS+'; HttpOnly; Secure; SameSite=Lax'; }
-function clearAdminCookie() { return COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'; }
+function adminCookie(token, url) {
+  const host = String(url?.hostname || '').toLowerCase();
+  const domain = host === 'lukahere.com' || host.endsWith('.lukahere.com') ? '; Domain=lukahere.com' : '';
+  return COOKIE+'='+token+'; Path=/; Max-Age='+SESSION_SECONDS+'; HttpOnly; Secure; SameSite=Lax'+domain;
+}
+function clearAdminCookie(domain = false) {
+  return COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'+(domain ? '; Domain=lukahere.com' : '');
+}
+function sessionResponse(data, url, token = '') {
+  const headers = new Headers({
+    'content-type':'application/json; charset=utf-8',
+    'cache-control':'no-store',
+    'x-content-type-options':'nosniff'
+  });
+  if (token) {
+    // Remove any old host-only cookie, then set one shared across apex and www.
+    headers.append('set-cookie', clearAdminCookie());
+    headers.append('set-cookie', adminCookie(token, url));
+  } else {
+    headers.append('set-cookie', clearAdminCookie());
+    headers.append('set-cookie', clearAdminCookie(true));
+  }
+  return new Response(JSON.stringify(data), { status:200, headers });
+}
 
 // ==========================================
 // Database Helpers
@@ -543,7 +565,7 @@ export default {
         if (username !== ADMIN_USERNAME.toLowerCase() || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         try {
           const token = await createSessionToken(env);
-          return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
+          return sessionResponse({ ok:true }, url, token);
         } catch (error) {
           console.error('Owner login session creation failed:', { status:error && error.status, code:error && error.code, message:String(error && error.message || 'unknown').slice(0,180) });
           return json({ error:'تم قبول بيانات الدخول لكن تعذر حفظ جلسة الدخول في Supabase. تحقق من صلاحيات جدول admin_sessions ثم أعد المحاولة.' }, 503);
@@ -571,7 +593,7 @@ export default {
         if(!['admin','editor','analyst','support'].includes(member.role)) return json({error:'صلاحية الحساب غير صالحة.'},403);
         await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
         const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:authData.user.id});
-        return json({ok:true,role:member.role,full_name:member.full_name},200,{ 'set-cookie':adminCookie(token) });
+        return sessionResponse({ok:true,role:member.role,full_name:member.full_name},url,token);
       }
 
       if (path === '/api/team/accept' && request.method === 'POST') {
@@ -593,7 +615,7 @@ export default {
         if(!member || member.status==='suspended') return json({error:'الدعوة غير موجودة أو تم إيقاف الحساب.'},403);
         await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
         const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:userData.id});
-        return json({ok:true,role:member.role},200,{'set-cookie':adminCookie(token)});
+        return sessionResponse({ok:true,role:member.role},url,token);
       }
 
       if (path === '/api/logout' && request.method === 'POST') {
@@ -605,7 +627,7 @@ export default {
         } catch (error) {
           console.error('Supabase admin logout cleanup failed:', error && error.stack ? error.stack : error);
         }
-        return json({ ok: true }, 200, { 'set-cookie': clearAdminCookie() });
+        return sessionResponse({ok:true},url);
       }
       if (path === '/api/session' && request.method === 'GET') {
         const configured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
