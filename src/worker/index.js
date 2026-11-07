@@ -1412,7 +1412,7 @@ export default {
           }
           const supabase = createSupabase(env);
           if (body.admin_reply !== undefined || body.admin_image_url !== undefined) {
-            const existing = await supabase.select('tickets','select=id,user_replies& id=eq.'+id+'&limit=1'.replace('& ','&'));
+            const existing = await supabase.select('tickets','select=id,user_replies&id=eq.'+id+'&limit=1');
             const ticket = existing?.[0];
             if (!ticket) return json({ error:'التذكرة غير موجودة' },404);
             const reply = cleanText(body.admin_reply,50000);
@@ -1426,7 +1426,6 @@ export default {
               values.user_replies=JSON.stringify(replies);
               values.admin_reply=reply;
               values.admin_reply_at=at;
-              if(image)values.admin_image_url=image;
             }
           }
           const updated = await supabase.update('tickets','id=eq.'+id,values);
