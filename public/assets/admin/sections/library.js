@@ -122,9 +122,10 @@ root.LuKaStudioSections.library=function(ctx){
    const removeArtwork=!!form.elements.namedItem('remove_artwork')?.checked;
    delete raw.audio_file;delete raw.artwork_file;delete raw.source_mode;delete raw.remove_media;delete raw.remove_artwork;
    if(!['audio','video','frequency'].includes(category))throw new Error('Choose a valid collection.');
+   let mediaUploadPromise=null,artworkUploadPromise=null;
    if(mode==='upload'){
     raw.external_url='';
-    if(audioFile){setStatus('Uploading media and artwork…');raw.media_url=await uploadOptionalFile(audioFile,'libraryAudioProgress');}
+    if(audioFile){setStatus('Uploading media…');mediaUploadPromise=uploadOptionalFile(audioFile,'libraryAudioProgress');}
     else raw.media_url=removeMedia?'':String(raw.current_media_url||'');
    }else if(mode==='platform'){
     raw.media_url='';
@@ -148,7 +149,10 @@ root.LuKaStudioSections.library=function(ctx){
      }else raw.media_url=link;
     }else if(removeMedia)raw.media_url='';
    }else throw new Error('Choose how to add this item.');
-   if(artworkFile){setStatus(audioFile?'Finishing uploads…':'Uploading cover…');raw.artwork_url=await uploadOptionalFile(artworkFile,'libraryArtworkProgress');}
+   if(artworkFile){setStatus(audioFile?'Uploading audio and cover together…':'Uploading cover…');artworkUploadPromise=uploadOptionalFile(artworkFile,'libraryArtworkProgress');}
+   const [uploadedMedia,uploadedArtwork]=await Promise.all([mediaUploadPromise,artworkUploadPromise]);
+   if(uploadedMedia)raw.media_url=uploadedMedia;
+   if(uploadedArtwork)raw.artwork_url=uploadedArtwork;
    if(removeArtwork)raw.artwork_url='';
    delete raw.current_media_url;
    if(!String(raw.title||'').trim())raw.title=audioFile?audioFile.name.replace(/\.[^.]+$/,''):(state.library.find(item=>String(item.id)===id)?.title||'Untitled');
