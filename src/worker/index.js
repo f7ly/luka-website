@@ -34,7 +34,9 @@ async function createSessionToken(env, identity = {}) {
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const tokenHash = await hashSessionToken(token);
   const supabase = createSupabase(env);
-  // Expired sessions are rejected by getAdminSession; cleanup must never block a new login.
+  // Expired sessions are rejected by getAdminSession; best-effort cleanup must never block login.
+  try { await supabase.remove('admin_sessions','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false}); }
+  catch (error) { console.warn('Expired session cleanup skipped:', error && error.status || 'unknown'); }
   await supabase.insert('admin_sessions',{
     token_hash:tokenHash,
     expires_at:expires,
