@@ -206,7 +206,7 @@
       `;
       $('#adminSendReply').addEventListener('click', async () => {
         const msg = $('#adminReplyMessage').value.trim();
-        if (msg.length < 2) return alert('اكتب رسالة أطول');
+        if (!msg) return alert('اكتب رسالتك أولاً');
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
           body: JSON.stringify({ admin_reply: msg })
@@ -259,8 +259,8 @@
     const status = $('#replyStatus');
 
     if (!id) return;
-    if (message.length < 2) {
-      status.textContent = 'اكتب رسالة أطول.';
+    if (!message) {
+      status.textContent = 'اكتب رسالتك أولاً.';
       status.style.color = '#ff8585';
       return;
     }
