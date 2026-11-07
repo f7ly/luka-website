@@ -31,8 +31,12 @@ Cloudflare runs the website and API at the edge. Supabase owns the persistent ap
 │   └── assets/
 │       ├── artist-profile.css
 │       └── admin/
-│           ├── platform.js
-│           └── platform.css
+│           ├── platform.js             # Core navigation, routing and shared UI
+│           ├── platform.css
+│           └── modules/
+│               ├── youtube.js          # OAuth and resumable video uploads
+│               ├── team.js             # Invitations and RBAC UI
+│               └── profile.js          # Artist profile and Supabase settings
 ├── supabase/migrations/
 ├── scripts/check-structure.mjs
 └── docs/ARCHITECTURE.md
