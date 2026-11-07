@@ -25,6 +25,8 @@ assert.ok(js.includes("a==='load-more-media'") && js.includes("mediaCursor"), 'M
 assert.ok(js.includes("a==='preview-link'")&&js.includes("/api/media/preview?url="), 'Content platform link preview must be wired');
 assert.ok(js.includes('visualPresets')&&js.includes('cropVisualFile')&&js.includes('visualCropCanvas'), 'Visual image crop presets and export must be present');
 assert.ok(js.includes('safeAssetUrl')&&js.includes("startsWith('/media/uploads/')"), 'Existing Supabase media paths must remain valid artwork URLs');
+assert.ok(js.includes('resetVisualCrop()')&&js.includes('visualBitmap?.close'), 'Visual crop bitmap must be released when leaving the editor');
+assert.ok(js.includes("for(let key of ['youtube','instagram','x','spotify','apple_music','music_link_url'])")&&js.includes("for(let key of ['spotify_url','apple_music_url','youtube_music_url','soundcloud_url','tidal_url'])"), 'Artist and release links must be validated before saving');
 assert.ok(js.includes('Metadata completeness:')&&js.includes("a==='export-releases'")&&js.includes("a==='export-activity'"), 'Release completeness and report exports must be present');
 
 assert.ok(js.includes("a==='copy-media'")&&js.includes('navigator.clipboard'), 'Media copy-link action must be wired');
