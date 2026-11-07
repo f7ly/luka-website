@@ -1400,38 +1400,53 @@ export default {
         }
 
         // Tickets (Update / Delete)
-        const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
+        const ticketMatch = path.match(/^\\/api\\/admin\\/tickets\\/(\\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
-          const body = await request.json();
-          const id = Number(ticketMatch[1]);
-          const allowedStatuses = ['open', 'in_progress', 'closed'];
-          const values = { updated_at:new Date().toISOString() };
-          if (body.status !== undefined) {
-            if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
-            values.status = body.status;
-          }
-          const supabase = createSupabase(env);
-          if (body.admin_reply !== undefined || body.admin_image_url !== undefined) {
-            const existing = await supabase.select('tickets','select=id,user_replies&id=eq.'+id+'&limit=1');
+          try {
+            const body = await request.json();
+            const id = Number(ticketMatch[1]);
+            const supabase = createSupabase(env);
+            const existing = await supabase.select('tickets','select=id,status,user_replies&id=eq.'+id+'&limit=1');
             const ticket = existing?.[0];
             if (!ticket) return json({ error:'التذكرة غير موجودة' },404);
-            const reply = cleanText(body.admin_reply,50000);
-            const image = cleanText(body.admin_image_url,500);
-            if (reply || image) {
-              let replies=[];
-              try { replies=JSON.parse(ticket.user_replies||'[]'); } catch {}
-              if(!Array.isArray(replies))replies=[];
-              const at=new Date().toISOString();
-              replies.push({sender:'admin',message:reply,image_url:image,at});
-              values.user_replies=JSON.stringify(replies);
-              values.admin_reply=reply;
-              values.admin_reply_at=at;
+
+            const values = { updated_at:new Date().toISOString() };
+            if (body.status !== undefined) {
+              const allowedStatuses = ['open', 'in_progress', 'closed'];
+              if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
+              values.status = body.status;
             }
+
+            if (body.admin_reply !== undefined || body.admin_image_url !== undefined) {
+              const reply = cleanText(body.admin_reply,50000);
+              const image = cleanText(body.admin_image_url,500);
+              if (reply || image) {
+                let replies=[];
+                try { replies=JSON.parse(ticket.user_replies||'[]'); } catch {}
+                if(!Array.isArray(replies))replies=[];
+                const at=new Date().toISOString();
+                replies.push({sender:'admin',message:reply,image_url:image,at});
+                values.user_replies=JSON.stringify(replies);
+                values.admin_reply=reply;
+                values.admin_reply_at=at;
+              }
+            }
+
+            const updated = await supabase.update('tickets','id=eq.'+id,values);
+            let saved = Array.isArray(updated) ? updated[0] : null;
+            if (!saved) {
+              const verification = await supabase.select('tickets','select=id,status& id=eq.'+id+'&limit=1'.replace(' ', ''));
+              saved = verification?.[0] || null;
+            }
+            if (!saved || (values.status && saved.status !== values.status)) {
+              return json({ error:'لم يتم حفظ التغييرات في قاعدة البيانات. أعد المحاولة.' },500);
+            }
+            await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
+            return json({ ok: true, status:saved.status || values.status || ticket.status });
+          } catch (err) {
+            console.error('Ticket update failed:', { status:err?.status||null, code:err?.code||null, message:String(err?.message||'unknown').slice(0,180) });
+            return json({ error:cleanText(err?.message||'تعذر تحديث التذكرة',240) },500);
           }
-          const updated = await supabase.update('tickets','id=eq.'+id,values);
-          if (!updated?.length) return json({ error:'التذكرة غير موجودة' },404);
-          await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
-          return json({ ok: true });
         }
 
         if (ticketMatch && request.method === 'DELETE') {
