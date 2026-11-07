@@ -30,6 +30,7 @@ assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
+assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
 for(const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system','team']){
   assert.ok(platform.includes(page+':'), 'Studio page missing: '+page);
 }
