@@ -1,59 +1,62 @@
-# LuKa D1 database setup
+# LuKa production data and media
 
-The production database is the Cloudflare D1 database configured in `wrangler.toml`:
+## Official architecture
 
-- Database name: `luka-content`
-- Binding: `DB`
-- Database ID: configured in `wrangler.toml`
+- Cloudflare Workers runs the website and API.
+- Supabase PostgreSQL stores all application data.
+- Supabase Storage bucket `luka-media` stores uploaded images, audio and video.
+- Cloudflare D1 and R2 are legacy migration sources only and must not be removed until the migration is verified.
 
-## Recommended: apply ordered migrations
+## Supabase project
 
-Run these commands from the repository root with Wrangler authenticated to the correct Cloudflare account:
+Project reference: `zqahlelnmxknwunixknl`
 
-```bash
-npx wrangler d1 migrations list luka-content --remote
-npx wrangler d1 migrations apply luka-content --remote
-npx wrangler d1 migrations list luka-content --remote
-```
+Required Cloudflare Worker configuration:
 
-Migrations are applied in filename order from `migrations/`:
+- Variable: `SUPABASE_URL`
+- Secret: `SUPABASE_SERVICE_ROLE_KEY` (keep private; never place it in browser code)
+- Existing auth secrets: `ADMIN_PASSWORD`, `SESSION_SECRET`
+- Existing YouTube integration secrets, if used: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 
-1. `0001_init.sql` — content, settings, support tickets and daily visits.
-2. `0002_studio_features.sql` — audio/video/frequency library, release metadata, admin activity and YouTube OAuth storage.
-3. `0003_ambient_and_indexes.sql` — background-sound defaults and query indexes.
+The `luka-media` Storage bucket is public for media delivery and has a 100 MB per-object limit. Upload, list and delete operations are performed only by the Cloudflare Worker using its server-side credential.
 
-The migrations use `IF NOT EXISTS` and `INSERT OR IGNORE` so they can safely bring an existing database up to date without deleting its records. D1 records applied migration names in its migration history.
+## Database migration status
 
-## Cloudflare Dashboard alternative
+The Supabase setting `_system_d1_migrated_at` records a completed migration at 2026-11-06. The recorded imported row counts were:
 
-1. Open Cloudflare Dashboard → **Workers & Pages** → **D1 SQL Database**.
-2. Open **luka-content**.
-3. Open the **Console** tab.
-4. Execute the SQL files in order: 0001, then 0002, then 0003. If the first migration has already been applied, do not run it again manually; apply only the missing migrations.
-5. Verify the tables using the query below.
+| Table | Imported rows |
+|---|---:|
+| settings | 11 |
+| content | 0 |
+| tickets | 0 |
+| site_visits | 1 |
+| studio_library | 0 |
+| release_metadata | 0 |
+| studio_activity | 0 |
+| youtube_oauth | 0 |
 
-```sql
-SELECT name
-FROM sqlite_master
-WHERE type = 'table'
-  AND name NOT LIKE 'sqlite_%'
-ORDER BY name;
-```
+Admin sessions are not migrated; sign in again if required. YouTube OAuth can be reconnected if it was not present at migration time.
 
-## Export existing D1 data for the Supabase migration
+## Media migration from R2
 
-After the updated Worker has been deployed, sign in to the existing admin dashboard in the same browser and open:
+After the latest Worker code is deployed:
 
-`https://lukahere.com/api/admin/export-d1`
+1. Sign in to the admin dashboard in the same browser.
+2. Open `https://lukahere.com/admin-migrate.html`.
+3. Use **Migrate media files to Supabase**.
+4. Keep the page open until it reports completion. It copies R2 objects in batches and does not delete the originals.
+5. Open the admin media library and test existing media links and new upload/delete operations.
+6. Run the admin System Health checks. Both database and Storage probes must pass.
 
-The endpoint requires the existing admin session cookie and returns a private, no-store JSON export. It includes settings, content, support tickets, daily visit totals, studio library items, release metadata and studio activity. It does not export admin sessions or YouTube OAuth tokens/states; admin users sign in again and the YouTube channel can be reconnected after the database cutover. R2 media objects are not copied because they remain in the existing `luka-media` bucket and their stored URLs/keys are preserved.
+The media migration endpoint is admin-session protected. Failed objects are reported and can be retried safely because uploads use upsert.
 
-Keep the downloaded export private. It contains support-ticket contact details and messages. Import it into Supabase only after reviewing the table counts, then verify the imported counts before changing the Worker database connection. Do not delete the original D1 database.
+## Final legacy cleanup
 
-## Important safety notes
+Only after the media migration is complete and verified:
 
-- Do **not** run `schema.sql` from old copies or any SQL containing `DROP TABLE`. The canonical migration files are the safe source of truth.
-- Do not create a second D1 database. The Worker uses the existing `DB` binding and configured database ID.
-- R2 media files are stored in the `luka-media` bucket; D1 stores their URLs/keys and metadata, not the binary audio/video files.
-- YouTube OAuth refresh tokens are stored encrypted by the Worker. Keep `SESSION_SECRET`, Google OAuth credentials and other secrets in Cloudflare Worker Secrets, never in SQL or GitHub.
-- No SQL migration can deploy the Worker or static website; deploy those separately after database migrations.
+- Remove the `MEDIA` R2 binding from `wrangler.toml`.
+- Remove the D1 `DB` binding after confirming the D1 import marker and row counts are final.
+- Remove D1/R2-only migration and export routes/helpers.
+- Keep Cloudflare Worker, static assets, domain, routing and scheduled tasks.
+
+Never delete the old D1 database or R2 bucket until the new Supabase data and media have been verified independently.
