@@ -22,6 +22,12 @@ for (const action of actionNames.filter(action => !['bulk-publish','bulk-unpubli
 assert.ok(js.includes("['bulk-publish','bulk-unpublish','bulk-delete'].includes(a)"), 'Bulk content actions must be handled');
 assert.ok(js.includes("S.youtube.connected?'youtube-disconnect':'youtube-connect'"), 'YouTube connection action must be wired');
 assert.ok(js.includes("a==='load-more-media'") && js.includes("mediaCursor"), 'Media pagination must be wired');
+assert.ok(js.includes("a==='preview-link'")&&js.includes("/api/media/preview?url="), 'Content platform link preview must be wired');
+assert.ok(js.includes("a==='copy-media'")&&js.includes('navigator.clipboard'), 'Media copy-link action must be wired');
+assert.ok(js.includes("a==='preview-library'")&&js.includes("a==='duplicate-library'")&&js.includes("a==='toggle-library'"), 'Studio library preview, duplicate and publish actions must be wired');
+assert.ok(js.includes("['bulk-publish','bulk-unpublish','bulk-delete'].includes(a)")&&js.includes("$('[data-select-content]')"), 'Bulk content controls must use the visible selection');
+assert.ok(js.includes('safeExternal')&&js.includes("u.protocol==='https:'"), 'External links must be restricted to HTTPS');
+
 assert.ok(js.includes("ticketFilter") && js.includes("status==='all'"), 'Ticket status filter must be wired');
 assert.ok(js.includes("Promise.allSettled"), 'Dashboard must tolerate partial service failures');
 assert.ok(js.includes("d.errors||{}") && js.includes("d.checkedAt"), 'Diagnostics must show table errors and timestamp');
