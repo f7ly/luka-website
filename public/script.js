@@ -1333,27 +1333,57 @@
         renderPublicLibrary('audio', 'publicAudioLibrary', 'publicAudioGrid');
         renderPublicLibrary('video', 'publicVideoLibrary', 'publicVideoGrid');
 
-        const ambientUrl = safeURL(s.background_audio_url || '');
-        if (ambientUrl && s.background_audio_enabled === '1') {
+        // Ambient music is sourced from the newest published Frequency upload.
+        // Spotify/Apple Music links are not playable audio files and are never used as stream sources.
+        const frequencyAmbientTrack = frequencyItems.find(item => {
+          const media = safeURL(item.media_url || '');
+          return media && /\\.(mp3|m4a|aac|wav|ogg|oga|flac)(?:[?#].*)?$/i.test(media);
+        });
+        if (frequencyAmbientTrack) {
           let ambient = document.getElementById('lukaAmbientAudio');
-          if (!ambient) { ambient = document.createElement('audio'); ambient.id='lukaAmbientAudio'; ambient.loop=true; ambient.preload='none'; ambient.setAttribute('aria-hidden','true'); document.body.appendChild(ambient); }
-          if (ambient.src !== ambientUrl) { ambient.src=ambientUrl; ambient.load(); }
-          ambient.volume = Math.max(0,Math.min(.25,Number(s.background_audio_volume ?? 8)/100));
-          const echoAmount = Math.max(0,Math.min(.35,Number(s.background_audio_echo ?? 12)/100));
-          if (!ambient.dataset.lukaGestureBound) {
-            ambient.dataset.lukaGestureBound='1';
-            const startAmbient = () => {
-              ambient.play().then(() => {
-                if (echoAmount > 0 && !ambient.dataset.echoReady) {
-                  try {
-                    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-                    if(AudioContextClass){const context=new AudioContextClass();const source=context.createMediaElementSource(ambient);const dry=context.createGain();const delay=context.createDelay(1);const feedback=context.createGain();const wet=context.createGain();delay.delayTime.value=.19;feedback.gain.value=Math.min(.22,echoAmount*.55);wet.gain.value=echoAmount*.32;source.connect(dry);dry.connect(context.destination);source.connect(delay);delay.connect(feedback);feedback.connect(delay);delay.connect(wet);wet.connect(context.destination);ambient.dataset.echoReady='1';}
-                  } catch {}
-                }
-              }).catch(()=>{});
-              ['pointerdown','touchstart','keydown'].forEach(type=>window.removeEventListener(type,startAmbient));
-            };
-            ['pointerdown','touchstart','keydown'].forEach(type=>window.addEventListener(type,startAmbient,{once:true,passive:true}));
+          if (!ambient) {
+            ambient = document.createElement('audio');
+            ambient.id = 'lukaAmbientAudio';
+            ambient.loop = true;
+            ambient.preload = 'auto';
+            ambient.setAttribute('aria-label', 'LuKa background music');
+            document.body.appendChild(ambient);
+          }
+          const ambientUrl = safeURL(frequencyAmbientTrack.media_url);
+          if (ambientUrl && ambient.src !== ambientUrl) {
+            ambient.src = ambientUrl;
+            ambient.load();
+          }
+          ambient.volume = Math.max(0, Math.min(.25, Number(s.background_audio_volume ?? 8) / 100));
+          const soundToggle = document.getElementById('lukaSoundToggle');
+          const syncSoundToggle = () => {
+            if (!soundToggle) return;
+            soundToggle.textContent = ambient.muted ? 'SOUND OFF' : 'SOUND ON';
+            soundToggle.setAttribute('aria-pressed', String(!ambient.muted));
+            soundToggle.setAttribute('aria-label', ambient.muted ? 'Unmute background music' : 'Mute background music');
+          };
+          if (soundToggle && !soundToggle.dataset.bound) {
+            soundToggle.dataset.bound = '1';
+            soundToggle.addEventListener('click', () => {
+              ambient.muted = !ambient.muted;
+              if (!ambient.muted && ambient.paused) ambient.play().catch(() => {});
+              syncSoundToggle();
+            });
+          }
+          syncSoundToggle();
+          // Try audible autoplay on entry. Browsers/iOS may reject it until the visitor interacts.
+          ambient.play().catch(() => {
+            if (soundToggle) soundToggle.dataset.autoplayBlocked = '1';
+          });
+          // Keep one audible source at a time across the site.
+          if (!document.documentElement.dataset.lukaAudioGuard) {
+            document.documentElement.dataset.lukaAudioGuard = '1';
+            document.addEventListener('play', event => {
+              const media = event.target;
+              if (media !== ambient && (media instanceof HTMLAudioElement || media instanceof HTMLVideoElement)) {
+                ambient.pause();
+              }
+            }, true);
           }
         }
 
@@ -1492,6 +1522,8 @@
     if (!item?.media_url) return;
     const audio = $('#frequencyDeckAudio');
     if (!audio) return;
+    const ambient = $('#lukaAmbientAudio');
+    if (ambient) ambient.pause();
     audio.src = safeURL(item.media_url);
     setTimeout(() => audio.play().catch(() => {}), 0);
     const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
