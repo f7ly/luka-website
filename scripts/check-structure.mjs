@@ -59,6 +59,6 @@ assert.ok(js.includes('data-form="milestone"') && js.includes('/api/admin/milest
 assert.ok(worker.includes("increment_site_place") && worker.includes("site_places"), 'Places analytics must store anonymous country aggregates');
 assert.ok(worker.includes("path === '/api/admin/milestones'") && worker.includes("lyricsMatch"), 'Worker must expose milestone and lyrics APIs');
 
-assert.ok(js.includes("data-form=\\"metrics-import\\"") && js.includes("function parseMetricsCsv"), 'Trends must import normalized artist report CSV files');
-assert.ok(js.includes("data-action=\\"download-metrics-template\\"") && js.includes("/api/admin/metrics/import"), 'Trends report template and import action must be wired');
+assert.ok(js.includes('data-form="metrics-import"') && js.includes("function parseMetricsCsv"), 'Trends must import normalized artist report CSV files');
+assert.ok(js.includes('data-action="download-metrics-template"') && js.includes("/api/admin/metrics/import"), 'Trends report template and import action must be wired');
 assert.ok(worker.includes("path === '/api/admin/metrics'") && worker.includes("artist_metrics"), 'Worker must query and store imported artist metrics');
