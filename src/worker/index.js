@@ -976,14 +976,17 @@ export default {
           return json({items});
         }
         if (path === '/api/admin/studio-library' && request.method === 'POST') {
-          const body=await request.json(), category=String(body.category||''), title=cleanText(body.title,120);
-          if(!['audio','video','frequency'].includes(category)||!title) return json({error:'بيانات المحتوى غير مكتملة.'},400);
+          const body=await request.json(), category=String(body.category||'audio');
+          if(!['audio','video','frequency'].includes(category)) return json({error:'نوع المجموعة غير صالح.'},400);
+          // Title, description, media URL and artwork are intentionally optional.
+          // Keep the database's non-null title column populated with a harmless fallback.
+          const title=cleanText(body.title,120)||(category==='audio'?'Untitled audio':category==='video'?'Untitled video':'Untitled item');
           const supabase = createSupabase(env);
           const inserted=await supabase.insert('studio_library', {
             category,title,description:cleanText(body.description,1000),
             media_url:cleanText(body.media_url,1000),external_url:cleanText(body.external_url,1000),
             artwork_url:cleanText(body.artwork_url,1000),published:Number(body.published)?1:0,
-            sort_order:Number(body.sort_order)||0
+            sort_order:Number.isFinite(Number(body.sort_order))?Number(body.sort_order):0
           });
           const id=Number(inserted?.[0]?.id||0);
           await recordStudioActivity(env,'created',category,id,'Added '+category+': '+title);
@@ -991,13 +994,14 @@ export default {
         }
         const studioItemMatch=path.match(/^\/api\/admin\/studio-library\/(\d+)$/);
         if(studioItemMatch&&request.method==='PUT'){
-          const id=Number(studioItemMatch[1]),body=await request.json(),title=cleanText(body.title,120);
-          if(!title)return json({error:'العنوان مطلوب.'},400);
+          const id=Number(studioItemMatch[1]),body=await request.json(),category=String(body.category||'audio');
+          if(!['audio','video','frequency'].includes(category))return json({error:'نوع المجموعة غير صالح.'},400);
+          const title=cleanText(body.title,120)||(category==='audio'?'Untitled audio':category==='video'?'Untitled video':'Untitled item');
           const supabase = createSupabase(env);
           const updated=await supabase.update('studio_library','id=eq.'+id,{
-            title,description:cleanText(body.description,1000),media_url:cleanText(body.media_url,1000),
+            category,title,description:cleanText(body.description,1000),media_url:cleanText(body.media_url,1000),
             external_url:cleanText(body.external_url,1000),artwork_url:cleanText(body.artwork_url,1000),
-            published:Number(body.published)?1:0,sort_order:Number(body.sort_order)||0
+            published:Number(body.published)?1:0,sort_order:Number.isFinite(Number(body.sort_order))?Number(body.sort_order):0
           });
           if(!updated?.length)return json({error:'العنصر غير موجود.'},404);
           await recordStudioActivity(env,'updated','studio library',id,'Updated: '+title);
