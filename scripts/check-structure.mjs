@@ -5,6 +5,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 const adminHtml = read('public/admin.html');
 const adminJs = read('public/assets/admin/admin.js');
 const worker = read('src/worker/index.js');
+const diagnostics = read('src/worker/services/admin-diagnostics.js');
 const entry = read('worker.js');
 const wrangler = read('wrangler.toml');
 
@@ -22,6 +23,10 @@ assert.ok(adminHtml.includes('/assets/admin/admin.js'), 'admin.html must load th
 assert.ok(adminJs.startsWith('(() =>'), 'Admin script must retain its isolated application wrapper');
 assert.ok(entry.includes("./src/worker/index.js"), 'Root Worker entrypoint must re-export src/worker/index.js');
 assert.ok(worker.includes("from './supabase-db.js'"), 'Worker implementation must use its colocated Supabase adapter');
+assert.ok(worker.includes("from './services/admin-diagnostics.js'"), 'Worker must import the diagnostics service');
+assert.ok(diagnostics.includes("supabase.count(table"), 'Diagnostics must inspect Supabase tables');
+assert.ok(!/env\\.DB/.test(diagnostics), 'Diagnostics must not query legacy D1');
+assert.ok(worker.includes("path.match(/^\\\\/api\\\\/admin\\\\/releases\\\\/(\\\\d+)\\\\/metadata$/)"), 'Release metadata route must be present');
 assert.ok(wrangler.includes('main = "worker.js"'), 'Wrangler must keep the stable root entrypoint');
 assert.ok(wrangler.includes('directory = "./public"'), 'Wrangler must serve static assets from public/');
 assert.ok(wrangler.includes('keep_vars = true'), 'Deployments must preserve dashboard variables');
