@@ -27,6 +27,11 @@ assert.ok(js.includes("d.errors||{}") && js.includes("d.checkedAt"), 'Diagnostic
 assert.ok(js.includes("d.detail") && js.includes("d.error"), 'API client must expose actionable server errors');
 assert.ok(!/Access inactive/i.test(js), 'Admin must not ship inactive-access placeholder copy');
 assert.ok(!html.includes('/assets/admin/admin.js'), 'Admin must not load the legacy admin bundle');
+assert.ok(js.includes('xhr.upload.onprogress')&&js.includes('xhr.timeout=300000'), 'Large media uploads must show progress and use a mobile-friendly timeout');
+assert.ok(js.includes("xhr.setRequestHeader('Content-Range'")&&js.includes("xhr.setRequestHeader('Content-Type'"), 'YouTube resumable upload must send byte-range metadata');
+assert.ok(js.includes('loadRevision')&&js.includes('revision!==S.loadRevision'), 'Fast navigation must not be overwritten by stale API responses');
+assert.ok(js.includes('analyticsRange')&&js.includes('range=\'+S.analyticsRange'), 'Analytics range selector must call the selected range');
+assert.ok(js.includes("error.status=r.status")&&js.includes("e.status===401"), 'Expired admin sessions must return to login');
 assert.ok(css.includes('[hidden]{display:none!important}'), 'Hidden admin panels must remain hidden');
 assert.ok(worker.includes("releaseMetadataMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/metadata$/)"), 'Release metadata route must match the admin client');
 
