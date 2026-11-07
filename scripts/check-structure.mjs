@@ -40,11 +40,11 @@ for(const pageName of sectionNames) assert.ok(admin.indexOf('/sections/'+pageNam
 assert.ok(admin.includes('/assets/admin/sections/sections.css')&&platform.includes("$('#page').dataset.section=k")&&sectionCss.includes('#page[data-section="overview"]')&&sectionCss.includes('#page[data-section="system"]'),'Every Studio section must receive scoped page styling.');
 assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
-assert.ok(/admin\\.js\\?v=[^\"]+/.test(admin)&&!admin.includes('/modules/insights.js'),'Studio must load a cache-versioned core and independent analytics sections, not the retired combined insights module');
+assert.ok(/admin\.js\?v=[^"]+/.test(admin)&&!admin.includes('/modules/insights.js'),'Studio must load a cache-versioned core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
-assert.ok(platform.includes('state.loadRevision')&&platform.includes('sectionContext(section)')&&platform.includes('$('[+'\"'+'[data-go]'+'\"'+']').forEach'),'Studio navigation must isolate section DOM updates and discard stale asynchronous renders.');
+assert.ok(platform.includes('state.loadRevision')&&platform.includes('sectionContext(section)')&&platform.includes("$$('[data-go]').forEach"),'Studio navigation must isolate section DOM updates and discard stale asynchronous renders.');
 for(const page of sectionNames){
   assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
   assert.ok(sectionSources[page].includes('LuKaStudioSections.'+page), 'Section entry missing its own registry: '+page);
