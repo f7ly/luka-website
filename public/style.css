@@ -2392,3 +2392,41 @@ html[lang="ar"] .hero-title .outline > span {
 #frequencyPlayerStatus{display:block;min-height:14px;margin-top:5px;color:#aeb5bf;font:9px 'JetBrains Mono',monospace;letter-spacing:.04em}
 #frequencyPlayerStatus:empty{display:none}
 #frequencyPlayerStatus:not(:empty){color:#e0b875}
+
+
+/* Language-aware animated header navigation */
+.cesium-icon-link[hidden] { display: none !important; }
+.header.cesium-header { direction: inherit; }
+.cesium-nav { position: relative; direction: inherit; }
+.cesium-nav > .cesium-icon-link,
+.cesium-nav > .cesium-divider,
+.cesium-nav > .cesium-account { position: relative; z-index: 1; }
+.cesium-nav .cesium-active-indicator {
+  position: absolute; top: 0; left: 0; z-index: 0;
+  width: 58px; height: 58px; border-radius: 18px;
+  opacity: 0; pointer-events: none;
+  background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.13);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.12);
+  transition: transform .68s cubic-bezier(.22,1,.36,1), width .5s cubic-bezier(.22,1,.36,1), height .5s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+  will-change: transform,width,height;
+}
+.cesium-nav.is-ready .cesium-active-indicator { opacity: 1; }
+.cesium-icon-link.cesium-home, .cesium-icon-link.active { background: transparent !important; }
+.cesium-icon-link.active { color: #fff; }
+.cesium-account, .cesium-login { direction: inherit; }
+.cesium-language { border-left: 0; border-inline-start: 1px solid rgba(255,255,255,.16); }
+body.light-mode .cesium-nav .cesium-active-indicator {
+  background: rgba(0,0,0,.09); border-color: rgba(0,0,0,.1);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 5px 18px rgba(0,0,0,.07);
+}
+body.light-mode .cesium-icon-link.active { color: #171719; }
+.is-language-switching main { animation: lukaLanguageSwap .48s cubic-bezier(.2,.75,.25,1); }
+@keyframes lukaLanguageSwap {
+  0% { opacity: .72; filter: blur(2px); }
+  100% { opacity: 1; filter: blur(0); }
+}
+@media(max-width:768px) { .cesium-nav .cesium-active-indicator { border-radius: 14px; } }
+@media(prefers-reduced-motion:reduce) {
+  .cesium-nav .cesium-active-indicator { transition: none; }
+  .is-language-switching main { animation: none; }
+}
