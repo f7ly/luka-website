@@ -13,7 +13,8 @@ const overviewSection=read('public/assets/admin/sections/overview.js');
 const analyticsSection=read('public/assets/admin/sections/analytics.js');
 const catalogSection=read('public/assets/admin/sections/catalog.js');
 const releasesSection=read('public/assets/admin/sections/releases.js');
-const growthModule=read('public/assets/admin/modules/growth.js');
+const campaignsSection=read('public/assets/admin/sections/campaigns.js');
+const milestonesSection=read('public/assets/admin/sections/milestones.js');
 const libraryMediaModule=read('public/assets/admin/modules/library-media.js');
 const websiteModule=read('public/assets/admin/modules/website.js');
 const inboxModule=read('public/assets/admin/modules/inbox.js');
@@ -29,7 +30,7 @@ const migration=read('supabase/migrations/20261107000200_studio_team_access.sql'
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/admin.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
-for(const moduleName of ['growth','library-media','website','inbox','operations','youtube','team','profile']) assert.ok(admin.indexOf('modules/'+moduleName+'.js')>=0&&admin.indexOf('modules/'+moduleName+'.js')<admin.indexOf('/assets/admin/admin.js'),'Module must load before core: '+moduleName);
+for(const moduleName of ['library-media','website','inbox','operations','youtube','team','profile']) assert.ok(admin.indexOf('modules/'+moduleName+'.js')>=0&&admin.indexOf('modules/'+moduleName+'.js')<admin.indexOf('/assets/admin/admin.js'),'Module must load before core: '+moduleName);
 assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('admin.js?v=20261107-sections-02')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
@@ -42,7 +43,7 @@ for(const page of sectionNames){
   const directRoutes={overview:'overview:loadOverview',analytics:'analytics:loadAnalytics',releases:'releases:loadReleases',catalog:'catalog:loadCatalog'};
   assert.ok(platform.includes(directRoutes[page]||page+':sectionRegistry.'+page+'(domains)'), 'Core route missing section binding: '+page);
 }
-const frontendSource=platform+Object.values(sectionSources).join('\\n')+youtubeModule+teamModule+profileModule+overviewSection+analyticsSection+catalogSection+releasesSection+growthModule+libraryMediaModule+websiteModule+inboxModule+operationsModule;
+const frontendSource=platform+Object.values(sectionSources).join('\\n')+youtubeModule+teamModule+profileModule+overviewSection+analyticsSection+catalogSection+releasesSection+campaignsSection+milestonesSection+libraryMediaModule+websiteModule+inboxModule+operationsModule;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
