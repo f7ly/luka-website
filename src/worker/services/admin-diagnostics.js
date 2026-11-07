@@ -17,6 +17,7 @@ export async function runAdminDiagnostics(env) {
   const supabase = createSupabase(env);
   const counts = {};
   const checks = {};
+  const errors = {};
 
   await Promise.all(TABLES.map(async ([table, primaryKey]) => {
     try {
@@ -25,7 +26,8 @@ export async function runAdminDiagnostics(env) {
     } catch (error) {
       counts[table] = null;
       checks[table] = false;
-      console.error('Supabase diagnostics table check failed:', table, error?.message || error);
+      errors[table] = [error?.status ? 'HTTP ' + error.status : '', error?.code || '', error?.message || 'Unknown database error'].filter(Boolean).join(' · ').slice(0, 300);
+      console.error('Supabase diagnostics table check failed:', table, errors[table]);
     }
   }));
 
@@ -70,6 +72,7 @@ export async function runAdminDiagnostics(env) {
     checkedAt: new Date().toISOString(),
     counts,
     checks,
+    errors,
     writeProbe,
     probeError
   };
