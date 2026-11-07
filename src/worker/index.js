@@ -1001,7 +1001,8 @@ export default {
           await supabase.remove('release_metadata', 'content_id=eq.' + id, { returning: false });
           const deleted = await supabase.remove('content', 'id=eq.' + id);
           if (!deleted?.length) return json({ error: 'العنصر غير موجود.' }, 404);
-          await supabase.update('settings', 'key=eq.featured_content_id', { value: '' }, { returning: false });
+          const featured = await supabase.select('settings', 'select=value&key=eq.featured_content_id&limit=1');
+          if (String(featured?.[0]?.value || '') === String(id)) await supabase.update('settings', 'key=eq.featured_content_id', { value: '' }, { returning: false });
           await recordStudioActivity(env, 'deleted', 'content', id, 'Deleted content item');
           return json({ ok: true, id });
         }
@@ -1079,6 +1080,7 @@ export default {
           const supabase = createSupabase(env);
           const updated = await supabase.update('tickets','id=eq.'+id,values);
           if (!updated?.length) return json({ error:'التذكرة غير موجودة' },404);
+          await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
           return json({ ok: true });
         }
 
@@ -1086,6 +1088,7 @@ export default {
           const supabase = createSupabase(env);
           const deleted = await supabase.remove('tickets','id=eq.'+Number(ticketMatch[1]));
           if (!deleted?.length) return json({error:'التذكرة غير موجودة'},404);
+          await recordStudioActivity(env, 'deleted', 'ticket', Number(ticketMatch[1]), 'Deleted support ticket');
           return json({ ok: true });
         }
       }
