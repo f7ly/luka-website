@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "check": "npm run check:syntax && npm run check:structure",
-    "check:syntax": "node --check worker.js && node --check src/worker/index.js && node --check src/worker/supabase-db.js && node --check src/worker/services/admin-diagnostics.js && node --check public/assets/admin/admin.js && node --check scripts/check-structure.mjs",
+    "check:syntax": "node --check worker.js && node --check src/worker/index.js && node --check src/worker/supabase-db.js && node --check src/worker/services/admin-diagnostics.js && node --check public/assets/admin/admin.js && node --check public/assets/admin/control-room.js && node --check scripts/check-structure.mjs",
     "check:structure": "node scripts/check-structure.mjs"
   }
 }
