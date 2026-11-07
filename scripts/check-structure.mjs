@@ -25,7 +25,8 @@ const migration=read('supabase/migrations/20261107000200_studio_team_access.sql'
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/platform.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
-assert.ok(admin.indexOf('modules/youtube.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/team.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/profile.js')<admin.indexOf('/assets/admin/platform.js'),'Feature modules must load before the Studio core');
+for(const moduleName of ['insights','catalog','growth','library-media','website','inbox','operations','youtube','team','profile']) assert.ok(admin.indexOf('modules/'+moduleName+'.js')>=0&&admin.indexOf('modules/'+moduleName+'.js')<admin.indexOf('/assets/admin/platform.js'),'Module must load before core: '+moduleName);
+assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
