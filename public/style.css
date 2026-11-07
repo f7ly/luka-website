@@ -2258,3 +2258,41 @@ html[lang="ar"] .hero-title .outline > span {
  #lukaProfileExperience .lpe-card-foot{font-size:7px;padding:13px 16px}
 }
 @media(prefers-reduced-motion:reduce){.header.cesium-header{scroll-behavior:auto}}
+
+/* Public sound area — player replaces the old featured-video placeholder */
+#music .music-layout{grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);align-items:center;gap:clamp(22px,4vw,54px)}
+#music .featured-track{min-width:0;width:100%}
+#music .frequency-deck{display:block!important;margin:0;padding:0;border:0}
+#music .frequency-deck[hidden],#music .frequency-deck[hidden] *{display:none!important}
+#music .frequency-deck-heading{margin:0 0 12px}
+#music .frequency-glass-player{grid-template-columns:minmax(108px,32%) minmax(0,1fr);gap:clamp(14px,2vw,24px);min-height:clamp(190px,22vw,270px);padding:clamp(14px,2.2vw,24px);border-radius:22px;background:linear-gradient(125deg,rgba(255,255,255,.14),rgba(255,255,255,.045) 52%,rgba(255,255,255,.075));border-color:rgba(255,255,255,.16)}
+#music .frequency-player-art-frame{position:relative;overflow:hidden;isolation:isolate;width:100%;aspect-ratio:1;border-radius:16px;background:radial-gradient(circle at 50% 40%,#343941,#111317 70%);box-shadow:0 12px 30px #0008}
+#music .frequency-player-art-frame:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.09);border-radius:inherit}
+#music .frequency-player-art-frame.is-empty:before{content:"LU / ♫";position:absolute;inset:0;display:grid;place-items:center;color:#c8cbd1;font:600 clamp(19px,3vw,30px) var(--font-mono);letter-spacing:.08em}
+#music .frequency-player-art{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:cover;object-position:center;border:0;border-radius:0;background:transparent;box-shadow:none;transform:scale(1.08)}
+#music .frequency-player-main{gap:clamp(12px,1.8vw,22px)}
+#music .frequency-player-meta{gap:9px}
+#music .frequency-player-meta strong{display:block;max-width:100%;font-size:clamp(16px,1.8vw,23px);line-height:1.25;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#music .frequency-player-timeline{grid-template-columns:auto minmax(20px,1fr) auto;gap:9px;font-size:clamp(9px,1vw,12px);letter-spacing:.02em}
+#music .frequency-player-controls{gap:clamp(8px,1.5vw,18px)}
+#music .frequency-player-controls button{min-width:32px;height:38px;font-size:19px}
+#music .frequency-player-controls .frequency-player-toggle{min-width:42px;font-size:26px}
+#music .frequency-deck.is-platform-track .frequency-player-timeline{grid-template-columns:1fr auto}
+#music .frequency-deck.is-platform-track #frequencyPlayerSeek{display:none}
+#music .frequency-deck.is-platform-track #frequencyPlayerCurrent{font-size:10px;letter-spacing:.12em;color:var(--text-muted)}
+#music .frequency-deck.is-platform-track #frequencyPlayerDuration{font-size:10px;letter-spacing:.12em}
+#music .featured-track.is-empty{display:none}
+@media(max-width:760px){
+ #music .music-layout{grid-template-columns:1fr;gap:24px}
+ #music .music-info p{max-width:100%}
+ #music .frequency-glass-player{grid-template-columns:minmax(100px,30%) minmax(0,1fr);min-height:170px;padding:13px;border-radius:20px}
+ #music .frequency-player-art-frame{border-radius:13px}
+ #music .frequency-player-meta strong{font-size:clamp(15px,4.1vw,19px)}
+ #music .frequency-player-main{gap:12px}
+}
+@media(max-width:390px){
+ #music .frequency-glass-player{grid-template-columns:92px minmax(0,1fr);gap:12px}
+ #music .frequency-player-controls{gap:5px}
+ #music .frequency-player-controls button{min-width:27px;font-size:17px}
+ #music .frequency-player-controls .frequency-player-toggle{min-width:34px;font-size:23px}
+}
