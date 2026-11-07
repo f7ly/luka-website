@@ -590,7 +590,12 @@ export default {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
 
         const supabase = createSupabase(env);
-        await supabase.rpc('increment_site_visit',{p_visit_date:riyadhDate()});
+        const visitDate = riyadhDate();
+        const country = String(request.cf?.country || '').toUpperCase();
+        const jobs = [supabase.rpc('increment_site_visit',{p_visit_date:visitDate})];
+        // Store only Cloudflare's aggregate country code. No IP address or visitor identity is retained.
+        if (/^[A-Z]{2}$/.test(country)) jobs.push(supabase.rpc('increment_site_place',{p_visit_date:visitDate,p_country_code:country}));
+        await Promise.all(jobs);
         return json({ ok: true });
       }
 
@@ -859,7 +864,10 @@ export default {
           const currentStart = shift(today, -(rangeDays - 1));
           const previousStart = shift(today, -((rangeDays * 2) - 1));
           const supabase = createSupabase(env);
-          const rows = await supabase.select('site_visits','select=visit_date,visits&order=visit_date.asc');
+          const [rows, placeRows] = await Promise.all([
+            supabase.select('site_visits','select=visit_date,visits&order=visit_date.asc'),
+            supabase.select('site_places','select=visit_date,country_code,visits&visit_date=gte.'+currentStart+'&visit_date=lte.'+today+'&order=visits.desc&limit=1000')
+          ]);
           const totalVisits = (rows || []).reduce((sum,row)=>sum+Number(row.visits||0),0);
           const todayVisits = Number((rows || []).find(row=>row.visit_date===today)?.visits||0);
           const daily = (rows || []).filter(row=>row.visit_date>=currentStart && row.visit_date<=today);
@@ -867,7 +875,10 @@ export default {
           const previousPeriodVisits = (rows || [])
             .filter(row=>row.visit_date>=previousStart && row.visit_date<currentStart)
             .reduce((sum,row)=>sum+Number(row.visits||0),0);
-          return json({totalVisits,todayVisits,periodVisits,previousPeriodVisits,rangeDays,daily});
+          const placeTotals = new Map();
+          for (const row of placeRows || []) placeTotals.set(row.country_code,(placeTotals.get(row.country_code)||0)+Number(row.visits||0));
+          const places = [...placeTotals.entries()].map(([country_code,visits])=>({country_code,visits})).sort((a,b)=>b.visits-a.visits);
+          return json({totalVisits,todayVisits,periodVisits,previousPeriodVisits,rangeDays,daily,places,placesAvailable:true});
         }
 
         // Release metadata — independent of the public content payload.
