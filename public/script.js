@@ -1319,6 +1319,10 @@
         const platformFrame = $('#frequencyPlatformFrame');
         const platformOpen = $('#frequencyPlatformOpen');
         let activePlatformEmbed = '';
+        const PLAYER_ICONS = {
+          play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg>',
+          pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" class="fill"/></svg>'
+        };
         const platformEmbedURL = (value, autoplay = false) => {
           try {
             const url = new URL(value);
@@ -1349,7 +1353,7 @@
           if (platformFrame) platformFrame.src = 'about:blank';
           if (platformEmbed) platformEmbed.hidden = true;
           playerRoot?.classList.remove('is-embedded');
-          if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play on streaming platform'); }
+          if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play on streaming platform'); }
         };
         if (playerRoot && audio && audioItems.length) {
           playerRoot.hidden = false;
@@ -1393,34 +1397,35 @@
           audio.crossOrigin = 'anonymous';
           const attemptStart = async () => {
             const item = audioItems[activeIndex];
-            if (!item) return;
+            if (!item) return false;
             if (!String(item.media_url || '').trim()) {
               const destination = safeURL(item.external_url || '');
               const embedUrl = destination ? platformEmbedURL(destination, true) : '';
-              if (embedUrl && platformFrame && platformEmbed) {
+              if (!embedUrl || !platformFrame || !platformEmbed) return false;
+              if (activePlatformEmbed !== embedUrl) {
                 activePlatformEmbed = embedUrl;
                 platformFrame.src = embedUrl;
-                platformEmbed.hidden = false;
-                if (platformOpen) platformOpen.href = destination;
-                playerRoot?.classList.add('is-embedded');
-                playerRoot?.classList.add('is-platform-track');
-                if (toggle) {
-                  toggle.textContent = '×';
-                  toggle.setAttribute('aria-label','Streaming player loaded');
-                  toggle.title = 'Streaming player';
-                }
               }
-              return;
+              platformEmbed.hidden = false;
+              if (platformOpen) platformOpen.href = destination;
+              playerRoot?.classList.add('is-embedded','is-platform-track');
+              if (toggle) {
+                toggle.innerHTML = PLAYER_ICONS.play;
+                toggle.setAttribute('aria-label','Use the embedded streaming player');
+                toggle.title = 'Use the embedded streaming player';
+              }
+              return true;
             }
             try {
               await enableSpatialSound();
               await audio.play();
+              return true;
             } catch (error) {
-              // Audible autoplay is restricted by iOS/Safari until a user gesture.
               if (toggle) {
-                toggle.setAttribute('aria-label','Tap to enable playback');
-                toggle.title = 'Tap to enable sound';
+                toggle.setAttribute('aria-label','Tap to start playback');
+                toggle.title = 'Your browser may require a tap to play sound';
               }
+              return false;
             }
           };
           const clock = value => {
@@ -1456,7 +1461,7 @@
             if (current) current.textContent = hasDirectAudio?'0:00':'LISTEN ON';
             if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
-            if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
+            if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
             playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
             if (autoplay && hasDirectAudio) audio.play().catch(() => {});
           };
@@ -1474,7 +1479,7 @@
                   platformEmbed.hidden=false;
                   if(platformOpen)platformOpen.href=destination;
                   playerRoot?.classList.add('is-embedded');
-                  toggle.textContent='▶';
+                  toggle.innerHTML=PLAYER_ICONS.play;
                   toggle.setAttribute('aria-label','Streaming player opened');
                   return;
                 }
@@ -1498,17 +1503,23 @@
               if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
               seeking = false;
             });
-            audio.addEventListener('play', () => { if (toggle) { toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause'); } });
-            audio.addEventListener('pause', () => { if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); } });
+            audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } });
+            audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
             document.addEventListener('play', event => {
               if (event.target !== audio && (event.target instanceof HTMLAudioElement || event.target instanceof HTMLVideoElement)) audio.pause();
             }, true);
           }
-          renderTrack(0, true);
-          // Try immediately, then retry after the first interaction anywhere on the page.
-          // Safari/iOS may reject audible autoplay; this makes the first tap unlock sound.
-          attemptStart();
+          renderTrack(0, false);
+          // Request playback as soon as the first direct-audio track is ready.
+          // Browsers may still require a user gesture before audible playback.
+          const startFirstTrack = () => { attemptStart(); };
+          if (audioItems[0]?.media_url) {
+            if (audio.readyState >= 2) startFirstTrack();
+            else audio.addEventListener('canplay', startFirstTrack, { once:true });
+          } else {
+            startFirstTrack();
+          }
           const unlockOnFirstGesture = async event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext')) return;
             await attemptStart();
