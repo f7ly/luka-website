@@ -614,7 +614,7 @@
 
         <!-- MEDIA LIBRARY -->
         <section id="mediaLibrary" class="section">
-          <div class="studio-heading"><div><span class="studio-eyebrow">ASSET MANAGEMENT</span><h2>Media Library</h2><p>Browse files uploaded to your private R2 media bucket, copy their public paths or remove unused assets.</p></div><button class="btn btn-primary" id="mediaLibraryRefresh" type="button">Refresh library</button></div>
+          <div class="studio-heading"><div><span class="studio-eyebrow">ASSET MANAGEMENT</span><h2>Media Library</h2><p>Browse files stored in Supabase Storage, copy their public paths or remove unused assets.</p></div><button class="btn btn-primary" id="mediaLibraryRefresh" type="button">Refresh library</button></div>
           <div class="studio-stats media-stats"><article class="studio-stat"><span>Files loaded</span><strong id="mediaFilesCount">0</strong><small>Current library page</small></article><article class="studio-stat"><span>Total size loaded</span><strong id="mediaFilesSize">0 B</strong><small>Current library page</small></article><article class="studio-stat"><span>Images</span><strong id="mediaImagesCount">0</strong><small>Image assets</small></article><article class="studio-stat"><span>Audio / video</span><strong id="mediaAVCount">0</strong><small>Media assets</small></article></div>
           <div class="panel media-library-panel"><div class="media-library-tools"><input id="mediaLibrarySearch" type="search" placeholder="Search file names or paths…" aria-label="Search media files"><select id="mediaLibraryType" aria-label="Filter media type"><option value="all">All file types</option><option value="image">Images</option><option value="audio">Audio</option><option value="video">Video</option><option value="other">Other</option></select><button class="btn btn-ghost" id="mediaLibraryLoadMore" type="button" hidden>Load more</button></div><div id="mediaLibraryGrid" class="media-library-grid"><div class="studio-empty">Your media library will appear here.</div></div><p id="mediaLibraryStatus" class="status-text" role="status"></p></div>
         </section>
@@ -889,7 +889,7 @@
     </main>
   </div>
 
-  <script src="/assets/admin/admin.js?v=20261107-supabase-storage-1"></script>
+  <script src="/assets/admin/admin.js?v=20261107-supabase-only-2"></script>
 
 </body>
 </html>
