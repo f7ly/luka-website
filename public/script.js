@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * LuKa® - Official Artist Universe
+ * LuKa - Official Artist Universe
  * Main JavaScript File - Production Version
  * ----------------------------------------------------------------------------
  * Version     : 5.5.0 (Dynamic CMS Integration)
@@ -1143,7 +1143,8 @@
     const avatar = safeURL(config.avatarUrl || '');
     const background = safeURL(config.backgroundUrl || '');
     const effect = ['aurora','stars','snow','rain','plasma','fireflies','none'].includes(config.effect) ? config.effect : 'aurora';
-    const badges = Array.isArray(config.badges) ? config.badges.slice(0,12) : ['Official Artist'];
+    const badges = Array.isArray(config.badges) ? config.badges.filter(x=>!/(hero|legend|champion|warrior)/i.test(String(x))).slice(0,12) : [];
+    const profileAccent = /^#[0-9a-f]{6}$/i.test(config.accent || '') && String(config.accent).toLowerCase() !== '#c6f36a' ? config.accent : '#c5c9d0';
     const fallbackLinks = [
       ['Instagram',settings.instagram],['X',settings.x],['Spotify',settings.spotify],
       ['Apple Music',settings.apple_music],['YouTube',settings.youtube]
@@ -1157,7 +1158,7 @@
       playlist.push({title:String(config.audioTitle||'LuKa audio').slice(0,120),src:safeURL(config.audioUrl)});
     }
     root.className = 'lpe-section lpe-effect-' + effect + ' lpe-layout-' + (['glass','minimal','stacked','compact'].includes(config.layout)?config.layout:'glass');
-    root.style.setProperty('--lpe-accent', /^#[0-9a-f]{6}$/i.test(config.accent || '') ? config.accent : '#c6f36a');
+    root.style.setProperty('--lpe-accent', profileAccent);
     root.style.setProperty('--lpe-cover', background ? 'url("' + background.replace(/"/g,'%22') + '")' : 'none');
     root.innerHTML =
       '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
@@ -1171,7 +1172,7 @@
           (links.length ? '<div class="lpe-links">' + links.map(x=>'<a href="' + safeURL(String(x.url)) + '" target="_blank" rel="noopener noreferrer">' + safeText(x.label || 'Open') + '<i>↗</i></a>').join('') + '</div>' : '') +
           (playlist.length ? '<div class="lpe-audio" id="lpeAudioPlayer"><div class="lpe-audio-meta"><small>NOW PLAYING</small><b id="lpeSongTitle">' + safeText(playlist[0].title) + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio id="lpeAudio" preload="metadata"></audio><div class="lpe-audio-controls"><div class="lpe-audio-transport"><button type="button" data-lpe-prev aria-label="Previous track">|◀</button><button type="button" data-lpe-play aria-label="Play or pause">▶</button><button type="button" data-lpe-next aria-label="Next track">▶|</button></div><div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div><input data-lpe-volume type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div></div>' : '') +
         '</div>' +
-        '<div class="lpe-card-foot"><span>LuKa® / ARTIST PROFILE</span><span>EST. IN SOUND</span></div>' +
+        '<div class="lpe-card-foot"><span>LuKa / ARTIST PROFILE</span><span>EST. IN SOUND</span></div>' +
       '</div>';
     const card = root.querySelector('[data-lpe-tilt]');
     if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

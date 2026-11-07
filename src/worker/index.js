@@ -34,7 +34,9 @@ async function createSessionToken(env, identity = {}) {
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const tokenHash = await hashSessionToken(token);
   const supabase = createSupabase(env);
-  await supabase.remove('admin_sessions','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false});
+  // Expired sessions are rejected by getAdminSession; best-effort cleanup must never block login.
+  try { await supabase.remove('admin_sessions','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false}); }
+  catch (error) { console.warn('Expired session cleanup skipped:', error && error.status || 'unknown'); }
   await supabase.insert('admin_sessions',{
     token_hash:tokenHash,
     expires_at:expires,
@@ -539,8 +541,13 @@ export default {
         let diff = a.length ^ b.length;
         for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
         if (username !== ADMIN_USERNAME.toLowerCase() || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
-        const token = await createSessionToken(env);
-        return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
+        try {
+          const token = await createSessionToken(env);
+          return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
+        } catch (error) {
+          console.error('Owner login session creation failed:', { status:error && error.status, code:error && error.code, message:String(error && error.message || 'unknown').slice(0,180) });
+          return json({ error:'تم قبول بيانات الدخول لكن تعذر حفظ جلسة الدخول في Supabase. تحقق من صلاحيات جدول admin_sessions ثم أعد المحاولة.' }, 503);
+        }
       }
       if (path === '/api/team/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error:'طلب غير مسموح' },403);
