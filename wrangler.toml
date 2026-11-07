@@ -13,14 +13,5 @@ binding = "ASSETS"
 # the admin shell, and falls back to ASSETS for static files.
 run_worker_first = true
 
-[[d1_databases]]
-binding = "DB"
-database_name = "luka-content"
-database_id = "968241c3-7140-4565-81b0-7bf4c19b4f5b"
-
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "luka-media"
-
 [triggers]
 crons = ["0 3 * * *"]
