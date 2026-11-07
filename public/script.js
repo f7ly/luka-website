@@ -1294,7 +1294,7 @@
           ? data.studioLibrary.filter(item => Number(item.published) === 1)
           : [];
         const audioItems = publishedLibrary
-          .filter(item => item.category === 'audio' && /\.(mp3|m4a|m4b|m4p|aac|wav|wave|ogg|oga|opus|flac|aiff|aif|alac|wma|amr|3gp|mka|caf|au|mid|midi)(?:$|[?#])/i.test(String(item.media_url || '')))
+          .filter(item => item.category === 'audio' && (String(item.media_url || '').trim() || String(item.external_url || '').trim()))
           .sort((a,b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
         window.__lukaAudioItems = audioItems;
         const playerRoot = $('#frequencyDeck');
@@ -1320,25 +1320,30 @@
             activeIndex = (index + audioItems.length) % audioItems.length;
             const item = audioItems[activeIndex];
             audio.pause();
-            audio.src = safeURL(item.media_url);
+            const hasDirectAudio=!!String(item.media_url||'').trim();
+            if(hasDirectAudio){audio.src=safeURL(item.media_url);audio.load();}
+            else{audio.pause();audio.removeAttribute('src');audio.load();}
             if (artwork) {
               artwork.src = safeURL(item.artwork_url || '') || '';
               artwork.hidden = !artwork.src;
               artwork.alt = (item.title || 'LuKa track') + ' artwork';
             }
             if (title) title.textContent = item.title || 'Untitled';
-            if (current) current.textContent = '0:00';
-            if (duration) duration.textContent = '0:00';
-            if (seek) seek.value = '0';
-            if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); }
-            audio.load();
-            if (autoplay) audio.play().then(() => {
-              if (toggle) { toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause'); }
-            }).catch(() => {});
+            if (current) current.textContent = hasDirectAudio?'0:00':'PLATFORM';
+            if (duration) duration.textContent = hasDirectAudio?'0:00':(item.external_url&&/spotify/i.test(item.external_url)?'SPOTIFY':'APPLE MUSIC');
+            if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
+            if (toggle) { toggle.textContent = hasDirectAudio?'▶':'↗'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Open on streaming platform'); }
+            if (autoplay && hasDirectAudio) audio.play().catch(() => {});
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
             toggle?.addEventListener('click', () => {
+              const item=audioItems[activeIndex];
+              if(!String(item?.media_url||'').trim()){
+                const destination=safeURL(item?.external_url||'');
+                if(destination)window.open(destination,'_blank','noopener,noreferrer');
+                return;
+              }
               if (audio.paused) audio.play().then(() => {
                 toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause');
               }).catch(() => {});
