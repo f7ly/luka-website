@@ -178,7 +178,7 @@ export function createSupabaseStorage(env) {
     },
     async download(key, { range = '', ifRange = '' } = {}) {
       const requestHeaders={...headers};
-      if(range && /^bytes=\\d*-\\d*(,\\s*bytes=\\d*-\\d*)*$/.test(range))requestHeaders.range=range;
+      if(range && /^bytes=\d*-\d*(,\s*bytes=\d*-\d*)*$/.test(range))requestHeaders.range=range;
       if(ifRange)requestHeaders['if-range']=ifRange;
       return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers:requestHeaders });
     },
