@@ -22,6 +22,7 @@ export function createSupabase(env) {
     const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
     const response = await fetch(url, {
       method,
+      signal: AbortSignal.timeout(12000),
       headers: {
         apikey: serviceKey,
         ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
@@ -29,6 +30,7 @@ export function createSupabase(env) {
         ...(prefer ? { Prefer: prefer } : {}),
         ...headers
       },
+      signal: AbortSignal.timeout(12000),
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
 
