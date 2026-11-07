@@ -67,3 +67,21 @@ assert.ok(js.includes("data-form=\"campaign\"") && js.includes("/api/admin/campa
 assert.ok(worker.includes("path === '/api/admin/campaigns'") && worker.includes("artist_campaigns"), 'Worker must expose Supabase campaign CRUD');
 assert.ok(js.includes("a==='new-campaign'") && js.includes("a==='delete-campaign'"), 'Campaign create and delete actions must be wired');
 assert.ok(html.includes('studio-dark.css') && html.includes('content=\"#090a0c\"') && !html.includes('\\\\n<link'), 'Admin must load its dark LuKa theme without malformed stylesheet markup');
+
+
+// New modular Studio entrypoint: real APIs, separate pages, responsive shell and login.
+const platform = read('public/assets/admin/platform.js');
+const platformCss = read('public/assets/admin/platform.css');
+assert.ok(html.includes('platform.js') && html.includes('platform.css'), 'Admin must load the new Studio platform bundle');
+assert.ok(!html.includes('control-room.js') && !html.includes('control-room.css'), 'Admin must not load the retired single-file control room');
+for (const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system']) {
+  assert.ok(platform.includes(page+':') || platform.includes("['"+page+"'"), 'Studio page is missing: '+page);
+}
+for (const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics']) {
+  assert.ok(platform.includes(endpoint), 'Studio frontend is missing API integration: '+endpoint);
+}
+assert.ok(platform.includes("function commandPalette()") && platform.includes("metaKey") && platform.includes("ctrlKey"), 'Studio command palette must be keyboard accessible');
+assert.ok(platform.includes('xhr.upload.onprogress') && platform.includes('Supabase Storage'), 'Media vault must support real upload progress and Supabase storage');
+assert.ok(platformCss.includes('@media(max-width:800px)') && platformCss.includes('.sidebar.open'), 'Studio platform must have a mobile navigation drawer');
+assert.ok(platform.includes('parseCsv') && platform.includes('/api/admin/metrics/import'), 'Analytics must import real CSV reports');
+assert.ok(platform.includes('THIRD_PARTY_NOTICES.md'), 'Third-party inspirations must be documented');
