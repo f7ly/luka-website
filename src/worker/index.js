@@ -692,13 +692,15 @@ export default {
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
-        const key = decodeURIComponent(path.slice('/media/'.length));
-        const object = await createSupabaseStorage(env).download(key);
+        let key='';try{key=decodeURIComponent(path.slice('/media/'.length));}catch{return new Response('Invalid media path',{status:400});}
+        if(!key.startsWith('uploads/')||key.includes('..')||key.includes('\\\\'))return new Response('Invalid media path',{status:400});
+        const object = await createSupabaseStorage(env).download(key,{range:request.headers.get('range'),ifRange:request.headers.get('if-range')});
         if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
         const headers = new Headers(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
-        return new Response(object.body, { status: 200, headers });
+        headers.set('accept-ranges','bytes');
+        return new Response(object.body, { status: object.status, statusText:object.statusText, headers });
       }
 
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
@@ -1381,7 +1383,7 @@ export default {
             ac3:'audio/ac3', eac3:'audio/eac3', dts:'audio/vnd.dts', voc:'audio/x-voc',
             snd:'audio/basic', spx:'audio/ogg'
           };
-          const contentType = mime || audioMimeByExt[ext] || 'application/octet-stream';
+          const contentType = mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/') ? mime : (audioMimeByExt[ext] || mime || 'application/octet-stream');
           await createSupabaseStorage(env).upload(key, file.stream(), { contentType });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
