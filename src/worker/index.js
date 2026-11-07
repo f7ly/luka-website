@@ -592,10 +592,13 @@ export default {
         const supabase = createSupabase(env);
         const visitDate = riyadhDate();
         const country = String(request.cf?.country || '').toUpperCase();
-        const jobs = [supabase.rpc('increment_site_visit',{p_visit_date:visitDate})];
+        await supabase.rpc('increment_site_visit',{p_visit_date:visitDate});
         // Store only Cloudflare's aggregate country code. No IP address or visitor identity is retained.
-        if (/^[A-Z]{2}$/.test(country)) jobs.push(supabase.rpc('increment_site_place',{p_visit_date:visitDate,p_country_code:country}));
-        await Promise.all(jobs);
+        // A country breakdown failure must never prevent the primary visit counter from working.
+        if (/^[A-Z]{2}$/.test(country)) {
+          try { await supabase.rpc('increment_site_place',{p_visit_date:visitDate,p_country_code:country}); }
+          catch (error) { console.error('Country analytics update failed:', error?.message || error); }
+        }
         return json({ ok: true });
       }
 
