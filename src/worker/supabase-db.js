@@ -50,7 +50,38 @@ export function createSupabase(env) {
     return data;
   }
 
+  async function count(table, query = 'select=*') {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(table)) throw new Error('Invalid Supabase table name.');
+    const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        apikey: serviceKey,
+        ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
+        Prefer: 'count=exact',
+        Range: '0-0'
+      }
+    });
+    if (!response.ok) {
+      const raw = await response.text();
+      let data = null;
+      try { data = raw ? JSON.parse(raw) : null; } catch {}
+      const message = data && typeof data === 'object'
+        ? (data.message || data.details || data.hint || data.code || 'Supabase count failed')
+        : 'Supabase count failed';
+      const error = new Error(String(message).slice(0, 500));
+      error.status = response.status;
+      error.code = data && typeof data === 'object' ? data.code : undefined;
+      throw error;
+    }
+    const contentRange = response.headers.get('content-range') || '';
+    const match = contentRange.match(/\\/(\\d+|\\*)$/);
+    if (!match || match[1] === '*') throw new Error('Supabase did not return an exact row count for ' + table + '.');
+    return Number(match[1]);
+  }
+
   return Object.freeze({
+    count,
     select(table, query = 'select=*') {
       return request(table, { query });
     },
