@@ -1815,7 +1815,7 @@
     if (!item) return;
     activateSection('content');
     window.setTimeout(() => {
-      const card = $('#contentList [data-item-id="' + CSS.escape(String(id)) + '"]');
+      const card = $('#contentList [data-item-card="' + CSS.escape(String(id)) + '"]');
       card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 80);
   });
