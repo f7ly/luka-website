@@ -1400,7 +1400,7 @@ export default {
         }
 
         // Tickets (Update / Delete)
-        const ticketMatch = path.match(/^\\/api\\/admin\\/tickets\\/(\\d+)$/);
+        const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
           try {
             const body = await request.json();
