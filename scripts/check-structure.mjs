@@ -4,7 +4,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const html=read('public/admin.html'),js=read('public/assets/admin/control-room.js'),css=read('public/assets/admin/control-room.css'),worker=read('src/worker/index.js'),entry=read('worker.js'),wrangler=read('wrangler.toml');
 assert.ok(html.includes('control-room.js')&&html.includes('control-room.css'),'Admin must load the rebuilt application assets');
 assert.ok(js.includes("api('/api/admin/content')")&&js.includes("api('/api/admin/settings')"),'Admin must use the protected CMS APIs');
-for(const route of ['/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status','const releaseMetadataMatch = path.match'])assert.ok(worker.includes(route),'Missing Worker API: '+route);
+for(const route of ['/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status','releaseMetadataMatch = path.match'])assert.ok(worker.includes(route),'Missing Worker API: '+route);
 assert.ok(js.includes("'/api/admin/upload'")&&worker.includes("path === '/api/admin/upload'"),'Uploads must use the Supabase-backed API');
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase, not D1');
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(js),'Service role key must never be in browser code');
@@ -14,4 +14,20 @@ assert.ok(js.includes("data-form=\"yt-upload\"")&&js.includes("/api/admin/youtub
 assert.ok(js.includes("data-form=\"ambience\"")&&js.includes("background_audio_enabled"),'Background sound controls must be present');
 assert.ok(js.includes("data-form=\"media-upload\"")&&js.includes("/api/admin/upload"),'Media upload workflow must be present');
 assert.ok(js.includes("user_replies")&&js.includes("data-form=\"ticket\""),'Support inbox must show replies and allow ticket updates');
+
+// Every visible admin action must have a delegated handler.
+const actionNames = [...js.matchAll(/data-action="([a-z-]+)"/g)].map(match => match[1]);
+const handledActions = [...js.matchAll(/a==='([a-z-]+)'/g)].map(match => match[1]);
+for (const action of actionNames) assert.ok(handledActions.includes(action), 'Unwired admin action: ' + action);
+assert.ok(js.includes("S.youtube.connected?'youtube-disconnect':'youtube-connect'"), 'YouTube connection action must be wired');
+assert.ok(js.includes("a==='load-more-media'") && js.includes("mediaCursor"), 'Media pagination must be wired');
+assert.ok(js.includes("ticketFilter") && js.includes("status==='all'"), 'Ticket status filter must be wired');
+assert.ok(js.includes("Promise.allSettled"), 'Dashboard must tolerate partial service failures');
+assert.ok(js.includes("d.errors||{}") && js.includes("d.checkedAt"), 'Diagnostics must show table errors and timestamp');
+assert.ok(js.includes("d.detail") && js.includes("d.error"), 'API client must expose actionable server errors');
+assert.ok(!/Access inactive/i.test(js), 'Admin must not ship inactive-access placeholder copy');
+assert.ok(!html.includes('/assets/admin/admin.js'), 'Admin must not load the legacy admin bundle');
+assert.ok(css.includes('[hidden]{display:none!important}'), 'Hidden admin panels must remain hidden');
+assert.ok(worker.includes("releaseMetadataMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/metadata$/)"), 'Release metadata route must match the admin client');
+
 console.log('LuKa rebuilt admin checks passed.');
