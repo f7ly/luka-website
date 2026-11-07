@@ -1449,9 +1449,8 @@
           let activeIndex = 0;
           let seeking = false;
           let pendingAutoplay = false;
-          let playbackAttempt = null;
-          // Keep the native media element as the playback path so iOS Safari can
-          // continue audio in the background without a suspended Web Audio graph.
+          // Use the same simple native-audio flow as guns.lol: assign the track,
+          // call play immediately, and let the media element handle buffering.
           audio.preload = 'auto';
           audio.autoplay = true;
           audio.muted = false;
@@ -1459,7 +1458,7 @@
           audio.playsInline = true;
           audio.setAttribute('autoplay','');
           audio.setAttribute('playsinline','');
-          const attemptStart = async (fromUserGesture = false) => {
+          const attemptStart = () => {
             const item = audioItems[activeIndex];
             if (!item) return false;
             if (!safeURL(item.media_url)) {
@@ -1475,8 +1474,8 @@
               playerRoot?.classList.add('is-embedded','is-platform-track');
               if (toggle) {
                 toggle.innerHTML = PLAYER_ICONS.play;
-                toggle.setAttribute('aria-label','Use the embedded streaming player');
-                toggle.title = 'Use the embedded streaming player';
+                toggle.setAttribute('aria-label','Play');
+                toggle.removeAttribute('title');
               }
               if (playerStatus) playerStatus.textContent = '';
               return true;
@@ -1485,24 +1484,18 @@
               pendingAutoplay = false;
               return true;
             }
-            if (playbackAttempt) return playbackAttempt;
-            playbackAttempt = (async () => {
-              try {
-                // Invoke play synchronously in the gesture path for iOS Safari.
-                const playback = audio.play();
-                await playback;
-                pendingAutoplay = false;
-                if (playerStatus) playerStatus.textContent = '';
-                return true;
-              } catch (error) {
-                pendingAutoplay = true;
-                if (playerStatus) playerStatus.textContent = '';
-                return false;
-              } finally {
-                playbackAttempt = null;
+            try {
+              const playback = audio.play();
+              if (playback && typeof playback.then === 'function') {
+                return playback.then(() => { pendingAutoplay = false; return true; })
+                  .catch(() => { pendingAutoplay = true; return false; });
               }
-            })();
-            return playbackAttempt;
+              pendingAutoplay = false;
+              return true;
+            } catch {
+              pendingAutoplay = true;
+              return Promise.resolve(false);
+            }
           };
           const clock = value => {
             const seconds = Number(value);
@@ -1517,8 +1510,7 @@
             const directUrl=safeURL(item.media_url);
             const hasDirectAudio=!!directUrl;
             if(hasDirectAudio){
-              try { if(new URL(directUrl,location.href).origin===location.origin) audio.crossOrigin='anonymous'; else audio.removeAttribute('crossorigin'); }
-              catch { audio.removeAttribute('crossorigin'); }
+              audio.removeAttribute('crossorigin');
               audio.src=directUrl;
               audio.autoplay=true;
               audio.preload='auto';
@@ -1548,16 +1540,7 @@
             if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
             playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
             pendingAutoplay = Boolean(autoplay);
-            if (pendingAutoplay) {
-              const startWhenReady = () => {
-                if (pendingAutoplay) attemptStart(false);
-              };
-              if (hasDirectAudio && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-                audio.addEventListener('canplay', startWhenReady, { once: true });
-              } else {
-                startWhenReady();
-              }
-            }
+            if (pendingAutoplay) attemptStart();
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
@@ -1602,8 +1585,7 @@
               seeking = false;
             });
             audio.addEventListener('canplay', () => {
-              if (playerStatus && !pendingAutoplay) playerStatus.textContent = '';
-              if (pendingAutoplay && audio.paused) attemptStart(false);
+              if (pendingAutoplay && audio.paused) attemptStart();
             });
             audio.addEventListener('playing', () => {
               pendingAutoplay = false;
@@ -1611,34 +1593,37 @@
             });
             audio.addEventListener('stalled', () => {});
             audio.addEventListener('error', () => {
-              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'تعذر تشغيل هذا الملف الصوتي؛ تحقق من الرابط أو صيغة الملف.' : 'Unable to play this audio file. Check its link or format.';
-              if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Retry playback'); }
+              if (playerStatus) playerStatus.textContent = '';
+              if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); }
             });
             audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } if (playerStatus) playerStatus.textContent = ''; });
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
           renderTrack(0, true);
-          // Keep a single, page-wide gesture fallback. This is required on iOS
-          // because audible autoplay is intentionally blocked until user interaction.
-          const unlockOnFirstGesture = async event => {
+          // Like guns.lol, the first interaction with the page also starts the
+          // already-loaded background track; the audio play call stays inside
+          // the original pointer event rather than waiting for a later callback.
+          const unlockOnFirstGesture = event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek')) return;
-            const started = await attemptStart(true);
-            if (started && safeURL(audioItems[activeIndex]?.media_url)) {
-              document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
-              document.removeEventListener('keydown', unlockOnFirstGesture, true);
-            }
+            const started = attemptStart();
+            Promise.resolve(started).then(playing => {
+              if (playing && safeURL(audioItems[activeIndex]?.media_url)) {
+                document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+                document.removeEventListener('keydown', unlockOnFirstGesture, true);
+              }
+            });
           };
           document.addEventListener('pointerdown', unlockOnFirstGesture, true);
           document.addEventListener('keydown', unlockOnFirstGesture, true);
           document.addEventListener('visibilitychange', () => {
             if (!document.hidden && pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-              attemptStart(false);
+              attemptStart();
             }
           });
           window.addEventListener('pageshow', () => {
-            if (pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-              attemptStart(false);
+            if (pendingAutoplay && audio.paused) {
+              attemptStart();
             }
           });
         } else if (playerRoot) {
