@@ -25,8 +25,9 @@ assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam')
 for(const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system','team']){
   assert.ok(platform.includes(page+':'), 'Studio page missing: '+page);
 }
+const frontendSource=platform+youtubeModule+teamModule+profileModule;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
-  assert.ok(platform.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
+  assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
 assert.ok(platform.includes('xhr.upload.onprogress')&&platform.includes("new FormData()"),'Media vault must upload real files with progress');
 assert.ok(platform.includes('parseCsv')&&platform.includes('/api/admin/metrics/import'),'Audience analytics must import real CSV reports');
@@ -41,7 +42,7 @@ assert.ok(worker.includes('getAdminSession')&&worker.includes("role==='analyst'"
 assert.ok(worker.includes("auth/v1/invite?redirect_to=")&&worker.includes("auth/v1/token?grant_type=password"),'Team access must use Supabase Auth invitations and password login');
 assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile_config' ? 12000"),'Worker must persist structured artist profile config');
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase rather than D1');
-assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(platform+publicScript),'Supabase service key must never be in browser code');
+assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(frontendSource+publicScript),'Supabase service key must never be in browser code');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
 assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
