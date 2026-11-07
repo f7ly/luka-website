@@ -6,9 +6,9 @@ const platform=read('public/assets/admin/admin.js');
 const sectionNames=["overview","analytics","releases","catalog","library","media","campaigns","milestones","youtube","profile","builder","links","inbox","team","activity","system"];
 const sectionSources=Object.fromEntries(sectionNames.map(name=>[name,read('public/assets/admin/sections/'+name+'.js')]));
 const platformCss=read('public/assets/admin/platform.css');
-const youtubeModule=read('public/assets/admin/modules/youtube.js');
-const teamModule=read('public/assets/admin/modules/team.js');
-const profileModule=read('public/assets/admin/modules/profile.js');
+const youtubeModule=read('public/assets/admin/sections/youtube.js');
+const teamModule=read('public/assets/admin/sections/team.js');
+const profileModule=read('public/assets/admin/sections/profile.js');
 const overviewSection=read('public/assets/admin/sections/overview.js');
 const analyticsSection=read('public/assets/admin/sections/analytics.js');
 const catalogSection=read('public/assets/admin/sections/catalog.js');
@@ -19,7 +19,7 @@ const librarySection=read('public/assets/admin/sections/library.js');
 const mediaSection=read('public/assets/admin/sections/media.js');
 const builderSection=read('public/assets/admin/sections/builder.js');
 const linksSection=read('public/assets/admin/sections/links.js');
-const inboxModule=read('public/assets/admin/modules/inbox.js');
+const inboxModule=read('public/assets/admin/sections/inbox.js');
 const activitySection=read('public/assets/admin/sections/activity.js');
 const systemSection=read('public/assets/admin/sections/system.js');
 const worker=read('src/worker/index.js');
@@ -38,13 +38,13 @@ assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('admin.js?v=20261107-sections-04')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
-assert.ok(platform.includes("const pages={")&&platform.includes('team:sectionRegistry.team(domains)'),'Studio page registry must include team management');
-assert.ok(platform.includes('library:sectionRegistry.library(domains)')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
+assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
+assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
 for(const page of sectionNames){
   assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
   assert.ok(sectionSources[page].includes('LuKaStudioSections.'+page), 'Section entry missing its own registry: '+page);
-  const directRoutes={overview:'overview:loadOverview',analytics:'analytics:loadAnalytics',releases:'releases:loadReleases',catalog:'catalog:loadCatalog'};
-  assert.ok(platform.includes(directRoutes[page]||page+':sectionRegistry.'+page+'(domains)'), 'Core route missing section binding: '+page);
+  const directRoutes={overview:'overview:loadOverview',analytics:'analytics:loadAnalytics',releases:'releases:loadReleases',catalog:'catalog:loadCatalog',library:'library:loadLibrary',media:'media:loadMedia',campaigns:'campaigns:loadCampaigns',milestones:'milestones:loadMilestones',youtube:'youtube:loadYoutube',profile:'profile:loadProfile',builder:'builder:loadBuilder',links:'links:loadLinks',inbox:'inbox:loadInbox',team:'team:loadTeam',activity:'activity:loadActivity',system:'system:loadSystem'};
+  assert.ok(platform.includes(directRoutes[page]), 'Core route missing section binding: '+page);
 }
 const frontendSource=platform+Object.values(sectionSources).join('\\n')+youtubeModule+teamModule+profileModule+overviewSection+analyticsSection+catalogSection+releasesSection+campaignsSection+milestonesSection+librarySection+mediaSection+builderSection+linksSection+inboxModule+activitySection+systemSection;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
