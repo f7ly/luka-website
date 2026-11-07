@@ -37,28 +37,8 @@ async function login(e){e.preventDefault();const b=$('button[type=submit]',e.cur
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginPassword').value=''}
 async function load(k){if(!titles[k])return;state.section=k;$('#topTitle').textContent=titles[k];$$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));$('#sidebar').classList.remove('open');$('#page').innerHTML='<div class="loading">LOADING '+esc(k.toUpperCase())+'…</div>';try{const fn=pages[k];if(!fn)throw new Error('Section is not available');await fn()}catch(err){$('#page').innerHTML='<div class="error-banner">'+esc(err.message)+'</div><button class="btn" data-action="reload-page">Retry</button>';if(err.status===401)logout()}}
 const moduleContext={state,$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal};
-const inboxModule=window.LuKaStudioModules?.inbox?.(moduleContext)||{};
-const youtubeModule=window.LuKaStudioModules?.youtube?.(moduleContext)||{};
-const teamModule=window.LuKaStudioModules?.team?.(moduleContext)||{};
-const profileModule=window.LuKaStudioModules?.profile?.(moduleContext)||{};
-const {loadInbox,ticketModal,saveTicket}=inboxModule;
-const {loadYoutube,uploadYoutubeVideo,connectYoutube,disconnectYoutube}=youtubeModule;
-const {loadTeam,inviteTeamForm,sendTeamInvite,editTeamForm,saveTeamMember}=teamModule;
-const {loadProfile,saveProfile,saveProfileExperience}=profileModule;
-const domains={youtube:youtubeModule,profile:profileModule,inbox:inboxModule,team:teamModule};
 const sectionRegistry=window.LuKaStudioSections||{};
-const overviewSection=sectionRegistry.overview(moduleContext);
-const analyticsSection=sectionRegistry.analytics(moduleContext);
-const catalogSection=sectionRegistry.catalog(moduleContext);
-const releasesSection=sectionRegistry.releases(moduleContext);
-const campaignsSection=sectionRegistry.campaigns(moduleContext);
-const milestonesSection=sectionRegistry.milestones(moduleContext);
-const librarySection=sectionRegistry.library(moduleContext);
-const mediaSection=sectionRegistry.media(moduleContext);
-const builderSection=sectionRegistry.builder(moduleContext);
-const linksSection=sectionRegistry.links(moduleContext);
-const activitySection=sectionRegistry.activity(moduleContext);
-const systemSection=sectionRegistry.system(moduleContext);
+const overviewSection=sectionRegistry.overview(moduleContext),analyticsSection=sectionRegistry.analytics(moduleContext),catalogSection=sectionRegistry.catalog(moduleContext),releasesSection=sectionRegistry.releases(moduleContext),campaignsSection=sectionRegistry.campaigns(moduleContext),milestonesSection=sectionRegistry.milestones(moduleContext),librarySection=sectionRegistry.library(moduleContext),mediaSection=sectionRegistry.media(moduleContext),youtubeSection=sectionRegistry.youtube(moduleContext),profileSection=sectionRegistry.profile(moduleContext),builderSection=sectionRegistry.builder(moduleContext),linksSection=sectionRegistry.links(moduleContext),inboxSection=sectionRegistry.inbox(moduleContext),teamSection=sectionRegistry.team(moduleContext),activitySection=sectionRegistry.activity(moduleContext),systemSection=sectionRegistry.system(moduleContext);
 const {loadOverview}=overviewSection;
 const {loadAnalytics,importForm,importMetrics}=analyticsSection;
 const {loadCatalog,contentForm,saveContent}=catalogSection;
@@ -67,28 +47,15 @@ const {loadCampaigns,campaignForm,saveCampaign}=campaignsSection;
 const {loadMilestones,milestoneForm,saveMilestone}=milestonesSection;
 const {loadLibrary,libraryForm,saveLibrary}=librarySection;
 const {loadMedia,uploadMedia}=mediaSection;
+const {loadYoutube,uploadYoutubeVideo,connectYoutube,disconnectYoutube}=youtubeSection;
+const {loadProfile,saveProfile,saveProfileExperience}=profileSection;
 const {loadBuilder,saveBuilder}=builderSection;
 const {loadLinks,saveLinks}=linksSection;
+const {loadInbox,ticketModal,saveTicket}=inboxSection;
+const {loadTeam,inviteTeamForm,sendTeamInvite,editTeamForm,saveTeamMember}=teamSection;
 const {loadActivity}=activitySection;
 const {loadSystem}=systemSection;
-const pages={
-overview:loadOverview,
-analytics:loadAnalytics,
-releases:loadReleases,
-catalog:loadCatalog,
-library:loadLibrary,
-media:loadMedia,
-campaigns:loadCampaigns,
-milestones:loadMilestones,
-youtube:sectionRegistry.youtube(domains),
-profile:sectionRegistry.profile(domains),
-builder:loadBuilder,
-links:loadLinks,
-inbox:sectionRegistry.inbox(domains),
-team:sectionRegistry.team(domains),
-activity:loadActivity,
-system:loadSystem
-};
+const pages={overview:loadOverview,analytics:loadAnalytics,releases:loadReleases,catalog:loadCatalog,library:loadLibrary,media:loadMedia,campaigns:loadCampaigns,milestones:loadMilestones,youtube:loadYoutube,profile:loadProfile,builder:loadBuilder,links:loadLinks,inbox:loadInbox,team:loadTeam,activity:loadActivity,system:loadSystem};
 async function deleteRecord(path,label,reload){if(!confirm('Delete this '+label+'? This cannot be undone.'))return;await api(path,{method:'DELETE'});toast(label+' deleted');await reload()}
 async function handleAction(b,event){const a=b.dataset.action,id=b.dataset.id;if(a==='logout')return logout();if(a==='menu')return $('#sidebar').classList.toggle('open');if(a==='close-modal')return closeModal();if(a==='reload-page'||a==='refresh')return load(state.section);if(a==='new-release')return contentForm({kind:'release'});if(a==='new-content')return contentForm();if(a==='edit-content')return contentForm(state.content.find(x=>String(x.id)===id));if(a==='delete-content')return deleteRecord('/api/admin/content/'+id,'catalog item',loadCatalog);if(a==='release-details'){await load('releases');$('#releaseSelect').value=id;return showRelease(id)}if(a==='invite-team')return inviteTeamForm();if(a==='edit-team'){const member=state.members.find(x=>String(x.id)===id);if(member)return editTeamForm(member)}if(a==='suspend-team')return deleteRecord('/api/admin/team/'+id,'team member access',loadTeam);if(a==='new-campaign')return campaignForm();if(a==='edit-campaign')return campaignForm(state.campaigns.find(x=>String(x.id)===id));if(a==='delete-campaign')return deleteRecord('/api/admin/campaigns/'+id,'campaign',loadCampaigns);if(a==='new-milestone')return milestoneForm();if(a==='edit-milestone')return milestoneForm(state.milestones.find(x=>String(x.id)===id));if(a==='delete-milestone')return deleteRecord('/api/admin/milestones/'+id,'milestone',loadMilestones);if(a==='new-library')return libraryForm();if(a==='edit-library')return libraryForm(state.library.find(x=>String(x.id)===id));if(a==='delete-library')return deleteRecord('/api/admin/studio-library/'+id,'library item',loadLibrary);if(a==='library-tab'){history.replaceState({},'',location.pathname+'?category='+b.dataset.category);return loadLibrary()}if(a==='copy-media'){await navigator.clipboard.writeText(location.origin+'/media/'+b.dataset.key);return toast('Media URL copied')}if(a==='delete-media')return deleteRecord('/api/admin/media/'+encodeURIComponent(b.dataset.key),'media file',loadMedia);if(a==='import-metrics')return importForm();if(a==='download-template'){const csv='metric_date,metric,value,track_title,country_code,city\n2026-11-01,plays,1200,Example Track,SA,Jeddah\n';const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const link=document.createElement('a');link.href=u;link.download='luka-artist-metrics-template.csv';link.click();URL.revokeObjectURL(u);return}if(a==='youtube-connect')return connectYoutube();if(a==='youtube-disconnect')return disconnectYoutube();if(a==='view-ticket'){const x=state.tickets.find(t=>String(t.id)===id);if(x)return ticketModal(x)}if(a==='save-settings')return $('#profileForm').requestSubmit();if(a==='save-profile-experience')return $('#profileExperienceForm').requestSubmit();if(a==='save-builder')return $('#builderForm').requestSubmit();if(a==='save-links')return $('#linksForm').requestSubmit();if(a==='command')return commandPalette();if(a==='backdrop'&&b===event.target)return closeModal()}
 function commandPalette(){const items=Object.entries(titles);$('#commandRoot').innerHTML='<div class="command-palette" id="commandBackdrop"><div class="command-box"><input id="commandSearch" placeholder="Jump to a section… (Esc to close)" autocomplete="off"><div class="command-results">'+items.map(x=>'<button data-command="'+x[0]+'">'+esc(x[1])+' <span class="muted">↗</span></button>').join('')+'</div></div></div>';$('#commandSearch').focus()}
