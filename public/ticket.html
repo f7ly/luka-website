@@ -233,7 +233,7 @@
 .ticket-admin-heading h3{margin:7px 0 4px;font-size:20px;color:#f1f2f4}
 .ticket-admin-heading .eyebrow{font:9px 'DM Mono',monospace;letter-spacing:.16em;color:#9ba3ae}
 .ticket-field-label{display:block;margin:17px 0 8px;color:#aeb5bf;font:10px 'DM Mono',monospace;letter-spacing:.1em;text-transform:uppercase}
-#adminTicketStatus,#adminReplyMessage{width:100%;padding:13px 14px;border:1px solid var(--ticket-line);border-radius:12px;background:#090b0e;color:#f3f4f6;font:13px inherit}
+#adminTicketStatus,#adminReplyMessage{width:100%;padding:13px 14px;border:1px solid var(--ticket-line);border-radius:12px;background:#090b0e;color:#f3f4f6;font-family:inherit;font-size:13px}
 #adminReplyMessage{min-height:125px;resize:vertical;line-height:1.8}
 .ticket-admin-attachment{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
 .ticket-admin-attachment input{max-width:220px;color:#aab0b9;font-size:11px}
@@ -252,6 +252,23 @@
 .saved-ticket-card small{font:9px 'DM Mono',monospace;color:#7f8995}
 .ticket-list-loading,.ticket-list-empty{padding:25px;border:1px dashed var(--ticket-line);border-radius:14px;text-align:center;color:#9da5af;font-size:12px}
 @media(max-width:640px){.ticket-admin-heading{flex-direction:column}.saved-ticket-card{align-items:flex-start;flex-direction:column}.saved-ticket-card .status-badge{align-self:flex-start}.ticket-admin-attachment{align-items:flex-start;flex-direction:column}.admin-actions{grid-template-columns:1fr}}
+
+  
+/* Refined visitor and admin conversation surfaces */
+.reply-box,.admin-controls{border:1px solid rgba(255,255,255,.15)!important;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.02))!important;box-shadow:0 18px 55px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.05)}
+.admin-controls h3{color:#eef0f3!important}
+.reply-box textarea,.admin-controls textarea{width:100%;min-height:120px;padding:15px;border:1px solid rgba(255,255,255,.15);border-radius:13px;background:#080a0d;color:#f5f5f5;line-height:1.8;outline:none}
+.reply-box textarea:focus,.admin-controls textarea:focus{border-color:rgba(220,225,233,.5);box-shadow:0 0 0 3px rgba(220,225,233,.06)}
+#sendReply,.admin-actions .primary,.btn-receive{border-radius:999px!important;padding:12px 20px!important;background:#e6e8ec!important;color:#111318!important;font-weight:700!important;transition:transform .2s,background .2s}
+#sendReply:hover,.admin-actions .primary:hover,.btn-receive:hover{background:#fff!important;transform:translateY(-1px)}
+#sendReply:disabled,.admin-actions button:disabled{opacity:.55;cursor:wait;transform:none}
+.file-upload-label{border-color:rgba(255,255,255,.2);border-radius:999px;padding:10px 15px;color:#c5cbd3}
+.file-upload-label:hover{border-color:#d4d9e0;color:#fff}
+.message-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.message-time{direction:ltr;unicode-bidi:isolate;text-align:left;white-space:nowrap;font:9px 'DM Mono',monospace;color:#8d96a2}
+.message-body{unicode-bidi:plaintext;text-align:start}
+.ticket-image{cursor:zoom-in}
+@media(max-width:640px){.reply-box,.admin-controls{padding:16px}.admin-actions{display:grid;grid-template-columns:1fr}.admin-actions button,.admin-actions a{width:100%}}
 
   </style>
 </head>
@@ -289,7 +306,7 @@
           
           <div style="margin-bottom:15px;">
             <label for="replyImage" class="file-upload-label">
-              📎 إرفاق صورة (اختياري)
+              إرفاق صورة (اختياري)
             </label>
             <input type="file" id="replyImage" accept="image/*" style="display:none;">
             <span id="imagePreviewName" style="font-size:12px;color:#888;margin-right:10px;"></span>
