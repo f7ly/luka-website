@@ -1294,7 +1294,7 @@
           ? data.studioLibrary.filter(item => Number(item.published) === 1)
           : [];
         const audioItems = publishedLibrary
-          .filter(item => item.category === 'audio' && /\\.(mp3|wav)(?:$|[?#])/i.test(String(item.media_url || '')))
+          .filter(item => item.category === 'audio' && /\.(mp3|wav)(?:$|[?#])/i.test(String(item.media_url || '')))
           .sort((a,b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
         window.__lukaAudioItems = audioItems;
         const playerRoot = $('#frequencyDeck');
