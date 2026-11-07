@@ -440,8 +440,24 @@ async function previewPlatformLink(rawValue) {
     endpoint = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(target.href);
   } else if (target.hostname.includes('soundcloud.com')) {
     provider = 'SoundCloud'; endpoint = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(target.href);
-  } else if (target.hostname.includes('apple.com')) provider = 'Apple Music';
-  else if (target.hostname.includes('deezer.com')) provider = 'Deezer';
+  } else if (target.hostname.includes('apple.com')) {
+    provider = 'Apple Music';
+    const pathParts = target.pathname.split('/').filter(Boolean);
+    const trackId = target.searchParams.get('i') || (pathParts[pathParts.length - 1] || '').match(/^(?:id)?(\d+)$/i)?.[1] || '';
+    if (trackId) {
+      try {
+        const lookup = await fetch('https://itunes.apple.com/lookup?id=' + encodeURIComponent(trackId) + '&entity=song', { headers:{accept:'application/json'} });
+        if (lookup.ok) {
+          const payload = await lookup.json();
+          const track = (payload.results || []).find(item => item.wrapperType === 'track') || payload.results?.[0];
+          if (track) {
+            title = cleanText(track.trackName || track.collectionName || '', 180);
+            thumbnail = cleanText(track.artworkUrl600 || track.artworkUrl100 || '', 1000).replace(/\d+x\d+bb(?=\.)/i, '1200x1200bb');
+          }
+        }
+      } catch {}
+    }
+  } else if (target.hostname.includes('deezer.com')) provider = 'Deezer';
   else if (target.hostname.endsWith('bandcamp.com')) provider = 'Bandcamp';
   else if (target.hostname.includes('tidal.com')) provider = 'Tidal';
 
