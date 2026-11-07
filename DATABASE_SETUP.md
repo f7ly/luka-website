@@ -2,27 +2,29 @@
 
 ## Official architecture
 
-- Cloudflare Workers runs the website and API.
-- Supabase PostgreSQL stores all application data.
-- Supabase Storage bucket `luka-media` stores uploaded images, audio and video.
-- Cloudflare D1 and R2 are legacy migration sources only and must not be removed until the migration is verified.
+- Cloudflare Workers runs the website and API only.
+- Supabase PostgreSQL is the only application database.
+- Supabase Storage bucket `luka-media` is the only media/file store used by the application.
+- D1 and R2 bindings, migration endpoints and migration UI have been removed from the application.
 
 ## Supabase project
 
 Project reference: `zqahlelnmxknwunixknl`
 
-Required Cloudflare Worker configuration:
+Required Worker configuration:
 
 - Variable: `SUPABASE_URL`
 - Secret: `SUPABASE_SERVICE_ROLE_KEY` (keep private; never place it in browser code)
 - Existing auth secrets: `ADMIN_PASSWORD`, `SESSION_SECRET`
 - Existing YouTube integration secrets, if used: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 
-The `luka-media` Storage bucket is public for media delivery and has a 100 MB per-object limit. Upload, list and delete operations are performed only by the Cloudflare Worker using its server-side credential.
+The `luka-media` Storage bucket is public for media delivery and has a 100 MB per-object limit. Upload, list and delete operations are performed only by the Worker using its server-side credential.
 
-## Database migration status
+## Migration record
 
-The Supabase setting `_system_d1_migrated_at` records a completed migration at 2026-11-06. The recorded imported row counts were:
+The Supabase setting `_system_d1_migrated_at` is retained as historical metadata from the one-time import on 2026-11-06. It is not consulted by runtime application routes.
+
+Recorded imported row counts:
 
 | Table | Imported rows |
 |---|---:|
@@ -35,28 +37,20 @@ The Supabase setting `_system_d1_migrated_at` records a completed migration at 2
 | studio_activity | 0 |
 | youtube_oauth | 0 |
 
-Admin sessions are not migrated; sign in again if required. YouTube OAuth can be reconnected if it was not present at migration time.
+The media migration interface reported 12 files copied to Supabase Storage. The original R2 objects were preserved, but the application no longer has an R2 binding or reads from R2.
 
-## Media migration from R2
+## Runtime verification
 
-After the latest Worker code is deployed:
+Open `/api/health`. A healthy deployment must report:
 
-1. Sign in to the admin dashboard in the same browser.
-2. Open `https://lukahere.com/admin-migrate.html`.
-3. Use **Migrate media files to Supabase**.
-4. Keep the page open until it reports completion. It copies R2 objects in batches and does not delete the originals.
-5. Open the admin media library and test existing media links and new upload/delete operations.
-6. Run the admin System Health checks. Both database and Storage probes must pass.
+- `ok: true`
+- `databaseReady: true`
+- `schemaReady: true`
+- `storageReady: true`
+- `primaryDatabase: "Supabase"`
 
-The media migration endpoint is admin-session protected. Failed objects are reported and can be retried safely because uploads use upsert.
+Then sign in to `/admin`, confirm the media library loads, upload a small test file, open its public `/media/<key>` URL, and verify that delete works. Run the System Health diagnostics after these functional tests.
 
-## Final legacy cleanup
+## Secrets and safety
 
-Only after the media migration is complete and verified:
-
-- Remove the `MEDIA` R2 binding from `wrangler.toml`.
-- Remove the D1 `DB` binding after confirming the D1 import marker and row counts are final.
-- Remove D1/R2-only migration and export routes/helpers.
-- Keep Cloudflare Worker, static assets, domain, routing and scheduled tasks.
-
-Never delete the old D1 database or R2 bucket until the new Supabase data and media have been verified independently.
+Never expose the Supabase service-role/secret key to browser JavaScript, HTML, public variables, screenshots or Git commits. Keep privileged access in Worker Secrets. Do not enable broad public write access to Storage or database tables.
