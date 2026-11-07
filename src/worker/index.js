@@ -887,7 +887,7 @@ export default {
 
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
         if (path === '/api/admin/analytics' && request.method === 'GET') {
-          const allowedRanges = [7, 30, 90];
+          const allowedRanges = [7, 30, 90, 365];
           const requestedRange = Number(url.searchParams.get('range') || 30);
           const rangeDays = allowedRanges.includes(requestedRange) ? requestedRange : 30;
           const today = riyadhDate();
