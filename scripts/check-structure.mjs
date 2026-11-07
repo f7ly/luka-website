@@ -49,3 +49,6 @@ assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO servic
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/platform.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check the new Studio and public profile code');
 
 console.log('LuKa Studio platform structure checks passed.');
+
+assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&platform.includes("'/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
+assert.ok(platform.includes("setRequestHeader('Content-Range'")&&platform.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
