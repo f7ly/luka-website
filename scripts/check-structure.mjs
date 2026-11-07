@@ -32,7 +32,7 @@ assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('admin.js?v=20261107-sections-01'),'Studio core asset version must be bumped when the login bootstrap changes');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
-assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
+assert.ok(platform.includes("const pages={")&&platform.includes('team:sectionRegistry.team(domains)'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:sectionRegistry.library(domains)')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
 for(const page of sectionNames){
   assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
