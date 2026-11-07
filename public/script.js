@@ -918,10 +918,6 @@
         this.setStatus(lang === 'en' ? 'Please enter your full name.' : 'الرجاء إدخال اسمك الكامل.', 'error');
         return false;
       }
-      if (!data.subject) {
-        this.setStatus(lang === 'en' ? 'Please select a subject.' : 'الرجاء اختيار الموضوع.', 'error');
-        return false;
-      }
       if (!data.message) {
         this.setStatus(lang === 'en' ? 'Please enter a message.' : 'اكتب رسالتك أولاً.', 'error');
         return false;
@@ -934,7 +930,6 @@
       this.clearStatus();
       const data = {
         name: $('#name', this.form)?.value.trim() || '',
-        subject: $('#subject', this.form)?.value || '',
         message: $('#message', this.form)?.value.trim() || '',
       };
       if (!this.validate(data)) return;
@@ -1354,48 +1349,15 @@
           playerRoot.hidden = false;
           let activeIndex = 0;
           let seeking = false;
-          let spatialContext = null;
-          let spatialReady = false;
-          const canUseSpatialSound = () => {
-            try { return new URL(audio.currentSrc || audio.src, location.href).origin === location.origin; }
-            catch { return false; }
-          };
-          const enableSpatialSound = async () => {
-            if (!canUseSpatialSound()) return;
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass) return;
-            try {
-              if (!spatialContext) {
-                spatialContext = new AudioContextClass();
-                const source = spatialContext.createMediaElementSource(audio);
-                const dry = spatialContext.createGain();
-                const delay = spatialContext.createDelay(0.8);
-                const feedback = spatialContext.createGain();
-                const wet = spatialContext.createGain();
-                const output = spatialContext.createGain();
-                delay.delayTime.value = 0.19;
-                feedback.gain.value = 0.13;
-                wet.gain.value = 0.12;
-                dry.gain.value = 0.92;
-                output.gain.value = 0.92;
-                source.connect(dry);
-                dry.connect(output);
-                source.connect(delay);
-                delay.connect(feedback);
-                feedback.connect(delay);
-                delay.connect(wet);
-                wet.connect(output);
-                output.connect(spatialContext.destination);
-                spatialReady = true;
-              }
-              if (spatialContext.state === 'suspended') await spatialContext.resume();
-            } catch (error) {
-              // Keep native playback available if Web Audio is unavailable or blocked.
-              console.warn('LuKa spatial audio unavailable:', error);
-            }
-          };
+          // Keep the native media element as the playback path so iOS Safari can
+          // continue audio in the background without a suspended Web Audio graph.
           audio.preload = 'auto';
+          audio.autoplay = true;
+          audio.muted = false;
+          audio.loop = false;
           audio.playsInline = true;
+          audio.setAttribute('autoplay','');
+          audio.setAttribute('playsinline','');
           const attemptStart = async (fromUserGesture = false) => {
             const item = audioItems[activeIndex];
             if (!item) return false;
@@ -1422,7 +1384,6 @@
               // Call play() before any awaited Web Audio work so iOS Safari can
               // associate it with the visitor's actual tap gesture.
               const playback = audio.play();
-              if (canUseSpatialSound()) enableSpatialSound();
               await playback;
               if (playerStatus) playerStatus.textContent = '';
               return true;
@@ -1431,7 +1392,7 @@
                 toggle.setAttribute('aria-label','Tap to start playback');
                 toggle.title = 'Your browser may require a tap to play sound';
               }
-              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'المتصفح يحتاج إلى لمسة لتشغيل الصوت' : 'Tap anywhere to enable sound';
+              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'اضغط تشغيل لبدء الموسيقى؛ قد يمنع المتصفح التشغيل التلقائي.' : 'Press play to start music; your browser may block autoplay.';
               return false;
             }
           };
@@ -1478,7 +1439,7 @@
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
             if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
             playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
-            if (autoplay && hasDirectAudio) audio.play().catch(() => {});
+            if (autoplay && hasDirectAudio) audio.play().catch(() => { if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'اضغط تشغيل لبدء الموسيقى.' : 'Press play to start music.'; });
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
@@ -1507,7 +1468,6 @@
               }
               if (audio.paused) {
                 const playback = audio.play();
-                if (canUseSpatialSound()) enableSpatialSound();
                 playback.catch(() => {});
               } else audio.pause();
             });
@@ -1531,11 +1491,8 @@
             audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } if (playerStatus) playerStatus.textContent = ''; });
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
-            document.addEventListener('play', event => {
-              if (event.target !== audio && (event.target instanceof HTMLAudioElement || event.target instanceof HTMLVideoElement)) audio.pause();
-            }, true);
           }
-          renderTrack(0, false);
+          renderTrack(0, true);
           // Request playback as soon as the first direct-audio track is ready.
           // Browsers may still require a user gesture before audible playback.
           const startFirstTrack = () => { attemptStart(); };
