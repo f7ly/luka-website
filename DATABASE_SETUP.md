@@ -54,3 +54,10 @@ Then sign in to `/admin`, confirm the media library loads, upload a small test f
 ## Secrets and safety
 
 Never expose the Supabase service-role/secret key to browser JavaScript, HTML, public variables, screenshots or Git commits. Keep privileged access in Worker Secrets. Do not enable broad public write access to Storage or database tables.
+
+## Artist dashboard additions
+
+- `site_places` stores daily country-level visit aggregates from Cloudflare request metadata only; it does not store visitor IP addresses or identities.
+- `artist_milestones` stores manually verified artist achievements and their source.
+- `release_metadata.lyrics` stores private working lyrics per release.
+- The Worker accesses these records server-side with its Supabase service credential. Public and authenticated Data API roles have no table grants; RLS remains enabled.
