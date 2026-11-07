@@ -2688,7 +2688,8 @@
   const diagnosticTableLabels = {
     content: 'Discography', settings: 'Site settings', studio_library: 'Audio / Video / Frequency',
     release_metadata: 'Release metadata', site_visits: 'Visitor analytics',
-    studio_activity: 'Activity log', tickets: 'Support inbox', admin_sessions: 'Admin sessions'
+    studio_activity: 'Activity log', tickets: 'Support inbox', admin_sessions: 'Admin sessions',
+    youtube_oauth: 'YouTube connection', youtube_oauth_states: 'YouTube login states'
   };
 
   async function loadSystemDiagnostics() {
@@ -2704,9 +2705,9 @@
           const count = result.counts?.[key];
           return '<article class="system-health-item ' + (passed ? 'is-ok' : 'is-error') + '"><span>' +
             escapeHtml(label) + '</span><strong>' + (passed ? Number(count || 0).toLocaleString() : 'Unavailable') +
-            '</strong><small>' + (passed ? 'D1 responding' : 'Check failed') + '</small></article>';
+            '</strong><small>' + (passed ? 'Supabase responding' : 'Check failed') + '</small></article>';
         }).join('') +
-        '<article class="system-health-item ' + (result.writeProbe ? 'is-ok' : 'is-error') + '"><span>D1 write / read / delete</span><strong>' +
+        '<article class="system-health-item ' + (result.writeProbe ? 'is-ok' : 'is-error') + '"><span>Supabase write / read / delete</span><strong>' +
           (result.writeProbe ? 'PASS' : 'FAIL') + '</strong><small>' +
           escapeHtml(result.probeError || (result.writeProbe ? 'Temporary probe cleaned up' : 'Probe did not complete')) +
         '</small></article>';
