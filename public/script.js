@@ -1144,6 +1144,7 @@
     const background = safeURL(config.backgroundUrl || '');
     const effect = ['aurora','stars','snow','rain','plasma','fireflies','none'].includes(config.effect) ? config.effect : 'aurora';
     const badges = Array.isArray(config.badges) ? config.badges.filter(x=>!/(hero|legend|champion|warrior)/i.test(String(x))).slice(0,12) : [];
+    const profileAccent = /^#[0-9a-f]{6}$/i.test(config.accent || '') && String(config.accent).toLowerCase() !== '#c6f36a' ? config.accent : '#c5c9d0';
     const fallbackLinks = [
       ['Instagram',settings.instagram],['X',settings.x],['Spotify',settings.spotify],
       ['Apple Music',settings.apple_music],['YouTube',settings.youtube]
@@ -1157,7 +1158,7 @@
       playlist.push({title:String(config.audioTitle||'LuKa audio').slice(0,120),src:safeURL(config.audioUrl)});
     }
     root.className = 'lpe-section lpe-effect-' + effect + ' lpe-layout-' + (['glass','minimal','stacked','compact'].includes(config.layout)?config.layout:'glass');
-    root.style.setProperty('--lpe-accent', /^#[0-9a-f]{6}$/i.test(config.accent || '') ? config.accent : '#c5c9d0');
+    root.style.setProperty('--lpe-accent', profileAccent);
     root.style.setProperty('--lpe-cover', background ? 'url("' + background.replace(/"/g,'%22') + '")' : 'none');
     root.innerHTML =
       '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
