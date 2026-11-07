@@ -52,3 +52,7 @@ console.log('LuKa Studio platform structure checks passed.');
 
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&platform.includes("'/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
 assert.ok(platform.includes("setRequestHeader('Content-Range'")&&platform.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
+
+assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
+assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
+assert.ok(platform.includes('Playlist tracks (one per line')&&platform.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
