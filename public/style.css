@@ -2331,3 +2331,26 @@ html[lang="ar"] .hero-title .outline > span {
  #music .frequency-player-controls .frequency-player-toggle{width:44px;height:44px;min-width:44px;font-size:18px}
 }
 @media(prefers-reduced-motion:reduce){#music .frequency-player-art,#music .frequency-player-controls button{transition:none}}
+
+/* LuKa audio player — consistent monochrome transport icons and album artwork */
+#music .frequency-player-art-frame{width:100%;aspect-ratio:1/1;overflow:hidden;border-radius:16px;background:#101113;border:1px solid rgba(255,255,255,.12);display:grid;place-items:center}
+#music .frequency-player-art{display:block;width:100%;height:100%;object-fit:cover;object-position:center;transform:none!important;border-radius:inherit;filter:none;transition:filter .25s ease}
+#music .frequency-player-art-frame:hover .frequency-player-art{transform:none!important;filter:brightness(1.04)}
+#music .frequency-player-controls button{display:grid;place-items:center;flex:0 0 auto;width:42px;height:42px;min-width:42px;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.045);color:#f4f4f4;opacity:.9;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+#music .frequency-player-controls button svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#music .frequency-player-controls button svg .fill{fill:currentColor;stroke:none}
+#music .frequency-player-controls button:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.38);opacity:1;transform:translateY(-1px)}
+#music .frequency-player-controls button:active{transform:scale(.95)}
+#music .frequency-player-controls .frequency-player-toggle{width:50px;height:50px;min-width:50px;background:#f2f2f2;color:#080808;border-color:#f2f2f2}
+#music .frequency-player-controls .frequency-player-toggle svg{width:19px;height:19px}
+#music .frequency-player-controls .frequency-player-toggle:hover{background:#fff;border-color:#fff}
+#music .frequency-deck.is-platform-track .frequency-player-timeline{display:none}
+#music .frequency-deck.is-embedded .frequency-platform-embed{display:grid}
+#music .frequency-platform-embed iframe{width:100%;min-height:152px;border:0;border-radius:12px;background:#0a0a0a}
+@media(max-width:760px){
+ #music .frequency-player-art-frame{border-radius:14px}
+ #music .frequency-player-controls{gap:8px}
+ #music .frequency-player-controls button{width:36px;height:36px;min-width:36px}
+ #music .frequency-player-controls button svg{width:15px;height:15px}
+ #music .frequency-player-controls .frequency-player-toggle{width:44px;height:44px;min-width:44px}
+}
