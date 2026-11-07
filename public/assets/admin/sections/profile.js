@@ -27,6 +27,7 @@ async function loadProfile(){
   field('Profile username','username',cfg.username||'@notlwka')+
   field('Display tagline','tagline',cfg.tagline||'OFFICIAL ARTIST')+
   field('Avatar image URL','avatarUrl',cfg.avatarUrl||'','url')+
+  '<div class="field wide"><label>PROFILE PHOTO — UPLOAD FROM DEVICE</label><input type="file" name="avatar_file" accept="image/*"><small class="muted">Choose a photo from your phone or computer. It uploads to Supabase Storage when you save.</small></div>'+
   field('Cover / background image URL','backgroundUrl',cfg.backgroundUrl||'','url')+
   selectField('Background animation','effect',cfg.effect||'aurora',[['aurora','Aurora'],['stars','Stars'],['snow','Snow'],['rain','Rain'],['plasma','Plasma'],['fireflies','Fireflies'],['none','None']])+
   selectField('Card layout','layout',cfg.layout||'glass',[['glass','Glass'],['minimal','Minimal'],['stacked','Stacked'],['compact','Compact']])+
@@ -40,9 +41,10 @@ async function loadProfile(){
   textarea('Social / streaming buttons (one per line: Label | https://url)','links',linksText,true)+
   '</div><div class="notice-banner">Profile card tilt, background effects, badges, link buttons and audio player are rendered on the public website. Use public HTTPS image/audio URLs or files uploaded to the Media Vault.</div><div class="form-actions"><button class="btn primary" type="submit">Save profile experience</button></div></form></section>';
 }
-async function saveProfile(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));await api('/api/admin/settings',{method:'PUT',body:json(d)});toast('Artist information updated');await loadProfile()}
+async function saveProfile(e){e.preventDefault();const form=e.target;if(!(form instanceof HTMLFormElement))throw new Error('تعذر تحديد نموذج بيانات الفنان. حدّث الصفحة وحاول مرة أخرى.');const d=Object.fromEntries(new FormData(form));await api('/api/admin/settings',{method:'PUT',body:json(d)});toast('Artist information updated');await loadProfile()}
 async function saveProfileExperience(e){
-  e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));
+  e.preventDefault();const form=e.target;if(!(form instanceof HTMLFormElement))throw new Error('تعذر تحديد نموذج الملف الشخصي. حدّث الصفحة وحاول مرة أخرى.');const fd=new FormData(form);const avatarFile=fd.get('avatar_file');const d=Object.fromEntries(fd.entries());delete d.avatar_file;
+  if(avatarFile instanceof File && avatarFile.size){if(!avatarFile.type.startsWith('image/'))throw new Error('اختر ملف صورة صالحًا.');if(avatarFile.size>20*1024*1024)throw new Error('حجم صورة البروفايل يجب ألا يتجاوز 20MB.');const upload=new FormData();upload.append('file',avatarFile);const uploaded=await api('/api/admin/upload',{method:'POST',body:upload});if(!uploaded.url)throw new Error('تم رفع الصورة لكن لم يصل رابطها من التخزين.');d.avatarUrl=uploaded.url;}
   const links=String(d.links||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {label:(p.shift()||'Link').trim().slice(0,40),url:p.join('|').trim()}}).filter(x=>{try{return new URL(x.url).protocol==='https:'}catch{return false}}).slice(0,12);
   const playlist=String(d.playlist||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {title:(p.shift()||'Track').trim().slice(0,120),src:p.join('|').trim()}}).filter(x=>{try{return new URL(x.src).protocol==='https:'||x.src.startsWith('/media/')}catch{return x.src.startsWith('/media/')}}).slice(0,20);
   const config={enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c5c9d0',audioUrl:String(d.audioUrl||'').trim(),audioTitle:String(d.audioTitle||'').slice(0,120),audioArtist:String(d.audioArtist||'').slice(0,120),playlist,bio:String(d.bio||'').slice(0,1200),badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(x=>x&&!/(hero|legend|champion|warrior)/i.test(x)).slice(0,12),links};

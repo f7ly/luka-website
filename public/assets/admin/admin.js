@@ -38,7 +38,19 @@ async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}$('#
 let pageLoadSequence=0;async function load(k){if(!titles[k])return;const sequence=++pageLoadSequence;if(state.pageController)state.pageController.abort();state.pageController=new AbortController();state.section=k;$('#topTitle').textContent=titles[k];$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));$('#sidebar').classList.remove('open');$('#page').dataset.section=k;$('#page').innerHTML='<div class="loading">LOADING '+esc(k.toUpperCase())+'…</div>';try{const fn=pages[k];if(!fn)throw new Error('Section is not available');await fn()}catch(err){if(sequence!==pageLoadSequence||err.name==='AbortError')return;$('#page').innerHTML='<div class="error-banner">'+esc(err.message)+'</div><button class="btn" data-action="reload-page">Retry</button>';if(err.status===401)logout()}}
 const moduleContext={state,$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal};
 const sectionRegistry=window.LuKaStudioSections||{};
-const overviewSection=sectionRegistry.overview(moduleContext),analyticsSection=sectionRegistry.analytics(moduleContext),catalogSection=sectionRegistry.catalog(moduleContext),releasesSection=sectionRegistry.releases(moduleContext),campaignsSection=sectionRegistry.campaigns(moduleContext),milestonesSection=sectionRegistry.milestones(moduleContext),librarySection=sectionRegistry.library(moduleContext),mediaSection=sectionRegistry.media(moduleContext),youtubeSection=sectionRegistry.youtube(moduleContext),profileSection=sectionRegistry.profile(moduleContext),builderSection=sectionRegistry.builder(moduleContext),linksSection=sectionRegistry.links(moduleContext),inboxSection=sectionRegistry.inbox(moduleContext),teamSection=sectionRegistry.team(moduleContext),activitySection=sectionRegistry.activity(moduleContext),systemSection=sectionRegistry.system(moduleContext);
+const makeSection=name=>{
+  try{
+    const factory=sectionRegistry[name];
+    if(typeof factory!=='function')throw new Error('Section script did not register: '+name);
+    const instance=factory(moduleContext);
+    if(!instance||typeof instance!=='object')throw new Error('Section module is invalid: '+name);
+    return instance;
+  }catch(error){
+    console.error('[LuKa Studio] Section initialization failed:',name,error);
+    return new Proxy({}, {get:(_,method)=>async()=>{throw new Error('تعذر تهيئة قسم '+name+' ('+String(method)+'). حدّث الصفحة؛ إذا استمرت المشكلة راجع سجل المتصفح.')}});
+  }
+};
+const overviewSection=makeSection('overview'),analyticsSection=makeSection('analytics'),catalogSection=makeSection('catalog'),releasesSection=makeSection('releases'),campaignsSection=makeSection('campaigns'),milestonesSection=makeSection('milestones'),librarySection=makeSection('library'),mediaSection=makeSection('media'),youtubeSection=makeSection('youtube'),profileSection=makeSection('profile'),builderSection=makeSection('builder'),linksSection=makeSection('links'),inboxSection=makeSection('inbox'),teamSection=makeSection('team'),activitySection=makeSection('activity'),systemSection=makeSection('system');
 const {loadOverview}=overviewSection;
 const {loadAnalytics,importForm,importMetrics}=analyticsSection;
 const {loadCatalog,contentForm,saveContent}=catalogSection;
@@ -65,5 +77,7 @@ document.addEventListener('change',async e=>{if(e.target.id==='releaseSelect'&&e
 document.addEventListener('input',e=>{if(e.target.id==='catalogSearch'){const q=e.target.value.toLowerCase();const rows=state.content.filter(x=>(x.title+' '+x.description).toLowerCase().includes(q)).map(x=>'<tr><td><span class="table-title">'+esc(x.title)+'</span></td><td>'+esc(x.kind)+'</td><td>'+statusBadge(Number(x.published)?'published':'draft')+'</td><td>'+date(x.created_at)+'</td><td><div class="row-actions"><button class="btn small" data-action="edit-content" data-id="'+x.id+'">Edit</button><button class="btn small" data-action="release-details" data-id="'+x.id+'">Details</button><button class="btn small danger" data-action="delete-content" data-id="'+x.id+'">Delete</button></div></td></tr>');$('#catalogTable').innerHTML=rows.length?table(['TITLE / DESCRIPTION','TYPE','STATUS','CREATED','ACTIONS'],rows):empty('No matches')}if(e.target.name==='artist_name'||e.target.name==='artist_bio'){const n=$('#profilePreviewName'),p=$('#profilePreviewBio');if(n)n.textContent=$('[name=artist_name]').value;if(p)p.textContent=$('[name=artist_bio]').value}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('#commandRoot').innerHTML='';$('#sidebar').classList.remove('open')}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();commandPalette()}});
 navigation();
-verify().then(ok=>{if(ok)load('overview')}).catch(err=>{toast(err.message,true);$('#loginScreen').hidden=false});
+let startupSettled=false;
+const startupWatchdog=setTimeout(()=>{if(startupSettled)return;const page=$('#page');if(page&&page.textContent.includes('INITIALIZING WORKSPACE'))page.innerHTML='<div class="error-banner">Workspace did not finish initializing. Check your connection and retry.</div><button class="btn" data-action="reload-page">Retry workspace</button>';},12000);
+verify().then(async ok=>{if(ok)await load('overview')}).catch(err=>{console.error('[LuKa Studio] Startup failed:',err);$('#appShell').hidden=true;$('#loginScreen').hidden=false;const error=$('#loginError');if(error){error.textContent=err.message||'تعذر تشغيل لوحة التحكم. حاول تحديث الصفحة.';error.hidden=false}}).finally(()=>{startupSettled=true;clearTimeout(startupWatchdog)});
 })();
