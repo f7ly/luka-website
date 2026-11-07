@@ -75,7 +75,7 @@ export function createSupabase(env) {
       throw error;
     }
     const contentRange = response.headers.get('content-range') || '';
-    const match = contentRange.match(/\\/(\\d+|\\*)$/);
+    const match = contentRange.match(/\/(\d+|\*)$/);
     if (!match || match[1] === '*') throw new Error('Supabase did not return an exact row count for ' + table + '.');
     return Number(match[1]);
   }
