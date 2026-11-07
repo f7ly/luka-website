@@ -918,19 +918,14 @@
         this.setStatus(lang === 'en' ? 'Please enter your full name.' : 'الرجاء إدخال اسمك الكامل.', 'error');
         return false;
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-        this.setStatus(lang === 'en' ? 'Please enter a valid email address.' : 'الرجاء إدخال بريد إلكتروني صالح.', 'error');
-        return false;
-      }
       if (!data.subject) {
         this.setStatus(lang === 'en' ? 'Please select a subject.' : 'الرجاء اختيار الموضوع.', 'error');
         return false;
       }
-      if (!data.message || data.message.length < 10) {
-        this.setStatus(lang === 'en' ? 'Message must be at least 10 characters.' : 'يجب أن تكون الرسالة 10 أحرف على الأقل.', 'error');
+      if (!data.message) {
+        this.setStatus(lang === 'en' ? 'Please enter a message.' : 'اكتب رسالتك أولاً.', 'error');
         return false;
-      }
-      return true;
+      }      return true;
     },
 
     async handleSubmit(e) {
@@ -939,7 +934,6 @@
       this.clearStatus();
       const data = {
         name: $('#name', this.form)?.value.trim() || '',
-        email: $('#email', this.form)?.value.trim() || '',
         subject: $('#subject', this.form)?.value || '',
         message: $('#message', this.form)?.value.trim() || '',
       };

@@ -755,12 +755,11 @@ export default {
 
           const body = await request.json();
           const name = cleanText(body.name, 120);
-          const email = cleanText(body.email, 200);
+          const email = ''; // Public tickets no longer collect email.
           const subject = cleanText(body.subject, 80);
-          const message = cleanText(body.message, 5000);
+          const message = cleanText(body.message, 50000);
           const image_url = cleanText(body.image_url, 500);
-          if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
+          if (!name || !message) return json({ error: 'الاسم والرسالة مطلوبان' }, 400);
           if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
           const supabase = createSupabase(env);
           const inserted = await supabase.insert('tickets', {
@@ -814,9 +813,9 @@ export default {
 
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
-          const message = cleanText(body.message, 5000);
+          const message = cleanText(body.message, 50000);
           const image_url = cleanText(body.image_url, 500);
-          if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
+          if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
