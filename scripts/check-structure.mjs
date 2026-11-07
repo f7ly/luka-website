@@ -39,7 +39,8 @@ assert.ok(platform.includes('library:sectionRegistry.library(domains)')&&!platfo
 for(const page of sectionNames){
   assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
   assert.ok(sectionSources[page].includes('LuKaStudioSections.'+page), 'Section entry missing its own registry: '+page);
-  assert.ok(platform.includes(page+':sectionRegistry.'+page+'(domains)'), 'Core route missing section binding: '+page);
+  const directRoutes={overview:'overview:loadOverview',analytics:'analytics:loadAnalytics',releases:'releases:loadReleases',catalog:'catalog:loadCatalog'};
+  assert.ok(platform.includes(directRoutes[page]||page+':sectionRegistry.'+page+'(domains)'), 'Core route missing section binding: '+page);
 }
 const frontendSource=platform+Object.values(sectionSources).join('\\n')+youtubeModule+teamModule+profileModule+overviewSection+analyticsSection+catalogSection+releasesSection+growthModule+libraryMediaModule+websiteModule+inboxModule+operationsModule;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
