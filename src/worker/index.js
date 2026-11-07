@@ -709,7 +709,7 @@ export default {
       if (path.startsWith('/media/') && request.method === 'GET') {
         const key = decodeURIComponent(path.slice('/media/'.length));
         const object = await createSupabaseStorage(env).download(key);
-        if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
+        if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
