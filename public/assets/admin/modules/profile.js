@@ -7,6 +7,7 @@ async function loadProfile(){
   let cfg={};try{cfg=JSON.parse(s.profile_config||'{}')}catch{}
   const links=Array.isArray(cfg.links)?cfg.links:[];
   const profileBadges=Array.isArray(cfg.badges)?cfg.badges.filter(x=>!/(hero|legend|champion|warrior)/i.test(String(x))):[];
+  const profileAccent=/^#[0-9a-f]{6}$/i.test(cfg.accent||'')&&String(cfg.accent).toLowerCase()!=='#c6f36a'?cfg.accent:'#c5c9d0';
   const linksText=links.map(x=>(x.label||'Link')+' | '+(x.url||'')).join('\n');
   const playlistText=(Array.isArray(cfg.playlist)?cfg.playlist:[]).map(x=>(x.title||'Track')+' | '+(x.src||'')).join('\n');
   $('#page').innerHTML=heading('Artist identity','Control the artist information and build the profile experience that appears on the public website.','<button class="btn primary" data-action="save-settings">Save artist details</button>')+
@@ -29,7 +30,7 @@ async function loadProfile(){
   field('Cover / background image URL','backgroundUrl',cfg.backgroundUrl||'','url')+
   selectField('Background animation','effect',cfg.effect||'aurora',[['aurora','Aurora'],['stars','Stars'],['snow','Snow'],['rain','Rain'],['plasma','Plasma'],['fireflies','Fireflies'],['none','None']])+
   selectField('Card layout','layout',cfg.layout||'glass',[['glass','Glass'],['minimal','Minimal'],['stacked','Stacked'],['compact','Compact']])+
-  field('Accent color (HEX)','accent',cfg.accent||'#c5c9d0')+
+  field('Accent color (HEX)','accent',profileAccent)+
   field('Audio track URL','audioUrl',cfg.audioUrl||'','url')+
   field('Audio track title','audioTitle',cfg.audioTitle||'')+
   field('Audio artist','audioArtist',cfg.audioArtist||'LuKa')+
