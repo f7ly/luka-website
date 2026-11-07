@@ -2395,6 +2395,7 @@ html[lang="ar"] .hero-title .outline > span {
 
 
 /* Language-aware animated header navigation */
+.cesium-icon-link[hidden] { display: none !important; }
 .header.cesium-header { direction: inherit; }
 .cesium-nav { position: relative; direction: inherit; }
 .cesium-nav > .cesium-icon-link,
