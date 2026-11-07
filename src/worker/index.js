@@ -46,22 +46,38 @@ async function createSessionToken(env, identity = {}) {
   },{returning:false});
   return token;
 }
+function adminCookieValues(request) {
+  // Browsers can send duplicate cookie names when an older host-only cookie
+  // coexists with the current parent-domain cookie. Never trust only the first.
+  return (request.headers.get('Cookie') || '')
+    .split(';')
+    .map(part => part.trim())
+    .filter(part => part.startsWith(COOKIE + '='))
+    .map(part => part.slice(COOKIE.length + 1))
+    .filter(value => /^[A-Za-z0-9_-]{40,60}$/.test(value));
+}
 async function getAdminSession(request, env) {
   try {
-    const cookie = request.headers.get('Cookie') || '';
-    const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
-    const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
-    if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return null;
-    const tokenHash = await hashSessionToken(tokenValue);
+    const tokenValues = [...new Set(adminCookieValues(request))];
+    if (!tokenValues.length) return null;
+    const tokenHashes = await Promise.all(tokenValues.map(hashSessionToken));
     const supabase = createSupabase(env);
-    const rows = await supabase.select('admin_sessions','select=expires_at,role,member_id,user_id&token_hash=eq.'+tokenHash+'&limit=1');
-    const row = rows?.[0];
-    if (!row) return null;
-    if (Number(row.expires_at) <= Math.floor(Date.now()/1000)) {
-      await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false});
-      return null;
+    const rows = await supabase.select(
+      'admin_sessions',
+      'select=token_hash,expires_at,role,member_id,user_id&token_hash=in.(' + tokenHashes.join(',') + ')&limit=' + tokenHashes.length
+    );
+    const now = Math.floor(Date.now()/1000);
+    for (const tokenHash of tokenHashes) {
+      const row = rows?.find(item => item.token_hash === tokenHash);
+      if (!row) continue;
+      if (Number(row.expires_at) <= now) {
+        try { await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false}); }
+        catch (error) { console.warn('Expired session cleanup skipped:', error?.status || 'unknown'); }
+        continue;
+      }
+      return { role:row.role || 'owner', member_id:row.member_id || null, user_id:row.user_id || null, expires_at:Number(row.expires_at) };
     }
-    return { role:row.role || 'owner', member_id:row.member_id || null, user_id:row.user_id || null, expires_at:Number(row.expires_at) };
+    return null;
   } catch (error) {
     console.error('Supabase admin session validation failed:', error && error.stack ? error.stack : error);
     throw error;
@@ -71,13 +87,11 @@ async function hasValidSession(request, env) {
   return Boolean(await getAdminSession(request, env));
 }
 async function deleteAdminSession(request, env) {
-  const cookie = request.headers.get('Cookie') || '';
-  const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
-  const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
-  if (!tokenValue) return;
-  const tokenHash = await hashSessionToken(tokenValue);
+  const tokenValues = [...new Set(adminCookieValues(request))];
+  if (!tokenValues.length) return;
+  const tokenHashes = await Promise.all(tokenValues.map(hashSessionToken));
   const supabase = createSupabase(env);
-  await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false});
+  await supabase.remove('admin_sessions','token_hash=in.('+tokenHashes.join(',')+')',{returning:false});
 }
 
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
