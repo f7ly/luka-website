@@ -39,7 +39,7 @@
     dot.title=statusName(status);
   }
   async function loadTicket(id,isAdmin=false){
-    if(!/^\\d+$/.test(String(id))||Number(id)<1){showError('رقم التذكرة غير صحيح','تأكد من رابط التذكرة وحاول مرة أخرى.');return;}
+    if(!/^\d+$/.test(String(id))||Number(id)<1){showError('رقم التذكرة غير صحيح','تأكد من رابط التذكرة وحاول مرة أخرى.');return;}
     try{
       const data=await request('/api/public/tickets/'+encodeURIComponent(id));
       if(!data.ticket)throw new Error('التذكرة غير موجودة');
@@ -138,7 +138,7 @@
     ticketView?.classList.add('hidden');errorView?.classList.add('hidden');
     savedTicketsView?.classList.remove('hidden');
     let ids=[];
-    try{const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(raw))ids=[...new Set(raw.map(String).filter(id=>/^\\d+$/.test(id)))].slice(0,10);}catch{}
+    try{const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(raw))ids=[...new Set(raw.map(String).filter(id=>/^\d+$/.test(id)))].slice(0,10);}catch{}
     if(!ids.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
     savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
     const results=await Promise.all(ids.map(async id=>{try{const r=await request('/api/public/tickets/'+encodeURIComponent(id));return r.ticket||null}catch{return null}}));
