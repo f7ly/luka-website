@@ -2296,3 +2296,5 @@ html[lang="ar"] .hero-title .outline > span {
  #music .frequency-player-controls button{min-width:27px;font-size:17px}
  #music .frequency-player-controls .frequency-player-toggle{min-width:34px;font-size:23px}
 }
+
+#music .frequency-player-art[hidden]{display:none!important}
