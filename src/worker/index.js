@@ -925,6 +925,65 @@ export default {
           return json({ ok: true, content_id: contentId });
         }
 
+        // Lyrics are stored per release and do not overwrite other release metadata.
+        const lyricsMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/lyrics$/);
+        if (lyricsMatch && request.method === 'GET') {
+          const contentId = Number(lyricsMatch[1]);
+          const supabase = createSupabase(env);
+          const releases = await supabase.select('content','select=id,title&kind=eq.release&id=eq.'+contentId+'&limit=1');
+          if (!releases?.length) return json({ error: 'الإصدار غير موجود.' },404);
+          const rows = await supabase.select('release_metadata','select=lyrics&content_id=eq.'+contentId+'&limit=1');
+          return json({ content_id:contentId, title:releases[0].title, lyrics:rows?.[0]?.lyrics||'' });
+        }
+        if (lyricsMatch && request.method === 'PUT') {
+          const contentId = Number(lyricsMatch[1]), body = await request.json();
+          const supabase = createSupabase(env);
+          const releases = await supabase.select('content','select=id,title&kind=eq.release&id=eq.'+contentId+'&limit=1');
+          if (!releases?.length) return json({ error: 'الإصدار غير موجود.' },404);
+          await supabase.upsert('release_metadata',{content_id:contentId,lyrics:String(body.lyrics||'').slice(0,30000),updated_at:new Date().toISOString()},{onConflict:'content_id',returning:false});
+          await recordStudioActivity(env,'updated','lyrics',contentId,'Updated lyrics: '+releases[0].title);
+          return json({ok:true,content_id:contentId});
+        }
+
+        // Artist milestones — manually verified achievements, never inferred from fabricated stream data.
+        if (path === '/api/admin/milestones' && request.method === 'GET') {
+          const supabase = createSupabase(env);
+          const milestones = await supabase.select('artist_milestones','select=*&order=milestone_date.desc,id.desc');
+          return json({milestones});
+        }
+        if (path === '/api/admin/milestones' && request.method === 'POST') {
+          const body = await request.json(), title = cleanText(body.title,140);
+          if (!title) return json({error:'عنوان الإنجاز مطلوب.'},400);
+          const supabase = createSupabase(env);
+          const inserted = await supabase.insert('artist_milestones',{
+            title,description:cleanText(body.description,1500),milestone_date:cleanText(body.milestone_date,20),
+            source:cleanText(body.source,100),artwork_url:cleanText(body.artwork_url,1000),published:Number(body.published)?1:0
+          });
+          const id = Number(inserted?.[0]?.id||0);
+          await recordStudioActivity(env,'created','milestone',id,'Added milestone: '+title);
+          return json({ok:true,id});
+        }
+        const milestoneMatch = path.match(/^\\/api\\/admin\\/milestones\\/(\\d+)$/);
+        if (milestoneMatch && request.method === 'PUT') {
+          const id=Number(milestoneMatch[1]),body=await request.json(),title=cleanText(body.title,140);
+          if(!title)return json({error:'عنوان الإنجاز مطلوب.'},400);
+          const supabase=createSupabase(env);
+          const updated=await supabase.update('artist_milestones','id=eq.'+id,{
+            title,description:cleanText(body.description,1500),milestone_date:cleanText(body.milestone_date,20),
+            source:cleanText(body.source,100),artwork_url:cleanText(body.artwork_url,1000),published:Number(body.published)?1:0
+          });
+          if(!updated?.length)return json({error:'الإنجاز غير موجود.'},404);
+          await recordStudioActivity(env,'updated','milestone',id,'Updated milestone: '+title);
+          return json({ok:true,id});
+        }
+        if (milestoneMatch && request.method === 'DELETE') {
+          const id=Number(milestoneMatch[1]),supabase=createSupabase(env);
+          const deleted=await supabase.remove('artist_milestones','id=eq.'+id);
+          if(!deleted?.length)return json({error:'الإنجاز غير موجود.'},404);
+          await recordStudioActivity(env,'deleted','milestone',id,'Deleted milestone');
+          return json({ok:true,id});
+        }
+
         // Media library — only objects created under the controlled uploads prefix.
         if (path === '/api/admin/media' && request.method === 'GET') {
           const cursor = url.searchParams.get('cursor') || undefined;
