@@ -27,7 +27,9 @@ const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
 const publicHtml=read('public/index.html');
-const publicScript=read('public/script.js');
+const publicScript=read('public/website/runtime/site-runtime.js');
+const publicEntry=read('public/website/core/app.js');
+const publicStyles=read('public/website/styles/site.css');
 const ticketScript=read('public/ticket.js');
 const profileCss=read('public/assets/artist-profile.css');
 const inviteHtml=read('public/accept-invite.html');
@@ -82,7 +84,8 @@ assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'W
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(frontendSource+publicScript),'Supabase service key must never be in browser code');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
+assert.ok(publicHtml.includes('/website/styles/site.css')&&publicStyles.length>50000&&publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the isolated public stylesheet and artist profile visual system');
+assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../runtime/site-runtime.js'),'Public homepage must load its isolated runtime entry point');
 assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
 assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
