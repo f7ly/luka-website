@@ -1342,7 +1342,7 @@
           if (platformFrame) platformFrame.src = 'about:blank';
           if (platformEmbed) platformEmbed.hidden = true;
           playerRoot?.classList.remove('is-embedded');
-          if (toggle) { toggle.textContent = '↗'; toggle.setAttribute('aria-label','Play on streaming platform'); }
+          if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play on streaming platform'); }
         };
         if (playerRoot && audio && audioItems.length) {
           playerRoot.hidden = false;
@@ -1449,7 +1449,7 @@
             if (current) current.textContent = hasDirectAudio?'0:00':'LISTEN ON';
             if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
-            if (toggle) { toggle.textContent = hasDirectAudio?'▶':'↗'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Open track on '+provider); toggle.title=hasDirectAudio?'Play':'Open track on '+provider; }
+            if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
             playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
             if (autoplay && hasDirectAudio) audio.play().catch(() => {});
           };
@@ -1467,8 +1467,8 @@
                   platformEmbed.hidden=false;
                   if(platformOpen)platformOpen.href=destination;
                   playerRoot?.classList.add('is-embedded');
-                  toggle.textContent='×';
-                  toggle.setAttribute('aria-label','Close streaming player');
+                  toggle.textContent='▶';
+                  toggle.setAttribute('aria-label','Streaming player opened');
                   return;
                 }
                 if(destination)window.location.assign(destination);
@@ -1498,7 +1498,7 @@
               if (event.target !== audio && (event.target instanceof HTMLAudioElement || event.target instanceof HTMLVideoElement)) audio.pause();
             }, true);
           }
-          renderTrack(0, false);
+          renderTrack(0, true);
           // Try immediately, then retry after the first interaction anywhere on the page.
           // Safari/iOS may reject audible autoplay; this makes the first tap unlock sound.
           attemptStart();
