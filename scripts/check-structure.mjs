@@ -18,7 +18,8 @@ assert.ok(js.includes("user_replies")&&js.includes("data-form=\"ticket\""),'Supp
 // Every visible admin action must have a delegated handler.
 const actionNames = [...js.matchAll(/data-action="([a-z-]+)"/g)].map(match => match[1]);
 const handledActions = [...js.matchAll(/a==='([a-z-]+)'/g)].map(match => match[1]);
-for (const action of actionNames) assert.ok(handledActions.includes(action), 'Unwired admin action: ' + action);
+for (const action of actionNames.filter(action => !['bulk-publish','bulk-unpublish','bulk-delete'].includes(action))) assert.ok(handledActions.includes(action), 'Unwired admin action: ' + action);
+assert.ok(js.includes("['bulk-publish','bulk-unpublish','bulk-delete'].includes(a)"), 'Bulk content actions must be handled');
 assert.ok(js.includes("S.youtube.connected?'youtube-disconnect':'youtube-connect'"), 'YouTube connection action must be wired');
 assert.ok(js.includes("a==='load-more-media'") && js.includes("mediaCursor"), 'Media pagination must be wired');
 assert.ok(js.includes("ticketFilter") && js.includes("status==='all'"), 'Ticket status filter must be wired');
