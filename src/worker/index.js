@@ -1,4 +1,4 @@
-import { createSupabase } from './supabase-db.js';
+import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -785,7 +785,7 @@ export default {
         const bindings = {
           SUPABASE: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
           LEGACY_D1: Boolean(env.DB && typeof env.DB.prepare === 'function'),
-          MEDIA: Boolean(env.MEDIA && typeof env.MEDIA.put === 'function'),
+          STORAGE: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
           ASSETS: Boolean(env.ASSETS && typeof env.ASSETS.fetch === 'function')
         };
         let databaseReady = false;
@@ -810,7 +810,7 @@ export default {
           }
         }
         const authConfigured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
-        const ok = schemaReady && databaseReady && bindings.MEDIA && bindings.ASSETS && authConfigured;
+        const ok = schemaReady && databaseReady && bindings.STORAGE && bindings.ASSETS && authConfigured;
         return json({ ok, service: 'luka-official-site', bindings, databaseReady, schemaReady, databaseError, authConfigured, primaryDatabase:'Supabase' });
       }
 
@@ -874,14 +874,12 @@ export default {
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
         const key = decodeURIComponent(path.slice('/media/'.length));
-        const object = await env.MEDIA.get(key);
-        if (!object) return new Response('Not found', { status: 404 });
-        const headers = new Headers();
-        object.writeHttpMetadata(headers);
-        headers.set('etag', object.httpEtag);
+        const object = await createSupabaseStorage(env).download(key);
+        if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
+        const headers = new Headers(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
-        return new Response(object.body, { headers });
+        return new Response(object.body, { status: 200, headers });
       }
 
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
@@ -958,10 +956,7 @@ export default {
           
           const ext = safeExt(file.name);
           const key = `tickets/${crypto.randomUUID()}.${ext || 'jpg'}`;
-          await env.MEDIA.put(key, file.stream(), { 
-            httpMetadata: { contentType: file.type || 'image/jpeg' }, 
-            customMetadata: { originalName: cleanText(file.name, 180) } 
-          });
+          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: file.type || 'image/jpeg' });
           
           return json({ ok: true, url: `/media/${key}` });
         } catch (err) {
@@ -1020,6 +1015,26 @@ export default {
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
+        // Copy one page of existing R2 media into Supabase Storage; source objects are never deleted.
+        if (path === '/api/admin/migrate-media-to-supabase' && request.method === 'POST') {
+          if (!env.MEDIA || typeof env.MEDIA.list !== 'function') return json({ error: 'Legacy R2 media binding is unavailable.' }, 503);
+          const body = await request.json().catch(() => ({}));
+          const cursor = body.cursor || undefined;
+          const page = await env.MEDIA.list({ limit: 25, ...(cursor ? { cursor } : {}) });
+          const storage = createSupabaseStorage(env);
+          let migrated = 0;
+          const failures = [];
+          for (const item of page.objects || []) {
+            try {
+              const source = await env.MEDIA.get(item.key);
+              if (!source) { failures.push({ key: item.key, error: 'Source object missing' }); continue; }
+              await storage.upload(item.key, source.body, { contentType: source.httpMetadata?.contentType || 'application/octet-stream', upsert: true });
+              migrated++;
+            } catch (error) { failures.push({ key: item.key, error: cleanText(error.message, 180) }); }
+          }
+          return json({ ok: failures.length === 0, migrated, failed: failures, cursor: page.truncated ? page.cursor : null, sourcePreserved: true });
+        }
+
         // D1 routes below are retained only for explicit legacy export/import operations.
         // Sensitive auth/session and OAuth state tables are deliberately excluded.
         if (path === '/api/admin/export-d1' && request.method === 'GET') {
@@ -1333,22 +1348,23 @@ export default {
         // Media library — only objects created under the controlled uploads prefix.
         if (path === '/api/admin/media' && request.method === 'GET') {
           const cursor = url.searchParams.get('cursor') || undefined;
-          const result = await env.MEDIA.list({ prefix: 'uploads/', limit: 100, cursor });
-          const objects = (result.objects || []).map(object => ({
-            key: object.key,
-            size: Number(object.size || 0),
-            uploaded: object.uploaded || null,
-            contentType: object.httpMetadata?.contentType || '',
-            name: object.customMetadata?.originalName || object.key.split('/').pop()
+          const result = await createSupabaseStorage(env).list('uploads/', { limit: 100, offset: Number(cursor || 0) });
+          const objects = (result || []).map(object => ({
+            key: object.name ? 'uploads/' + object.name : '',
+            size: Number(object.metadata?.size || 0),
+            uploaded: object.created_at || null,
+            contentType: object.metadata?.mimetype || '',
+            name: object.name || ''
           }));
-          return json({ objects, cursor: result.cursor || null, truncated: Boolean(result.truncated) });
+          const nextOffset = objects.length === 100 ? Number(cursor || 0) + objects.length : null;
+          return json({ objects, cursor: nextOffset === null ? null : String(nextOffset), truncated: nextOffset !== null });
         }
         const mediaMatch = path.match(/^\/api\/admin\/media\/(.+)$/);
         if (mediaMatch && request.method === 'DELETE') {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
           if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
-          await env.MEDIA.delete(key);
+          await createSupabaseStorage(env).remove(key);
           await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
           return json({ ok: true, key });
         }
@@ -1460,7 +1476,7 @@ export default {
             return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
           }
           const key = `uploads/${crypto.randomUUID()}.${ext || 'bin'}`;
-          await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || 'application/octet-stream' }, customMetadata: { originalName: cleanText(file.name, 180) } });
+          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: file.type || 'application/octet-stream' });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
