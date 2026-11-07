@@ -23,6 +23,9 @@ assert.ok(js.includes("['bulk-publish','bulk-unpublish','bulk-delete'].includes(
 assert.ok(js.includes("S.youtube.connected?'youtube-disconnect':'youtube-connect'"), 'YouTube connection action must be wired');
 assert.ok(js.includes("a==='load-more-media'") && js.includes("mediaCursor"), 'Media pagination must be wired');
 assert.ok(js.includes("a==='preview-link'")&&js.includes("/api/media/preview?url="), 'Content platform link preview must be wired');
+assert.ok(js.includes('visualPresets')&&js.includes('cropVisualFile')&&js.includes('visualCropCanvas'), 'Visual image crop presets and export must be present');
+assert.ok(js.includes('Metadata completeness:')&&js.includes("a==='export-releases'")&&js.includes("a==='export-activity'"), 'Release completeness and report exports must be present');
+
 assert.ok(js.includes("a==='copy-media'")&&js.includes('navigator.clipboard'), 'Media copy-link action must be wired');
 assert.ok(js.includes("a==='preview-library'")&&js.includes("a==='duplicate-library'")&&js.includes("a==='toggle-library'"), 'Studio library preview, duplicate and publish actions must be wired');
 assert.ok(js.includes("['bulk-publish','bulk-unpublish','bulk-delete'].includes(a)")&&js.includes("$('[data-select-content]')"), 'Bulk content controls must use the visible selection');
