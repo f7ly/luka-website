@@ -421,6 +421,7 @@ async function previewPlatformLink(rawValue) {
   const allowedHosts = ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','open.spotify.com','spotify.link','soundcloud.com','www.soundcloud.com','m.soundcloud.com','music.apple.com','www.music.apple.com','deezer.com','www.deezer.com','bandcamp.com','tidal.com','listen.tidal.com','vimeo.com','www.vimeo.com','player.vimeo.com','mixcloud.com','www.mixcloud.com'];
   const isAllowed = hostname => allowedHosts.includes(hostname.toLowerCase()) || hostname.toLowerCase().endsWith('.bandcamp.com');
   if (!isAllowed(target.hostname)) throw new Error('المنصة غير مدعومة حاليًا. جرّب YouTube أو Spotify أو SoundCloud أو Apple Music أو Deezer أو Tidal.');
+  let title = '', thumbnail = '';
   let provider = 'Platform', endpoint = '';
   if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(target.hostname)) {
     provider = 'YouTube'; endpoint = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target.href);
@@ -461,7 +462,6 @@ async function previewPlatformLink(rawValue) {
   else if (target.hostname.endsWith('bandcamp.com')) provider = 'Bandcamp';
   else if (target.hostname.includes('tidal.com')) provider = 'Tidal';
 
-  let title = '', thumbnail = '';
   if (endpoint) {
     try {
       const response = await fetch(endpoint, { headers: { accept: 'application/json' } });
