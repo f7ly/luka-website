@@ -53,11 +53,11 @@ assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')
 assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/platform.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check the new Studio and public profile code');
 
-console.log('LuKa Studio platform structure checks passed.');
-
-assert.ok(youtubeModule.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeModule.includes("'/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
+assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeModule.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
 assert.ok(youtubeModule.includes("setRequestHeader('Content-Range'")&&youtubeModule.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
 
 assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 assert.ok(profileModule.includes('Playlist tracks (one per line')&&profileModule.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
+
+console.log('LuKa Studio platform structure checks passed.');
