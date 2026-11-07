@@ -692,13 +692,19 @@ export default {
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
-        const key = decodeURIComponent(path.slice('/media/'.length));
-        const object = await createSupabaseStorage(env).download(key);
+        let key='';try{key=decodeURIComponent(path.slice('/media/'.length));}catch{return new Response('Invalid media path',{status:400});}
+        if(!key.startsWith('uploads/')||key.includes('..')||key.includes('\\\\'))return new Response('Invalid media path',{status:400});
+        const object = await createSupabaseStorage(env).download(key,{range:request.headers.get('range'),ifRange:request.headers.get('if-range')});
         if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
         const headers = new Headers(object.headers);
+        const extension=(key.split('.').pop()||'').toLowerCase();
+        const audioTypes={mp3:'audio/mpeg',mp2:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',aac:'audio/aac',wav:'audio/wav',wave:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aiff:'audio/aiff',aif:'audio/aiff',alac:'audio/mp4',wma:'audio/x-ms-wma',amr:'audio/amr',ape:'audio/ape',mpc:'audio/x-musepack',wv:'audio/wavpack',caf:'audio/x-caf',au:'audio/basic',mid:'audio/midi',midi:'audio/midi',mka:'audio/x-matroska',ac3:'audio/ac3',eac3:'audio/eac3',dts:'audio/vnd.dts'};
+        const storedType=headers.get('content-type')||'';
+        if((!storedType||storedType==='application/octet-stream')&&audioTypes[extension])headers.set('content-type',audioTypes[extension]);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
-        return new Response(object.body, { status: 200, headers });
+        headers.set('accept-ranges','bytes');
+        return new Response(object.body, { status: object.status, statusText:object.statusText, headers });
       }
 
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
@@ -755,12 +761,11 @@ export default {
 
           const body = await request.json();
           const name = cleanText(body.name, 120);
-          const email = cleanText(body.email, 200);
+          const email = '';
           const subject = cleanText(body.subject, 80);
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-          if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
+          if (!name || !message) return json({ error: 'الاسم والرسالة مطلوبان' }, 400);
           if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
           const supabase = createSupabase(env);
           const inserted = await supabase.insert('tickets', {
@@ -816,7 +821,7 @@ export default {
           const body = await request.json();
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-          if (!message || message.length < 2) return json({ error: 'الرسالة قصيرة جداً' }, 400);
+          if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
@@ -1256,6 +1261,10 @@ export default {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
           if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
+          const mediaUrl='/media/'+key;
+          const references=await createSupabase(env).select('studio_library','select=id,title,media_url,artwork_url&limit=500');
+          const linked=(references||[]).find(item=>item.media_url===mediaUrl||item.artwork_url===mediaUrl);
+          if(linked)return json({error:'هذا الملف مستخدم في عنصر بالمكتبة ('+(linked.title||'Untitled')+'). أزل ارتباطه من العنصر أولاً.'},409);
           await createSupabaseStorage(env).remove(key);
           await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
           return json({ ok: true, key });
@@ -1381,7 +1390,7 @@ export default {
             ac3:'audio/ac3', eac3:'audio/eac3', dts:'audio/vnd.dts', voc:'audio/x-voc',
             snd:'audio/basic', spx:'audio/ogg'
           };
-          const contentType = mime || audioMimeByExt[ext] || 'application/octet-stream';
+          const contentType = mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/') ? mime : (audioMimeByExt[ext] || mime || 'application/octet-stream');
           await createSupabaseStorage(env).upload(key, file.stream(), { contentType });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });

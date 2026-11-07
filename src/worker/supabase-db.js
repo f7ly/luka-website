@@ -176,8 +176,11 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
-    async download(key) {
-      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
+    async download(key, { range = '', ifRange = '' } = {}) {
+      const requestHeaders={...headers};
+      if(range && /^bytes=\d*-\d*(,\s*bytes=\d*-\d*)*$/.test(range))requestHeaders.range=range;
+      if(ifRange)requestHeaders['if-range']=ifRange;
+      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers:requestHeaders });
     },
     async list(prefix = '', { limit = 100, offset = 0 } = {}) {
       const response = await request('/object/list/' + STORAGE_BUCKET, {

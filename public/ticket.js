@@ -183,7 +183,7 @@
   function renderAdminControls(ticket, container) {
     if (ticket.status === 'open') {
       container.innerHTML = `
-        <h3>📥 تذكرة جديدة</h3>
+        <h3>تذكرة جديدة</h3>
         <p class="text-muted">قم باستلام التذكرة للبدء بالرد.</p>
         <button id="adminReceiveBtn" class="primary btn-receive">استلام التذكرة</button>
       `;
@@ -197,7 +197,7 @@
     } 
     else if (ticket.status === 'in_progress') {
       container.innerHTML = `
-        <h3>✍️ أضف رداً (كأدمن)</h3>
+        <h3>أضف رداً</h3>
         <textarea id="adminReplyMessage" class="admin-textarea" placeholder="اكتب ردك..." rows="4"></textarea>
         <div class="admin-actions">
           <button id="adminSendReply" class="primary">إرسال الرد</button>
@@ -206,7 +206,7 @@
       `;
       $('#adminSendReply').addEventListener('click', async () => {
         const msg = $('#adminReplyMessage').value.trim();
-        if (msg.length < 2) return alert('اكتب رسالة أطول');
+        if (!msg) return alert('اكتب رسالتك أولاً');
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
           body: JSON.stringify({ admin_reply: msg })
@@ -214,7 +214,7 @@
         loadTicket(ticket.id, true);
       });
       $('#adminCloseTicket').addEventListener('click', async () => {
-        if (!confirm('إغلاق التذكرة؟ (سيتم حذفها بعد 24 ساعة)')) return;
+        if (!confirm('إغلاق التذكرة؟')) return;
         await request(`/api/admin/tickets/${ticket.id}`, {
           method: 'PUT',
           body: JSON.stringify({ status: 'closed' })
@@ -224,7 +224,7 @@
     } 
     else if (ticket.status === 'closed') {
       container.innerHTML = `
-        <h3>🔒 التذكرة مغلقة</h3>
+        <h3>التذكرة مغلقة</h3>
         <p class="text-muted">لا يمكن إضافة ردود جديدة.</p>
         <button id="adminReopenBtn" class="ghost">🔄 إعادة فتح التذكرة</button>
       `;
@@ -259,8 +259,8 @@
     const status = $('#replyStatus');
 
     if (!id) return;
-    if (message.length < 2) {
-      status.textContent = 'اكتب رسالة أطول.';
+    if (!message) {
+      status.textContent = 'اكتب رسالتك أولاً.';
       status.style.color = '#ff8585';
       return;
     }

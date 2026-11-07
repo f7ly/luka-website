@@ -21,6 +21,8 @@ const mediaSection=read('public/assets/admin/sections/media.js');
 const builderSection=read('public/assets/admin/sections/builder.js');
 const linksSection=read('public/assets/admin/sections/links.js');
 const inboxSection=read('public/assets/admin/sections/inbox.js');
+const ticketScript=read('public/ticket.js');
+const ticketHtml=read('public/ticket.html');
 const activitySection=read('public/assets/admin/sections/activity.js');
 const systemSection=read('public/assets/admin/sections/system.js');
 const worker=read('src/worker/index.js');
@@ -38,10 +40,11 @@ for(const pageName of sectionNames) assert.ok(admin.indexOf('/sections/'+pageNam
 assert.ok(admin.includes('/assets/admin/sections/sections.css')&&platform.includes("$('#page').dataset.section=k")&&sectionCss.includes('#page[data-section="overview"]')&&sectionCss.includes('#page[data-section="system"]'),'Every Studio section must receive scoped page styling.');
 assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
-assert.ok(admin.includes('admin.js?v=20261107-ui-01')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
+assert.ok(/admin\.js\?v=[^"]+/.test(admin)&&!admin.includes('/modules/insights.js'),'Studio must load a cache-versioned core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
+assert.ok(platform.includes('state.loadRevision')&&platform.includes('sectionContext(section)')&&platform.includes("$$('[data-go]').forEach"),'Studio navigation must isolate section DOM updates and discard stale asynchronous renders.');
 for(const page of sectionNames){
   assert.ok(admin.includes('/sections/'+page+'.js'), 'Admin shell missing section entry: '+page);
   assert.ok(sectionSources[page].includes('LuKaStudioSections.'+page), 'Section entry missing its own registry: '+page);
@@ -84,4 +87,9 @@ assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScri
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSection.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
 
+
+assert.ok(inboxSection.includes('new FormData(form)')&&inboxSection.includes('form.dataset.id'),'Admin ticket reply must use the actual submitted HTML form.');
+assert.ok(!publicHtml.includes('id="email"')&&!publicScript.includes('length < 10')&&worker.includes("const email = ''"),'Public tickets must not request email and must not enforce a ten-character message minimum.');
+assert.ok(ticketScript.includes('if (!message)')&&worker.includes("if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400)"),'Ticket messages and replies must accept a single character.');
+assert.ok(!ticketHtml.includes('href="admin.css"')&&ticketHtml.includes('ticket-line'),'Ticket page must use its own isolated LuKa theme.');
 console.log('LuKa Studio platform structure checks passed.');
