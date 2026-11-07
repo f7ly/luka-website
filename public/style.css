@@ -2202,3 +2202,9 @@ html[lang="ar"] .hero-title .outline > span {
 .frequency-player-controls .frequency-player-toggle{font-size:36px;min-width:52px}
 .frequency-glass-player audio{display:none}
 @media(max-width:680px){.frequency-glass-player{grid-template-columns:88px minmax(0,1fr);gap:15px;padding:15px;border-radius:24px;min-height:0}.frequency-player-art{border-radius:14px}.frequency-player-main{gap:14px}.frequency-player-meta strong{font-size:19px}.frequency-player-timeline{gap:8px;font-size:12px}.frequency-player-controls{gap:12px}.frequency-player-controls button{font-size:19px;min-width:28px}.frequency-player-controls .frequency-player-toggle{font-size:29px;min-width:38px}}
+
+/* Platform-linked frequency entries */
+.frequency-player-timeline input:disabled{opacity:.35;cursor:not-allowed}
+.frequency-player-timeline input:disabled::-webkit-slider-thumb{display:none}
+.frequency-player-controls button{transition:opacity .18s ease,transform .18s ease}
+.frequency-player-controls button:active{transform:scale(.94)}
