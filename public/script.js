@@ -180,7 +180,7 @@
     init() {
       this.nav = $('.cesium-nav');
       if (!this.nav) return;
-      this.links = $('a.cesium-icon-link[href^="#"]', this.nav)
+      this.links = $('#PLACEHOLDER', this.nav)
         .filter(link => document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1))));
       if (!this.links.length) return;
       this.indicator = createElement('span', 'cesium-active-indicator');
