@@ -1,4 +1,5 @@
 import { createSupabase } from './supabase-db.js';
+import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -1151,52 +1152,10 @@ export default {
           }
         }
 
-        // Private, read-only inventory plus a temporary D1 write/read/delete probe.
-        // The probe is removed immediately and never touches artist content or tickets.
+        // Primary database diagnostics: Supabase only. D1 is retained solely for legacy migration.
         if (path === '/api/admin/diagnostics' && request.method === 'GET') {
-          await Promise.all([
-            ensureStudioTables(env),
-            ensureStudioLibraryTable(env),
-            ensureTicketsTable(env),
-            ensureAnalyticsTable(env)
-          ]);
-          const tableNames = ['content','settings','studio_library','release_metadata','site_visits','studio_activity','tickets','admin_sessions'];
-          const counts = {};
-          const checks = {};
-          await Promise.all(tableNames.map(async table => {
-            try {
-              const row = await env.DB.prepare('SELECT COUNT(*) AS total FROM ' + table).first();
-              counts[table] = Number(row?.total || 0);
-              checks[table] = true;
-            } catch (error) {
-              counts[table] = null;
-              checks[table] = false;
-            }
-          }));
-          const probeId = crypto.randomUUID();
-          let writeProbe = false;
-          let probeError = '';
-          try {
-            await env.DB.prepare("INSERT INTO studio_activity (action,entity,entity_id,detail) VALUES ('diagnostic_probe','system',?,'Temporary database write/read test')").bind(probeId).run();
-            const probe = await env.DB.prepare("SELECT id FROM studio_activity WHERE entity_id=? AND action='diagnostic_probe'").bind(probeId).first();
-            writeProbe = Boolean(probe?.id);
-          } catch (error) {
-            probeError = cleanText(error?.message || 'D1 write/read probe failed', 240);
-          } finally {
-            try {
-              await env.DB.prepare("DELETE FROM studio_activity WHERE entity_id=? AND action='diagnostic_probe'").bind(probeId).run();
-            } catch (error) {
-              console.error('Could not remove temporary diagnostics probe:', error?.message || error);
-            }
-          }
-          return json({
-            ok: Object.values(checks).every(Boolean) && writeProbe,
-            checkedAt: new Date().toISOString(),
-            counts,
-            checks,
-            writeProbe,
-            probeError
-          });
+          const result = await runAdminDiagnostics(env);
+          return json(result);
         }
 
         if (path === '/api/admin/youtube/connect' && request.method === 'GET') {
