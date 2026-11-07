@@ -19,7 +19,9 @@ Cloudflare Workers website and private artist control room for LuKa.
 ├── src/
 │   └── worker/
 │       ├── index.js           # Worker routes, auth, and server-side features
-│       └── supabase-db.js     # Supabase REST data-access helper
+│       ├── supabase-db.js     # Supabase REST data-access helper
+│       └── services/
+│           └── admin-diagnostics.js # Supabase diagnostics service
 ├── public/
 │   ├── index.html             # Public artist website
 │   ├── admin.html             # Private control-room shell
