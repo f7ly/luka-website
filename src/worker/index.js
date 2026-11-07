@@ -765,8 +765,7 @@ export default {
           const subject = cleanText(body.subject, 80);
           const message = cleanText(body.message, 5000);
           const image_url = cleanText(body.image_url, 500);
-          if (!name || !email || !message) return json({ error: 'الحقول مطلوبة' }, 400);
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
+          if (!name || !message) return json({ error: 'الاسم والرسالة مطلوبان' }, 400);
           if (!['collab', 'inquiry', 'issue'].includes(subject)) return json({ error: 'موضوع غير صالح' }, 400);
           const supabase = createSupabase(env);
           const inserted = await supabase.insert('tickets', {
