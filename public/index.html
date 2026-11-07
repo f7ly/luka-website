@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400&family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261107-sound-player-layout-06">
+  <link rel="stylesheet" href="style.css?v=20261107-apple-inline-07">
   <link rel="stylesheet" href="/assets/artist-profile.css?v=20261107-profile-02">
 </head>
 <body>
@@ -149,6 +149,10 @@
                 <button type="button" id="frequencyPlayerPrev" aria-label="Previous track" title="Previous">◀|</button>
                 <button type="button" id="frequencyPlayerToggle" class="frequency-player-toggle" aria-label="Play">▶</button>
                 <button type="button" id="frequencyPlayerNext" aria-label="Next track" title="Next">|▶</button>
+              </div>
+              <div class="frequency-platform-embed" id="frequencyPlatformEmbed" hidden>
+                <iframe id="frequencyPlatformFrame" title="LuKa streaming player" allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                <a id="frequencyPlatformOpen" href="#" target="_blank" rel="noopener noreferrer">OPEN IN APP ↗</a>
               </div>
             </div>
             <audio id="frequencyDeckAudio" preload="metadata"></audio>
@@ -351,6 +355,6 @@
   </div>
 
   <!-- Main Script -->
-  <script src="script.js?v=20261107-sound-player-layout-06"></script>
+  <script src="script.js?v=20261107-apple-inline-07"></script>
 </body>
 </html>
