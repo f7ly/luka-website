@@ -26,7 +26,9 @@ assert.ok(worker.includes("from './supabase-db.js'"), 'Worker implementation mus
 assert.ok(worker.includes("from './services/admin-diagnostics.js'"), 'Worker must import the diagnostics service');
 assert.ok(diagnostics.includes("supabase.count(table"), 'Diagnostics must inspect Supabase tables');
 assert.ok(!/env\\.DB/.test(diagnostics), 'Diagnostics must not query legacy D1');
-assert.ok(worker.includes("path.match(/^\\\\/api\\\\/admin\\\\/releases\\\\/(\\\\d+)\\\\/metadata$/)"), 'Release metadata route must be present');
+assert.ok(worker.includes("const releaseMetadataMatch = path.match"), 'Release metadata route must be present');
+assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'GET')"), 'Release metadata read handler must be present');
+assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'PUT')"), 'Release metadata save handler must be present');
 assert.ok(wrangler.includes('main = "worker.js"'), 'Wrangler must keep the stable root entrypoint');
 assert.ok(wrangler.includes('directory = "./public"'), 'Wrangler must serve static assets from public/');
 assert.ok(wrangler.includes('keep_vars = true'), 'Deployments must preserve dashboard variables');
