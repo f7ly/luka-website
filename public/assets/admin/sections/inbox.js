@@ -7,7 +7,7 @@
       if(!value)return '—';
       const d=new Date(value);
       if(Number.isNaN(d.getTime()))return '—';
-      return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true})+' · GMT+3';
+      return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true});
     }
     function countReplies(ticket){
       try{const r=JSON.parse(ticket.user_replies||'[]');return Array.isArray(r)?r.length:0}catch{return 0}
@@ -21,7 +21,7 @@
       return '<article class="ticket-card ticket-card-'+esc(ticket.status)+'">'+
         '<div class="ticket-card-main">'+
           '<div class="ticket-card-top"><span class="ticket-number">TICKET #'+esc(id)+'</span>'+statusBadge(ticket.status)+'</div>'+
-          '<h3>'+esc(ticket.subject||'General inquiry')+'</h3>'+
+          '<h3>Support ticket</h3>'+
           '<div class="ticket-card-sender">'+esc(ticket.name||'Visitor')+' <span>·</span> '+time(updated)+'</div>'+
           '<p class="ticket-card-preview">'+esc(preview||'No message content')+'</p>'+
           '<div class="ticket-card-foot"><span>'+replies+' '+(replies===1?'reply':'replies')+'</span><span>Last activity '+time(updated)+'</span></div>'+
