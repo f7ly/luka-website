@@ -926,7 +926,7 @@ export default {
         }
 
         // Lyrics are stored per release and do not overwrite other release metadata.
-        const lyricsMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/lyrics$/);
+                const lyricsMatch = path.match(/^\/api\/admin\/releases\/(\d+)\/lyrics$/);
         if (lyricsMatch && request.method === 'GET') {
           const contentId = Number(lyricsMatch[1]);
           const supabase = createSupabase(env);
@@ -963,7 +963,7 @@ export default {
           await recordStudioActivity(env,'created','milestone',id,'Added milestone: '+title);
           return json({ok:true,id});
         }
-        const milestoneMatch = path.match(/^\\/api\\/admin\\/milestones\\/(\\d+)$/);
+                const milestoneMatch = path.match(/^\/api\/admin\/milestones\/(\d+)$/);
         if (milestoneMatch && request.method === 'PUT') {
           const id=Number(milestoneMatch[1]),body=await request.json(),title=cleanText(body.title,140);
           if(!title)return json({error:'عنوان الإنجاز مطلوب.'},400);
