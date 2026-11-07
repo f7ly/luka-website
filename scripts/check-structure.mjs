@@ -32,6 +32,7 @@ assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'GET')
 assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'PUT')"), 'Release metadata save handler must be present');
 assert.ok(diagnostics.includes("'youtube_oauth_states'"), 'Diagnostics must check YouTube OAuth state storage');
 assert.ok(adminJs.includes("/api/admin/releases/"), 'Admin must call release metadata endpoints');
+assert.ok(adminJs.includes('[data-item-card="') && !adminJs.includes('[data-item-id="'), 'Release Studio must target the actual Discography card attribute');
 assert.ok(!adminJs.includes('D1 responding') && !adminJs.includes('D1 write / read / delete'), 'Admin diagnostics must describe Supabase, not D1');
 
 const routeContracts = [
