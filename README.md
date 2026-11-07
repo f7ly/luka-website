@@ -7,8 +7,8 @@ Cloudflare Workers website and private artist control room for LuKa.
 - **Runtime:** Cloudflare Workers
 - **Static files:** Cloudflare Workers Assets from `public/`
 - **Primary database:** Supabase (Postgres)
-- **Media storage:** Cloudflare R2
-- **Legacy compatibility:** Cloudflare D1 remains configured only for legacy one-time migration/export compatibility; it is not the primary content database.
+- **Media storage:** Supabase Storage (`luka-media`)
+- **Legacy services:** D1 and R2 are not used by the application runtime.
 
 ## Repository map
 
