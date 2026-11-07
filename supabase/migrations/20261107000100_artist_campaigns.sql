@@ -18,3 +18,6 @@ alter table public.artist_campaigns enable row level security;
 revoke all on table public.artist_campaigns from anon, authenticated;
 grant all on table public.artist_campaigns to service_role;
 create index if not exists artist_campaigns_status_dates_idx on public.artist_campaigns(status,start_date,end_date);
+
+revoke all on sequence public.artist_campaigns_id_seq from anon, authenticated;
+grant usage, select on sequence public.artist_campaigns_id_seq to service_role;
