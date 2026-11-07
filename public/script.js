@@ -1449,11 +1449,33 @@
           let activeIndex = 0;
           let seeking = false;
           let pendingAutoplay = false;
-          // Use the same simple native-audio flow as guns.lol: assign the track,
-          // call play immediately, and let the media element handle buffering.
+          let fadeFrame = 0;
+          const fadeDuration = 2400;
+          const targetVolume = 0.8;
+          const stopFade = () => {
+            if (fadeFrame) cancelAnimationFrame(fadeFrame);
+            fadeFrame = 0;
+          };
+          const fadeIn = () => {
+            stopFade();
+            const startedAt = performance.now();
+            audio.volume = 0;
+            const step = now => {
+              const progress = Math.min(1, (now - startedAt) / fadeDuration);
+              // Smooth ease-in so the track rises gently instead of appearing suddenly.
+              const eased = progress * progress * (3 - 2 * progress);
+              audio.volume = Math.min(1, targetVolume * eased);
+              if (progress < 1 && !audio.paused) fadeFrame = requestAnimationFrame(step);
+              else fadeFrame = 0;
+            };
+            fadeFrame = requestAnimationFrame(step);
+          };
+          // Request audible autoplay as soon as the published track is loaded.
+          // Browsers may still block unmuted autoplay according to their own policy.
           audio.preload = 'auto';
           audio.autoplay = true;
           audio.muted = false;
+          audio.volume = 0;
           audio.loop = false;
           audio.playsInline = true;
           audio.setAttribute('autoplay','');
@@ -1506,7 +1528,9 @@
             activeIndex = (index + audioItems.length) % audioItems.length;
             const item = audioItems[activeIndex];
             closePlatformEmbed();
+            stopFade();
             audio.pause();
+            audio.volume = 0;
             const directUrl=safeURL(item.media_url);
             const hasDirectAudio=!!directUrl;
             if(hasDirectAudio){
@@ -1590,6 +1614,7 @@
             audio.addEventListener('playing', () => {
               pendingAutoplay = false;
               if (playerStatus) playerStatus.textContent = '';
+              fadeIn();
             });
             audio.addEventListener('stalled', () => {});
             audio.addEventListener('error', () => {
