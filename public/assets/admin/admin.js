@@ -2667,7 +2667,20 @@
       $('#adminPassword')?.focus();
     } finally { restore(); }
   });
-  $('#adminLogoutBtn')?.addEventListener('click',async()=>{try{await request('/api/logout',{method:'POST'});}catch{}window.location.reload();});
+  // Logout is delegated from the document so it remains available if a later
+  // dashboard initializer fails before this module finishes binding controls.
+  $('#adminLogoutBtn')?.addEventListener('click', async () => {
+    const button = $('#adminLogoutBtn');
+    if (button) button.disabled = true;
+    try {
+      await request('/api/logout', { method: 'POST' });
+      window.location.replace('/admin/?signed_out=1');
+    } catch (error) {
+      if (button) button.disabled = false;
+      showStatus('#adminLoginStatus', error.message || 'Could not sign out. Please try again.', true);
+      console.error('Admin logout failed:', error);
+    }
+  });
   async function loadAnalytics() {
     try {
       const data = await request('/api/admin/analytics?range=30');
