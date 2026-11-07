@@ -4,6 +4,9 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const admin=read('public/admin.html');
 const platform=read('public/assets/admin/platform.js');
 const platformCss=read('public/assets/admin/platform.css');
+const youtubeModule=read('public/assets/admin/modules/youtube.js');
+const teamModule=read('public/assets/admin/modules/team.js');
+const profileModule=read('public/assets/admin/modules/profile.js');
 const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
@@ -15,6 +18,7 @@ const migration=read('supabase/migrations/20261107000200_studio_team_access.sql'
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/platform.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
+assert.ok(admin.indexOf('modules/youtube.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/team.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/profile.js')<admin.indexOf('/assets/admin/platform.js'),'Feature modules must load before the Studio core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
@@ -26,7 +30,7 @@ for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/m
 }
 assert.ok(platform.includes('xhr.upload.onprogress')&&platform.includes("new FormData()"),'Media vault must upload real files with progress');
 assert.ok(platform.includes('parseCsv')&&platform.includes('/api/admin/metrics/import'),'Audience analytics must import real CSV reports');
-assert.ok(platform.includes('profileExperienceForm')&&platform.includes('profile_config'),'Artist profile editor must persist its structured configuration');
+assert.ok(profileModule.includes('profileExperienceForm')&&profileModule.includes('profile_config'),'Artist profile editor must persist its structured configuration');
 assert.ok(platform.includes('commandPalette')&&platform.includes('metaKey')&&platform.includes('ctrlKey'),'Command palette must support keyboard shortcuts');
 assert.ok(platformCss.includes('@media(max-width:800px)')&&platformCss.includes('.sidebar.open'),'Studio must have a responsive mobile navigation drawer');
 
@@ -50,9 +54,9 @@ assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'
 
 console.log('LuKa Studio platform structure checks passed.');
 
-assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&platform.includes("'/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
-assert.ok(platform.includes("setRequestHeader('Content-Range'")&&platform.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
+assert.ok(youtubeModule.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeModule.includes("'/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
+assert.ok(youtubeModule.includes("setRequestHeader('Content-Range'")&&youtubeModule.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
 
 assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
-assert.ok(platform.includes('Playlist tracks (one per line')&&platform.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
+assert.ok(profileModule.includes('Playlist tracks (one per line')&&profileModule.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
