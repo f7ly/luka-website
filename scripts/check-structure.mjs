@@ -38,7 +38,7 @@ for(const pageName of sectionNames) assert.ok(admin.indexOf('/sections/'+pageNam
 assert.ok(admin.includes('/assets/admin/sections/sections.css')&&platform.includes("$('#page').dataset.section=k")&&sectionCss.includes('#page[data-section="overview"]')&&sectionCss.includes('#page[data-section="system"]'),'Every Studio section must receive scoped page styling.');
 assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
-assert.ok(admin.includes('admin.js?v=20261107-sections-05')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
+assert.ok(admin.includes('admin.js?v=20261107-ui-01')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
