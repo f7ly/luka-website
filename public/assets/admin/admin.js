@@ -2607,6 +2607,11 @@
   const authErrorCard = $('#adminAuthError');
   let authRevision = 0;
   let dashboardInitPromise = null;
+  // The inline login bootstrap can dispatch its success event while this large
+  // bundle is still being evaluated. Defer dashboard startup until every module
+  // and its lexical bindings (including media-library renderers) are initialized.
+  let adminModulesReady = false;
+  let pendingAdminInitialization = false;
 
   function showLoginGate(message = '') {
     if (adminApp) adminApp.hidden = true;
@@ -2640,6 +2645,10 @@
   window.addEventListener('luka:admin-authenticated', () => {
     authRevision++;
     hideLoginGate();
+    if (!adminModulesReady) {
+      pendingAdminInitialization = true;
+      return;
+    }
     void initializeData();
   });
   $('#adminAuthRetry')?.addEventListener('click', () => {
@@ -3117,6 +3126,13 @@
     } finally {
       window.clearTimeout(timeout);
     }
+  }
+  // Mark the dashboard bundle ready only after all module declarations and
+  // event bindings above have completed; replay an early successful login once.
+  adminModulesReady = true;
+  if (pendingAdminInitialization) {
+    pendingAdminInitialization = false;
+    void initializeData();
   }
   initialize();
 })();
