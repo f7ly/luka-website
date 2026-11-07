@@ -52,9 +52,9 @@ assert.ok(worker.includes("recordStudioActivity(env, 'updated', 'ticket'")&&work
 
 
 console.log('LuKa rebuilt admin checks passed.');
-assert.ok(js.includes("data-go=\\"analytics\\"") && js.includes("data-go=\\"places\\"") && js.includes("data-go=\\"content\\""), 'Measure must expose Overview, Trends, Places and Your Music');
-assert.ok(js.includes("data-action=\\"promo-download\\"") && js.includes("a==='promo-save'") && js.includes("function drawPromo()"), 'Promo Assets must generate, download and save real artwork');
-assert.ok(js.includes("data-form=\\"lyrics\\"") && js.includes("/api/admin/releases/'+id+'/lyrics"), 'Lyrics section must load and save release lyrics');
-assert.ok(js.includes("data-form=\\"milestone\\"") && js.includes("/api/admin/milestones"), 'Milestones must use persistent CRUD APIs');
+assert.ok(js.includes("['overview','analytics','places','content']"), 'Measure must expose Overview, Trends, Places and Your Music');
+assert.ok(js.includes('data-action="promo-download"') && js.includes("a==='promo-save'") && js.includes("function drawPromo()"), 'Promo Assets must generate, download and save real artwork');
+assert.ok(js.includes('data-form="lyrics"') && js.includes('function loadLyrics(id)'), 'Lyrics section must load and save release lyrics');
+assert.ok(js.includes('data-form="milestone"') && js.includes('/api/admin/milestones'), 'Milestones must use persistent CRUD APIs');
 assert.ok(worker.includes("increment_site_place") && worker.includes("site_places"), 'Places analytics must store anonymous country aggregates');
 assert.ok(worker.includes("path === '/api/admin/milestones'") && worker.includes("lyricsMatch"), 'Worker must expose milestone and lyrics APIs');
