@@ -89,7 +89,7 @@ assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSecti
 
 
 assert.ok(inboxSection.includes('new FormData(form)')&&inboxSection.includes('form.dataset.id'),'Admin ticket reply must use the actual submitted HTML form.');
-assert.ok(!publicHtml.includes('id=\"email\"')&&!publicScript.includes('length < 10')&&worker.includes(\"const email = ''\"),'Public tickets must not request email and must not enforce a ten-character message minimum.');
-assert.ok(ticketScript.includes('if (!message)')&&worker.includes(\"if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400)\"),'Ticket messages and replies must accept a single character.');
-assert.ok(!ticketHtml.includes('href=\"admin.css\"')&&ticketHtml.includes('ticket-line'),'Ticket page must use its own isolated LuKa theme.');
+assert.ok(!publicHtml.includes('id="email"')&&!publicScript.includes('length < 10')&&worker.includes("const email = ''"),'Public tickets must not request email and must not enforce a ten-character message minimum.');
+assert.ok(ticketScript.includes('if (!message)')&&worker.includes("if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400)"),'Ticket messages and replies must accept a single character.');
+assert.ok(!ticketHtml.includes('href="admin.css"')&&ticketHtml.includes('ticket-line'),'Ticket page must use its own isolated LuKa theme.');
 console.log('LuKa Studio platform structure checks passed.');
