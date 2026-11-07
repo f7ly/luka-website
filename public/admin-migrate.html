@@ -39,6 +39,11 @@
       <button id="direct" class="primary" type="button">Migrate D1 data to Supabase</button>
     </section>
     <section class="step">
+      <strong>01B — Copy media files from R2 to Supabase Storage</strong>
+      <p>Copies existing uploads and ticket images into the new Supabase bucket. Original R2 files remain untouched.</p>
+      <button id="mediaMigration" class="primary" type="button">Migrate media files to Supabase</button>
+    </section>
+    <section class="step">
       <strong>02 — Export existing D1 data (manual fallback)</strong>
       <p>Open this while signed in to the admin dashboard. Save the downloaded JSON file to your iPhone Files app.</p>
       <a class="primary" href="/api/admin/export-d1">Download D1 export ↗</a>
@@ -58,6 +63,44 @@
     const checkButton=document.getElementById('check');
     const output=document.getElementById('result');
     const directButton=document.getElementById('direct');
+    const mediaMigrationButton=document.getElementById('mediaMigration');
+    mediaMigrationButton.addEventListener('click',async()=>{
+      if(!confirm('Copy all existing media files from R2 to Supabase Storage? The original files will not be deleted.'))return;
+      mediaMigrationButton.disabled=true;
+      mediaMigrationButton.textContent='Copying media…';
+      output.style.display='block';
+      let cursor=null,total=0,pages=0,failures=[];
+      try{
+        do{
+          const response=await fetch('/api/admin/migrate-media-to-supabase',{
+            method:'POST',credentials:'same-origin',
+            headers:{'content-type':'application/json'},
+            body:JSON.stringify(cursor?{cursor}:{})
+          });
+          const result=await response.json();
+          if(!response.ok)throw new Error(result.error||'Media migration failed.');
+          total+=Number(result.migrated||0);
+          failures.push(...(result.failed||[]));
+          cursor=result.cursor||null;
+          pages++;
+          output.textContent='Copied '+total+' files. Checked '+pages+' batches.'+(failures.length?' Failed: '+failures.length:'');
+          if(failures.length)break;
+          if(pages>500)throw new Error('Safety stop: too many batches. Run again to continue.');
+        }while(cursor);
+        if(failures.length){
+          output.textContent+='\n\nSome files failed:\n'+JSON.stringify(failures,null,2);
+          mediaMigrationButton.textContent='Retry media migration';
+          mediaMigrationButton.disabled=false;
+        }else{
+          output.textContent+='\n\nMedia copy complete. Original R2 files are still preserved.';
+          mediaMigrationButton.textContent='Media migration completed';
+        }
+      }catch(error){
+        output.textContent+='\n\n'+(error.message||'Media migration failed.');
+        mediaMigrationButton.textContent='Retry media migration';
+        mediaMigrationButton.disabled=false;
+      }
+    });
     directButton.addEventListener('click',async()=>{
       if(!confirm('Start copying the existing D1 records into Supabase? The D1 source will remain unchanged.'))return;
       directButton.disabled=true;
