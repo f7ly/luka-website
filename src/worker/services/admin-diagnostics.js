@@ -2,6 +2,8 @@ import { createSupabase, createSupabaseStorage } from '../supabase-db.js';
 
 const TABLES = [
   ['content', 'id'],
+  ['site_places', 'visit_date'],
+  ['artist_milestones', 'id'],
   ['settings', 'key'],
   ['studio_library', 'id'],
   ['release_metadata', 'content_id'],
