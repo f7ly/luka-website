@@ -11,3 +11,5 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 @media(max-width:700px){.page{padding-left:14px;padding-right:14px}.sidebar nav{scroll-snap-type:x proximity}.nav-link{scroll-snap-align:start}}
+
+.promo-preview{width:min(100%,520px);margin:20px auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#eee}.promo-preview canvas{display:block;width:100%;height:auto}
