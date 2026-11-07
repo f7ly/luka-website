@@ -47,5 +47,8 @@ assert.ok(js.includes('analyticsRange')&&js.includes('range=\'+S.analyticsRange'
 assert.ok(js.includes("error.status=r.status")&&js.includes("e.status===401"), 'Expired admin sessions must return to login');
 assert.ok(css.includes('[hidden]{display:none!important}'), 'Hidden admin panels must remain hidden');
 assert.ok(worker.includes("releaseMetadataMatch = path.match(/^\\/api\\/admin\\/releases\\/(\\d+)\\/metadata$/)"), 'Release metadata route must match the admin client');
+assert.ok(worker.includes("String(featured?.[0]?.value || '') === String(id)"), 'Deleting non-featured content must not clear the featured release');
+assert.ok(worker.includes("recordStudioActivity(env, 'updated', 'ticket'")&&worker.includes("recordStudioActivity(env, 'deleted', 'ticket'"), 'Support ticket changes must be audited');
+
 
 console.log('LuKa rebuilt admin checks passed.');
