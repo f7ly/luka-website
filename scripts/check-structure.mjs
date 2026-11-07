@@ -10,4 +10,8 @@ assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'W
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(js),'Service role key must never be in browser code');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 assert.ok(css.includes('@media(max-width:700px)'),'Admin must remain mobile responsive');
+assert.ok(js.includes("data-form=\"yt-upload\"")&&js.includes("/api/admin/youtube/upload-session"),'YouTube upload workflow must be present');
+assert.ok(js.includes("data-form=\"ambience\"")&&js.includes("background_audio_enabled"),'Background sound controls must be present');
+assert.ok(js.includes("data-form=\"media-upload\"")&&js.includes("/api/admin/upload"),'Media upload workflow must be present');
+assert.ok(js.includes("user_replies")&&js.includes("data-form=\"ticket\""),'Support inbox must show replies and allow ticket updates');
 console.log('LuKa rebuilt admin checks passed.');
