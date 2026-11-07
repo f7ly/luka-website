@@ -723,7 +723,7 @@
       // Audio must initialize even when the optional bottom player bar is absent.
       if (!this.audio) {
         this.audio = new Audio();
-        this.audio.preload = 'metadata';
+        this.audio.preload = 'auto';
         this.audio.addEventListener('timeupdate', () => this.updateProgress());
         this.audio.addEventListener('loadedmetadata', () => {
           if (this.durationEl) this.durationEl.textContent = formatTime(this.audio.duration);
@@ -764,7 +764,7 @@
     },
 
     isAudioUrl(value) {
-      return /\.(mp3|m4a|aac|wav|ogg|oga|flac)(?:[?#].*)?$/i.test(String(value || ''));
+      return /\.(mp3|m4a|m4b|aac|wav|wave|ogg|oga|opus|flac|aif|aiff|caf|mp2|mpga)(?:[?#].*)?$/i.test(String(value || ''));
     },
 
     isVideoUrl(value) {
