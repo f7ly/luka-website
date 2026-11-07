@@ -7,6 +7,13 @@ const platformCss=read('public/assets/admin/platform.css');
 const youtubeModule=read('public/assets/admin/modules/youtube.js');
 const teamModule=read('public/assets/admin/modules/team.js');
 const profileModule=read('public/assets/admin/modules/profile.js');
+const insightsModule=read('public/assets/admin/modules/insights.js');
+const catalogModule=read('public/assets/admin/modules/catalog.js');
+const growthModule=read('public/assets/admin/modules/growth.js');
+const libraryMediaModule=read('public/assets/admin/modules/library-media.js');
+const websiteModule=read('public/assets/admin/modules/website.js');
+const inboxModule=read('public/assets/admin/modules/inbox.js');
+const operationsModule=read('public/assets/admin/modules/operations.js');
 const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
@@ -18,19 +25,20 @@ const migration=read('supabase/migrations/20261107000200_studio_team_access.sql'
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/platform.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
-assert.ok(admin.indexOf('modules/youtube.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/team.js')<admin.indexOf('/assets/admin/platform.js')&&admin.indexOf('modules/profile.js')<admin.indexOf('/assets/admin/platform.js'),'Feature modules must load before the Studio core');
+for(const moduleName of ['insights','catalog','growth','library-media','website','inbox','operations','youtube','team','profile']) assert.ok(admin.indexOf('modules/'+moduleName+'.js')>=0&&admin.indexOf('modules/'+moduleName+'.js')<admin.indexOf('/assets/admin/platform.js'),'Module must load before core: '+moduleName);
+assert.ok(!platform.includes('async function loadCatalog')&&!platform.includes('async function loadCampaigns')&&!platform.includes('async function loadYoutube')&&!platform.includes('async function loadTeam')&&!platform.includes('async function loadProfile'),'Feature page implementations must live outside the routing core');
 assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'),'Admin must not load the retired monolithic control room');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 for(const page of ['overview','analytics','releases','catalog','library','media','campaigns','milestones','youtube','profile','builder','links','inbox','activity','system','team']){
   assert.ok(platform.includes(page+':'), 'Studio page missing: '+page);
 }
-const frontendSource=platform+youtubeModule+teamModule+profileModule;
+const frontendSource=platform+youtubeModule+teamModule+profileModule+insightsModule+catalogModule+growthModule+libraryMediaModule+websiteModule+inboxModule+operationsModule;
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
-assert.ok(platform.includes('xhr.upload.onprogress')&&platform.includes("new FormData()"),'Media vault must upload real files with progress');
-assert.ok(platform.includes('parseCsv')&&platform.includes('/api/admin/metrics/import'),'Audience analytics must import real CSV reports');
+assert.ok(libraryMediaModule.includes('xhr.upload.onprogress')&&libraryMediaModule.includes('new FormData()'),'Media vault must upload real files with progress');
+assert.ok(insightsModule.includes('parseCsv')&&insightsModule.includes('/api/admin/metrics/import'),'Audience analytics must import real CSV reports');
 assert.ok(profileModule.includes('profileExperienceForm')&&profileModule.includes('profile_config'),'Artist profile editor must persist its structured configuration');
 assert.ok(platform.includes('commandPalette')&&platform.includes('metaKey')&&platform.includes('ctrlKey'),'Command palette must support keyboard shortcuts');
 assert.ok(platformCss.includes('@media(max-width:800px)')&&platformCss.includes('.sidebar.open'),'Studio must have a responsive mobile navigation drawer');
@@ -51,7 +59,7 @@ assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
 assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
-assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/platform.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check the new Studio and public profile code');
+assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/modules/insights.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/modules/operations.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/platform.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
 
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeModule.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
 assert.ok(youtubeModule.includes("setRequestHeader('Content-Range'")&&youtubeModule.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
