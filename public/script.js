@@ -1290,16 +1290,84 @@
         if (!data) return;
         const s = data.settings || {};
         renderArtistProfile(s);
-        const frequencyItems = (Array.isArray(data.studioLibrary) ? data.studioLibrary : []).filter(item => item.category === 'frequency' && Number(item.published) === 1);
-        window.__lukaFrequencyItems = frequencyItems;
-        const frequencyDeck = $('#frequencyDeck'), frequencyGrid = $('#frequencyDeckGrid');
-        if (frequencyDeck && frequencyGrid && frequencyItems.length) {
-          frequencyDeck.hidden = false;
-          frequencyGrid.innerHTML = frequencyItems.map((item,index) => {
-            const art = safeURL(item.artwork_url || '');
-            return '<article class="frequency-deck-card"><div class="frequency-deck-cover" style="'+(art?'background-image:url(&quot;'+art+'&quot;)':'')+'">'+(art?'':'♫')+'</div><div class="frequency-deck-card-copy"><span>SESSION '+String(index+1).padStart(2,'0')+'</span><strong>'+String(item.title||'Untitled').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))+'</strong><small>'+String(item.description||'').replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))+'</small></div><div class="frequency-deck-actions">'+(item.media_url?'<button type="button" data-frequency-play="'+String(item.id)+'">PLAY</button>':'')+(item.external_url?'<a href="'+safeURL(item.external_url)+'" target="_blank" rel="noopener noreferrer">OPEN ↗</a>':'')+'</div></article>';
-          }).join('');
-        } else if (frequencyDeck) frequencyDeck.hidden = true;
+        const publishedLibrary = Array.isArray(data.studioLibrary)
+          ? data.studioLibrary.filter(item => Number(item.published) === 1)
+          : [];
+        const audioItems = publishedLibrary
+          .filter(item => item.category === 'audio' && /\\.(mp3|wav)(?:$|[?#])/i.test(String(item.media_url || '')))
+          .sort((a,b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+        window.__lukaAudioItems = audioItems;
+        const playerRoot = $('#frequencyDeck');
+        const audio = $('#frequencyDeckAudio');
+        const artwork = $('#frequencyPlayerArtwork');
+        const title = $('#frequencyPlayerTitle');
+        const current = $('#frequencyPlayerCurrent');
+        const duration = $('#frequencyPlayerDuration');
+        const seek = $('#frequencyPlayerSeek');
+        const toggle = $('#frequencyPlayerToggle');
+        const prev = $('#frequencyPlayerPrev');
+        const next = $('#frequencyPlayerNext');
+        if (playerRoot && audio && audioItems.length) {
+          playerRoot.hidden = false;
+          let activeIndex = 0;
+          let seeking = false;
+          const clock = value => {
+            const seconds = Number(value);
+            if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+            return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
+          };
+          const renderTrack = (index, autoplay) => {
+            activeIndex = (index + audioItems.length) % audioItems.length;
+            const item = audioItems[activeIndex];
+            audio.pause();
+            audio.src = safeURL(item.media_url);
+            if (artwork) {
+              artwork.src = safeURL(item.artwork_url || '') || '';
+              artwork.hidden = !artwork.src;
+              artwork.alt = (item.title || 'LuKa track') + ' artwork';
+            }
+            if (title) title.textContent = item.title || 'Untitled';
+            if (current) current.textContent = '0:00';
+            if (duration) duration.textContent = '0:00';
+            if (seek) seek.value = '0';
+            if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); }
+            audio.load();
+            if (autoplay) audio.play().then(() => {
+              if (toggle) { toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause'); }
+            }).catch(() => {});
+          };
+          if (!audio.dataset.playerBound) {
+            audio.dataset.playerBound = '1';
+            toggle?.addEventListener('click', () => {
+              if (audio.paused) audio.play().then(() => {
+                toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause');
+              }).catch(() => {});
+              else { audio.pause(); toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); }
+            });
+            prev?.addEventListener('click', () => renderTrack(activeIndex - 1, true));
+            next?.addEventListener('click', () => renderTrack(activeIndex + 1, true));
+            audio.addEventListener('loadedmetadata', () => { if (duration) duration.textContent = clock(audio.duration); });
+            audio.addEventListener('timeupdate', () => {
+              if (current) current.textContent = clock(audio.currentTime);
+              if (!seeking && seek && Number.isFinite(audio.duration) && audio.duration > 0) seek.value = String(Math.round(audio.currentTime / audio.duration * 1000));
+            });
+            seek?.addEventListener('input', () => { seeking = true; });
+            seek?.addEventListener('change', () => {
+              if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
+              seeking = false;
+            });
+            audio.addEventListener('play', () => { if (toggle) { toggle.textContent = 'Ⅱ'; toggle.setAttribute('aria-label','Pause'); } });
+            audio.addEventListener('pause', () => { if (toggle) { toggle.textContent = '▶'; toggle.setAttribute('aria-label','Play'); } });
+            audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
+            document.addEventListener('play', event => {
+              if (event.target !== audio && (event.target instanceof HTMLAudioElement || event.target instanceof HTMLVideoElement)) audio.pause();
+            }, true);
+          }
+          renderTrack(0, true);
+        } else if (playerRoot) {
+          playerRoot.hidden = true;
+          if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+        }
 
         // Published Audio and Video library items are part of the public CMS feed.
         // Render each category independently so a missing media file cannot hide
@@ -1330,32 +1398,8 @@
             return '<article class="studio-public-card">' + cover + '<div class="studio-public-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + player + open + '</div></article>';
           }).join('');
         };
-        renderPublicLibrary('audio', 'publicAudioLibrary', 'publicAudioGrid');
         renderPublicLibrary('video', 'publicVideoLibrary', 'publicVideoGrid');
 
-        const ambientUrl = safeURL(s.background_audio_url || '');
-        if (ambientUrl && s.background_audio_enabled === '1') {
-          let ambient = document.getElementById('lukaAmbientAudio');
-          if (!ambient) { ambient = document.createElement('audio'); ambient.id='lukaAmbientAudio'; ambient.loop=true; ambient.preload='none'; ambient.setAttribute('aria-hidden','true'); document.body.appendChild(ambient); }
-          if (ambient.src !== ambientUrl) { ambient.src=ambientUrl; ambient.load(); }
-          ambient.volume = Math.max(0,Math.min(.25,Number(s.background_audio_volume ?? 8)/100));
-          const echoAmount = Math.max(0,Math.min(.35,Number(s.background_audio_echo ?? 12)/100));
-          if (!ambient.dataset.lukaGestureBound) {
-            ambient.dataset.lukaGestureBound='1';
-            const startAmbient = () => {
-              ambient.play().then(() => {
-                if (echoAmount > 0 && !ambient.dataset.echoReady) {
-                  try {
-                    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-                    if(AudioContextClass){const context=new AudioContextClass();const source=context.createMediaElementSource(ambient);const dry=context.createGain();const delay=context.createDelay(1);const feedback=context.createGain();const wet=context.createGain();delay.delayTime.value=.19;feedback.gain.value=Math.min(.22,echoAmount*.55);wet.gain.value=echoAmount*.32;source.connect(dry);dry.connect(context.destination);source.connect(delay);delay.connect(feedback);feedback.connect(delay);delay.connect(wet);wet.connect(context.destination);ambient.dataset.echoReady='1';}
-                  } catch {}
-                }
-              }).catch(()=>{});
-              ['pointerdown','touchstart','keydown'].forEach(type=>window.removeEventListener(type,startAmbient));
-            };
-            ['pointerdown','touchstart','keydown'].forEach(type=>window.addEventListener(type,startAmbient,{once:true,passive:true}));
-          }
-        }
 
         const items = Array.isArray(data.content) ? data.content : [];
         const setText = (selector, value) => {
