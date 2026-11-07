@@ -5,7 +5,6 @@
   const errorView = $('#errorView');
   const savedTicketsView = $('#savedTicketsView');
   const statusLabels = {open:'مفتوحة',in_progress:'قيد المعالجة',closed:'مغلقة'};
-  const subjectLabels = {collab:'تعاون',inquiry:'استفسار',issue:'مشكلة تقنية'};
   const STORAGE_KEY = 'luka_my_tickets';
 
   const request = async (url, opts = {}) => {
@@ -20,7 +19,7 @@
     if(!value)return '—';
     const d=new Date(value);
     if(Number.isNaN(d.getTime()))return '—';
-    return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true})+' · GMT+3';
+    return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true});
   };
   const statusName = value => statusLabels[value]||'غير معروف';
 
@@ -55,7 +54,7 @@
     savedTicketsView?.classList.add('hidden');
     ticketView?.classList.remove('hidden');
     $('#ticketTitle').textContent='#'+ticket.id+' — '+(ticket.name||'Visitor');
-    $('#ticketMeta').textContent=(subjectLabels[ticket.subject]||ticket.subject||'تذكرة دعم')+' · '+formatTime(ticket.created_at);
+    $('#ticketMeta').textContent=formatTime(ticket.created_at);
     const status=$('#ticketStatus');
     status.textContent=statusName(ticket.status);
     status.className='status-badge '+ticket.status;
@@ -84,28 +83,40 @@
 
   function renderAdminControls(ticket,container){
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
-    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">STUDIO / TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">غيّر الحالة أو أرسل ردًا مباشرًا للزائر.</p></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
-      '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><select id="adminTicketStatus" name="status">'+statusOptions+'</select>'+
-      '<label class="ticket-field-label" for="adminReplyMessage">رد فريق LuKa</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
+    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">حدّث الحالة أو أرسل ردًا للزائر.</p></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+      '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select><button id="adminUpdateStatus" class="primary" type="button">تحديث الحالة</button></div></div>'+
+      '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
-      '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">حفظ التغييرات</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+      '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">إرسال الرد</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+    $('#adminUpdateStatus').addEventListener('click',async()=>{
+      const button=$('#adminUpdateStatus'),status=$('#adminActionStatus'),selectedStatus=$('#adminTicketStatus').value;
+      if(!Object.prototype.hasOwnProperty.call(statusLabels,selectedStatus)){status.textContent='اختر حالة صحيحة.';return;}
+      button.disabled=true;button.textContent='جارٍ التحديث…';status.textContent='';
+      try{
+        const result=await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({status:selectedStatus})});
+        if(!result.ok||result.status!==selectedStatus)throw new Error('لم يتم تأكيد حفظ الحالة.');
+        await loadTicket(ticket.id,true);
+        const confirmation=$('#adminActionStatus');if(confirmation)confirmation.textContent='تم تحديث حالة التذكرة.';
+      }catch(err){status.textContent=err.message||'تعذر تحديث الحالة.';}
+      finally{button.disabled=false;button.textContent='تحديث الحالة';}
+    });
     $('#adminReplyImage').addEventListener('change',e=>{$('#adminImagePreviewName').textContent=e.target.files?.[0]?.name||'';});
     $('#adminTicketReplyForm').addEventListener('submit',async e=>{
       e.preventDefault();
       const button=$('#adminSaveTicket'),status=$('#adminActionStatus');
       const message=$('#adminReplyMessage').value.trim();
-      const selectedStatus=$('#adminTicketStatus').value;
       const file=$('#adminReplyImage').files?.[0];
-      if(!Object.prototype.hasOwnProperty.call(statusLabels,selectedStatus)){status.textContent='اختر حالة صحيحة.';return;}
+      if(!message&&!file){status.textContent='اكتب ردًا أو أرفق صورة.';return;}
       if(file&&file.size>5*1024*1024){status.textContent='حجم الصورة يجب ألا يتجاوز 5MB.';return;}
-      button.disabled=true;button.textContent='جارٍ الحفظ…';status.textContent='';
+      button.disabled=true;button.textContent='جارٍ الإرسال…';status.textContent='';
       try{
         let imageUrl='';
-        if(file){const fd=new FormData();fd.append('file',file);const upload=await request('/api/public/upload',{method:'POST',body:fd});imageUrl=upload.url||'';}
-        await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({status:selectedStatus,admin_reply:message,admin_image_url:imageUrl})});
+        if(file){const fd=new FormData();fd.append('file',file);const upload=await request('/api/public/upload',{method:'POST',body:fd});imageUrl=upload.url||'';if(!imageUrl)throw new Error('تعذر رفع الصورة.');}
+        const result=await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({admin_reply:message,admin_image_url:imageUrl})});
+        if(!result.ok)throw new Error('تعذر حفظ الرد.');
         await loadTicket(ticket.id,true);
-      }catch(err){status.textContent=err.message||'تعذر حفظ التذكرة.';}
-      finally{button.disabled=false;button.textContent='حفظ التغييرات';}
+      }catch(err){status.textContent=err.message||'تعذر إرسال الرد.';}
+      finally{button.disabled=false;button.textContent='إرسال الرد';}
     });
   }
 
@@ -146,7 +157,7 @@
     if(!tickets.length){savedTicketsView.querySelector('.saved-ticket-cards').innerHTML='<div class="ticket-list-empty">ما لقينا تذاكر محفوظة صالحة. تقدر ترجع للموقع وتنشئ تذكرة جديدة.</div>';return;}
     const validIds=tickets.map(t=>String(t.id));
     try{localStorage.setItem(STORAGE_KEY,JSON.stringify(validIds));}catch{}
-    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=tickets.map(ticket=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+escapeHtml(subjectLabels[ticket.subject]||ticket.subject||'تذكرة دعم')+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
+    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=tickets.map(ticket=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+'تذكرة دعم'+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
   }
 
   const params=new URLSearchParams(location.search);
