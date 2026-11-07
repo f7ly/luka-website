@@ -1,2 +1,4 @@
-/* LuKa Studio section entry: activity. Domain behavior lives in modules/operations.js. */
-(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.activity=function(domains){const section=domains&&domains.operations;if(!section||typeof section.loadActivity!=='function')throw new Error('LuKa Studio section "activity" is not wired to its domain module.');return section.loadActivity;};})(window);
+/* LuKa Studio — Activity Log section. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.activity=function(ctx){const {state,$,$$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal} = ctx;
+async function loadActivity(){const r=await api('/api/admin/activity?limit=100');state.activity=r.activity||[];const rows=state.activity.map(x=>'<tr><td>'+date(x.created_at)+'</td><td>'+statusBadge(x.action)+'</td><td>'+esc(x.entity)+'</td><td>'+esc(x.detail)+'</td></tr>');$('#page').innerHTML=heading('Audit trail','A chronological record of administrative changes made inside LuKa Studio.')+(rows.length?table(['TIME','ACTION','AREA','DETAIL'],rows):empty('No activity recorded','Actions that change data will be logged here.'))}
+return {loadActivity};};})(window);
