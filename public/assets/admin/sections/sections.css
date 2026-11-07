@@ -128,3 +128,7 @@
 .ticket-empty{padding:38px 16px;text-align:center;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:12px}
 .workspace-state{font:9px 'DM Mono',monospace;letter-spacing:.12em;color:var(--muted)}
 @media(max-width:760px){.ticket-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ticket-stat{padding:14px}.ticket-stat b{font-size:24px}.ticket-inbox-toolbar{grid-template-columns:1fr}.ticket-card{align-items:stretch;flex-direction:column;gap:14px}.ticket-open-link{width:100%;text-align:center}.ticket-card-foot{gap:9px}}
+
+/* Library upload state */
+.library-upload-status{min-height:18px;margin:12px 0 0;color:var(--text-muted);font-size:12px;line-height:1.5}
+.library-upload-status:empty{display:none}
