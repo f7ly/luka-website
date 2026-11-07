@@ -2,9 +2,9 @@
 
 ## Production responsibility split
 
-- **Cloudflare** runs the website: domain, Worker/API routes, static assets, edge delivery, caching and scheduled triggers.
-- **Supabase** is the only application data and media platform: PostgreSQL, settings, content, admin sessions, support tickets, analytics, YouTube OAuth state and Storage.
-- The browser only calls same-origin Worker endpoints. Supabase secret/service credentials remain server-side in Cloudflare Worker Secrets.
+- **Cloudflare** runs the website only: domain routing, Worker/API execution, static asset delivery, edge caching and scheduled triggers.
+- **Supabase is the single source of truth** for all application data and uploaded files: PostgreSQL, settings, content, admin sessions, support tickets, analytics, YouTube OAuth state and the `luka-media` Storage bucket.
+- The browser calls same-origin Worker endpoints. Supabase privileged credentials remain server-side in Worker Secrets.
 
 ## Request flow
 
@@ -23,12 +23,12 @@
 - The session cookie is HttpOnly; admin requests use same-origin credentials.
 - Admin diagnostics verify database tables and perform temporary database and Storage write/read/delete probes, cleaning up both probes afterward.
 
-## Legacy migration state
+## Legacy systems status
 
-- Supabase is the production database. The recorded D1 migration marker confirms the one-time import completed on 2026-11-06.
-- Existing R2 objects must be copied to Supabase Storage using `/admin-migrate.html` after the Worker deployment. The migration copies in small batches and preserves the R2 originals.
-- Keep the legacy D1 and R2 bindings in `wrangler.toml` only until their data and media have been verified in Supabase. Do not remove either binding before the migration is confirmed.
-- After media migration and verification, remove the legacy bindings and migration-only code in a separate cleanup change.
+- Application code and `wrangler.toml` have no D1 database or R2 bucket bindings.
+- D1/R2 migration endpoints and the old migration page have been removed.
+- The one-time D1 import marker remains only as historical metadata inside Supabase; it is not used to route or read application data.
+- The media migration interface reported 12 files copied to Supabase Storage. Original legacy objects were preserved and are now disconnected from the application.
 
 ## Configuration boundaries
 
@@ -38,4 +38,4 @@
 
 ## Change discipline
 
-Run `npm run check` before deployment. Database changes must be additive and reviewed against existing production data. Never drop legacy storage or database resources until migration counts and media access have been verified.
+Run `npm run check` before deployment. Database changes must be additive and reviewed against existing production data. Supabase is the only permitted application database and media store.
