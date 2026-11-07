@@ -1,42 +1,20 @@
-# Architecture
+# LuKa project architecture
 
-## Production responsibility split
+## Public website
+- `public/index.html` is the public homepage shell.
+- `public/website/core/app.js` is the public website entry point.
+- `public/website/runtime/site-runtime.js` temporarily contains the existing public runtime, preserved intact during the first safe relocation. Its functionality will be extracted into isolated feature modules in subsequent refactor steps.
+- `public/website/styles/site.css` temporarily contains the existing public stylesheet, preserved intact during the first safe relocation. Styles will be separated by component and section after selector/dependency analysis.
+- `public/assets/` contains public media and artist-profile styles.
+- `public/script.js` and `public/style.css` are compatibility shims; new code should use the canonical paths above.
 
-- **Cloudflare** runs the website only: domain routing, Worker/API execution, static asset delivery, edge caching and scheduled triggers.
-- **Supabase is the single source of truth** for all application data and uploaded files: PostgreSQL, settings, content, admin sessions, support tickets, analytics, YouTube OAuth state and the `luka-media` Storage bucket.
-- The browser calls same-origin Worker endpoints. Supabase privileged credentials remain server-side in Worker Secrets.
+## Admin
+- `public/admin.html` is the Studio shell.
+- `public/assets/admin/admin.js` owns shared Studio navigation, session and API behavior.
+- `public/assets/admin/sections/` contains the isolated Studio section modules and their styles.
+- `public/assets/admin/modules/` and legacy files are retained until references and runtime usage are fully audited; do not delete based only on filenames.
 
-## Request flow
-
-1. Cloudflare receives requests at the root Worker entrypoint, `worker.js`.
-2. The Worker handles API routes and serves static assets from `public/`.
-3. The Worker accesses Supabase PostgreSQL through `src/worker/supabase-db.js`.
-4. The Worker accesses the `luka-media` Supabase Storage bucket through the same server-side adapter.
-5. Public media URLs remain on the site's `/media/<key>` route; the Worker streams objects from Supabase Storage.
-6. Admin upload, list and delete operations use Supabase Storage. No Supabase secret is sent to the browser.
-
-## Admin control room
-
-- `public/admin.html` is the markup shell and login bootstrap.
-- `public/assets/admin/admin.js` is the active Studio core and owns navigation, routing, shared API calls and form handlers. The previous monolithic admin file is preserved at `public/assets/admin/legacy/admin-legacy.js` for reference only.
-- `public/assets/admin/platform.css` owns the shared Studio shell and base components; `public/assets/admin/sections/sections.css` adds page-scoped visual treatments keyed by the active route.
-- Each of the 16 dashboard routes has a dedicated entry file under `public/assets/admin/sections/`. Domain behavior and data workflows remain grouped under `public/assets/admin/modules/`; section entry files bind one route to its domain implementation.
-- The session cookie is HttpOnly; admin requests use same-origin credentials.
-- Admin diagnostics verify database tables and perform temporary database and Storage write/read/delete probes, cleaning up both probes afterward.
-
-## Legacy systems status
-
-- Application code and `wrangler.toml` have no D1 database or R2 bucket bindings.
-- D1/R2 migration endpoints and the old migration page have been removed.
-- The one-time D1 import marker remains only as historical metadata inside Supabase; it is not used to route or read application data.
-- The media migration interface reported 12 files copied to Supabase Storage. Original legacy objects were preserved and are now disconnected from the application.
-
-## Configuration boundaries
-
-- Public configuration: `SUPABASE_URL` in Worker variables.
-- Private credentials: `SUPABASE_SERVICE_ROLE_KEY` (or the server-side Supabase secret key), `ADMIN_PASSWORD`, `SESSION_SECRET` and Google OAuth credentials in Worker Secrets.
-- Never expose privileged Supabase keys in browser code or commit secrets to GitHub.
-
-## Change discipline
-
-Run `npm run check` before deployment. Database changes must be additive and reviewed against existing production data. Supabase is the only permitted application database and media store.
+## Worker and data
+- `worker.js` remains the Cloudflare entry point and re-exports `src/worker/index.js`.
+- `src/worker/` contains API and Supabase integration. It is intentionally outside the public-site refactor.
+- Supabase remains the source of truth for database and storage. No schema or data changes are part of this refactor.
