@@ -66,6 +66,7 @@ async function loadProfile(){
   let cfg={};try{cfg=JSON.parse(s.profile_config||'{}')}catch{}
   const links=Array.isArray(cfg.links)?cfg.links:[];
   const linksText=links.map(x=>(x.label||'Link')+' | '+(x.url||'')).join('\n');
+  const playlistText=(Array.isArray(cfg.playlist)?cfg.playlist:[]).map(x=>(x.title||'Track')+' | '+(x.src||'')).join('\n');
   $('#page').innerHTML=heading('Artist identity','Control the artist information and build the profile experience that appears on the public website.','<button class="btn primary" data-action="save-settings">Save artist details</button>')+
   '<div class="grid two"><section class="panel"><div class="panel-head"><div><small>IDENTITY / PUBLIC DETAILS</small><h3>Artist information</h3></div></div><form id="profileForm"><div class="form-grid">'+
   field('Artist display name','artist_name',s.artist_name||'LuKa')+
@@ -90,6 +91,7 @@ async function loadProfile(){
   field('Audio track URL','audioUrl',cfg.audioUrl||'','url')+
   field('Audio track title','audioTitle',cfg.audioTitle||'')+
   field('Audio artist','audioArtist',cfg.audioArtist||'LuKa')+
+  textarea('Playlist tracks (one per line: Title | HTTPS URL)','playlist',playlistText,true)+
   textarea('Profile bio','bio',cfg.bio||s.artist_bio||'',true)+
   field('Badges (comma separated)','badges',Array.isArray(cfg.badges)?cfg.badges.join(', '):'Official Artist, Musician')+
   textarea('Social / streaming buttons (one per line: Label | https://url)','links',linksText,true)+
@@ -99,7 +101,8 @@ async function saveProfile(e){e.preventDefault();const d=Object.fromEntries(new 
 async function saveProfileExperience(e){
   e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));
   const links=String(d.links||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {label:(p.shift()||'Link').trim().slice(0,40),url:p.join('|').trim()}}).filter(x=>{try{return new URL(x.url).protocol==='https:'}catch{return false}}).slice(0,12);
-  const config={enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c6f36a',audioUrl:String(d.audioUrl||'').trim(),audioTitle:String(d.audioTitle||'').slice(0,120),audioArtist:String(d.audioArtist||'').slice(0,120),bio:String(d.bio||'').slice(0,1200),badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,12),links};
+  const playlist=String(d.playlist||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {title:(p.shift()||'Track').trim().slice(0,120),src:p.join('|').trim()}}).filter(x=>{try{return new URL(x.src).protocol==='https:'||x.src.startsWith('/media/')}catch{return x.src.startsWith('/media/')}}).slice(0,20);
+  const config={enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c6f36a',audioUrl:String(d.audioUrl||'').trim(),audioTitle:String(d.audioTitle||'').slice(0,120),audioArtist:String(d.audioArtist||'').slice(0,120),playlist,bio:String(d.bio||'').slice(0,1200),badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,12),links};
   for(const key of ['avatarUrl','backgroundUrl','audioUrl']){if(config[key]){try{if(new URL(config[key]).protocol!=='https:'&&!config[key].startsWith('/media/'))throw Error()}catch{throw new Error('Use a valid HTTPS URL for profile images and audio.')}}}
   await api('/api/admin/settings',{method:'PUT',body:json({profile_config:JSON.stringify(config)})});
   toast('Artist profile experience saved to Supabase');await loadProfile();
