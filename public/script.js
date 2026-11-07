@@ -465,7 +465,7 @@
       if (!CONFIG.features.revealAnimations) return;
       // Use the plural selector and reveal every scene on the first page entry.
       // This avoids leaving the remaining sections hidden behind scroll-triggered reveals.
-      const elements = $(SELECTORS.revealElements);
+      const elements = $$(SELECTORS.revealElements);
       if (!elements.length) return;
       elements.forEach((el) => el.classList.add('visible'));
     },
