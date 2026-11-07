@@ -697,6 +697,10 @@ export default {
         const object = await createSupabaseStorage(env).download(key,{range:request.headers.get('range'),ifRange:request.headers.get('if-range')});
         if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
         const headers = new Headers(object.headers);
+        const extension=(key.split('.').pop()||'').toLowerCase();
+        const audioTypes={mp3:'audio/mpeg',mp2:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',aac:'audio/aac',wav:'audio/wav',wave:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aiff:'audio/aiff',aif:'audio/aiff',alac:'audio/mp4',wma:'audio/x-ms-wma',amr:'audio/amr',ape:'audio/ape',mpc:'audio/x-musepack',wv:'audio/wavpack',caf:'audio/x-caf',au:'audio/basic',mid:'audio/midi',midi:'audio/midi',mka:'audio/x-matroska',ac3:'audio/ac3',eac3:'audio/eac3',dts:'audio/vnd.dts'};
+        const storedType=headers.get('content-type')||'';
+        if((!storedType||storedType==='application/octet-stream')&&audioTypes[extension])headers.set('content-type',audioTypes[extension]);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
         headers.set('accept-ranges','bytes');
@@ -1258,6 +1262,10 @@ export default {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
           if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
+          const mediaUrl='/media/'+key;
+          const references=await createSupabase(env).select('studio_library','select=id,title,media_url,artwork_url&limit=500');
+          const linked=(references||[]).find(item=>item.media_url===mediaUrl||item.artwork_url===mediaUrl);
+          if(linked)return json({error:'هذا الملف مستخدم في عنصر بالمكتبة ('+(linked.title||'Untitled')+'). أزل ارتباطه من العنصر أولاً.'},409);
           await createSupabaseStorage(env).remove(key);
           await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
           return json({ ok: true, key });
