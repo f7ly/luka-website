@@ -8,6 +8,7 @@
 4. Public HTML, admin HTML, stylesheets, and browser JavaScript are served from `public/`.
 5. The browser talks only to same-origin `/api/*` endpoints. It never receives a Supabase secret.
 6. The Worker data-access helper in `src/worker/supabase-db.js` authenticates server-side to Supabase.
+7. The isolated diagnostics service in `src/worker/services/admin-diagnostics.js` checks Supabase tables and verifies a temporary write/read/delete operation.
 7. Uploaded media is stored in the Cloudflare R2 binding.
 
 ## Admin control room
