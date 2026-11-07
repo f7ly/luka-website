@@ -1487,8 +1487,10 @@
             try {
               const playback = audio.play();
               if (playback && typeof playback.then === 'function') {
-                playback.then(() => { pendingAutoplay = false; }).catch(() => { pendingAutoplay = true; });
+                return playback.then(() => { pendingAutoplay = false; return true; })
+                  .catch(() => { pendingAutoplay = true; return false; });
               }
+              pendingAutoplay = false;
               return true;
             } catch {
               pendingAutoplay = true;
