@@ -18,9 +18,9 @@
 ## Admin control room
 
 - `public/admin.html` is the markup shell and login bootstrap.
-- `public/assets/admin/admin.js` is the active Studio core and owns navigation, routing, shared API calls and form handlers. The previous monolithic admin file is preserved at `public/assets/admin/legacy/admin-legacy.js` for reference only.
+- `public/assets/admin/admin.js` is the active Studio core and owns the application shell, session bootstrap, navigation, shared API helpers, route dispatch and delegated event handling. The previous monolithic admin file is preserved at `public/assets/admin/legacy/admin-legacy.js` for reference only.
 - `public/assets/admin/platform.css` owns the Studio presentation.
-- Each of the 16 dashboard routes has a dedicated entry file under `public/assets/admin/sections/`. Domain behavior and data workflows remain grouped under `public/assets/admin/modules/`; section entry files bind one route to its domain implementation.
+- Each of the 16 dashboard routes has a self-contained implementation under `public/assets/admin/sections/`. Each section owns its page rendering, data loading, forms and section-specific workflows; the shared core only supplies common services and dispatches routes. The old grouped files under `public/assets/admin/modules/` are retained as historical migration sources and are not loaded by the active admin page.
 - The session cookie is HttpOnly; admin requests use same-origin credentials.
 - Admin diagnostics verify database tables and perform temporary database and Storage write/read/delete probes, cleaning up both probes afterward.
 
