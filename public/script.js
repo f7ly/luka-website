@@ -1395,6 +1395,8 @@
             }
           };
           audio.crossOrigin = 'anonymous';
+          audio.preload = 'auto';
+          audio.setAttribute('playsinline','');
           const attemptStart = async (fromUserGesture = false) => {
             const item = audioItems[activeIndex];
             if (!item) return false;
