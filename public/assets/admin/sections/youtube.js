@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: youtube. Domain behavior lives in modules/youtube.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.youtube=function(domains){const section=domains&&domains.youtube;if(!section||typeof section.loadYoutube!=='function')throw new Error('LuKa Studio section "youtube" is not wired to its domain module.');return section.loadYoutube;};})(window);

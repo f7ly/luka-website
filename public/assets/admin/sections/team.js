@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: team. Domain behavior lives in modules/team.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.team=function(domains){const section=domains&&domains.team;if(!section||typeof section.loadTeam!=='function')throw new Error('LuKa Studio section "team" is not wired to its domain module.');return section.loadTeam;};})(window);

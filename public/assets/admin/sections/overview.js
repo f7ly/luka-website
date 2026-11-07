@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: overview. Domain behavior lives in modules/insights.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.overview=function(domains){const section=domains&&domains.insights;if(!section||typeof section.loadOverview!=='function')throw new Error('LuKa Studio section "overview" is not wired to its domain module.');return section.loadOverview;};})(window);

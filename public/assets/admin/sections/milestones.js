@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: milestones. Domain behavior lives in modules/growth.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.milestones=function(domains){const section=domains&&domains.growth;if(!section||typeof section.loadMilestones!=='function')throw new Error('LuKa Studio section "milestones" is not wired to its domain module.');return section.loadMilestones;};})(window);

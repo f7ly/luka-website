@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: library. Domain behavior lives in modules/library-media.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.library=function(domains){const section=domains&&domains.library;if(!section||typeof section.loadLibrary!=='function')throw new Error('LuKa Studio section "library" is not wired to its domain module.');return section.loadLibrary;};})(window);

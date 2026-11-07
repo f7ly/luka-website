@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: builder. Domain behavior lives in modules/website.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.builder=function(domains){const section=domains&&domains.website;if(!section||typeof section.loadBuilder!=='function')throw new Error('LuKa Studio section "builder" is not wired to its domain module.');return section.loadBuilder;};})(window);

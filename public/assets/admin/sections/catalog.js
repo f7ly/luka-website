@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: catalog. Domain behavior lives in modules/catalog.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.catalog=function(domains){const section=domains&&domains.catalog;if(!section||typeof section.loadCatalog!=='function')throw new Error('LuKa Studio section "catalog" is not wired to its domain module.');return section.loadCatalog;};})(window);

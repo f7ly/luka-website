@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: links. Domain behavior lives in modules/website.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.links=function(domains){const section=domains&&domains.website;if(!section||typeof section.loadLinks!=='function')throw new Error('LuKa Studio section "links" is not wired to its domain module.');return section.loadLinks;};})(window);

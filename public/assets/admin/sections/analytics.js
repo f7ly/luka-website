@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: analytics. Domain behavior lives in modules/insights.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.analytics=function(domains){const section=domains&&domains.insights;if(!section||typeof section.loadAnalytics!=='function')throw new Error('LuKa Studio section "analytics" is not wired to its domain module.');return section.loadAnalytics;};})(window);

@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: profile. Domain behavior lives in modules/profile.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.profile=function(domains){const section=domains&&domains.profile;if(!section||typeof section.loadProfile!=='function')throw new Error('LuKa Studio section "profile" is not wired to its domain module.');return section.loadProfile;};})(window);

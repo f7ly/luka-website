@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: activity. Domain behavior lives in modules/operations.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.activity=function(domains){const section=domains&&domains.operations;if(!section||typeof section.loadActivity!=='function')throw new Error('LuKa Studio section "activity" is not wired to its domain module.');return section.loadActivity;};})(window);

@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: campaigns. Domain behavior lives in modules/growth.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.campaigns=function(domains){const section=domains&&domains.growth;if(!section||typeof section.loadCampaigns!=='function')throw new Error('LuKa Studio section "campaigns" is not wired to its domain module.');return section.loadCampaigns;};})(window);

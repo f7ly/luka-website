@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: inbox. Domain behavior lives in modules/inbox.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.inbox=function(domains){const section=domains&&domains.inbox;if(!section||typeof section.loadInbox!=='function')throw new Error('LuKa Studio section "inbox" is not wired to its domain module.');return section.loadInbox;};})(window);

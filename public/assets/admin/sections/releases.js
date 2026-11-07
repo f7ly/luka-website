@@ -1,0 +1,2 @@
+/* LuKa Studio section entry: releases. Domain behavior lives in modules/catalog.js. */
+(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.releases=function(domains){const section=domains&&domains.catalog;if(!section||typeof section.loadReleases!=='function')throw new Error('LuKa Studio section "releases" is not wired to its domain module.');return section.loadReleases;};})(window);
