@@ -1492,7 +1492,7 @@
               return true;
             } catch {
               pendingAutoplay = true;
-              return false;
+              return Promise.resolve(false);
             }
           };
           const clock = value => {
@@ -1508,8 +1508,7 @@
             const directUrl=safeURL(item.media_url);
             const hasDirectAudio=!!directUrl;
             if(hasDirectAudio){
-              try { if(new URL(directUrl,location.href).origin===location.origin) audio.crossOrigin='anonymous'; else audio.removeAttribute('crossorigin'); }
-              catch { audio.removeAttribute('crossorigin'); }
+              audio.removeAttribute('crossorigin');
               audio.src=directUrl;
               audio.autoplay=true;
               audio.preload='auto';
@@ -1584,7 +1583,6 @@
               seeking = false;
             });
             audio.addEventListener('canplay', () => {
-              if (playerStatus && !pendingAutoplay) playerStatus.textContent = '';
               if (pendingAutoplay && audio.paused) attemptStart();
             });
             audio.addEventListener('playing', () => {
@@ -1593,23 +1591,26 @@
             });
             audio.addEventListener('stalled', () => {});
             audio.addEventListener('error', () => {
-              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'تعذر تشغيل هذا الملف الصوتي؛ تحقق من الرابط أو صيغة الملف.' : 'Unable to play this audio file. Check its link or format.';
-              if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Retry playback'); }
+              if (playerStatus) playerStatus.textContent = '';
+              if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); }
             });
             audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } if (playerStatus) playerStatus.textContent = ''; });
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
           renderTrack(0, true);
-          // Keep a single, page-wide gesture fallback. This is required on iOS
-          // because audible autoplay is intentionally blocked until user interaction.
-          const unlockOnFirstGesture = async event => {
+          // Like guns.lol, the first interaction with the page also starts the
+          // already-loaded background track; the audio play call stays inside
+          // the original pointer event rather than waiting for a later callback.
+          const unlockOnFirstGesture = event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek')) return;
             const started = attemptStart();
-            if (started && safeURL(audioItems[activeIndex]?.media_url)) {
-              document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
-              document.removeEventListener('keydown', unlockOnFirstGesture, true);
-            }
+            Promise.resolve(started).then(playing => {
+              if (playing && safeURL(audioItems[activeIndex]?.media_url)) {
+                document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+                document.removeEventListener('keydown', unlockOnFirstGesture, true);
+              }
+            });
           };
           document.addEventListener('pointerdown', unlockOnFirstGesture, true);
           document.addEventListener('keydown', unlockOnFirstGesture, true);
@@ -1620,7 +1621,7 @@
           });
           window.addEventListener('pageshow', () => {
             if (pendingAutoplay && audio.paused) {
-              attemptStart(false);
+              attemptStart();
             }
           });
         } else if (playerRoot) {
