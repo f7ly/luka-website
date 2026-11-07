@@ -1381,16 +1381,28 @@
             const hasDirectAudio=!!String(item.media_url||'').trim();
             if(hasDirectAudio){audio.src=safeURL(item.media_url);audio.load();}
             else{audio.pause();audio.removeAttribute('src');audio.load();}
+            const coverUrl = safeURL(item.artwork_url || '');
+            const coverFrame = artwork?.closest('.frequency-player-art-frame');
             if (artwork) {
-              artwork.src = safeURL(item.artwork_url || '') || '';
-              artwork.hidden = !artwork.src;
+              artwork.onload = () => { artwork.hidden = false; coverFrame?.classList.remove('is-empty'); };
+              artwork.onerror = () => { artwork.hidden = true; coverFrame?.classList.add('is-empty'); };
               artwork.alt = (item.title || 'LuKa track') + ' artwork';
+              artwork.hidden = !coverUrl;
+              if (coverUrl) {
+                if (artwork.src !== coverUrl) artwork.src = coverUrl;
+                coverFrame?.classList.remove('is-empty');
+              } else {
+                artwork.removeAttribute('src');
+                coverFrame?.classList.add('is-empty');
+              }
             }
             if (title) title.textContent = item.title || 'Untitled';
-            if (current) current.textContent = hasDirectAudio?'0:00':'PLATFORM';
-            if (duration) duration.textContent = hasDirectAudio?'0:00':(item.external_url&&/spotify/i.test(item.external_url)?'SPOTIFY':'APPLE MUSIC');
+            const provider = /apple\.com/i.test(item.external_url||'') ? 'APPLE MUSIC' : /spotify/i.test(item.external_url||'') ? 'SPOTIFY' : /soundcloud/i.test(item.external_url||'') ? 'SOUNDCLOUD' : 'STREAMING PLATFORM';
+            if (current) current.textContent = hasDirectAudio?'0:00':'LISTEN ON';
+            if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
-            if (toggle) { toggle.textContent = hasDirectAudio?'▶':'↗'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Open on streaming platform'); }
+            if (toggle) { toggle.textContent = hasDirectAudio?'▶':'↗'; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Open track on '+provider); toggle.title=hasDirectAudio?'Play':'Open track on '+provider; }
+            playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
             if (autoplay && hasDirectAudio) audio.play().catch(() => {});
           };
           if (!audio.dataset.playerBound) {
@@ -1399,7 +1411,7 @@
               const item=audioItems[activeIndex];
               if(!String(item?.media_url||'').trim()){
                 const destination=safeURL(item?.external_url||'');
-                if(destination)window.open(destination,'_blank','noopener,noreferrer');
+                if(destination)window.location.assign(destination);
                 return;
               }
               if (audio.paused) {
@@ -1440,6 +1452,7 @@
           document.addEventListener('keydown', unlockOnFirstGesture, true);
         } else if (playerRoot) {
           playerRoot.hidden = true;
+          playerRoot.closest('#featuredFrequencySlot')?.classList.add('is-empty');
           if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
         }
 

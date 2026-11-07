@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400&family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261107-artist-section-02-04">
+  <link rel="stylesheet" href="style.css?v=20261107-sound-player-layout-06">
   <link rel="stylesheet" href="/assets/artist-profile.css?v=20261107-profile-02">
 </head>
 <body>
@@ -127,10 +127,17 @@
           </div>
         </div>
         
-        <div class="frequency-deck" id="frequencyDeck" hidden>
-          <div class="frequency-deck-heading"><span class="section-num">LUKA / FREQUENCY PLAYER</span></div>
+                <div class="music-layout">
+          <div class="music-info reveal">
+            <h3 data-en="Experience the newest frequencies" data-ar="جرب أحدث الترددات">Experience the newest frequencies</h3>
+            <p data-en="Every track is a different place. Step inside the sound and discover the world of LuKa." data-ar="كل مقطع هو مكان مختلف. ادخل إلى الصوت واكتشف عالم لوكا.">Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
+            <a href="#streaming" class="track-link" style="margin-top: 30px; display: inline-block;" data-en="Listen on streaming platforms ↗" data-ar="استمع على منصات البث ↗">Listen on streaming platforms ↗</a>
+          </div>
+          
+          <div class="featured-track reveal" id="featuredFrequencySlot"><div class="frequency-deck" id="frequencyDeck" hidden>
+          <div class="frequency-deck-heading"><span class="section-num">LUKA / NOW PLAYING</span></div>
           <div class="frequency-glass-player">
-            <img class="frequency-player-art" id="frequencyPlayerArtwork" src="" alt="Album artwork">
+            <div class="frequency-player-art-frame"><img class="frequency-player-art" id="frequencyPlayerArtwork" src="" alt="Album artwork" loading="eager"></div>
             <div class="frequency-player-main">
               <div class="frequency-player-meta"><span>NOW PLAYING</span><strong id="frequencyPlayerTitle">Choose a track</strong></div>
               <div class="frequency-player-timeline">
@@ -146,35 +153,8 @@
             </div>
             <audio id="frequencyDeckAudio" preload="metadata"></audio>
           </div>
+        </div></div>
         </div>
-
-        <div class="music-layout">
-          <div class="music-info reveal">
-            <h3 data-en="Experience the newest frequencies" data-ar="جرب أحدث الترددات">Experience the newest frequencies</h3>
-            <p data-en="Every track is a different place. Step inside the sound and discover the world of LuKa." data-ar="كل مقطع هو مكان مختلف. ادخل إلى الصوت واكتشف عالم لوكا.">Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
-            <a href="#streaming" class="track-link" style="margin-top: 30px; display: inline-block;" data-en="Listen on streaming platforms ↗" data-ar="استمع على منصات البث ↗">Listen on streaming platforms ↗</a>
-          </div>
-          
-          <div class="featured-track reveal">
-            <div class="vinyl-wrap">
-              <!-- حاوية الصورة -->
-              <div class="vinyl">
-                <!-- زر التشغيل فوق الصورة -->
-                <div class="album-art-hover">
-                  <button class="play-btn" aria-label="Play latest video">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div class="track-details">
-              <div>
-                <span class="track-label" data-en="Latest from YouTube" data-ar="أحدث فيديو من يوتيوب">Latest from YouTube</span>
-                <h4 id="latestVideoTitle">Loading...</h4>
-              </div>
-              <a href="#youtube" class="track-link" data-en="Watch Now ↗" data-ar="شاهد الآن ↗">Watch Now ↗</a>
-            </div>
-          </div>
         </div>
         <div class="studio-public-library" id="publicDiscography" hidden>
           <div class="studio-public-heading"><span class="section-num">LUKA / DISCOGRAPHY</span><h3>The full <em>catalog.</em></h3></div>
@@ -371,6 +351,6 @@
   </div>
 
   <!-- Main Script -->
-  <script src="script.js?v=20261107-artist-section-02-04"></script>
+  <script src="script.js?v=20261107-sound-player-layout-06"></script>
 </body>
 </html>
