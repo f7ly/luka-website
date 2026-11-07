@@ -44,8 +44,6 @@ async function hasValidSession(request, env) {
     const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
     const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
     if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return false;
-    // Session validation must not depend on the one-time D1 content migration.
-    // Authentication remains available even if legacy content import needs repair.
     const tokenHash = await hashSessionToken(tokenValue);
     const supabase = createSupabase(env);
     const rows = await supabase.select('admin_sessions','select=expires_at&token_hash=eq.'+tokenHash+'&limit=1');
@@ -137,13 +135,8 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
   }
 }
 
-async function ensureSupabaseMigrated() {
-  // All application data is already stored in Supabase; no legacy database migration runs at request time.
-  return { alreadyMigrated: true };
-}
-
 async function getSettings(env) {
-  await ensureSupabaseMigrated(env);
+
   const supabase = createSupabase(env);
   const rows = await supabase.select('settings', 'select=key,value&order=key.asc');
   const settings = Object.fromEntries((rows || []).map(row => [row.key, row.value]));
@@ -152,13 +145,13 @@ async function getSettings(env) {
 }
 
 async function publicContent(env) {
-  await ensureSupabaseMigrated(env);
+
   const supabase = createSupabase(env);
   return await supabase.select('content', 'select=id,kind,title,description,file_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
 
 async function publicStudioLibrary(env) {
-  await ensureSupabaseMigrated(env);
+
   const supabase = createSupabase(env);
   return await supabase.select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
@@ -595,7 +588,7 @@ export default {
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---
       if (path === '/api/visit' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
-        await ensureSupabaseMigrated(env);
+
         const supabase = createSupabase(env);
         await supabase.rpc('increment_site_visit',{p_visit_date:riyadhDate()});
         return json({ ok: true });
@@ -635,7 +628,7 @@ export default {
       // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         try {
-          await ensureSupabaseMigrated(env);
+
           const body = await request.json();
           const name = cleanText(body.name, 120);
           const email = cleanText(body.email, 200);
@@ -678,7 +671,7 @@ export default {
       const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
       if (publicTicketMatch && request.method === 'GET') {
         try {
-          await ensureSupabaseMigrated(env);
+
           const id = Number(publicTicketMatch[1]);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
@@ -694,7 +687,7 @@ export default {
       const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
       if (publicReplyMatch && request.method === 'POST') {
         try {
-          await ensureSupabaseMigrated(env);
+
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
           const message = cleanText(body.message, 5000);
