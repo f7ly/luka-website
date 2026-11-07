@@ -61,3 +61,5 @@ Never expose the Supabase service-role/secret key to browser JavaScript, HTML, p
 - `artist_milestones` stores manually verified artist achievements and their source.
 - `release_metadata.lyrics` stores private working lyrics per release.
 - The Worker accesses these records server-side with its Supabase service credential. Public and authenticated Data API roles have no table grants; RLS remains enabled.
+
+- `artist_metrics` stores normalized platform report metrics imported by the artist (plays, listeners, Shazam count, radio spins, purchases and video views). It does not claim live Apple Music API access. The admin Worker is the only application writer/reader.
