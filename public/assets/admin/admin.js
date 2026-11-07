@@ -2851,7 +2851,9 @@
   // Background Sound — isolated, resilient controls. Keep this setup independent
   // from the other dashboard modules so a library widget cannot disable these controls.
   const backgroundSoundForm = $('#backgroundSoundForm');
-  const backgroundSoundFile = $('#backgroundSoundFile');
+  // `initializeData()` may be triggered by an auth event while this module is booting.
+  // Use a hoisted binding so early callbacks cannot hit a lexical TDZ.
+  var backgroundSoundFile = $('#backgroundSoundFile');
   const backgroundSoundPreview = $('#backgroundSoundPreview');
   const backgroundPreviewWrap = $('#backgroundPreviewWrap');
   let backgroundPreviewObjectUrl = '';
