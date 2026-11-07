@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const adminHtml = read('public/admin.html');
 const adminJs = read('public/assets/admin/admin.js');
+const publicJs = read('public/script.js');
 const worker = read('src/worker/index.js');
 const diagnostics = read('src/worker/services/admin-diagnostics.js');
 const entry = read('worker.js');
@@ -32,6 +33,34 @@ assert.ok(worker.includes("if (releaseMetadataMatch && request.method === 'PUT')
 assert.ok(diagnostics.includes("'youtube_oauth_states'"), 'Diagnostics must check YouTube OAuth state storage');
 assert.ok(adminJs.includes("/api/admin/releases/"), 'Admin must call release metadata endpoints');
 assert.ok(!adminJs.includes('D1 responding') && !adminJs.includes('D1 write / read / delete'), 'Admin diagnostics must describe Supabase, not D1');
+
+const routeContracts = [
+  ['/api/login', "path === '/api/login'"],
+  ['/api/session', "path === '/api/session'"],
+  ['/api/logout', "path === '/api/logout'"],
+  ['/api/media/preview', "path === '/api/media/preview'"],
+  ['/api/youtube', "path === '/api/youtube'"],
+  ['/api/admin/content', "path === '/api/admin/content'"],
+  ['/api/admin/settings', "path === '/api/admin/settings'"],
+  ['/api/admin/studio-library', "path === '/api/admin/studio-library'"],
+  ['/api/admin/analytics', "path === '/api/admin/analytics'"],
+  ['/api/admin/media', "path === '/api/admin/media'"],
+  ['/api/admin/activity', "path === '/api/admin/activity'"],
+  ['/api/admin/tickets', "path === '/api/admin/tickets'"],
+  ['/api/admin/diagnostics', "path === '/api/admin/diagnostics'"],
+  ['/api/admin/releases/:id/metadata', 'const releaseMetadataMatch = path.match'],
+  ['/api/admin/content/:id', 'const itemMatch = path.match'],
+  ['/api/admin/studio-library/:id', 'const studioItemMatch=path.match'],
+  ['/api/admin/media/:key', 'const mediaMatch = path.match'],
+  ['/api/admin/tickets/:id', 'const ticketMatch = path.match']
+];
+for (const [route, handler] of routeContracts) {
+  assert.ok(adminJs.includes(route.split('/:')[0]) || publicJs.includes(route), 'Frontend route reference missing: ' + route);
+  assert.ok(worker.includes(handler), 'Worker handler missing: ' + route);
+}
+assert.ok(publicJs.includes('/api/public/tickets'), 'Public ticket form must have its API client');
+assert.ok(worker.includes("path === '/api/public/tickets'"), 'Public ticket creation route must exist');
+
 
 const buttonIds = [...adminHtml.matchAll(/<button\\b[^>]*\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
 for (const id of buttonIds) {
