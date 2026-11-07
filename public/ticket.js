@@ -1,311 +1,156 @@
 (() => {
   'use strict';
-
-  // دالة مساعدة لاختيار العناصر
   const $ = (s, r = document) => r.querySelector(s);
-
   const ticketView = $('#ticketView');
   const errorView = $('#errorView');
+  const savedTicketsView = $('#savedTicketsView');
+  const statusLabels = {open:'مفتوحة',in_progress:'قيد المعالجة',closed:'مغلقة'};
+  const subjectLabels = {collab:'تعاون',inquiry:'استفسار',issue:'مشكلة تقنية'};
+  const STORAGE_KEY = 'luka_my_tickets';
 
-  // دالة مساعدة لطلب البيانات من السيرفر
   const request = async (url, opts = {}) => {
-    const res = await fetch(url, {
-      credentials: 'same-origin',
-      ...opts,
-      headers: {
-        ...(opts.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
-        ...(opts.headers || {})
-      }
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'تعذر تحميل التذكرة');
+    const headers = {...(opts.body instanceof FormData ? {} : {'content-type':'application/json'}),...(opts.headers||{})};
+    const res = await fetch(url,{credentials:'same-origin',cache:'no-store',...opts,headers});
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(data.error||data.detail||'تعذر إكمال الطلب');
     return data;
   };
-
-  // حماية الموقع من ثغرات XSS
-  const escapeHtml = (str) => String(str ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-
-  // ✅ تنسيق التاريخ: تم إصلاحه بالكامل (بدون سنة، وبدون أرقام ملتصقة، وباللغة العربية)
-  const formatDate = (iso) => {
-    if (!iso) return '—';
-    try {
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return '—';
-      
-      // استخدام اللغة العربية (ar-SA) لإظهار الشهر بالعربي (نوفمبر)
-      // إزالة السنة تماماً لتجنب ظهور 2026
-      // استخدام replace لتنظيف أي رموز غريبة
-      return d.toLocaleString('ar-SA', {
-        timeZone: 'Asia/Riyadh',
-        month: 'long',  // الشهر بالكامل (نوفمبر)
-        day: 'numeric', // اليوم (5)
-        hour: '2-digit', // الساعة
-        minute: '2-digit', // الدقيقة
-        hour12: true // صباحاً / مساءً
-      }).replace('،', ' · '); // استبدال الفاصلة العربية بنقطة للفصل بين التاريخ والوقت
-    } catch { 
-      return iso; 
-    }
+  const escapeHtml = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const formatTime = value => {
+    if(!value)return '—';
+    const d=new Date(value);
+    if(Number.isNaN(d.getTime()))return '—';
+    return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true})+' · GMT+3';
   };
+  const statusName = value => statusLabels[value]||'غير معروف';
 
-  const statusLabels = { open: 'مفتوحة', in_progress: 'قيد المعالجة', closed: 'مغلقة' };
-  const subjectLabels = { collab: 'تعاون', inquiry: 'استفسار', issue: 'مشكلة تقنية' };
-
-  function showError(title, msg) {
-    ticketView.classList.add('hidden');
-    errorView.classList.remove('hidden');
-    $('#errorTitle').textContent = title;
-    $('#errorMessage').textContent = msg;
+  function showError(title,message){
+    ticketView?.classList.add('hidden');
+    savedTicketsView?.classList.add('hidden');
+    errorView?.classList.remove('hidden');
+    $('#errorTitle').textContent=title;
+    $('#errorMessage').textContent=message;
   }
-
-  async function loadTicket(id, isAdmin = false) {
-    try {
-      const data = await request(`/api/public/tickets/${encodeURIComponent(id)}`);
-      renderTicket(data.ticket, isAdmin);
-    } catch (err) {
-      showError('التذكرة غير موجودة', err.message || 'تأكد من الرقم.');
-    }
+  function setStatusDot(status){
+    const dot=$('#ticketStatusDot');
+    if(!dot)return;
+    dot.className='status-dot status-dot-'+(status||'unknown');
+    dot.setAttribute('aria-label','Ticket status: '+(statusName(status)));
+    dot.title=statusName(status);
   }
-
-  // دالة مساعدة لإنشاء هيكل الرسالة
-  function buildMessage({ name, time, message, image_url, type }) {
-    let html = `
-      <div class="message ${type}">
-        <div class="message-head">
-          <span>${escapeHtml(name)}</span>
-          <span class="message-time">${formatDate(time)}</span>
-        </div>
-        <div class="message-body">${escapeHtml(message)}</div>
-    `;
-    if (image_url) {
-      html += `<img src="${escapeHtml(image_url)}" alt="مرفق" class="ticket-image">`;
-    }
-    html += `</div>`;
-    return html;
+  async function loadTicket(id,isAdmin=false){
+    if(!/^\d+$/.test(String(id))||Number(id)<1){showError('رقم التذكرة غير صحيح','تأكد من رابط التذكرة وحاول مرة أخرى.');return;}
+    try{
+      const data=await request('/api/public/tickets/'+encodeURIComponent(id));
+      if(!data.ticket)throw new Error('التذكرة غير موجودة');
+      renderTicket(data.ticket,isAdmin);
+    }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رقم التذكرة.');}
   }
+  function buildMessage({name,time,message,image_url,type}){
+    return '<article class="message '+type+'"><div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div><div class="message-body">'+escapeHtml(message||'')+'</div>'+
+      (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener"><img src="'+escapeHtml(image_url)+'" alt="مرفق من المحادثة" class="ticket-image"><span>عرض المرفق ↗</span></a>':'')+'</article>';
+  }
+  function renderTicket(ticket,isAdmin){
+    errorView?.classList.add('hidden');
+    savedTicketsView?.classList.add('hidden');
+    ticketView?.classList.remove('hidden');
+    $('#ticketTitle').textContent='#'+ticket.id+' — '+(ticket.name||'Visitor');
+    $('#ticketMeta').textContent=(subjectLabels[ticket.subject]||ticket.subject||'تذكرة دعم')+' · '+formatTime(ticket.created_at);
+    const status=$('#ticketStatus');
+    status.textContent=statusName(ticket.status);
+    status.className='status-badge '+ticket.status;
+    setStatusDot(ticket.status);
 
-  function renderTicket(ticket, isAdmin) {
-    errorView.classList.add('hidden');
-    ticketView.classList.remove('hidden');
-
-    $('#ticketTitle').textContent = `#${ticket.id} — ${ticket.name}`;
-    $('#ticketMeta').textContent = `${subjectLabels[ticket.subject] || ticket.subject} · ${formatDate(ticket.created_at)}`;
-
-    const status = $('#ticketStatus');
-    status.textContent = statusLabels[ticket.status] || ticket.status;
-    status.className = `status-badge ${ticket.status}`;
-
-    const conversation = $('#conversation');
-    const messages = [];
-
-    // 1. رسالة الزائر الأصلية
-    messages.push({
-      html: buildMessage({
-        name: ticket.name,
-        time: ticket.created_at,
-        message: ticket.message,
-        image_url: ticket.image_url,
-        type: 'user'
-      }),
-      time: ticket.created_at
+    let replies=[];
+    try{replies=JSON.parse(ticket.user_replies||'[]');if(!Array.isArray(replies))replies=[];}catch{}
+    const messages=[{name:ticket.name||'Visitor',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user'}];
+    const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
+    if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
+    replies.forEach(reply=>{
+      const isAdminReply=reply.sender==='admin'||reply.type==='admin';
+      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'Visitor'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user'});
     });
-
-    // 2. رد الإدارة
-    if (ticket.admin_reply) {
-      messages.push({
-        html: buildMessage({
-          name: 'فريق LuKa',
-          time: ticket.admin_reply_at || ticket.updated_at,
-          message: ticket.admin_reply,
-          image_url: ticket.admin_image_url,
-          type: 'admin'
-        }),
-        time: ticket.admin_reply_at || ticket.updated_at
-      });
-    }
-
-    // 3. ردود الزائر اللاحقة
-    if (ticket.user_replies) {
-      try {
-        const replies = JSON.parse(ticket.user_replies);
-        if (Array.isArray(replies)) {
-          replies.forEach(r => {
-            messages.push({
-              html: buildMessage({
-                name: ticket.name,
-                time: r.at,
-                message: r.message,
-                image_url: r.image_url,
-                type: 'user'
-              }),
-              time: r.at
-            });
-          });
-        }
-      } catch (e) {
-        console.warn('خطأ في قراءة ردود المستخدم', e);
-      }
-    }
-
-    // ترتيب الرسائل من الأقدم للأحدث
-    messages.sort((a, b) => new Date(a.time) - new Date(b.time));
-    conversation.innerHTML = messages.map(m => m.html).join('');
-
-    // ===== التحكم =====
-    const replyBox = $('#replyBox');
-    const adminControls = $('#adminControls');
-
-    if (isAdmin) {
-      replyBox.classList.add('hidden');
-      adminControls.classList.remove('hidden');
-      renderAdminControls(ticket, adminControls);
-    } else {
+    messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
+    $('#conversation').innerHTML=messages.map(buildMessage).join('');
+    const replyBox=$('#replyBox'),adminControls=$('#adminControls');
+    if(isAdmin){replyBox.classList.add('hidden');adminControls.classList.remove('hidden');renderAdminControls(ticket,adminControls);}
+    else{
       adminControls.classList.add('hidden');
-      if (ticket.status === 'closed') {
-        replyBox.classList.add('hidden');
-      } else {
-        replyBox.classList.remove('hidden');
-        $('#replyMessage').value = '';
-        $('#replyStatus').textContent = '';
-        $('#replyImage').value = '';
-        $('#imagePreviewName').textContent = '';
-      }
+      if(ticket.status==='closed')replyBox.classList.add('hidden');
+      else{replyBox.classList.remove('hidden');$('#replyMessage').value='';$('#replyStatus').textContent='';$('#replyImage').value='';$('#imagePreviewName').textContent='';}
     }
-
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({top:0,behavior:'smooth'});
   }
 
-  // ==========================================
-  // Admin Controls
-  // ==========================================
-  function renderAdminControls(ticket, container) {
-    if (ticket.status === 'open') {
-      container.innerHTML = `
-        <h3>📥 تذكرة جديدة</h3>
-        <p class="text-muted">قم باستلام التذكرة للبدء بالرد.</p>
-        <button id="adminReceiveBtn" class="primary btn-receive">استلام التذكرة</button>
-      `;
-      $('#adminReceiveBtn').addEventListener('click', async () => {
-        await request(`/api/admin/tickets/${ticket.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ status: 'in_progress' })
-        });
-        loadTicket(ticket.id, true);
-      });
-    } 
-    else if (ticket.status === 'in_progress') {
-      container.innerHTML = `
-        <h3>✍️ أضف رداً (كأدمن)</h3>
-        <textarea id="adminReplyMessage" class="admin-textarea" placeholder="اكتب ردك..." rows="4"></textarea>
-        <div class="admin-actions">
-          <button id="adminSendReply" class="primary">إرسال الرد</button>
-          <button id="adminCloseTicket" class="ghost btn-close-ticket">✅ إغلاق التذكرة</button>
-        </div>
-      `;
-      $('#adminSendReply').addEventListener('click', async () => {
-        const msg = $('#adminReplyMessage').value.trim();
-        if (!msg) return alert('اكتب ردك أولاً');
-        await request(`/api/admin/tickets/${ticket.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ admin_reply: msg })
-        });
-        loadTicket(ticket.id, true);
-      });
-      $('#adminCloseTicket').addEventListener('click', async () => {
-        if (!confirm('إغلاق التذكرة؟ (سيتم حذفها بعد 24 ساعة)')) return;
-        await request(`/api/admin/tickets/${ticket.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ status: 'closed' })
-        });
-        loadTicket(ticket.id, true);
-      });
-    } 
-    else if (ticket.status === 'closed') {
-      container.innerHTML = `
-        <h3>🔒 التذكرة مغلقة</h3>
-        <p class="text-muted">لا يمكن إضافة ردود جديدة.</p>
-        <button id="adminReopenBtn" class="ghost">🔄 إعادة فتح التذكرة</button>
-      `;
-      $('#adminReopenBtn').addEventListener('click', async () => {
-        await request(`/api/admin/tickets/${ticket.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ status: 'in_progress' })
-        });
-        loadTicket(ticket.id, true);
-      });
-    }
+  function renderAdminControls(ticket,container){
+    const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
+    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">STUDIO / TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">غيّر الحالة أو أرسل ردًا مباشرًا للزائر.</p></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+      '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><select id="adminTicketStatus" name="status">'+statusOptions+'</select>'+
+      '<label class="ticket-field-label" for="adminReplyMessage">رد فريق LuKa</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
+      '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
+      '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">حفظ التغييرات</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+    $('#adminReplyImage').addEventListener('change',e=>{$('#adminImagePreviewName').textContent=e.target.files?.[0]?.name||'';});
+    $('#adminTicketReplyForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const button=$('#adminSaveTicket'),status=$('#adminActionStatus');
+      const message=$('#adminReplyMessage').value.trim();
+      const selectedStatus=$('#adminTicketStatus').value;
+      const file=$('#adminReplyImage').files?.[0];
+      if(!Object.prototype.hasOwnProperty.call(statusLabels,selectedStatus)){status.textContent='اختر حالة صحيحة.';return;}
+      if(file&&file.size>5*1024*1024){status.textContent='حجم الصورة يجب ألا يتجاوز 5MB.';return;}
+      button.disabled=true;button.textContent='جارٍ الحفظ…';status.textContent='';
+      try{
+        let imageUrl='';
+        if(file){const fd=new FormData();fd.append('file',file);const upload=await request('/api/public/upload',{method:'POST',body:fd});imageUrl=upload.url||'';}
+        await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({status:selectedStatus,admin_reply:message,admin_image_url:imageUrl})});
+        await loadTicket(ticket.id,true);
+      }catch(err){status.textContent=err.message||'تعذر حفظ التذكرة.';}
+      finally{button.disabled=false;button.textContent='حفظ التغييرات';}
+    });
   }
 
-  // ==========================================
-  // الزائر: صورة + رد
-  // ==========================================
-  $('#replyImage').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    const preview = $('#imagePreviewName');
-    if (file) {
-      preview.textContent = `تم اختيار: ${file.name}`;
-      preview.style.color = '#4ade80';
-    } else {
-      preview.textContent = '';
-    }
+  async function uploadImage(file){
+    if(!file)return '';
+    if(!file.type.startsWith('image/'))throw new Error('اختر ملف صورة صالحًا.');
+    if(file.size>5*1024*1024)throw new Error('حجم الصورة يجب ألا يتجاوز 5MB.');
+    const fd=new FormData();fd.append('file',file);
+    const uploaded=await request('/api/public/upload',{method:'POST',body:fd});
+    return uploaded.url||'';
+  }
+  $('#replyImage').addEventListener('change',e=>{$('#imagePreviewName').textContent=e.target.files?.[0]?.name||'';});
+  $('#sendReply').addEventListener('click',async()=>{
+    const id=new URLSearchParams(location.search).get('id');
+    const message=$('#replyMessage').value.trim(),file=$('#replyImage').files?.[0],status=$('#replyStatus'),button=$('#sendReply');
+    if(!message){status.textContent='اكتب ردك أولاً';return;}
+    if(file&&file.size>5*1024*1024){status.textContent='حجم الصورة يجب ألا يتجاوز 5MB.';return;}
+    button.disabled=true;status.textContent='جارٍ إرسال الرد…';
+    try{
+      const imageUrl=await uploadImage(file);
+      await request('/api/public/tickets/'+encodeURIComponent(id)+'/reply',{method:'POST',body:JSON.stringify({message,image_url:imageUrl})});
+      await loadTicket(id,false);
+      $('#replyStatus').textContent='تم إرسال ردك بنجاح.';
+      $('#replyStatus').style.color='#7bd99a';
+    }catch(err){status.textContent=err.message||'حدث خطأ.';status.style.color='#ff8585';}
+    finally{button.disabled=false;}
   });
 
-  $('#sendReply').addEventListener('click', async () => {
-    const id = new URLSearchParams(location.search).get('id');
-    const message = $('#replyMessage').value.trim();
-    const fileInput = $('#replyImage');
-    const status = $('#replyStatus');
-
-    if (!id) return;
-    if (!message) {
-      status.textContent = 'اكتب ردك أولاً';
-      status.style.color = '#ff8585';
-      return;
-    }
-
-    $('#sendReply').disabled = true;
-    status.textContent = 'جارٍ الإرسال...';
-    status.style.color = '#999';
-
-    try {
-      let imageUrl = '';
-      if (fileInput.files && fileInput.files[0]) {
-        const formData = new FormData();
-        formData.append('file', fileInput.files[0]);
-        const upload = await request('/api/public/upload', {
-          method: 'POST',
-          body: formData
-        });
-        imageUrl = upload.url || '';
-      }
-
-      await request(`/api/public/tickets/${encodeURIComponent(id)}/reply`, {
-        method: 'POST',
-        body: JSON.stringify({ message, image_url: imageUrl })
-      });
-
-      await loadTicket(id, false);
-      status.textContent = '';
-    } catch (err) {
-      status.textContent = err.message || 'حدث خطأ.';
-      status.style.color = '#ff8585';
-    } finally {
-      $('#sendReply').disabled = false;
-    }
-  });
-
-  // ==========================================
-  // Boot
-  // ==========================================
-  const urlId = new URLSearchParams(location.search).get('id');
-  const isAdmin = new URLSearchParams(location.search).get('admin') === '1';
-
-  if (urlId) {
-    loadTicket(urlId, isAdmin);
-  } else {
-    showError('الرابط غير صحيح', 'يرجى فتح التذكرة من خلال الرابط الذي حصلت عليه عند الإرسال.');
+  async function loadSavedTickets(){
+    ticketView?.classList.add('hidden');errorView?.classList.add('hidden');
+    savedTicketsView?.classList.remove('hidden');
+    let ids=[];
+    try{const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(raw))ids=[...new Set(raw.map(String).filter(id=>/^\d+$/.test(id)))].slice(0,10);}catch{}
+    if(!ids.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
+    savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
+    const results=await Promise.all(ids.map(async id=>{try{const r=await request('/api/public/tickets/'+encodeURIComponent(id));return r.ticket||null}catch{return null}}));
+    const tickets=results.filter(Boolean);
+    if(!tickets.length){savedTicketsView.querySelector('.saved-ticket-cards').innerHTML='<div class="ticket-list-empty">ما لقينا تذاكر محفوظة صالحة. تقدر ترجع للموقع وتنشئ تذكرة جديدة.</div>';return;}
+    const validIds=tickets.map(t=>String(t.id));
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(validIds));}catch{}
+    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=tickets.map(ticket=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+escapeHtml(subjectLabels[ticket.subject]||ticket.subject||'تذكرة دعم')+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
   }
 
+  const params=new URLSearchParams(location.search);
+  const urlId=params.get('id');
+  const isAdmin=params.get('admin')==='1';
+  if(urlId)loadTicket(urlId,isAdmin);else loadSavedTickets();
 })();

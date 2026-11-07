@@ -41,12 +41,12 @@ assert.ok(!admin.includes('control-room.js')&&!admin.includes('control-room.css'
 assert.ok(admin.includes('admin.js?v=20261108-support-fix-01')&&!admin.includes('/modules/insights.js'),'Studio must load the current core and independent analytics sections, not the retired combined insights module');
 assert.ok(admin.includes('loginForm')&&platform.includes("api(team?'/api/team/login':'/api/login'"),'Owner and team login paths must be wired');
 assert.ok(platform.includes('pageLoadSequence')&&platform.includes('pageSignal'),'Admin navigation must abort stale section reads and ignore late responses.');
-assert.ok(inboxSection.includes('new FormData(form)')&&!inboxSection.includes('new FormData(e.currentTarget)'),'Ticket inbox must construct FormData from the actual form element.');
+assert.ok(inboxSection.includes('href="/ticket.html?id=')&&inboxSection.includes('&admin=1'),'Ticket inbox must open the full ticket conversation page in admin mode.');
 assert.ok(!publicHtml.includes('id="email"')&&worker.includes("const email = ''; // Public tickets no longer collect email."),'Public ticket submission must not collect email while preserving legacy DB compatibility.');
 assert.ok(!publicScript.includes('data.message.length < 10')&&worker.includes("const message = cleanText(body.message, 50000);"),'Ticket messages must accept short messages without a 10-character minimum.');
 assert.ok(!worker.includes("message.length < 2")&&!sectionSources.inbox.includes('x.email'),'Ticket replies must allow one-character messages and omit email from the inbox.');
 const ticketPage=read('public/ticket.html');
-assert.ok(ticketPage.includes('.ticket-summary')&&ticketPage.includes('ticket-redesign-01'),'Ticket owner page must use its standalone dark-glass design and fresh script version.');
+assert.ok(ticketPage.includes('.ticket-summary')&&ticketPage.includes('savedTicketsView')&&ticketPage.includes('ticket-workspace-03'),'Ticket page must provide its dark-glass detail view, saved-ticket list and fresh script version.');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
 for(const page of sectionNames){

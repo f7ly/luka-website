@@ -527,8 +527,8 @@
     save(ticketId) {
       try {
         const tickets = this.getSaved();
-        if (!tickets.includes(ticketId)) {
-          tickets.unshift(ticketId);
+        if (!tickets.some(id => String(id) === String(ticketId))) {
+          tickets.unshift(String(ticketId));
           localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
         }
       } catch {}
@@ -543,7 +543,7 @@
       btn.parentNode.replaceChild(newBtn, btn);
       newBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        this.showList(saved);
+        window.location.href = '/ticket.html';
       });
     },
     showList(tickets) {
@@ -1158,9 +1158,9 @@
     root.innerHTML =
       '<div class="container lpe-container">' +
         '<div class="section-header lpe-section-header">' +
-          '<div><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
+          '<div class="lpe-heading-main"><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
           '<h2 class="section-title"><span data-en="The" data-ar="عالم">The</span> <span class="italic" data-en="Artist." data-ar="الفنان.">Artist.</span></h2></div>' +
-          '<span class="lpe-header-note">LUKA / OFFICIAL PROFILE</span>' +
+          '<div class="lpe-heading-aside"><span class="lpe-header-index">LK / 02</span><span class="lpe-header-note">OFFICIAL ARTIST PROFILE</span></div>' +
         '</div>' +
         '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
         '<div class="lpe-card" data-lpe-tilt>' +
@@ -1303,6 +1303,7 @@
         const audio = $('#frequencyDeckAudio');
         const artwork = $('#frequencyPlayerArtwork');
         const title = $('#frequencyPlayerTitle');
+        const playerStatus = $('#frequencyPlayerStatus');
         const current = $('#frequencyPlayerCurrent');
         const duration = $('#frequencyPlayerDuration');
         const seek = $('#frequencyPlayerSeek');
@@ -1355,7 +1356,12 @@
           let seeking = false;
           let spatialContext = null;
           let spatialReady = false;
+          const canUseSpatialSound = () => {
+            try { return new URL(audio.currentSrc || audio.src, location.href).origin === location.origin; }
+            catch { return false; }
+          };
           const enableSpatialSound = async () => {
+            if (!canUseSpatialSound()) return;
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
             if (!AudioContextClass) return;
             try {
@@ -1388,11 +1394,12 @@
               console.warn('LuKa spatial audio unavailable:', error);
             }
           };
-          audio.crossOrigin = 'anonymous';
+          audio.preload = 'auto';
+          audio.playsInline = true;
           const attemptStart = async (fromUserGesture = false) => {
             const item = audioItems[activeIndex];
             if (!item) return false;
-            if (!String(item.media_url || '').trim()) {
+            if (!safeURL(item.media_url)) {
               const destination = safeURL(item.external_url || '');
               const embedUrl = destination ? platformEmbedURL(destination, true) : '';
               if (!embedUrl || !platformFrame || !platformEmbed) return false;
@@ -1415,14 +1422,16 @@
               // Call play() before any awaited Web Audio work so iOS Safari can
               // associate it with the visitor's actual tap gesture.
               const playback = audio.play();
-              enableSpatialSound();
+              if (canUseSpatialSound()) enableSpatialSound();
               await playback;
+              if (playerStatus) playerStatus.textContent = '';
               return true;
             } catch (error) {
               if (toggle) {
                 toggle.setAttribute('aria-label','Tap to start playback');
                 toggle.title = 'Your browser may require a tap to play sound';
               }
+              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'المتصفح يحتاج إلى لمسة لتشغيل الصوت' : 'Tap anywhere to enable sound';
               return false;
             }
           };
@@ -1436,9 +1445,16 @@
             const item = audioItems[activeIndex];
             closePlatformEmbed();
             audio.pause();
-            const hasDirectAudio=!!String(item.media_url||'').trim();
-            if(hasDirectAudio){audio.src=safeURL(item.media_url);audio.load();}
-            else{audio.pause();audio.removeAttribute('src');audio.load();}
+            const directUrl=safeURL(item.media_url);
+            const hasDirectAudio=!!directUrl;
+            if(hasDirectAudio){
+              try { if(new URL(directUrl,location.href).origin===location.origin) audio.crossOrigin='anonymous'; else audio.removeAttribute('crossorigin'); }
+              catch { audio.removeAttribute('crossorigin'); }
+              audio.src=directUrl;
+              audio.autoplay=true;
+              audio.preload='auto';
+              audio.load();
+            } else { audio.pause(); audio.removeAttribute('src'); audio.load(); }
             const coverUrl = safeURL(item.artwork_url || '');
             const coverFrame = artwork?.closest('.frequency-player-art-frame');
             if (artwork) {
@@ -1455,6 +1471,7 @@
               }
             }
             if (title) title.textContent = item.title || 'Untitled';
+            if (playerStatus) playerStatus.textContent = '';
             const provider = /apple\.com/i.test(item.external_url||'') ? 'APPLE MUSIC' : /spotify/i.test(item.external_url||'') ? 'SPOTIFY' : /soundcloud/i.test(item.external_url||'') ? 'SOUNDCLOUD' : 'STREAMING PLATFORM';
             if (current) current.textContent = hasDirectAudio?'0:00':'LISTEN ON';
             if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
@@ -1467,7 +1484,7 @@
             audio.dataset.playerBound = '1';
             toggle?.addEventListener('click', async () => {
               const item=audioItems[activeIndex];
-              if(!String(item?.media_url||'').trim()){
+              if(!safeURL(item?.media_url)){
                 const destination=safeURL(item?.external_url||'');
                 const embedUrl=destination?platformEmbedURL(destination,true):'';
                 if(embedUrl&&platformFrame&&platformEmbed){
@@ -1490,7 +1507,7 @@
               }
               if (audio.paused) {
                 const playback = audio.play();
-                enableSpatialSound();
+                if (canUseSpatialSound()) enableSpatialSound();
                 playback.catch(() => {});
               } else audio.pause();
             });
@@ -1506,7 +1523,12 @@
               if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
               seeking = false;
             });
-            audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } });
+            audio.addEventListener('canplay', () => { if (playerStatus) playerStatus.textContent = ''; });
+            audio.addEventListener('error', () => {
+              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'تعذر تشغيل هذا الملف الصوتي؛ تحقق من الرابط أو صيغة الملف.' : 'Unable to play this audio file. Check its link or format.';
+              if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Retry playback'); }
+            });
+            audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } if (playerStatus) playerStatus.textContent = ''; });
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
             document.addEventListener('play', event => {
@@ -1525,9 +1547,11 @@
           }
           const unlockOnFirstGesture = async event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext')) return;
-            await attemptStart(true);
-            document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
-            document.removeEventListener('keydown', unlockOnFirstGesture, true);
+            const started = await attemptStart(true);
+            if (started) {
+              document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+              document.removeEventListener('keydown', unlockOnFirstGesture, true);
+            }
           };
           document.addEventListener('pointerdown', unlockOnFirstGesture, true);
           document.addEventListener('keydown', unlockOnFirstGesture, true);

@@ -2387,3 +2387,8 @@ html[lang="ar"] .hero-title .outline > span {
  #music .frequency-deck.is-embedded .frequency-platform-embed iframe{height:190px}
  #music .frequency-deck.is-embedded .frequency-platform-embed a{justify-self:end}
 }
+
+/* Frequency player playback state */
+#frequencyPlayerStatus{display:block;min-height:14px;margin-top:5px;color:#aeb5bf;font:9px 'JetBrains Mono',monospace;letter-spacing:.04em}
+#frequencyPlayerStatus:empty{display:none}
+#frequencyPlayerStatus:not(:empty){color:#e0b875}

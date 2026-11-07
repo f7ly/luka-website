@@ -21,13 +21,13 @@ async function loadProfile(){
   textarea('Artist biography','artist_bio',s.artist_bio||'',true)+
   '</div><div class="form-actions"><button class="btn primary" type="submit">Save artist information</button></div></form></section>'+
   '<section class="panel"><div class="panel-head"><div><small>LIVE PREVIEW / IDENTITY</small><h3>Artist profile</h3></div></div><div class="profile-preview"><div class="avatar">L</div><div class="eyebrow">OFFICIAL ARTIST</div><h3 id="profilePreviewName">'+esc(s.artist_name||'LuKa')+'</h3><p id="profilePreviewBio">'+esc(s.artist_bio||'Your artist biography will appear here.')+'</p><div class="profile-links">'+[['instagram','Instagram'],['x','X'],['spotify','Spotify'],['apple_music','Apple Music'],['youtube','YouTube']].filter(x=>s[x[0]]).map(x=>'<a href="'+esc(s[x[0]])+'" target="_blank" rel="noopener">'+x[1]+'</a>').join('')+'</div></div><p class="muted">The detailed profile below is rendered on the public homepage after the hero section.</p></section></div>'+
-  '<section class="panel"><div class="panel-head"><div><small>PROFILE CUSTOMIZATION</small><h3>Artist profile experience</h3></div><span class="badge live">SUPABASE SAVED</span></div>'+
+  '<section class="panel"><div class="panel-head"><div><small>PROFILE CUSTOMIZATION</small><h3>Artist profile experience</h3></div><span class="badge live">PUBLIC PROFILE</span></div>'+
   '<form id="profileExperienceForm"><div class="form-grid">'+
   selectField('Public profile section','enabled',String(cfg.enabled!==false),[['true','Enabled'],['false','Disabled']])+
   field('Profile username','username',cfg.username||'@notlwka')+
   field('Display tagline','tagline',cfg.tagline||'OFFICIAL ARTIST')+
   field('Avatar image URL','avatarUrl',cfg.avatarUrl||'','url')+
-  '<div class="field wide"><label>PROFILE PHOTO — UPLOAD FROM DEVICE</label><input type="file" name="avatar_file" accept="image/*"><small class="muted">Choose a photo from your phone or computer. It uploads to Supabase Storage when you save.</small></div>'+
+  '<div class="field wide"><label>PROFILE PHOTO — UPLOAD FROM DEVICE</label><input type="file" name="avatar_file" accept="image/*"><small class="muted">Choose a photo from your phone or computer. It uploads securely when you save.</small></div>'+
   field('Cover / background image URL','backgroundUrl',cfg.backgroundUrl||'','url')+
   selectField('Background animation','effect',cfg.effect||'aurora',[['aurora','Aurora'],['stars','Stars'],['snow','Snow'],['rain','Rain'],['plasma','Plasma'],['fireflies','Fireflies'],['none','None']])+
   selectField('Card layout','layout',cfg.layout||'glass',[['glass','Glass'],['minimal','Minimal'],['stacked','Stacked'],['compact','Compact']])+
@@ -50,7 +50,7 @@ async function saveProfileExperience(e){
   const config={enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c5c9d0',audioUrl:String(d.audioUrl||'').trim(),audioTitle:String(d.audioTitle||'').slice(0,120),audioArtist:String(d.audioArtist||'').slice(0,120),playlist,bio:String(d.bio||'').slice(0,1200),badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(x=>x&&!/(hero|legend|champion|warrior)/i.test(x)).slice(0,12),links};
   for(const key of ['avatarUrl','backgroundUrl']){if(config[key]){try{const url=new URL(config[key],window.location.origin);if(url.protocol!=='https:'&&!(url.origin===window.location.origin&&url.pathname.startsWith('/media/')))throw Error()}catch{throw new Error(key==='avatarUrl'?'Use a valid HTTPS URL or uploaded media file for the profile photo.':'Use a valid HTTPS URL or uploaded media file for the background image.')}}}
   await api('/api/admin/settings',{method:'PUT',body:json({profile_config:JSON.stringify(config)})});
-  toast('Artist profile experience saved to Supabase');await loadProfile();
+  toast('Artist profile saved');await loadProfile();
 }
     return {loadProfile,saveProfile,saveProfileExperience};
   };
