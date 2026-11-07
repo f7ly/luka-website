@@ -180,8 +180,7 @@
     init() {
       this.nav = $('.cesium-nav');
       if (!this.nav) return;
-      this.links = $$('a.cesium-icon-link[href^="#"]', this.nav)
-        .filter(link => document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1))));
+      this.links = $('a.cesium-icon-link[href^="#"]', this.nav);
       if (!this.links.length) return;
       this.indicator = createElement('span', 'cesium-active-indicator');
       this.indicator.setAttribute('aria-hidden', 'true');
@@ -207,6 +206,20 @@
         else item.removeAttribute('aria-current');
       });
       this.positionIndicator(immediate);
+    },
+    refresh() {
+      const allLinks = $('a.cesium-icon-link[href^="#"]', this.nav);
+      allLinks.forEach(link => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        link.hidden = !document.getElementById(id);
+      });
+      this.links = allLinks.filter(link => !link.hidden);
+      if (!this.links.length) return;
+      const next = this.activeLink && this.links.includes(this.activeLink)
+        ? this.activeLink
+        : (this.links.find(link => link.getAttribute('href') === '#home') || this.links[0]);
+      this.setActive(next, true);
+      this.syncFromScroll();
     },
     positionIndicator(immediate = false) {
       if (!this.nav || !this.indicator || !this.activeLink) return;
@@ -1367,6 +1380,7 @@
         if (!data) return;
         const s = data.settings || {};
         renderArtistProfile(s);
+        HeaderNavigationMotion.refresh();
         const publishedLibrary = Array.isArray(data.studioLibrary)
           ? data.studioLibrary.filter(item => Number(item.published) === 1)
           : [];
