@@ -1399,7 +1399,7 @@
           const attemptStart = async (fromUserGesture = false) => {
             const item = audioItems[activeIndex];
             if (!item) return false;
-            if (!String(item.media_url || '').trim()) {
+            if (!safeURL(item.media_url)) {
               const destination = safeURL(item.external_url || '');
               const embedUrl = destination ? platformEmbedURL(destination, true) : '';
               if (!embedUrl || !platformFrame || !platformEmbed) return false;
