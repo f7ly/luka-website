@@ -37,19 +37,17 @@ async function login(e){e.preventDefault();const b=$('button[type=submit]',e.cur
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginPassword').value=''}
 async function load(k){if(!titles[k])return;state.section=k;$('#topTitle').textContent=titles[k];$$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));$('#sidebar').classList.remove('open');$('#page').innerHTML='<div class="loading">LOADING '+esc(k.toUpperCase())+'…</div>';try{const fn=pages[k];if(!fn)throw new Error('Section is not available');await fn()}catch(err){$('#page').innerHTML='<div class="error-banner">'+esc(err.message)+'</div><button class="btn" data-action="reload-page">Retry</button>';if(err.status===401)logout()}}
 const moduleContext={state,$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal};
-const websiteModule=window.LuKaStudioModules?.website?.(moduleContext)||{};
 const inboxModule=window.LuKaStudioModules?.inbox?.(moduleContext)||{};
 const operationsModule=window.LuKaStudioModules?.operations?.(moduleContext)||{};
 const youtubeModule=window.LuKaStudioModules?.youtube?.(moduleContext)||{};
 const teamModule=window.LuKaStudioModules?.team?.(moduleContext)||{};
 const profileModule=window.LuKaStudioModules?.profile?.(moduleContext)||{};
-const {loadBuilder,saveBuilder,loadLinks,saveLinks}=websiteModule;
 const {loadInbox,ticketModal,saveTicket}=inboxModule;
 const {loadActivity,loadSystem}=operationsModule;
 const {loadYoutube,uploadYoutubeVideo,connectYoutube,disconnectYoutube}=youtubeModule;
 const {loadTeam,inviteTeamForm,sendTeamInvite,editTeamForm,saveTeamMember}=teamModule;
 const {loadProfile,saveProfile,saveProfileExperience}=profileModule;
-const domains={youtube:youtubeModule,profile:profileModule,website:websiteModule,inbox:inboxModule,operations:operationsModule,team:teamModule};
+const domains={youtube:youtubeModule,profile:profileModule,inbox:inboxModule,operations:operationsModule,team:teamModule};
 const sectionRegistry=window.LuKaStudioSections||{};
 const overviewSection=sectionRegistry.overview(moduleContext);
 const analyticsSection=sectionRegistry.analytics(moduleContext);
@@ -59,6 +57,8 @@ const campaignsSection=sectionRegistry.campaigns(moduleContext);
 const milestonesSection=sectionRegistry.milestones(moduleContext);
 const librarySection=sectionRegistry.library(moduleContext);
 const mediaSection=sectionRegistry.media(moduleContext);
+const builderSection=sectionRegistry.builder(moduleContext);
+const linksSection=sectionRegistry.links(moduleContext);
 const {loadOverview}=overviewSection;
 const {loadAnalytics,importForm,importMetrics}=analyticsSection;
 const {loadCatalog,contentForm,saveContent}=catalogSection;
@@ -67,6 +67,8 @@ const {loadCampaigns,campaignForm,saveCampaign}=campaignsSection;
 const {loadMilestones,milestoneForm,saveMilestone}=milestonesSection;
 const {loadLibrary,libraryForm,saveLibrary}=librarySection;
 const {loadMedia,uploadMedia}=mediaSection;
+const {loadBuilder,saveBuilder}=builderSection;
+const {loadLinks,saveLinks}=linksSection;
 const pages={
 overview:loadOverview,
 analytics:loadAnalytics,
@@ -78,8 +80,8 @@ campaigns:loadCampaigns,
 milestones:loadMilestones,
 youtube:sectionRegistry.youtube(domains),
 profile:sectionRegistry.profile(domains),
-builder:sectionRegistry.builder(domains),
-links:sectionRegistry.links(domains),
+builder:loadBuilder,
+links:loadLinks,
 inbox:sectionRegistry.inbox(domains),
 team:sectionRegistry.team(domains),
 activity:sectionRegistry.activity(domains),
