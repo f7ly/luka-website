@@ -1116,6 +1116,70 @@
   };
   window.YouTubeSitePlayer = (id, autoplay = true) => YouTube.playVideoById(id, autoplay);
 
+
+  // Configurable artist profile experience inspired by open-source profile builders.
+  function renderArtistProfile(settings) {
+    let config = {};
+    try { config = JSON.parse(String(settings.profile_config || '{}')); } catch {}
+    if (config.enabled === false) {
+      document.getElementById('lukaProfileExperience')?.remove();
+      return;
+    }
+    const hero = document.querySelector('.hero');
+    if (!hero) return;
+    let root = document.getElementById('lukaProfileExperience');
+    if (!root) {
+      root = document.createElement('section');
+      root.id = 'lukaProfileExperience';
+      root.className = 'lpe-section';
+      root.setAttribute('aria-label', 'LuKa artist profile');
+      hero.insertAdjacentElement('afterend', root);
+    }
+    const safeText = value => escapeHtml(String(value || ''));
+    const name = config.displayName || settings.artist_name || 'LuKa';
+    const username = config.username || '@notlwka';
+    const tagline = config.tagline || 'OFFICIAL ARTIST';
+    const bio = config.bio || settings.artist_bio || 'Music is life.';
+    const avatar = safeURL(config.avatarUrl || '');
+    const background = safeURL(config.backgroundUrl || '');
+    const effect = ['aurora','stars','snow','rain','plasma','fireflies','none'].includes(config.effect) ? config.effect : 'aurora';
+    const badges = Array.isArray(config.badges) ? config.badges.slice(0,12) : ['Official Artist'];
+    const fallbackLinks = [
+      ['Instagram',settings.instagram],['X',settings.x],['Spotify',settings.spotify],
+      ['Apple Music',settings.apple_music],['YouTube',settings.youtube]
+    ];
+    const links = (Array.isArray(config.links) && config.links.length ? config.links : fallbackLinks.map(x=>({label:x[0],url:x[1]})))
+      .filter(x=>x && safeURL(String(x.url||''))).slice(0,12);
+    root.className = 'lpe-section lpe-effect-' + effect + ' lpe-layout-' + (['glass','minimal','stacked','compact'].includes(config.layout)?config.layout:'glass');
+    root.style.setProperty('--lpe-accent', /^#[0-9a-f]{6}$/i.test(config.accent || '') ? config.accent : '#c6f36a');
+    root.style.setProperty('--lpe-cover', background ? 'url("' + background.replace(/"/g,'%22') + '")' : 'none');
+    root.innerHTML =
+      '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
+      '<div class="lpe-card" data-lpe-tilt>' +
+        '<div class="lpe-cover"></div>' +
+        '<div class="lpe-profile-main">' +
+          '<div class="lpe-avatar">' + (avatar ? '<img src="' + avatar + '" alt="' + safeText(name) + '">' : '<span>L</span>') + '</div>' +
+          '<div class="lpe-identity"><span class="lpe-kicker">' + safeText(tagline) + '</span><h2>' + safeText(name) + '</h2><small>' + safeText(username) + '</small></div>' +
+          '<p class="lpe-bio">' + safeText(bio) + '</p>' +
+          (badges.length ? '<div class="lpe-badges">' + badges.map(x=>'<span>' + safeText(x) + '</span>').join('') + '</div>' : '') +
+          (links.length ? '<div class="lpe-links">' + links.map(x=>'<a href="' + safeURL(String(x.url)) + '" target="_blank" rel="noopener noreferrer">' + safeText(x.label || 'Open') + '<i>↗</i></a>').join('') + '</div>' : '') +
+          (config.audioUrl && safeURL(config.audioUrl) ? '<div class="lpe-audio"><div><small>NOW PLAYING</small><b>' + safeText(config.audioTitle || 'LuKa audio') + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio controls preload="none" src="' + safeURL(config.audioUrl) + '"></audio></div>' : '') +
+        '</div>' +
+        '<div class="lpe-card-foot"><span>LuKa® / ARTIST PROFILE</span><span>EST. IN SOUND</span></div>' +
+      '</div>';
+    const card = root.querySelector('[data-lpe-tilt]');
+    if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      card.dataset.tiltReady = '1';
+      card.addEventListener('pointermove', event => {
+        const rect = card.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width - .5;
+        const y = (event.clientY - rect.top) / rect.height - .5;
+        card.style.transform = 'perspective(1100px) rotateX(' + (-y*5).toFixed(2) + 'deg) rotateY(' + (x*6).toFixed(2) + 'deg) translateY(-3px)';
+      });
+      card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+    }
+  }
+
   // ==========================================================================
   // 14. PUBLIC DATA MODULE (✅ الربط مع لوحة التحكم)
   // ==========================================================================
@@ -1132,6 +1196,7 @@
         const data = await fetchJSON(CONFIG.api.publicData);
         if (!data) return;
         const s = data.settings || {};
+        renderArtistProfile(s);
         const frequencyItems = (Array.isArray(data.studioLibrary) ? data.studioLibrary : []).filter(item => item.category === 'frequency' && Number(item.published) === 1);
         window.__lukaFrequencyItems = frequencyItems;
         const frequencyDeck = $('#frequencyDeck'), frequencyGrid = $('#frequencyDeckGrid');
