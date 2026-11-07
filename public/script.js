@@ -1319,20 +1319,21 @@
         const platformFrame = $('#frequencyPlatformFrame');
         const platformOpen = $('#frequencyPlatformOpen');
         let activePlatformEmbed = '';
-        const platformEmbedURL = value => {
+        const platformEmbedURL = (value, autoplay = false) => {
           try {
             const url = new URL(value);
             if (url.hostname === 'music.apple.com' || url.hostname === 'www.music.apple.com') {
               url.hostname = 'embed.music.apple.com';
+              if (autoplay) url.searchParams.set('autoPlay','true');
               return url.href;
             }
             if (url.hostname === 'open.spotify.com') {
               const parts = url.pathname.split('/').filter(Boolean);
               if (parts.length >= 2 && ['track','album','playlist','episode','show'].includes(parts[0]))
-                return 'https://open.spotify.com/embed/' + parts[0] + '/' + parts[1] + '?utm_source=generator';
+                return 'https://open.spotify.com/embed/' + parts[0] + '/' + parts[1] + '?utm_source=generator' + (autoplay ? '&autoplay=1' : '');
             }
             if (url.hostname.includes('soundcloud.com'))
-              return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=false&visual=true';
+              return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=' + (autoplay ? 'true' : 'false') + '&visual=true';
           } catch {}
           return '';
         };
@@ -1385,7 +1386,25 @@
           audio.crossOrigin = 'anonymous';
           const attemptStart = async () => {
             const item = audioItems[activeIndex];
-            if (!item || !String(item.media_url || '').trim()) return;
+            if (!item) return;
+            if (!String(item.media_url || '').trim()) {
+              const destination = safeURL(item.external_url || '');
+              const embedUrl = destination ? platformEmbedURL(destination, true) : '';
+              if (embedUrl && platformFrame && platformEmbed) {
+                activePlatformEmbed = embedUrl;
+                platformFrame.src = embedUrl;
+                platformEmbed.hidden = false;
+                if (platformOpen) platformOpen.href = destination;
+                playerRoot?.classList.add('is-embedded');
+                playerRoot?.classList.add('is-platform-track');
+                if (toggle) {
+                  toggle.textContent = '×';
+                  toggle.setAttribute('aria-label','Streaming player loaded');
+                  toggle.title = 'Streaming player';
+                }
+              }
+              return;
+            }
             try {
               await enableSpatialSound();
               await audio.play();
@@ -1440,7 +1459,7 @@
               const item=audioItems[activeIndex];
               if(!String(item?.media_url||'').trim()){
                 const destination=safeURL(item?.external_url||'');
-                const embedUrl=destination?platformEmbedURL(destination):'';
+                const embedUrl=destination?platformEmbedURL(destination,false):'';
                 if(embedUrl&&platformFrame&&platformEmbed){
                   if(activePlatformEmbed===embedUrl){closePlatformEmbed();return;}
                   activePlatformEmbed=embedUrl;
