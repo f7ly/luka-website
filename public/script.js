@@ -1296,7 +1296,6 @@
 
 
   // Playlist transport adapted from 6sfy/guns.lol/src/js/main.js (MIT).
-  // The LuKa player deliberately disables autoplay and requires an explicit user action.
   function initializeProfileAudio(root, playlist) {
     const audio = root.querySelector('#lpeAudio');
     if (!audio || !playlist.length) return;
@@ -1479,9 +1478,7 @@
                 toggle.setAttribute('aria-label','Use the embedded streaming player');
                 toggle.title = 'Use the embedded streaming player';
               }
-              if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar'
-                ? 'إذا لم يبدأ البث تلقائيًا، اضغط تشغيل داخل مشغّل المنصة.'
-                : 'If streaming does not start automatically, press play inside the platform player.';
+              if (playerStatus) playerStatus.textContent = '';
               return true;
             }
             if (!audio.paused) {
@@ -1499,13 +1496,7 @@
                 return true;
               } catch (error) {
                 pendingAutoplay = true;
-                if (toggle) {
-                  toggle.setAttribute('aria-label','Tap to start playback');
-                  toggle.title = 'Your browser may require a tap to play sound';
-                }
-                if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar'
-                  ? 'الصوت جاهز؛ اضغط تشغيل إذا منع المتصفح التشغيل التلقائي.'
-                  : 'Audio is ready. Press play if your browser blocks autoplay.';
+                if (playerStatus) playerStatus.textContent = '';
                 return false;
               } finally {
                 playbackAttempt = null;
@@ -1618,11 +1609,7 @@
               pendingAutoplay = false;
               if (playerStatus) playerStatus.textContent = '';
             });
-            audio.addEventListener('stalled', () => {
-              if (playerStatus && audio.paused) playerStatus.textContent = document.documentElement.lang === 'ar'
-                ? 'الاتصال بالصوت متوقف مؤقتًا؛ جارٍ إعادة المحاولة.'
-                : 'Audio is buffering. Waiting for the connection…';
-            });
+            audio.addEventListener('stalled', () => {});
             audio.addEventListener('error', () => {
               if (playerStatus) playerStatus.textContent = document.documentElement.lang === 'ar' ? 'تعذر تشغيل هذا الملف الصوتي؛ تحقق من الرابط أو صيغة الملف.' : 'Unable to play this audio file. Check its link or format.';
               if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Retry playback'); }
