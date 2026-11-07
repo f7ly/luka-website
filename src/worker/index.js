@@ -547,8 +547,8 @@ export default {
         let body;
         try { body = await request.json(); } catch { return json({error:'بيانات الدخول غير صالحة'},400); }
         const email=cleanText(body.email,200).toLowerCase(), password=String(body.password||'');
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length<1) return json({error:'أدخل البريد الإلكتروني وكلمة المرور.'},400);
-        const base=String(env.SUPABASE_URL||'').replace(/\\/+$/,'');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1) return json({error:'أدخل البريد الإلكتروني وكلمة المرور.'},400);
+        const base=String(env.SUPABASE_URL||'').replace(/\/+$/,'');
         const key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
         if (!base || !key) return json({error:'Supabase Auth غير مهيأ.'},503);
         const authResponse=await fetch(base+'/auth/v1/token?grant_type=password',{
@@ -564,7 +564,7 @@ export default {
         if(!['admin','editor','analyst','support'].includes(member.role)) return json({error:'صلاحية الحساب غير صالحة.'},403);
         await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
         const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:authData.user.id});
-        return json({ok:true,role:member.role,full_name:member.full_name},{}, { 'set-cookie':adminCookie(token) });
+        return json({ok:true,role:member.role,full_name:member.full_name},200,{ 'set-cookie':adminCookie(token) });
       }
 
       if (path === '/api/team/accept' && request.method === 'POST') {
@@ -573,7 +573,7 @@ export default {
         try { body=await request.json(); } catch { return json({error:'بيانات الدعوة غير صالحة'},400); }
         const accessToken=String(body.access_token||''),password=String(body.password||'');
         if(accessToken.length<40 || password.length<12) return json({error:'رمز الدعوة غير صالح أو كلمة المرور أقصر من 12 حرفًا.'},400);
-        const base=String(env.SUPABASE_URL||'').replace(/\\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
+        const base=String(env.SUPABASE_URL||'').replace(/\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
         const updateResponse=await fetch(base+'/auth/v1/user',{
           method:'PUT',headers:{apikey:key,authorization:'Bearer '+accessToken,'content-type':'application/json'},
           body:JSON.stringify({password})
@@ -586,7 +586,7 @@ export default {
         if(!member || member.status==='suspended') return json({error:'الدعوة غير موجودة أو تم إيقاف الحساب.'},403);
         await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
         const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:userData.id});
-        return json({ok:true,role:member.role},{}, {'set-cookie':adminCookie(token)});
+        return json({ok:true,role:member.role},200,{'set-cookie':adminCookie(token)});
       }
 
       if (path === '/api/logout' && request.method === 'POST') {
@@ -826,12 +826,12 @@ export default {
         if (path === '/api/admin/team/invite' && request.method === 'POST') {
           if (!['owner','admin'].includes(role)) return json({error:'إدارة الفريق غير متاحة لهذا الدور.'},403);
           const body=await request.json(),email=cleanText(body.email,200).toLowerCase(),fullName=cleanText(body.full_name,120),memberRole=String(body.role||'editor');
-          if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({error:'البريد الإلكتروني غير صالح.'},400);
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({error:'البريد الإلكتروني غير صالح.'},400);
           if(!['admin','editor','analyst','support'].includes(memberRole)) return json({error:'الدور غير صالح.'},400);
           const supabase=createSupabase(env);
           const existing=await supabase.select('studio_members','select=id,status&email=eq.'+encodeURIComponent(email)+'&limit=1');
           if(existing?.length) return json({error:'هذا البريد مسجل بالفعل ضمن الفريق.'},409);
-          const base=String(env.SUPABASE_URL||'').replace(/\\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
+          const base=String(env.SUPABASE_URL||'').replace(/\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
           const redirect=url.origin+'/accept-invite.html';
           const inviteResponse=await fetch(base+'/auth/v1/invite?redirect_to='+encodeURIComponent(redirect),{
             method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},
