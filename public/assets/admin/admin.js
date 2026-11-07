@@ -1821,7 +1821,7 @@
   });
 
   // ------------------------------------------------------------
-  // Media Library — browse, filter, copy and delete R2 assets
+  // Media Library — browse, filter, copy and delete Supabase Storage assets
   // ------------------------------------------------------------
 
   const mediaFileType = (item) => {
@@ -1870,7 +1870,7 @@
     return '<span class="media-file-symbol" aria-hidden="true">' + symbol + '</span>';
   };
 
-  const renderMediaLibrary = () => {
+  function renderMediaLibrary() {
     const grid = $('#mediaLibraryGrid');
     if (!grid) return;
     const objects = sortMediaByUploadDate(getVisibleMedia(), 'desc');
@@ -1898,7 +1898,7 @@
         escapeHtml(publicUrl) + '">Copy path</button><button class="btn btn-ghost danger-action" type="button" data-media-delete="' +
         escapeHtml(item.key) + '">Delete</button></div></article>';
     }).join('');
-  };
+  }
 
   async function loadMediaLibrary(append = false) {
     if (mediaLibraryState.loading) return;
