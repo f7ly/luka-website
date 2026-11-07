@@ -1459,7 +1459,7 @@
               const item=audioItems[activeIndex];
               if(!String(item?.media_url||'').trim()){
                 const destination=safeURL(item?.external_url||'');
-                const embedUrl=destination?platformEmbedURL(destination,false):'';
+                const embedUrl=destination?platformEmbedURL(destination,true):'';
                 if(embedUrl&&platformFrame&&platformEmbed){
                   if(activePlatformEmbed===embedUrl){closePlatformEmbed();return;}
                   activePlatformEmbed=embedUrl;
