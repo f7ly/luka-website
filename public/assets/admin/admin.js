@@ -2708,7 +2708,7 @@
   async function loadSystemDiagnostics() {
     const status = $('#systemDiagnosticsStatus');
     const grid = $('#systemDiagnosticsGrid');
-    if (status) status.textContent = 'Checking database tables and write access…';
+    if (status) status.textContent = 'Checking Supabase database and Storage…';
     if (grid) grid.innerHTML = '';
     try {
       const result = await request('/api/admin/diagnostics', { cache: 'no-store' });
@@ -2723,6 +2723,10 @@
         '<article class="system-health-item ' + (result.writeProbe ? 'is-ok' : 'is-error') + '"><span>Supabase write / read / delete</span><strong>' +
           (result.writeProbe ? 'PASS' : 'FAIL') + '</strong><small>' +
           escapeHtml(result.probeError || (result.writeProbe ? 'Temporary probe cleaned up' : 'Probe did not complete')) +
+        '</small></article>' +
+        '<article class="system-health-item ' + (result.storageProbe ? 'is-ok' : 'is-error') + '"><span>Supabase Storage upload / download / delete</span><strong>' +
+          (result.storageProbe ? 'PASS' : 'FAIL') + '</strong><small>' +
+          escapeHtml(result.storageError || (result.storageProbe ? 'Temporary file cleaned up' : 'Storage probe did not complete')) +
         '</small></article>';
       }
       if (status) {
