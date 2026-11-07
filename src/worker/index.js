@@ -8,10 +8,32 @@ const APPLE_STOREFRONT = 'us';
 // ==========================================
 // Utilities
 // ==========================================
-const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
-  status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
+const SECURITY_HEADERS = Object.freeze({
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()'
 });
+function applySecurityHeaders(input = {}) {
+  const headers = new Headers(input);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return headers;
+}
+function secureResponse(response) {
+  const headers = applySecurityHeaders(response.headers);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+const textResponse = (body, status = 200, headers = {}) => secureResponse(new Response(body, { status, headers }));
+const json = (data, status = 200, headers = {}) => secureResponse(new Response(JSON.stringify(data), {
+  status,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }
+}));
 
 function cleanText(value, max = 500) {
   return String(value ?? '').trim().slice(0, max);
@@ -142,10 +164,9 @@ function clearAdminCookie(domain = false) {
   return COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'+(domain ? '; Domain=lukahere.com' : '');
 }
 function sessionResponse(data, url, token = '') {
-  const headers = new Headers({
+  const headers = applySecurityHeaders({
     'content-type':'application/json; charset=utf-8',
-    'cache-control':'no-store',
-    'x-content-type-options':'nosniff'
+    'cache-control':'no-store'
   });
   if (token) {
     // Remove any old host-only cookie, then set one shared across apex and www.
@@ -507,29 +528,29 @@ export default {
       if (path === '/api/youtube/oauth/callback' && request.method === 'GET') {
         const code = url.searchParams.get('code') || '';
         const state = url.searchParams.get('state') || '';
-        if (!code || !state) return new Response('Google authorization was cancelled or incomplete.', { status:400 });
+        if (!code || !state) return textResponse('Google authorization was cancelled or incomplete.', 400);
         const supabase = createSupabase(env);
         const stateRows = await supabase.select('youtube_oauth_states','select=state&state=eq.'+encodeURIComponent(state)+'&expires_at=gt.'+Math.floor(Date.now()/1000)+'&limit=1');
         await supabase.remove('youtube_oauth_states','state=eq.'+encodeURIComponent(state),{returning:false});
-        if (!stateRows?.length) return new Response('Authorization state expired. Return to LuKa Studio and connect again.', { status:400 });
-        if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return new Response('Google OAuth secrets are missing in Cloudflare.', { status:503 });
+        if (!stateRows?.length) return textResponse('Authorization state expired. Return to LuKa Studio and connect again.', 400);
+        if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return textResponse('Google OAuth secrets are missing in Cloudflare.', 503);
         const redirectUri = url.origin + '/api/youtube/oauth/callback';
         const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:redirectUri,grant_type:'authorization_code'}) });
         const tokenData = await tokenResponse.json();
-        if (!tokenResponse.ok || !tokenData.access_token) return new Response('Google token exchange failed: ' + cleanText(tokenData.error_description || tokenData.error, 300), { status:400 });
+        if (!tokenResponse.ok || !tokenData.access_token) return textResponse('Google token exchange failed: ' + cleanText(tokenData.error_description || tokenData.error, 300), 400);
         const channelResponse = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet%2Cid&mine=true', { headers:{authorization:'Bearer '+tokenData.access_token} });
         const channelData = await channelResponse.json();
         const channel = channelData.items?.[0];
-        if (!channel) return new Response('No YouTube channel was found on this Google account.', { status:400 });
+        if (!channel) return textResponse('No YouTube channel was found on this Google account.', 400);
         let refreshToken = tokenData.refresh_token;
         if (!refreshToken) {
           const oldRows = await supabase.select('youtube_oauth','select=refresh_token&id=eq.1&limit=1');
           if (oldRows?.[0]?.refresh_token) refreshToken = await decryptYouTubeToken(env, oldRows[0].refresh_token);
         }
-        if (!refreshToken) return new Response('Google did not issue a refresh token. Revoke the existing LuKa Studio app access in your Google Account and connect again.', { status:400 });
+        if (!refreshToken) return textResponse('Google did not issue a refresh token. Revoke the existing LuKa Studio app access in your Google Account and connect again.', 400);
         const encrypted = await encryptYouTubeToken(env, refreshToken);
         await supabase.upsert('youtube_oauth',{id:1,refresh_token:encrypted,channel_id:channel.id,channel_title:cleanText(channel.snippet?.title,160),updated_at:new Date().toISOString()},{onConflict:'id',returning:false});
-        return Response.redirect(url.origin + '/admin?youtube=connected', 302);
+        return secureResponse(Response.redirect(url.origin + '/admin?youtube=connected', 302));
       }
 
       // --- Secure Admin Authentication ---
@@ -669,23 +690,17 @@ export default {
       if (['/admin', '/admin/', '/admin.html'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
         if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
           console.error('Missing ASSETS binding while serving admin shell');
-          return new Response('Admin assets binding is not configured. Check the ASSETS binding in wrangler.toml.', {
-            status: 503,
-            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
-          });
+          return textResponse('Admin assets binding is not configured. Check the ASSETS binding in wrangler.toml.', 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
         }
         const assetUrl = new URL('/admin.html', url.origin);
         const assetRequest = new Request(assetUrl.toString(), { method: request.method, headers: request.headers });
         const assetResponse = await env.ASSETS.fetch(assetRequest);
-        const headers = new Headers(assetResponse.headers);
+        const headers = applySecurityHeaders(assetResponse.headers);
         headers.set('cache-control', 'no-store');
         headers.set('x-content-type-options', 'nosniff');
         if (assetResponse.status === 404) {
           console.error('Admin asset /admin.html was not found. Confirm assets.directory points to ./public.');
-          return new Response('Admin page file was not found. Confirm public/admin.html exists and assets.directory is ./public.', {
-            status: 404,
-            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
-          });
+          return textResponse('Admin page file was not found. Confirm public/admin.html exists and assets.directory is ./public.', 404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
         }
         return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers });
       }
@@ -694,8 +709,8 @@ export default {
       if (path.startsWith('/media/') && request.method === 'GET') {
         const key = decodeURIComponent(path.slice('/media/'.length));
         const object = await createSupabaseStorage(env).download(key);
-        if (!object.ok) return new Response(object.status === 404 ? 'Not found' : 'Media storage unavailable', { status: object.status === 404 ? 404 : 502 });
-        const headers = new Headers(object.headers);
+        if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
+        const headers = applySecurityHeaders(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
         return new Response(object.body, { status: 200, headers });
@@ -1460,10 +1475,7 @@ export default {
       if (path.startsWith('/api/')) return json({ error: 'غير موجود' }, 404);
       if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
         console.error('Missing ASSETS binding for static asset request:', path);
-        return new Response('Static assets binding is not configured. Check wrangler.toml.', {
-          status: 503,
-          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
-        });
+        return textResponse('Static assets binding is not configured. Check wrangler.toml.', 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       }
       const assetResponse = await env.ASSETS.fetch(request);
       if (path === '/admin.js' || path === '/admin.css' || path === '/assets/admin/admin.js' || path === '/assets/admin/admin.css') {
@@ -1472,7 +1484,7 @@ export default {
         headers.set('x-content-type-options', 'nosniff');
         return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers });
       }
-      return assetResponse;
+      return secureResponse(assetResponse);
     } catch (error) {
       console.error('Worker request failed:', error && error.stack ? error.stack : error);
       return json({ error: 'حدث خطأ في الخادم', detail: String(error && error.message || error) }, 500);
