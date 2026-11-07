@@ -83,22 +83,35 @@
 
   function renderAdminControls(ticket,container){
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
-    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">حدّث الحالة أو أرسل ردًا للزائر.</p></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
-      '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select><button id="adminUpdateStatus" class="primary" type="button">تحديث الحالة</button></div></div>'+
+    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+      '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select></div><p id="adminStatusSaveState" class="text-muted" role="status" aria-live="polite"></p></div>'+
       '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
       '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">إرسال الرد</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
-    $('#adminUpdateStatus').addEventListener('click',async()=>{
-      const button=$('#adminUpdateStatus'),status=$('#adminActionStatus'),selectedStatus=$('#adminTicketStatus').value;
-      if(!Object.prototype.hasOwnProperty.call(statusLabels,selectedStatus)){status.textContent='اختر حالة صحيحة.';return;}
-      button.disabled=true;button.textContent='جارٍ التحديث…';status.textContent='';
+    const statusSelect=$('#adminTicketStatus');
+    statusSelect.addEventListener('change',async()=>{
+      const statusMessage=$('#adminStatusSaveState');
+      const selectedStatus=statusSelect.value;
+      if(!Object.prototype.hasOwnProperty.call(statusLabels,selectedStatus))return;
+      const previousStatus=ticket.status;
+      statusSelect.disabled=true;
+      statusMessage.textContent='جارٍ حفظ الحالة…';
       try{
         const result=await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({status:selectedStatus})});
         if(!result.ok||result.status!==selectedStatus)throw new Error('لم يتم تأكيد حفظ الحالة.');
-        await loadTicket(ticket.id,true);
-        const confirmation=$('#adminActionStatus');if(confirmation)confirmation.textContent='تم تحديث حالة التذكرة.';
-      }catch(err){status.textContent=err.message||'تعذر تحديث الحالة.';}
-      finally{button.disabled=false;button.textContent='تحديث الحالة';}
+        ticket.status=selectedStatus;
+        const badge=$('#adminTicketStatusBadge');
+        if(badge){badge.className='status-badge '+selectedStatus;badge.textContent=statusName(selectedStatus);}
+        const publicBadge=$('#ticketStatus');
+        if(publicBadge){publicBadge.className='status-badge '+selectedStatus;publicBadge.textContent=statusName(selectedStatus);}
+        setStatusDot(selectedStatus);
+        statusMessage.textContent='تم حفظ الحالة تلقائيًا.';
+      }catch(err){
+        statusSelect.value=previousStatus;
+        statusMessage.textContent=err.message||'تعذر حفظ الحالة؛ أعد المحاولة.';
+      }finally{
+        statusSelect.disabled=false;
+      }
     });
     $('#adminReplyImage').addEventListener('change',e=>{$('#adminImagePreviewName').textContent=e.target.files?.[0]?.name||'';});
     $('#adminTicketReplyForm').addEventListener('submit',async e=>{
