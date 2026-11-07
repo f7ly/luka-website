@@ -853,6 +853,38 @@ export default {
           return json({ok:true,id});
         }
 
+        // Imported platform reports are normalized and stored without pretending to have a live Apple API connection.
+        if (path === '/api/admin/metrics' && request.method === 'GET') {
+          const allowedRanges=[7,30,90,365],requested=Number(url.searchParams.get('range')||30),rangeDays=allowedRanges.includes(requested)?requested:30;
+          const today=riyadhDate(),start=new Date(today+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-(rangeDays-1));
+          const startDate=start.toISOString().slice(0,10),source=url.searchParams.get('source')||'',metric=url.searchParams.get('metric')||'';
+          const filters=['metric_date=gte.'+startDate];
+          if(['apple_music','spotify','youtube','shazam','manual'].includes(source))filters.push('source=eq.'+source);
+          if(/^[a-z_]{2,40}$/.test(metric))filters.push('metric=eq.'+metric);
+          const supabase=createSupabase(env);
+          const metrics=await supabase.select('artist_metrics','select=id,source,metric,metric_date,value,track_title,country_code,city&'+filters.join('&')+'&order=metric_date.asc&limit=10000');
+          return json({metrics,rangeDays,startDate,today});
+        }
+        if (path === '/api/admin/metrics/import' && request.method === 'POST') {
+          const body=await request.json(),source=String(body.source||'');
+          if(!['apple_music','spotify','youtube','shazam','manual'].includes(source))return json({error:'مصدر التقرير غير صالح.'},400);
+          if(!Array.isArray(body.rows)||body.rows.length<1||body.rows.length>5000)return json({error:'ملف التقرير يجب أن يحتوي من 1 إلى 5000 صف.'},400);
+          const allowedMetrics=new Set(['plays','listeners','shazam_count','radio_spins','song_purchases','album_purchases','video_views']);
+          const unique=new Map();
+          for(const row of body.rows){
+            const date=String(row.metric_date||''),metric=String(row.metric||''),value=Number(row.value);
+            if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!allowedMetrics.has(metric)||!Number.isFinite(value)||value<0)continue;
+            const item={source,metric,metric_date:date,value,track_title:cleanText(row.track_title,180),country_code:/^[A-Za-z]{2}$/.test(String(row.country_code||''))?String(row.country_code).toUpperCase():'',city:cleanText(row.city,100)};
+            unique.set([item.source,item.metric,item.metric_date,item.track_title,item.country_code,item.city].join('¦'),item);
+          }
+          const rows=[...unique.values()];
+          if(!rows.length)return json({error:'لم يتم العثور على صفوف صالحة. تحقق من التاريخ ونوع المؤشر والقيمة.'},400);
+          const supabase=createSupabase(env);
+          await supabase.upsert('artist_metrics',rows,{onConflict:'source,metric,metric_date,track_title,country_code,city',returning:false});
+          await recordStudioActivity(env,'imported','artist metrics',source,'Imported '+rows.length+' '+source+' report rows');
+          return json({ok:true,imported:rows.length,source});
+        }
+
         // Aggregate analytics — daily counts only; no visitor IPs or identities.
         if (path === '/api/admin/analytics' && request.method === 'GET') {
           const allowedRanges = [7, 30, 90];
