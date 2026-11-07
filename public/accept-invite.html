@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#08090b">
+<title>Accept invitation — LuKa Studio</title>
+<link rel="stylesheet" href="/assets/admin/platform.css?v=20261107-platform-01">
+</head>
+<body>
+<main class="login-screen">
+<section class="login-art"><div class="wordmark">LuKa<span>®</span></div><div class="login-statement"><small>TEAM ACCESS / PRIVATE WORKSPACE</small><h1>Your work<br>starts here.</h1><p>Accept your invitation to join the LuKa artist workspace.</p></div><div class="login-foot">LUKA STUDIO · TEAM ACCESS</div></section>
+<section class="login-form-wrap"><form id="acceptForm" class="login-card"><div class="wordmark">LuKa<span>®</span></div><div class="eyebrow">INVITATION / ACCEPT</div><h2>Create your password.</h2><p>Choose a secure password with at least 12 characters to activate your account.</p><div class="field"><label for="newPassword">NEW PASSWORD</label><input id="newPassword" type="password" minlength="12" autocomplete="new-password" required></div><div class="field"><label for="confirmPassword">CONFIRM PASSWORD</label><input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required></div><button class="btn primary" type="submit">Activate account ↗</button><div id="acceptError" class="login-error" hidden></div></form></section>
+</main>
+<script>
+(function(){
+  const params=new URLSearchParams(location.hash.slice(1));
+  const token=params.get('access_token')||'';
+  const type=params.get('type')||'';
+  const form=document.getElementById('acceptForm');
+  const error=document.getElementById('acceptError');
+  if(!token||type!=='invite'){
+    error.hidden=false;
+    error.textContent='This invitation link is invalid or has expired. Ask the workspace owner to send a new invitation.';
+    form.querySelector('button').disabled=true;
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    error.hidden=true;
+    const password=document.getElementById('newPassword').value;
+    const confirm=document.getElementById('confirmPassword').value;
+    if(password.length<12){error.textContent='Password must be at least 12 characters.';error.hidden=false;return}
+    if(password!==confirm){error.textContent='The passwords do not match.';error.hidden=false;return}
+    const button=form.querySelector('button');button.disabled=true;button.textContent='Activating…';
+    try{
+      const response=await fetch('/api/team/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({access_token:token,password})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Could not activate your account.');
+      location.replace('/admin');
+    }catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Activate account ↗'}
+  });
+})();
+</script>
+</body></html>

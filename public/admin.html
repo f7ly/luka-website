@@ -4,29 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#090a0c">
-<title>LuKa Studio — Artist Administration</title>
+<meta name="theme-color" content="#08090b">
+<title>LuKa Studio — Control Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="/assets/admin/control-room.css?v=20261107-studio-03">
-<link rel="stylesheet" href="/assets/admin/studio-dark.css?v=20261107-studio-03">
-<script src="/assets/admin/control-room.js?v=20261107-studio-04" defer></script>
+<link rel="stylesheet" href="/assets/admin/platform.css?v=20261107-platform-01">
+<script src="/assets/admin/platform.js?v=20261107-platform-02" defer></script>
 </head>
 <body>
-<section id="adminLoginGate" class="login-gate">
-<form id="adminLoginForm" class="login-card">
-<div class="login-brand">LuKa <span>ARTIST STUDIO</span></div>
-<small style="display:block;margin-top:34px">PRIVATE WORKSPACE / SIGN IN</small>
-<h1>Welcome back.</h1>
-<p>Manage your music, releases, media and artist presence in one place.</p>
-<label for="adminUsername">Username</label>
-<input id="adminUsername" name="username" value="LuKa" autocomplete="username" required>
-<label for="adminPassword">Password</label>
-<input id="adminPassword" name="password" type="password" autocomplete="current-password" required>
-<button class="primary" type="submit">Sign in</button>
-<p id="loginMessage" role="alert" hidden></p>
+<section id="loginScreen" class="login-screen">
+<div class="login-art">
+<div class="wordmark">LuKa<span>®</span></div>
+<div class="login-statement"><small>THE ARTIST OPERATING SYSTEM</small><h1>Make the<br>world listen.</h1><p>One workspace for the music, the visuals, the audience, the releases and everything behind the artist.</p></div>
+<div class="login-foot">PRIVATE WORKSPACE · LUKA.HERE</div>
+</div>
+<div class="login-form-wrap">
+<form id="loginForm" class="login-card">
+<div class="wordmark">LuKa<span>®</span></div>
+<div class="eyebrow">SECURE ACCESS / 01</div>
+<h2>Welcome back.</h2>
+<p>Sign in to your private artist workspace.</p>
+<div class="field"><label for="loginUsername">OWNER USERNAME OR TEAM EMAIL</label><input id="loginUsername" name="username" value="LuKa" placeholder="LuKa or team@email.com" autocomplete="username" required></div>
+<div class="field"><label for="loginPassword">PASSWORD</label><input id="loginPassword" name="password" type="password" autocomplete="current-password" required></div>
+<button class="btn primary" type="submit">Enter Studio <span aria-hidden="true">↗</span></button>
+<div id="loginError" class="login-error" hidden></div>
 </form>
+</div>
 </section>
-<div id="adminApp" class="app" hidden></div>
-</body>
-</html>
+<div id="appShell" class="app-shell" hidden>
+<aside id="sidebar" class="sidebar">
+<div class="brand-row"><div class="brand-mark">L</div><div class="brand-title">LuKa Studio<small>ARTIST CONTROL ROOM</small></div></div>
+<div class="workspace-pill"><small>WORKSPACE</small><b>LuKa · Official Artist</b></div>
+<div id="navigation"></div>
+<div class="nav-spacer"></div>
+<div class="sidebar-bottom"><div class="user-chip"><div class="avatar">L</div><div><b>LuKa</b><small>Owner · Full access</small></div></div><a class="btn ghost" href="/" target="_blank" rel="noopener">↗ View public website</a><button class="btn ghost" data-action="logout">Sign out ↗</button></div>
+</aside>
+<main class="main-area">
+<header class="topbar"><div class="top-left"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open menu">☰</button><div><div class="crumb">LUKA / STUDIO</div><h1 id="topTitle">Overview</h1></div></div><div class="top-actions"><span class="status-dot">SUPABASE CONNECTED</span><button class="icon-btn" data-action="command" aria-label="Search">⌕</button></div></header>
+<div id="page" class="page-wrap"><div class="loading">INITIALIZING WORKSPACE…</div></div>
+</main>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" class="toast" hidden></div>
+<div id="commandRoot"></div>
+</body></html>

@@ -29,35 +29,44 @@ async function hashSessionToken(token) {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
   return bytesToBase64Url(new Uint8Array(digest));
 }
-async function createSessionToken(env) {
+async function createSessionToken(env, identity = {}) {
   const token = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const tokenHash = await hashSessionToken(token);
   const supabase = createSupabase(env);
   await supabase.remove('admin_sessions','expires_at=lte.'+Math.floor(Date.now()/1000),{returning:false});
-  await supabase.insert('admin_sessions',{token_hash:tokenHash,expires_at:expires},{returning:false});
+  await supabase.insert('admin_sessions',{
+    token_hash:tokenHash,
+    expires_at:expires,
+    role:identity.role || 'owner',
+    member_id:identity.member_id || null,
+    user_id:identity.user_id || null
+  },{returning:false});
   return token;
 }
-async function hasValidSession(request, env) {
+async function getAdminSession(request, env) {
   try {
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='));
     const tokenValue = match ? match.slice(COOKIE.length + 1) : '';
-    if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return false;
+    if (!tokenValue || !/^[A-Za-z0-9_-]{40,60}$/.test(tokenValue)) return null;
     const tokenHash = await hashSessionToken(tokenValue);
     const supabase = createSupabase(env);
-    const rows = await supabase.select('admin_sessions','select=expires_at&token_hash=eq.'+tokenHash+'&limit=1');
+    const rows = await supabase.select('admin_sessions','select=expires_at,role,member_id,user_id&token_hash=eq.'+tokenHash+'&limit=1');
     const row = rows?.[0];
-    if (!row) return false;
+    if (!row) return null;
     if (Number(row.expires_at) <= Math.floor(Date.now()/1000)) {
       await supabase.remove('admin_sessions','token_hash=eq.'+tokenHash,{returning:false});
-      return false;
+      return null;
     }
-    return true;
+    return { role:row.role || 'owner', member_id:row.member_id || null, user_id:row.user_id || null, expires_at:Number(row.expires_at) };
   } catch (error) {
     console.error('Supabase admin session validation failed:', error && error.stack ? error.stack : error);
     throw error;
   }
+}
+async function hasValidSession(request, env) {
+  return Boolean(await getAdminSession(request, env));
 }
 async function deleteAdminSession(request, env) {
   const cookie = request.headers.get('Cookie') || '';
@@ -533,6 +542,53 @@ export default {
         const token = await createSessionToken(env);
         return json({ ok: true }, 200, { 'set-cookie': adminCookie(token) });
       }
+      if (path === '/api/team/login' && request.method === 'POST') {
+        if (!sameOrigin(request, url)) return json({ error:'طلب غير مسموح' },403);
+        let body;
+        try { body = await request.json(); } catch { return json({error:'بيانات الدخول غير صالحة'},400); }
+        const email=cleanText(body.email,200).toLowerCase(), password=String(body.password||'');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<1) return json({error:'أدخل البريد الإلكتروني وكلمة المرور.'},400);
+        const base=String(env.SUPABASE_URL||'').replace(/\/+$/,'');
+        const key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
+        if (!base || !key) return json({error:'Supabase Auth غير مهيأ.'},503);
+        const authResponse=await fetch(base+'/auth/v1/token?grant_type=password',{
+          method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},
+          body:JSON.stringify({email,password})
+        });
+        const authData=await authResponse.json().catch(()=>({}));
+        if(!authResponse.ok || !authData.user?.id) return json({error:'البريد أو كلمة المرور غير صحيحة، أو لم يتم قبول الدعوة بعد.'},401);
+        const supabase=createSupabase(env);
+        const members=await supabase.select('studio_members','select=id,email,full_name,role,status&auth_user_id=eq.'+encodeURIComponent(authData.user.id)+'&limit=1');
+        const member=members?.[0];
+        if(!member || member.status==='suspended') return json({error:'هذا الحساب غير مفعل للوصول إلى LuKa Studio.'},403);
+        if(!['admin','editor','analyst','support'].includes(member.role)) return json({error:'صلاحية الحساب غير صالحة.'},403);
+        await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
+        const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:authData.user.id});
+        return json({ok:true,role:member.role,full_name:member.full_name},200,{ 'set-cookie':adminCookie(token) });
+      }
+
+      if (path === '/api/team/accept' && request.method === 'POST') {
+        if (!sameOrigin(request,url)) return json({error:'طلب غير مسموح'},403);
+        let body;
+        try { body=await request.json(); } catch { return json({error:'بيانات الدعوة غير صالحة'},400); }
+        const accessToken=String(body.access_token||''),password=String(body.password||'');
+        if(accessToken.length<40 || password.length<12) return json({error:'رمز الدعوة غير صالح أو كلمة المرور أقصر من 12 حرفًا.'},400);
+        const base=String(env.SUPABASE_URL||'').replace(/\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
+        const updateResponse=await fetch(base+'/auth/v1/user',{
+          method:'PUT',headers:{apikey:key,authorization:'Bearer '+accessToken,'content-type':'application/json'},
+          body:JSON.stringify({password})
+        });
+        const userData=await updateResponse.json().catch(()=>({}));
+        if(!updateResponse.ok || !userData.id) return json({error:cleanText(userData.message||userData.msg||'تعذر تفعيل الحساب. أعد فتح رابط الدعوة.',240)},400);
+        const supabase=createSupabase(env);
+        const members=await supabase.select('studio_members','select=id,email,full_name,role,status&auth_user_id=eq.'+encodeURIComponent(userData.id)+'&limit=1');
+        const member=members?.[0];
+        if(!member || member.status==='suspended') return json({error:'الدعوة غير موجودة أو تم إيقاف الحساب.'},403);
+        await supabase.update('studio_members','id=eq.'+member.id,{status:'active',last_seen_at:new Date().toISOString(),updated_at:new Date().toISOString()},{returning:false});
+        const token=await createSessionToken(env,{role:member.role,member_id:member.id,user_id:userData.id});
+        return json({ok:true,role:member.role},200,{'set-cookie':adminCookie(token)});
+      }
+
       if (path === '/api/logout' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
         // Always expire the browser cookie, even if Supabase is temporarily unavailable.
@@ -546,7 +602,8 @@ export default {
       }
       if (path === '/api/session' && request.method === 'GET') {
         const configured = String(env.ADMIN_PASSWORD || '').length >= 12 && String(env.SESSION_SECRET || '').length >= 32;
-        return json({ authenticated: configured && await hasValidSession(request, env), configured });
+        const session = configured ? await getAdminSession(request, env) : null;
+        return json({ authenticated:Boolean(session), configured, role:session?.role || '', member_id:session?.member_id || null });
       }
 
       // Admin shell: serve one canonical document for /admin and its aliases.
@@ -721,8 +778,16 @@ export default {
 
       // --- Protected Admin Routes ---
       if (path.startsWith('/api/admin/')) {
-        if (!await hasValidSession(request, env)) return json({ error: 'يلزم تسجيل الدخول' }, 401);
+        const adminSession=await getAdminSession(request,env);
+        if (!adminSession) return json({ error: 'يلزم تسجيل الدخول' }, 401);
         if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+        const role=adminSession.role || 'owner';
+        const isRead=['GET','HEAD','OPTIONS'].includes(request.method);
+        const isTeam=path.startsWith('/api/admin/team');
+        if (role==='analyst' && (!isRead || isTeam)) return json({error:'صلاحية المحلل للقراءة فقط.'},403);
+        if (role==='support' && (!path.startsWith('/api/admin/tickets') || !['GET','HEAD','OPTIONS','PUT'].includes(request.method))) return json({error:'ليس لديك صلاحية لهذا القسم.'},403);
+        const editorWriteAllowed=['/api/admin/content','/api/admin/releases','/api/admin/studio-library','/api/admin/upload','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/settings'].some(prefix=>path===prefix||path.startsWith(prefix+'/'));
+        if (role==='editor' && (path.startsWith('/api/admin/tickets') || (!isRead && !editorWriteAllowed))) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
@@ -748,6 +813,57 @@ export default {
               error: cleanText(error?.message || 'Supabase connection failed', 240)
             }, 503);
           }
+        }
+
+
+        // Team management — invitations are delivered by Supabase Auth.
+        if (path === '/api/admin/team' && request.method === 'GET') {
+          if (!['owner','admin'].includes(role)) return json({error:'إدارة الفريق غير متاحة لهذا الدور.'},403);
+          const supabase=createSupabase(env);
+          const members=await supabase.select('studio_members','select=id,email,full_name,role,status,created_at,updated_at,last_seen_at&order=created_at.desc');
+          return json({members});
+        }
+        if (path === '/api/admin/team/invite' && request.method === 'POST') {
+          if (!['owner','admin'].includes(role)) return json({error:'إدارة الفريق غير متاحة لهذا الدور.'},403);
+          const body=await request.json(),email=cleanText(body.email,200).toLowerCase(),fullName=cleanText(body.full_name,120),memberRole=String(body.role||'editor');
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({error:'البريد الإلكتروني غير صالح.'},400);
+          if(!['admin','editor','analyst','support'].includes(memberRole)) return json({error:'الدور غير صالح.'},400);
+          const supabase=createSupabase(env);
+          const existing=await supabase.select('studio_members','select=id,status&email=eq.'+encodeURIComponent(email)+'&limit=1');
+          if(existing?.length) return json({error:'هذا البريد مسجل بالفعل ضمن الفريق.'},409);
+          const base=String(env.SUPABASE_URL||'').replace(/\/+$/,''),key=String(env.SUPABASE_SERVICE_ROLE_KEY||'');
+          const redirect=url.origin+'/accept-invite.html';
+          const inviteResponse=await fetch(base+'/auth/v1/invite?redirect_to='+encodeURIComponent(redirect),{
+            method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},
+            body:JSON.stringify({email,data:{full_name:fullName,studio_role:memberRole}})
+          });
+          const inviteData=await inviteResponse.json().catch(()=>({}));
+          const invitedUser=inviteData.user||inviteData;
+          if(!inviteResponse.ok || !invitedUser.id) return json({error:cleanText(inviteData.msg||inviteData.message||inviteData.error_description||'تعذر إرسال الدعوة. تحقق من إعدادات بريد Supabase وقائمة Redirect URLs.',260)},502);
+          const inserted=await supabase.insert('studio_members',{auth_user_id:invitedUser.id,email,full_name:fullName,role:memberRole,status:'invited',invited_by:adminSession.user_id?'team-member':'LuKa'});
+          const memberId=Number(inserted?.[0]?.id||0);
+          await recordStudioActivity(env,'invited','team member',memberId,'Invited '+email+' as '+memberRole);
+          return json({ok:true,id:memberId,email,role:memberRole,status:'invited'});
+        }
+        const teamMemberMatch=path.match(/^\/api\/admin\/team\/(\d+)$/);
+        if(teamMemberMatch && request.method==='PUT'){
+          if(!['owner','admin'].includes(role)) return json({error:'إدارة الفريق غير متاحة لهذا الدور.'},403);
+          const id=Number(teamMemberMatch[1]),body=await request.json(),memberRole=String(body.role||'editor'),status=String(body.status||'active');
+          if(!['admin','editor','analyst','support'].includes(memberRole)||!['invited','active','suspended'].includes(status)) return json({error:'الدور أو الحالة غير صالحين.'},400);
+          const supabase=createSupabase(env);
+          const updated=await supabase.update('studio_members','id=eq.'+id,{role:memberRole,status,full_name:cleanText(body.full_name,120),updated_at:new Date().toISOString()});
+          if(!updated?.length) return json({error:'عضو الفريق غير موجود.'},404);
+          await recordStudioActivity(env,'updated','team member',id,'Updated team member role or status');
+          return json({ok:true,id});
+        }
+        if(teamMemberMatch && request.method==='DELETE'){
+          if(role!=='owner') return json({error:'المالك فقط يستطيع إيقاف أعضاء الفريق.'},403);
+          const id=Number(teamMemberMatch[1]),supabase=createSupabase(env);
+          const updated=await supabase.update('studio_members','id=eq.'+id,{status:'suspended',updated_at:new Date().toISOString()});
+          if(!updated?.length) return json({error:'عضو الفريق غير موجود.'},404);
+          await supabase.remove('admin_sessions','member_id=eq.'+id,{returning:false});
+          await recordStudioActivity(env,'suspended','team member',id,'Suspended team member access');
+          return json({ok:true,id});
         }
 
         // Primary database and all application persistence: Supabase.
@@ -1164,11 +1280,11 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text'
+            'footer_text', 'profile_config'
           ];
           const rows = Object.entries(body)
             .filter(([key]) => allowed.includes(key))
-            .map(([key, value]) => ({ key, value: cleanText(value, 1500) }));
+            .map(([key, value]) => ({ key, value: cleanText(value, key === 'profile_config' ? 12000 : 1500) }));
           if (rows.length) {
             const supabase = createSupabase(env);
             await supabase.upsert('settings', rows, { onConflict: 'key', returning: false });
