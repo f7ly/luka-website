@@ -86,6 +86,14 @@ root.LuKaStudioSections.library=function(ctx){
   platformInput?.addEventListener('change',()=>fetchPreview(platformInput.value,'platform'));
   directInput?.addEventListener('change',()=>{if(isYouTube(directInput.value))fetchPreview(directInput.value,'direct')});
   [platformInput,directInput].forEach(input=>input?.addEventListener('paste',()=>{clearTimeout(debounceTimer);debounceTimer=setTimeout(()=>{if(input===platformInput&&input.value)fetchPreview(input.value,'platform');if(input===directInput&&isYouTube(input.value))fetchPreview(input.value,'direct')},500)}));
+  const audioInput=$id('libraryAudioFile');
+  audioInput?.addEventListener('change',()=>{
+   const file=audioInput.files?.[0],box=$id('libraryLocalPreview');if(!box)return;
+   box.innerHTML='';if(!file){box.hidden=true;return;}
+   const url=URL.createObjectURL(file),player=document.createElement('audio');player.controls=true;player.preload='metadata';player.src=url;player.style.width='100%';
+   const label=document.createElement('small');label.textContent=file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB';
+   box.append(player,label);box.hidden=false;
+  });
   const artworkInput=$id('libraryArtworkFile');
   artworkInput?.addEventListener('change',()=>{const file=artworkInput.files?.[0];if(!file)return;const preview=artworkInput.parentElement.querySelector('.library-cover-preview');if(!preview)return;const url=URL.createObjectURL(file);preview.classList.remove('is-empty');preview.innerHTML='<img src="'+url+'" alt="Selected artwork"><span>'+esc(file.name)+'</span>';});
  }
