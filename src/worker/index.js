@@ -787,7 +787,7 @@ export default {
         if (role==='analyst' && (!isRead || isTeam)) return json({error:'صلاحية المحلل للقراءة فقط.'},403);
         if (role==='support' && (!path.startsWith('/api/admin/tickets') || !['GET','HEAD','OPTIONS','PUT'].includes(request.method))) return json({error:'ليس لديك صلاحية لهذا القسم.'},403);
         const editorWriteAllowed=['/api/admin/content','/api/admin/releases','/api/admin/studio-library','/api/admin/upload','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/settings'].some(prefix=>path===prefix||path.startsWith(prefix+'/'));
-        if (role==='editor' && !isRead && !editorWriteAllowed) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
+        if (role==='editor' && (path.startsWith('/api/admin/tickets') || (!isRead && !editorWriteAllowed))) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
@@ -845,7 +845,7 @@ export default {
           await recordStudioActivity(env,'invited','team member',memberId,'Invited '+email+' as '+memberRole);
           return json({ok:true,id:memberId,email,role:memberRole,status:'invited'});
         }
-        const teamMemberMatch=path.match(/^\\/api\\/admin\\/team\\/(\\d+)$/);
+        const teamMemberMatch=path.match(/^\/api\/admin\/team\/(\d+)$/);
         if(teamMemberMatch && request.method==='PUT'){
           if(!['owner','admin'].includes(role)) return json({error:'إدارة الفريق غير متاحة لهذا الدور.'},403);
           const id=Number(teamMemberMatch[1]),body=await request.json(),memberRole=String(body.role||'editor'),status=String(body.status||'active');
