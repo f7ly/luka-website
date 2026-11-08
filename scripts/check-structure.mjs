@@ -35,6 +35,8 @@ const profileCss=read('public/assets/artist-profile.css');
 const artistProfileModule=read('public/website/sections/artist-profile.js');
 const navigationPreferencesModule=read('public/website/sections/navigation-preferences.js');
 const visualInteractionsModule=read('public/website/sections/visual-interactions.js');
+const ticketFormModule=read('public/website/sections/ticket-form.js');
+const youtubeIntegrationModule=read('public/website/sections/youtube-integration.js');
 const inviteHtml=read('public/accept-invite.html');
 const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
@@ -96,6 +98,9 @@ assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../
 assert.ok(publicScript.includes('createNavigationPreferences({ $, $, createElement, debounce, prefersReducedMotion, SELECTORS })')&&navigationPreferencesModule.includes('HeaderNavigationMotion')&&navigationPreferencesModule.includes('Preferences'),'Public header navigation and preferences must run from their own module');
 assert.ok(publicScript.includes('createVisualInteractions({')&&visualInteractionsModule.includes('export function createVisualInteractions')&&visualInteractionsModule.includes('const Preloader = {')&&visualInteractionsModule.includes('const SmoothScroll = {'),'Public visual interactions must live in an injected, independent module.');
 assert.ok(!publicScript.includes('const Preloader = {')&&!publicScript.includes('const Cursor = {')&&!publicScript.includes('const SmoothScroll = {'),'Public runtime must not duplicate visual interaction implementations.');
+assert.ok(publicScript.includes('createTicketForm({ CONFIG, SELECTORS, $, $, fetchJSON, logError, MyTickets })')&&ticketFormModule.includes('export function createTicketForm')&&ticketFormModule.includes('async handleSubmit(e)'),'Public support ticket workflow must live in its own injected module.');
+assert.ok(publicScript.includes('createYouTubeIntegration({ CONFIG, SELECTORS, $, fetchJSON, logError, escapeHtml, safeURL, formatNumber })')&&youtubeIntegrationModule.includes('export function createYouTubeIntegration')&&youtubeIntegrationModule.includes('renderMainPlayer(video'),'YouTube integration must live in its own injected module.');
+assert.ok(!publicScript.includes('const TicketForm = {')&&!publicScript.includes('const YouTube = {'),'Public runtime must delegate ticket and YouTube features to section modules.');
 assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logError })")&&artistProfileModule.includes('renderArtistProfile(settings)')&&artistProfileModule.includes('lukaProfileExperience'),'Public site must load its isolated artist profile module');
 assert.ok(artistProfileModule.includes('lpe-effect-')&&artistProfileModule.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
