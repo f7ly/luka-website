@@ -84,7 +84,11 @@ assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'W
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(frontendSource+publicScript),'Supabase service key must never be in browser code');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('/website/styles/site.css')&&publicStyles.length>50000&&publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the isolated public stylesheet and artist profile visual system');
+const publicStyleModules=['base.css','interface.css','sections.css','responsive.css','refinements.css'].map(name=>read('public/website/styles/'+name));
+const publicStyleLinks=publicHtml.match(/\\/website\\/styles\\/(?:base|interface|sections|responsive|refinements)\\.css/g)||[];
+assert.deepEqual(publicStyleLinks,['/website/styles/base.css','/website/styles/interface.css','/website/styles/sections.css','/website/styles/responsive.css','/website/styles/refinements.css'],'Public CSS modules must load in cascade order');
+assert.equal(publicStyleModules.join(''),publicStyles,'Modular CSS must preserve the original stylesheet byte-for-byte');
+assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must retain the artist profile visual system');
 assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../runtime/site-runtime.js'),'Public homepage must load its isolated runtime entry point');
 assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
 assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
