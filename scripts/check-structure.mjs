@@ -92,7 +92,7 @@ assert.deepEqual(publicStyleLinks,['/website/styles/base.css','/website/styles/i
 assert.equal(publicStyleModules.join(''),publicStyles,'Modular CSS must preserve the original stylesheet byte-for-byte');
 assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must retain the artist profile visual system');
 assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../runtime/site-runtime.js'),'Public homepage must load its isolated runtime entry point');
-assert.ok(publicScript.includes('createNavigationPreferences({ $, $, createElement, debounce, prefersReducedMotion, SELECTORS })')&&navigationPreferencesModule.includes('HeaderNavigationMotion')&&navigationPreferencesModule.includes('Preferences'),'Public header navigation and preferences must run from their own module');
+assert.ok(publicScript.includes('createNavigationPreferences({ $, $$, createElement, debounce, prefersReducedMotion, SELECTORS })')&&navigationPreferencesModule.includes('HeaderNavigationMotion')&&navigationPreferencesModule.includes('Preferences'),'Public header navigation and preferences must run from their own module');
 assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logError })")&&artistProfileModule.includes('renderArtistProfile(settings)')&&artistProfileModule.includes('lukaProfileExperience'),'Public site must load its isolated artist profile module');
 assert.ok(artistProfileModule.includes('lpe-effect-')&&artistProfileModule.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
