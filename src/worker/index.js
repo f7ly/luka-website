@@ -1412,6 +1412,8 @@ export default {
           return json({
             ok: true,
             uploadUrl: signed.signedUrl,
+            uploadToken: signed.token,
+            tusEndpoint: signed.tusEndpoint,
             key,
             url: '/media/' + key,
             name: fileName,
