@@ -176,6 +176,16 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
+    async createSignedUploadUrl(key, { upsert = false } = {}) {
+      const response = await request('/object/upload/sign/' + STORAGE_BUCKET + '/' + storagePath(key), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(upsert ? { 'x-upsert': 'true' } : {}) },
+        body: JSON.stringify({})
+      });
+      const data = await response.json();
+      if (!data?.url) throw new Error('Supabase did not return a signed upload URL.');
+      return { signedUrl: new URL(data.url, baseUrl).toString() };
+    },
     async download(key) {
       return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
     },
