@@ -12,8 +12,8 @@ import { createNavigationPreferences } from '../sections/navigation-preferences.
 import { createVisualInteractions } from '../sections/visual-interactions.js';
 import { createTicketForm } from '../sections/ticket-form.js';
 import { createYouTubeIntegration } from '../sections/youtube-integration.js';
-import { createAudioPlayer } from '../sections/audio-player.js';
-import { initializeFrequencyDeck } from '../sections/frequency-deck.js';
+import { createAudioPlayer } from '../sections/audio-player.js?v=20261108-native-player-02';
+import { initializeFrequencyDeck } from '../sections/frequency-deck.js?v=20261108-native-player-02';
 import { createMyTickets } from '../sections/my-tickets.js';
 import { createPublicData } from '../sections/public-data.js';
 
