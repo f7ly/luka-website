@@ -135,6 +135,11 @@
 
 /* Audio library and media vault refinements */
 #page[data-section="library"] .library-toolbar{align-items:center;gap:8px}
+#page[data-section="library"] #librarySearch{flex:1 1 220px;min-width:180px}
+#page[data-section="library"] #libraryStatusFilter{min-width:130px}
+#page[data-section="library"] .library-audio-preview{display:grid;gap:10px;min-width:min(560px,78vw)}
+#page[data-section="library"] .library-audio-preview audio{max-width:100%}
+#page[data-section="library"] #libraryRows tr[hidden]{display:none}
 #page[data-section="library"] .library-toolbar .muted{margin-inline-start:auto}
 #page[data-section="library"] .library-link-preview{display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px;border:1px solid #ffffff15;border-radius:10px;background:#ffffff05}
 #page[data-section="library"] .library-link-preview img{width:54px;height:54px;object-fit:cover;border-radius:7px}
