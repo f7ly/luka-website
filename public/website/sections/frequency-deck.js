@@ -175,7 +175,7 @@ export function initializeFrequencyDeck(audioItems, dependencies) {
     if (duration) duration.textContent = hasDirectAudio ? '0:00' : (external ? 'STREAMING LINK' : 'AUDIO UNAVAILABLE');
     if (seek) { seek.value = '0'; seek.disabled = !hasDirectAudio; }
     if (toggle) {
-      toggle.disabled = !hasDirectAudio && !external;
+      toggle.disabled = !hasDirectAudio;
       setPlayState(false);
       toggle.title = hasDirectAudio ? 'Play' : (external ? 'Open streaming platform' : 'Audio unavailable');
     }
