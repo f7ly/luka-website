@@ -1267,99 +1267,104 @@
     const card = root.querySelector('[data-lpe-tilt]');
     if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       card.dataset.tiltReady = '1';
-      // Adapted from 6sfy/guns.lol/src/js/main.js (MIT): requestAnimationFrame 3D card tilt.
-      const intensity = 5;
-      const perspective = 1100;
-      let rect = card.getBoundingClientRect();
-      let ticking = false;
-      let curX = 0, curY = 0;
-      card.style.willChange = 'transform';
-      function updateTilt() {
-        const rotY = (curX / (rect.width / 2)) * intensity;
-        const rotX = -(curY / (rect.height / 2)) * intensity;
-        card.style.transform = 'perspective(' + perspective + 'px) rotateX(' + rotX + 'deg) rotateY(' + rotY + 'deg)';
-        ticking = false;
-      }
-      card.addEventListener('pointermove', function(event) {
-        rect = card.getBoundingClientRect();
-        curX = event.clientX - rect.left - rect.width / 2;
-        curY = event.clientY - rect.top - rect.height / 2;
-        if (!ticking) { window.requestAnimationFrame(updateTilt); ticking = true; }
-      });
-      window.addEventListener('resize', function() { rect = card.getBoundingClientRect(); }, {passive:true});
-      card.addEventListener('pointerleave', function() {
-        card.style.transform = 'perspective(' + perspective + 'px) rotateX(0deg) rotateY(0deg)';
-      });
+      // LuKa pointer-orientation effect: bounded CSS variables, no external implementation.
+      const tiltLimit = 4.5;
+      const applyPointerPose = event => {
+        const bounds = card.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        const horizontal = (event.clientX - bounds.left) / bounds.width - 0.5;
+        const vertical = (event.clientY - bounds.top) / bounds.height - 0.5;
+        card.style.setProperty('--lpe-tilt-x', (-vertical * tiltLimit).toFixed(2) + 'deg');
+        card.style.setProperty('--lpe-tilt-y', (horizontal * tiltLimit).toFixed(2) + 'deg');
+      };
+      card.addEventListener('pointermove', applyPointerPose, { passive: true });
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--lpe-tilt-x', '0deg');
+        card.style.setProperty('--lpe-tilt-y', '0deg');
+      }, { passive: true });
     }
     initializeProfileAudio(root, playlist);
   }
 
 
-  // Playlist transport adapted from 6sfy/guns.lol/src/js/main.js (MIT).
   function initializeProfileAudio(root, playlist) {
     const audio = root.querySelector('#lpeAudio');
     if (!audio || !playlist.length) return;
     const player = root.querySelector('#lpeAudioPlayer');
     const title = root.querySelector('#lpeSongTitle');
     const play = root.querySelector('[data-lpe-play]');
-    const prev = root.querySelector('[data-lpe-prev]');
+    const previous = root.querySelector('[data-lpe-prev]');
     const next = root.querySelector('[data-lpe-next]');
     const seek = root.querySelector('[data-lpe-seek]');
     const volume = root.querySelector('[data-lpe-volume]');
     const current = root.querySelector('[data-lpe-current]');
     const total = root.querySelector('[data-lpe-total]');
-    let currentTrack = 0;
-    const formatTime = value => {
-      if (!Number.isFinite(value)) return '0:00';
-      const minutes = Math.floor(value / 60);
-      const seconds = Math.floor(value % 60).toString().padStart(2,'0');
-      return minutes + ':' + seconds;
+    let activeIndex = 0;
+    let isSeeking = false;
+    const formatTrackTime = seconds => {
+      if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+      return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
     };
-    function loadTrack(index, shouldPlay) {
-      if (index < 0 || index >= playlist.length) return;
-      currentTrack = index;
+    const syncButton = () => {
+      if (!play) return;
+      const playing = !audio.paused && !audio.ended;
+      play.textContent = playing ? 'Ⅱ' : '▶';
+      play.setAttribute('aria-label', playing ? 'Pause track' : 'Play track');
+      play.setAttribute('aria-pressed', String(playing));
+    };
+    const chooseTrack = index => {
+      if (!Number.isInteger(index) || index < 0 || index >= playlist.length) return;
+      activeIndex = index;
+      audio.pause();
       audio.src = playlist[index].src;
       audio.load();
       if (title) title.textContent = playlist[index].title;
-      if (shouldPlay) audio.play().catch(() => {});
-    }
-    function updatePlayButton() {
-      if (play) play.textContent = audio.paused ? '▶' : 'Ⅱ';
-    }
+      if (seek) seek.value = '0';
+      if (current) current.textContent = '0:00';
+      if (total) total.textContent = '0:00';
+      syncButton();
+    };
+    const startPlayback = async () => {
+      try { await audio.play(); }
+      catch (error) { if (error?.name !== 'AbortError') logError('Profile audio could not start:', error); }
+    };
+    const moveTrack = direction => {
+      if (playlist.length < 2) {
+        if (direction < 0) audio.currentTime = 0;
+        else if (Number.isFinite(audio.duration)) audio.currentTime = Math.max(0, audio.duration - 3);
+        return;
+      }
+      chooseTrack((activeIndex + direction + playlist.length) % playlist.length);
+      startPlayback();
+    };
     audio.addEventListener('loadedmetadata', () => {
       if (player) player.style.display = 'flex';
-      if (total) total.textContent = formatTime(audio.duration);
+      if (total) total.textContent = formatTrackTime(audio.duration);
     });
-    audio.addEventListener('play', updatePlayButton);
-    audio.addEventListener('pause', updatePlayButton);
     audio.addEventListener('timeupdate', () => {
-      if (!audio.duration) return;
-      const percent = (audio.currentTime / audio.duration) * 100;
-      if (seek) seek.value = String(Math.round(percent * 10));
-      if (current) current.textContent = formatTime(audio.currentTime);
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      if (current) current.textContent = formatTrackTime(audio.currentTime);
+      if (seek && !isSeeking) seek.value = String(Math.round(audio.currentTime / audio.duration * 1000));
     });
-    audio.addEventListener('ended', () => {
-      if (playlist.length > 1) loadTrack((currentTrack + 1) % playlist.length, true);
-      else updatePlayButton();
+    audio.addEventListener('play', syncButton);
+    audio.addEventListener('pause', syncButton);
+    audio.addEventListener('ended', () => moveTrack(1));
+    audio.addEventListener('error', () => {
+      if (total) total.textContent = 'Unavailable';
+      syncButton();
     });
-    if (play) play.addEventListener('click', () => {
-      if (audio.paused) audio.play().catch(() => {});
-      else audio.pause();
+    play?.addEventListener('click', () => audio.paused ? startPlayback() : audio.pause());
+    previous?.addEventListener('click', () => moveTrack(-1));
+    next?.addEventListener('click', () => moveTrack(1));
+    seek?.addEventListener('input', () => { isSeeking = true; });
+    seek?.addEventListener('change', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.min(1, Math.max(0, Number(seek.value) / 1000)) * audio.duration;
+      isSeeking = false;
     });
-    if (prev) prev.addEventListener('click', () => {
-      if (playlist.length > 1) loadTrack((currentTrack - 1 + playlist.length) % playlist.length, true);
-      else audio.currentTime = 0;
-    });
-    if (next) next.addEventListener('click', () => {
-      if (playlist.length > 1) loadTrack((currentTrack + 1) % playlist.length, true);
-      else audio.currentTime = Math.max(0, audio.duration - 5);
-    });
-    if (seek) seek.addEventListener('input', () => {
-      if (audio.duration) audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
-    });
-    if (volume) volume.addEventListener('input', () => { audio.volume = Number(volume.value); });
-    audio.volume = volume ? Number(volume.value) : 0.8;
-    loadTrack(0, false);
+    volume?.addEventListener('input', () => { audio.volume = Math.min(1, Math.max(0, Number(volume.value))); });
+    audio.preload = 'metadata';
+    audio.volume = volume ? Math.min(1, Math.max(0, Number(volume.value))) : 0.8;
+    chooseTrack(0);
   }
 
   // ==========================================================================
@@ -1626,9 +1631,7 @@
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
           renderTrack(0, true);
-          // Like guns.lol, the first interaction with the page also starts the
-          // already-loaded background track; the audio play call stays inside
-          // the original pointer event rather than waiting for a later callback.
+          // Start the prepared background track from the visitor's first gesture.
           const unlockOnFirstGesture = event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek')) return;
             const started = attemptStart();
