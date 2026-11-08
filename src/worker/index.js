@@ -1271,6 +1271,16 @@ export default {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
           if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
+          const libraryRows = await createSupabase(env).select('studio_library','select=id,title,media_url,artwork_url');
+          const references = (libraryRows || []).filter(item =>
+            [item.media_url,item.artwork_url].some(value => String(value || '').includes(key))
+          );
+          if (references.length) {
+            return json({
+              error: 'لا يمكن حذف هذا الملف لأنه مستخدم في مكتبة الفنان.',
+              inUse: references.map(item => ({ id:item.id, title:item.title || 'Untitled' }))
+            },409);
+          }
           await createSupabaseStorage(env).remove(key);
           await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
           return json({ ok: true, key });
@@ -1387,7 +1397,18 @@ export default {
           }
           const key = 'uploads/' + crypto.randomUUID() + '.' + (ext || 'bin');
           const signed = await createSupabaseStorage(env).createSignedUploadUrl(key);
-          const contentType = mime && mime !== 'application/octet-stream' ? mime : 'application/octet-stream';
+          const audioMimeByExt = {
+            mp3:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',m4p:'audio/mp4',aac:'audio/aac',m4r:'audio/mp4',
+            wav:'audio/wav',wave:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',
+            aiff:'audio/aiff',aif:'audio/aiff',alac:'audio/mp4',wma:'audio/x-ms-wma',amr:'audio/amr','3gp':'audio/3gpp',
+            mka:'audio/x-matroska',caf:'audio/x-caf',au:'audio/basic',mid:'audio/midi',midi:'audio/midi',
+            ape:'audio/ape',mpc:'audio/x-musepack',wv:'audio/wavpack',dsf:'audio/dsf',dff:'audio/dff',
+            tta:'audio/tta',tak:'audio/tak',ra:'audio/vnd.rn-realaudio',ram:'audio/vnd.rn-realaudio',
+            ac3:'audio/ac3',eac3:'audio/eac3',dts:'audio/vnd.dts',voc:'audio/x-voc',snd:'audio/basic',spx:'audio/ogg',
+            jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',
+            mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',m4v:'video/mp4'
+          };
+          const contentType = mime && mime !== 'application/octet-stream' ? mime : (audioMimeByExt[ext] || 'application/octet-stream');
           return json({
             ok: true,
             uploadUrl: signed.signedUrl,
