@@ -204,7 +204,6 @@ root.LuKaStudioSections.library=function(ctx){
  }
  async function uploadOptionalFile(file,onProgress){
   if(!file)return null;
-  if(file.size>100*1024*1024)throw new Error('الحد الأقصى لحجم الملف 100MB.');
   const signResponse=await fetch('/api/admin/upload/sign',{
    method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
    body:JSON.stringify({name:file.name,type:file.type||'',size:file.size})
