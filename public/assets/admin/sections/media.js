@@ -40,20 +40,27 @@ root.LuKaStudioSections.media=function(ctx){
   const file=form.elements.file.files?.[0];if(!file){toast('Choose a file first.',true);return;}
   if(file.size>100*1024*1024){toast('الحد الأقصى لحجم الملف 100MB.',true);return;}
   const button=form.querySelector('[data-media-upload]'),status=$('#uploadStatus'),progress=$('#uploadProgress'),bar=progress?.parentElement;
-  form.dataset.uploading='1';if(button){button.disabled=true;button.textContent='Uploading…';}
-  if(status)status.textContent='Preparing '+file.name+'…';if(progress)progress.style.width='0%';
-  const data=new FormData();data.append('file',file,file.name);
+  form.dataset.uploading='1';if(button){button.disabled=true;button.textContent='Preparing upload…';}
+  if(status)status.textContent='Requesting a secure upload link for '+file.name+'…';if(progress)progress.style.width='0%';
   try{
-   const result=await new Promise((resolve,reject)=>{
-    const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload');xhr.withCredentials=true;xhr.timeout=15*60*1000;
+   const signResponse=await fetch('/api/admin/upload/sign',{
+    method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
+    body:JSON.stringify({name:file.name,type:file.type||'',size:file.size})
+   });
+   const signed=await signResponse.json().catch(()=>({}));
+   if(!signResponse.ok||!signed.ok||!signed.uploadUrl)throw new Error(signed.error||signed.detail||'تعذر تجهيز رابط رفع الملف.');
+   if(button)button.textContent='Uploading…';
+   await new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();xhr.open('PUT',signed.uploadUrl);xhr.timeout=15*60*1000;
+    xhr.setRequestHeader('content-type',signed.contentType||file.type||'application/octet-stream');
     xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';}};
-    xhr.onload=()=>{let payload={};try{payload=JSON.parse(xhr.responseText||'{}')}catch{}if(xhr.status<200||xhr.status>=300){reject(new Error(payload.error||payload.detail||('Upload failed ('+xhr.status+').')));return;}if(!payload.ok||!payload.url){reject(new Error(payload.error||'The server did not confirm the uploaded file.'));return;}resolve(payload);};
-    xhr.onerror=()=>reject(new Error('Network error during upload. Check your connection and retry.'));
+    xhr.onload=()=>{if(xhr.status<200||xhr.status>=300){reject(new Error('فشل حفظ الملف في التخزين ('+xhr.status+').'));return;}resolve();};
+    xhr.onerror=()=>reject(new Error('تعذر الاتصال بتخزين Supabase. تحقق من الاتصال وإعدادات CORS.'));
     xhr.ontimeout=()=>reject(new Error('Upload timed out. Check your connection and file size.'));
     xhr.onabort=()=>reject(new Error('Upload was cancelled.'));
-    xhr.send(data);
+    xhr.send(file);
    });
-   if(status)status.textContent='Uploaded successfully: '+(result.name||file.name);toast('File uploaded successfully');
+   if(status)status.textContent='Uploaded successfully: '+(signed.name||file.name);toast('File uploaded successfully');
    form.reset();const meta=$('#mediaFileMeta');if(meta)meta.textContent='No file selected';if(progress)progress.style.width='100%';if(bar)bar.setAttribute('aria-valuenow','100');
    await loadMedia();
   }catch(error){if(status)status.textContent=error.message;toast(error.message,true);}
