@@ -260,22 +260,35 @@ export function createVisualInteractions(dependencies) {
     },
 
     handleClick(e, anchor) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const href = anchor.getAttribute('href');
-      if (!href || href === '#') return;
-      const targetId = href.slice(1);
+      if (!href || href === '#' || !href.startsWith('#')) return;
+
+      let targetId;
+      try {
+        targetId = decodeURIComponent(href.slice(1));
+      } catch {
+        return;
+      }
       const target = document.getElementById(targetId);
       if (!target) return;
 
       e.preventDefault();
       const header = $(SELECTORS.header);
-      const headerHeight = header ? header.offsetHeight : 0;
-      const targetPosition = target.getBoundingClientRect().top + window.scrollY - headerHeight - 20;
+      const headerHeight = header ? header.getBoundingClientRect().height : 0;
+      const targetPosition = Math.max(
+        0,
+        target.getBoundingClientRect().top + window.scrollY - headerHeight - 20
+      );
 
       window.scrollTo({
         top: targetPosition,
         behavior: prefersReducedMotion ? 'auto' : 'smooth',
       });
-      if (history.pushState) history.pushState(null, '', href);
+
+      if (history.pushState && window.location.hash !== href) {
+        history.pushState(null, '', href);
+      }
     },
   };
 
