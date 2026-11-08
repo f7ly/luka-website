@@ -94,6 +94,7 @@ assert.ok(platformCss.includes('@media(max-width:800px)')&&platformCss.includes(
 for(const route of ['/api/login','/api/team/login','/api/team/accept','/api/session','/api/admin/team','/api/admin/team/invite','/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/metrics/import','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status']){
   assert.ok(worker.includes(route),'Missing Worker route: '+route);
 }
+assert.ok(read('src/worker/services/admin-diagnostics.js').includes("['studio_members', 'id']"),'System diagnostics must probe the studio_members table used by team access.');
 assert.ok(worker.includes('getAdminSession')&&worker.includes("role==='analyst'")&&worker.includes("role==='support'")&&worker.includes("role==='editor'"),'Worker must enforce server-side role-based access');
 assert.ok(worker.includes("auth/v1/invite?redirect_to=")&&worker.includes("auth/v1/token?grant_type=password"),'Team access must use Supabase Auth invitations and password login');
 assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile_config' ? 12000"),'Worker must persist structured artist profile config');
