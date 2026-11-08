@@ -211,17 +211,7 @@ import { createPublicData } from '../sections/public-data.js';
     Player, renderArtistProfile, HeaderNavigationMotion, initializeFrequencyDeck
   });
 
-  document.addEventListener('click', event => {
-    const button = event.target.closest('[data-frequency-play]');
-    if (!button) return;
-    const item = (window.__lukaFrequencyItems || []).find(entry => String(entry.id) === button.dataset.frequencyPlay);
-    if (!item?.media_url) return;
-    const audio = $('#frequencyDeckAudio');
-    if (!audio) return;
-    audio.src = safeURL(item.media_url);
-    setTimeout(() => audio.play().catch(() => {}), 0);
-    const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
-  });
+  // Frequency playback is owned exclusively by frequency-deck.js.
   
   // 16. INITIALIZATION
   // ==========================================================================
