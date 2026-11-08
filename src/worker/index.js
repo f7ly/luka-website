@@ -1371,6 +1371,36 @@ export default {
           return json({ ok: true, updated: rows.length });
         }
 
+        // Create a short-lived signed URL so the browser uploads directly to Supabase Storage.
+        // The service-role key never leaves this Worker.
+        if (path === '/api/admin/upload/sign' && request.method === 'POST') {
+          const body = await request.json();
+          const fileName = cleanText(body.name, 180);
+          const fileSize = Number(body.size);
+          const mime = cleanText(body.type, 120).toLowerCase();
+          const ext = safeExt(fileName);
+          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','ape','mpc','wv','dsf','dff','tta','tak','ra','ram','ac3','eac3','dts','m4r','voc','snd','spx','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
+          if (!fileName || !Number.isFinite(fileSize) || fileSize <= 0) return json({ error: 'بيانات الملف غير مكتملة.' }, 400);
+          if (fileSize > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
+          if (!(mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/')) && !allowedExt.includes(ext)) {
+            return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
+          }
+          const key = 'uploads/' + crypto.randomUUID() + '.' + (ext || 'bin');
+          const signed = await createSupabaseStorage(env).createSignedUploadUrl(key);
+          const contentType = mime && mime !== 'application/octet-stream' ? mime : 'application/octet-stream';
+          return json({
+            ok: true,
+            uploadUrl: signed.signedUrl,
+            key,
+            url: '/media/' + key,
+            name: fileName,
+            size: fileSize,
+            contentType
+          });
+        }
+
+        // Legacy server-proxied upload endpoint retained for older clients.
+        // New dashboard clients use /api/admin/upload/sign and upload directly to Storage.
         // Upload
         if (path === '/api/admin/upload' && request.method === 'POST') {
           const form = await request.formData();
