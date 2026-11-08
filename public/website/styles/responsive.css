@@ -1,0 +1,78 @@
+/* =========================================
+   RESPONSIVE - TABLET (max 1024px)
+   ========================================= */
+@media (max-width: 1024px) {
+  .music-layout, .support-layout, .yt-layout { grid-template-columns: 1fr; gap: var(--gap-md); }
+  .yt-grid { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 10px; }
+  .yt-card { flex: 0 0 45%; scroll-snap-align: start; }
+  .gallery-grid { grid-template-columns: repeat(2, 1fr); }
+  .hero-title { font-size: clamp(60px, 16vw, 160px); }
+}
+
+/* =========================================
+   RESPONSIVE - MOBILE (max 768px)
+   ========================================= */
+@media (max-width: 768px) {
+  .header { padding: 20px var(--padding-x); }
+  .menu-btn { display: flex; }
+  .menu-btn.active span:first-child { transform: translateY(4px) rotate(45deg); }
+  .menu-btn.active span:last-child { transform: translateY(-4px) rotate(-45deg); }
+  
+  .nav {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100vh; background: var(--bg);
+    flex-direction: column; justify-content: center; align-items: center; gap: 30px;
+    z-index: calc(var(--z-nav) + 1); opacity: 0; visibility: hidden; transition: opacity 0.4s var(--ease), visibility 0.4s var(--ease);
+  }
+  .nav.active { opacity: 1; visibility: visible; }
+  .nav a { font-size: 24px; font-family: var(--font-main); text-transform: none; color: var(--text); letter-spacing: 0; }
+  .nav a::after { display: none; }
+
+  .hero { padding-top: 100px; }
+  .hero-title { font-size: clamp(50px, 16vw, 100px); }
+  .hero-subtitle { font-size: 10px; padding: 5px 12px; }
+  .scroll-indicator { display: none; }
+  .section { padding: 80px var(--padding-x); }
+  .section-header { flex-direction: column; align-items: flex-start; margin-bottom: 40px; }
+  
+  .gallery-grid { grid-template-columns: 1fr; grid-auto-rows: 250px; }
+  .gallery-item.tall, .gallery-item.wide { grid-row: auto; grid-column: auto; }
+  
+  .vinyl-wrap { max-width: 100%; margin: 0 auto; }
+  .track-details { flex-direction: column; align-items: flex-start; gap: 15px; }
+  .footer-inner { flex-direction: column; gap: 20px; text-align: center; }
+  
+  .cursor, .cursor-follower { display: none; }
+  body, a, button, input, textarea, select { cursor: auto; }
+  
+  .floating-controls { bottom: 16px; right: 16px; }
+  .icon-btn { width: 34px; height: 34px; }
+  .lang-btn { padding: 0 10px; }
+}
+
+/* =========================================
+   RESPONSIVE - SMALL MOBILE (max 480px)
+   ========================================= */
+@media (max-width: 480px) {
+  :root { --padding-x: 20px; --padding-y: 60px; }
+  .hero-title { font-size: clamp(44px, 14vw, 80px); }
+  .section-title { font-size: clamp(32px, 8vw, 48px); }
+  .btn-circle { padding: 8px 8px 8px 18px; font-size: 10px; }
+  .btn-circle svg { width: 30px; height: 30px; }
+  .btn-submit { padding: 14px 18px; font-size: 13px; }
+  .support-info h3 { font-size: 24px; }
+  .track-details h4 { font-size: 18px; }
+  .play-btn { width: 50px; height: 50px; }
+  .play-btn svg { width: 22px; height: 22px; }
+}
+
+/* CMS section descriptions */
+.cms-section-desc{flex-basis:100%;width:100%;max-width:680px;margin:14px 0 0;color:#888;font-size:14px;line-height:1.8}
+
+
+/* CMS visibility and inline YouTube playback cards */
+[hidden]{display:none!important}
+.yt-card{appearance:none;-webkit-appearance:none;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:inherit;cursor:pointer}
+.yt-inline-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:22px;text-shadow:0 2px 12px #000;opacity:.9}
+.yt-card:hover .yt-inline-play{transform:scale(1.15)}
+
+

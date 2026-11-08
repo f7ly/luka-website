@@ -13,6 +13,7 @@ const TABLES = [
   ['studio_activity', 'id'],
   ['tickets', 'id'],
   ['admin_sessions', 'token_hash'],
+  ['studio_members', 'id'],
   ['youtube_oauth', 'id'],
   ['youtube_oauth_states', 'state']
 ];

@@ -1271,6 +1271,16 @@ export default {
           let key = '';
           try { key = decodeURIComponent(mediaMatch[1]); } catch { return json({ error: 'معرّف الملف غير صالح.' }, 400); }
           if (!key.startsWith('uploads/') || key.includes('..') || key.includes('\\\\')) return json({ error: 'مسار الملف غير مسموح.' }, 400);
+          const libraryRows = await createSupabase(env).select('studio_library','select=id,title,media_url,artwork_url');
+          const references = (libraryRows || []).filter(item =>
+            [item.media_url,item.artwork_url].some(value => String(value || '').includes(key))
+          );
+          if (references.length) {
+            return json({
+              error: 'لا يمكن حذف هذا الملف لأنه مستخدم في مكتبة الفنان.',
+              inUse: references.map(item => ({ id:item.id, title:item.title || 'Untitled' }))
+            },409);
+          }
           await createSupabaseStorage(env).remove(key);
           await recordStudioActivity(env, 'deleted', 'media', key, 'Deleted media file');
           return json({ ok: true, key });
@@ -1371,12 +1381,53 @@ export default {
           return json({ ok: true, updated: rows.length });
         }
 
+        // Create a short-lived signed URL so the browser uploads directly to Supabase Storage.
+        // The service-role key never leaves this Worker.
+        if (path === '/api/admin/upload/sign' && request.method === 'POST') {
+          const body = await request.json();
+          const fileName = cleanText(body.name, 180);
+          const fileSize = Number(body.size);
+          const mime = cleanText(body.type, 120).toLowerCase();
+          const ext = safeExt(fileName);
+          const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','ape','mpc','wv','dsf','dff','tta','tak','ra','ram','ac3','eac3','dts','m4r','voc','snd','spx','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];
+          if (!fileName || !Number.isFinite(fileSize) || fileSize <= 0) return json({ error: 'بيانات الملف غير مكتملة.' }, 400);
+          if (!(mime.startsWith('audio/') || mime.startsWith('image/') || mime.startsWith('video/')) && !allowedExt.includes(ext)) {
+            return json({ error: 'نوع الملف غير مدعوم. ارفع ملف صوت أو صورة أو فيديو.' }, 415);
+          }
+          const key = 'uploads/' + crypto.randomUUID() + '.' + (ext || 'bin');
+          const signed = await createSupabaseStorage(env).createSignedUploadUrl(key);
+          const audioMimeByExt = {
+            mp3:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',m4p:'audio/mp4',aac:'audio/aac',m4r:'audio/mp4',
+            wav:'audio/wav',wave:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',
+            aiff:'audio/aiff',aif:'audio/aiff',alac:'audio/mp4',wma:'audio/x-ms-wma',amr:'audio/amr','3gp':'audio/3gpp',
+            mka:'audio/x-matroska',caf:'audio/x-caf',au:'audio/basic',mid:'audio/midi',midi:'audio/midi',
+            ape:'audio/ape',mpc:'audio/x-musepack',wv:'audio/wavpack',dsf:'audio/dsf',dff:'audio/dff',
+            tta:'audio/tta',tak:'audio/tak',ra:'audio/vnd.rn-realaudio',ram:'audio/vnd.rn-realaudio',
+            ac3:'audio/ac3',eac3:'audio/eac3',dts:'audio/vnd.dts',voc:'audio/x-voc',snd:'audio/basic',spx:'audio/ogg',
+            jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',
+            mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',m4v:'video/mp4'
+          };
+          const contentType = mime && mime !== 'application/octet-stream' ? mime : (audioMimeByExt[ext] || 'application/octet-stream');
+          return json({
+            ok: true,
+            uploadUrl: signed.signedUrl,
+            uploadToken: signed.token,
+            tusEndpoint: signed.tusEndpoint,
+            key,
+            url: '/media/' + key,
+            name: fileName,
+            size: fileSize,
+            contentType
+          });
+        }
+
+        // Legacy server-proxied upload endpoint retained for older clients.
+        // New dashboard clients use /api/admin/upload/sign and upload directly to Storage.
         // Upload
         if (path === '/api/admin/upload' && request.method === 'POST') {
           const form = await request.formData();
           const file = form.get('file');
           if (!(file instanceof File)) return json({ error: 'اختر ملفًا أولاً' }, 400);
-          if (file.size > 100 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الملف 100MB' }, 413);
           const mime = String(file.type || '').toLowerCase();
           const ext = safeExt(file.name);
           const allowedExt = ['mp3','m4a','m4b','m4p','aac','wav','wave','ogg','oga','opus','flac','aiff','aif','alac','wma','amr','3gp','mka','caf','au','mid','midi','ape','mpc','wv','dsf','dff','tta','tak','ra','ram','ac3','eac3','dts','m4r','voc','snd','spx','jpg','jpeg','png','webp','gif','mp4','webm','mov','m4v'];

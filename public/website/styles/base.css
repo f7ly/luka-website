@@ -1,0 +1,146 @@
+/* =========================================
+   LuKa® - Cinematic Artist Universe (V8)
+   Full Optimized CSS + Light Mode + RTL + YouTube Cover
+   ========================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@100;300;400;500&family=Cairo:wght@300;400;500;600;700&display=swap');
+
+/* =========================================
+   ROOT VARIABLES (DARK MODE DEFAULT)
+   ========================================= */
+:root {
+  --bg: #030303;
+  --bg-alt: #080808;
+  --surface: #0a0a0a;
+  --surface-hover: #111111;
+  --text: #ffffff;
+  --text-muted: #888888;
+  --text-dim: #555555;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --accent: #ffffff;
+  --success: #4ade80;
+  --error: #f87171;
+  
+  --font-main: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-arabic: 'Cairo', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  
+  --padding-x: clamp(20px, 5vw, 80px);
+  --padding-y: clamp(80px, 12vw, 180px);
+  --gap-sm: 15px;
+  --gap-md: 30px;
+  --gap-lg: 60px;
+  
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 0.3s;
+  --duration-med: 0.6s;
+  --duration-slow: 1s;
+  
+  --z-cursor: 9999;
+  --z-preloader: 9998;
+  --z-nav: 1000;
+  --z-progress: 1000;
+  --z-tickets: 9990;
+  --z-player: 9980;
+  --z-controls: 9995;
+}
+
+/* =========================================
+   LIGHT MODE VARIABLES
+   ========================================= */
+body.light-mode {
+  --bg: #f5f5f5;
+  --bg-alt: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #eaeaea;
+  --text: #050505;
+  --text-muted: #555555;
+  --text-dim: #888888;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.3);
+  --accent: #050505;
+}
+
+/* =========================================
+   ARABIC FONT (RTL)
+   ========================================= */
+html[lang="ar"] body {
+  font-family: var(--font-arabic);
+}
+
+html[lang="ar"] .hero-title,
+html[lang="ar"] .section-title,
+html[lang="ar"] .logo,
+html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3, html[lang="ar"] h4 {
+  font-family: var(--font-arabic);
+}
+
+html[lang="ar"] .section-title .italic {
+  font-style: normal;
+}
+
+/* =========================================
+   RESET & BASE
+   ========================================= */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  -ms-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-main);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease);
+}
+
+img, video, svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+  outline: none;
+  border: none;
+  background: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--text);
+  color: var(--bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+

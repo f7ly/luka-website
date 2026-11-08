@@ -27,11 +27,24 @@ const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
 const publicHtml=read('public/index.html');
-const publicScript=read('public/script.js');
+const publicScript=read('public/website/runtime/site-runtime.js');
+const publicEntry=read('public/website/core/app.js');
+const publicStyles=read('public/website/styles/site.css');
 const ticketScript=read('public/ticket.js');
 const profileCss=read('public/assets/artist-profile.css');
+const artistProfileModule=read('public/website/sections/artist-profile.js');
+const navigationPreferencesModule=read('public/website/sections/navigation-preferences.js');
+const visualInteractionsModule=read('public/website/sections/visual-interactions.js');
+const ticketFormModule=read('public/website/sections/ticket-form.js');
+const youtubeIntegrationModule=read('public/website/sections/youtube-integration.js');
+const audioPlayerModule=read('public/website/sections/audio-player.js');
+const frequencyDeckModule=read('public/website/sections/frequency-deck.js');
+const myTicketsModule=read('public/website/sections/my-tickets.js');
+const publicDataModule=read('public/website/sections/public-data.js');
 const inviteHtml=read('public/accept-invite.html');
-const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
+const migration=read('supabase/migrations/20261107121151_studio_team_access.sql');
+const migrationHistory=['20261106223248_restrict_rls_auto_enable_function.sql','20261106223625_luka_core_schema_v1.sql','20261106223645_luka_service_role_policies_v1.sql','20261106225949_reset_luka_identity_sequences.sql','20261107095409_create_luka_media_storage_bucket.sql','20261107113742_add_aggregate_artist_places_analytics.sql','20261107113917_add_artist_lyrics_and_milestones.sql','20261107114116_add_artist_measurement_reports.sql','20261107121151_studio_team_access.sql'].map(name=>read('supabase/migrations/'+name));
+const campaignMigration=read('supabase/migrations/20261107000100_artist_campaigns.sql');
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/admin.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
@@ -52,7 +65,7 @@ assert.ok(!publicHtml.includes('id="subject"')&&!publicHtml.includes('Track it h
 assert.ok(!ticketScript.includes('GMT+3')&&!inboxSection.includes('GMT+3'),'Ticket timestamps must show local time only without a timezone suffix.');
 assert.ok(!ticketScript.includes('adminUpdateStatus')&&ticketScript.includes("statusSelect.addEventListener('change'")&&ticketScript.includes("JSON.stringify({status:selectedStatus})")&&worker.includes("const verification = await supabase.select('tickets','select=id,status&id=eq.'+id+'&limit=1')"),'Ticket status must autosave on selection and be verified against the database.');
 assert.ok(!ticketPage.includes('TRACK YOUR TICKET')&&!ticketPage.includes('Track your ticket'),'Ticket page must not show redundant tracking prompts.');
-assert.ok(publicScript.includes('renderTrack(0, true)')&&!publicScript.includes('AudioContext')&&!publicScript.includes("event.target !== audio"),'Frequency playback must use native audio for background reliability without pausing on unrelated media.');
+assert.ok(frequencyDeckModule.includes('renderTrack(0, true)')&&!frequencyDeckModule.includes('AudioContext')&&!frequencyDeckModule.includes('event.target !== audio'),'Frequency playback must use native audio for background reliability without pausing on unrelated media.');
 assert.ok(platform.includes("const pages={")&&platform.includes('team:loadTeam'),'Studio page registry must include team management');
 assert.ok(platform.includes('library:loadLibrary')&&!platform.includes('loadLibraryPage'),'Library route must reference the exported module function; an unresolved identifier here prevents the entire login bootstrap from running');
 for(const page of sectionNames){
@@ -65,7 +78,26 @@ const frontendSource=platform+Object.values(sectionSources).join('\\n')+overview
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
-assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('new FormData()'),'Media vault must upload real files with progress');
+assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes("fetch('/api/admin/upload/sign'")&&mediaSection.includes("xhr.open('PUT',signed.uploadUrl)"),'Media vault must use signed direct uploads with progress');
+assert.ok(librarySection.includes("fetch('/api/admin/upload/sign'")&&librarySection.includes("xhr.open('PUT',signed.uploadUrl)"),'Audio library must upload directly to signed Supabase Storage URLs');
+assert.ok(worker.includes("path === '/api/admin/upload/sign'")&&worker.includes('createSignedUploadUrl(key)'),'Worker must issue authenticated signed upload URLs without exposing the service key');
+assert.ok(worker.includes("const references = (libraryRows || []).filter")&&worker.includes("},409)"),'Media vault must prevent deleting assets referenced by library entries');
+assert.ok(worker.includes("audioMimeByExt")&&worker.includes("const contentType = mime"),'Signed uploads must preserve a safe media MIME type when the browser omits it');
+assert.ok(librarySection.includes("new Blob([file],{type:signed.contentType")&&mediaSection.includes("new Blob([file],{type:signed.contentType"),'Signed uploads must attach the resolved MIME type to the stored object');
+assert.ok(worker.includes('tusEndpoint')&&worker.includes('uploadToken'),'Worker must issue a signed token and direct Storage TUS endpoint');
+assert.ok(librarySection.includes('async function uploadResumable')&&mediaSection.includes('async function uploadResumable'),'Library and Media Vault must support resumable large-file uploads');
+assert.ok(librarySection.includes('file.size>6*1024*1024')&&mediaSection.includes('file.size>6*1024*1024'),'Files above Supabase standard upload threshold must use TUS resumable uploads');
+assert.ok(librarySection.includes('id="librarySearch"')&&librarySection.includes('id="libraryStatusFilter"'),'Audio library must provide working search and status filters');
+assert.ok(librarySection.includes('previewLibraryItem')&&platform.includes("if(a==='preview-library')return previewLibraryItem(id)"),'Audio library must provide a wired in-dashboard preview player');
+assert.ok(sectionCss.includes('#librarySearch')&&sectionCss.includes('.library-audio-preview'),'Audio library search and preview must have responsive scoped styling');
+assert.ok(librarySection.includes("sourceMode==='upload'")&&librarySection.includes("sourceMode==='direct'")&&librarySection.includes("const platformLink=String(data.external_url||'').trim()")&&librarySection.includes("key==='platform'?false:mode!==key")&&!librarySection.includes("data.external_url='';"),'Audio library must allow a native audio file and a Spotify / Apple Music link on the same item.');
+assert.ok(librarySection.includes('previewControllers.platform?.abort()')&&librarySection.includes('previewControllers.direct?.abort()'),'Audio library metadata previews must cancel stale requests.');
+assert.ok(librarySection.includes('xhr.upload.onprogress')&&librarySection.includes('file.size>6*1024*1024')&&!librarySection.includes('100*1024*1024')&&!worker.includes('100 * 1024 * 1024'),'Audio library uploads must report progress, use TUS for large files, and avoid a fixed 100MB application cap.');
+assert.ok(librarySection.includes('syncCategory')&&librarySection.includes('uploadInput.accept'),'Changing collection must update the accepted media type.');
+assert.ok(mediaSection.includes('state.mediaCursor')&&mediaSection.includes('loadMoreMedia')&&mediaSection.includes('data-action="load-more-media"'),'Media vault must support server pagination beyond the first 100 files.');
+assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('data-media-upload')&&mediaSection.includes('form.dataset.uploading'),'Media vault uploads must report progress and prevent duplicate submissions.');
+assert.ok(platform.includes("if(a==='load-more-media')return loadMoreMedia()")&&platform.includes("if(e.target.id==='mediaSearch')"),'Media vault pagination and live search actions must be wired into Studio.');
+assert.ok(sectionCss.includes('.media-pagination')&&sectionCss.includes('.library-link-preview'),'Audio library and media vault controls must have scoped responsive styling.');
 assert.ok(analyticsSection.includes('parseCsv')&&analyticsSection.includes('/api/admin/metrics/import'),'Audience analytics must own CSV parsing and report import.');
 assert.ok(overviewSection.includes('async function loadOverview')&&overviewSection.includes('healthSummary'),'Overview must own its page rendering and system summary.');
 assert.ok(profileSection.includes('profileExperienceForm')&&profileSection.includes('profile_config'),'Artist profile editor must persist its structured configuration');
@@ -75,6 +107,7 @@ assert.ok(platformCss.includes('@media(max-width:800px)')&&platformCss.includes(
 for(const route of ['/api/login','/api/team/login','/api/team/accept','/api/session','/api/admin/team','/api/admin/team/invite','/api/admin/content','/api/admin/settings','/api/admin/studio-library','/api/admin/analytics','/api/admin/metrics/import','/api/admin/media','/api/admin/tickets','/api/admin/diagnostics','/api/admin/activity','/api/admin/youtube/status']){
   assert.ok(worker.includes(route),'Missing Worker route: '+route);
 }
+assert.ok(read('src/worker/services/admin-diagnostics.js').includes("['studio_members', 'id']"),'System diagnostics must probe the studio_members table used by team access.');
 assert.ok(worker.includes('getAdminSession')&&worker.includes("role==='analyst'")&&worker.includes("role==='support'")&&worker.includes("role==='editor'"),'Worker must enforce server-side role-based access');
 assert.ok(worker.includes("auth/v1/invite?redirect_to=")&&worker.includes("auth/v1/token?grant_type=password"),'Team access must use Supabase Auth invitations and password login');
 assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile_config' ? 12000"),'Worker must persist structured artist profile config');
@@ -82,19 +115,51 @@ assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'W
 assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(frontendSource+publicScript),'Supabase service key must never be in browser code');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
-assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
-assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
+const publicStyleModules=['base.css','interface.css','sections.css','responsive.css','refinements.css'].map(name=>read('public/website/styles/'+name));
+const publicMotionStyles=read('public/website/styles/motion.css');
+const publicStyleLinks=['/website/styles/base.css','/website/styles/interface.css','/website/styles/sections.css','/website/styles/responsive.css','/website/styles/refinements.css'].filter(path=>publicHtml.includes(path));
+const publicMotionLink='/website/styles/motion.css';
+assert.deepEqual(publicStyleLinks,['/website/styles/base.css','/website/styles/interface.css','/website/styles/sections.css','/website/styles/responsive.css','/website/styles/refinements.css'],'Public CSS modules must load in cascade order');
+assert.ok(publicHtml.includes(publicMotionLink)&&publicHtml.indexOf(publicMotionLink)>publicHtml.indexOf('/website/styles/refinements.css')&&publicMotionStyles.includes('scroll-behavior: smooth')&&publicMotionStyles.includes('prefers-reduced-motion: reduce')&&publicMotionStyles.includes('--motion-ease'),'All public sections must share a final smooth-motion layer with reduced-motion accessibility.');
+assert.equal(publicStyleModules.join(''),publicStyles,'Modular CSS must preserve the original stylesheet byte-for-byte');
+assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must retain the artist profile visual system');
+assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../runtime/site-runtime.js'),'Public homepage must load its isolated runtime entry point');
+assert.ok(publicScript.includes('createNavigationPreferences({ $, $$, createElement, debounce, prefersReducedMotion, SELECTORS })')&&navigationPreferencesModule.includes('HeaderNavigationMotion')&&navigationPreferencesModule.includes('Preferences'),'Public header navigation and preferences must run from their own module');
+assert.ok(publicScript.includes('createVisualInteractions({')&&visualInteractionsModule.includes('export function createVisualInteractions')&&visualInteractionsModule.includes('const Preloader = {')&&visualInteractionsModule.includes('const SmoothScroll = {'),'Public visual interactions must live in an injected, independent module.');
+assert.ok(visualInteractionsModule.includes('e.metaKey || e.ctrlKey || e.shiftKey')&&visualInteractionsModule.includes('decodeURIComponent(href.slice(1))')&&visualInteractionsModule.includes('prefersReducedMotion ? \'auto\' : \'smooth\''),'Section navigation must scroll smoothly, respect modifier-key links and reduced-motion preferences.');
+assert.ok(!publicScript.includes('const Preloader = {')&&!publicScript.includes('const Cursor = {')&&!publicScript.includes('const SmoothScroll = {'),'Public runtime must not duplicate visual interaction implementations.');
+assert.ok(publicScript.includes('createTicketForm({ CONFIG, SELECTORS, $, $$, fetchJSON, logError, MyTickets })')&&ticketFormModule.includes('export function createTicketForm')&&ticketFormModule.includes('async handleSubmit(e)'),'Public support ticket workflow must live in its own injected module.');
+assert.ok(publicScript.includes('createYouTubeIntegration({ CONFIG, SELECTORS, $, fetchJSON, logError, escapeHtml, safeURL, formatNumber })')&&youtubeIntegrationModule.includes('export function createYouTubeIntegration')&&youtubeIntegrationModule.includes('renderMainPlayer(video'),'YouTube integration must live in its own injected module.');
+assert.ok(!publicScript.includes('const TicketForm = {')&&!publicScript.includes('const YouTube = {'),'Public runtime must delegate ticket and YouTube features to section modules.');
+assert.ok(publicScript.includes('createAudioPlayer({ SELECTORS, $, safeURL, logError, formatTime })')&&audioPlayerModule.includes('export function createAudioPlayer')&&audioPlayerModule.includes('playCurrent()'),'Featured audio/video player must live in its own injected module.');
+assert.ok(!publicScript.includes('const Player = {'),'Public runtime must delegate featured media playback to the audio player module.');
+assert.ok(publicDataModule.includes('initializeFrequencyDeck(audioItems, { $, safeURL })')&&frequencyDeckModule.includes('export function initializeFrequencyDeck')&&frequencyDeckModule.includes('const fadeDuration = 2400')&&frequencyDeckModule.includes('gestureHandler')&&frequencyDeckModule.includes('navigator.userActivation?.isActive'),'Frequencies deck must use native audio, retain fade-in, and recover first-gesture autoplay even when CMS data arrives late.');
+assert.ok(!frequencyDeckModule.includes('open.spotify.com/embed')&&!frequencyDeckModule.includes('frequencyPlatformFrame')&&publicHtml.includes('id="frequencyPlatformOpen"'),'Spotify URLs must never render a third-party iframe; the native LuKa player must retain a plain platform link.');
+assert.ok(audioPlayerModule.includes('const embed = this.platformEmbed(externalDestination)')&&!audioPlayerModule.includes('spotifyEmbed'),'Featured Spotify links must open externally instead of replacing the LuKa player with a Spotify embed.');
+assert.ok(!publicScript.includes("const playerRoot = $('#frequencyDeck')"),'Public runtime must not own the frequency deck implementation.');
+assert.ok(publicScript.includes('createMyTickets({ $, SELECTORS })')&&myTicketsModule.includes('export function createMyTickets')&&myTicketsModule.includes('STORAGE_KEY'),'Saved ticket storage and its button must live in an independent module.');
+assert.ok(publicScript.includes('createPublicData({')&&publicDataModule.includes('export function createPublicData')&&publicDataModule.includes('async load()')&&publicDataModule.includes('renderPublicLibrary'),'Public CMS rendering and published content orchestration must live in its own module.');
+assert.ok(!publicScript.includes('const PublicData = {')&&!publicScript.includes('const MyTickets = {'),'Public runtime must not own saved-ticket or CMS rendering implementations.');
+assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logError })")&&artistProfileModule.includes('renderArtistProfile(settings)')&&artistProfileModule.includes('lukaProfileExperience'),'Public site must load its isolated artist profile module');
+assert.ok(artistProfileModule.includes('lpe-effect-')&&artistProfileModule.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
-assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
+assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM PUBLIC, anon, authenticated'),'Only service_role may access team membership records');
+assert.equal(migrationHistory.length,9,'All nine production Supabase migration versions must be present locally.');
+assert.ok(migrationHistory.every(sql=>sql.trim().length>100),'Every production Supabase migration must contain its schema definition.');
+assert.ok(migrationHistory[1].includes('CREATE TABLE IF NOT EXISTS public.content')&&migrationHistory[2].includes('CREATE POLICY service_role_only'),'Core schema and service-role RLS policies must be reproducible in preview databases.');
+assert.ok(migrationHistory[4].includes("'luka-media'")&&migrationHistory[5].includes('increment_site_place')&&migrationHistory[6].includes('artist_milestones')&&migrationHistory[7].includes('artist_metrics'),'Storage, audience, milestone and reporting migrations must be present.');
+assert.ok(campaignMigration.includes('idx_artist_campaigns_release_id'),'Campaign release foreign key must be indexed.');
+assert.ok(read('src/worker/services/admin-diagnostics.js').includes("['studio_members', 'id']"),'System diagnostics must probe the studio_members table used by team access.');
+assert.ok(pkg.scripts.build==='npm run check','Cloudflare build command must run the repository verification suite.');
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/overview.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/analytics.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/activity.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
 
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeSection.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
 assert.ok(youtubeSection.includes("setRequestHeader('Content-Range'")&&youtubeSection.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
 
-assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
-assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
+assert.ok(artistProfileModule.includes('applyPointerPose')&&artistProfileModule.includes('initializeProfileAudio'),'Artist profile must provide its original tilt and playlist audio interactions');
+assert.ok(!/guns\\.lol|6sfy/i.test(publicScript+artistProfileModule+profileCss+read('THIRD_PARTY_NOTICES.md')),'Public profile must not retain external profile-clone code or attribution');
+assert.ok(artistProfileModule.includes('data-lpe-prev')&&artistProfileModule.includes('data-lpe-next')&&artistProfileModule.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSection.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
 
 console.log('LuKa Studio platform structure checks passed.');

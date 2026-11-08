@@ -6,6 +6,12 @@ keep_vars = true
 [vars]
 SUPABASE_URL = "https://zqahlelnmxknwunixknl.supabase.co"
 
+# Preview builds must not inherit production Supabase resources.
+# Replace this reserved invalid-domain URL with a dedicated preview project
+# URL if a separate Supabase preview environment is provisioned.
+[previews.vars]
+SUPABASE_URL = "https://preview.invalid"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"

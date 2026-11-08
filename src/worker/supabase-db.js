@@ -176,6 +176,26 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
+    async createSignedUploadUrl(key, { upsert = false } = {}) {
+      const response = await request('/object/upload/sign/' + STORAGE_BUCKET + '/' + storagePath(key), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(upsert ? { 'x-upsert': 'true' } : {}) },
+        body: JSON.stringify({})
+      });
+      const data = await response.json();
+      if (!data?.url) throw new Error('Supabase did not return a signed upload URL.');
+      const signedPath = String(data.url);
+      const storagePathname = signedPath.startsWith('/storage/v1/')
+        ? signedPath
+        : '/storage/v1' + (signedPath.startsWith('/') ? signedPath : '/' + signedPath);
+      const signedUrl = /^https:\/\//i.test(signedPath) ? signedPath : new URL(storagePathname, baseUrl).toString();
+      const token = new URL(signedUrl).searchParams.get('token');
+      if (!token) throw new Error('Supabase did not return a signed upload token.');
+      const storageHost = new URL(baseUrl);
+      if (storageHost.hostname.endsWith('.supabase.co')) storageHost.hostname = storageHost.hostname.replace(/\.supabase\.co$/, '.storage.supabase.co');
+      const tusEndpoint = storageHost.origin + '/storage/v1/upload/resumable';
+      return { signedUrl, token, tusEndpoint };
+    },
     async download(key) {
       return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
     },
