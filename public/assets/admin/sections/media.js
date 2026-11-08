@@ -18,7 +18,7 @@ root.LuKaStudioSections.media=function(ctx){
  function renderShell(){
   $('#page').innerHTML=heading('Media vault','Upload and manage artwork, audio and video files stored in the LuKa media vault.','<button class="btn" data-action="refresh">↻ Refresh</button>')+
    '<section class="panel"><div class="panel-head"><div><small>MEDIA VAULT / LUKA-MEDIA</small><h3>Upload new asset</h3></div><span class="badge live">STORAGE ACTIVE</span></div>'+
-   '<form id="mediaUpload" class="file-drop"><p>Choose an image, audio or video file (maximum 100 MB)</p><input type="file" name="file" accept="audio/*,image/*,video/*" required><div class="media-file-meta muted" id="mediaFileMeta">No file selected</div><div class="progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="uploadProgress"></i></div><button class="btn primary" type="submit" data-media-upload>Upload to vault</button><p id="uploadStatus" class="muted" role="status" aria-live="polite"></p></form></section>'+
+   '<form id="mediaUpload" class="file-drop"><p>Choose an image, audio or video file (no fixed app-level size cap)</p><input type="file" name="file" accept="audio/*,image/*,video/*" required><div class="media-file-meta muted" id="mediaFileMeta">No file selected</div><div class="progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="uploadProgress"></i></div><button class="btn primary" type="submit" data-media-upload>Upload to vault</button><p id="uploadStatus" class="muted" role="status" aria-live="polite"></p></form></section>'+
    '<section class="panel"><div class="panel-head"><div><small>UPLOADED OBJECTS</small><h3>Stored files</h3></div><span class="badge" id="mediaCount">'+state.media.length+' objects</span></div><div class="toolbar"><input id="mediaSearch" type="search" placeholder="Search files by name or type" autocomplete="off"></div><div id="mediaResults">'+empty('Loading files','Reading the media vault…')+'</div></section>';
   const input=$('#mediaUpload')?.elements?.file;
   input?.addEventListener('change',()=>{const file=input.files?.[0],meta=$('#mediaFileMeta');if(meta)meta.textContent=file?file.name+' · '+(file.size/1048576).toFixed(1)+' MB':'No file selected';});
@@ -95,7 +95,6 @@ root.LuKaStudioSections.media=function(ctx){
  async function uploadMedia(e){
   e.preventDefault();const form=e.currentTarget;if(form.dataset.uploading==='1')return;
   const file=form.elements.file.files?.[0];if(!file){toast('Choose a file first.',true);return;}
-  if(file.size>100*1024*1024){toast('الحد الأقصى لحجم الملف 100MB.',true);return;}
   const button=form.querySelector('[data-media-upload]'),status=$('#uploadStatus'),progress=$('#uploadProgress'),bar=progress?.parentElement;
   form.dataset.uploading='1';if(button){button.disabled=true;button.textContent='Preparing upload…';}
   if(status)status.textContent='Requesting a secure upload link for '+file.name+'…';if(progress)progress.style.width='0%';
