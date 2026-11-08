@@ -138,6 +138,7 @@ assert.ok(migrationHistory[1].includes('CREATE TABLE IF NOT EXISTS public.conten
 assert.ok(migrationHistory[4].includes("'luka-media'")&&migrationHistory[5].includes('increment_site_place')&&migrationHistory[6].includes('artist_milestones')&&migrationHistory[7].includes('artist_metrics'),'Storage, audience, milestone and reporting migrations must be present.');
 assert.ok(campaignMigration.includes('idx_artist_campaigns_release_id'),'Campaign release foreign key must be indexed.');
 assert.ok(read('src/worker/services/admin-diagnostics.js').includes("['studio_members', 'id']"),'System diagnostics must probe the studio_members table used by team access.');
+assert.ok(pkg.scripts.build==='npm run check','Cloudflare build command must run the repository verification suite.');
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/overview.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/analytics.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/activity.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
 
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeSection.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
