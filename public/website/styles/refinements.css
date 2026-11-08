@@ -1506,3 +1506,19 @@ body.light-mode .cesium-icon-link.active { color: #171719; }
   .cesium-nav .cesium-active-indicator { transition: none; }
   .is-language-switching main { animation: none; }
 }
+
+
+/* Native LuKa player: platform links stay outside the playback surface. */
+#music .frequency-platform-open{
+  width:max-content;max-width:100%;display:inline-flex;align-items:center;justify-content:center;
+  margin-top:2px;padding:10px 15px;border:1px solid rgba(255,255,255,.2);
+  border-radius:999px;color:var(--text);background:rgba(255,255,255,.055);
+  font:10px var(--font-mono);letter-spacing:.08em;text-decoration:none;
+  transition:background .2s ease,border-color .2s ease,transform .2s ease;
+}
+#music .frequency-platform-open:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.4);transform:translateY(-1px)}
+#music .frequency-platform-open[hidden]{display:none!important}
+#music .frequency-player-status{display:block;max-width:60ch;color:var(--text-muted);font-size:11px;line-height:1.7}
+#music .frequency-player-controls button:disabled{opacity:.3;cursor:not-allowed;transform:none}
+#music .frequency-deck.is-platform-track .frequency-player-timeline{display:grid;grid-template-columns:1fr auto}
+#music .frequency-deck.is-platform-track #frequencyPlayerSeek{display:none}
