@@ -5,16 +5,49 @@ root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);
 root.LuKaStudioSections.library=function(ctx){
  const {state,$,api,json,esc,toast,heading,empty,statusBadge,field,textarea,selectField,table,modal,closeModal}=ctx;
  const fileName=value=>String(value||'').split('/').pop().split('?')[0]||'';
+ function renderLibrary(){
+  const category=state.libraryCategory||'audio',query=String(state.librarySearch||'').trim().toLowerCase(),status=String(state.libraryStatus||'all');
+  const filtered=state.library.filter(item=>{
+   const matchesText=!query||[item.title,item.description,item.media_url,item.external_url].some(value=>String(value||'').toLowerCase().includes(query));
+   const matchesStatus=status==='all'||(Number(item.published)?'published':'draft')===status;
+   return matchesText&&matchesStatus;
+  });
+  const rows=filtered.map(x=>{
+   const published=Number(x.published)?'published':'draft';
+   const preview=x.media_url?'<button class="btn small" data-action="preview-library" data-id="'+esc(x.id)+'">Preview</button>':'';
+   return '<tr data-library-published="'+published+'"><td><span class="table-title">'+esc(x.title||'Untitled')+'</span><small class="muted">'+esc(fileName(x.media_url)||x.external_url||'No media file')+'</small></td><td>'+esc(x.category)+'</td><td>'+(x.artwork_url?'<span class="badge good">Cover</span>':'<span class="muted">No cover</span>')+'</td><td>'+statusBadge(published)+'</td><td>'+esc(String(x.sort_order??0))+'</td><td><div class="row-actions">'+preview+'<button class="btn small" data-action="edit-library" data-id="'+esc(x.id)+'">Edit</button><button class="btn small danger" data-action="delete-library" data-id="'+esc(x.id)+'">Delete</button></div></td></tr>';
+  });
+  const tabs=['audio','video','frequency'].map(k=>'<button class="btn '+(k===category?'primary':'')+'" data-action="library-tab" data-category="'+k+'">'+k.toUpperCase()+'</button>').join(' ');
+  const actions='<button class="btn primary" data-action="new-library">＋ Add item</button>';
+  const filters='<div class="toolbar library-toolbar">'+tabs+'<input id="librarySearch" type="search" value="'+esc(state.librarySearch||'')+'" placeholder="Search title, description or file" autocomplete="off"><select id="libraryStatusFilter"><option value="all" '+(status==='all'?'selected':'')+'>All statuses</option><option value="published" '+(status==='published'?'selected':'')+'>Published</option><option value="draft" '+(status==='draft'?'selected':'')+'>Draft</option></select><span class="muted" id="libraryCount">'+filtered.length+' / '+state.library.length+' items</span></div>';
+  $('#page').innerHTML=heading('Audio & Video',category==='audio'?'Manage audio, artwork, playback, playlist order and visibility.':'Manage your media files, artwork, order and visibility.',actions)+filters+'<div id="libraryRows">'+(rows.length?table(['TITLE / FILE','COLLECTION','ARTWORK','STATUS','ORDER','ACTIONS'],rows):empty('No matching items','Try another search or add a new library item.'))+'</div>';
+  const search=$('#librarySearch'),statusFilter=$('#libraryStatusFilter');
+  const applyFilters=()=>{
+   const q=String(search?.value||'').trim().toLowerCase(),s=String(statusFilter?.value||'all');
+   state.librarySearch=q;state.libraryStatus=s;
+   const tableRows=document.querySelectorAll('#libraryRows tr[data-library-published]');
+   let visible=0;
+   tableRows.forEach(row=>{const show=(!q||row.textContent.toLowerCase().includes(q))&&(s==='all'||row.dataset.libraryPublished===s);row.hidden=!show;if(show)visible++;});
+   const count=$('#libraryCount');if(count)count.textContent=visible+' / '+state.library.length+' items';
+  };
+  search?.addEventListener('input',applyFilters);statusFilter?.addEventListener('change',applyFilters);
+ }
  async function loadLibrary(){
   const requested=new URLSearchParams(location.search).get('category')||state.libraryCategory||'audio';
   const category=['audio','video','frequency'].includes(requested)?requested:'audio';
   state.libraryCategory=category;
   const r=await api('/api/admin/studio-library?category='+encodeURIComponent(category));
   state.library=Array.isArray(r.items)?r.items:[];
-  const tabs=['audio','video','frequency'].map(k=>'<button class="btn '+(k===category?'primary':'')+'" data-action="library-tab" data-category="'+k+'">'+k.toUpperCase()+'</button>').join(' ');
-  const rows=state.library.map(x=>'<tr><td><span class="table-title">'+esc(x.title||'Untitled')+'</span><small class="muted">'+esc(fileName(x.media_url)||'No media file')+'</small></td><td>'+esc(x.category)+'</td><td>'+(x.artwork_url?'<span class="badge good">Cover</span>':'<span class="muted">No cover</span>')+'</td><td>'+statusBadge(Number(x.published)?'published':'draft')+'</td><td>'+esc(String(x.sort_order??0))+'</td><td><div class="row-actions"><button class="btn small" data-action="edit-library" data-id="'+esc(x.id)+'">Edit</button><button class="btn small danger" data-action="delete-library" data-id="'+esc(x.id)+'">Delete</button></div></td></tr>');
-  const actions='<button class="btn primary" data-action="new-library">＋ Add item</button>';
-  $('#page').innerHTML=heading('Audio & Video',category==='audio'?'Manage your audio files, cover artwork, playlist order and visibility.':'Manage your media files, artwork, order and visibility.',actions)+'<div class="toolbar library-toolbar">'+tabs+'<span class="muted">'+state.library.length+' items</span></div>'+(rows.length?table(['TITLE / FILE','COLLECTION','ARTWORK','STATUS','ORDER','ACTIONS'],rows):empty('Library is empty','Nothing has been added to this collection yet.'));
+  renderLibrary();
+ }
+ function previewLibraryItem(id){
+  const item=state.library.find(entry=>String(entry.id)===String(id));
+  if(!item)throw new Error('Library item not found.');
+  const media=String(item.media_url||'');
+  const body=media
+   ? '<div class="library-audio-preview"><strong>'+esc(item.title||'Untitled')+'</strong><audio controls preload="metadata" src="'+esc(media)+'" style="width:100%;margin-top:14px"></audio><small class="muted">Playback support depends on the browser and the uploaded codec.</small></div>'
+   : '<p>This item uses an external platform link.</p><a class="btn" href="'+esc(item.external_url||'#')+'" target="_blank" rel="noopener">Open source link</a>';
+  modal('Preview library item',body);
  }
  function libraryForm(x){
   const v=x||{},category=v.category||state.libraryCategory||'audio',audio=category==='audio'||category==='frequency';
@@ -274,6 +307,6 @@ root.LuKaStudioSections.library=function(ctx){
    if(form.isConnected){delete form.dataset.saving;if(saveButton){saveButton.disabled=false;saveButton.textContent='Save item';}}
   }
  }
- return {loadLibrary,libraryForm,saveLibrary};
+ return {loadLibrary,renderLibrary,libraryForm,saveLibrary,previewLibraryItem};
 };
 })(window);
