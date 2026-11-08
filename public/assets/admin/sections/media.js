@@ -1,5 +1,65 @@
-/* LuKa Studio — Media Library section. Owns private media upload and file management. */
-(function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.media=function(ctx){const {state,$,$$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal} = ctx;
-async function loadMedia(){const r=await api('/api/admin/media');state.media=r.objects||[];const rows=state.media.map(x=>'<tr><td><span class="table-title">'+esc(x.name)+'</span></td><td>'+esc(x.contentType||'—')+'</td><td>'+num(x.size)+' bytes</td><td>'+date(x.uploaded)+'</td><td><div class="row-actions"><button class="btn small" data-action="copy-media" data-key="'+esc(x.key)+'">Copy URL</button><button class="btn small danger" data-action="delete-media" data-key="'+esc(x.key)+'">Delete</button></div></td></tr>');$('#page').innerHTML=heading('Media vault','Upload and manage artwork, audio and video files stored in the LuKa media vault.','<button class="btn" data-action="refresh">↻ Refresh</button>')+'<section class="panel"><div class="panel-head"><div><small>MEDIA VAULT / LUKA-MEDIA</small><h3>Upload new asset</h3></div><span class="badge live">STORAGE ACTIVE</span></div><form id="mediaUpload" class="file-drop"><p>Choose an image, audio or video file</p><input type="file" name="file" accept="audio/*,image/*,video/*" required><div class="progress"><i id="uploadProgress"></i></div><button class="btn primary" type="submit">Upload to vault</button><p id="uploadStatus" class="muted"></p></form></section><section class="panel"><div class="panel-head"><div><small>UPLOADED OBJECTS</small><h3>Stored files</h3></div><span class="badge">'+state.media.length+' objects</span></div>'+(rows.length?table(['FILE','TYPE','SIZE','UPLOADED','ACTIONS'],rows):empty('No uploads found','Uploaded files will appear here.'))+'</section>'}
-async function uploadMedia(e){e.preventDefault();const file=e.currentTarget.elements.file.files[0];if(!file)return;const status=$('#uploadStatus'),progress=$('#uploadProgress');status.textContent='Uploading '+file.name+'…';const data=new FormData();data.append('file',file);const result=await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload');xhr.withCredentials=true;xhr.timeout=300000;xhr.upload.onprogress=ev=>{if(ev.lengthComputable)progress.style.width=Math.round(ev.loaded/ev.total*100)+'%'};xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch{}if(xhr.status>=200&&xhr.status<300)resolve(d);else reject(new Error(d.error||'Upload failed ('+xhr.status+')'))};xhr.onerror=()=>reject(new Error('Network error during upload'));xhr.ontimeout=()=>reject(new Error('Upload timed out'));xhr.send(data)});status.textContent='Uploaded: '+result.url;toast('File uploaded successfully');await loadMedia()}
-return {loadMedia,uploadMedia};};})(window);
+/* LuKa Studio — Media vault. Handles paginated listing, uploads and object actions. */
+(function(root){
+'use strict';
+root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);
+root.LuKaStudioSections.media=function(ctx){
+ const {state,$,api,esc,num,date,toast,heading,empty,table}=ctx;
+ state.media=Array.isArray(state.media)?state.media:[];
+ state.mediaCursor=null;state.mediaHasMore=false;
+ let loading=false;
+ function renderMedia(){
+  const query=String($('#mediaSearch')?.value||'').trim().toLowerCase();
+  const items=state.media.filter(item=>!query||[item.name,item.contentType,item.key].some(value=>String(value||'').toLowerCase().includes(query)));
+  const rows=items.map(item=>{const key=String(item.key||'');return '<tr><td><span class="table-title">'+esc(item.name||key.split('/').pop()||'Unnamed file')+'</span><small class="muted">'+esc(key)+'</small></td><td>'+esc(item.contentType||'—')+'</td><td>'+num(item.size)+' bytes</td><td>'+date(item.uploaded)+'</td><td><div class="row-actions"><button class="btn small" data-action="copy-media" data-key="'+esc(key)+'">Copy URL</button><button class="btn small danger" data-action="delete-media" data-key="'+esc(key)+'">Delete</button></div></td></tr>';});
+  const count=state.media.length,countNode=$('#mediaCount');if(countNode)countNode.textContent=count+' objects';
+  const loadMore=state.mediaHasMore?'<div class="media-pagination"><span class="muted">Showing '+count+' files</span><button class="btn" data-action="load-more-media" '+(loading?'disabled':'')+'>Load more</button></div>':'<div class="media-pagination"><span class="muted">'+count+' files loaded</span></div>';
+  const target=$('#mediaResults');if(target)target.innerHTML=(rows.length?table(['FILE','TYPE','SIZE','UPLOADED','ACTIONS'],rows):empty(query?'No matching files':'No uploads found',query?'Try another filename or file type.':'Uploaded files will appear here.'))+loadMore;
+ }
+ function renderShell(){
+  $('#page').innerHTML=heading('Media vault','Upload and manage artwork, audio and video files stored in the LuKa media vault.','<button class="btn" data-action="refresh">↻ Refresh</button>')+
+   '<section class="panel"><div class="panel-head"><div><small>MEDIA VAULT / LUKA-MEDIA</small><h3>Upload new asset</h3></div><span class="badge live">STORAGE ACTIVE</span></div>'+
+   '<form id="mediaUpload" class="file-drop"><p>Choose an image, audio or video file (maximum 100 MB)</p><input type="file" name="file" accept="audio/*,image/*,video/*" required><div class="media-file-meta muted" id="mediaFileMeta">No file selected</div><div class="progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="uploadProgress"></i></div><button class="btn primary" type="submit" data-media-upload>Upload to vault</button><p id="uploadStatus" class="muted" role="status" aria-live="polite"></p></form></section>'+
+   '<section class="panel"><div class="panel-head"><div><small>UPLOADED OBJECTS</small><h3>Stored files</h3></div><span class="badge" id="mediaCount">'+state.media.length+' objects</span></div><div class="toolbar"><input id="mediaSearch" type="search" placeholder="Search files by name or type" autocomplete="off"></div><div id="mediaResults">'+empty('Loading files','Reading the media vault…')+'</div></section>';
+  const input=$('#mediaUpload')?.elements?.file;
+  input?.addEventListener('change',()=>{const file=input.files?.[0],meta=$('#mediaFileMeta');if(meta)meta.textContent=file?file.name+' · '+(file.size/1048576).toFixed(1)+' MB':'No file selected';});
+ }
+ async function loadMedia(options){
+  const append=!!options?.append;if(loading)return;
+  if(!$('#mediaResults'))renderShell();
+  loading=true;
+  try{
+   const cursor=append?state.mediaCursor:null,query=cursor===null?'':'?cursor='+encodeURIComponent(cursor);
+   const result=await api('/api/admin/media'+query),objects=Array.isArray(result.objects)?result.objects:[];
+   if(append)state.media=state.media.concat(objects);else state.media=objects;
+   state.mediaCursor=result.cursor??null;state.mediaHasMore=!!result.truncated&&state.mediaCursor!==null;
+   renderMedia();
+  }finally{loading=false;const button=$('[data-action="load-more-media"]');if(button)button.disabled=false;}
+ }
+ async function uploadMedia(e){
+  e.preventDefault();const form=e.currentTarget;if(form.dataset.uploading==='1')return;
+  const file=form.elements.file.files?.[0];if(!file){toast('Choose a file first.',true);return;}
+  if(file.size>100*1024*1024){toast('الحد الأقصى لحجم الملف 100MB.',true);return;}
+  const button=form.querySelector('[data-media-upload]'),status=$('#uploadStatus'),progress=$('#uploadProgress'),bar=progress?.parentElement;
+  form.dataset.uploading='1';if(button){button.disabled=true;button.textContent='Uploading…';}
+  if(status)status.textContent='Preparing '+file.name+'…';if(progress)progress.style.width='0%';
+  const data=new FormData();data.append('file',file,file.name);
+  try{
+   const result=await new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload');xhr.withCredentials=true;xhr.timeout=15*60*1000;
+    xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';}};
+    xhr.onload=()=>{let payload={};try{payload=JSON.parse(xhr.responseText||'{}')}catch{}if(xhr.status<200||xhr.status>=300){reject(new Error(payload.error||payload.detail||('Upload failed ('+xhr.status+').')));return;}if(!payload.ok||!payload.url){reject(new Error(payload.error||'The server did not confirm the uploaded file.'));return;}resolve(payload);};
+    xhr.onerror=()=>reject(new Error('Network error during upload. Check your connection and retry.'));
+    xhr.ontimeout=()=>reject(new Error('Upload timed out. Check your connection and file size.'));
+    xhr.onabort=()=>reject(new Error('Upload was cancelled.'));
+    xhr.send(data);
+   });
+   if(status)status.textContent='Uploaded successfully: '+(result.name||file.name);toast('File uploaded successfully');
+   form.reset();const meta=$('#mediaFileMeta');if(meta)meta.textContent='No file selected';if(progress)progress.style.width='100%';if(bar)bar.setAttribute('aria-valuenow','100');
+   await loadMedia();
+  }catch(error){if(status)status.textContent=error.message;toast(error.message,true);}
+  finally{delete form.dataset.uploading;if(button){button.disabled=false;button.textContent='Upload to vault';}}
+ }
+ async function loadMoreMedia(){if(state.mediaHasMore)await loadMedia({append:true});}
+ return {loadMedia,uploadMedia,loadMoreMedia,renderMedia};
+};
+})(window);

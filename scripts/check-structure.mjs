@@ -77,6 +77,14 @@ for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/m
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
 assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('new FormData()'),'Media vault must upload real files with progress');
+assert.ok(librarySection.includes("sourceMode==='platform'")&&librarySection.includes("sourceMode==='direct'")&&librarySection.includes("delete data.source_mode"),'Audio library must normalize the selected source and send only supported library fields.');
+assert.ok(librarySection.includes('previewControllers.platform?.abort()')&&librarySection.includes('previewControllers.direct?.abort()'),'Audio library metadata previews must cancel stale requests.');
+assert.ok(librarySection.includes('xhr.upload.onprogress')&&librarySection.includes('100*1024*1024'),'Audio library uploads must report progress and enforce the server 100MB limit before upload.');
+assert.ok(librarySection.includes('syncCategory')&&librarySection.includes('uploadInput.accept'),'Changing collection must update the accepted media type.');
+assert.ok(mediaSection.includes('state.mediaCursor')&&mediaSection.includes('loadMoreMedia')&&mediaSection.includes('data-action="load-more-media"'),'Media vault must support server pagination beyond the first 100 files.');
+assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('data-media-upload')&&mediaSection.includes('form.dataset.uploading'),'Media vault uploads must report progress and prevent duplicate submissions.');
+assert.ok(platform.includes("if(a==='load-more-media')return loadMoreMedia()")&&platform.includes("if(e.target.id==='mediaSearch')"),'Media vault pagination and live search actions must be wired into Studio.');
+assert.ok(sectionCss.includes('.media-pagination')&&sectionCss.includes('.library-link-preview'),'Audio library and media vault controls must have scoped responsive styling.');
 assert.ok(analyticsSection.includes('parseCsv')&&analyticsSection.includes('/api/admin/metrics/import'),'Audience analytics must own CSV parsing and report import.');
 assert.ok(overviewSection.includes('async function loadOverview')&&overviewSection.includes('healthSummary'),'Overview must own its page rendering and system summary.');
 assert.ok(profileSection.includes('profileExperienceForm')&&profileSection.includes('profile_config'),'Artist profile editor must persist its structured configuration');

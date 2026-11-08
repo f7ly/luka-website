@@ -5,7 +5,6 @@ root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);
 root.LuKaStudioSections.library=function(ctx){
  const {state,$,api,json,esc,toast,heading,empty,statusBadge,field,textarea,selectField,table,modal,closeModal}=ctx;
  const fileName=value=>String(value||'').split('/').pop().split('?')[0]||'';
- const mediaType=category=>category==='audio'||category==='frequency'?'audio':'media';
  async function loadLibrary(){
   const requested=new URLSearchParams(location.search).get('category')||state.libraryCategory||'audio';
   const category=['audio','video','frequency'].includes(requested)?requested:'audio';
@@ -35,11 +34,13 @@ root.LuKaStudioSections.library=function(ctx){
   const preview=async()=>{
    const link=String(urlInput?.value||'').trim();
    if(!link){if(previewStatus)previewStatus.textContent='Paste a Spotify or Apple Music link first.';return null;}
+   const sequence=++previewSequence.platform;previewControllers.platform?.abort();previewControllers.platform=new AbortController();
    if(previewButton){previewButton.disabled=true;previewButton.textContent='Fetching…';}
    if(previewStatus)previewStatus.textContent='Looking up track details…';
    try{
-    const response=await fetch('/api/media/preview?url='+encodeURIComponent(link),{credentials:'same-origin',cache:'no-store'});
+    const response=await fetch('/api/media/preview?url='+encodeURIComponent(link),{credentials:'same-origin',cache:'no-store',signal:previewControllers.platform.signal});
     const data=await response.json();
+    if(sequence!==previewSequence.platform)return null;
     if(!response.ok||!data.ok)throw new Error(data.error||'Could not read this platform link.');
     const titleInput=form.querySelector('[name="title"]');
     const coverInput=form.querySelector('[name="artwork_url"]');
@@ -49,8 +50,8 @@ root.LuKaStudioSections.library=function(ctx){
     if(previewBox){previewBox.innerHTML=image+'<div><strong>'+esc(data.title||'Track found')+'</strong><small>'+esc(data.provider||'Platform')+'</small></div>';previewBox.hidden=false;}
     if(previewStatus)previewStatus.textContent=data.thumbnail?'Track details and cover found.':'Track found; this platform did not provide a cover.';
     return data;
-   }catch(error){if(previewStatus)previewStatus.textContent=error.message;return null;}
-   finally{if(previewButton){previewButton.disabled=false;previewButton.textContent='Fetch title & cover';}}
+   }catch(error){if(error.name!=='AbortError'&&sequence===previewSequence.platform&&previewStatus)previewStatus.textContent=error.message;return null;}
+   finally{if(sequence===previewSequence.platform&&previewButton){previewButton.disabled=false;previewButton.textContent='Fetch title & cover';}}
   };
   previewButton?.addEventListener('click',preview);
   if(urlInput&&v.external_url&&v.artwork_url&&v.title&&previewBox){previewBox.innerHTML='<img src="'+esc(v.artwork_url)+'" alt="Track cover"><div><strong>'+esc(v.title)+'</strong><small>Saved platform artwork</small></div>';previewBox.hidden=false;}
@@ -66,11 +67,13 @@ root.LuKaStudioSections.library=function(ctx){
     if(directStatus)directStatus.textContent='Direct audio URL detected. YouTube metadata is fetched automatically for YouTube links.';
     return null;
    }
+   const sequence=++previewSequence.direct;previewControllers.direct?.abort();previewControllers.direct=new AbortController();
    if(directButton){directButton.disabled=true;directButton.textContent='Fetching…';}
    if(directStatus)directStatus.textContent='Fetching YouTube title and thumbnail…';
    try{
-    const response=await fetch('/api/media/preview?url='+encodeURIComponent(link),{credentials:'same-origin',cache:'no-store'});
+    const response=await fetch('/api/media/preview?url='+encodeURIComponent(link),{credentials:'same-origin',cache:'no-store',signal:previewControllers.direct.signal});
     const data=await response.json();
+    if(sequence!==previewSequence.direct)return null;
     if(!response.ok||!data.ok)throw new Error(data.error||'Could not read this YouTube link.');
     const titleInput=form.querySelector('[name="title"]');
     const coverInput=form.querySelector('[name="artwork_url"]');
@@ -79,12 +82,23 @@ root.LuKaStudioSections.library=function(ctx){
     if(directBox){directBox.innerHTML=(data.thumbnail?'<img src="'+esc(data.thumbnail)+'" alt="YouTube cover">':'<span class="library-preview-placeholder">▶</span>')+'<div><strong>'+esc(data.title||'YouTube video found')+'</strong><small>YouTube</small></div>';directBox.hidden=false;}
     if(directStatus)directStatus.textContent='YouTube title and cover fetched automatically.';
     return data;
-   }catch(error){if(directStatus)directStatus.textContent=error.message;return null;}
-   finally{if(directButton){directButton.disabled=false;directButton.textContent='Fetch title & cover';}}
+   }catch(error){if(error.name!=='AbortError'&&sequence===previewSequence.direct&&directStatus)directStatus.textContent=error.message;return null;}
+   finally{if(sequence===previewSequence.direct&&directButton){directButton.disabled=false;directButton.textContent='Fetch title & cover';}}
   };
   directButton?.addEventListener('click',previewDirect);
   directInput?.addEventListener('change',previewDirect);
   directInput?.addEventListener('blur',()=>{if(String(directInput.value||'').includes('youtu'))previewDirect();});
+  const categorySelect=form?.querySelector('[name="category"]');
+  const uploadInput=form?.querySelector('[name="audio_file"]');
+  const uploadLabel=form?.querySelector('[name="audio_file"]')?.closest('.field')?.querySelector('label');
+  const uploadHint=form?.querySelector('[name="audio_file"]')?.closest('.field')?.querySelector('.hint');
+  const syncCategory=()=>{
+   const isAudio=['audio','frequency'].includes(categorySelect?.value||category);
+   if(uploadLabel)uploadLabel.textContent=(isAudio?'AUDIO':'VIDEO / MEDIA')+' FILE (OPTIONAL)';
+   if(uploadInput)uploadInput.accept=isAudio?'audio/*,.mp3,.m4a,.m4b,.m4p,.aac,.wav,.wave,.ogg,.oga,.opus,.flac,.aiff,.aif,.alac,.wma,.amr,.3gp,.mka,.caf,.au,.mid,.midi,.ape,.mpc,.wv,.dsf,.dff':'audio/*,video/*,image/*';
+   if(uploadHint)uploadHint.textContent=isAudio?'Choose an audio file. Playback depends on browser codec support. MP3, M4A, AAC, WAV, OGG and FLAC are included.':'Choose a video or media file supported by the browser.';
+  };
+  categorySelect?.addEventListener('change',syncCategory);syncCategory();
   const sourceSelect=form?.querySelector('[name="source_mode"]');
   const sourceFields={
    platform:form?.querySelector('#libraryPlatformUrl')?.closest('.field'),
@@ -92,25 +106,29 @@ root.LuKaStudioSections.library=function(ctx){
    upload:form?.querySelector('[name="audio_file"]')?.closest('.field')
   };
   const syncSourceFields=()=>{const mode=sourceSelect?.value||'upload';Object.entries(sourceFields).forEach(([key,node])=>{if(node)node.hidden=mode!==key;});};
+  const previewControllers={platform:null,direct:null};
+  let previewSequence={platform:0,direct:0};
   sourceSelect?.addEventListener('change',syncSourceFields);syncSourceFields();
   if(urlInput)urlInput.addEventListener('change',preview);
 
  }
- async function uploadOptionalFile(file){
+ async function uploadOptionalFile(file,onProgress){
   if(!file)return null;
+  if(file.size>100*1024*1024)throw new Error('الحد الأقصى لحجم الملف 100MB.');
   const upload=new FormData();upload.append('file',file,file.name);
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),15*60*1000);
-  try{
-   const response=await fetch('/api/admin/upload',{method:'POST',body:upload,credentials:'same-origin',cache:'no-store',signal:controller.signal});
-   const result=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(result.error||result.detail||('Upload failed ('+response.status+').'));
-   if(!result.url)throw new Error('Upload completed but the server did not return a file URL.');
-   return result.url;
-  }catch(error){
-   if(error?.name==='AbortError')throw new Error('انتهت مهلة رفع الملف بعد 15 دقيقة. تحقق من الاتصال وحجم الملف ثم أعد المحاولة.');
-   throw error;
-  }finally{clearTimeout(timeout);}
+  return await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload');xhr.withCredentials=true;xhr.timeout=15*60*1000;
+   xhr.upload.onprogress=event=>{if(event.lengthComputable&&typeof onProgress==='function')onProgress(Math.round(event.loaded/event.total*100));};
+   xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText||'{}')}catch{}
+    if(xhr.status<200||xhr.status>=300){reject(new Error(result.error||result.detail||('Upload failed ('+xhr.status+').')));return;}
+    if(!result.url){reject(new Error('Upload completed but the server did not return a file URL.'));return;}
+    resolve(result.url);
+   };
+   xhr.onerror=()=>reject(new Error('Network error during upload. Check your connection and try again.'));
+   xhr.ontimeout=()=>reject(new Error('انتهت مهلة رفع الملف بعد 15 دقيقة. تحقق من الاتصال وحجم الملف ثم أعد المحاولة.'));
+   xhr.onabort=()=>reject(new Error('تم إيقاف رفع الملف.'));
+   xhr.send(upload);
+  });
  }
  async function saveLibrary(e){
   e.preventDefault();
@@ -128,12 +146,27 @@ root.LuKaStudioSections.library=function(ctx){
    const data=Object.fromEntries(new FormData(form));
    const id=String(form.dataset?.id||'').trim();
    const audioFile=form.elements.namedItem('audio_file')?.files?.[0]||null;
+   const sourceMode=String(data.source_mode||'upload');
+   delete data.source_mode;
    const artworkFile=form.elements.namedItem('artwork_file')?.files?.[0]||null;
    delete data.audio_file;delete data.artwork_file;delete data.remove_media;delete data.remove_artwork;
-   if(audioFile){setSaveLabel('Uploading audio…');setStage('Uploading audio file ('+(audioFile.size/1048576).toFixed(1)+' MB)… Keep this window open.');data.media_url=await uploadOptionalFile(audioFile);}
-   if(artworkFile){setSaveLabel('Uploading cover…');setStage('Uploading cover artwork…');data.artwork_url=await uploadOptionalFile(artworkFile);}
+   if(audioFile&&sourceMode==='upload'){setSaveLabel('Uploading media…');setStage('Uploading '+audioFile.name+' ('+(audioFile.size/1048576).toFixed(1)+' MB)… 0%');data.media_url=await uploadOptionalFile(audioFile,percent=>setStage('Uploading '+audioFile.name+'… '+percent+'%'));}
+   if(artworkFile){setSaveLabel('Uploading cover…');setStage('Uploading cover artwork…');data.artwork_url=await uploadOptionalFile(artworkFile,percent=>setStage('Uploading cover artwork… '+percent+'%'));}
    if(form.elements.namedItem('remove_media')?.checked)data.media_url='';
    if(form.elements.namedItem('remove_artwork')?.checked)data.artwork_url='';
+   if(sourceMode==='upload'){
+    if(!data.media_url)throw new Error('اختر ملفًا للرفع أو استخدم رابط الملف الحالي.');
+    data.external_url='';
+   }else if(sourceMode==='platform'){
+    if(!String(data.external_url||'').trim())throw new Error('أضف رابط Spotify أو Apple Music أولاً.');
+    const platformUrl=new URL(data.external_url);if(platformUrl.protocol!=='https:')throw new Error('يجب أن يكون رابط المنصة HTTPS.');
+    data.media_url='';
+   }else if(sourceMode==='direct'){
+    if(!String(data.media_url||'').trim())throw new Error('أضف رابط الملف المباشر أو رابط YouTube أولاً.');
+    let parsed;try{parsed=new URL(data.media_url)}catch{throw new Error('رابط الملف غير صالح.');}
+    if(parsed.protocol!=='https:')throw new Error('يجب أن يكون رابط الملف HTTPS.');
+    data.external_url='';
+   }else throw new Error('اختر طريقة إضافة صحيحة.');
    const directLink=String(data.media_url||'').trim();
    let directIsYouTube=false;
    if(directLink){
@@ -151,7 +184,7 @@ root.LuKaStudioSections.library=function(ctx){
     if(!String(data.title||'').trim()&&meta.title)data.title=meta.title;
     if(!data.artwork_url&&meta.thumbnail)data.artwork_url=meta.thumbnail;
    }
-   const platformLink=String(data.external_url||'').trim();
+   const platformLink=sourceMode==='platform'?String(data.external_url||'').trim():'';
    if(platformLink){
     try{
      const response=await fetch('/api/media/preview?url='+encodeURIComponent(platformLink),{credentials:'same-origin',cache:'no-store'});
@@ -165,7 +198,8 @@ root.LuKaStudioSections.library=function(ctx){
    const category=String(data.category||state.libraryCategory||'audio');
    if(!['audio','video','frequency'].includes(category))throw new Error('Choose a valid collection.');
    setSaveLabel('Saving details…');setStage('Saving item details to the library…');
-   const result=await api('/api/admin/studio-library'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:json(data)});
+   const payload={category,title:data.title,description:data.description,media_url:data.media_url,external_url:data.external_url,artwork_url:data.artwork_url,published:data.published,sort_order:data.sort_order};
+   const result=await api('/api/admin/studio-library'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:json(payload)});
    closeModal();toast('Library item saved');state.libraryCategory=category;history.replaceState({},'',location.pathname+'?category='+encodeURIComponent(category));await loadLibrary();
    return result;
   }catch(error){throw error}
