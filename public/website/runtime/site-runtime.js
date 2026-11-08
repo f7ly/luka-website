@@ -191,12 +191,7 @@ import { createPublicData } from '../sections/public-data.js';
     prefersReducedMotion, hasFinePointer
   });
 
-  // ==========================================================================
-  // 04. PRELOADER MODULE
-  // ==========================================================================
   
-  // 10. MY TICKETS MODULE
-  // ==========================================================================
   
   const MyTickets = createMyTickets({ $, SELECTORS });
 
@@ -204,18 +199,12 @@ import { createPublicData } from '../sections/public-data.js';
 
   const TicketForm = createTicketForm({ CONFIG, SELECTORS, $, $$, fetchJSON, logError, MyTickets });
 
-  // 13. YOUTUBE INTEGRATION MODULE
-  // ==========================================================================
   
   const YouTube = createYouTubeIntegration({ CONFIG, SELECTORS, $, fetchJSON, logError, escapeHtml, safeURL, formatNumber });
   window.YouTubeSitePlayer = (id, autoplay = true) => YouTube.playVideoById(id, autoplay);
 
-
   const renderArtistProfile = createArtistProfile({ safeURL, escapeHtml, logError });
 
-  // ==========================================================================
-  // 14. PUBLIC DATA MODULE (✅ الربط مع لوحة التحكم)
-  // ==========================================================================
   
   const PublicData = createPublicData({
     CONFIG, SELECTORS, $, fetchJSON, safeURL, logError, escapeHtml,
@@ -233,8 +222,6 @@ import { createPublicData } from '../sections/public-data.js';
     setTimeout(() => audio.play().catch(() => {}), 0);
     const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
   });
-  // 15. SMOOTH SCROLLING MODULE
-  // ==========================================================================
   
   // 16. INITIALIZATION
   // ==========================================================================
