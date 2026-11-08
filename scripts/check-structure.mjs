@@ -32,6 +32,7 @@ const publicEntry=read('public/website/core/app.js');
 const publicStyles=read('public/website/styles/site.css');
 const ticketScript=read('public/ticket.js');
 const profileCss=read('public/assets/artist-profile.css');
+const artistProfileModule=read('public/website/sections/artist-profile.js');
 const inviteHtml=read('public/accept-invite.html');
 const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
@@ -90,7 +91,7 @@ assert.deepEqual(publicStyleLinks,['/website/styles/base.css','/website/styles/i
 assert.equal(publicStyleModules.join(''),publicStyles,'Modular CSS must preserve the original stylesheet byte-for-byte');
 assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must retain the artist profile visual system');
 assert.ok(publicHtml.includes('/website/core/app.js')&&publicEntry.includes('../runtime/site-runtime.js'),'Public homepage must load its isolated runtime entry point');
-assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
+assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logError })")&&artistProfileModule.includes('renderArtistProfile(settings)')&&artistProfileModule.includes('lukaProfileExperience'),'Public site must load its isolated artist profile module');
 assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
@@ -100,7 +101,8 @@ assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeSection.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
 assert.ok(youtubeSection.includes("setRequestHeader('Content-Range'")&&youtubeSection.includes('chunkSize=8*1024*1024'), 'YouTube upload must use resumable byte-range chunks');
 
-assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
+assert.ok(artistProfileModule.includes('applyPointerPose')&&artistProfileModule.includes('initializeProfileAudio'),'Artist profile must provide its original tilt and playlist audio interactions');
+assert.ok(!/guns\\.lol|6sfy/i.test(publicScript+artistProfileModule+profileCss+read('THIRD_PARTY_NOTICES.md')),'Public profile must not retain external profile-clone code or attribution');
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSection.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
 
