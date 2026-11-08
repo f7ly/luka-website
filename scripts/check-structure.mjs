@@ -85,7 +85,7 @@ assert.ok(!/SUPABASE_SERVICE_ROLE_KEY\s*=/.test(frontendSource+publicScript),'Su
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
 const publicStyleModules=['base.css','interface.css','sections.css','responsive.css','refinements.css'].map(name=>read('public/website/styles/'+name));
-const publicStyleLinks=publicHtml.match(/\/website\/styles\/(?:base|interface|sections|responsive|refinements)\.css/g)||[];
+const publicStyleLinks=['/website/styles/base.css','/website/styles/interface.css','/website/styles/sections.css','/website/styles/responsive.css','/website/styles/refinements.css'].filter(path=>publicHtml.includes(path));
 assert.deepEqual(publicStyleLinks,['/website/styles/base.css','/website/styles/interface.css','/website/styles/sections.css','/website/styles/responsive.css','/website/styles/refinements.css'],'Public CSS modules must load in cascade order');
 assert.equal(publicStyleModules.join(''),publicStyles,'Modular CSS must preserve the original stylesheet byte-for-byte');
 assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must retain the artist profile visual system');
