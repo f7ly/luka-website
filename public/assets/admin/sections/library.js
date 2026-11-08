@@ -115,20 +115,26 @@ root.LuKaStudioSections.library=function(ctx){
  async function uploadOptionalFile(file,onProgress){
   if(!file)return null;
   if(file.size>100*1024*1024)throw new Error('الحد الأقصى لحجم الملف 100MB.');
-  const upload=new FormData();upload.append('file',file,file.name);
-  return await new Promise((resolve,reject)=>{
-   const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload');xhr.withCredentials=true;xhr.timeout=15*60*1000;
+  const signResponse=await fetch('/api/admin/upload/sign',{
+   method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
+   body:JSON.stringify({name:file.name,type:file.type||'',size:file.size})
+  });
+  const signed=await signResponse.json().catch(()=>({}));
+  if(!signResponse.ok||!signed.ok||!signed.uploadUrl||!signed.url)throw new Error(signed.error||signed.detail||'تعذر تجهيز رابط رفع الملف.');
+  await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();xhr.open('PUT',signed.uploadUrl);xhr.timeout=15*60*1000;
+   xhr.setRequestHeader('content-type',signed.contentType||file.type||'application/octet-stream');
    xhr.upload.onprogress=event=>{if(event.lengthComputable&&typeof onProgress==='function')onProgress(Math.round(event.loaded/event.total*100));};
-   xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText||'{}')}catch{}
-    if(xhr.status<200||xhr.status>=300){reject(new Error(result.error||result.detail||('Upload failed ('+xhr.status+').')));return;}
-    if(!result.url){reject(new Error('Upload completed but the server did not return a file URL.'));return;}
-    resolve(result.url);
+   xhr.onload=()=>{
+    if(xhr.status<200||xhr.status>=300){reject(new Error('فشل حفظ الملف في التخزين ('+xhr.status+').'));return;}
+    resolve();
    };
-   xhr.onerror=()=>reject(new Error('Network error during upload. Check your connection and try again.'));
+   xhr.onerror=()=>reject(new Error('تعذر الاتصال بتخزين Supabase. تحقق من الاتصال وإعدادات CORS.'));
    xhr.ontimeout=()=>reject(new Error('انتهت مهلة رفع الملف بعد 15 دقيقة. تحقق من الاتصال وحجم الملف ثم أعد المحاولة.'));
    xhr.onabort=()=>reject(new Error('تم إيقاف رفع الملف.'));
-   xhr.send(upload);
+   xhr.send(file);
   });
+  return signed.url;
  }
  async function saveLibrary(e){
   e.preventDefault();
