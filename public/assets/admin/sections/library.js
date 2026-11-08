@@ -123,7 +123,6 @@ root.LuKaStudioSections.library=function(ctx){
   if(!signResponse.ok||!signed.ok||!signed.uploadUrl||!signed.url)throw new Error(signed.error||signed.detail||'تعذر تجهيز رابط رفع الملف.');
   await new Promise((resolve,reject)=>{
    const xhr=new XMLHttpRequest();xhr.open('PUT',signed.uploadUrl);xhr.timeout=15*60*1000;
-   xhr.setRequestHeader('content-type',signed.contentType||file.type||'application/octet-stream');
    xhr.upload.onprogress=event=>{if(event.lengthComputable&&typeof onProgress==='function')onProgress(Math.round(event.loaded/event.total*100));};
    xhr.onload=()=>{
     if(xhr.status<200||xhr.status>=300){reject(new Error('فشل حفظ الملف في التخزين ('+xhr.status+').'));return;}
@@ -132,7 +131,8 @@ root.LuKaStudioSections.library=function(ctx){
    xhr.onerror=()=>reject(new Error('تعذر الاتصال بتخزين Supabase. تحقق من الاتصال وإعدادات CORS.'));
    xhr.ontimeout=()=>reject(new Error('انتهت مهلة رفع الملف بعد 15 دقيقة. تحقق من الاتصال وحجم الملف ثم أعد المحاولة.'));
    xhr.onabort=()=>reject(new Error('تم إيقاف رفع الملف.'));
-   xhr.send(file);
+   const uploadBody=new FormData();uploadBody.append('cacheControl','3600');uploadBody.append('',file,file.name);
+   xhr.send(uploadBody);
   });
   return signed.url;
  }
