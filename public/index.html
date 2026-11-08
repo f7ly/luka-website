@@ -155,10 +155,7 @@
                 <button type="button" id="frequencyPlayerToggle" class="frequency-player-toggle" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg></button>
                 <button type="button" id="frequencyPlayerNext" aria-label="Next track" title="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 6l8 6-8 6V6Zm9 0 8 6-8 6V6Z"/></svg></button>
               </div>
-              <div class="frequency-platform-embed" id="frequencyPlatformEmbed" hidden>
-                <iframe id="frequencyPlatformFrame" title="LuKa streaming player" allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-                <a id="frequencyPlatformOpen" href="#" target="_blank" rel="noopener noreferrer">OPEN IN APP ↗</a>
-              </div>
+              <a class="frequency-platform-open" id="frequencyPlatformOpen" href="#" target="_blank" rel="noopener noreferrer" hidden></a>
             </div>
             <audio id="frequencyDeckAudio" preload="metadata"></audio>
           </div>
