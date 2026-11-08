@@ -57,7 +57,7 @@ root.LuKaStudioSections.library=function(ctx){
   const accept=audio?'audio/*,.mp3,.m4a,.m4b,.m4p,.aac,.wav,.wave,.ogg,.oga,.opus,.flac,.aiff,.aif,.alac,.wma,.amr,.3gp,.mka,.caf,.au,.mid,.midi,.ape,.mpc,.wv,.dsf,.dff': 'audio/*,video/*,image/*';
   const coverField='<div class="field wide"><label>ARTWORK / COVER (OPTIONAL)</label><input type="file" name="artwork_file" accept="image/*"><small class="hint">Choose a cover image from your device. No image URL is needed.</small>'+existingCover+(v.artwork_url?'<label class="library-check"><input type="checkbox" name="remove_artwork" value="1"> Remove current cover</label>':'')+'</div>';
   const mediaField='<div class="field wide"><label>'+fileLabel.toUpperCase()+' (OPTIONAL)</label><input type="file" name="audio_file" accept="'+accept+'"><small class="hint">'+(audio?'Choose an audio file. Upload accepts common audio formats; playback depends on the visitor’s browser codec support. MP3, M4A, AAC, WAV, OGG and FLAC are included.':'Choose a media file supported by the browser.')+' Leave empty to keep the current file.</small>'+existingMedia+(v.media_url?'<label class="library-check"><input type="checkbox" name="remove_media" value="1"> Remove current file</label>':'')+'</div>';
-  const body='<form id="libraryForm" data-id="'+esc(v.id||'')+'" novalidate><div class="form-grid">'+selectField('Collection','category',category,[['audio','Audio'],['video','Video'],['frequency','Frequency']])+selectField('Add using','source_mode',v.external_url?'platform':(v.media_url?'direct':'upload'),[['upload','Upload from device'],['platform','Spotify / Apple Music link'],['direct','Direct audio URL']])+field('Title (optional)','title',v.title||'')+textarea('Description (optional)','description',v.description||'',true)+'<div class="field wide"><label>PLATFORM LINK (OPTIONAL)</label><input type="url" name="external_url" id="libraryPlatformUrl" value="'+esc(v.external_url||'')+'" placeholder="Paste Spotify or Apple Music track link"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewLink">Fetch title & cover</button><span id="libraryPreviewStatus" class="muted" aria-live="polite">Artwork and title can be fetched automatically.</span></div><div id="libraryLinkPreview" class="library-link-preview" hidden></div></div>'+'<input type="hidden" name="artwork_url" value="'+esc(v.artwork_url||'')+'"><div class="field wide" id="libraryDirectUrlField"><label>DIRECT AUDIO URL OR YOUTUBE LINK (OPTIONAL)</label><input type="url" name="media_url" id="libraryDirectUrl" value="'+esc(v.media_url||'')+'" placeholder="Direct MP3 / M4A URL or YouTube video link"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewDirect">Fetch title & cover</button><span id="libraryDirectPreviewStatus" class="muted" aria-live="polite">Paste a YouTube link to fetch its title and cover automatically.</span></div><div id="libraryDirectPreview" class="library-link-preview" hidden></div></div>'+mediaField+coverField+field('Sort order','sort_order',v.sort_order??0,'number')+selectField('Visibility','published',String(v.published??1),[['1','Published'],['0','Draft']])+'</div><p class="library-form-note">Choose one source: upload audio, paste a streaming-platform link, or use a direct audio URL / YouTube video link. YouTube title and cover are fetched automatically. No manual cover URL is required.</p><p class="library-upload-status" data-library-status role="status" aria-live="polite"></p><div class="form-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button class="btn primary" type="submit" data-library-save>Save item</button></div></form>';
+  const body='<form id="libraryForm" data-id="'+esc(v.id||'')+'" novalidate><div class="form-grid">'+selectField('Collection','category',category,[['audio','Audio'],['video','Video'],['frequency','Frequency']])+selectField('Audio source','source_mode',v.media_url?'direct':'upload',[['upload','Upload audio file'],['direct','Direct audio URL']])+field('Title (optional)','title',v.title||'')+textarea('Description (optional)','description',v.description||'',true)+'<div class="field wide"><label>PLATFORM LINK (OPTIONAL)</label><input type="url" name="external_url" id="libraryPlatformUrl" value="'+esc(v.external_url||'')+'" placeholder="Paste Spotify or Apple Music track link"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewLink">Fetch title & cover</button><span id="libraryPreviewStatus" class="muted" aria-live="polite">Artwork and title can be fetched automatically.</span></div><div id="libraryLinkPreview" class="library-link-preview" hidden></div></div>'+'<input type="hidden" name="artwork_url" value="'+esc(v.artwork_url||'')+'"><div class="field wide" id="libraryDirectUrlField"><label>DIRECT AUDIO URL OR YOUTUBE LINK (OPTIONAL)</label><input type="url" name="media_url" id="libraryDirectUrl" value="'+esc(v.media_url||'')+'" placeholder="Direct MP3 / M4A URL or YouTube video link"><div class="library-preview-actions"><button type="button" class="btn small" id="libraryPreviewDirect">Fetch title & cover</button><span id="libraryDirectPreviewStatus" class="muted" aria-live="polite">Paste a YouTube link to fetch its title and cover automatically.</span></div><div id="libraryDirectPreview" class="library-link-preview" hidden></div></div>'+mediaField+coverField+field('Sort order','sort_order',v.sort_order??0,'number')+selectField('Visibility','published',String(v.published??1),[['1','Published'],['0','Draft']])+'</div><p class="library-form-note">For playback inside LuKa, upload the original audio file or add a direct audio URL. You can also save a Spotify / Apple Music link alongside the audio; it appears as an external listening link and does not replace the LuKa player.</p><p class="library-upload-status" data-library-status role="status" aria-live="polite"></p><div class="form-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button class="btn primary" type="submit" data-library-save>Save item</button></div></form>';
   modal(v.id?'Edit library item':'New library item',body);
   const form=document.getElementById('libraryForm');
   const urlInput=form?.querySelector('#libraryPlatformUrl');
@@ -138,7 +138,7 @@ root.LuKaStudioSections.library=function(ctx){
    direct:form?.querySelector('[name="media_url"]')?.closest('.field'),
    upload:form?.querySelector('[name="audio_file"]')?.closest('.field')
   };
-  const syncSourceFields=()=>{const mode=sourceSelect?.value||'upload';Object.entries(sourceFields).forEach(([key,node])=>{if(node)node.hidden=mode!==key;});};
+  const syncSourceFields=()=>{const mode=sourceSelect?.value||'upload';Object.entries(sourceFields).forEach(([key,node])=>{if(node)node.hidden=key==='platform'?false:mode!==key;});};
   const previewControllers={platform:null,direct:null};
   let previewSequence={platform:0,direct:0};
   sourceSelect?.addEventListener('change',syncSourceFields);syncSourceFields();
@@ -254,18 +254,16 @@ root.LuKaStudioSections.library=function(ctx){
    if(form.elements.namedItem('remove_media')?.checked)data.media_url='';
    if(form.elements.namedItem('remove_artwork')?.checked)data.artwork_url='';
    if(sourceMode==='upload'){
-    if(!data.media_url)throw new Error('اختر ملفًا للرفع أو استخدم رابط الملف الحالي.');
-    data.external_url='';
-   }else if(sourceMode==='platform'){
-    if(!String(data.external_url||'').trim())throw new Error('أضف رابط Spotify أو Apple Music أولاً.');
-    const platformUrl=new URL(data.external_url);if(platformUrl.protocol!=='https:')throw new Error('يجب أن يكون رابط المنصة HTTPS.');
-    data.media_url='';
+    if(!String(data.media_url||'').trim()&&!String(data.external_url||'').trim())throw new Error('ارفع ملفًا صوتيًا أو أضف رابط Spotify / Apple Music.');
    }else if(sourceMode==='direct'){
-    if(!String(data.media_url||'').trim())throw new Error('أضف رابط الملف المباشر أو رابط YouTube أولاً.');
+    if(!String(data.media_url||'').trim())throw new Error('أضف رابط الملف الصوتي المباشر أو رابط YouTube.');
     let parsed;try{parsed=new URL(data.media_url)}catch{throw new Error('رابط الملف غير صالح.');}
     if(parsed.protocol!=='https:')throw new Error('يجب أن يكون رابط الملف HTTPS.');
-    data.external_url='';
-   }else throw new Error('اختر طريقة إضافة صحيحة.');
+   }else throw new Error('اختر مصدر الصوت الصحيح.');
+   if(String(data.external_url||'').trim()){
+    let platform;try{platform=new URL(data.external_url)}catch{throw new Error('رابط المنصة غير صالح.');}
+    if(platform.protocol!=='https:')throw new Error('يجب أن يكون رابط المنصة HTTPS.');
+   }
    const directLink=String(data.media_url||'').trim();
    let directIsYouTube=false;
    if(directLink){
@@ -278,12 +276,12 @@ root.LuKaStudioSections.library=function(ctx){
     const response=await fetch('/api/media/preview?url='+encodeURIComponent(directLink),{credentials:'same-origin',cache:'no-store'});
     const meta=await response.json().catch(()=>({}));
     if(!response.ok||!meta.ok)throw new Error(meta.error||'Could not fetch YouTube video details.');
-    data.external_url=meta.canonical_url||directLink;
+    if(!String(data.external_url||'').trim())data.external_url=meta.canonical_url||directLink;
     data.media_url='';
     if(!String(data.title||'').trim()&&meta.title)data.title=meta.title;
     if(!data.artwork_url&&meta.thumbnail)data.artwork_url=meta.thumbnail;
    }
-   const platformLink=sourceMode==='platform'?String(data.external_url||'').trim():'';
+   const platformLink=String(data.external_url||'').trim();
    if(platformLink){
     try{
      const response=await fetch('/api/media/preview?url='+encodeURIComponent(platformLink),{credentials:'same-origin',cache:'no-store'});
