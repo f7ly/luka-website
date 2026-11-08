@@ -35,6 +35,63 @@ root.LuKaStudioSections.media=function(ctx){
    renderMedia();
   }finally{loading=false;const button=$('[data-action="load-more-media"]');if(button)button.disabled=false;}
  }
+ async function uploadResumable(file,signed,onProgress){
+  if(!signed.tusEndpoint||!signed.uploadToken)throw new Error('خدمة الرفع المتواصل غير مهيأة لهذا الملف.');
+  const chunkSize=6*1024*1024,contentType=signed.contentType||file.type||'application/octet-stream';
+  const encode=value=>btoa(String(value));
+  const metadata=[
+   'bucketName '+encode('luka-media'),
+   'objectName '+encode(signed.key),
+   'contentType '+encode(contentType),
+   'cacheControl '+encode('3600')
+  ].join(',');
+  const request=(method,url,headers,body,progressBase=0)=>new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();xhr.open(method,url);xhr.timeout=15*60*1000;
+   Object.entries(headers).forEach(([key,value])=>xhr.setRequestHeader(key,value));
+   if(method==='PATCH'&&typeof onProgress==='function')xhr.upload.onprogress=event=>{
+    if(event.lengthComputable)onProgress(Math.min(100,Math.round(((progressBase+event.loaded)/file.size)*100)));
+   };
+   xhr.onload=()=>{
+    if(xhr.status<200||xhr.status>=300){let detail='';try{const parsed=JSON.parse(xhr.responseText||'{}');detail=parsed.message||parsed.error||parsed.statusCode||'';}catch{}reject(new Error(detail||('Supabase resumable upload failed ('+xhr.status+').')));return;}
+    resolve({status:xhr.status,location:xhr.getResponseHeader('Location'),offset:xhr.getResponseHeader('Upload-Offset')});
+   };
+   xhr.onerror=()=>reject(new Error('انقطع الاتصال أثناء الرفع المتواصل.'));
+   xhr.ontimeout=()=>reject(new Error('انتهت مهلة الاتصال أثناء الرفع.'));
+   xhr.send(body||null);
+  });
+  const created=await request('POST',signed.tusEndpoint,{
+   'Tus-Resumable':'1.0.0','Upload-Length':String(file.size),'Upload-Metadata':metadata,
+   'x-signature':signed.uploadToken,'x-upsert':'false'
+  },null);
+  if(!created.location)throw new Error('Supabase لم يُرجع رابط جلسة الرفع المتواصل.');
+  const uploadUrl=new URL(created.location,signed.tusEndpoint).toString();
+  let offset=Number(created.offset||0);
+  while(offset<file.size){
+   const end=Math.min(offset+chunkSize,file.size);
+   let completed=false,lastError=null;
+   for(let attempt=0;attempt<4&&!completed;attempt++){
+    try{
+     const result=await request('PATCH',uploadUrl,{
+      'Tus-Resumable':'1.0.0','Upload-Offset':String(offset),
+      'Content-Type':'application/offset+octet-stream','x-signature':signed.uploadToken
+     },file.slice(offset,end),offset);
+     offset=Number(result.offset||end);completed=true;
+    }catch(error){
+     lastError=error;
+     try{
+      const head=await request('HEAD',uploadUrl,{'Tus-Resumable':'1.0.0','x-signature':signed.uploadToken},null);
+      const resumed=Number(head.offset);
+      if(Number.isFinite(resumed)&&resumed>=0)offset=resumed;
+      if(offset>=end){completed=true;break;}
+     }catch{}
+     if(attempt<3)await new Promise(resolve=>setTimeout(resolve,800*Math.pow(2,attempt)));
+    }
+   }
+   if(!completed)throw lastError||new Error('تعذر استكمال رفع الملف.');
+   if(typeof onProgress==='function')onProgress(Math.min(100,Math.round(offset/file.size*100)));
+  }
+  return true;
+ }
  async function uploadMedia(e){
   e.preventDefault();const form=e.currentTarget;if(form.dataset.uploading==='1')return;
   const file=form.elements.file.files?.[0];if(!file){toast('Choose a file first.',true);return;}
@@ -50,7 +107,9 @@ root.LuKaStudioSections.media=function(ctx){
    const signed=await signResponse.json().catch(()=>({}));
    if(!signResponse.ok||!signed.ok||!signed.uploadUrl)throw new Error(signed.error||signed.detail||'تعذر تجهيز رابط رفع الملف.');
    if(button)button.textContent='Uploading…';
-   await new Promise((resolve,reject)=>{
+   if(file.size>6*1024*1024){
+    await uploadResumable(file,signed,percent=>{if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';});
+   }else await new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('PUT',signed.uploadUrl);xhr.timeout=15*60*1000;
      xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';}};
     xhr.onload=()=>{if(xhr.status<200||xhr.status>=300){let detail='';try{const parsed=JSON.parse(xhr.responseText||'{}');detail=parsed.message||parsed.error||parsed.statusCode||'';}catch{}reject(new Error(detail||('فشل حفظ الملف في التخزين ('+xhr.status+').')));return;}resolve();};
