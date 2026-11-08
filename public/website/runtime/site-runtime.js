@@ -179,13 +179,13 @@ import { initializeFrequencyDeck } from '../sections/frequency-deck.js';
     };
   }
 
-  const { HeaderNavigationMotion, Preferences } = createNavigationPreferences({ $, $, createElement, debounce, prefersReducedMotion, SELECTORS });
+  const { HeaderNavigationMotion, Preferences } = createNavigationPreferences({ $, $$, createElement, debounce, prefersReducedMotion, SELECTORS });
 
   const {
     Preloader, Cursor, ScrollProgress, Navigation, ScrollReveal,
     MagneticButtons, SmoothScroll
   } = createVisualInteractions({
-    CONFIG, SELECTORS, $, $, createElement, throttle, debounce,
+    CONFIG, SELECTORS, $, $$, createElement, throttle, debounce,
     prefersReducedMotion, hasFinePointer
   });
 
