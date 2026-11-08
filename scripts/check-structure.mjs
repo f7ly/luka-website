@@ -78,7 +78,9 @@ const frontendSource=platform+Object.values(sectionSources).join('\\n')+overview
 for(const endpoint of ['/api/admin/content','/api/admin/analytics','/api/admin/metrics/import','/api/admin/releases/','/api/admin/studio-library','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/youtube/status','/api/admin/settings','/api/admin/tickets','/api/admin/activity','/api/admin/diagnostics','/api/admin/team']){
   assert.ok(frontendSource.includes(endpoint),'Studio frontend missing API integration: '+endpoint);
 }
-assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes('new FormData()'),'Media vault must upload real files with progress');
+assert.ok(mediaSection.includes('xhr.upload.onprogress')&&mediaSection.includes("fetch('/api/admin/upload/sign'")&&mediaSection.includes("xhr.open('PUT',signed.uploadUrl)"),'Media vault must use signed direct uploads with progress');
+assert.ok(librarySection.includes("fetch('/api/admin/upload/sign'")&&librarySection.includes("xhr.open('PUT',signed.uploadUrl)"),'Audio library must upload directly to signed Supabase Storage URLs');
+assert.ok(worker.includes("path === '/api/admin/upload/sign'")&&worker.includes('createSignedUploadUrl(key)'),'Worker must issue authenticated signed upload URLs without exposing the service key');
 assert.ok(librarySection.includes("sourceMode==='platform'")&&librarySection.includes("sourceMode==='direct'")&&librarySection.includes("delete data.source_mode"),'Audio library must normalize the selected source and send only supported library fields.');
 assert.ok(librarySection.includes('previewControllers.platform?.abort()')&&librarySection.includes('previewControllers.direct?.abort()'),'Audio library metadata previews must cancel stale requests.');
 assert.ok(librarySection.includes('xhr.upload.onprogress')&&librarySection.includes('100*1024*1024'),'Audio library uploads must report progress and enforce the server 100MB limit before upload.');
