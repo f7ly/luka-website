@@ -184,7 +184,11 @@ export function createSupabaseStorage(env) {
       });
       const data = await response.json();
       if (!data?.url) throw new Error('Supabase did not return a signed upload URL.');
-      return { signedUrl: new URL(data.url, baseUrl).toString() };
+      const signedPath = String(data.url);
+      const storagePathname = signedPath.startsWith('/storage/v1/')
+        ? signedPath
+        : '/storage/v1' + (signedPath.startsWith('/') ? signedPath : '/' + signedPath);
+      return { signedUrl: /^https:\/\//i.test(signedPath) ? signedPath : new URL(storagePathname, baseUrl).toString() };
     },
     async download(key) {
       return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
