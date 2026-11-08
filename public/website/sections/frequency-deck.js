@@ -242,6 +242,9 @@ export function initializeFrequencyDeck(audioItems, dependencies) {
   }
 
   renderTrack(0, true);
+  // If the visitor interacted while the CMS request was still loading, reuse
+  // the browser's still-active transient user activation when available.
+  if (navigator.userActivation?.isActive) attemptStart();
   // Listen globally after the data arrives; the first real gesture is the only
   // reliable way to unlock audible playback on browsers that block autoplay.
   gestureHandler = event => {
