@@ -127,8 +127,9 @@ export function createAudioPlayer(dependencies) {
         this.playYouTubeInFeatured(videoId, track.title || 'LuKa');
         return;
       }
-      if (track.external_url) {
-        const embed = this.spotifyEmbed(track.external_url) || this.platformEmbed(track.external_url);
+      const externalDestination = track.external_url || (mediaUrl && !this.isAudioUrl(mediaUrl) && !this.isVideoUrl(mediaUrl) ? mediaUrl : '');
+      if (externalDestination) {
+        const embed = this.platformEmbed(externalDestination);
         if (embed) {
           const wrap = $('.vinyl-wrap');
           if (wrap) {
@@ -143,7 +144,7 @@ export function createAudioPlayer(dependencies) {
           }
           return;
         }
-        window.open(track.external_url, '_blank', 'noopener,noreferrer');
+        window.open(externalDestination, '_blank', 'noopener,noreferrer');
       }
     },
 
@@ -191,11 +192,6 @@ export function createAudioPlayer(dependencies) {
         if (marker >= 0 && /^[A-Za-z0-9_-]{11}$/.test(parts[marker + 1] || '')) return parts[marker + 1];
       } catch {}
       return '';
-    },
-
-    spotifyEmbed(value) {
-      const match = String(value || '').match(/open\.spotify\.com\/(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/i);
-      return match ? `https://open.spotify.com/embed/${match[1]}/${match[2]}` : '';
     },
 
     platformEmbed(value) {
