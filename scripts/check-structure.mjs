@@ -105,7 +105,7 @@ assert.ok(youtubeSection.includes("setRequestHeader('Content-Range'")&&youtubeSe
 
 assert.ok(artistProfileModule.includes('applyPointerPose')&&artistProfileModule.includes('initializeProfileAudio'),'Artist profile must provide its original tilt and playlist audio interactions');
 assert.ok(!/guns\\.lol|6sfy/i.test(publicScript+artistProfileModule+profileCss+read('THIRD_PARTY_NOTICES.md')),'Public profile must not retain external profile-clone code or attribution');
-assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
+assert.ok(artistProfileModule.includes('data-lpe-prev')&&artistProfileModule.includes('data-lpe-next')&&artistProfileModule.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 assert.ok(profileSection.includes('Playlist tracks (one per line')&&profileSection.includes('playlist,bio:'),'Artist profile builder must persist multiple audio tracks');
 
 console.log('LuKa Studio platform structure checks passed.');
