@@ -42,7 +42,9 @@ const frequencyDeckModule=read('public/website/sections/frequency-deck.js');
 const myTicketsModule=read('public/website/sections/my-tickets.js');
 const publicDataModule=read('public/website/sections/public-data.js');
 const inviteHtml=read('public/accept-invite.html');
-const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
+const migration=read('supabase/migrations/20261107121151_studio_team_access.sql');
+const migrationHistory=['20261106223248_restrict_rls_auto_enable_function.sql','20261106223625_luka_core_schema_v1.sql','20261106223645_luka_service_role_policies_v1.sql','20261106225949_reset_luka_identity_sequences.sql','20261107095409_create_luka_media_storage_bucket.sql','20261107113742_add_aggregate_artist_places_analytics.sql','20261107113917_add_artist_lyrics_and_milestones.sql','20261107114116_add_artist_measurement_reports.sql','20261107121151_studio_team_access.sql'].map(name=>read('supabase/migrations/'+name));
+const campaignMigration=read('supabase/migrations/20261107000100_artist_campaigns.sql');
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(admin.includes('/assets/admin/admin.js')&&admin.includes('/assets/admin/platform.css'),'Admin must load the modular Studio platform');
@@ -129,7 +131,13 @@ assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logE
 assert.ok(artistProfileModule.includes('lpe-effect-')&&artistProfileModule.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
-assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
+assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM PUBLIC, anon, authenticated'),'Only service_role may access team membership records');
+assert.equal(migrationHistory.length,9,'All nine production Supabase migration versions must be present locally.');
+assert.ok(migrationHistory.every(sql=>sql.trim().length>100),'Every production Supabase migration must contain its schema definition.');
+assert.ok(migrationHistory[1].includes('CREATE TABLE IF NOT EXISTS public.content')&&migrationHistory[2].includes('CREATE POLICY service_role_only'),'Core schema and service-role RLS policies must be reproducible in preview databases.');
+assert.ok(migrationHistory[4].includes("'luka-media'")&&migrationHistory[5].includes('increment_site_place')&&migrationHistory[6].includes('artist_milestones')&&migrationHistory[7].includes('artist_metrics'),'Storage, audience, milestone and reporting migrations must be present.');
+assert.ok(campaignMigration.includes('idx_artist_campaigns_release_id'),'Campaign release foreign key must be indexed.');
+assert.ok(read('src/worker/services/admin-diagnostics.js').includes("['studio_members', 'id']"),'System diagnostics must probe the studio_members table used by team access.');
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/overview.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/analytics.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/activity.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/assets/admin/sections/system.js')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
 
 assert.ok(platform.includes('ytUploadForm:uploadYoutubeVideo')&&youtubeSection.includes("api('/api/admin/youtube/upload-session'"), 'YouTube Studio must wire the real upload-session API');
