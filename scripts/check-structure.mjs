@@ -87,6 +87,9 @@ assert.ok(librarySection.includes("new Blob([file],{type:signed.contentType")&&m
 assert.ok(worker.includes('tusEndpoint')&&worker.includes('uploadToken'),'Worker must issue a signed token and direct Storage TUS endpoint');
 assert.ok(librarySection.includes('async function uploadResumable')&&mediaSection.includes('async function uploadResumable'),'Library and Media Vault must support resumable large-file uploads');
 assert.ok(librarySection.includes('file.size>6*1024*1024')&&mediaSection.includes('file.size>6*1024*1024'),'Files above Supabase standard upload threshold must use TUS resumable uploads');
+assert.ok(librarySection.includes('id="librarySearch"')&&librarySection.includes('id="libraryStatusFilter"'),'Audio library must provide working search and status filters');
+assert.ok(librarySection.includes('previewLibraryItem')&&platform.includes("if(a==='preview-library')return previewLibraryItem(id)"),'Audio library must provide a wired in-dashboard preview player');
+assert.ok(sectionCss.includes('#librarySearch')&&sectionCss.includes('.library-audio-preview'),'Audio library search and preview must have responsive scoped styling');
 assert.ok(librarySection.includes("sourceMode==='platform'")&&librarySection.includes("sourceMode==='direct'")&&librarySection.includes("delete data.source_mode"),'Audio library must normalize the selected source and send only supported library fields.');
 assert.ok(librarySection.includes('previewControllers.platform?.abort()')&&librarySection.includes('previewControllers.direct?.abort()'),'Audio library metadata previews must cancel stale requests.');
 assert.ok(librarySection.includes('xhr.upload.onprogress')&&librarySection.includes('100*1024*1024'),'Audio library uploads must report progress and enforce the server 100MB limit before upload.');
