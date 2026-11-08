@@ -52,13 +52,13 @@ root.LuKaStudioSections.media=function(ctx){
    if(button)button.textContent='Uploading…';
    await new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('PUT',signed.uploadUrl);xhr.timeout=15*60*1000;
-    xhr.setRequestHeader('content-type',signed.contentType||file.type||'application/octet-stream');
-    xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';}};
+     xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);if(progress)progress.style.width=percent+'%';if(bar)bar.setAttribute('aria-valuenow',String(percent));if(status)status.textContent='Uploading '+file.name+'… '+percent+'%';}};
     xhr.onload=()=>{if(xhr.status<200||xhr.status>=300){reject(new Error('فشل حفظ الملف في التخزين ('+xhr.status+').'));return;}resolve();};
     xhr.onerror=()=>reject(new Error('تعذر الاتصال بتخزين Supabase. تحقق من الاتصال وإعدادات CORS.'));
     xhr.ontimeout=()=>reject(new Error('Upload timed out. Check your connection and file size.'));
     xhr.onabort=()=>reject(new Error('Upload was cancelled.'));
-    xhr.send(file);
+    const uploadBody=new FormData();uploadBody.append('cacheControl','3600');uploadBody.append('',file,file.name);
+   xhr.send(uploadBody);
    });
    if(status)status.textContent='Uploaded successfully: '+(signed.name||file.name);toast('File uploaded successfully');
    form.reset();const meta=$('#mediaFileMeta');if(meta)meta.textContent='No file selected';if(progress)progress.style.width='100%';if(bar)bar.setAttribute('aria-valuenow','100');
