@@ -39,6 +39,8 @@ const ticketFormModule=read('public/website/sections/ticket-form.js');
 const youtubeIntegrationModule=read('public/website/sections/youtube-integration.js');
 const audioPlayerModule=read('public/website/sections/audio-player.js');
 const frequencyDeckModule=read('public/website/sections/frequency-deck.js');
+const myTicketsModule=read('public/website/sections/my-tickets.js');
+const publicDataModule=read('public/website/sections/public-data.js');
 const inviteHtml=read('public/accept-invite.html');
 const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
@@ -107,6 +109,9 @@ assert.ok(publicScript.includes('createAudioPlayer({ SELECTORS, $, safeURL, logE
 assert.ok(!publicScript.includes('const Player = {'),'Public runtime must delegate featured media playback to the audio player module.');
 assert.ok(publicScript.includes('initializeFrequencyDeck(audioItems, { $, safeURL })')&&frequencyDeckModule.includes('export function initializeFrequencyDeck')&&frequencyDeckModule.includes('const fadeDuration = 2400')&&frequencyDeckModule.includes('unlockOnFirstGesture'),'Frequencies deck must be isolated while retaining the existing fade and first-gesture playback fallback.');
 assert.ok(!publicScript.includes("const playerRoot = $('#frequencyDeck')"),'Public runtime must not own the frequency deck implementation.');
+assert.ok(publicScript.includes('createMyTickets({ $, SELECTORS })')&&myTicketsModule.includes('export function createMyTickets')&&myTicketsModule.includes('STORAGE_KEY'),'Saved ticket storage and its button must live in an independent module.');
+assert.ok(publicScript.includes('createPublicData({')&&publicDataModule.includes('export function createPublicData')&&publicDataModule.includes('async load()')&&publicDataModule.includes('renderPublicLibrary'),'Public CMS rendering and published content orchestration must live in its own module.');
+assert.ok(!publicScript.includes('const PublicData = {')&&!publicScript.includes('const MyTickets = {'),'Public runtime must not own saved-ticket or CMS rendering implementations.');
 assert.ok(publicScript.includes("createArtistProfile({ safeURL, escapeHtml, logError })")&&artistProfileModule.includes('renderArtistProfile(settings)')&&artistProfileModule.includes('lukaProfileExperience'),'Public site must load its isolated artist profile module');
 assert.ok(artistProfileModule.includes('lpe-effect-')&&artistProfileModule.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
