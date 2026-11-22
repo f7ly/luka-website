@@ -14,6 +14,10 @@
   // 01. CORE CONFIGURATION & CONSTANTS
   // ==========================================================================
   
+  // Maintenance switch: true = show the locked maintenance screen after the intro.
+  // Set to false to restore normal website access without removing any maintenance files.
+  const MAINTENANCE_MODE = true;
+
   const CONFIG = {
     animations: {
       preloaderMinTime: 10000,
@@ -409,7 +413,15 @@
       setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
-        document.body.classList.add('is-loaded', 'is-maintenance');
+        document.body.classList.add('is-loaded');
+
+        // Normal mode: restore the page scroll and leave the website untouched.
+        if (!MAINTENANCE_MODE) {
+          document.body.style.removeProperty('overflow');
+          return;
+        }
+
+        document.body.classList.add('is-maintenance');
         const maintenance = document.getElementById('maintenanceScreen');
         if (maintenance) {
           // Make the maintenance screen the only interactive and focusable page surface.
