@@ -16,8 +16,8 @@
   
   const CONFIG = {
     animations: {
-      preloaderMinTime: 10000,
-      preloaderFallback: 15000,
+      preloaderMinTime: 2400,
+      preloaderFallback: 6500,
       cursorDotSpeed: 0.5,
       cursorFollowerSpeed: 0.15,
       revealThreshold: 0.15,
@@ -41,7 +41,7 @@
       themeToggle: true,
       langToggle: true,
     },
-    debug: true,
+    debug: false,
   };
 
   const SELECTORS = {
@@ -379,7 +379,7 @@
       let minimumTimer = null;
       this.creditTimer = setTimeout(() => {
         if (this.element && !this.hasHidden) this.element.classList.add('show-credit');
-      }, 5200);
+      }, 1100);
 
       const revealWhenReady = () => {
         if (!loadComplete || this.hasHidden) return;
@@ -395,7 +395,7 @@
           revealWhenReady();
         }, { once: true });
       }
-      // Keep the intro visible for a full ten seconds, measured from first paint.
+      // Keep the intro brief so the music and artist content stay immediately accessible.
       revealWhenReady();
       // Safety valve: don't leave the visitor behind the loader if a resource stalls.
       setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
