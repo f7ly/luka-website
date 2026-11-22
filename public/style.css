@@ -2430,3 +2430,104 @@ body.light-mode .cesium-icon-link.active { color: #171719; }
   .cesium-nav .cesium-active-indicator { transition: none; }
   .is-language-switching main { animation: none; }
 }
+
+
+/* ==========================================================================
+   LUKA MAINTENANCE SCREEN — shown after the intro, blocks the entire site
+   ========================================================================== */
+.maintenance-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 28px 22px;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.075) 0%, rgba(255,255,255,0) 43%),
+    #030303;
+  color: #f5f5f5;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .8s ease, visibility .8s ease;
+}
+.maintenance-screen.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.maintenance-content {
+  width: min(100%, 620px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.maintenance-eyebrow,
+.maintenance-footer {
+  color: rgba(255,255,255,.48);
+  font: 400 10px/1.5 'JetBrains Mono', monospace;
+  letter-spacing: .24em;
+}
+.maintenance-symbol {
+  width: 82px;
+  height: 82px;
+  margin: 48px 0 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 50%;
+  background: rgba(255,255,255,.035);
+}
+.maintenance-symbol svg {
+  width: 38px;
+  height: 38px;
+  stroke: #f2f2f2;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.maintenance-content h1 {
+  margin: 0;
+  color: #fff;
+  font: 500 clamp(27px, 5vw, 44px)/1.15 'Space Grotesk', sans-serif;
+  letter-spacing: -.055em;
+}
+.maintenance-content p {
+  margin: 15px 0 0;
+  color: rgba(255,255,255,.58);
+  font: 300 15px/1.6 'Space Grotesk', sans-serif;
+  letter-spacing: .04em;
+}
+.maintenance-ar {
+  margin-top: 34px;
+  color: rgba(255,255,255,.86);
+  font: 400 17px/1.8 'Cairo', sans-serif;
+}
+.maintenance-rule {
+  width: 94px;
+  height: 1px;
+  margin: 32px 0 24px;
+  overflow: hidden;
+  background: rgba(255,255,255,.13);
+}
+.maintenance-rule span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: rgba(255,255,255,.85);
+  animation: maintenanceSweep 2.4s ease-in-out infinite alternate;
+}
+@keyframes maintenanceSweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(140%); }
+}
+.maintenance-footer { font-size: 9px; letter-spacing: .2em; }
+@media (max-width: 480px) {
+  .maintenance-symbol { width: 72px; height: 72px; margin: 40px 0 26px; }
+  .maintenance-ar { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maintenance-screen, .maintenance-rule span { transition: none; animation: none; }
+}
