@@ -409,8 +409,13 @@
       setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
-        document.body.classList.add('is-loaded');
-        document.body.style.overflow = '';
+        document.body.classList.add('is-loaded', 'is-maintenance');
+        document.body.style.overflow = 'hidden';
+        const maintenance = document.getElementById('maintenanceScreen');
+        if (maintenance) {
+          maintenance.setAttribute('aria-hidden', 'false');
+          requestAnimationFrame(() => maintenance.classList.add('is-visible'));
+        }
       }, 1150);
     },
   };
