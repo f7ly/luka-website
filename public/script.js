@@ -410,11 +410,41 @@
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
         document.body.classList.add('is-loaded', 'is-maintenance');
-        document.body.style.overflow = 'hidden';
         const maintenance = document.getElementById('maintenanceScreen');
         if (maintenance) {
+          // Make the maintenance screen the only interactive and focusable page surface.
+          document.documentElement.style.overflow = 'hidden';
+          document.body.style.overflow = 'hidden';
+          document.body.style.position = 'fixed';
+          document.body.style.inset = '0';
+          document.body.style.width = '100%';
+          document.body.style.height = '100%';
+          document.querySelectorAll('body > :not(#maintenanceScreen):not(#preloader)').forEach((node) => {
+            node.inert = true;
+            node.setAttribute('aria-hidden', 'true');
+          });
           maintenance.setAttribute('aria-hidden', 'false');
-          requestAnimationFrame(() => maintenance.classList.add('is-visible'));
+          maintenance.setAttribute('tabindex', '-1');
+
+          const stopPageInput = (event) => {
+            if (event.cancelable) event.preventDefault();
+            event.stopImmediatePropagation();
+          };
+          window.addEventListener('wheel', stopPageInput, { capture: true, passive: false });
+          window.addEventListener('touchmove', stopPageInput, { capture: true, passive: false });
+          window.addEventListener('keydown', stopPageInput, true);
+          window.addEventListener('contextmenu', stopPageInput, true);
+          window.addEventListener('focusin', (event) => {
+            if (!maintenance.contains(event.target)) {
+              event.stopImmediatePropagation();
+              maintenance.focus({ preventScroll: true });
+            }
+          }, true);
+
+          requestAnimationFrame(() => {
+            maintenance.classList.add('is-visible');
+            maintenance.focus({ preventScroll: true });
+          });
         }
       }, 1150);
     },
