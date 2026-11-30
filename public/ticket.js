@@ -100,9 +100,10 @@
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
     container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
       '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select></div><p id="adminStatusSaveState" class="text-muted" role="status" aria-live="polite"></p></div>'+
-      '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
+      '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
       '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">إرسال الرد</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+    loadQuickReplies();
     const statusSelect=$('#adminTicketStatus');
     statusSelect.addEventListener('change',async()=>{
       const statusMessage=$('#adminStatusSaveState');
@@ -146,6 +147,27 @@
       }catch(err){status.textContent=err.message||'تعذر إرسال الرد.';}
       finally{button.disabled=false;button.textContent='إرسال الرد';}
     });
+  }
+
+  // Saved answers managed from LuKa Studio → Messages.
+  async function loadQuickReplies(){
+    const wrap=$('#quickReplyWrap'),select=$('#quickReplySelect');
+    if(!wrap||!select)return;
+    try{
+      const data=await request('/api/admin/tickets/quick-replies');
+      const list=Array.isArray(data.quickReplies)?data.quickReplies:[];
+      if(!list.length)return;
+      list.forEach((item,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=item.title||String(item.text).slice(0,60);select.appendChild(option);});
+      wrap.hidden=false;
+      select.addEventListener('change',()=>{
+        const item=list[Number(select.value)];
+        if(!item)return;
+        const box=$('#adminReplyMessage');
+        box.value=box.value.trim()?box.value.trimEnd()+'\n\n'+item.text:item.text;
+        box.focus();
+        select.value='';
+      });
+    }catch{}
   }
 
   async function uploadImage(file){

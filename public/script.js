@@ -14,9 +14,33 @@
   // 01. CORE CONFIGURATION & CONSTANTS
   // ==========================================================================
   
-  // Maintenance switch: true = show the locked maintenance screen after the intro.
-  // Set to false to restore normal website access without removing any maintenance files.
+  // Maintenance switch. LuKa Studio's "Maintenance mode" setting decides this
+  // (on / off). This value is only the fallback when that setting has never been
+  // saved or the site data cannot load: true = show the maintenance screen.
   const MAINTENANCE_MODE = true;
+
+  // Preview mode: LuKa Studio opens "/?preview=1" in a frame and passes unsaved
+  // edits through localStorage, so the owner sees changes before publishing.
+  const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1';
+  function previewDraft() {
+    if (!PREVIEW_MODE) return null;
+    try {
+      const draft = JSON.parse(localStorage.getItem('luka_studio_preview') || 'null');
+      if (!draft || typeof draft.settings !== 'object' || Date.now() - Number(draft.at || 0) > 60 * 60 * 1000) return null;
+      return draft.settings;
+    } catch { return null; }
+  }
+
+  // Resolves with the site settings once they arrive (or null on failure).
+  let resolveSiteSettings;
+  const siteSettingsReady = new Promise(resolve => { resolveSiteSettings = resolve; });
+  async function maintenanceEnabled() {
+    const settings = await Promise.race([siteSettingsReady, new Promise(resolve => setTimeout(() => resolve(null), 4000))]);
+    const value = String(settings?.maintenance_mode || '');
+    if (value === 'on') return true;
+    if (value === 'off') return false;
+    return MAINTENANCE_MODE;
+  }
 
   const CONFIG = {
     animations: {
@@ -378,12 +402,18 @@
       if (!this.element) return;
       // During maintenance the signed-in owner still sees the full website.
       // Ask early so the answer is ready by the time the intro ends.
-      this.ownerPreview = MAINTENANCE_MODE
-        ? fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
-            .then(response => (response.ok ? response.json() : {}))
-            .then(session => Boolean(session.authenticated) && (session.role || 'owner') === 'owner')
-            .catch(() => false)
-        : Promise.resolve(false);
+      this.ownerPreview = fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+        .then(response => (response.ok ? response.json() : {}))
+        .then(session => Boolean(session.authenticated) && (session.role || 'owner') === 'owner')
+        .catch(() => false);
+      // The Studio preview skips the long intro so edits show immediately.
+      if (PREVIEW_MODE) {
+        this.element.style.display = 'none';
+        this.hasHidden = true;
+        document.body.classList.add('is-loaded');
+        this.finish();
+        return;
+      }
       document.body.classList.add('is-loading');
       document.body.style.overflow = 'hidden';
       const startedAt = performance.now();
@@ -418,22 +448,28 @@
       this.hasHidden = true;
       clearTimeout(this.creditTimer);
       this.element.classList.add('hidden');
-      setTimeout(async () => {
+      setTimeout(() => {
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
         document.body.classList.add('is-loaded');
+        this.finish();
+      }, 1150);
+    },
 
-        const ownerPreview = MAINTENANCE_MODE && await this.ownerPreview;
+    async finish() {
+        const maintenance = await maintenanceEnabled();
+        const ownerPreview = maintenance && await this.ownerPreview;
+        const MAINTENANCE_MODE = maintenance;
         // Normal mode (or the owner previewing): restore the page scroll and leave the website untouched.
         if (!MAINTENANCE_MODE || ownerPreview) {
           document.body.style.removeProperty('overflow');
-          if (ownerPreview) this.showPreviewBadge();
+          if (ownerPreview && !PREVIEW_MODE) this.showPreviewBadge();
           return;
         }
 
         document.body.classList.add('is-maintenance');
-        const maintenance = document.getElementById('maintenanceScreen');
-        if (maintenance) {
+        const maintenanceScreen = document.getElementById('maintenanceScreen');
+        if (maintenanceScreen) {
           // Make the maintenance screen the only interactive and focusable page surface.
           document.documentElement.style.overflow = 'hidden';
           document.body.style.overflow = 'hidden';
@@ -445,8 +481,8 @@
             node.inert = true;
             node.setAttribute('aria-hidden', 'true');
           });
-          maintenance.setAttribute('aria-hidden', 'false');
-          maintenance.setAttribute('tabindex', '-1');
+          maintenanceScreen.setAttribute('aria-hidden', 'false');
+          maintenanceScreen.setAttribute('tabindex', '-1');
 
           const stopPageInput = (event) => {
             if (event.cancelable) event.preventDefault();
@@ -457,18 +493,17 @@
           window.addEventListener('keydown', stopPageInput, true);
           window.addEventListener('contextmenu', stopPageInput, true);
           window.addEventListener('focusin', (event) => {
-            if (!maintenance.contains(event.target)) {
+            if (!maintenanceScreen.contains(event.target)) {
               event.stopImmediatePropagation();
-              maintenance.focus({ preventScroll: true });
+              maintenanceScreen.focus({ preventScroll: true });
             }
           }, true);
 
           requestAnimationFrame(() => {
-            maintenance.classList.add('is-visible');
-            maintenance.focus({ preventScroll: true });
+            maintenanceScreen.classList.add('is-visible');
+            maintenanceScreen.focus({ preventScroll: true });
           });
         }
-      }, 1150);
     },
 
     // Reminds the owner that visitors still see the maintenance screen.
@@ -1394,7 +1429,7 @@
       try {
         // Visit analytics must never delay the public music/catalog payload.
         try {
-          if (!sessionStorage.getItem('luka_visit_tracked')) {
+          if (!PREVIEW_MODE && !sessionStorage.getItem('luka_visit_tracked')) {
             fetch('/api/visit', { method: 'POST', keepalive: true })
               .then(response => {
                 if (response.ok) {
@@ -1404,9 +1439,11 @@
               .catch(() => {});
           }
         } catch {}
-        const data = await fetchJSON(CONFIG.api.publicData);
-        if (!data) return;
-        const s = data.settings || {};
+        const data = await fetchJSON(CONFIG.api.publicData).catch(error => { resolveSiteSettings(null); throw error; });
+        if (!data) { resolveSiteSettings(null); return; }
+        resolveSiteSettings(data.settings || {});
+        // In Studio preview, unsaved edits are layered over the published settings.
+        const s = { ...(data.settings || {}), ...(previewDraft() || {}) };
         renderArtistProfile(s);
         SectionNumbers.update();
         HeaderNavigationMotion.refresh();
@@ -1649,7 +1686,9 @@
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
-          renderTrack(0, true);
+          // Previews inside LuKa Studio stay silent until the owner presses play.
+          if (PREVIEW_MODE) renderTrack(0, false);
+          else renderTrack(0, true);
           // Like guns.lol, the first interaction with the page also starts the
           // already-loaded background track; the audio play call stays inside
           // the original pointer event rather than waiting for a later callback.

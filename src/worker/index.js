@@ -11,7 +11,8 @@ const APPLE_STOREFRONT = 'us';
 const SECURITY_HEADERS = Object.freeze({
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
-  'x-frame-options': 'DENY',
+  // SAMEORIGIN lets LuKa Studio show a live preview of the site; other sites still cannot frame it.
+  'x-frame-options': 'SAMEORIGIN',
   'strict-transport-security': 'max-age=31536000',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()'
 });
@@ -288,6 +289,21 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
   }
 }
 
+// Settings used only inside LuKa Studio; never sent to public visitors.
+const PRIVATE_SETTING_KEYS = ['ticket_quick_replies'];
+// Settings only the owner or an admin may change.
+const ADMIN_ONLY_SETTING_KEYS = ['maintenance_mode'];
+function publicSettings(settings) {
+  const copy = { ...settings };
+  for (const key of PRIVATE_SETTING_KEYS) delete copy[key];
+  return copy;
+}
+function quickReplies(settings) {
+  try {
+    const list = JSON.parse(String(settings.ticket_quick_replies || '[]'));
+    return Array.isArray(list) ? list.filter(item => item && typeof item.text === 'string').slice(0, 30) : [];
+  } catch { return []; }
+}
 async function getSettings(env) {
 
   const supabase = createSupabase(env);
@@ -850,7 +866,7 @@ export default {
           publicContent(env),
           publicStudioLibrary(env)
         ]);
-        return json({ settings, content, studioLibrary });
+        return json({ settings: publicSettings(settings), content, studioLibrary });
       }
 
       if (path === '/api/youtube' && request.method === 'GET') {
@@ -1478,8 +1494,14 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text', 'profile_config'
+            'footer_text', 'profile_config', 'maintenance_mode'
           ];
+          if (!['owner','admin'].includes(role) && Object.keys(body).some(key => ADMIN_ONLY_SETTING_KEYS.includes(key))) {
+            return json({ error: 'المالك أو المدير فقط يستطيع تشغيل أو إيقاف وضع الصيانة.' }, 403);
+          }
+          if (body.maintenance_mode !== undefined && !['on','off'].includes(String(body.maintenance_mode))) {
+            return json({ error: 'قيمة وضع الصيانة غير صالحة.' }, 400);
+          }
           const rows = Object.entries(body)
             .filter(([key]) => allowed.includes(key))
             .map(([key, value]) => ({ key, value: cleanText(value, key === 'profile_config' ? 12000 : 1500) }));
@@ -1520,6 +1542,23 @@ export default {
           await createSupabaseStorage(env).upload(key, file.stream(), { contentType });
           await recordStudioActivity(env, 'uploaded', 'media', key, 'Uploaded: ' + cleanText(file.name, 120));
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
+        }
+
+        // Ticket quick replies — saved answers the team can insert into a reply.
+        if (path === '/api/admin/tickets/quick-replies' && request.method === 'GET') {
+          return json({ quickReplies: quickReplies(await getSettings(env)) });
+        }
+        if (path === '/api/admin/tickets/quick-replies' && request.method === 'PUT') {
+          if (role === 'analyst') return json({ error: 'صلاحية المحلل للقراءة فقط.' }, 403);
+          const body = await request.json();
+          const list = (Array.isArray(body.quickReplies) ? body.quickReplies : [])
+            .map(item => ({ title: cleanText(item?.title, 60), text: cleanText(item?.text, 2000) }))
+            .filter(item => item.text)
+            .slice(0, 30);
+          const supabase = createSupabase(env);
+          await supabase.upsert('settings', [{ key: 'ticket_quick_replies', value: JSON.stringify(list) }], { onConflict: 'key', returning: false });
+          await recordStudioActivity(env, 'updated', 'quick replies', 'tickets', 'Updated ticket quick replies (' + list.length + ')');
+          return json({ ok: true, quickReplies: list });
         }
 
         // Tickets (List)
