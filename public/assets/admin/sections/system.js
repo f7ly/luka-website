@@ -1,4 +1,4 @@
-/* LuKa Studio — System health: database, storage, sign-in and Worker checks. */
+/* LuKa Studio, System health: database, storage, sign-in and Worker checks. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.system=function(ctx){
 const {state,$,api,esc,num,heading,panelHead,kpi,empty,statusBadge,table,t}=ctx;
 async function loadSystem(){

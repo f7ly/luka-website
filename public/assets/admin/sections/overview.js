@@ -1,4 +1,4 @@
-/* LuKa Studio — Overview: what needs attention today, then the big picture. */
+/* LuKa Studio, Overview: what needs attention today, then the big picture. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.overview=function(ctx){
 const {state,$,api,esc,num,date,heading,panelHead,kpi,empty,statusBadge,t,isWaiting}=ctx;
 
@@ -20,7 +20,9 @@ async function loadOverview(){
     '<button class="today-item'+(maintenance?' is-warn':'')+'" data-go="builder"><strong>'+(maintenance?'●':'✓')+'</strong><span><b>'+esc(maintenance?t('Maintenance on'):t('Website is live'))+'</b><small>'+esc(maintenance?t('Visitors see the maintenance screen'):t('Visitors see the full website'))+'</small></span></button>'+
   '</div>';
 
-  $('#page').innerHTML=heading(t('Overview'),t('What needs your attention, and how the website is doing.'),'<button class="btn" data-action="refresh">'+esc(t('Refresh'))+'</button><button class="btn primary" data-action="new-release">'+esc(t('Add release'))+'</button>')+
+  const hour=Number(new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false}));
+  const greeting=t(hour>=4&&hour<12?'Good morning, {name}':'Good evening, {name}',{name:st.settings?.artist_name||'LuKa'});
+  $('#page').innerHTML=heading(greeting,t('What needs your attention, and how the website is doing.'),'<button class="btn" data-action="refresh">'+esc(t('Refresh'))+'</button><button class="btn primary" data-action="new-release">'+esc(t('Add release'))+'</button>')+
     (failed?'<div class="notice-banner">'+esc(t('{n} sources could not load. The rest of the page is up to date.',{n:failed}))+'</div>':'')+
     today+
     '<div class="grid kpis">'+kpi(t('Visits in the last 30 days'),num(a.periodVisits),t('{n} the 30 days before',{n:num(a.previousPeriodVisits)}))+kpi(t('All-time visits'),num(a.totalVisits),t('Counted without storing who visited'))+kpi(t('On the website'),num(published),t('{n} items in the catalog',{n:num(state.content.length)}))+kpi(t('Imported plays'),num(plays),t('From the reports you imported'))+'</div>'+

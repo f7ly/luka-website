@@ -1,4 +1,4 @@
-/* LuKa Studio — Artist profile: name, bio and the profile card on the homepage
+/* LuKa Studio, Artist profile: name, bio and the profile card on the homepage
  * (photo, cover, colours, animation and its small music player).
  * Social and streaming buttons are edited in "Links". */
 (function(root){
@@ -22,7 +22,7 @@ async function loadProfile(){
   '<section class="panel">'+panelHead(t('How the card looks now'))+'<div class="profile-preview"><div class="avatar">'+(cfg.avatarUrl?'<img src="'+esc(cfg.avatarUrl)+'" alt="">':'L')+'</div><span class="muted">'+esc(cfg.tagline||'OFFICIAL ARTIST')+'</span><h3>'+esc(s.artist_name||'LuKa')+'</h3><p>'+esc(s.artist_bio||cfg.bio||t('Your biography appears here.'))+'</p>'+(badges.length?'<div class="profile-links">'+badges.map(b=>'<span>'+esc(b)+'</span>').join('')+'</div>':'')+'</div></section></div>'+
   '<section class="panel">'+panelHead(t('Profile card'),t('Photo, cover, colours and the small music player on the card'))+
   '<form id="profileExperienceForm"><div class="form-grid">'+
-    selectField(t('Show the profile card'),'enabled',String(cfg.enabled!==false),[['true',t('Yes')],['false',t('No — hide it')]])+
+    selectField(t('Show the profile card'),'enabled',String(cfg.enabled!==false),[['true',t('Yes')],['false',t('No, hide it')]])+
     field(t('Username'),'username',cfg.username||'@notlwka')+
     field(t('Line above your name'),'tagline',cfg.tagline||'OFFICIAL ARTIST')+
     field(t('Labels (separate with commas)'),'badges',badges.join(', '))+

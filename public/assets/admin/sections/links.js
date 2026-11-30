@@ -1,4 +1,4 @@
-/* LuKa Studio — Links: every social and streaming address in one place.
+/* LuKa Studio, Links: every social and streaming address in one place.
  * Used by the streaming buttons, the YouTube section and the profile card. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.links=function(ctx){
 const {state,$,api,json,esc,toast,heading,panelHead,textarea,t}=ctx;

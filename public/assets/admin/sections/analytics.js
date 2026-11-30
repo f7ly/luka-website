@@ -1,4 +1,4 @@
-/* LuKa Studio — Analytics: website visits plus reports imported from Spotify,
+/* LuKa Studio, Analytics: website visits plus reports imported from Spotify,
  * Apple Music, YouTube or Shazam. Nothing is estimated or invented. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.analytics=function(ctx){
 const {state,$,api,json,esc,num,toast,heading,panelHead,kpi,empty,selectField,table,modal,closeModal,t}=ctx;

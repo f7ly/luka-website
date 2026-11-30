@@ -1,4 +1,4 @@
-/* LuKa Studio — Catalog: the releases and visuals shown on the website.
+/* LuKa Studio, Catalog: the releases and visuals shown on the website.
  * Credits, codes and lyrics live in "Release info"; files live in "Files". */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.catalog=function(ctx){
 const {state,$,api,json,esc,num,date,toast,heading,empty,statusBadge,field,textarea,selectField,fileField,table,modal,closeModal,t,uploadFile}=ctx;
@@ -22,7 +22,7 @@ function contentForm(item){
     field(t('Audio link'),'file_url',x.file_url||'','url',false,'https://')+
     field(t('Listen link (Spotify, Apple Music…)'),'external_url',x.external_url||'','url',true,'https://')+
     field(t('Order'),'sort_order',x.sort_order||0,'number',false,'',t('Lower numbers appear first.'))+
-    selectField(t('Visibility'),'published',String(x.published??0),[['0',t('Draft — hidden from the website')],['1',t('Published — shown on the website')]])+
+    selectField(t('Visibility'),'published',String(x.published??0),[['0',t('Draft, hidden from the website')],['1',t('Published, shown on the website')]])+
     '</div><p class="library-upload-status" data-status role="status"></p><div class="form-actions"><button type="button" class="btn" data-action="close-modal">'+esc(t('Cancel'))+'</button><button class="btn primary" type="submit">'+esc(t('Save'))+'</button></div></form>');
 }
 async function saveContent(e){

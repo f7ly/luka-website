@@ -1,4 +1,4 @@
-/* LuKa Studio — Release info: credits, codes, platform links and lyrics per release.
+/* LuKa Studio, Release info: credits, codes, platform links and lyrics per release.
  * Private paperwork only; what shows on the website is edited in "Catalog". */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.releases=function(ctx){
 const {state,$,$$,api,json,esc,toast,heading,panelHead,empty,statusBadge,field,textarea,selectField,t}=ctx;
@@ -6,7 +6,7 @@ const {state,$,$$,api,json,esc,toast,heading,panelHead,empty,statusBadge,field,t
 async function loadReleases(){
   const r=await api('/api/admin/content');state.content=(r.content||[]).filter(x=>x.kind==='release');
   const chips=state.content.map(x=>'<button class="release-chip" data-action="pick-release" data-id="'+x.id+'">'+(x.artwork_url?'<img src="'+esc(x.artwork_url)+'" alt="">':'<span class="chip-art">L</span>')+esc(x.title)+'</button>').join('');
-  $('#page').innerHTML=heading(t('Release info'),t('Credits, codes, platform links and lyrics for each release. This stays private — it is not shown on the website.'))+
+  $('#page').innerHTML=heading(t('Release info'),t('Credits, codes, platform links and lyrics for each release. This stays private, it is not shown on the website.'))+
     (state.content.length?'<div class="release-picker">'+chips+'</div><div id="releaseEditor">'+empty(t('Choose a release'),t('Pick a release above to edit its information.'))+'</div>':empty(t('No releases yet'),t('Add a release in the Catalog first.')));
   const wanted=state.selectedRelease||(state.content[0]&&state.content[0].id);state.selectedRelease=null;
   if(wanted&&state.content.some(x=>String(x.id)===String(wanted)))await showRelease(String(wanted));

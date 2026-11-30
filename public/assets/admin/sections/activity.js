@@ -1,4 +1,4 @@
-/* LuKa Studio — Activity log: every change made in the studio, newest first. */
+/* LuKa Studio, Activity log: every change made in the studio, newest first. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.activity=function(ctx){
 const {state,$,api,esc,dateTime,heading,empty,statusBadge,table,t}=ctx;
 async function loadActivity(){
