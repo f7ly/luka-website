@@ -524,3 +524,6 @@ input, select, textarea { font-size: 16px !important; }
     transition: transform .5s var(--spring), opacity .2s ease, visibility 0s;
   }
 }
+
+/* Menu groups are separated by space and a hairline, not headings. */
+.nav-group + .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--edge); }

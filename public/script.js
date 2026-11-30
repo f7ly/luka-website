@@ -510,7 +510,7 @@
     showPreviewBadge() {
       const isArabic = document.documentElement.lang === 'ar';
       const badge = createElement('div', 'owner-preview-badge',
-        isArabic ? 'معاينة المالك — الزوار يشوفون شاشة الصيانة' : 'Owner preview — visitors see the maintenance screen');
+        isArabic ? 'أنت تشوف الموقع، الزوار يشوفون الصيانة' : 'You can see the site. Visitors see maintenance.');
       badge.setAttribute('role', 'status');
       document.body.appendChild(badge);
     },

@@ -123,11 +123,15 @@ Object.assign(AR,{
 'Only you see this preview. Nothing is published until you save.':'المعاينة لك بس، ما ينحفظ شي لين تضغط حفظ.','Drop a file here or click to choose':'اسحب الملف هنا أو اضغط','Click or drop to replace':'اضغط للتغيير','Deleted':'انحذف','Delete this {item}? This cannot be undone.':'تحذف {item}؟ ما تقدر ترجعه.',
 'Loading…':'لحظة…','Draft, hidden from the website':'مسودة (مخفية)','Published, shown on the website':'منشور','Direct audio link, it will play as it is.':'رابط صوت مباشر، بيشتغل مثل ما هو.','No, hide it':'لا، أخفها','Credits, codes, platform links and lyrics for each release. This stays private, it is not shown on the website.':'بيانات خاصة فيك، ما تظهر بالموقع.','Opening your workspace…':'لحظة…','Checking…':'لحظة…','Try again':'جرّب مرة ثانية','Save':'حفظ','Cancel':'إلغاء'
 });
+
+// Section names as LuKa would say them (English and Arabic).
+const EN={'Overview':'Home','Catalog':'My work','Release info':'Lyrics & credits','Player library':'Player','Homepage':'Website','Artist profile':'Profile','Links':'My accounts','Analytics':'Numbers','Campaigns':'Promo','Messages':'Tickets','Activity log':'History','System health':'Server','Go to a page… (Esc to close)':'Go to…'};
+Object.assign(AR,{'Overview':'الرئيسية','Catalog':'أعمالي','Release info':'الكلمات والحقوق','Player library':'المشغّل','Files':'الملفات','Homepage':'واجهة الموقع','Artist profile':'البروفايل','Links':'حساباتي','Analytics':'الأرقام','Campaigns':'الترويج','Milestones':'الإنجازات','YouTube':'يوتيوب','Messages':'التذاكر','Team':'الفريق','Activity log':'السجل','System health':'السيرفر','Go to a page… (Esc to close)':'روح لـ…','Go to a page':'روح لـ','{n} waiting for reply':'{n} تنتظر رد','Open catalog':'أعمالي','Open campaigns':'الترويج','Latest in the catalog':'آخر الأعمال','Messages waiting':'تذاكر تنتظرك','New message waiting for a reply':'وصلتك تذكرة جديدة'});
 const STORE='luka_studio_lang';
 let current=(()=>{try{return localStorage.getItem(STORE)==='en'?'en':'ar'}catch{return 'ar'}})();
 const fill=(text,vars)=>vars?String(text).replace(/\{(\w+)\}/g,(m,k)=>vars[k]!==undefined?vars[k]:m):String(text);
 root.LuKaI18n={
-  t(text,vars){if(OMIT.has(text))return '';return fill(current==='ar'&&Object.prototype.hasOwnProperty.call(AR,text)?AR[text]:text,vars)},
+  t(text,vars){if(OMIT.has(text))return '';const table=current==='ar'?AR:EN;return fill(Object.prototype.hasOwnProperty.call(table,text)?table[text]:text,vars)},
   lang(){return current},
   setLang(next){current=next==='en'?'en':'ar';try{localStorage.setItem(STORE,current)}catch{}document.documentElement.lang=current;document.documentElement.dir=current==='ar'?'rtl':'ltr'},
   missing(keys){return keys.filter(k=>!Object.prototype.hasOwnProperty.call(AR,k))}

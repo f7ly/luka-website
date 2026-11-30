@@ -142,7 +142,7 @@ function toggleLang(){I18N.setLang(lang()==='ar'?'en':'ar');applyShellText();if(
 function navigation(){
   const allowed=allowedPages();let out='';
   groups.forEach(g=>{const items=g.items.filter(k=>allowed.includes(k));if(!items.length)return;
-    out+='<div class="nav-group"><div class="nav-label">'+esc(t(g.label))+'</div>';
+    out+='<div class="nav-group">';
     items.forEach(k=>{const count=k==='inbox'&&state.waiting?'<span class="nav-count" aria-label="'+esc(t('{n} waiting for reply',{n:state.waiting}))+'">'+num(state.waiting)+'</span>':'';
       out+='<button class="nav-item'+(k===state.section?' active':'')+'" data-go="'+k+'"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[k]+'</svg></span><span class="nav-text">'+esc(titles[k])+'</span>'+count+'</button>'});
     out+='</div>'});
@@ -164,7 +164,7 @@ async function load(k){
   if(state.pageController)state.pageController.abort();
   state.pageController=new AbortController();
   state.section=k;state.previewDraft=null;
-  $('#topTitle').innerHTML=esc(t(groupOf(k)))+' › <b>'+esc(titles[k])+'</b>';
+  $('#topTitle').innerHTML='<b>'+esc(titles[k])+'</b>';
   $$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));positionPill();
   $('#sidebar').classList.remove('open');
   $('#page').dataset.section=k;
