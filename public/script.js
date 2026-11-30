@@ -376,6 +376,14 @@
     init() {
       this.element = $(SELECTORS.preloader);
       if (!this.element) return;
+      // During maintenance the signed-in owner still sees the full website.
+      // Ask early so the answer is ready by the time the intro ends.
+      this.ownerPreview = MAINTENANCE_MODE
+        ? fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+            .then(response => (response.ok ? response.json() : {}))
+            .then(session => Boolean(session.authenticated) && (session.role || 'owner') === 'owner')
+            .catch(() => false)
+        : Promise.resolve(false);
       document.body.classList.add('is-loading');
       document.body.style.overflow = 'hidden';
       const startedAt = performance.now();
@@ -410,14 +418,16 @@
       this.hasHidden = true;
       clearTimeout(this.creditTimer);
       this.element.classList.add('hidden');
-      setTimeout(() => {
+      setTimeout(async () => {
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
         document.body.classList.add('is-loaded');
 
-        // Normal mode: restore the page scroll and leave the website untouched.
-        if (!MAINTENANCE_MODE) {
+        const ownerPreview = MAINTENANCE_MODE && await this.ownerPreview;
+        // Normal mode (or the owner previewing): restore the page scroll and leave the website untouched.
+        if (!MAINTENANCE_MODE || ownerPreview) {
           document.body.style.removeProperty('overflow');
+          if (ownerPreview) this.showPreviewBadge();
           return;
         }
 
@@ -459,6 +469,15 @@
           });
         }
       }, 1150);
+    },
+
+    // Reminds the owner that visitors still see the maintenance screen.
+    showPreviewBadge() {
+      const isArabic = document.documentElement.lang === 'ar';
+      const badge = createElement('div', 'owner-preview-badge',
+        isArabic ? 'معاينة المالك — الزوار يشوفون شاشة الصيانة' : 'Owner preview — visitors see the maintenance screen');
+      badge.setAttribute('role', 'status');
+      document.body.appendChild(badge);
     },
   };
 
