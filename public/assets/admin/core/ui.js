@@ -1,0 +1,186 @@
+/**
+ * Building blocks every page uses. Each returns an `html` template, so text is
+ * always escaped. Pages compose these instead of writing markup by hand.
+ */
+import { $, html, raw, render } from './dom.js';
+import { t } from './i18n.js';
+
+/* ---------- Layout ---------- */
+
+export const pageHeading = (title, { intro = '', actions = '' } = {}) => html`
+  <header class="page-heading">
+    <div>
+      <h2>${title}</h2>
+      ${intro ? html`<p>${intro}</p>` : ''}
+    </div>
+    ${actions ? html`<div class="heading-actions">${actions}</div>` : ''}
+  </header>`;
+
+export const panel = (title, body, { note = '', aside = '', className = '' } = {}) => html`
+  <section class="panel ${className}">
+    ${title ? html`
+      <div class="panel-head">
+        <div><h3>${title}</h3>${note ? html`<small>${note}</small>` : ''}</div>
+        ${aside}
+      </div>` : ''}
+    ${body}
+  </section>`;
+
+export const kpi = (label, value, note = '') => html`
+  <article class="kpi"><small>${label}</small><strong>${value}</strong>${note ? html`<span>${note}</span>` : ''}</article>`;
+
+export const kpis = (items) => html`<div class="grid kpis">${items}</div>`;
+
+export const empty = (title, hint = '') => html`
+  <div class="empty-state"><b>${title}</b>${hint ? html`<span>${hint}</span>` : ''}</div>`;
+
+export const notice = (text, { error = false } = {}) =>
+  html`<div class="${error ? 'error-banner' : 'notice-banner'}">${text}</div>`;
+
+export const table = (headers, rows) => html`
+  <div class="table-wrap">
+    <table>
+      <thead><tr>${headers.map((h) => html`<th>${h}</th>`)}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+
+export const thumb = (src, fallback = 'L') =>
+  src ? html`<img class="art-thumb" src="${src}" alt="" loading="lazy">` : html`<div class="art-thumb" aria-hidden="true">${fallback}</div>`;
+
+/* ---------- Buttons ---------- */
+
+/**
+ * button('Edit', { action: 'edit', id: 3, kind: 'small' })
+ * Clicking it calls the current page's `actions.edit(id, button)`.
+ */
+export function button(label, { action = '', id = '', kind = '', type = 'button', go = '', form = '' } = {}) {
+  return html`<button class="btn ${kind}" type="${type}"
+    ${action ? html`data-action="${action}"` : ''}
+    ${id !== '' ? html`data-id="${id}"` : ''}
+    ${go ? html`data-go="${go}"` : ''}
+    ${form ? html`form="${form}"` : ''}>${label}</button>`;
+}
+
+/* ---------- Status badges ---------- */
+
+const STATUS = {
+  published: ['Published', 'good'], active: ['Active', 'good'], completed: ['Completed', 'good'],
+  connected: ['Connected', 'good'], ready: ['Working', 'good'], open: ['Open', 'good'],
+  created: ['Created', 'good'], uploaded: ['Uploaded', 'good'], imported: ['Imported', 'good'],
+  draft: ['Draft', 'warn'], planned: ['Planned', 'warn'], in_progress: ['In progress', 'warn'],
+  paused: ['Paused', 'warn'], invited: ['Invitation sent', 'warn'],
+  waiting: ['Waiting for reply', 'bad'], suspended: ['Suspended', 'bad'], failed: ['Failed', 'bad'],
+  error: ['Not working', 'bad'], deleted: ['Deleted', 'bad'],
+  private: ['Private', ''], closed: ['Closed', ''], disconnected: ['Not connected', ''], updated: ['Updated', ''],
+  owner: ['Owner', 'good'], admin: ['Admin', ''], editor: ['Editor', ''], analyst: ['Analyst', ''], support: ['Support', ''],
+};
+
+export const statusLabel = (status) => (STATUS[status] ? t(STATUS[status][0]) : String(status || '').replaceAll('_', ' '));
+
+export const badge = (status) => html`<span class="badge ${STATUS[status]?.[1] || ''}">${statusLabel(status)}</span>`;
+
+/* ---------- Form fields ---------- */
+
+const fieldId = (name) => `f_${name}`;
+const hintLine = (hint) => (hint ? html`<span class="hint">${hint}</span>` : '');
+
+export const input = (label, name, value = '', { type = 'text', wide = false, placeholder = '', hint = '', required = false } = {}) => html`
+  <div class="field ${wide ? 'wide' : ''}">
+    <label for="${fieldId(name)}">${label}</label>
+    <input id="${fieldId(name)}" name="${name}" type="${type}" value="${value ?? ''}" placeholder="${placeholder}"
+      ${type === 'url' || type === 'email' ? raw('dir="ltr"') : ''} ${required ? raw('required') : ''}>
+    ${hintLine(hint)}
+  </div>`;
+
+export const textarea = (label, name, value = '', { wide = true, placeholder = '', hint = '', rows = 4 } = {}) => html`
+  <div class="field ${wide ? 'wide' : ''}">
+    <label for="${fieldId(name)}">${label}</label>
+    <textarea id="${fieldId(name)}" name="${name}" rows="${rows}" placeholder="${placeholder}">${value ?? ''}</textarea>
+    ${hintLine(hint)}
+  </div>`;
+
+/** options: [[value, label], …] */
+export const select = (label, name, value, options, { wide = false, hint = '' } = {}) => html`
+  <div class="field ${wide ? 'wide' : ''}">
+    <label for="${fieldId(name)}">${label}</label>
+    <select id="${fieldId(name)}" name="${name}">
+      ${options.map(([optionValue, optionLabel]) =>
+        html`<option value="${optionValue}" ${String(optionValue) === String(value) ? raw('selected') : ''}>${optionLabel}</option>`)}
+    </select>
+    ${hintLine(hint)}
+  </div>`;
+
+/** File inputs are turned into drag-and-drop zones automatically (see dropzone.js). */
+export const fileInput = (label, name, accept, { hint = '', wide = true, required = false } = {}) => html`
+  <div class="field ${wide ? 'wide' : ''}">
+    <label>${label}</label>
+    <input type="file" name="${name}" accept="${accept}" ${required ? raw('required') : ''}>
+    ${hintLine(hint)}
+  </div>`;
+
+export const toggle = (name, title, description, checked) => html`
+  <label class="switch-row">
+    <span class="grow"><b>${title}</b>${description ? html`<small>${description}</small>` : ''}</span>
+    <span class="switch"><input type="checkbox" name="${name}" value="true" ${checked ? raw('checked') : ''}><span></span></span>
+  </label>`;
+
+/** Closes the open dialog (handled by app.js through data-close-modal). */
+export const cancelButton = () => html`<button class="btn" type="button" data-close-modal>${t('Cancel')}</button>`;
+
+export const formActions = (...buttons) => html`<div class="form-actions">${buttons}</div>`;
+
+export const statusLine = () => html`<p class="form-status" data-status role="status" aria-live="polite"></p>`;
+
+/* ---------- Dialogs ---------- */
+
+/** Opens a dialog; returns its root element. Escape, × and the backdrop close it. */
+export function openModal(title, body) {
+  const root = render('#modalRoot', html`
+    <div class="modal-backdrop" data-close-modal>
+      <section class="modal" role="dialog" aria-modal="true" aria-label="${title}">
+        <div class="modal-head">
+          <h3>${title}</h3>
+          <button class="modal-close" type="button" data-close-modal aria-label="${t('Close')}">×</button>
+        </div>
+        ${body}
+      </section>
+    </div>`);
+  root.querySelector('input:not([type=hidden]):not([disabled]), select, textarea')?.focus();
+  return root.querySelector('.modal');
+}
+
+export const closeModal = () => render('#modalRoot', '');
+
+export const confirmAction = (message) => window.confirm(message);
+
+/* ---------- Toast ---------- */
+
+let toastTimer = 0;
+export function toast(message, { error = false } = {}) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.toggle('error', error);
+  node.hidden = true;
+  void node.offsetWidth; // restart the entrance animation
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+}
+
+/* ---------- Charts ---------- */
+
+export function barChart(rows, { valueKey = 'visits', labelKey = 'visit_date', limit = 30 } = {}) {
+  if (!rows.length) return empty(t('No visits yet'));
+  const max = Math.max(1, ...rows.map((row) => Number(row[valueKey] || 0)));
+  return html`
+    <div class="chart-bars" role="img" aria-label="${t('Visits per day')}">
+      ${rows.slice(-limit).map((row) => {
+        const value = Number(row[valueKey] || 0);
+        return html`<div class="chart-bar" style="height:${Math.max(3, (value / max) * 100)}%">
+          <span>${String(row[labelKey] || '').slice(5)} · ${value.toLocaleString('en-US')}</span>
+        </div>`;
+      })}
+    </div>
+    <div class="chart-legend"><span><i></i>${t('Visits per day')}</span></div>`;
+}
