@@ -1,7 +1,7 @@
 /* LuKa Studio Admin Core
  * UI architecture adapted from MIT-licensed satnaing/shadcn-admin patterns.
  * Artist profile interaction ideas adapted from MIT-licensed 6sfy/guns.lol.
- * See THIRD_PARTY_NOTICES.md. This app uses LuKa's private workspace services.
+ * This app uses LuKa's private workspace services.
  */
 (function(){
 'use strict';

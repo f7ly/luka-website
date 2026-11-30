@@ -47,7 +47,7 @@ assert.ok(!publicHtml.includes('id="email"')&&worker.includes("const email = '';
 assert.ok(!publicScript.includes('data.message.length < 10')&&worker.includes("const message = cleanText(body.message, 50000);"),'Ticket messages must accept short messages without a 10-character minimum.');
 assert.ok(!worker.includes("message.length < 2")&&!sectionSources.inbox.includes('x.email'),'Ticket replies must allow one-character messages and omit email from the inbox.');
 const ticketPage=read('public/ticket.html');
-assert.ok(ticketPage.includes('.ticket-summary')&&ticketPage.includes('savedTicketsView')&&ticketPage.includes('ticket-workspace-04'),'Ticket page must provide its dark-glass detail view, saved-ticket list and fresh script version.');
+assert.ok(ticketPage.includes('.ticket-summary')&&ticketPage.includes('savedTicketsView')&&ticketPage.includes('ticket-workspace-05'),'Ticket page must provide its dark-glass detail view, saved-ticket list and fresh script version.');
 assert.ok(!publicHtml.includes('id="subject"')&&!publicHtml.includes('Track it here')&&!publicHtml.includes('collaboration request')&&!ticketScript.includes('تعاون'),'Public ticket creation must not show irrelevant subject categories or tracking prompts.');
 assert.ok(!ticketScript.includes('GMT+3')&&!inboxSection.includes('GMT+3'),'Ticket timestamps must show local time only without a timezone suffix.');
 assert.ok(!ticketScript.includes('adminUpdateStatus')&&ticketScript.includes("statusSelect.addEventListener('change'")&&ticketScript.includes("JSON.stringify({status:selectedStatus})")&&worker.includes("const verification = await supabase.select('tickets','select=id,status&id=eq.'+id+'&limit=1')"),'Ticket status must autosave on selection and be verified against the database.');

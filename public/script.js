@@ -45,7 +45,7 @@
       themeToggle: true,
       langToggle: true,
     },
-    debug: true,
+    debug: false,
   };
 
   const SELECTORS = {
@@ -660,17 +660,20 @@
   
   const MyTickets = {
     STORAGE_KEY: 'luka_my_tickets',
+    // Saved tickets are {id, key} pairs; the key is what lets this device open them.
     getSaved() {
-      try { return JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]'); } 
-      catch { return []; }
-    },
-    save(ticketId) {
       try {
-        const tickets = this.getSaved();
-        if (!tickets.some(id => String(id) === String(ticketId))) {
-          tickets.unshift(String(ticketId));
-          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
-        }
+        const raw = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]');
+        return Array.isArray(raw)
+          ? raw.filter(item => item && /^\d+$/.test(String(item.id)) && /^[A-Za-z0-9_-]{32}$/.test(String(item.key)))
+          : [];
+      } catch { return []; }
+    },
+    save(ticketId, ticketKey) {
+      try {
+        const tickets = this.getSaved().filter(item => String(item.id) !== String(ticketId));
+        tickets.unshift({ id: String(ticketId), key: String(ticketKey) });
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
       } catch {}
     },
     initButton() {
@@ -686,61 +689,6 @@
         window.location.href = '/ticket.html';
       });
     },
-    showList(tickets) {
-      const existing = document.getElementById('my-tickets-modal');
-      if (existing) existing.remove();
-      const modal = document.createElement('div');
-      modal.id = 'my-tickets-modal';
-      modal.style.cssText = `position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 20px;`;
-      
-      const lang = document.documentElement.lang;
-      const title = lang === 'en' ? 'My Tickets' : 'تذاكري';
-      const ticketText = lang === 'en' ? 'Ticket' : 'تذكرة';
-      const trackText = lang === 'en' ? 'Track' : 'تتبع';
-      const deleteText = lang === 'en' ? 'Delete' : 'حذف';
-      const closeText = lang === 'en' ? 'Close' : 'إغلاق';
-      const emptyText = lang === 'en' ? 'No saved tickets.' : 'لا توجد تذاكر محفوظة.';
-
-      modal.innerHTML = `
-        <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;max-width:420px;width:100%;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="margin:0;font-family:var(--font-main);font-size:18px;color:var(--text);">${title}</h3>
-            <button id="closeTicketsModal" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;">×</button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;">
-            ${tickets.length ? tickets.map(id => `
-              <div style="display:flex;align-items:center;gap:8px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;padding:8px;">
-                <a href="/ticket.html?id=${id}" style="flex:1;padding:6px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;">
-                  <span>${ticketText} #${id}</span>
-                  <span style="color:var(--text-muted);">${trackText} ↗</span>
-                </a>
-                <button data-remove-ticket="${id}" style="background:none;border:1px solid #ff5555;color:#ff5555;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:11px;">${deleteText}</button>
-              </div>
-            `).join('') : `<p style="color:var(--text-muted);font-size:12px;text-align:center;">${emptyText}</p>`}
-          </div>
-          <button id="closeTicketsModal2" style="margin-top:16px;width:100%;padding:10px;background:transparent;border:1px solid var(--line);color:var(--text-muted);border-radius:8px;cursor:pointer;font-size:12px;">${closeText}</button>
-        </div>
-      `;
-      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
-      document.body.appendChild(modal);
-
-      document.getElementById('closeTicketsModal').addEventListener('click', () => modal.remove());
-      document.getElementById('closeTicketsModal2').addEventListener('click', () => modal.remove());
-
-      modal.querySelectorAll('[data-remove-ticket]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idToRemove = btn.dataset.removeTicket;
-          const remaining = this.getSaved().filter(id => String(id) !== String(idToRemove));
-          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(remaining));
-          modal.remove();
-          if (remaining.length === 0) {
-            $(SELECTORS.myTicketsBtn)?.classList.add('hidden');
-          } else {
-            this.showList(remaining);
-          }
-        });
-      });
-    }
   };
 
   // ==========================================================================
@@ -1090,13 +1038,16 @@
           body: JSON.stringify(data),
         });
         const ticketId = result.ticketId || result.id;
-        if (ticketId) {
-          MyTickets.save(ticketId);
+        const ticketKey = result.ticketKey || '';
+        if (ticketId && ticketKey) {
+          MyTickets.save(ticketId, ticketKey);
           this.setStatus(lang === 'en' ? 'Created! Redirecting...' : 'تم الإنشاء! جاري التوجيه...', 'success');
           this.form.reset();
           setTimeout(() => {
-            window.location.href = `/ticket.html?id=${ticketId}`;
-          }, 1500);
+            window.location.href = `/ticket.html?id=${encodeURIComponent(ticketId)}&key=${encodeURIComponent(ticketKey)}`;
+          }, 1200);
+        } else {
+          throw new Error(lang === 'en' ? 'The ticket was not created. Please try again.' : 'لم يتم إنشاء التذكرة. حاول مرة أخرى.');
         }
       } catch (error) {
         logError('Ticket submission failed:', error);
@@ -1172,10 +1123,16 @@
     },
 
     showError(message) {
+      // Technical details stay in the console; visitors get a link to the channel instead.
+      if (message) logError('YouTube unavailable:', message);
       const wrap = $(SELECTORS.ytVideoWrap);
-      if (wrap) {
-        wrap.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;background:var(--surface);color:#f87171;padding:20px;text-align:center;"><span style="font-size:24px;">⚠</span><span style="font-size:11px;font-family:var(--font-mono);">${escapeHtml(message)}</span></div>`;
-      }
+      if (!wrap) return;
+      const isArabic = document.documentElement.lang === 'ar';
+      const channel = safeURL($('.youtube .track-link')?.getAttribute('href') || '') || 'https://youtube.com/@notlwka';
+      wrap.innerHTML = `<a class="yt-fallback" href="${escapeHtml(channel)}" target="_blank" rel="noopener noreferrer">`
+        + `<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>`
+        + `<span>${isArabic ? 'شاهد أحدث الفيديوهات على يوتيوب' : 'Watch the latest videos on YouTube'}</span>`
+        + `<small>${isArabic ? 'فتح القناة ↗' : 'Open channel ↗'}</small></a>`;
     },
 
     renderMainPlayer(video, autoplay = true, muted = true, lazy = false) {
@@ -1432,6 +1389,7 @@
         if (!data) return;
         const s = data.settings || {};
         renderArtistProfile(s);
+        SectionNumbers.update();
         HeaderNavigationMotion.refresh();
         const publishedLibrary = Array.isArray(data.studioLibrary)
           ? data.studioLibrary.filter(item => Number(item.published) === 1)
@@ -1750,7 +1708,8 @@
         setText('.hero-subtitle', s.hero_subtitle);
         setText('.hero-title .line:first-child span', s.hero_title_1);
         setText('.hero-title .line:last-child span', s.hero_title_2);
-        if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
+        // Allow line breaks in the hero copy, but never raw HTML from settings.
+        if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = escapeHtml(s.hero_desc).replace(/&lt;br\s*\/?&gt;|\n/gi, '<br>'); }
         setText('.btn-circle span', s.hero_btn);
         setText('.music .section-title', s.music_section_title);
         setText('.music-info h3', s.music_title);
@@ -1794,12 +1753,25 @@
         const visuals = items.filter(item => item.kind === 'visual' && Number(item.published) === 1);
         const galleryGrid = $('.gallery-grid');
         if (galleryGrid) {
-          galleryGrid.innerHTML = visuals.map((item, index) => {
-            const sizeClass = index === 0 ? 'tall' : (index === 1 ? 'wide' : '');
-            const imgUrl = safeURL(item.artwork_url || item.file_url || '');
-            return `<div class="gallery-item ${sizeClass} reveal visible"><div class="img-placeholder" style="background-image:url('${imgUrl}');"></div></div>`;
-          }).join('');
+          const galleryItems = visuals
+            .map(item => ({ item, imgUrl: safeURL(item.artwork_url || item.file_url || '') }))
+            .filter(entry => entry.imgUrl);
+          galleryGrid.replaceChildren(...galleryItems.map(({ item, imgUrl }, index) => {
+            const tile = createElement('div', `gallery-item ${index === 0 ? 'tall' : (index === 1 ? 'wide' : '')} reveal visible`);
+            const image = createElement('div', 'img-placeholder');
+            image.style.backgroundImage = `url("${imgUrl.replace(/"/g, '%22')}")`;
+            image.setAttribute('role', 'img');
+            image.setAttribute('aria-label', item.title || 'LuKa visual');
+            tile.appendChild(image);
+            return tile;
+          }));
+          // No published visuals yet: hide the empty section and its menu link.
+          const visualsSection = $('.visuals');
+          if (visualsSection) visualsSection.hidden = galleryItems.length === 0;
+          const visualsLink = $('.cesium-nav a[href="#visuals"]');
+          if (visualsLink) visualsLink.hidden = galleryItems.length === 0;
         }
+        SectionNumbers.update();
         const releases = items.filter(item => item.kind === 'release' && Number(item.published) === 1)
           .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
         const discographyRoot = document.getElementById('publicDiscography');
@@ -1893,6 +1865,31 @@
     setTimeout(() => audio.play().catch(() => {}), 0);
     const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
   });
+  // ==========================================================================
+  // 15a. SECTION NUMBERS — keep "01 / ..." labels in order when sections are hidden
+  // ==========================================================================
+
+  const SectionNumbers = {
+    update() {
+      let index = 0;
+      $$('main > section:not(.hero)').forEach((section) => {
+        if (section.hidden) return;
+        const label = $('.section-header .section-num', section);
+        if (!label) return;
+        index += 1;
+        const number = String(index).padStart(2, '0');
+        ['data-en', 'data-ar'].forEach((attr) => {
+          const value = label.getAttribute(attr);
+          if (value) label.setAttribute(attr, value.replace(/^\d{2}/, number));
+        });
+        label.textContent = label.textContent.replace(/^\d{2}/, number);
+        const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+        const localized = label.getAttribute(`data-${lang}`);
+        if (localized) label.textContent = localized;
+      });
+    },
+  };
+
   // 15. SMOOTH SCROLLING MODULE
   // ==========================================================================
   
@@ -1949,6 +1946,7 @@
     startModule('My tickets', () => MyTickets.initButton());
     startModule('YouTube', () => YouTube.init());
     startModule('Player', () => Player.bindFeaturedButton());
+    startModule('Section numbers', () => SectionNumbers.update());
 
     // Never let a failed API request or module prevent the rest of the page from working.
     PublicData.load().catch(error => logError('Public data request failed:', error));
