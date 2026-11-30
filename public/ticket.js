@@ -22,6 +22,19 @@
     return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true});
   };
   const statusName = value => statusLabels[value]||'غير معروف';
+  // Only images uploaded to this site are shown as attachments.
+  const safeImage = value => /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}$/.test(String(value||''))?String(value):'';
+  const validKey = value => /^[A-Za-z0-9_-]{32}$/.test(String(value||''));
+  // Saved tickets are {id, key} pairs; older entries without a key can no longer be opened.
+  function readSaved(){
+    try{const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(raw)?raw.filter(t=>t&&/^\d+$/.test(String(t.id))&&validKey(t.key)).slice(0,10):[];}catch{return [];}
+  }
+  function writeSaved(list){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(list.slice(0,10)));}catch{}}
+  function rememberTicket(id,key){
+    if(!validKey(key))return;
+    writeSaved([{id:String(id),key:String(key)},...readSaved().filter(t=>String(t.id)!==String(id))]);
+  }
+  const ticketUrl = (id,key) => '/api/public/tickets/'+encodeURIComponent(id)+(key?'?key='+encodeURIComponent(key):'');
 
   function showError(title,message){
     ticketView?.classList.add('hidden');
@@ -37,15 +50,17 @@
     dot.setAttribute('aria-label','Ticket status: '+(statusName(status)));
     dot.title=statusName(status);
   }
-  async function loadTicket(id,isAdmin=false){
+  async function loadTicket(id,isAdmin=false,key=''){
     if(!/^\d+$/.test(String(id))||Number(id)<1){showError('رقم التذكرة غير صحيح','تأكد من رابط التذكرة وحاول مرة أخرى.');return;}
     try{
-      const data=await request('/api/public/tickets/'+encodeURIComponent(id));
+      const data=await request(ticketUrl(id,key));
       if(!data.ticket)throw new Error('التذكرة غير موجودة');
+      if(!isAdmin)rememberTicket(id,key);
       renderTicket(data.ticket,isAdmin);
-    }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رقم التذكرة.');}
+    }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رابط التذكرة.');}
   }
   function buildMessage({name,time,message,image_url,type}){
+    image_url=safeImage(image_url);
     return '<article class="message '+type+'"><div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div><div class="message-body">'+escapeHtml(message||'')+'</div>'+
       (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</article>';
   }
@@ -85,9 +100,10 @@
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
     container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
       '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select></div><p id="adminStatusSaveState" class="text-muted" role="status" aria-live="polite"></p></div>'+
-      '<form id="adminTicketReplyForm"><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
+      '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
       '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">إرسال الرد</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+    loadQuickReplies();
     const statusSelect=$('#adminTicketStatus');
     statusSelect.addEventListener('change',async()=>{
       const statusMessage=$('#adminStatusSaveState');
@@ -133,6 +149,27 @@
     });
   }
 
+  // Saved answers managed from LuKa Studio → Messages.
+  async function loadQuickReplies(){
+    const wrap=$('#quickReplyWrap'),select=$('#quickReplySelect');
+    if(!wrap||!select)return;
+    try{
+      const data=await request('/api/admin/tickets/quick-replies');
+      const list=Array.isArray(data.quickReplies)?data.quickReplies:[];
+      if(!list.length)return;
+      list.forEach((item,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=item.title||String(item.text).slice(0,60);select.appendChild(option);});
+      wrap.hidden=false;
+      select.addEventListener('change',()=>{
+        const item=list[Number(select.value)];
+        if(!item)return;
+        const box=$('#adminReplyMessage');
+        box.value=box.value.trim()?box.value.trimEnd()+'\n\n'+item.text:item.text;
+        box.focus();
+        select.value='';
+      });
+    }catch{}
+  }
+
   async function uploadImage(file){
     if(!file)return '';
     if(!file.type.startsWith('image/'))throw new Error('اختر ملف صورة صالحًا.');
@@ -150,8 +187,8 @@
     button.disabled=true;status.textContent='جارٍ إرسال الرد…';
     try{
       const imageUrl=await uploadImage(file);
-      await request('/api/public/tickets/'+encodeURIComponent(id)+'/reply',{method:'POST',body:JSON.stringify({message,image_url:imageUrl})});
-      await loadTicket(id,false);
+      await request('/api/public/tickets/'+encodeURIComponent(id)+'/reply',{method:'POST',body:JSON.stringify({message,image_url:imageUrl,key:urlKey})});
+      await loadTicket(id,false,urlKey);
       $('#replyStatus').textContent='تم إرسال ردك بنجاح.';
       $('#replyStatus').style.color='#7bd99a';
     }catch(err){status.textContent=err.message||'حدث خطأ.';status.style.color='#ff8585';}
@@ -161,20 +198,20 @@
   async function loadSavedTickets(){
     ticketView?.classList.add('hidden');errorView?.classList.add('hidden');
     savedTicketsView?.classList.remove('hidden');
-    let ids=[];
-    try{const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(raw))ids=[...new Set(raw.map(String).filter(id=>/^\d+$/.test(id)))].slice(0,10);}catch{}
-    if(!ids.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
+    const saved=readSaved();
+    if(!saved.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
     savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
-    const results=await Promise.all(ids.map(async id=>{try{const r=await request('/api/public/tickets/'+encodeURIComponent(id));return r.ticket||null}catch{return null}}));
-    const tickets=results.filter(Boolean);
-    if(!tickets.length){savedTicketsView.querySelector('.saved-ticket-cards').innerHTML='<div class="ticket-list-empty">ما لقينا تذاكر محفوظة صالحة. تقدر ترجع للموقع وتنشئ تذكرة جديدة.</div>';return;}
-    const validIds=tickets.map(t=>String(t.id));
-    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(validIds));}catch{}
-    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=tickets.map(ticket=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+'تذكرة دعم'+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
+    const results=await Promise.all(saved.map(async entry=>{try{const r=await request(ticketUrl(entry.id,entry.key));return r.ticket?{ticket:r.ticket,key:entry.key}:null}catch{return null}}));
+    const found=results.filter(Boolean);
+    if(!found.length){savedTicketsView.querySelector('.saved-ticket-cards').innerHTML='<div class="ticket-list-empty">ما لقينا تذاكر محفوظة صالحة. تقدر ترجع للموقع وتنشئ تذكرة جديدة.</div>';return;}
+    writeSaved(found.map(f=>({id:String(f.ticket.id),key:f.key})));
+    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=found.map(({ticket,key})=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'&key='+encodeURIComponent(key)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+'تذكرة دعم'+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
   }
 
   const params=new URLSearchParams(location.search);
   const urlId=params.get('id');
   const isAdmin=params.get('admin')==='1';
-  if(urlId)loadTicket(urlId,isAdmin);else loadSavedTickets();
+  // Fall back to the key saved on this device when the link has none.
+  const urlKey=params.get('key')||readSaved().find(t=>String(t.id)===String(urlId))?.key||'';
+  if(urlId)loadTicket(urlId,isAdmin,urlKey);else loadSavedTickets();
 })();

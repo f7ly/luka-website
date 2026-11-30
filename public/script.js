@@ -14,9 +14,33 @@
   // 01. CORE CONFIGURATION & CONSTANTS
   // ==========================================================================
   
-  // Maintenance switch: true = show the locked maintenance screen after the intro.
-  // Set to false to restore normal website access without removing any maintenance files.
+  // Maintenance switch. LuKa Studio's "Maintenance mode" setting decides this
+  // (on / off). This value is only the fallback when that setting has never been
+  // saved or the site data cannot load: true = show the maintenance screen.
   const MAINTENANCE_MODE = true;
+
+  // Preview mode: LuKa Studio opens "/?preview=1" in a frame and passes unsaved
+  // edits through localStorage, so the owner sees changes before publishing.
+  const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1';
+  function previewDraft() {
+    if (!PREVIEW_MODE) return null;
+    try {
+      const draft = JSON.parse(localStorage.getItem('luka_studio_preview') || 'null');
+      if (!draft || typeof draft.settings !== 'object' || Date.now() - Number(draft.at || 0) > 60 * 60 * 1000) return null;
+      return draft.settings;
+    } catch { return null; }
+  }
+
+  // Resolves with the site settings once they arrive (or null on failure).
+  let resolveSiteSettings;
+  const siteSettingsReady = new Promise(resolve => { resolveSiteSettings = resolve; });
+  async function maintenanceEnabled() {
+    const settings = await Promise.race([siteSettingsReady, new Promise(resolve => setTimeout(() => resolve(null), 4000))]);
+    const value = String(settings?.maintenance_mode || '');
+    if (value === 'on') return true;
+    if (value === 'off') return false;
+    return MAINTENANCE_MODE;
+  }
 
   const CONFIG = {
     animations: {
@@ -45,7 +69,7 @@
       themeToggle: true,
       langToggle: true,
     },
-    debug: true,
+    debug: false,
   };
 
   const SELECTORS = {
@@ -376,6 +400,20 @@
     init() {
       this.element = $(SELECTORS.preloader);
       if (!this.element) return;
+      // During maintenance the signed-in owner still sees the full website.
+      // Ask early so the answer is ready by the time the intro ends.
+      this.ownerPreview = fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+        .then(response => (response.ok ? response.json() : {}))
+        .then(session => Boolean(session.authenticated) && (session.role || 'owner') === 'owner')
+        .catch(() => false);
+      // The Studio preview skips the long intro so edits show immediately.
+      if (PREVIEW_MODE) {
+        this.element.style.display = 'none';
+        this.hasHidden = true;
+        document.body.classList.add('is-loaded');
+        this.finish();
+        return;
+      }
       document.body.classList.add('is-loading');
       document.body.style.overflow = 'hidden';
       const startedAt = performance.now();
@@ -414,16 +452,24 @@
         if (this.element) this.element.style.display = 'none';
         document.body.classList.remove('is-loading');
         document.body.classList.add('is-loaded');
+        this.finish();
+      }, 1150);
+    },
 
-        // Normal mode: restore the page scroll and leave the website untouched.
-        if (!MAINTENANCE_MODE) {
+    async finish() {
+        const maintenance = await maintenanceEnabled();
+        const ownerPreview = maintenance && await this.ownerPreview;
+        const MAINTENANCE_MODE = maintenance;
+        // Normal mode (or the owner previewing): restore the page scroll and leave the website untouched.
+        if (!MAINTENANCE_MODE || ownerPreview) {
           document.body.style.removeProperty('overflow');
+          if (ownerPreview && !PREVIEW_MODE) this.showPreviewBadge();
           return;
         }
 
         document.body.classList.add('is-maintenance');
-        const maintenance = document.getElementById('maintenanceScreen');
-        if (maintenance) {
+        const maintenanceScreen = document.getElementById('maintenanceScreen');
+        if (maintenanceScreen) {
           // Make the maintenance screen the only interactive and focusable page surface.
           document.documentElement.style.overflow = 'hidden';
           document.body.style.overflow = 'hidden';
@@ -435,8 +481,8 @@
             node.inert = true;
             node.setAttribute('aria-hidden', 'true');
           });
-          maintenance.setAttribute('aria-hidden', 'false');
-          maintenance.setAttribute('tabindex', '-1');
+          maintenanceScreen.setAttribute('aria-hidden', 'false');
+          maintenanceScreen.setAttribute('tabindex', '-1');
 
           const stopPageInput = (event) => {
             if (event.cancelable) event.preventDefault();
@@ -447,18 +493,26 @@
           window.addEventListener('keydown', stopPageInput, true);
           window.addEventListener('contextmenu', stopPageInput, true);
           window.addEventListener('focusin', (event) => {
-            if (!maintenance.contains(event.target)) {
+            if (!maintenanceScreen.contains(event.target)) {
               event.stopImmediatePropagation();
-              maintenance.focus({ preventScroll: true });
+              maintenanceScreen.focus({ preventScroll: true });
             }
           }, true);
 
           requestAnimationFrame(() => {
-            maintenance.classList.add('is-visible');
-            maintenance.focus({ preventScroll: true });
+            maintenanceScreen.classList.add('is-visible');
+            maintenanceScreen.focus({ preventScroll: true });
           });
         }
-      }, 1150);
+    },
+
+    // Reminds the owner that visitors still see the maintenance screen.
+    showPreviewBadge() {
+      const isArabic = document.documentElement.lang === 'ar';
+      const badge = createElement('div', 'owner-preview-badge',
+        isArabic ? 'معاينة المالك — الزوار يشوفون شاشة الصيانة' : 'Owner preview — visitors see the maintenance screen');
+      badge.setAttribute('role', 'status');
+      document.body.appendChild(badge);
     },
   };
 
@@ -660,17 +714,20 @@
   
   const MyTickets = {
     STORAGE_KEY: 'luka_my_tickets',
+    // Saved tickets are {id, key} pairs; the key is what lets this device open them.
     getSaved() {
-      try { return JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]'); } 
-      catch { return []; }
-    },
-    save(ticketId) {
       try {
-        const tickets = this.getSaved();
-        if (!tickets.some(id => String(id) === String(ticketId))) {
-          tickets.unshift(String(ticketId));
-          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
-        }
+        const raw = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]');
+        return Array.isArray(raw)
+          ? raw.filter(item => item && /^\d+$/.test(String(item.id)) && /^[A-Za-z0-9_-]{32}$/.test(String(item.key)))
+          : [];
+      } catch { return []; }
+    },
+    save(ticketId, ticketKey) {
+      try {
+        const tickets = this.getSaved().filter(item => String(item.id) !== String(ticketId));
+        tickets.unshift({ id: String(ticketId), key: String(ticketKey) });
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tickets.slice(0, 10)));
       } catch {}
     },
     initButton() {
@@ -686,61 +743,6 @@
         window.location.href = '/ticket.html';
       });
     },
-    showList(tickets) {
-      const existing = document.getElementById('my-tickets-modal');
-      if (existing) existing.remove();
-      const modal = document.createElement('div');
-      modal.id = 'my-tickets-modal';
-      modal.style.cssText = `position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 20px;`;
-      
-      const lang = document.documentElement.lang;
-      const title = lang === 'en' ? 'My Tickets' : 'تذاكري';
-      const ticketText = lang === 'en' ? 'Ticket' : 'تذكرة';
-      const trackText = lang === 'en' ? 'Track' : 'تتبع';
-      const deleteText = lang === 'en' ? 'Delete' : 'حذف';
-      const closeText = lang === 'en' ? 'Close' : 'إغلاق';
-      const emptyText = lang === 'en' ? 'No saved tickets.' : 'لا توجد تذاكر محفوظة.';
-
-      modal.innerHTML = `
-        <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;max-width:420px;width:100%;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-            <h3 style="margin:0;font-family:var(--font-main);font-size:18px;color:var(--text);">${title}</h3>
-            <button id="closeTicketsModal" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;">×</button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;">
-            ${tickets.length ? tickets.map(id => `
-              <div style="display:flex;align-items:center;gap:8px;background:var(--surface-hover);border:1px solid var(--line);border-radius:8px;padding:8px;">
-                <a href="/ticket.html?id=${id}" style="flex:1;padding:6px;color:var(--text);text-decoration:none;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12px;">
-                  <span>${ticketText} #${id}</span>
-                  <span style="color:var(--text-muted);">${trackText} ↗</span>
-                </a>
-                <button data-remove-ticket="${id}" style="background:none;border:1px solid #ff5555;color:#ff5555;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:11px;">${deleteText}</button>
-              </div>
-            `).join('') : `<p style="color:var(--text-muted);font-size:12px;text-align:center;">${emptyText}</p>`}
-          </div>
-          <button id="closeTicketsModal2" style="margin-top:16px;width:100%;padding:10px;background:transparent;border:1px solid var(--line);color:var(--text-muted);border-radius:8px;cursor:pointer;font-size:12px;">${closeText}</button>
-        </div>
-      `;
-      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
-      document.body.appendChild(modal);
-
-      document.getElementById('closeTicketsModal').addEventListener('click', () => modal.remove());
-      document.getElementById('closeTicketsModal2').addEventListener('click', () => modal.remove());
-
-      modal.querySelectorAll('[data-remove-ticket]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idToRemove = btn.dataset.removeTicket;
-          const remaining = this.getSaved().filter(id => String(id) !== String(idToRemove));
-          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(remaining));
-          modal.remove();
-          if (remaining.length === 0) {
-            $(SELECTORS.myTicketsBtn)?.classList.add('hidden');
-          } else {
-            this.showList(remaining);
-          }
-        });
-      });
-    }
   };
 
   // ==========================================================================
@@ -1090,13 +1092,16 @@
           body: JSON.stringify(data),
         });
         const ticketId = result.ticketId || result.id;
-        if (ticketId) {
-          MyTickets.save(ticketId);
+        const ticketKey = result.ticketKey || '';
+        if (ticketId && ticketKey) {
+          MyTickets.save(ticketId, ticketKey);
           this.setStatus(lang === 'en' ? 'Created! Redirecting...' : 'تم الإنشاء! جاري التوجيه...', 'success');
           this.form.reset();
           setTimeout(() => {
-            window.location.href = `/ticket.html?id=${ticketId}`;
-          }, 1500);
+            window.location.href = `/ticket.html?id=${encodeURIComponent(ticketId)}&key=${encodeURIComponent(ticketKey)}`;
+          }, 1200);
+        } else {
+          throw new Error(lang === 'en' ? 'The ticket was not created. Please try again.' : 'لم يتم إنشاء التذكرة. حاول مرة أخرى.');
         }
       } catch (error) {
         logError('Ticket submission failed:', error);
@@ -1172,10 +1177,16 @@
     },
 
     showError(message) {
+      // Technical details stay in the console; visitors get a link to the channel instead.
+      if (message) logError('YouTube unavailable:', message);
       const wrap = $(SELECTORS.ytVideoWrap);
-      if (wrap) {
-        wrap.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;background:var(--surface);color:#f87171;padding:20px;text-align:center;"><span style="font-size:24px;">⚠</span><span style="font-size:11px;font-family:var(--font-mono);">${escapeHtml(message)}</span></div>`;
-      }
+      if (!wrap) return;
+      const isArabic = document.documentElement.lang === 'ar';
+      const channel = safeURL($('.youtube .track-link')?.getAttribute('href') || '') || 'https://youtube.com/@notlwka';
+      wrap.innerHTML = `<a class="yt-fallback" href="${escapeHtml(channel)}" target="_blank" rel="noopener noreferrer">`
+        + `<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>`
+        + `<span>${isArabic ? 'شاهد أحدث الفيديوهات على يوتيوب' : 'Watch the latest videos on YouTube'}</span>`
+        + `<small>${isArabic ? 'فتح القناة ↗' : 'Open channel ↗'}</small></a>`;
     },
 
     renderMainPlayer(video, autoplay = true, muted = true, lazy = false) {
@@ -1418,7 +1429,7 @@
       try {
         // Visit analytics must never delay the public music/catalog payload.
         try {
-          if (!sessionStorage.getItem('luka_visit_tracked')) {
+          if (!PREVIEW_MODE && !sessionStorage.getItem('luka_visit_tracked')) {
             fetch('/api/visit', { method: 'POST', keepalive: true })
               .then(response => {
                 if (response.ok) {
@@ -1428,10 +1439,13 @@
               .catch(() => {});
           }
         } catch {}
-        const data = await fetchJSON(CONFIG.api.publicData);
-        if (!data) return;
-        const s = data.settings || {};
+        const data = await fetchJSON(CONFIG.api.publicData).catch(error => { resolveSiteSettings(null); throw error; });
+        if (!data) { resolveSiteSettings(null); return; }
+        resolveSiteSettings(data.settings || {});
+        // In Studio preview, unsaved edits are layered over the published settings.
+        const s = { ...(data.settings || {}), ...(previewDraft() || {}) };
         renderArtistProfile(s);
+        SectionNumbers.update();
         HeaderNavigationMotion.refresh();
         const publishedLibrary = Array.isArray(data.studioLibrary)
           ? data.studioLibrary.filter(item => Number(item.published) === 1)
@@ -1672,7 +1686,9 @@
             audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
             audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
           }
-          renderTrack(0, true);
+          // Previews inside LuKa Studio stay silent until the owner presses play.
+          if (PREVIEW_MODE) renderTrack(0, false);
+          else renderTrack(0, true);
           // Like guns.lol, the first interaction with the page also starts the
           // already-loaded background track; the audio play call stays inside
           // the original pointer event rather than waiting for a later callback.
@@ -1750,7 +1766,8 @@
         setText('.hero-subtitle', s.hero_subtitle);
         setText('.hero-title .line:first-child span', s.hero_title_1);
         setText('.hero-title .line:last-child span', s.hero_title_2);
-        if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = s.hero_desc; }
+        // Allow line breaks in the hero copy, but never raw HTML from settings.
+        if (s.hero_desc) { const el = $('.hero-desc'); if (el) el.innerHTML = escapeHtml(s.hero_desc).replace(/&lt;br\s*\/?&gt;|\n/gi, '<br>'); }
         setText('.btn-circle span', s.hero_btn);
         setText('.music .section-title', s.music_section_title);
         setText('.music-info h3', s.music_title);
@@ -1794,12 +1811,25 @@
         const visuals = items.filter(item => item.kind === 'visual' && Number(item.published) === 1);
         const galleryGrid = $('.gallery-grid');
         if (galleryGrid) {
-          galleryGrid.innerHTML = visuals.map((item, index) => {
-            const sizeClass = index === 0 ? 'tall' : (index === 1 ? 'wide' : '');
-            const imgUrl = safeURL(item.artwork_url || item.file_url || '');
-            return `<div class="gallery-item ${sizeClass} reveal visible"><div class="img-placeholder" style="background-image:url('${imgUrl}');"></div></div>`;
-          }).join('');
+          const galleryItems = visuals
+            .map(item => ({ item, imgUrl: safeURL(item.artwork_url || item.file_url || '') }))
+            .filter(entry => entry.imgUrl);
+          galleryGrid.replaceChildren(...galleryItems.map(({ item, imgUrl }, index) => {
+            const tile = createElement('div', `gallery-item ${index === 0 ? 'tall' : (index === 1 ? 'wide' : '')} reveal visible`);
+            const image = createElement('div', 'img-placeholder');
+            image.style.backgroundImage = `url("${imgUrl.replace(/"/g, '%22')}")`;
+            image.setAttribute('role', 'img');
+            image.setAttribute('aria-label', item.title || 'LuKa visual');
+            tile.appendChild(image);
+            return tile;
+          }));
+          // No published visuals yet: hide the empty section and its menu link.
+          const visualsSection = $('.visuals');
+          if (visualsSection) visualsSection.hidden = galleryItems.length === 0;
+          const visualsLink = $('.cesium-nav a[href="#visuals"]');
+          if (visualsLink) visualsLink.hidden = galleryItems.length === 0;
         }
+        SectionNumbers.update();
         const releases = items.filter(item => item.kind === 'release' && Number(item.published) === 1)
           .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
         const discographyRoot = document.getElementById('publicDiscography');
@@ -1893,6 +1923,31 @@
     setTimeout(() => audio.play().catch(() => {}), 0);
     const title = $('#frequencyDeckTitle'); if (title) title.textContent = item.title || 'Frequency session';
   });
+  // ==========================================================================
+  // 15a. SECTION NUMBERS — keep "01 / ..." labels in order when sections are hidden
+  // ==========================================================================
+
+  const SectionNumbers = {
+    update() {
+      let index = 0;
+      $$('main > section:not(.hero)').forEach((section) => {
+        if (section.hidden) return;
+        const label = $('.section-header .section-num', section);
+        if (!label) return;
+        index += 1;
+        const number = String(index).padStart(2, '0');
+        ['data-en', 'data-ar'].forEach((attr) => {
+          const value = label.getAttribute(attr);
+          if (value) label.setAttribute(attr, value.replace(/^\d{2}/, number));
+        });
+        label.textContent = label.textContent.replace(/^\d{2}/, number);
+        const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+        const localized = label.getAttribute(`data-${lang}`);
+        if (localized) label.textContent = localized;
+      });
+    },
+  };
+
   // 15. SMOOTH SCROLLING MODULE
   // ==========================================================================
   
@@ -1949,6 +2004,7 @@
     startModule('My tickets', () => MyTickets.initButton());
     startModule('YouTube', () => YouTube.init());
     startModule('Player', () => Player.bindFeaturedButton());
+    startModule('Section numbers', () => SectionNumbers.update());
 
     // Never let a failed API request or module prevent the rest of the page from working.
     PublicData.load().catch(error => logError('Public data request failed:', error));

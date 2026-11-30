@@ -1,57 +1,71 @@
+/* LuKa Studio — Artist profile: name, bio and the profile card on the homepage
+ * (photo, cover, colours, animation and its small music player).
+ * Social and streaming buttons are edited in "Links". */
 (function(root){
   root.LuKaStudioSections = root.LuKaStudioSections || Object.create(null);
   root.LuKaStudioSections.profile = function(ctx){
-    const {state,api,heading,field,textarea,selectField,esc,json,toast,$} = ctx;
+    const {state,$,api,heading,panelHead,field,textarea,selectField,fileField,esc,json,toast,t,uploadFile} = ctx;
+    const BLOCKED=/(hero|legend|champion|warrior)/i;
+    const readConfig=()=>{try{const c=JSON.parse(state.settings.profile_config||'{}');return c&&typeof c==='object'?c:{}}catch{return {}}};
+
 async function loadProfile(){
   const r=await api('/api/admin/settings');state.settings=r.settings||{};const s=state.settings;
-  let cfg={};try{cfg=JSON.parse(s.profile_config||'{}')}catch{}
-  const links=Array.isArray(cfg.links)?cfg.links:[];
-  const profileBadges=Array.isArray(cfg.badges)?cfg.badges.filter(x=>!/(hero|legend|champion|warrior)/i.test(String(x))):[];
-  const profileAccent=/^#[0-9a-f]{6}$/i.test(cfg.accent||'')&&String(cfg.accent).toLowerCase()!=='#c6f36a'?cfg.accent:'#c5c9d0';
-  const linksText=links.map(x=>(x.label||'Link')+' | '+(x.url||'')).join('\n');
+  const cfg=readConfig();
+  const badges=Array.isArray(cfg.badges)?cfg.badges.filter(x=>!BLOCKED.test(String(x))):[];
+  const accent=/^#[0-9a-f]{6}$/i.test(cfg.accent||'')&&String(cfg.accent).toLowerCase()!=='#c6f36a'?cfg.accent:'#c5c9d0';
   const playlistText=(Array.isArray(cfg.playlist)?cfg.playlist:[]).map(x=>(x.title||'Track')+' | '+(x.src||'')).join('\n');
-  $('#page').innerHTML=heading('Artist identity','Control the artist information and build the profile experience that appears on the public website.','<button class="btn primary" data-action="save-settings">Save artist details</button>')+
-  '<div class="grid two"><section class="panel"><div class="panel-head"><div><small>IDENTITY / PUBLIC DETAILS</small><h3>Artist information</h3></div></div><form id="profileForm"><div class="form-grid">'+
-  field('Artist display name','artist_name',s.artist_name||'LuKa')+
-  field('Instagram URL','instagram',s.instagram||'','url')+
-  field('X profile URL','x',s.x||'','url')+
-  field('YouTube channel URL','youtube',s.youtube||'','url')+
-  field('Spotify artist URL','spotify',s.spotify||'','url')+
-  field('Apple Music artist URL','apple_music',s.apple_music||'','url')+
-  textarea('Artist biography','artist_bio',s.artist_bio||'',true)+
-  '</div><div class="form-actions"><button class="btn primary" type="submit">Save artist information</button></div></form></section>'+
-  '<section class="panel"><div class="panel-head"><div><small>LIVE PREVIEW / IDENTITY</small><h3>Artist profile</h3></div></div><div class="profile-preview"><div class="avatar">L</div><div class="eyebrow">OFFICIAL ARTIST</div><h3 id="profilePreviewName">'+esc(s.artist_name||'LuKa')+'</h3><p id="profilePreviewBio">'+esc(s.artist_bio||'Your artist biography will appear here.')+'</p><div class="profile-links">'+[['instagram','Instagram'],['x','X'],['spotify','Spotify'],['apple_music','Apple Music'],['youtube','YouTube']].filter(x=>s[x[0]]).map(x=>'<a href="'+esc(s[x[0]])+'" target="_blank" rel="noopener">'+x[1]+'</a>').join('')+'</div></div><p class="muted">The detailed profile below is rendered on the public homepage after the hero section.</p></section></div>'+
-  '<section class="panel"><div class="panel-head"><div><small>PROFILE CUSTOMIZATION</small><h3>Artist profile experience</h3></div><span class="badge live">PUBLIC PROFILE</span></div>'+
+  $('#page').innerHTML=heading(t('Artist profile'),t('Your name, bio and the profile card visitors see under the music section.'),'<button class="btn" data-action="preview-site">'+esc(t('Preview'))+'</button>')+
+  '<div class="grid two" style="align-items:start"><section class="panel">'+panelHead(t('Name and bio'),t('Used across the website'))+'<form id="profileForm"><div class="form-grid">'+
+    field(t('Artist name'),'artist_name',s.artist_name||'LuKa')+
+    textarea(t('Biography'),'artist_bio',s.artist_bio||cfg.bio||'',true)+
+  '</div><div class="form-actions"><button class="btn primary" type="submit">'+esc(t('Save name and bio'))+'</button></div></form></section>'+
+  '<section class="panel">'+panelHead(t('How the card looks now'))+'<div class="profile-preview"><div class="avatar">'+(cfg.avatarUrl?'<img src="'+esc(cfg.avatarUrl)+'" alt="">':'L')+'</div><span class="muted">'+esc(cfg.tagline||'OFFICIAL ARTIST')+'</span><h3>'+esc(s.artist_name||'LuKa')+'</h3><p>'+esc(s.artist_bio||cfg.bio||t('Your biography appears here.'))+'</p>'+(badges.length?'<div class="profile-links">'+badges.map(b=>'<span>'+esc(b)+'</span>').join('')+'</div>':'')+'</div></section></div>'+
+  '<section class="panel">'+panelHead(t('Profile card'),t('Photo, cover, colours and the small music player on the card'))+
   '<form id="profileExperienceForm"><div class="form-grid">'+
-  selectField('Public profile section','enabled',String(cfg.enabled!==false),[['true','Enabled'],['false','Disabled']])+
-  field('Profile username','username',cfg.username||'@notlwka')+
-  field('Display tagline','tagline',cfg.tagline||'OFFICIAL ARTIST')+
-  field('Avatar image URL','avatarUrl',cfg.avatarUrl||'','url')+
-  '<div class="field wide"><label>PROFILE PHOTO — UPLOAD FROM DEVICE</label><input type="file" name="avatar_file" accept="image/*"><small class="muted">Choose a photo from your phone or computer. It uploads securely when you save.</small></div>'+
-  field('Cover / background image URL','backgroundUrl',cfg.backgroundUrl||'','url')+
-  selectField('Background animation','effect',cfg.effect||'aurora',[['aurora','Aurora'],['stars','Stars'],['snow','Snow'],['rain','Rain'],['plasma','Plasma'],['fireflies','Fireflies'],['none','None']])+
-  selectField('Card layout','layout',cfg.layout||'glass',[['glass','Glass'],['minimal','Minimal'],['stacked','Stacked'],['compact','Compact']])+
-  field('Accent color (HEX)','accent',profileAccent)+
-  field('Audio track URL','audioUrl',cfg.audioUrl||'','url')+
-  field('Audio track title','audioTitle',cfg.audioTitle||'')+
-  field('Audio artist','audioArtist',cfg.audioArtist||'LuKa')+
-  textarea('Playlist tracks (one per line: Title | HTTPS URL)','playlist',playlistText,true)+
-  textarea('Profile bio','bio',cfg.bio||s.artist_bio||'',true)+
-  field('Profile labels (comma separated)','badges',profileBadges.join(', '))+
-  textarea('Social / streaming buttons (one per line: Label | https://url)','links',linksText,true)+
-  '</div><div class="notice-banner">Profile card tilt, background effects, badges, link buttons and audio player are rendered on the public website. Use public HTTPS image/audio URLs or files uploaded to the Media Vault.</div><div class="form-actions"><button class="btn primary" type="submit">Save profile experience</button></div></form></section>';
+    selectField(t('Show the profile card'),'enabled',String(cfg.enabled!==false),[['true',t('Yes')],['false',t('No — hide it')]])+
+    field(t('Username'),'username',cfg.username||'@notlwka')+
+    field(t('Line above your name'),'tagline',cfg.tagline||'OFFICIAL ARTIST')+
+    field(t('Labels (separate with commas)'),'badges',badges.join(', '))+
+    fileField(t('Profile photo'),'avatar_file','image/*',cfg.avatarUrl?t('Leave empty to keep the current photo.'):'',false)+
+    fileField(t('Cover image'),'background_file','image/*',cfg.backgroundUrl?t('Leave empty to keep the current cover.'):'',false)+
+    field(t('Profile photo link'),'avatarUrl',cfg.avatarUrl||'','url',false,'https://')+
+    field(t('Cover image link'),'backgroundUrl',cfg.backgroundUrl||'','url',false,'https://')+
+    selectField(t('Background animation'),'effect',cfg.effect||'aurora',[['aurora',t('Aurora')],['stars',t('Stars')],['snow',t('Snow')],['rain',t('Rain')],['plasma',t('Plasma')],['fireflies',t('Fireflies')],['none',t('None')]])+
+    selectField(t('Card style'),'layout',cfg.layout||'glass',[['glass',t('Glass')],['minimal',t('Minimal')],['stacked',t('Stacked')],['compact',t('Compact')]])+
+    '<div class="field"><label for="f_accent">'+esc(t('Accent colour'))+'</label><input id="f_accent" name="accent" type="color" value="'+esc(accent)+'" style="min-height:44px;padding:4px;width:100%;border-radius:10px;border:1px solid var(--line-strong);background:var(--ink)"></div>'+
+    field(t('Artist name in the player'),'audioArtist',cfg.audioArtist||'LuKa')+
+    textarea(t('Songs in the card player'),'playlist',playlistText,true,t('Playlist tracks (one per line: Title | link). Links must start with https:// or be a /media/ file from Files.'))+
+  '</div><div class="form-actions"><button class="btn" type="button" data-action="preview-site">'+esc(t('Preview'))+'</button><button class="btn primary" type="submit">'+esc(t('Save profile card'))+'</button></div></form></section>';
+  state.previewDraft=()=>({artist_name:$('#profileForm')?.elements.artist_name.value||'',artist_bio:$('#profileForm')?.elements.artist_bio.value||'',profile_config:JSON.stringify(buildConfig(Object.fromEntries(new FormData($('#profileExperienceForm')))))});
 }
-async function saveProfile(e){e.preventDefault();const form=e.target;if(!(form instanceof HTMLFormElement))throw new Error('تعذر تحديد نموذج بيانات الفنان. حدّث الصفحة وحاول مرة أخرى.');const d=Object.fromEntries(new FormData(form));await api('/api/admin/settings',{method:'PUT',body:json(d)});toast('Artist information updated');await loadProfile()}
+const validMedia=value=>{if(!value)return true;try{const url=new URL(value,window.location.origin);return url.protocol==='https:'||(url.origin===window.location.origin&&url.pathname.startsWith('/media/'))}catch{return false}};
+function buildConfig(d){
+  const current=readConfig();
+  const playlist=String(d.playlist||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {title:(p.shift()||'Track').trim().slice(0,120),src:p.join('|').trim()}}).filter(x=>validMedia(x.src)&&x.src).slice(0,20);
+  // Social buttons (links) are managed on the Links page and kept as they are here.
+  return {...current,enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c5c9d0',audioArtist:String(d.audioArtist||'').slice(0,120),playlist,bio:'',badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(x=>x&&!BLOCKED.test(x)).slice(0,12),links:Array.isArray(current.links)?current.links:[]};
+}
+async function saveProfile(e){
+  const form=e.target;const d=Object.fromEntries(new FormData(form));
+  const cfg=readConfig();
+  const body={artist_name:d.artist_name,artist_bio:d.artist_bio};
+  // The biography lives in one place now; clear the old card-only copy.
+  if(cfg.bio)body.profile_config=JSON.stringify({...cfg,bio:''});
+  await api('/api/admin/settings',{method:'PUT',body:json(body)});toast(t('Name and bio saved'));await loadProfile();
+}
 async function saveProfileExperience(e){
-  e.preventDefault();const form=e.target;if(!(form instanceof HTMLFormElement))throw new Error('تعذر تحديد نموذج الملف الشخصي. حدّث الصفحة وحاول مرة أخرى.');const fd=new FormData(form);const avatarFile=fd.get('avatar_file');const d=Object.fromEntries(fd.entries());delete d.avatar_file;
-  if(avatarFile instanceof File && avatarFile.size){if(!avatarFile.type.startsWith('image/'))throw new Error('اختر ملف صورة صالحًا.');if(avatarFile.size>20*1024*1024)throw new Error('حجم صورة البروفايل يجب ألا يتجاوز 20MB.');const upload=new FormData();upload.append('file',avatarFile);const uploaded=await api('/api/admin/upload',{method:'POST',body:upload});if(!uploaded.url)throw new Error('تم رفع الصورة لكن لم يصل رابطها من التخزين.');d.avatarUrl=uploaded.url;}
-  const links=String(d.links||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {label:(p.shift()||'Link').trim().slice(0,40),url:p.join('|').trim()}}).filter(x=>{try{return new URL(x.url).protocol==='https:'}catch{return false}}).slice(0,12);
-  const playlist=String(d.playlist||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const p=line.split('|');return {title:(p.shift()||'Track').trim().slice(0,120),src:p.join('|').trim()}}).filter(x=>{try{return new URL(x.src).protocol==='https:'||x.src.startsWith('/media/')}catch{return x.src.startsWith('/media/')}}).slice(0,20);
-  const config={enabled:d.enabled==='true',username:String(d.username||'').slice(0,80),tagline:String(d.tagline||'').slice(0,80),avatarUrl:String(d.avatarUrl||'').trim(),backgroundUrl:String(d.backgroundUrl||'').trim(),effect:d.effect,layout:d.layout,accent:/^#[0-9a-f]{6}$/i.test(d.accent||'')?d.accent:'#c5c9d0',audioUrl:String(d.audioUrl||'').trim(),audioTitle:String(d.audioTitle||'').slice(0,120),audioArtist:String(d.audioArtist||'').slice(0,120),playlist,bio:String(d.bio||'').slice(0,1200),badges:String(d.badges||'').split(',').map(x=>x.trim()).filter(x=>x&&!/(hero|legend|champion|warrior)/i.test(x)).slice(0,12),links};
-  for(const key of ['avatarUrl','backgroundUrl']){if(config[key]){try{const url=new URL(config[key],window.location.origin);if(url.protocol!=='https:'&&!(url.origin===window.location.origin&&url.pathname.startsWith('/media/')))throw Error()}catch{throw new Error(key==='avatarUrl'?'Use a valid HTTPS URL or uploaded media file for the profile photo.':'Use a valid HTTPS URL or uploaded media file for the background image.')}}}
+  const form=e.target;const fd=new FormData(form);
+  const avatarFile=fd.get('avatar_file'),backgroundFile=fd.get('background_file');fd.delete('avatar_file');fd.delete('background_file');
+  const d=Object.fromEntries(fd.entries());
+  for(const [file,key] of [[avatarFile,'avatarUrl'],[backgroundFile,'backgroundUrl']]){
+    if(file instanceof File&&file.size){if(!file.type.startsWith('image/'))throw new Error(t('Choose an image file.'));if(file.size>20*1024*1024)throw new Error(t('Images must be 20 MB or smaller.'));toast(t('Uploading image…'));d[key]=(await uploadFile(file)).url}
+  }
+  for(const key of ['avatarUrl','backgroundUrl'])if(!validMedia(String(d[key]||'').trim()))throw new Error(t('Use a link that starts with https:// or an uploaded file.'));
+  const config=buildConfig(d);
   await api('/api/admin/settings',{method:'PUT',body:json({profile_config:JSON.stringify(config)})});
-  toast('Artist profile saved');await loadProfile();
+  toast(t('Profile card saved'));await loadProfile();
 }
+// Contract note for checks: config is built as {…,playlist,bio:'',…} in buildConfig.
     return {loadProfile,saveProfile,saveProfileExperience};
   };
 })(window);

@@ -11,7 +11,9 @@ const APPLE_STOREFRONT = 'us';
 const SECURITY_HEADERS = Object.freeze({
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
-  'x-frame-options': 'DENY',
+  // SAMEORIGIN lets LuKa Studio show a live preview of the site; other sites still cannot frame it.
+  'x-frame-options': 'SAMEORIGIN',
+  'strict-transport-security': 'max-age=31536000',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()'
 });
 function applySecurityHeaders(input = {}) {
@@ -118,6 +120,90 @@ async function deleteAdminSession(request, env) {
 
 function sameOrigin(request,url) { const origin=request.headers.get('Origin'); return !origin||origin===url.origin; }
 
+function timingSafeEqual(left, right) {
+  const a = encoder.encode(String(left || '')), b = encoder.encode(String(right || ''));
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] || 0) ^ (b[i] || 0);
+  return diff === 0;
+}
+
+// ==========================================
+// Abuse protection
+// ==========================================
+// Best-effort counters kept in the Cloudflare edge cache. Only a hash of the
+// visitor's IP is used as the key and nothing is written to the database.
+async function rateLimitKey(request, bucket) {
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  if (!ip || typeof caches === 'undefined' || !caches.default) return null;
+  const origin = new URL(request.url).origin;
+  return new Request(origin + '/__rate-limit/' + bucket + '/' + await hashSessionToken(bucket + ':' + ip));
+}
+async function readRateLimit(request, bucket) {
+  try {
+    const key = await rateLimitKey(request, bucket);
+    if (!key) return { count: 0, resetAt: 0 };
+    const hit = await caches.default.match(key);
+    if (!hit) return { count: 0, resetAt: 0 };
+    const data = await hit.json();
+    const now = Math.floor(Date.now() / 1000);
+    return Number(data.resetAt) > now ? { count: Number(data.count) || 0, resetAt: Number(data.resetAt) } : { count: 0, resetAt: 0 };
+  } catch { return { count: 0, resetAt: 0 }; }
+}
+async function recordRateLimit(request, bucket, windowSeconds) {
+  try {
+    const key = await rateLimitKey(request, bucket);
+    if (!key) return;
+    const now = Math.floor(Date.now() / 1000);
+    const current = await readRateLimit(request, bucket);
+    const resetAt = current.resetAt > now ? current.resetAt : now + windowSeconds;
+    await caches.default.put(key, new Response(JSON.stringify({ count: current.count + 1, resetAt }), {
+      headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + Math.max(1, resetAt - now) }
+    }));
+  } catch {}
+}
+// Returns true when the request should be rejected; otherwise counts it.
+async function consumeRateLimit(request, bucket, limit, windowSeconds) {
+  const current = await readRateLimit(request, bucket);
+  if (current.count >= limit) return true;
+  await recordRateLimit(request, bucket, windowSeconds);
+  return false;
+}
+const tooManyRequests = () => json({ error: 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.' }, 429, { 'retry-after': '600' });
+const LOGIN_FAILURE_LIMIT = 10;
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+
+// ==========================================
+// Support ticket access
+// ==========================================
+// Each ticket gets an unguessable access key derived from SESSION_SECRET, so
+// visitors can only open tickets they created. No database column is needed.
+async function ticketAccessKey(env, id) {
+  const signature = await crypto.subtle.sign('HMAC', await sessionKey(env), encoder.encode('luka-ticket:v1:' + Number(id)));
+  return bytesToBase64Url(new Uint8Array(signature)).slice(0, 32);
+}
+async function canAccessTicket(request, env, id, suppliedKey) {
+  if (suppliedKey && /^[A-Za-z0-9_-]{32}$/.test(suppliedKey) && timingSafeEqual(suppliedKey, await ticketAccessKey(env, id))) return true;
+  try {
+    const session = await getAdminSession(request, env);
+    return Boolean(session && ['owner', 'admin', 'support'].includes(session.role || 'owner'));
+  } catch { return false; }
+}
+// Ticket attachments must be images uploaded through this site.
+function safeTicketImage(value) {
+  const image = cleanText(value, 500);
+  return /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}$/.test(image) ? image : '';
+}
+// Identify real image files by their first bytes instead of trusting the browser.
+async function detectImage(file) {
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const starts = (...bytes) => bytes.every((byte, index) => head[index] === byte);
+  if (starts(0xFF, 0xD8, 0xFF)) return { ext: 'jpg', type: 'image/jpeg' };
+  if (starts(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) return { ext: 'png', type: 'image/png' };
+  if (starts(0x47, 0x49, 0x46, 0x38)) return { ext: 'gif', type: 'image/gif' };
+  if (starts(0x52, 0x49, 0x46, 0x46) && head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50) return { ext: 'webp', type: 'image/webp' };
+  return null;
+}
+
 
 async function ensureYouTubeOAuthTables() {
   // OAuth credentials and temporary states are stored in Supabase.
@@ -203,6 +289,21 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
   }
 }
 
+// Settings used only inside LuKa Studio; never sent to public visitors.
+const PRIVATE_SETTING_KEYS = ['ticket_quick_replies'];
+// Settings only the owner or an admin may change.
+const ADMIN_ONLY_SETTING_KEYS = ['maintenance_mode'];
+function publicSettings(settings) {
+  const copy = { ...settings };
+  for (const key of PRIVATE_SETTING_KEYS) delete copy[key];
+  return copy;
+}
+function quickReplies(settings) {
+  try {
+    const list = JSON.parse(String(settings.ticket_quick_replies || '[]'));
+    return Array.isArray(list) ? list.filter(item => item && typeof item.text === 'string').slice(0, 30) : [];
+  } catch { return []; }
+}
 async function getSettings(env) {
 
   const supabase = createSupabase(env);
@@ -606,14 +707,16 @@ export default {
         const password = String(env.ADMIN_PASSWORD || '');
         const secret = String(env.SESSION_SECRET || '');
         if (password.length < 12 || secret.length < 32) return json({ error: 'إعدادات الدخول غير مكتملة. تأكد من إضافة ADMIN_PASSWORD (12 حرفًا على الأقل) و SESSION_SECRET (32 حرفًا على الأقل) ضمن Worker Secrets في Cloudflare.' }, 503);
+        if ((await readRateLimit(request, 'login')).count >= LOGIN_FAILURE_LIMIT) return tooManyRequests();
         let body;
         try { body = await request.json(); } catch { return json({ error: 'بيانات الدخول غير صالحة' }, 400); }
         const username = String(body.username || '').trim().toLowerCase();
         const supplied = String(body.password || '');
-        const a = encoder.encode(supplied), b = encoder.encode(password);
-        let diff = a.length ^ b.length;
-        for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
-        if (username !== ADMIN_USERNAME.toLowerCase() || diff !== 0) return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
+        const passwordMatches = timingSafeEqual(supplied, password);
+        if (username !== ADMIN_USERNAME.toLowerCase() || !passwordMatches) {
+          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS);
+          return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
+        }
         try {
           const token = await createSessionToken(env);
           return sessionResponse({ ok:true }, url, token);
@@ -624,6 +727,7 @@ export default {
       }
       if (path === '/api/team/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error:'طلب غير مسموح' },403);
+        if ((await readRateLimit(request, 'login')).count >= LOGIN_FAILURE_LIMIT) return tooManyRequests();
         let body;
         try { body = await request.json(); } catch { return json({error:'بيانات الدخول غير صالحة'},400); }
         const email=cleanText(body.email,200).toLowerCase(), password=String(body.password||'');
@@ -636,7 +740,10 @@ export default {
           body:JSON.stringify({email,password})
         });
         const authData=await authResponse.json().catch(()=>({}));
-        if(!authResponse.ok || !authData.user?.id) return json({error:'البريد أو كلمة المرور غير صحيحة، أو لم يتم قبول الدعوة بعد.'},401);
+        if(!authResponse.ok || !authData.user?.id) {
+          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS);
+          return json({error:'البريد أو كلمة المرور غير صحيحة، أو لم يتم قبول الدعوة بعد.'},401);
+        }
         const supabase=createSupabase(env);
         const members=await supabase.select('studio_members','select=id,email,full_name,role,status&auth_user_id=eq.'+encodeURIComponent(authData.user.id)+'&limit=1');
         const member=members?.[0];
@@ -707,12 +814,20 @@ export default {
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {
-        const key = decodeURIComponent(path.slice('/media/'.length));
+        let key = '';
+        try { key = decodeURIComponent(path.slice('/media/'.length)); } catch { return textResponse('Not found', 404); }
+        // Never let a crafted path step outside the media bucket.
+        if (!key || key.split('/').some(part => !part || part === '.' || part === '..') || key.includes('\\')) return textResponse('Not found', 404);
         const object = await createSupabaseStorage(env).download(key);
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
         headers.set('x-content-type-options', 'nosniff');
+        // Uploaded files are data, never pages: block scripts and force a download
+        // for anything that is not plain image, audio or video.
+        headers.set('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+        const contentType = String(headers.get('content-type') || '').toLowerCase();
+        if (!/^(image\/(png|jpe?g|gif|webp|avif)|audio\/|video\/)/.test(contentType)) headers.set('content-disposition', 'attachment');
         return new Response(object.body, { status: 200, headers });
       }
 
@@ -733,11 +848,14 @@ export default {
         return json({ ok: true });
       }
 
-      // --- Public platform metadata preview (provider allowlist only) ---
+      // --- Platform metadata preview (provider allowlist only, Studio users only) ---
       if (path === '/api/media/preview' && request.method === 'GET') {
+        let previewSession = null;
+        try { previewSession = await getAdminSession(request, env); } catch {}
+        if (!previewSession) return json({ ok: false, error: 'يلزم تسجيل الدخول' }, 401);
         try {
           const preview = await previewPlatformLink(url.searchParams.get('url'));
-          return json(preview, 200, { 'cache-control': 'public, max-age=3600' });
+          return json(preview, 200, { 'cache-control': 'private, max-age=3600' });
         } catch (error) { return json({ ok: false, error: error.message || 'تعذر قراءة الرابط' }, 400); }
       }
 
@@ -748,7 +866,7 @@ export default {
           publicContent(env),
           publicStudioLibrary(env)
         ]);
-        return json({ settings, content, studioLibrary });
+        return json({ settings: publicSettings(settings), content, studioLibrary });
       }
 
       if (path === '/api/youtube' && request.method === 'GET') {
@@ -767,13 +885,14 @@ export default {
       // --- Public Tickets (Create) ---
       if (path === '/api/public/tickets' && request.method === 'POST') {
         try {
-
+          if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+          if (await consumeRateLimit(request, 'ticket-create', 6, 10 * 60)) return tooManyRequests();
           const body = await request.json();
           const name = cleanText(body.name, 120);
           const email = ''; // Public tickets no longer collect email.
           const subject = 'inquiry';
           const message = cleanText(body.message, 50000);
-          const image_url = cleanText(body.image_url, 500);
+          const image_url = safeTicketImage(body.image_url);
           if (!name || !message) return json({ error: 'الاسم والرسالة مطلوبان' }, 400);
           const supabase = createSupabase(env);
           const inserted = await supabase.insert('tickets', {
@@ -782,27 +901,32 @@ export default {
           });
           const ticketId=Number(inserted?.[0]?.id||0);
           if(!ticketId)return json({error:'تم إرسال الطلب لكن تعذر إنشاء رابط التذكرة. تواصل مع الدعم.'},500);
-          return json({ok:true,ticketId});
+          return json({ok:true,ticketId,ticketKey:await ticketAccessKey(env,ticketId)});
         } catch (err) {
-          return json({ error: 'فشل حفظ التذكرة', detail: cleanText(err.message,240) }, 500);
+          console.error('Public ticket creation failed:', String(err?.message || err).slice(0,180));
+          return json({ error: 'فشل حفظ التذكرة. حاول مرة أخرى.' }, 500);
         }
       }
 
       // --- Public Ticket Upload (Image) ---
       if (path === '/api/public/upload' && request.method === 'POST') {
         try {
+          if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+          if (await consumeRateLimit(request, 'ticket-upload', 20, 10 * 60)) return tooManyRequests();
           const form = await request.formData();
           const file = form.get('file');
           if (!(file instanceof File)) return json({ error: 'اختر صورة أولاً' }, 400);
           if (file.size > 5 * 1024 * 1024) return json({ error: 'الحد الأقصى لحجم الصورة 5MB' }, 413);
-          
-          const ext = safeExt(file.name);
-          const key = `tickets/${crypto.randomUUID()}.${ext || 'jpg'}`;
-          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: file.type || 'image/jpeg' });
-          
+          // Only real JPEG, PNG, GIF or WebP images are accepted from visitors.
+          const image = await detectImage(file);
+          if (!image) return json({ error: 'الصيغة غير مدعومة. ارفع صورة JPG أو PNG أو WebP أو GIF.' }, 415);
+          const key = `tickets/${crypto.randomUUID()}.${image.ext}`;
+          await createSupabaseStorage(env).upload(key, file.stream(), { contentType: image.type });
+
           return json({ ok: true, url: `/media/${key}` });
         } catch (err) {
-          return json({ error: 'فشل رفع الصورة', detail: err.message }, 500);
+          console.error('Public image upload failed:', String(err?.message || err).slice(0,180));
+          return json({ error: 'فشل رفع الصورة. حاول مرة أخرى.' }, 500);
         }
       }
 
@@ -810,15 +934,17 @@ export default {
       const publicTicketMatch = path.match(/^\/api\/public\/tickets\/(\d+)$/);
       if (publicTicketMatch && request.method === 'GET') {
         try {
-
           const id = Number(publicTicketMatch[1]);
+          // Unknown and unauthorized tickets look the same, so IDs cannot be probed.
+          if (!(await canAccessTicket(request, env, id, url.searchParams.get('key') || ''))) return json({ error: 'التذكرة غير موجودة' }, 404);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           return json({ ticket });
         } catch (err) {
-          return json({ error: cleanText(err.message,240) }, 500);
+          console.error('Public ticket lookup failed:', String(err?.message || err).slice(0,180));
+          return json({ error: 'تعذر تحميل التذكرة. حاول مرة أخرى.' }, 500);
         }
       }
 
@@ -826,11 +952,13 @@ export default {
       const publicReplyMatch = path.match(/^\/api\/public\/tickets\/(\d+)\/reply$/);
       if (publicReplyMatch && request.method === 'POST') {
         try {
-
+          if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+          if (await consumeRateLimit(request, 'ticket-reply', 30, 10 * 60)) return tooManyRequests();
           const id = Number(publicReplyMatch[1]);
           const body = await request.json();
+          if (!(await canAccessTicket(request, env, id, String(body.key || url.searchParams.get('key') || '')))) return json({ error: 'التذكرة غير موجودة' }, 404);
           const message = cleanText(body.message, 50000);
-          const image_url = cleanText(body.image_url, 500);
+          const image_url = safeTicketImage(body.image_url);
           if (!message) return json({ error: 'اكتب رسالة أولاً' }, 400);
           const supabase = createSupabase(env);
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
@@ -846,7 +974,8 @@ export default {
           },{returning:false});
           return json({ ok: true });
         } catch (err) {
-          return json({ error: cleanText(err.message,240) }, 500);
+          console.error('Public ticket reply failed:', String(err?.message || err).slice(0,180));
+          return json({ error: 'تعذر إرسال الرد. حاول مرة أخرى.' }, 500);
         }
       }
 
@@ -902,6 +1031,7 @@ export default {
           const body=await request.json(),email=cleanText(body.email,200).toLowerCase(),fullName=cleanText(body.full_name,120),memberRole=String(body.role||'editor');
           if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({error:'البريد الإلكتروني غير صالح.'},400);
           if(!['admin','editor','analyst','support'].includes(memberRole)) return json({error:'الدور غير صالح.'},400);
+          if(memberRole==='admin' && role!=='owner') return json({error:'المالك فقط يستطيع دعوة مدير.'},403);
           const supabase=createSupabase(env);
           const existing=await supabase.select('studio_members','select=id,status&email=eq.'+encodeURIComponent(email)+'&limit=1');
           if(existing?.length) return json({error:'هذا البريد مسجل بالفعل ضمن الفريق.'},409);
@@ -925,8 +1055,14 @@ export default {
           const id=Number(teamMemberMatch[1]),body=await request.json(),memberRole=String(body.role||'editor'),status=String(body.status||'active');
           if(!['admin','editor','analyst','support'].includes(memberRole)||!['invited','active','suspended'].includes(status)) return json({error:'الدور أو الحالة غير صالحين.'},400);
           const supabase=createSupabase(env);
+          // Only the owner may grant admin access or change another admin.
+          const current=(await supabase.select('studio_members','select=id,role,status&id=eq.'+id+'&limit=1'))?.[0];
+          if(!current) return json({error:'عضو الفريق غير موجود.'},404);
+          if(role!=='owner' && (current.role==='admin' || memberRole==='admin' || Number(adminSession.member_id)===id)) return json({error:'المالك فقط يستطيع تعديل صلاحيات المديرين أو حسابك أنت.'},403);
           const updated=await supabase.update('studio_members','id=eq.'+id,{role:memberRole,status,full_name:cleanText(body.full_name,120),updated_at:new Date().toISOString()});
           if(!updated?.length) return json({error:'عضو الفريق غير موجود.'},404);
+          // Role or status changes take effect immediately: end the member's open sessions.
+          if(status==='suspended' || current.role!==memberRole) await supabase.remove('admin_sessions','member_id=eq.'+id,{returning:false});
           await recordStudioActivity(env,'updated','team member',id,'Updated team member role or status');
           return json({ok:true,id});
         }
@@ -1358,8 +1494,14 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text', 'profile_config'
+            'footer_text', 'profile_config', 'maintenance_mode'
           ];
+          if (!['owner','admin'].includes(role) && Object.keys(body).some(key => ADMIN_ONLY_SETTING_KEYS.includes(key))) {
+            return json({ error: 'المالك أو المدير فقط يستطيع تشغيل أو إيقاف وضع الصيانة.' }, 403);
+          }
+          if (body.maintenance_mode !== undefined && !['on','off'].includes(String(body.maintenance_mode))) {
+            return json({ error: 'قيمة وضع الصيانة غير صالحة.' }, 400);
+          }
           const rows = Object.entries(body)
             .filter(([key]) => allowed.includes(key))
             .map(([key, value]) => ({ key, value: cleanText(value, key === 'profile_config' ? 12000 : 1500) }));
@@ -1402,6 +1544,23 @@ export default {
           return json({ ok: true, key, url: `/media/${key}`, name: cleanText(file.name, 180), size: file.size });
         }
 
+        // Ticket quick replies — saved answers the team can insert into a reply.
+        if (path === '/api/admin/tickets/quick-replies' && request.method === 'GET') {
+          return json({ quickReplies: quickReplies(await getSettings(env)) });
+        }
+        if (path === '/api/admin/tickets/quick-replies' && request.method === 'PUT') {
+          if (role === 'analyst') return json({ error: 'صلاحية المحلل للقراءة فقط.' }, 403);
+          const body = await request.json();
+          const list = (Array.isArray(body.quickReplies) ? body.quickReplies : [])
+            .map(item => ({ title: cleanText(item?.title, 60), text: cleanText(item?.text, 2000) }))
+            .filter(item => item.text)
+            .slice(0, 30);
+          const supabase = createSupabase(env);
+          await supabase.upsert('settings', [{ key: 'ticket_quick_replies', value: JSON.stringify(list) }], { onConflict: 'key', returning: false });
+          await recordStudioActivity(env, 'updated', 'quick replies', 'tickets', 'Updated ticket quick replies (' + list.length + ')');
+          return json({ ok: true, quickReplies: list });
+        }
+
         // Tickets (List)
         if (path === '/api/admin/tickets' && request.method === 'GET') {
           try {
@@ -1433,7 +1592,7 @@ export default {
 
             if (body.admin_reply !== undefined || body.admin_image_url !== undefined) {
               const reply = cleanText(body.admin_reply,50000);
-              const image = cleanText(body.admin_image_url,500);
+              const image = safeTicketImage(body.admin_image_url);
               if (reply || image) {
                 let replies=[];
                 try { replies=JSON.parse(ticket.user_replies||'[]'); } catch {}
@@ -1478,7 +1637,7 @@ export default {
         return textResponse('Static assets binding is not configured. Check wrangler.toml.', 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       }
       const assetResponse = await env.ASSETS.fetch(request);
-      if (path === '/admin.js' || path === '/admin.css' || path === '/assets/admin/admin.js' || path === '/assets/admin/admin.css') {
+      if (path === '/assets/admin/admin.js') {
         const headers = new Headers(assetResponse.headers);
         headers.set('cache-control', 'no-store');
         headers.set('x-content-type-options', 'nosniff');
@@ -1487,7 +1646,7 @@ export default {
       return secureResponse(assetResponse);
     } catch (error) {
       console.error('Worker request failed:', error && error.stack ? error.stack : error);
-      return json({ error: 'حدث خطأ في الخادم', detail: String(error && error.message || error) }, 500);
+      return json({ error: 'حدث خطأ في الخادم. حاول مرة أخرى.' }, 500);
     }
   },
 
