@@ -1,4 +1,4 @@
-/* LuKa Studio — Campaigns: plans for promoting a release (dates, budget, goal). */
+/* LuKa Studio, Campaigns: plans for promoting a release (dates, budget, goal). */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.campaigns=function(ctx){
 const {state,$,api,json,esc,num,date,money,toast,heading,kpi,empty,statusBadge,field,textarea,selectField,table,modal,closeModal,t}=ctx;
 const TYPES=[['release','Release'],['pre_save','Pre-save'],['social','Social media'],['video','Video'],['playlist_pitch','Playlist pitching'],['other','Other']];

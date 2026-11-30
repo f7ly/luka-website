@@ -1,4 +1,4 @@
-/* LuKa Studio — Player library: the songs and videos that play on the website
+/* LuKa Studio, Player library: the songs and videos that play on the website
  * (audio, video and the "frequency" collection in the homepage player). */
 (function(root){
 'use strict';
@@ -68,7 +68,7 @@ root.LuKaStudioSections.library=function(ctx){
    const link=String(directInput.value||'').trim();
    if(!link){directUi.status.textContent=t('Paste a link first.');return null}
    let parsed;try{parsed=new URL(link)}catch{directUi.status.textContent=t('Enter a full link starting with https://');return null}
-   if(!YT.includes(parsed.hostname)){directUi.status.textContent=t('Direct audio link — it will play as it is.');return null}
+   if(!YT.includes(parsed.hostname)){directUi.status.textContent=t('Direct audio link, it will play as it is.');return null}
    return lookup(link,directUi);
   };
   directUi.button.addEventListener('click',previewDirect);directInput.addEventListener('change',previewDirect);

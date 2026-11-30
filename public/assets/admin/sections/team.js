@@ -1,4 +1,4 @@
-/* LuKa Studio — Team: invite people and choose what each one can do. */
+/* LuKa Studio, Team: invite people and choose what each one can do. */
 (function(root){
   root.LuKaStudioSections = root.LuKaStudioSections || Object.create(null);
   root.LuKaStudioSections.team = function(ctx){

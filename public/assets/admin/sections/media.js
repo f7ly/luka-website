@@ -1,4 +1,4 @@
-/* LuKa Studio — Files: everything uploaded to storage. Upload, copy a link, delete. */
+/* LuKa Studio, Files: everything uploaded to storage. Upload, copy a link, delete. */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.media=function(ctx){
 const {state,$,api,esc,num,date,bytes,toast,heading,panelHead,empty,table,t}=ctx;
 const kind=type=>String(type||'').split('/')[0];

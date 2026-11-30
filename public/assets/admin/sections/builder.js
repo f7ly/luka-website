@@ -1,4 +1,4 @@
-/* LuKa Studio — Homepage: maintenance mode, homepage texts and which sections show.
+/* LuKa Studio, Homepage: maintenance mode, homepage texts and which sections show.
  * Artist card → "Artist profile". Social and streaming addresses → "Links". */
 (function(root){'use strict';root.LuKaStudioSections=root.LuKaStudioSections||Object.create(null);root.LuKaStudioSections.builder=function(ctx){
 const {state,$,$$,api,json,esc,toast,heading,panelHead,field,textarea,switchRow,t,canManageSite}=ctx;

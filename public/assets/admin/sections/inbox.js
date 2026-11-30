@@ -1,4 +1,4 @@
-/* LuKa Studio — Messages: support tickets from the website and saved quick replies. */
+/* LuKa Studio, Messages: support tickets from the website and saved quick replies. */
 (function(root){
   root.LuKaStudioSections = root.LuKaStudioSections || Object.create(null);
   root.LuKaStudioSections.inbox = function(ctx){

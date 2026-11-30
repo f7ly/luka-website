@@ -1,4 +1,4 @@
-/* LuKa Studio — YouTube: connect the channel and upload videos straight to it. */
+/* LuKa Studio, YouTube: connect the channel and upload videos straight to it. */
 (function(root){
   root.LuKaStudioSections = root.LuKaStudioSections || Object.create(null);
   root.LuKaStudioSections.youtube = function(ctx){
