@@ -61,7 +61,7 @@ const money=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:0})+' 
 const bytes=v=>{const n=Number(v||0);if(n>=1073741824)return (n/1073741824).toFixed(1)+' GB';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.round(n/1024)+' KB';return n+' B'};
 
 /* ---------- Feedback ---------- */
-function toast(message,error){const node=$('#toast');node.textContent=message;node.classList.toggle('error',!!error);node.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>node.hidden=true,4200)}
+function toast(message,error){const node=$('#toast');node.textContent=message;node.classList.toggle('error',!!error);node.hidden=true;void node.offsetWidth;node.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>node.hidden=true,4200)}
 const confirmAction=message=>window.confirm(message);
 
 /* ---------- API ---------- */
@@ -145,11 +145,14 @@ function navigation(){
     items.forEach(k=>{const count=k==='inbox'&&state.waiting?'<span class="nav-count" aria-label="'+esc(t('{n} waiting for reply',{n:state.waiting}))+'">'+num(state.waiting)+'</span>':'';
       out+='<button class="nav-item'+(k===state.section?' active':'')+'" data-go="'+k+'"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[k]+'</svg></span><span class="nav-text">'+esc(titles[k])+'</span>'+count+'</button>'});
     out+='</div>'});
-  $('#navigation').innerHTML=out;
+  $('#navigation').innerHTML='<span class="nav-pill" aria-hidden="true"></span>'+out;
   const role=state.session?.role||'owner';$('#userRole').textContent=t(STATUS[role]?.[0]||role);
+  requestAnimationFrame(positionPill);
 }
+// The glass pill slides to the active menu item.
+function positionPill(){const pill=$('#navigation .nav-pill'),active=$('#navigation .nav-item.active');if(!pill)return;if(!active){pill.style.opacity='0';return}pill.style.opacity='1';pill.style.setProperty('--pill-y',(active.getBoundingClientRect().top-$('#navigation').getBoundingClientRect().top)+'px')}
 async function verify(){const s=await api('/api/session');state.session=s;if(!s.authenticated){$('#loginScreen').hidden=false;$('#appShell').hidden=true;return false}$('#loginScreen').hidden=true;$('#appShell').hidden=false;navigation();refreshWaiting();refreshSiteState();return true}
-async function login(e){e.preventDefault();const b=$('button[type=submit]',e.currentTarget),identity=$('#loginUsername').value.trim(),password=$('#loginPassword').value;b.disabled=true;b.textContent=t('Checking…');$('#loginError').hidden=true;try{const team=identity.includes('@');await api(team?'/api/team/login':'/api/login',{method:'POST',body:json(team?{email:identity,password}:{username:identity,password})});const authenticated=await verify();if(!authenticated)throw new Error(t('Signed in, but the session could not be confirmed. Try again.'));$('#loginPassword').value='';void load(allowedPages()[0]).catch(err=>toast(err.message,true))}catch(err){$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginError').textContent=err.message||t('Sign-in failed. Try again.');$('#loginError').hidden=false;$('#loginPassword').value=''}finally{b.disabled=false;b.textContent=t('Sign in')}}
+async function login(e){e.preventDefault();const card=$('#loginForm'),b=$('button[type=submit]',card),identity=$('#loginUsername').value.trim(),password=$('#loginPassword').value;if(!identity||!password){card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake');(identity?$('#loginPassword'):$('#loginUsername')).focus();return}b.disabled=true;b.innerHTML='<span class="spinner" aria-hidden="true"></span><span>'+esc(t('Checking…'))+'</span>';$('#loginError').hidden=true;try{const team=identity.includes('@');await api(team?'/api/team/login':'/api/login',{method:'POST',body:json(team?{email:identity,password}:{username:identity,password})});const authenticated=await verify();if(!authenticated)throw new Error(t('Signed in, but the session could not be confirmed. Try again.'));$('#loginPassword').value='';void load(allowedPages()[0]).catch(err=>toast(err.message,true))}catch(err){$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginError').textContent=err.message||t('Sign-in failed. Try again.');$('#loginError').hidden=false;$('#loginPassword').value='';card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake');$('#loginPassword').focus()}finally{b.disabled=false;b.innerHTML='<span data-i18n="Sign in">'+esc(t('Sign in'))+'</span>'}}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}clearInterval(refreshWaiting.timer);state.session=null;$('#appShell').hidden=true;$('#loginScreen').hidden=false;$('#loginPassword').value=''}
 
 let pageLoadSequence=0;
@@ -161,11 +164,11 @@ async function load(k){
   state.pageController=new AbortController();
   state.section=k;state.previewDraft=null;
   $('#topTitle').innerHTML=esc(t(groupOf(k)))+' › <b>'+esc(titles[k])+'</b>';
-  $$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));
+  $$('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===k));positionPill();
   $('#sidebar').classList.remove('open');
   $('#page').dataset.section=k;
   $('#page').innerHTML='<div class="loading">'+esc(t('Loading…'))+'</div>';
-  try{const fn=pages[k];if(!fn)throw new Error(t('This page is not available.'));await fn()}
+  try{const fn=pages[k];if(!fn)throw new Error(t('This page is not available.'));await fn();if(sequence===pageLoadSequence)playEntrance()}
   catch(err){if(sequence!==pageLoadSequence||err.name==='AbortError')return;$('#page').innerHTML='<div class="error-banner">'+esc(err.message)+'</div><button class="btn" data-action="reload-page">'+esc(t('Try again'))+'</button>';if(err.status===401)logout()}
   if(sequence===pageLoadSequence)window.scrollTo({top:0});
 }
@@ -236,6 +239,7 @@ const actions={
   'reload-page':()=>load(state.section),'refresh':()=>load(state.section),
   'toggle-lang':()=>toggleLang(),
   'command':()=>commandPalette(),
+  'toggle-password':b=>{const input=$('#loginPassword');const show=input.type==='password';input.type=show?'text':'password';b.dataset.i18n=show?'Hide':'Show';b.textContent=t(b.dataset.i18n);input.focus()},
   'site-state':()=>canManageSite()?setMaintenance(!state.maintenance).then(changed=>{if(changed&&state.section==='builder')load('builder')}):load('builder'),
   'preview-site':()=>openPreview(),
   'preview-close':()=>closePreview(),
@@ -295,6 +299,38 @@ document.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();commandPalette()}
   if(e.key==='Enter'&&e.target.id==='commandSearch'){const first=$$('#commandRoot [data-command]').find(b=>!b.hidden);if(first){$('#commandRoot').innerHTML='';load(first.dataset.command)}}
 });
+
+/* ---------- Motion & light ---------- */
+const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const finePointer=window.matchMedia('(pointer: fine)').matches;
+function playEntrance(){const page=$('#page');page.classList.remove('page-enter');void page.offsetWidth;page.classList.add('page-enter');countUp(page)}
+// Numbers in summary tiles count up from zero when a page opens.
+function countUp(root){
+  if(reduceMotion)return;
+  $$('.kpi strong, .ticket-stat b, .today-item strong',root).forEach(el=>{
+    const text=el.textContent.trim();if(!/^[\d,]+$/.test(text)||el.dataset.counted)return;
+    const target=Number(text.replace(/,/g,''));if(!target)return;el.dataset.counted='1';
+    const start=performance.now(),duration=900;
+    const step=now=>{const p=Math.min(1,(now-start)/duration);const eased=1-Math.pow(1-p,4);el.textContent=Math.round(target*eased).toLocaleString('en-US');if(p<1)requestAnimationFrame(step)};
+    el.textContent='0';requestAnimationFrame(step);
+  });
+}
+// Surfaces that catch the pointer light.
+const LIT='.panel,.today-item,.ticket-card,.kpi,.empty-state,.login-card';
+function markLit(root){$$(LIT,root).forEach(el=>el.classList.add('lit'))}
+let lightFrame=0,lightEvent=null;
+document.addEventListener('pointermove',e=>{
+  if(!finePointer)return;lightEvent=e;if(lightFrame)return;
+  lightFrame=requestAnimationFrame(()=>{lightFrame=0;const ev=lightEvent;const el=ev.target.closest?.('.lit');
+    if(el){const r=el.getBoundingClientRect();el.style.setProperty('--mx',(ev.clientX-r.left)+'px');el.style.setProperty('--my',(ev.clientY-r.top)+'px')}
+    // Login: the card tilts toward the pointer and the disc drifts the other way.
+    const login=$('#loginScreen');if(login&&!login.hidden&&!reduceMotion){const x=ev.clientX/window.innerWidth-.5,y=ev.clientY/window.innerHeight-.5;const card=$('#loginForm');card.style.setProperty('--ry',(x*6)+'deg');card.style.setProperty('--rx',(-y*6)+'deg');const disc=$('.login-disc');disc.style.setProperty('--px',(-x*30)+'px');disc.style.setProperty('--py',(-y*30)+'px')}
+  });
+},{passive:true});
+document.addEventListener('keyup',e=>{if(e.target.id==='loginPassword'&&e.getModifierState)$('#capsNote').hidden=!e.getModifierState('CapsLock')});
+new MutationObserver(()=>markLit(document.body)).observe(document.body,{childList:true,subtree:true});
+markLit(document.body);
+window.addEventListener('resize',()=>positionPill());
 
 /* ---------- Start ---------- */
 applyShellText();
