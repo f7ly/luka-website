@@ -126,7 +126,7 @@ export default {
       location.href = url;
     },
     disconnect: async () => {
-      if (!confirmAction(t('Disconnect the YouTube channel?'))) return;
+      if (!(await confirmAction(t('Disconnect the YouTube channel?'), { danger: true }))) return;
       await api('/api/admin/youtube/disconnect', { method: 'POST' });
       toast(t('YouTube disconnected'));
       reload();

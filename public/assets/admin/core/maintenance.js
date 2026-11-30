@@ -36,7 +36,7 @@ export async function setMaintenance(on) {
   const question = on
     ? t('Turn maintenance on? Visitors will see the maintenance screen.')
     : t('Turn maintenance off? Everyone will see the full website.');
-  if (!confirmAction(question)) return false;
+  if (!(await confirmAction(question))) return false;
   await api('/api/admin/settings', { method: 'PUT', body: { maintenance_mode: on ? 'on' : 'off' } });
   publish(on);
   toast(on ? t('Maintenance is on') : t('The website is live'));

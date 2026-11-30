@@ -86,7 +86,13 @@ async function enterStudio({ animate = false } = {}) {
   await startRouter();
 }
 
+/** Pause before a sign-in goes through, so a saved password filling in does not rush you past the page. */
+const LOGIN_WAIT_MS = 4000;
+let loginReadyAt = 0;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function showSignIn(message = '') {
+  if ($('#loginScreen').hidden) loginReadyAt = Date.now() + LOGIN_WAIT_MS;
   $('#appShell').hidden = true;
   $('#loginScreen').hidden = false;
   $('#loginPassword').value = '';
@@ -112,7 +118,15 @@ async function submitSignIn(form) {
   const submit = form.querySelector('[type=submit]');
   submit.classList.add('is-busy');
   $('#loginError').hidden = true;
+  const label = submit.querySelector('span');
+  const original = label?.textContent;
   try {
+    const wait = loginReadyAt - Date.now();
+    if (wait > 0) {
+      if (label) label.textContent = t('Getting ready…');
+      form.classList.add('is-waiting');
+      await sleep(wait);
+    }
     const session = await signIn(identity, password);
     if (!session.authenticated) throw new Error(t('Signed in, but the session could not be confirmed. Try again.'));
     $('#loginPassword').value = '';
@@ -122,6 +136,8 @@ async function submitSignIn(form) {
     replay(form, 'shake');
     $('#loginPassword').focus();
   } finally {
+    form.classList.remove('is-waiting');
+    if (label && original) label.textContent = original;
     submit.classList.remove('is-busy');
   }
 }

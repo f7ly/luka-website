@@ -152,7 +152,39 @@ export function openModal(title, body) {
 
 export const closeModal = () => render('#modalRoot', '');
 
-export const confirmAction = (message) => window.confirm(message);
+/**
+ * Asks a yes/no question in a dialog that matches the studio (the browser's own
+ * confirm box looks foreign and cannot be styled). Resolves true or false.
+ */
+export function confirmAction(message, { danger = false, label = '' } = {}) {
+  return new Promise((resolve) => {
+    const layer = document.createElement('div');
+    layer.className = 'modal-backdrop confirm-layer';
+    layer.innerHTML = '<section class="modal confirm-box" role="alertdialog" aria-modal="true"><p class="confirm-text"></p><div class="form-actions"></div></section>';
+    layer.querySelector('.confirm-text').textContent = message;
+    const actions = layer.querySelector('.form-actions');
+    const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: t('Cancel') });
+    const ok = Object.assign(document.createElement('button'), { type: 'button', className: `btn ${danger ? 'danger' : 'primary'}`, textContent: label || t('Confirm') });
+    actions.append(cancel, ok);
+
+    const finish = (answer) => {
+      document.removeEventListener('keydown', onKey, true);
+      layer.remove();
+      resolve(answer);
+    };
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      finish(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    cancel.addEventListener('click', () => finish(false));
+    ok.addEventListener('click', () => finish(true));
+    layer.addEventListener('click', (event) => { if (event.target === layer) finish(false); });
+    document.body.append(layer);
+    (danger ? cancel : ok).focus();
+  });
+}
 
 /* ---------- Toast ---------- */
 
