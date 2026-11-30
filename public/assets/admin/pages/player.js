@@ -211,7 +211,7 @@ export default {
     edit: (id) => openItemForm(find(id)),
     collection: (key) => go('player', { collection: key }),
     remove: async (id) => {
-      if (!confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }))) return;
+      if (!(await confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }), { danger: true }))) return;
       await api(`/api/admin/studio-library/${id}`, { method: 'DELETE' });
       toast(t('Deleted'));
       reload();

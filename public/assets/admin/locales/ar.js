@@ -72,6 +72,8 @@ export default {
   "SAR": "ر.س",
   "Close": "إغلاق",
   "Cancel": "إلغاء",
+  "Confirm": "تأكيد",
+  "Getting ready…": "لحظة…",
   "Save": "حفظ",
   "Edit": "تعديل",
   "Delete": "حذف",

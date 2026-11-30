@@ -53,7 +53,7 @@ export default {
       toast(t('Link copied'));
     },
     remove: async (key) => {
-      if (!confirmAction(t('Delete this {item}? This cannot be undone.', { item: key.split('/').pop() }))) return;
+      if (!(await confirmAction(t('Delete this {item}? This cannot be undone.', { item: key.split('/').pop() }), { danger: true }))) return;
       await api(`/api/admin/media/${encodeURIComponent(key)}`, { method: 'DELETE' });
       toast(t('Deleted'));
       reload();

@@ -101,7 +101,7 @@ export default {
     edit: (id) => openItemForm(find(id)),
     credits: (id) => go('credits', { release: id }),
     remove: async (id) => {
-      if (!confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }))) return;
+      if (!(await confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }), { danger: true }))) return;
       await api(`/api/admin/content/${id}`, { method: 'DELETE' });
       toast(t('Deleted'));
       reload();

@@ -75,7 +75,7 @@ export default {
     add: () => openForm(),
     edit: (id) => openForm(find(id)),
     remove: async (id) => {
-      if (!confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }))) return;
+      if (!(await confirmAction(t('Delete this {item}? This cannot be undone.', { item: find(id)?.title || '' }), { danger: true }))) return;
       await api(`/api/admin/campaigns/${id}`, { method: 'DELETE' });
       toast(t('Deleted'));
       reload();

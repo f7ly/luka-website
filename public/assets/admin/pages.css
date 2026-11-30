@@ -132,3 +132,16 @@ textarea.lyrics { min-height: 340px; line-height: 1.9; }
 .account-field { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .btn.is-busy { opacity: .6; pointer-events: none; }
+
+/* Confirmation dialog (replaces the browser's own box) */
+.confirm-layer { z-index: 120; }
+.confirm-box { width: min(420px, 100%); padding: 26px; text-align: start; }
+.confirm-text { margin: 0 0 22px; font: 500 18px/1.6 var(--font-body); }
+.confirm-box .form-actions { margin: 0; justify-content: flex-end; }
+@media (max-width: 800px) { .confirm-layer { align-items: center; padding: 20px; } .confirm-box { border-radius: var(--r-xl); } }
+
+/* Sign-in pause: a thin bar fills the button while we wait */
+.login-card.is-waiting .btn.primary { position: relative; overflow: hidden; }
+.login-card.is-waiting .btn.primary::after { content: ""; position: absolute; inset-block-end: 0; inset-inline-start: 0; height: 3px; width: 100%; background: #0a0a0a; opacity: .35; transform-origin: left; animation: login-wait 4s linear both; }
+html[dir="rtl"] .login-card.is-waiting .btn.primary::after { transform-origin: right; }
+@keyframes login-wait { from { transform: scaleX(0); } to { transform: scaleX(1); } }
