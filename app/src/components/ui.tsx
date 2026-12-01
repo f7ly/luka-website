@@ -104,18 +104,9 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
   );
 }
 
-/** LuKa's own verified mark: a small rounded seal in the app's ink colour, not a copy of anyone's badge. */
-export function VerifiedBadge({ size = 18, onImage = false }: { size?: number; onImage?: boolean }) {
-  const { colors } = useSettings();
-  const fill = onImage ? '#ffffff' : colors.text;
-  const ink = onImage ? '#000000' : colors.bg;
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: fill, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '45deg' }] }}>
-      <View style={{ transform: [{ rotate: '-45deg' }] }}>
-        <Icon name="checkmark" size={size * 0.72} color={ink} />
-      </View>
-    </View>
-  );
+/** The blue verified mark next to an artist's name. */
+export function VerifiedBadge({ size = 18 }: { size?: number; onImage?: boolean }) {
+  return <Icon name="checkmark-circle" size={size + 3} color="#4cb3ff" />;
 }
 
 /** Row direction that follows the language (right to left in Arabic). */
