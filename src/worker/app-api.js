@@ -514,27 +514,30 @@ async function channelInfo(env, link, channelId) {
   return info;
 }
 
-/** The real shape (width / height) of YouTube videos, read from their player size. */
-async function videoRatios(env, ids) {
+/** Each video's real shape (width / height) and its sharpest thumbnail that actually exists. */
+async function videoDetails(env, ids) {
   const out = {};
   for (let i = 0; i < ids.length; i += 50) {
-    const res = await (await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'player', id: ids.slice(i, i + 50).join(','), maxWidth: '1280', key: env.YOUTUBE_API_KEY }))).json();
+    const res = await (await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet,player', id: ids.slice(i, i + 50).join(','), maxWidth: '1280', key: env.YOUTUBE_API_KEY }))).json();
     for (const item of res.items || []) {
       const w = Number(item.player?.embedWidth);
       const h = Number(item.player?.embedHeight);
-      if (w > 0 && h > 0) out[item.id] = Math.round((w / h) * 1000) / 1000;
+      const th = item.snippet?.thumbnails || {};
+      // YouTube only lists the sizes that exist, so this never points at a missing picture.
+      const best = (th.maxres || th.standard || th.high || th.medium || {}).url || '';
+      out[item.id] = { ratio: w > 0 && h > 0 ? Math.round((w / h) * 1000) / 1000 : null, art: best };
     }
   }
   return out;
 }
 
-/** Saves the shape of every track of the artist that does not have one yet. */
+/** Saves the shape and the sharpest cover of every track of the artist that does not have them yet. */
 async function fillRatios(env, db, artistId) {
   if (!env.YOUTUBE_API_KEY) return;
   const rows = (await db.select('app_tracks', `select=youtube_id&artist_id=eq.${Number(artistId)}&youtube_id=not.is.null&artwork_ratio=is.null&limit=300`)) || [];
   if (!rows.length) return;
-  const ratios = await videoRatios(env, rows.map((r) => r.youtube_id));
-  const items = Object.entries(ratios).map(([youtube_id, ratio]) => ({ youtube_id, ratio }));
+  const details = await videoDetails(env, rows.map((r) => r.youtube_id));
+  const items = Object.entries(details).filter(([, d]) => d.ratio).map(([youtube_id, d]) => ({ youtube_id, ratio: d.ratio, art: d.art }));
   if (items.length) await db.rpc('app_set_artwork_ratios', { items });
 }
 

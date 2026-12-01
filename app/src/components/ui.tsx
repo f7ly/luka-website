@@ -64,8 +64,8 @@ const fromYouTube = (uri?: string) => Boolean(uri && /i\.ytimg\.com\/vi\//.test(
  * `ratio` is the picture's real shape (width / height). A YouTube thumbnail carries black bars
  * around the video; showing it in a frame of the video's own shape with "cover" removes exactly
  * those bars and nothing else, so the picture is never zoomed.
- * Square by default: a picture of another shape sits whole in the middle, on a soft blurred
- * copy of itself. `natural` drops the square and uses the picture's own shape.
+ * Square by default, cut from the middle like music apps. `natural` drops the square and uses
+ * the picture's own shape.
  */
 export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font } = useSettings();
@@ -90,16 +90,12 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
     if (maxHeight && width / real > maxHeight) width = maxHeight * real;
     return <View style={[{ width, aspectRatio: real, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised }, style]}>{image}</View>;
   }
-  const square = Math.abs(real - 1) < 0.02;
+  // Like Spotify: a full, sharp square cut from the middle of the picture. The inner frame has the
+  // picture's real shape (which drops YouTube's black bars) and the square crops its sides.
+  const inner = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
   return (
     <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
-      {square ? image : (
-        <>
-          <Image source={{ uri }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} contentFit="cover" blurRadius={20} cachePolicy="memory-disk" />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
-          <View style={real > 1 ? { width: '100%', aspectRatio: real, overflow: 'hidden' } : { height: '100%', aspectRatio: real, overflow: 'hidden' }}>{image}</View>
-        </>
-      )}
+      <View style={[inner, { overflow: 'hidden' }]}>{image}</View>
     </View>
   );
 }
