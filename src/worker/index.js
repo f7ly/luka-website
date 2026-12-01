@@ -353,7 +353,7 @@ const LIBRARY_FIELDS = 'id,title,description,media_url,external_url,artwork_url'
 /** Every published song, in the same order as the homepage player. */
 async function publishedSongs(env) {
   try {
-    const rows = await createSupabase(env).select('studio_library', 'select=' + LIBRARY_FIELDS + '&category=eq.audio&published=eq.1&order=sort_order.asc,created_at.desc');
+    const rows = await createSupabase(env).select('studio_library', 'select=' + LIBRARY_FIELDS + '&category=in.(audio,frequency)&published=eq.1&order=sort_order.asc,created_at.desc');
     return Array.isArray(rows) ? rows : [];
   } catch (error) {
     console.error('Song list lookup failed:', error && error.stack ? error.stack : error);
