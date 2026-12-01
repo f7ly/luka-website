@@ -1,0 +1,59 @@
+name: Build iPhone app (IPA)
+
+# Builds LuKaMusic as an unsigned .ipa, ready to be signed and installed.
+# Run it from the Actions tab (Run workflow) or by pushing a tag like app-v1.0.0.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['app-v*']
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install packages
+        run: npm ci --legacy-peer-deps
+
+      - name: Make the iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+        env:
+          EXPO_NO_TELEMETRY: 1
+
+      - name: Install iOS libraries
+        run: cd ios && pod install
+
+      - name: Build
+        run: |
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/LuKaMusic.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 40
+
+      - name: Pack the IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/LuKaMusic.xcarchive/Products/Applications/*.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../LuKaMusic.ipa Payload
+          ls -lh ../LuKaMusic.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuKaMusic-ipa
+          path: app/build/LuKaMusic.ipa
+          retention-days: 30
