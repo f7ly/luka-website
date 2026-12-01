@@ -1,4 +1,5 @@
 // The first screen for anyone not signed in: LuKa's mark, two lines, sign up or log in.
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -12,8 +13,8 @@ export default function Welcome() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 120 }}>
-        <Animated.View entering={FadeIn.duration(600)} style={{ width: 66, height: 66, borderRadius: 33, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={20} style={{ color: colors.accentText, textAlign: 'center' }}>LuKa</T>
+        <Animated.View entering={FadeIn.duration(600)}>
+          <Image source={require('../../assets/luka-mark.jpg')} style={{ width: 120, height: 120, borderRadius: 60, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }} contentFit="cover" />
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(150).duration(500)}>
           <T weight="bold" size={32} style={{ textAlign: 'center', lineHeight: 42 }}>{t('welcomeLine1')}</T>
