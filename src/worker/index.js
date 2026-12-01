@@ -1637,12 +1637,6 @@ export default {
         return textResponse('Static assets binding is not configured. Check wrangler.toml.', 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       }
       const assetResponse = await env.ASSETS.fetch(request);
-      if (path === '/assets/admin/admin.js') {
-        const headers = new Headers(assetResponse.headers);
-        headers.set('cache-control', 'no-store');
-        headers.set('x-content-type-options', 'nosniff');
-        return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers });
-      }
       return secureResponse(assetResponse);
     } catch (error) {
       console.error('Worker request failed:', error && error.stack ? error.stack : error);

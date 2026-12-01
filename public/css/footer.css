@@ -1,0 +1,18 @@
+/* Bottom of the page. */
+.footer { padding: 40px var(--padding-x); border-top: 1px solid var(--line); background: var(--bg); }
+.footer-inner {
+  display: flex; justify-content: space-between; align-items: center;
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.1em; gap: 20px; flex-wrap: wrap;
+}
+.footer .logo { font-family: var(--font-main); font-size: 20px; text-transform: none; letter-spacing: -0.08em; color: var(--text); }
+.back-top { transition: color var(--duration-fast) var(--ease); }
+.back-top:hover { color: var(--text); }
+@media (max-width: 768px){
+  .footer-inner { flex-direction: column; gap: 20px; text-align: center; }
+}
+@media(prefers-reduced-motion:reduce){
+  footer {
+    animation:none!important;
+  }
+}

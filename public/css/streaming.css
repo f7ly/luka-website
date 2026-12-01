@@ -1,0 +1,71 @@
+/* Spotify and Apple Music cards. */
+.streaming { background: var(--bg-alt); }
+.streaming-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.streaming-card {
+  display: flex; align-items: center; gap: 20px; padding: 28px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  text-decoration: none; color: var(--text); transition: transform var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
+  position: relative; overflow: hidden;
+}
+.streaming-card::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity var(--duration-fast) var(--ease); z-index: 0; pointer-events: none; }
+.spotify-card::before { background: radial-gradient(circle at top right, rgba(29, 185, 84, 0.15), transparent 60%); }
+.apple-card::before { background: radial-gradient(circle at top right, rgba(250, 44, 86, 0.15), transparent 60%); }
+.streaming-card:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+.streaming-card:hover::before { opacity: 1; }
+.streaming-icon { position: relative; z-index: 1; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; }
+.spotify-card .streaming-icon { color: #1DB954; }
+.apple-card .streaming-icon { color: #FA2C56; }
+.streaming-info { position: relative; z-index: 1; flex: 1; min-width: 0; }
+.streaming-info h3 { margin: 0 0 4px; font-family: var(--font-main); font-size: 20px; font-weight: 600; }
+.streaming-info p { margin: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.streaming-arrow { position: relative; z-index: 1; font-size: 22px; color: var(--text-muted); transition: transform var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
+.streaming-card:hover .streaming-arrow { color: var(--text); transform: translate(4px, -4px); }
+.streaming-grid {
+  direction:ltr;
+}
+.streaming-card {
+  direction:ltr;
+  text-align:left;
+}
+.streaming-icon,
+.streaming-icon svg,
+.streaming-arrow {
+  direction:ltr;
+  flex-shrink:0;
+}
+.streaming-info {
+  direction:ltr;
+  text-align:left;
+}
+html[dir="rtl"] .streaming-info {
+  direction:rtl;
+  text-align:right;
+}
+html[dir="rtl"] .streaming-card .streaming-arrow {
+  transform:scaleX(1);
+}
+html[dir="rtl"] .streaming-card:hover .streaming-arrow {
+  transform:translate(4px,-4px);
+}
+.streaming-arrow {
+  width:34px;height:34px;display:grid;place-items:center;
+  color:var(--text-muted);font-size:0;line-height:0;
+  transition:color .25s ease,transform .3s cubic-bezier(.2,.8,.2,1);
+}
+.streaming-arrow svg {
+  width:22px;height:22px;display:block;max-width:none;
+  fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.streaming-card:hover .streaming-arrow {
+  color:var(--text);transform:translate(3px,-3px);
+}
+html[dir="rtl"] .streaming-card:hover .streaming-arrow {
+  transform:translate(3px,-3px);
+}
+@media (max-width: 600px){
+  .streaming-grid { grid-template-columns: 1fr; gap: 12px; }
+  .streaming-card { padding: 18px; gap: 14px; }
+  .streaming-icon svg { width: 40px; height: 40px; }
+  .streaming-info { min-width: 0; flex: 1; }
+}

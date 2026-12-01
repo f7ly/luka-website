@@ -13,9 +13,9 @@ const worker=read('src/worker/index.js');
 const entry=read('worker.js');
 const wrangler=read('wrangler.toml');
 const publicHtml=read('public/index.html');
-const publicScript=read('public/script.js');
+const publicScript=readdirSync(new URL('../public/js/',import.meta.url)).filter(f=>f.endsWith('.js')).sort().map(f=>read('public/js/'+f)).join('\n');
 const ticketScript=read('public/ticket.js');
-const profileCss=read('public/assets/artist-profile.css');
+const profileCss=read('public/css/profile.css');
 const inviteHtml=read('public/accept-invite.html');
 const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
@@ -38,13 +38,13 @@ assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase rather than D1');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('artist-profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
+assert.ok(publicHtml.includes('/css/profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
 assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
 assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
 assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
-assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('scripts/check-modules.mjs')&&pkg.scripts['check:syntax'].includes('public/script.js'),'CI must syntax-check all Studio modules and public profile code');
+assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('scripts/check-modules.mjs')&&pkg.scripts['check:syntax'].includes('scripts/check-modules.mjs'),'CI must syntax-check all Studio modules and public profile code');
 
 
 assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');

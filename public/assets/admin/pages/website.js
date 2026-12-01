@@ -26,18 +26,18 @@ const TEXT_GROUPS = [
     ['hero_title_1', 'Title, first line', 'LuKa'],
     ['hero_title_2', 'Title, second line', 'World.'],
     ['hero_subtitle', 'Small line above the title', 'Artist'],
-    ['hero_btn', 'Button text', 'Explore'],
+    ['hero_btn', 'Button text', 'Listen'],
     ['hero_desc', 'Introduction', 'Let LuKa! take care of you', 'long'],
   ]],
   ['Music', [
     ['music_section_title', 'Section title', 'Latest Release'],
-    ['music_title', 'Heading', 'Experience the newest frequencies'],
-    ['music_desc', 'Description', 'Every track is a different place. Step inside the sound and discover the world of LuKa.', 'long'],
-    ['music_link_text', 'Link text', 'Listen on streaming platforms ↗'],
+    ['music_title', 'Heading', 'Out now'],
+    ['music_desc', 'Description', 'It starts playing on its own. Pause it or turn it down from the player.', 'long'],
+    ['music_link_text', 'Link text', 'Also on Spotify and Apple Music'],
     ['music_link_url', 'Link address', 'https://', 'url'],
   ]],
   ['Visuals', [
-    ['visuals_title', 'Section title', 'Not just what you hear.'],
+    ['visuals_title', 'Section title', 'Some photos.'],
     ['visuals_desc', 'Description', '', 'long'],
   ]],
   ['YouTube', [
@@ -45,17 +45,17 @@ const TEXT_GROUPS = [
     ['youtube_desc', 'Description', '', 'long'],
   ]],
   ['Streaming', [
-    ['streaming_title', 'Section title', 'Stream on your platform.'],
+    ['streaming_title', 'Section title', 'Where to listen?'],
     ['streaming_desc', 'Description', '', 'long'],
-    ['spotify_desc', 'Spotify button text', 'Stream all releases'],
-    ['apple_music_desc', 'Apple Music button text', 'Latest releases & singles'],
+    ['spotify_desc', 'Spotify button text', 'All my songs'],
+    ['apple_music_desc', 'Apple Music button text', 'All my songs'],
   ]],
   ['Support', [
-    ['support_title', 'Heading', 'How can I help you?'],
-    ['support_desc', 'Description', 'Send your message and the support team will get back to you.', 'long'],
+    ['support_title', 'Heading', 'Open a ticket'],
+    ['support_desc', 'Description', 'Write it here and I’ll get back to you.', 'long'],
   ]],
   ['Bottom of the page', [
-    ['footer_text', 'Footer text', '© 2026 LuKa All Rights Reserved.', 'long'],
+    ['footer_text', 'Footer text', '© 2026 LuKa', 'long'],
   ]],
 ];
 
