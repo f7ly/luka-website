@@ -17,7 +17,7 @@ import { rowButton } from './shared/row-buttons.js';
 
 const COLLECTIONS = {
   audio: { name: 'Songs', note: 'Songs in the homepage player.' },
-  video: { name: 'Videos', note: 'Videos shown in the video library.' },
+  video: { name: 'Videos', note: 'Videos in the Exclusives section of the website.' },
   frequency: { name: 'Frequencies', note: 'Ambient tracks in the homepage player.' },
 };
 const YOUTUBE_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'];
@@ -111,7 +111,9 @@ function openItemForm(item = {}) {
         ${input(t('Title (optional)'), 'title', item.title)}
         ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
         ${textarea(t('Description (optional)'), 'description', item.description, { rows: 3 })}
-        ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+        <div class="field wide" data-cover>
+          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+        </div>
         ${segmented(t('Visibility'), 'published', String(item.published ?? 1), [['1', t('Published')], ['0', t('Draft')]])}
       </div>
       ${statusLine()}
@@ -122,8 +124,14 @@ function openItemForm(item = {}) {
   const showSource = () => {
     form.querySelectorAll('[data-source]').forEach((field) => { field.hidden = field.dataset.source !== form.elements.source_mode.value; });
   };
-  form.addEventListener('change', (event) => { if (event.target.name === 'source_mode') showSource(); });
+  // Videos show without a cover on the website, so the cover field is only for songs.
+  const showCover = () => { form.querySelector('[data-cover]').hidden = form.elements.category.value === 'video'; };
+  form.addEventListener('change', (event) => {
+    if (event.target.name === 'source_mode') showSource();
+    if (event.target.name === 'category') showCover();
+  });
   showSource();
+  showCover();
 
   form.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-lookup]');

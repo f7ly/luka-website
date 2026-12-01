@@ -87,3 +87,11 @@
   #music .music-layout {grid-template-columns:1fr;gap:24px}
   #music .music-info p {max-width:100%}
 }
+
+/* Exclusives: each video takes the full width of the section. */
+.studio-public-video-grid {grid-template-columns:1fr;gap:28px}
+.studio-public-video {min-width:0;display:grid;gap:12px}
+.studio-public-video video {display:block;width:100%;max-height:78vh;border-radius:16px;background:#000;object-fit:contain}
+.studio-public-video-copy {display:grid;gap:6px}
+.studio-public-video-copy h4 {margin:0;font-size:clamp(16px,2vw,20px);font-weight:600;overflow-wrap:anywhere}
+.studio-public-video-copy p {margin:0;color:var(--text-muted);font-size:13px;line-height:1.6}
