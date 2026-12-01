@@ -325,6 +325,66 @@ async function publicStudioLibrary(env) {
   return await supabase.select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url,created_at,sort_order,published&published=eq.1&order=sort_order.asc,created_at.desc');
 }
 
+
+const attr = value => String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+async function trackCover(item, origin) {
+  const own = cleanText(item.artwork_url, 1000);
+  if (own) { try { return new URL(own, origin).href; } catch { /* fall through */ } }
+  const link = cleanText(item.external_url, 1000);
+  try {
+    const host = new URL(link);
+    if (/(^|\.)youtube\.com$|^youtu\.be$/.test(host.hostname)) {
+      const id = host.hostname === 'youtu.be' ? host.pathname.split('/').filter(Boolean)[0] : host.searchParams.get('v');
+      if (id && /^[\w-]{6,}$/.test(id)) return 'https://i.ytimg.com/vi/' + id + '/maxresdefault.jpg';
+    }
+    const oembed = host.hostname === 'open.spotify.com' ? 'https://open.spotify.com/oembed?url='
+      : /(^|\.)soundcloud\.com$/.test(host.hostname) ? 'https://soundcloud.com/oembed?format=json&url=' : '';
+    if (oembed) {
+      const response = await fetch(oembed + encodeURIComponent(host.href), { signal: AbortSignal.timeout(2500) });
+      if (response.ok) { const info = await response.json(); if (typeof info.thumbnail_url === 'string' && /^https:/.test(info.thumbnail_url)) return info.thumbnail_url; }
+    }
+  } catch { /* a missing cover only means a plainer link preview */ }
+  return new URL('/assets/IMG_4316.png', origin).href;
+}
+
+async function trackPage(request, env, url, id) {
+  let item = null;
+  try {
+    const rows = await createSupabase(env).select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url&id=eq.' + Number(id) + '&category=eq.audio&published=eq.1&limit=1');
+    item = rows && rows[0] ? rows[0] : null;
+  } catch (error) {
+    console.error('Track page lookup failed:', error && error.stack ? error.stack : error);
+  }
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') return textResponse('Static assets binding is not configured.', 503);
+  const template = await env.ASSETS.fetch(new Request(new URL('/track.html', url.origin).toString(), { method: 'GET' }));
+  let page = await template.text();
+  const title = item ? cleanText(item.title, 160) || 'LuKa' : 'LuKa';
+  const description = item ? (cleanText(item.description, 200) || 'اسمع الأغنية على موقع لوكا.') : 'هالمقطع مو موجود.';
+  const pageUrl = new URL('/track/' + Number(id), url.origin).href;
+  const cover = item ? await trackCover(item, url.origin) : new URL('/assets/IMG_4316.png', url.origin).href;
+  const meta = [
+    '<title>' + attr(item ? title + ' | LuKa' : 'LuKa') + '</title>',
+    '<meta name="description" content="' + attr(description) + '">',
+    '<meta property="og:type" content="music.song">',
+    '<meta property="og:site_name" content="LuKa">',
+    '<meta property="og:title" content="' + attr(title) + '">',
+    '<meta property="og:description" content="' + attr(description) + '">',
+    '<meta property="og:url" content="' + attr(pageUrl) + '">',
+    '<meta property="og:image" content="' + attr(cover) + '">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:title" content="' + attr(title) + '">',
+    '<meta name="twitter:image" content="' + attr(cover) + '">'
+  ].join('\n');
+  const data = JSON.stringify(item ? {
+    id: item.id, title: item.title, description: item.description || '', media_url: item.media_url || '',
+    external_url: item.external_url || '', artwork_url: item.artwork_url || ''
+  } : null).replace(/</g, '\\u003c');
+  page = page.replace('<!--TRACK_META-->', () => meta).replace('<!--TRACK_DATA-->', () => data);
+  const headers = applySecurityHeaders({ 'content-type': 'text/html; charset=utf-8', 'cache-control': item ? 'public, max-age=60' : 'no-store' });
+  return new Response(request.method === 'HEAD' ? null : page, { status: item ? 200 : 404, headers });
+}
+
 async function cleanupTickets(env) {
   try {
     const supabase = createSupabase(env);
@@ -811,6 +871,10 @@ export default {
         }
         return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers });
       }
+
+      // One song on its own page, so a shared link opens the player even while the site is in maintenance.
+      const trackMatch = path.match(/^\/track\/(\d{1,12})\/?$/);
+      if (trackMatch && ['GET', 'HEAD'].includes(request.method)) return await trackPage(request, env, url, trackMatch[1]);
 
       // --- Media Serving ---
       if (path.startsWith('/media/') && request.method === 'GET') {

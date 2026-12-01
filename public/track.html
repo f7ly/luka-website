@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c0e">
+<!--TRACK_META-->
+  <link rel="icon" type="image/png" href="/assets/IMG_4316.png">
+  <link rel="apple-touch-icon" href="/assets/IMG_4316.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Cairo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/frequency.css?v=20261201-track-01">
+  <link rel="stylesheet" href="/css/track.css?v=20261201-track-01">
+</head>
+<body class="track-body">
+  <main class="track-page">
+    <p class="track-brand">LuKa</p>
+    <div class="track-stage">
+      <div class="freq freq-solo" id="frequencyDeck" hidden>
+            <div class="freq-glow" aria-hidden="true"></div>
+            <div class="freq-glass">
+              <figure class="freq-cover is-empty" id="freqCover"><img id="freqArt" src="" alt="" hidden></figure>
+              <div class="freq-body">
+                <div class="freq-head">
+                  <div class="freq-meta">
+                    <strong id="freqTitle"></strong>
+                    <span id="freqArtist">LuKa</span>
+                    <small id="freqStatus" role="status" aria-live="polite"></small>
+                  </div>
+                  <button type="button" class="freq-btn freq-btn-small freq-share" id="freqShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4"/><path d="M6 11H5.5A1.5 1.5 0 0 0 4 12.5v6A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H18"/></svg></button>
+                </div>
+                <div class="freq-seek">
+                  <span id="freqCurrent">0:00</span>
+                  <input id="freqSeek" type="range" min="0" max="1000" value="0" step="1">
+                  <span id="freqDuration">0:00</span>
+                </div>
+                <div class="freq-controls">
+                  <div class="freq-transport">
+                    <button type="button" class="freq-btn" id="freqPrev"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 5.5h2v13H6zM19 6v12l-9.5-6z"/></svg></button>
+                    <button type="button" class="freq-btn freq-btn-main" id="freqToggle"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8.5 5.2v13.6a.6.6 0 0 0 .9.5l10.8-6.8a.6.6 0 0 0 0-1L9.4 4.7a.6.6 0 0 0-.9.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z"/></svg></button>
+                    <button type="button" class="freq-btn" id="freqNext"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M16 5.5h2v13h-2zM5 6v12l9.5-6z"/></svg></button>
+                  </div>
+                  <div class="freq-volume">
+                    <button type="button" class="freq-btn freq-btn-small" id="freqMute"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                    <input id="freqVolume" type="range" min="0" max="100" value="80" step="1">
+                  </div>
+                </div>
+              </div>
+              <ol class="freq-queue" id="freqQueue" hidden></ol>
+              <div class="freq-embed" id="freqEmbed" hidden>
+                <iframe id="freqEmbedFrame" title="LuKa" allow="autoplay *; encrypted-media *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                <a id="freqEmbedOpen" href="#" target="_blank" rel="noopener noreferrer" data-en="Open in the app" data-ar="افتح في التطبيق">Open in the app</a>
+              </div>
+            </div>
+            <audio id="freqAudio" preload="metadata"></audio>
+            <div class="freq-youtube" id="freqYouTube" aria-hidden="true"></div>
+          </div>
+    </div>
+    <p class="track-missing" id="trackMissing" hidden></p>
+    <a class="track-site" href="/" id="trackSite">lukahere.com</a>
+  </main>
+  <script type="application/json" id="trackData"><!--TRACK_DATA--></script>
+  <script type="module" src="/js/track-page.js?v=20261201-track-01"></script>
+</body>
+</html>

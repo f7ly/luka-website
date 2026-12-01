@@ -1,0 +1,23 @@
+/* A single song on its own page. */
+:root { --font-main: 'Space Grotesk', 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif; --text-muted: rgba(255,255,255,.58); }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+.track-body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #0b0c0e; color: #fff; font-family: var(--font-main); }
+.track-page { position: relative; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px 18px calc(28px + env(safe-area-inset-bottom)); overflow: hidden; }
+.track-brand { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: rgba(255,255,255,.8); z-index: 1; }
+.track-stage { width: min(100%, 440px); position: relative; z-index: 1; }
+.track-missing { margin: 0; font-size: 18px; color: var(--text-muted); z-index: 1; }
+.track-site { z-index: 1; font-size: 13px; color: rgba(255,255,255,.5); text-decoration: none; padding: 8px 14px; border-radius: 999px; transition: color .2s ease, background .2s ease; }
+.track-site:hover { color: #fff; background: rgba(255,255,255,.08); }
+.track-site:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* The cover's colors fill the whole page behind the card. */
+.freq-solo .freq-glow { position: fixed; inset: -12%; border-radius: 0; filter: blur(90px) saturate(1.25) brightness(.7); opacity: .55; }
+.freq-solo:not(.is-playing) .freq-glow { opacity: .4; }
+.freq-solo .freq-glass { grid-template-columns: 1fr; padding: 16px; border-radius: 30px; }
+.freq-solo .freq-cover { width: 100%; margin: 0; border-radius: 20px; transform: none; }
+.freq-solo.is-wide-cover .freq-glass { grid-template-columns: 1fr; }
+.freq-solo .freq-meta { text-align: start; }
+.freq-solo .freq-meta strong { font-size: 22px; }
+.freq-solo .freq-queue { display: none; }
+@media (min-width: 761px) { .freq-solo .freq-glass { padding: 20px; } }

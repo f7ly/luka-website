@@ -413,12 +413,7 @@ export function setupFrequencyPlayer(audioItems) {
     if (!document.hidden && pendingAutoplay) { const engine = active(); if (engine) engine.play(); }
   });
 
-  const trackLink = item => {
-    const url = new URL('/', location.origin);
-    if (item.id != null) url.searchParams.set('track', String(item.id));
-    url.hash = 'music';
-    return url.toString();
-  };
+  const trackLink = item => new URL(item.id != null ? '/track/' + encodeURIComponent(String(item.id)) : '/', location.origin).toString();
   if (el.share) {
     setupShare({
       button: el.share,
