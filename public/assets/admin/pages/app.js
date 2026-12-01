@@ -146,7 +146,7 @@ const trackRow = (item, { showArtist = true } = {}) => html`
       <small>
         ${t(KINDS.find(([k]) => k === item.kind)?.[1] || 'Frequency')}
         ${showArtist && artistName(item.artist_id) ? html` · ${artistName(item.artist_id)}` : ''}
-        · ${item.media_url ? fileName(item.media_url) : html`<span class="badge warn">${t('Needs a file')}</span>`}
+        · ${item.media_url ? fileName(item.media_url) : item.youtube_id ? t('Plays from YouTube') : html`<span class="badge warn">${t('Needs a file')}</span>`}
       </small>
     </div>
     <span class="badge ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
@@ -175,15 +175,16 @@ function openTrackForm(item = {}) {
   const fromYouTube = Boolean(item.youtube_id);
   const modal = openModal(item.id ? t('Edit item') : t('Add to the app'), html`
     <form id="appTrackForm" data-id="${item.id || ''}" novalidate>
-      ${fromYouTube ? html`<p class="muted list-note">${t('Came from the artist channel. Add the audio file, check the title and cover, then publish. It plays from your file, not from YouTube.')}</p>` : ''}
+      ${fromYouTube ? html`<p class="muted list-note">${t('From the artist channel. It plays from YouTube while the app is open. Add an audio file if you want it to keep playing in the background and on the lock screen.')}</p>` : ''}
       <div class="form-grid">
         ${segmented(t('Type'), 'kind', item.kind || 'frequency', KINDS.map(([k, l]) => [k, t(l)]))}
         ${select(t('Artist'), 'artist_id', String(item.artist_id || artists[0]?.id || ''), [['', t('No artist')], ...artists.map((a) => [String(a.id), a.name])], { wide: true })}
         ${input(t('Title'), 'title', item.title || '', { wide: true })}
         <div class="field wide">
-          ${fileInput(t('Audio or video file'), 'media_file', AUDIO_TYPES + ',video/*', { compact: true, hint: item.media_url ? `${t('Current file:')} ${fileName(item.media_url)}` : t('Needed before publishing.') })}
+          ${fileInput(t('Audio or video file'), 'media_file', AUDIO_TYPES + ',video/*', { compact: true, hint: item.media_url ? `${t('Current file:')} ${fileName(item.media_url)}` : t('Optional when there is a YouTube link.') })}
         </div>
         <input type="hidden" name="media_url" value="${item.media_url || ''}">
+        ${input(t('YouTube link (optional)'), 'youtube_url', item.youtube_id ? 'https://youtu.be/' + item.youtube_id : '', { type: 'url', wide: true, placeholder: 'https://youtu.be/…', hint: t('Plays from YouTube when there is no file.') })}
         <input type="hidden" name="artwork_url" value="${item.artwork_url || ''}">
         <div class="field wide">
           ${item.artwork_url ? html`<img class="art-preview" src="${item.artwork_url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">` : ''}
@@ -205,7 +206,7 @@ async function saveTrack(form) {
   const record = {
     kind: values.kind, artist_id: Number(values.artist_id) || null, title: String(values.title || '').trim(),
     description: values.description, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0,
-    media_url: values.media_url, artwork_url: values.artwork_url,
+    media_url: values.media_url, artwork_url: values.artwork_url, youtube_url: String(values.youtube_url || '').trim(),
   };
   const file = fileOf(form, 'media_file');
   if (file) {
@@ -216,7 +217,7 @@ async function saveTrack(form) {
   const cover = fileOf(form, 'artwork_file');
   if (cover) { status.textContent = t('Uploading cover…'); record.artwork_url = (await uploadFile(cover)).url; }
   if (!record.title) throw new Error(t('Write a title.'));
-  if (record.published && !record.media_url) throw new Error(t('Add the audio file before publishing.'));
+  if (record.published && !record.media_url && !record.youtube_url) throw new Error(t('Add the audio file or a YouTube link before publishing.'));
   status.textContent = t('Saving…');
   const id = form.dataset.id;
   await api('/api/admin/app/tracks' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
@@ -236,18 +237,19 @@ function artistsTab(artistId) {
       <div class="artist-head" style="display:flex;gap:16px;align-items:center;margin-bottom:16px">
         ${artist.avatar_url ? html`<img src="${artist.avatar_url}" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover">` : html`<div class="art-thumb" style="width:84px;height:84px;border-radius:50%">${artist.name.slice(0, 1)}</div>`}
         <div class="grow">
-          <h3 style="margin:0">${artist.name}</h3>
+          <h3 style="margin:0">${artist.name}${Number(artist.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}</h3>
           <small class="muted">${artist.channel_url
             ? (artist.synced_at ? t('Channel checked {when}', { when: new Date(artist.synced_at).toLocaleString('ar-u-nu-latn') }) : t('Channel not checked yet'))
             : t('No YouTube channel')}</small>
         </div>
         <div class="media-actions">
           ${artist.channel_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
+          ${drafts.length ? button(t('Publish all'), { action: 'publish-all', id: artist.id, kind: 'primary' }) : ''}
           ${button(t('Edit artist'), { action: 'edit-artist', id: artist.id })}
           ${button(t('Back'), { action: 'artists-back' })}
         </div>
       </div>
-      ${drafts.length ? html`<p class="muted list-note">${t('{n} new videos are waiting. Add an audio file to each one and publish it.', { n: drafts.length })}</p>` : ''}
+      ${drafts.length ? html`<p class="muted list-note">${t('{n} drafts are waiting. Publish them all, or open one to edit it first.', { n: drafts.length })}</p>` : ''}
       ${tracks.length ? html`<ul class="media-list">${tracks.map((item) => trackRow(item, { showArtist: false }))}</ul>` : empty(artist.channel_url ? t('No videos yet. Check the channel.') : t('Nothing here yet'))}`;
   }
   return html`
@@ -256,7 +258,7 @@ function artistsTab(artistId) {
       <li class="media-row">
         ${a.avatar_url ? html`<img class="art-thumb" src="${a.avatar_url}" alt="" style="border-radius:50%">` : html`<div class="art-thumb" style="border-radius:50%">${a.name.slice(0, 1)}</div>`}
         <div class="media-info">
-          <b>${a.name}</b>
+          <b>${a.name}${Number(a.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}</b>
           <small>${t('{n} in the app', { n: a.live || 0 })}${a.tracks - a.live ? html` · <span class="badge warn">${t('{n} drafts', { n: a.tracks - a.live })}</span>` : ''}${a.channel_url ? ' · YouTube' : ''}</small>
         </div>
         <div class="media-actions">
@@ -272,7 +274,7 @@ function openArtistForm(artist = {}) {
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
         ${input(t('Name'), 'name', artist.name || '', { wide: true, hint: t('Leave empty to use the channel name.') })}
-        ${input(t('YouTube channel link'), 'channel_url', artist.channel_url || '', { type: 'url', wide: true, placeholder: 'https://www.youtube.com/@…', hint: t('Only your own channel or an artist who agreed to it.') })}
+        ${textarea(t('YouTube links'), 'channel_url', artist.channel_url || '', { rows: 3, placeholder: 'https://www.youtube.com/@…', hint: t('One link per line: the channel, the Topic channel, or album and release playlists. Only your own or an artist who agreed to it.') })}
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('Photo, cover and about come from the channel when they are empty.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
@@ -280,6 +282,8 @@ function openArtistForm(artist = {}) {
         ${fileInput(t('Cover (wide)'), 'cover_file', 'image/*', { compact: true, hint: artist.cover_url ? t('Leave empty to keep the current cover.') : '' })}
         ${input(t('Order'), 'sort_order', artist.sort_order ?? 0, { type: 'number' })}
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
+        ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
+        ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
@@ -290,9 +294,9 @@ function openArtistForm(artist = {}) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  const record = { verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.name && !record.channel_url) throw new Error(t('Write the artist name or add a channel link.'));
-  if (record.channel_url && !/^https:\/\/(www\.|m\.)?youtube\.com\//.test(record.channel_url)) throw new Error(t('Use a youtube.com channel link.'));
+  if (record.channel_url && record.channel_url.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l))) throw new Error(t('Use youtube.com links, one per line.'));
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
   const cover = fileOf(form, 'cover_file');
@@ -362,6 +366,12 @@ export default {
     'open-artist': (id) => go('app', { tab: 'artists', artist: id }),
     'artists-back': () => go('app', { tab: 'artists' }),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
+    'publish-all': async (id) => {
+      if (!(await confirmAction(t('Publish every draft of this artist in the app?'), { label: t('Publish all') }))) return;
+      const { published } = await api(`/api/admin/app/artists/${id}/publish`, { method: 'POST' });
+      toast(t('{n} published', { n: published }));
+      reload();
+    },
     sync: async (id) => {
       toast(t('Checking the channel…'));
       const { added } = await api(`/api/admin/app/artists/${id}/sync`, { method: 'POST' });

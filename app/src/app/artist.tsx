@@ -33,6 +33,12 @@ export default function Artist() {
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
+        {artist.verified ? (
+          <View style={[row, { gap: 6, marginBottom: 2 }]}>
+            <Icon name="checkmark-circle" size={22} color="#4cb3ff" />
+            <T weight="medium" size={14} style={{ color: '#fff' }}>{t('verifiedArtist')}</T>
+          </View>
+        ) : null}
         <T weight="bold" size={52} style={{ color: '#fff' }}>{artist.name}</T>
       </View>
 

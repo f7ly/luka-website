@@ -18,6 +18,7 @@ export type Track = {
   order: number;
   createdAt: string;
   artistId: number | null;
+  youtubeId: string;
 };
 
 export type Artist = {
@@ -27,6 +28,7 @@ export type Artist = {
   avatar: string;
   cover: string;
   tagline: string;
+  verified: boolean;
   links: { label: string; url: string }[];
 };
 
@@ -56,11 +58,11 @@ function sourceOf(media: string, link: string): Source {
 
 function toTrack(row: any): Track {
   const audioUrl = absolute(row.media_url);
-  const externalUrl = row.external_url || '';
-  const yt = youtubeId(externalUrl);
+  const externalUrl = row.external_url || (row.youtube_id ? `https://www.youtube.com/watch?v=${row.youtube_id}` : '');
+  const yt = row.youtube_id || youtubeId(externalUrl);
   return {
     id: Number(row.id),
-    kind: row.category === 'video' ? 'video' : row.category === 'frequency' ? 'frequency' : 'audio',
+    kind: (row.kind || row.category) === 'video' ? 'video' : (row.kind || row.category) === 'frequency' ? 'frequency' : 'audio',
     title: String(row.title || 'LuKa'),
     description: String(row.description || ''),
     audioUrl,
@@ -70,12 +72,14 @@ function toTrack(row: any): Track {
     order: Number(row.sort_order || 0),
     createdAt: String(row.released_at || row.created_at || ''),
     artistId: row.artist_id != null ? Number(row.artist_id) : null,
+    youtubeId: yt,
   };
 }
 
 function toArtist(row: any): Artist {
   let links: { label: string; url: string }[] = [];
-  if (row.channel_url) links = [{ label: 'YouTube', url: row.channel_url }];
+  const first = String(row.channel_url || '').split(/\s+/).find((l: string) => /\/(channel|@|c\/|user)/.test(l));
+  if (first) links = [{ label: 'YouTube', url: first }];
   return {
     id: Number(row.id),
     name: String(row.name || 'LuKa'),
@@ -83,11 +87,12 @@ function toArtist(row: any): Artist {
     avatar: absolute(row.avatar_url),
     cover: absolute(row.cover_url),
     tagline: '',
+    verified: Boolean(Number(row.verified)),
     links,
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', links: [] };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, links: [] };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {
@@ -157,7 +162,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Catalog>(() => {
     const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
     const artists = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
-    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
+    const tracks = all.filter((item: Track) => item.kind !== 'video' && (item.audioUrl || item.youtubeId));
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
     const main = artists[0] ?? FALLBACK_ARTIST;
     return {
@@ -178,7 +183,8 @@ export function useCatalog() {
 }
 
 /** Songs that play inside the app are uploaded files; links open in their own app. */
-export const playsInApp = (track: Track) => track.source === 'file';
+// Files play everywhere; YouTube tracks play through the hidden YouTube player while the app is open.
+export const playsInApp = (track: Track) => track.source === 'file' || Boolean(track.youtubeId);
 
 export const sourceName: Record<Source, string> = {
   file: '', youtube: 'YouTube', spotify: 'Spotify', apple: 'Apple Music', soundcloud: 'SoundCloud', link: 'Safari', none: '',

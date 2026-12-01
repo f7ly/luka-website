@@ -6,6 +6,8 @@ import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { playsInApp, useCatalog, type Track } from './catalog';
+import { YouTubeEngine } from './youtube-engine';
+import type { YouTubeHandle } from './youtube-engine.types';
 
 export type Repeat = 'none' | 'all' | 'single';
 
@@ -49,15 +51,23 @@ function shuffled<T>(list: T[], keepFirst?: T) {
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { artistOf } = useCatalog();
   const playlistRef = useRef<AudioPlaylist | null>(null);
+  const ytRef = useRef<YouTubeHandle | null>(null);
+  // Which engine is playing: uploaded files (background + lock screen) or the hidden YouTube player.
+  const modeRef = useRef<'file' | 'youtube' | null>(null);
+  // The run of back-to-back file tracks loaded into the audio playlist, as queue positions.
+  const runRef = useRef<{ start: number; end: number } | null>(null);
+  const queueRef = useRef<Track[]>([]);
+  const indexRef = useRef(0);
+  const repeatRef = useRef<Repeat>('none');
   const [base, setBase] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
-  const [status, setStatus] = useState<Partial<AudioPlaylistStatus>>({});
+  const [index, setIndex] = useState(0);
+  const [status, setStatus] = useState({ playing: false, buffering: false, position: 0, duration: 0 });
   const [shuffle, setShuffleState] = useState(false);
   const [repeat, setRepeat] = useState<Repeat>('none');
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [sleepAtEnd, setSleepAtEnd] = useState(false);
   const [history, setHistory] = useState<number[]>([]);
-  const queueRef = useRef<Track[]>([]);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepEndRef = useRef(false);
 
@@ -67,8 +77,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => { playlistRef.current?.destroy(); };
   }, []);
 
-  const index = status.currentIndex ?? 0;
   const current = queue[index] ?? null;
+
+  const remember = useCallback((id: number) => {
+    setHistory((list) => {
+      const next = [id, ...list.filter((x) => x !== id)].slice(0, 30);
+      AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
 
   // Lock screen details follow the song that is playing.
   const showOnLockScreen = useCallback((track: Track | undefined, first = false) => {
@@ -80,106 +97,191 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     else playlist.updateLockScreenMetadata(metadata);
   }, [artistOf]);
 
-  const remember = useCallback((id: number) => {
-    setHistory((list) => {
-      const next = [id, ...list.filter((x) => x !== id)].slice(0, 30);
-      AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
+  const isFile = (track?: Track) => Boolean(track && track.source === 'file' && track.audioUrl);
 
-  const load = useCallback((ordered: Track[], startIndex: number) => {
+  const loopFor = (run: { start: number; end: number }) => {
+    const whole = run.start === 0 && run.end === queueRef.current.length - 1;
+    return repeatRef.current === 'single' ? 'single' : repeatRef.current === 'all' && whole ? 'all' : 'none';
+  };
+
+  const dropPlaylist = () => {
     playlistRef.current?.destroy();
+    playlistRef.current = null;
+    runRef.current = null;
+  };
+
+  // eslint-disable-next-line prefer-const
+  let startAt: (i: number, autoplay?: boolean) => void;
+
+  const advance = () => {
+    const nextIndex = indexRef.current + 1;
+    if (nextIndex < queueRef.current.length) startAt(nextIndex);
+    else if (repeatRef.current === 'all' && queueRef.current.length) startAt(0);
+    else setStatus((s) => ({ ...s, playing: false }));
+  };
+
+  const finishedOne = () => {
+    if (sleepEndRef.current) {
+      sleepEndRef.current = false;
+      setSleepAtEnd(false);
+      setStatus((s) => ({ ...s, playing: false }));
+      return true;
+    }
+    return false;
+  };
+
+  startAt = (i: number, autoplay = true) => {
+    const list = queueRef.current;
+    const track = list[i];
+    if (!track) return;
+    indexRef.current = i;
+    setIndex(i);
+    remember(track.id);
+    setStatus((s) => ({ ...s, position: 0, duration: 0, playing: autoplay, buffering: autoplay }));
+
+    if (!isFile(track)) {
+      dropPlaylist();
+      modeRef.current = 'youtube';
+      ytRef.current?.load(track.youtubeId, autoplay);
+      return;
+    }
+
+    if (modeRef.current === 'youtube') ytRef.current?.stop();
+    modeRef.current = 'file';
+    const run = runRef.current;
+    if (playlistRef.current && run && i >= run.start && i <= run.end) {
+      playlistRef.current.skipTo(i - run.start);
+      if (autoplay) playlistRef.current.play();
+      return;
+    }
+
+    // Load the files that sit next to each other in the queue, so the lock screen can skip between them.
+    let start = i;
+    let end = i;
+    while (start > 0 && isFile(list[start - 1])) start--;
+    while (end < list.length - 1 && isFile(list[end + 1])) end++;
+    dropPlaylist();
+    const nextRun = { start, end };
     const playlist = createAudioPlaylist({
-      sources: ordered.map((track) => ({ uri: track.audioUrl })),
+      sources: list.slice(start, end + 1).map((item) => ({ uri: item.audioUrl })),
       updateInterval: 250,
-      loop: repeat === 'none' ? 'none' : repeat,
+      loop: loopFor(nextRun),
     });
     playlistRef.current = playlist;
-    queueRef.current = ordered;
-    setQueue(ordered);
-    playlist.addListener('playlistStatusUpdate', (next) => {
-      setStatus(next);
-      if (next.didJustFinish && sleepEndRef.current) {
-        playlist.pause();
-        sleepEndRef.current = false;
-        setSleepAtEnd(false);
+    runRef.current = nextRun;
+    playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
+      if (playlistRef.current !== playlist) return;
+      setStatus({ playing: Boolean(next.playing), buffering: Boolean(next.isBuffering), position: next.currentTime ?? 0, duration: next.duration ?? 0 });
+      if (next.didJustFinish) {
+        if (finishedOne()) { playlist.pause(); return; }
+        const last = (next.currentIndex ?? 0) + nextRun.start >= nextRun.end;
+        if (last && playlist.loop === 'none') advance();
       }
     });
-    playlist.addListener('trackChanged', ({ currentIndex }) => {
-      const track = queueRef.current[currentIndex];
-      showOnLockScreen(track);
-      if (track) remember(track.id);
+    playlist.addListener('trackChanged', ({ currentIndex }: { currentIndex: number }) => {
+      if (playlistRef.current !== playlist) return;
+      const at = nextRun.start + currentIndex;
+      indexRef.current = at;
+      setIndex(at);
+      const playingNow = queueRef.current[at];
+      showOnLockScreen(playingNow);
+      if (playingNow) remember(playingNow.id);
     });
-    if (startIndex > 0) playlist.skipTo(startIndex);
-    playlist.play();
-    showOnLockScreen(ordered[startIndex], true);
-    if (ordered[startIndex]) remember(ordered[startIndex].id);
-  }, [repeat, showOnLockScreen, remember]);
+    if (i - start > 0) playlist.skipTo(i - start);
+    if (autoplay) playlist.play();
+    showOnLockScreen(track, true);
+  };
 
   const playList = useCallback((tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => {
     const mix = options?.shuffle ?? shuffle;
     if (options?.shuffle !== undefined) setShuffleState(options.shuffle);
     const pool = tracks.filter(playsInApp);
-    const start = tracks.find((track) => track.id === startId) ?? (options?.shuffle ? pool[Math.floor(Math.random() * pool.length)] : tracks[0]);
+    const start = tracks.find((track) => track.id === startId) ?? (options?.shuffle ? pool[Math.floor(Math.random() * pool.length)] : pool[0]);
     if (!start) return;
     Haptics.selectionAsync().catch(() => {});
-    // Songs that only exist as a YouTube / Spotify / Apple Music link open in that app.
+    // Songs that only exist as a Spotify / Apple Music link open in that app.
     if (!playsInApp(start)) { if (start.externalUrl) Linking.openURL(start.externalUrl); return; }
     // Tapping the song that is already loaded just resumes it.
-    if (current && current.id === start.id && playlistRef.current && options?.shuffle === undefined) {
-      if (!status.playing) playlistRef.current.play();
+    const now = queueRef.current[indexRef.current];
+    if (now && now.id === start.id && modeRef.current && options?.shuffle === undefined) {
+      if (!status.playing) { if (modeRef.current === 'file') playlistRef.current?.play(); else ytRef.current?.play(); }
       return;
     }
     setBase(pool);
     const ordered = mix ? shuffled(pool, start) : pool;
-    load(ordered, ordered.indexOf(start));
-  }, [current, status.playing, shuffle, load]);
+    queueRef.current = ordered;
+    setQueue(ordered);
+    dropPlaylist();
+    startAt(ordered.indexOf(start));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status.playing, shuffle, showOnLockScreen]);
 
   const toggle = useCallback(() => {
-    const playlist = playlistRef.current;
-    if (!playlist) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    // The button answers at once; the status update follows.
-    if (status.playing) { setStatus((s) => ({ ...s, playing: false })); playlist.pause(); }
-    else { setStatus((s) => ({ ...s, playing: true })); playlist.play(); }
+    const pause = status.playing;
+    // The button answers at once; the engine's own update follows.
+    setStatus((s) => ({ ...s, playing: !pause }));
+    if (modeRef.current === 'file') { if (pause) playlistRef.current?.pause(); else playlistRef.current?.play(); }
+    else if (modeRef.current === 'youtube') { if (pause) ytRef.current?.pause(); else ytRef.current?.play(); }
   }, [status.playing]);
 
-  const next = useCallback(() => { playlistRef.current?.next(); }, []);
-  const previous = useCallback(() => {
-    const playlist = playlistRef.current;
-    if (!playlist) return;
-    // Like music apps: a few seconds in, "previous" starts the song again.
-    if ((status.currentTime ?? 0) > 3 || index === 0) playlist.seekTo(0);
-    else playlist.previous();
-  }, [status.currentTime, index]);
-
   const seek = useCallback((seconds: number) => {
-    setStatus((s) => ({ ...s, currentTime: seconds }));
-    playlistRef.current?.seekTo(seconds);
+    setStatus((s) => ({ ...s, position: seconds }));
+    if (modeRef.current === 'file') playlistRef.current?.seekTo(seconds);
+    else ytRef.current?.seek(seconds);
   }, []);
-  const jumpTo = useCallback((i: number) => { playlistRef.current?.skipTo(i); playlistRef.current?.play(); }, []);
+
+  const next = useCallback(() => {
+    const run = runRef.current;
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) playlistRef.current.next();
+    else advance();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const previous = useCallback(() => {
+    // Like music apps: a few seconds in, "previous" starts the song again.
+    if (status.position > 3 || indexRef.current === 0) { seek(0); return; }
+    const run = runRef.current;
+    if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) playlistRef.current.previous();
+    else startAt(indexRef.current - 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status.position, seek]);
+
+  const jumpTo = useCallback((i: number) => { startAt(i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
     Haptics.selectionAsync().catch(() => {});
-    if (!current || !playlistRef.current) return;
+    const now = queueRef.current[indexRef.current];
+    if (!now || !modeRef.current) return;
     // Rebuild the queue around the song that is playing, then carry on from the same spot.
-    const at = status.currentTime ?? 0;
-    const wasPlaying = Boolean(status.playing);
-    const ordered = on ? shuffled(base, current) : base;
-    load(ordered, ordered.indexOf(current));
-    playlistRef.current.seekTo(at);
-    if (!wasPlaying) playlistRef.current.pause();
-  }, [current, base, status.currentTime, status.playing, load]);
+    const ordered = on ? shuffled(base, now) : base;
+    const at = ordered.indexOf(now);
+    queueRef.current = ordered;
+    setQueue(ordered);
+    indexRef.current = at;
+    setIndex(at);
+    if (modeRef.current === 'file') {
+      const position = status.position;
+      const wasPlaying = status.playing;
+      dropPlaylist();
+      startAt(at, wasPlaying);
+      playlistRef.current?.seekTo(position);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, status.position, status.playing]);
 
   const cycleRepeat = useCallback(() => {
     const order: Repeat[] = ['none', 'all', 'single'];
-    const nextMode = order[(order.indexOf(repeat) + 1) % order.length];
+    const nextMode = order[(order.indexOf(repeatRef.current) + 1) % order.length];
+    repeatRef.current = nextMode;
     setRepeat(nextMode);
-    if (playlistRef.current) playlistRef.current.loop = nextMode;
+    if (playlistRef.current && runRef.current) playlistRef.current.loop = loopFor(runRef.current);
     Haptics.selectionAsync().catch(() => {});
-  }, [repeat]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pauseAll = () => { playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
 
   const setSleep = useCallback((minutes: number | 'end' | null) => {
     if (sleepTimer.current) clearTimeout(sleepTimer.current);
@@ -188,7 +290,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSleepAtEnd(minutes === 'end');
     if (typeof minutes === 'number') {
       setSleepAt(Date.now() + minutes * 60000);
-      sleepTimer.current = setTimeout(() => { playlistRef.current?.pause(); setSleepAt(null); }, minutes * 60000);
+      sleepTimer.current = setTimeout(() => { pauseAll(); setSleepAt(null); }, minutes * 60000);
     } else {
       setSleepAt(null);
     }
@@ -198,15 +300,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Player>(() => ({
     current, queue, index,
-    playing: Boolean(status.playing),
-    buffering: Boolean(status.isBuffering),
-    position: status.currentTime ?? 0,
-    duration: status.duration ?? 0,
+    playing: status.playing,
+    buffering: status.buffering,
+    position: status.position,
+    duration: status.duration,
     shuffle, repeat, sleepAt, sleepAtEnd, history,
     playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
   }), [clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
-  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+  return (
+    <PlayerContext.Provider value={value}>
+      {children}
+      <YouTubeEngine
+        ref={ytRef}
+        onState={({ playing, buffering }) => { if (modeRef.current === 'youtube') setStatus((s) => ({ ...s, playing, buffering })); }}
+        onTime={(position, duration) => { if (modeRef.current === 'youtube') setStatus((s) => ({ ...s, position, duration: duration || s.duration })); }}
+        onEnded={() => {
+          if (modeRef.current !== 'youtube') return;
+          if (finishedOne()) return;
+          if (repeatRef.current === 'single') { ytRef.current?.seek(0); ytRef.current?.play(); return; }
+          advance();
+        }}
+        onError={() => { if (modeRef.current === 'youtube') advance(); }}
+      />
+    </PlayerContext.Provider>
+  );
 }
 
 export function usePlayer() {
