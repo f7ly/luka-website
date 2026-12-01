@@ -1,0 +1,257 @@
+/* The homepage player: a frosted glass card with glass buttons. */
+.freq { position: relative; min-width: 0; --freq-spring: cubic-bezier(.34, 1.56, .64, 1); }
+.freq[hidden] { display: none !important; }
+#music .featured-track { min-width: 0; width: 100%; }
+#music .featured-track.is-empty { display: none; }
+
+/* The cover's colors bleed softly behind the glass, which gives it something to bend. */
+.freq-glow {
+  position: absolute;
+  inset: 6% 4%;
+  background: var(--freq-art, none) center / cover;
+  filter: blur(46px) saturate(.75) brightness(.8);
+  opacity: .42;
+  border-radius: 40px;
+  transition: opacity .6s ease;
+  pointer-events: none;
+}
+.freq:not(.is-playing) .freq-glow { opacity: .22; }
+
+.freq-glass {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(120px, 34%) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 28px);
+  padding: clamp(14px, 2.2vw, 24px);
+  border-radius: 30px;
+  background:
+    linear-gradient(140deg, rgba(255,255,255,.12), rgba(255,255,255,.035) 55%, rgba(255,255,255,.07));
+  -webkit-backdrop-filter: blur(30px) saturate(1.7);
+  backdrop-filter: blur(30px) saturate(1.7);
+  box-shadow:
+    0 30px 80px rgba(0,0,0,.45),
+    inset 0 1px 0 rgba(255,255,255,.2),
+    inset 0 -14px 34px rgba(0,0,0,.22);
+  isolation: isolate;
+}
+/* A bright rim that fades along the edge, like light catching the glass. */
+.freq-glass::before,
+.freq-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(150deg, rgba(255,255,255,.6), rgba(255,255,255,.08) 32%, rgba(255,255,255,.03) 62%, rgba(255,255,255,.3));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* The soft light that follows the pointer. */
+.freq-glass::after,
+.freq-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(180px circle at var(--mx, 25%) var(--my, 0%), rgba(255,255,255,.13), transparent 62%);
+  opacity: 0;
+  transition: opacity .35s ease;
+  pointer-events: none;
+}
+.freq-glass:hover::after,
+.freq-btn:hover::after { opacity: 1; }
+.freq-btn::after { background: radial-gradient(60px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,.28), transparent 70%); }
+
+/* Cover: grows when music plays, settles back when it stops. */
+.freq-cover {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 1;
+  border-radius: 22px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #2f3338, #111317 72%);
+  box-shadow: 0 16px 38px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08);
+  transform: scale(.92);
+  transition: transform .7s var(--freq-spring), box-shadow .5s ease;
+}
+.freq.is-playing .freq-cover { transform: scale(1); box-shadow: 0 22px 50px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.1); }
+.freq-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.freq-cover img[hidden] { display: none; }
+.freq-cover.is-empty::before {
+  content: "LuKa";
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font: 600 clamp(20px, 3vw, 30px) var(--font-main);
+  letter-spacing: -.02em;
+  color: #c8cbd1;
+}
+
+.freq-body { position: relative; min-width: 0; display: grid; gap: clamp(14px, 2vw, 20px); }
+.freq-meta { display: grid; gap: 4px; min-width: 0; }
+.freq-meta strong {
+  font-size: clamp(18px, 2vw, 25px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.freq-meta span { font-size: 14px; color: var(--text-muted); }
+.freq-meta small { font-size: 13px; color: #e0b875; }
+.freq-meta small:empty { display: none; }
+.freq-meta small a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Sliders: a thin pill that thickens under the finger. */
+.freq input[type="range"] {
+  --p: 0%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.freq input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, rgba(255,255,255,.92) var(--p), rgba(255,255,255,.18) var(--p));
+  transition: height .25s var(--freq-spring);
+}
+.freq input[type="range"]::-moz-range-track { height: 6px; border-radius: 99px; background: rgba(255,255,255,.18); }
+.freq input[type="range"]::-moz-range-progress { height: 6px; border-radius: 99px; background: rgba(255,255,255,.92); }
+.freq input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  margin-top: -5px;
+  border: 0; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  transform: scale(0);
+  transition: transform .3s var(--freq-spring);
+}
+.freq input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  transform: scale(0);
+  transition: transform .3s var(--freq-spring);
+}
+.freq input[type="range"]:hover::-webkit-slider-runnable-track,
+.freq input[type="range"]:active::-webkit-slider-runnable-track { height: 9px; }
+.freq input[type="range"]:hover::-webkit-slider-thumb,
+.freq input[type="range"]:active::-webkit-slider-thumb,
+.freq input[type="range"]:focus-visible::-webkit-slider-thumb { transform: scale(1); }
+.freq input[type="range"]:hover::-moz-range-thumb,
+.freq input[type="range"]:active::-moz-range-thumb,
+.freq input[type="range"]:focus-visible::-moz-range-thumb { transform: scale(1); }
+.freq input[type="range"][hidden] { display: none; }
+
+.freq-seek {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  direction: ltr;
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.freq-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; direction: ltr; }
+.freq-volume { display: flex; align-items: center; gap: 8px; min-width: 0; grid-column: 1; }
+.freq-volume input { width: clamp(54px, 7vw, 96px); }
+.freq-transport { grid-column: 2; display: flex; align-items: center; gap: clamp(10px, 1.6vw, 16px); }
+
+/* Glass buttons */
+.freq-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px; height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: 0 8px 20px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -6px 12px rgba(0,0,0,.18);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .45s var(--freq-spring), background .25s ease, box-shadow .3s ease;
+}
+.freq-btn svg { position: relative; z-index: 1; width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .45s var(--freq-spring); }
+.freq-btn svg .fill { fill: currentColor; stroke: none; }
+.freq-btn:hover { transform: translateY(-2px) scale(1.06); background: linear-gradient(160deg, rgba(255,255,255,.24), rgba(255,255,255,.08)); box-shadow: 0 12px 26px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.36), inset 0 -6px 12px rgba(0,0,0,.18); }
+.freq-btn:active { transform: scale(.88); transition-duration: .12s; }
+.freq-btn:focus-visible { outline: 2px solid rgba(255,255,255,.85); outline-offset: 3px; }
+#freqPrev:active svg { transform: translateX(-3px); transition-duration: .1s; }
+#freqNext:active svg { transform: translateX(3px); transition-duration: .1s; }
+.freq-btn-small { width: 38px; height: 38px; }
+.freq-btn-small svg { width: 17px; height: 17px; }
+
+/* The main button is brighter, like milk glass. */
+.freq-btn-main {
+  width: 66px; height: 66px;
+  color: #0b0b0c;
+  background: linear-gradient(160deg, rgba(255,255,255,.98), rgba(222,224,228,.88));
+  box-shadow: 0 12px 30px rgba(0,0,0,.45), inset 0 1px 0 #fff, inset 0 -8px 16px rgba(120,125,135,.28);
+}
+.freq-btn-main:hover { background: linear-gradient(160deg, #fff, rgba(232,234,238,.94)); box-shadow: 0 16px 36px rgba(0,0,0,.5), inset 0 1px 0 #fff, inset 0 -8px 16px rgba(120,125,135,.28); }
+.freq-btn-main::before { background: linear-gradient(150deg, rgba(255,255,255,1), rgba(255,255,255,.2) 40%, rgba(255,255,255,.5)); }
+.freq-btn-main svg { position: absolute; width: 26px; height: 26px; }
+.freq-btn-main .icon-pause { opacity: 0; transform: scale(.4) rotate(-45deg); }
+.freq-btn-main .icon-play { transform: translateX(1px); }
+.freq.is-playing .freq-btn-main .icon-play { opacity: 0; transform: scale(.4) rotate(45deg); }
+.freq.is-playing .freq-btn-main .icon-pause { opacity: 1; transform: none; }
+.freq.is-playing .freq-btn-main { animation: freqBreath 2.8s ease-in-out infinite; }
+.freq.is-loading .freq-btn-main { animation: freqPulse 1s ease-in-out infinite; }
+@keyframes freqBreath {
+  0%, 100% { box-shadow: 0 12px 30px rgba(0,0,0,.45), 0 0 0 0 rgba(255,255,255,.2), inset 0 1px 0 #fff, inset 0 -8px 16px rgba(120,125,135,.28); }
+  50% { box-shadow: 0 12px 30px rgba(0,0,0,.45), 0 0 0 9px rgba(255,255,255,0), inset 0 1px 0 #fff, inset 0 -8px 16px rgba(120,125,135,.28); }
+}
+@keyframes freqPulse { 50% { opacity: .65; } }
+
+/* Mute icon: waves, or a cross when silent */
+#freqMute .cross { display: none; }
+#freqMute.is-muted .wave { display: none; }
+#freqMute.is-muted .cross { display: block; }
+
+/* Spotify / Apple Music / SoundCloud tracks open their own player in the card. */
+.freq-embed { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.freq-embed[hidden] { display: none; }
+.freq-embed iframe { display: block; width: 100%; height: 175px; border: 0; border-radius: 16px; background: #08090b; }
+.freq-embed a { font-size: 13px; color: var(--text-muted); white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
+.freq.is-embedded .freq-cover,
+.freq.is-embedded .freq-seek { display: none; }
+.freq.is-embedded .freq-glass { grid-template-columns: 1fr; }
+.freq.is-embed-track .freq-seek,
+.freq.is-embed-track .freq-volume { visibility: hidden; }
+
+/* The YouTube player stays out of sight; the LuKa controls above drive it. */
+.freq-youtube { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; }
+.freq audio { display: none; }
+
+@media (max-width: 760px) {
+  .freq-glass { grid-template-columns: 1fr; border-radius: 26px; padding: 16px; }
+  .freq-cover { width: min(70%, 250px); margin-inline: auto; }
+  .freq-meta { text-align: center; }
+  .freq-controls { grid-template-columns: 1fr; justify-items: center; gap: 14px; }
+  .freq-transport { grid-column: 1; }
+  .freq-volume { grid-column: 1; width: min(100%, 240px); justify-content: center; order: 2; }
+  .freq-volume input { width: 100%; }
+  .freq-embed { grid-template-columns: 1fr; }
+  .freq-embed a { justify-self: end; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .freq *, .freq *::before, .freq *::after { animation: none !important; transition-duration: .01s !important; }
+}

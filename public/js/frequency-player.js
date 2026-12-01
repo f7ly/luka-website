@@ -1,316 +1,317 @@
 import { PREVIEW_MODE } from './config.js';
 import { $, safeURL } from './utils.js';
+import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnail, platformEmbedURL, sourceKind } from './audio-engines.js';
 
-/** The homepage player: plays the published Studio tracks with volume and mute. */
+/**
+ * The homepage player. Tracks come from the Studio library; a track can be an
+ * uploaded file or a link (YouTube plays as plain audio, Spotify / Apple Music
+ * / SoundCloud open their own player inside the card).
+ */
 export function setupFrequencyPlayer(audioItems) {
-  const playerRoot = $('#frequencyDeck');
-  const audio = $('#frequencyDeckAudio');
-  const artwork = $('#frequencyPlayerArtwork');
-  const title = $('#frequencyPlayerTitle');
-  const playerStatus = $('#frequencyPlayerStatus');
-  const current = $('#frequencyPlayerCurrent');
-  const duration = $('#frequencyPlayerDuration');
-  const seek = $('#frequencyPlayerSeek');
-  const toggle = $('#frequencyPlayerToggle');
-  const prev = $('#frequencyPlayerPrev');
-  const next = $('#frequencyPlayerNext');
-  const platformEmbed = $('#frequencyPlatformEmbed');
-  const platformFrame = $('#frequencyPlatformFrame');
-  const platformOpen = $('#frequencyPlatformOpen');
-  const muteButton = $('#frequencyPlayerMute');
-  const volumeInput = $('#frequencyPlayerVolume');
-  let activePlatformEmbed = '';
-  const PLAYER_ICONS = {
-    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" class="fill"/></svg>'
+  const root = $('#frequencyDeck');
+  if (!root || root.dataset.bound) return;
+  root.dataset.bound = '1';
+  const items = audioItems.filter(item => sourceKind(item));
+  if (!items.length) {
+    root.hidden = true;
+    root.closest('#featuredFrequencySlot')?.classList.add('is-empty');
+    return;
+  }
+  root.hidden = false;
+
+  const el = {
+    glass: $('.freq-glass', root),
+    cover: $('#freqCover'),
+    art: $('#freqArt'),
+    title: $('#freqTitle'),
+    artist: $('#freqArtist'),
+    status: $('#freqStatus'),
+    current: $('#freqCurrent'),
+    duration: $('#freqDuration'),
+    seek: $('#freqSeek'),
+    toggle: $('#freqToggle'),
+    prev: $('#freqPrev'),
+    next: $('#freqNext'),
+    mute: $('#freqMute'),
+    volume: $('#freqVolume'),
+    embed: $('#freqEmbed'),
+    embedFrame: $('#freqEmbedFrame'),
+    embedOpen: $('#freqEmbedOpen'),
+    audio: $('#freqAudio'),
+    youtubeHost: $('#freqYouTube')
   };
-  const platformEmbedURL = (value, autoplay = false) => {
-    try {
-      const url = new URL(value);
-      if (url.hostname === 'music.apple.com' || url.hostname === 'www.music.apple.com') {
-        url.hostname = 'embed.music.apple.com';
-        if (autoplay) url.searchParams.set('autoPlay','true');
-        return url.href;
-      }
-      if (url.hostname === 'open.spotify.com') {
-        const parts = url.pathname.split('/').filter(Boolean);
-        if (parts.length >= 2 && ['track','album','playlist','episode','show'].includes(parts[0]))
-          return 'https://open.spotify.com/embed/' + parts[0] + '/' + parts[1] + '?utm_source=generator' + (autoplay ? '&autoplay=1' : '');
-      }
-      if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(url.hostname)) {
-        let videoId='';
-        if(url.hostname==='youtu.be')videoId=url.pathname.split('/').filter(Boolean)[0]||'';
-        else if(url.pathname==='/watch')videoId=url.searchParams.get('v')||'';
-        else {const match=url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/);if(match)videoId=match[1];}
-        if(videoId)return 'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?autoplay='+(autoplay?'1':'0')+'&rel=0&modestbranding=1';
-      }
-      if (url.hostname.includes('soundcloud.com'))
-        return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url.href) + '&auto_play=' + (autoplay ? 'true' : 'false') + '&visual=true';
-    } catch {}
-    return '';
+
+  const arabic = () => document.documentElement.lang === 'ar';
+  const say = (en, ar) => (arabic() ? ar : en);
+  const read = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+  const keep = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+
+  let index = 0;
+  let kind = '';
+  let seeking = false;
+  let pendingAutoplay = false;
+  let userVolume = Math.min(1, Math.max(0, Number(read('luka_volume', '0.8')) || 0));
+  let muted = read('luka_muted', '0') === '1';
+  let fadeLevel = 1;
+  let fadeFrame = 0;
+
+  // iPhone fixes the media volume to the phone's buttons, so only mute is offered there.
+  const volumeWorks = (() => { try { const probe = new Audio(); probe.volume = .5; return probe.volume === .5; } catch { return false; } })();
+  if (el.volume) el.volume.hidden = !volumeWorks;
+
+  const engines = {};
+  const makeHandlers = which => ({
+    state: s => { if (which === kind) onState(s); },
+    time: () => { if (which === kind) tick(); }
+  });
+  const engineFor = which => {
+    if (!engines[which]) {
+      engines[which] = which === 'file'
+        ? fileEngine(el.audio, makeHandlers('file'))
+        : youtubeEngine(el.youtubeHost, makeHandlers('youtube'));
+    }
+    return engines[which];
   };
-  const closePlatformEmbed = () => {
-    activePlatformEmbed = '';
-    if (platformFrame) platformFrame.src = 'about:blank';
-    if (platformEmbed) platformEmbed.hidden = true;
-    playerRoot?.classList.remove('is-embedded');
-    if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play on streaming platform'); }
+  const active = () => (kind === 'file' || kind === 'youtube' ? engines[kind] : null);
+
+  const clock = value => {
+    const s = Number(value);
+    if (!Number.isFinite(s) || s < 0) return '0:00';
+    return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   };
-  if (playerRoot && audio && audioItems.length) {
-    playerRoot.hidden = false;
-    let activeIndex = 0;
-    let seeking = false;
-    let pendingAutoplay = false;
-    let fadeFrame = 0;
-    const fadeDuration = 2400;
-    // Visitor's volume and mute choice, kept for their next visit.
-    const readStored = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
-    const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
-    let userVolume = Math.min(1, Math.max(0, Number(readStored('luka_volume', '0.8')) || 0));
-    let muted = readStored('luka_muted', '0') === '1';
-    let fadeLevel = 0;
-    // iPhone keeps audio.volume fixed (the phone's buttons set it), so there
-    // the slider is hidden and only mute is offered. Native audio keeps
-    // playing with the screen locked, which Web Audio would not.
-    const volumeWorks = (() => { try { const probe = new Audio(); probe.volume = 0.5; return probe.volume === 0.5; } catch { return false; } })();
-    if (volumeInput) volumeInput.hidden = !volumeWorks;
-    const output = () => {
-      audio.muted = muted;
-      try { audio.volume = userVolume * fadeLevel; } catch {}
-    };
-    const renderVolume = () => {
-      const silent = muted || userVolume === 0;
-      muteButton?.classList.toggle('is-muted', silent);
-      muteButton?.setAttribute('aria-label', silent ? 'Unmute' : 'Mute');
-      if (muteButton) muteButton.title = silent ? 'Unmute' : 'Mute';
-      if (volumeInput) volumeInput.value = String(Math.round((muted ? 0 : userVolume) * 100));
-    };
-    renderVolume();
-    const stopFade = () => {
-      if (fadeFrame) cancelAnimationFrame(fadeFrame);
-      fadeFrame = 0;
-    };
-    const fadeIn = () => {
-      stopFade();
-      const startedAt = performance.now();
-      fadeLevel = 0;
-      output();
-      const step = now => {
-        const progress = Math.min(1, (now - startedAt) / fadeDuration);
-        // Smooth ease-in so the track rises gently instead of appearing suddenly.
-        fadeLevel = progress * progress * (3 - 2 * progress);
-        output();
-        if (progress < 1 && !audio.paused) fadeFrame = requestAnimationFrame(step);
-        else fadeFrame = 0;
-      };
-      fadeFrame = requestAnimationFrame(step);
-    };
-    // Request audible autoplay as soon as the published track is loaded.
-    // Browsers may still block unmuted autoplay according to their own policy.
-    audio.preload = 'auto';
-    audio.autoplay = true;
+  const fill = (input, fraction) => input?.style.setProperty('--p', Math.round(Math.min(1, Math.max(0, fraction)) * 1000) / 10 + '%');
+
+  const output = () => {
+    const engine = active();
+    if (!engine) return;
+    engine.setMuted(muted);
+    engine.setVolume(userVolume * fadeLevel);
+  };
+  const fadeIn = () => {
+    cancelAnimationFrame(fadeFrame);
+    const started = performance.now();
     fadeLevel = 0;
     output();
-    audio.loop = false;
-    audio.playsInline = true;
-    audio.setAttribute('autoplay','');
-    audio.setAttribute('playsinline','');
-    const attemptStart = () => {
-      const item = audioItems[activeIndex];
-      if (!item) return false;
-      if (!safeURL(item.media_url)) {
-        const destination = safeURL(item.external_url || '');
-        const embedUrl = destination ? platformEmbedURL(destination, true) : '';
-        if (!embedUrl || !platformFrame || !platformEmbed) return false;
-        if (activePlatformEmbed !== embedUrl) {
-          activePlatformEmbed = embedUrl;
-          platformFrame.src = embedUrl;
-        }
-        platformEmbed.hidden = false;
-        if (platformOpen) platformOpen.href = destination;
-        playerRoot?.classList.add('is-embedded','is-platform-track');
-        if (toggle) {
-          toggle.innerHTML = PLAYER_ICONS.play;
-          toggle.setAttribute('aria-label','Play');
-          toggle.removeAttribute('title');
-        }
-        if (playerStatus) playerStatus.textContent = '';
-        return true;
-      }
-      if (!audio.paused) {
-        pendingAutoplay = false;
-        return true;
-      }
-      try {
-        const playback = audio.play();
-        if (playback && typeof playback.then === 'function') {
-          return playback.then(() => { pendingAutoplay = false; return true; })
-            .catch(() => { pendingAutoplay = true; return false; });
-        }
-        pendingAutoplay = false;
-        return true;
-      } catch {
-        pendingAutoplay = true;
-        return Promise.resolve(false);
-      }
-    };
-    const clock = value => {
-      const seconds = Number(value);
-      if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-      return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
-    };
-    const renderTrack = (index, autoplay) => {
-      activeIndex = (index + audioItems.length) % audioItems.length;
-      const item = audioItems[activeIndex];
-      closePlatformEmbed();
-      stopFade();
-      audio.pause();
-      fadeLevel = 0;
+    const step = now => {
+      const t = Math.min(1, (now - started) / 1600);
+      fadeLevel = t * t * (3 - 2 * t);
       output();
-      const directUrl=safeURL(item.media_url);
-      const hasDirectAudio=!!directUrl;
-      if(hasDirectAudio){
-        audio.removeAttribute('crossorigin');
-        audio.src=directUrl;
-        audio.autoplay=true;
-        audio.preload='auto';
-        audio.load();
-      } else { audio.pause(); audio.removeAttribute('src'); audio.load(); }
-      const coverUrl = safeURL(item.artwork_url || '');
-      const coverFrame = artwork?.closest('.frequency-player-art-frame');
-      if (artwork) {
-        artwork.onload = () => { artwork.hidden = false; coverFrame?.classList.remove('is-empty'); };
-        artwork.onerror = () => { artwork.hidden = true; coverFrame?.classList.add('is-empty'); };
-        artwork.alt = (item.title || 'LuKa track') + ' artwork';
-        artwork.hidden = !coverUrl;
-        if (coverUrl) {
-          if (artwork.src !== coverUrl) artwork.src = coverUrl;
-          coverFrame?.classList.remove('is-empty');
-        } else {
-          artwork.removeAttribute('src');
-          coverFrame?.classList.add('is-empty');
-        }
-      }
-      if (title) title.textContent = item.title || 'Untitled';
-      if (playerStatus) playerStatus.textContent = '';
-      const provider = /apple\.com/i.test(item.external_url||'') ? 'Apple Music' : /spotify/i.test(item.external_url||'') ? 'Spotify' : /soundcloud/i.test(item.external_url||'') ? 'SoundCloud' : '';
-      if (current) current.textContent = hasDirectAudio?'0:00':'';
-      if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
-      if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
-      if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
-      playerRoot?.classList.toggle('is-platform-track',!hasDirectAudio);
-      pendingAutoplay = Boolean(autoplay);
-      if (pendingAutoplay) attemptStart();
+      fadeFrame = t < 1 ? requestAnimationFrame(step) : 0;
     };
-    if (!audio.dataset.playerBound) {
-      audio.dataset.playerBound = '1';
-      muteButton?.addEventListener('click', () => {
-        if (muted || userVolume === 0) { muted = false; if (userVolume === 0) userVolume = 0.5; }
-        else muted = true;
-        store('luka_muted', muted ? '1' : '0');
-        store('luka_volume', String(userVolume));
-        output();
-        renderVolume();
-      });
-      volumeInput?.addEventListener('input', () => {
-        userVolume = Math.min(1, Math.max(0, Number(volumeInput.value) / 100));
-        muted = false;
-        if (!fadeFrame) fadeLevel = audio.paused ? fadeLevel : 1;
-        store('luka_volume', String(userVolume));
-        store('luka_muted', '0');
-        output();
-        renderVolume();
-      });
-      toggle?.addEventListener('click', async () => {
-        const item=audioItems[activeIndex];
-        if(!safeURL(item?.media_url)){
-          const destination=safeURL(item?.external_url||'');
-          const embedUrl=destination?platformEmbedURL(destination,true):'';
-          if(embedUrl&&platformFrame&&platformEmbed){
-            if(activePlatformEmbed===embedUrl){
-              // The embed is already present from the page-entry autoplay attempt.
-              // Reload it with autoplay requested instead of closing it when Play is tapped.
-              platformFrame.src='about:blank';
-            }
-            activePlatformEmbed=embedUrl;
-            platformFrame.src=embedUrl;
-            platformEmbed.hidden=false;
-            if(platformOpen)platformOpen.href=destination;
-            playerRoot?.classList.add('is-embedded');
-            toggle.innerHTML=PLAYER_ICONS.play;
-            toggle.setAttribute('aria-label','Streaming player opened');
-            return;
-          }
-          if(destination)window.location.assign(destination);
-          return;
-        }
-        if (audio.paused) {
-          const playback = audio.play();
-          playback.catch(() => {});
-        } else audio.pause();
-      });
-      prev?.addEventListener('click', () => renderTrack(activeIndex - 1, true));
-      next?.addEventListener('click', () => renderTrack(activeIndex + 1, true));
-      audio.addEventListener('loadedmetadata', () => { if (duration) duration.textContent = clock(audio.duration); });
-      audio.addEventListener('timeupdate', () => {
-        if (current) current.textContent = clock(audio.currentTime);
-        if (!seeking && seek && Number.isFinite(audio.duration) && audio.duration > 0) seek.value = String(Math.round(audio.currentTime / audio.duration * 1000));
-      });
-      seek?.addEventListener('input', () => { seeking = true; });
-      seek?.addEventListener('change', () => {
-        if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
-        seeking = false;
-      });
-      audio.addEventListener('canplay', () => {
-        if (pendingAutoplay && audio.paused) attemptStart();
-      });
-      audio.addEventListener('playing', () => {
-        pendingAutoplay = false;
-        if (playerStatus) playerStatus.textContent = '';
-        fadeIn();
-      });
-      audio.addEventListener('stalled', () => {});
-      audio.addEventListener('error', () => {
-        if (playerStatus) playerStatus.textContent = '';
-        if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); }
-      });
-      audio.addEventListener('play', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.pause; toggle.setAttribute('aria-label','Pause'); } if (playerStatus) playerStatus.textContent = ''; });
-      audio.addEventListener('pause', () => { if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label','Play'); } });
-      audio.addEventListener('ended', () => renderTrack(activeIndex + 1, true));
+    fadeFrame = requestAnimationFrame(step);
+  };
+
+  const labels = () => {
+    const playing = root.classList.contains('is-playing');
+    const silent = muted || userVolume === 0;
+    el.toggle.setAttribute('aria-label', playing ? say('Pause', 'إيقاف مؤقت') : say('Play', 'تشغيل'));
+    el.prev.setAttribute('aria-label', say('Previous track', 'السابق'));
+    el.next.setAttribute('aria-label', say('Next track', 'التالي'));
+    el.mute.setAttribute('aria-label', silent ? say('Unmute', 'تشغيل الصوت') : say('Mute', 'كتم الصوت'));
+    el.volume?.setAttribute('aria-label', say('Volume', 'مستوى الصوت'));
+    el.seek.setAttribute('aria-label', say('Seek through track', 'التقدّم في المقطع'));
+    el.artist.textContent = say('LuKa', 'لوكا');
+  };
+  const renderVolume = () => {
+    const silent = muted || userVolume === 0;
+    el.mute.classList.toggle('is-muted', silent);
+    if (el.volume) { el.volume.value = String(Math.round((muted ? 0 : userVolume) * 100)); fill(el.volume, muted ? 0 : userVolume); }
+    labels();
+  };
+
+  const setPlaying = on => {
+    root.classList.toggle('is-playing', on);
+    root.classList.remove('is-loading');
+    labels();
+  };
+  const setStatus = (message, link) => {
+    el.status.replaceChildren();
+    if (!message) return;
+    el.status.append(message);
+    if (link) {
+      const a = document.createElement('a');
+      a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = say('Open the original', 'افتح الأصل');
+      el.status.append(' ', a);
     }
-    // Previews inside LuKa Studio stay silent until the owner presses play.
-    if (PREVIEW_MODE) renderTrack(0, false);
-    else renderTrack(0, true);
-    // Like guns.lol, the first interaction with the page also starts the
-    // already-loaded background track; the audio play call stays inside
-    // the original pointer event rather than waiting for a later callback.
-    // On iPhone a tap only counts once the finger lifts (touchend/click),
-    // so those events are listened to as well as pointerdown.
-    const unlockEvents = ['pointerdown', 'touchend', 'click', 'keydown'];
-    const unlockOnFirstGesture = event => {
-      if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek, #frequencyPlayerMute, #frequencyPlayerVolume')) return;
-      if (!pendingAutoplay) return;
-      const started = attemptStart();
-      Promise.resolve(started).then(playing => {
-        if (playing && safeURL(audioItems[activeIndex]?.media_url)) {
-          unlockEvents.forEach(type => document.removeEventListener(type, unlockOnFirstGesture, true));
-        }
-      });
-    };
-    unlockEvents.forEach(type => document.addEventListener(type, unlockOnFirstGesture, true));
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-        attemptStart();
-      }
-    });
-    window.addEventListener('pageshow', () => {
-      if (pendingAutoplay && audio.paused) {
-        attemptStart();
-      }
-    });
-  } else if (playerRoot) {
-    playerRoot.hidden = true;
-    playerRoot.closest('#featuredFrequencySlot')?.classList.add('is-empty');
-    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+  };
+
+  function onState(s) {
+    if (s === 'playing') {
+      const wasPlaying = root.classList.contains('is-playing');
+      pendingAutoplay = false;
+      setStatus('');
+      setPlaying(true);
+      if (!wasPlaying) fadeIn();
+    } else if (s === 'paused') {
+      setPlaying(false);
+    } else if (s === 'buffering') {
+      root.classList.add('is-loading');
+    } else if (s === 'ended') {
+      setPlaying(false);
+      show(index + 1, true);
+    } else if (s === 'error') {
+      setPlaying(false);
+      setStatus(say('This track would not play.', 'ما قدرنا نشغّل هذا المقطع.'), safeURL(items[index]?.external_url || ''));
+    }
   }
+
+  function tick() {
+    const engine = active();
+    if (!engine) return;
+    const total = engine.duration();
+    const now = engine.time();
+    el.current.textContent = clock(seeking ? total * Number(el.seek.value) / 1000 : now);
+    el.duration.textContent = total ? clock(total) : '0:00';
+    if (!seeking && total) {
+      el.seek.value = String(Math.round(now / total * 1000));
+      fill(el.seek, now / total);
+    }
+  }
+
+  function showArtwork(item) {
+    const link = safeURL(item.external_url || '');
+    const own = safeURL(item.artwork_url || '');
+    const url = own || (kind === 'youtube' ? youtubeThumbnail(youtubeId(link)) : '');
+    el.art.onload = () => el.cover.classList.remove('is-empty');
+    el.art.onerror = () => { el.art.hidden = true; el.cover.classList.add('is-empty'); };
+    if (url) {
+      el.art.hidden = false;
+      el.art.src = url;
+      el.cover.classList.remove('is-empty');
+      root.style.setProperty('--freq-art', 'url("' + url.replace(/"/g, '%22') + '")');
+    } else {
+      el.art.hidden = true;
+      el.art.removeAttribute('src');
+      el.cover.classList.add('is-empty');
+      root.style.removeProperty('--freq-art');
+    }
+    el.art.alt = (item.title || 'LuKa') + ' artwork';
+  }
+
+  function closeEmbed() {
+    el.embedFrame.src = 'about:blank';
+    el.embed.hidden = true;
+    root.classList.remove('is-embedded');
+  }
+  function openEmbed(item) {
+    const link = safeURL(item.external_url || '');
+    el.embedFrame.src = platformEmbedURL(link, true);
+    el.embedOpen.href = link;
+    el.embed.hidden = false;
+    root.classList.add('is-embedded');
+  }
+
+  function show(i, autoplay) {
+    index = (i + items.length) % items.length;
+    const item = items[index];
+    cancelAnimationFrame(fadeFrame);
+    const previous = active();
+    if (previous) previous.stop();
+    closeEmbed();
+    setPlaying(false);
+    setStatus('');
+    kind = sourceKind(item);
+    root.classList.toggle('is-embed-track', kind === 'embed');
+    el.title.textContent = item.title || say('Untitled', 'بدون عنوان');
+    showArtwork(item);
+    el.current.textContent = '0:00';
+    el.duration.textContent = '0:00';
+    el.seek.value = '0';
+    fill(el.seek, 0);
+    labels();
+    updateMediaSession(item);
+    if (kind === 'embed') { pendingAutoplay = false; return; }
+    const engine = engineFor(kind);
+    fadeLevel = 0;
+    output();
+    engine.load(item, autoplay);
+    pendingAutoplay = Boolean(autoplay);
+    if (autoplay) engine.play().then(ok => { if (!ok) pendingAutoplay = true; });
+  }
+
+  function updateMediaSession(item) {
+    if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+    const art = el.art.getAttribute('src');
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: item.title || 'LuKa',
+      artist: 'LuKa',
+      artwork: art ? [{ src: art }] : []
+    });
+  }
+
+  function toggle() {
+    if (kind === 'embed') { openEmbed(items[index]); return; }
+    const engine = active();
+    if (!engine) return;
+    if (engine.playing()) engine.pause();
+    else { fadeLevel = 1; output(); engine.play(); }
+  }
+
+  el.toggle.addEventListener('click', toggle);
+  el.prev.addEventListener('click', () => show(index - 1, true));
+  el.next.addEventListener('click', () => show(index + 1, true));
+
+  el.mute.addEventListener('click', () => {
+    if (muted || userVolume === 0) { muted = false; if (userVolume === 0) userVolume = .5; }
+    else muted = true;
+    keep('luka_muted', muted ? '1' : '0');
+    keep('luka_volume', String(userVolume));
+    output();
+    renderVolume();
+  });
+  el.volume?.addEventListener('input', () => {
+    userVolume = Math.min(1, Math.max(0, Number(el.volume.value) / 100));
+    muted = false;
+    if (!fadeFrame) fadeLevel = 1;
+    keep('luka_volume', String(userVolume));
+    keep('luka_muted', '0');
+    output();
+    renderVolume();
+  });
+
+  el.seek.addEventListener('input', () => {
+    seeking = true;
+    fill(el.seek, Number(el.seek.value) / 1000);
+    tick();
+  });
+  el.seek.addEventListener('change', () => {
+    const engine = active();
+    const total = engine ? engine.duration() : 0;
+    if (engine && total) engine.seek(Number(el.seek.value) / 1000 * total);
+    seeking = false;
+  });
+
+  if ('mediaSession' in navigator) {
+    const handlers = { play: toggle, pause: toggle, previoustrack: () => show(index - 1, true), nexttrack: () => show(index + 1, true) };
+    Object.entries(handlers).forEach(([action, fn]) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} });
+  }
+
+  // A soft light that follows the finger or pointer across the glass.
+  root.addEventListener('pointermove', event => {
+    const target = event.target.closest('.freq-glass, .freq-btn');
+    if (!target) return;
+    const box = target.getBoundingClientRect();
+    target.style.setProperty('--mx', event.clientX - box.left + 'px');
+    target.style.setProperty('--my', event.clientY - box.top + 'px');
+  });
+
+  document.addEventListener('luka:language', labels);
+  renderVolume();
+
+  // The first tap anywhere on the page starts the track, as long as the browser blocked autoplay.
+  const unlockEvents = ['pointerdown', 'touchend', 'click', 'keydown'];
+  const unlock = event => {
+    if (!pendingAutoplay) { unlockEvents.forEach(type => document.removeEventListener(type, unlock, true)); return; }
+    if (event.target?.closest?.('#frequencyDeck')) return;
+    const engine = active();
+    if (engine) engine.play();
+  };
+  unlockEvents.forEach(type => document.addEventListener(type, unlock, true));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && pendingAutoplay) { const engine = active(); if (engine) engine.play(); }
+  });
+
+  // Studio previews stay silent until the owner presses play.
+  show(0, !PREVIEW_MODE);
 }
