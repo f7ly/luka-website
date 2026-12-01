@@ -21,6 +21,7 @@ import files from './files.js';
 import website from './website.js';
 import profile from './profile.js';
 import accounts from './accounts.js';
+import app from './app.js';
 import numbers from './numbers.js';
 import promo from './promo.js';
 import milestones from './milestones.js';
@@ -33,7 +34,7 @@ import server from './server.js';
 export default [
   home,
   work, credits, player, files,
-  website, profile, accounts,
+  website, profile, accounts, app,
   numbers, promo, milestones, youtube,
   tickets, team, history, server,
 ];

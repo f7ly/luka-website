@@ -51,13 +51,18 @@
       "expo-image"
     ],
     "experiments": {
-      "typedRoutes": false
+      "typedRoutes": false,
+      "baseUrl": "/app-preview"
     },
     "extra": {
       "apiBase": "https://lukahere.com",
       "eas": {
         "projectId": ""
       }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
     }
   }
 }

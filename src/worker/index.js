@@ -1754,6 +1754,16 @@ export default {
         console.error('Missing ASSETS binding for static asset request:', path);
         return textResponse('Static assets binding is not configured. Check wrangler.toml.', 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       }
+      // The app preview in LuKa Studio is for signed-in team members only.
+      if (path === '/app-preview' || path.startsWith('/app-preview/')) {
+        if (!(await getAdminSession(request, env))) return textResponse('Sign in to LuKa Studio to see the app preview.', 401, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        let preview = await env.ASSETS.fetch(request);
+        // Screens inside the preview are app routes, not files: answer them with the preview page.
+        if (preview.status === 404) preview = await env.ASSETS.fetch(new Request(new URL('/app-preview/index.html', url.origin).toString(), { method: 'GET', headers: request.headers }));
+        const shown = secureResponse(preview);
+        shown.headers.set('cache-control', 'no-cache');
+        return shown;
+      }
       const assetResponse = await env.ASSETS.fetch(request);
       const served = secureResponse(assetResponse);
       // Scripts and styles are checked with the server on every visit, so an update shows up after one refresh.
