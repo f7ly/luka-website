@@ -1,5 +1,6 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
 import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, View } from 'react-native';
@@ -24,6 +25,7 @@ export default function Artist() {
   const songs = catalog.tracks.filter((item) => item.artistId === artist.id || (!item.artistId && artist === catalog.artist));
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
   const picture = artist.avatar || artist.cover;
+  useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
 
   return (

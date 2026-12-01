@@ -53,19 +53,35 @@ export default function Home() {
       case 'today': return pool.length ? (
         <Shelf key={id} title={t('today')}>{todaysMix(pool).map((item) => <Card key={item.id} track={item} onPress={() => play(todaysMix(pool), item.id)} />)}</Shelf>
       ) : null;
-      case 'recent': return recent.length ? (
-        <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
-          {recent.slice(0, 10).map((item) => (
-            <Press key={item.id} onPress={() => play(recent, item.id)} scaleTo={0.95} style={{ width: 140, gap: 6 }}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={140} radius={4} />
-              <View style={{ gap: 1 }}>
-                <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
-                <T muted size={13} numberOfLines={1}>{(item.kind === 'frequency' ? t('frequencyLabel') : t('single')) + ' • ' + catalog.artistOf(item).name}</T>
-              </View>
-            </Press>
-          ))}
-        </Shelf>
-      ) : null;
+      case 'recent': {
+        // Like Spotify: songs and the artists you opened, newest first. Artists are round.
+        const items = (player.recents.length ? player.recents : player.history.map((hid) => ({ type: 'track' as const, id: hid })))
+          .map((r) => (r.type === 'artist' ? { kind: 'artist' as const, artist: catalog.artists.find((x) => x.id === r.id) } : { kind: 'track' as const, track: catalog.byId(r.id) }))
+          .filter((x: any) => (x.kind === 'artist' ? x.artist : x.track && x.track.kind !== 'video' && (chip === 'all' || x.track.kind === chip)))
+          .slice(0, 12) as any[];
+        if (!items.length) return null;
+        return (
+          <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
+            {items.map((x) => x.kind === 'artist' ? (
+              <Press key={'a' + x.artist.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(x.artist.id) } })} scaleTo={0.95} style={{ width: 140, gap: 6 }}>
+                <Image source={{ uri: x.artist.avatar || x.artist.cover }} style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: colors.raised }} contentFit="cover" transition={250} />
+                <View style={{ gap: 1 }}>
+                  <T weight="bold" size={14} numberOfLines={1}>{x.artist.name}</T>
+                  <T muted size={13} numberOfLines={1}>{t('artistLabel')}</T>
+                </View>
+              </Press>
+            ) : (
+              <Press key={'t' + x.track.id} onPress={() => play(recent, x.track.id)} scaleTo={0.95} style={{ width: 140, gap: 6 }}>
+                <Cover uri={x.track.cover} ratio={x.track.coverRatio} size={140} radius={4} />
+                <View style={{ gap: 1 }}>
+                  <T weight="bold" size={14} numberOfLines={1}>{x.track.title}</T>
+                  <T muted size={13} numberOfLines={1}>{(x.track.kind === 'frequency' ? t('frequencyLabel') : t('single')) + ' • ' + catalog.artistOf(x.track).name}</T>
+                </View>
+              </Press>
+            ))}
+          </Shelf>
+        );
+      }
       case 'frequency': {
         const list = catalog.tracks.filter((x) => x.kind === 'frequency');
         return chip !== 'audio' && list.length ? (
