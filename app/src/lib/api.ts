@@ -1,7 +1,10 @@
 // Talks to the same server as lukahere.com. The app never holds database keys.
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
-export const API_BASE: string = (Constants.expoConfig?.extra as any)?.apiBase || 'https://lukahere.com';
+// In the Studio preview the app runs on the website itself, so it asks the same address.
+const configured: string = (Constants.expoConfig?.extra as any)?.apiBase || 'https://lukahere.com';
+export const API_BASE: string = Platform.OS === 'web' && typeof window !== 'undefined' && /lukahere\.com$/.test(window.location.hostname) ? window.location.origin : configured;
 
 export class ApiError extends Error {
   status: number;
