@@ -1,5 +1,6 @@
 import { PREVIEW_MODE } from './config.js';
 import { $, safeURL } from './utils.js';
+import { trimCover, frameRatio } from './cover-fit.js';
 import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnails, platformEmbedURL, sourceKind } from './audio-engines.js';
 
 /**
@@ -170,10 +171,30 @@ export function setupFrequencyPlayer(audioItems) {
     }
   }
 
+  let artStamp = 0;
+  let trimmedURL = '';
+
+  function setFrame(ratio) {
+    const r = frameRatio(ratio);
+    el.cover.style.setProperty('--ratio', String(r));
+    root.classList.toggle('is-wide-cover', r > 1.15);
+  }
+
   function showArtwork(item) {
     const link = safeURL(item.external_url || '');
     const own = safeURL(item.artwork_url || '');
     const choices = own ? [own] : (kind === 'youtube' ? youtubeThumbnails(youtubeId(link)) : []);
+    const stamp = ++artStamp;
+    if (trimmedURL) { URL.revokeObjectURL(trimmedURL); trimmedURL = ''; }
+    setFrame(1);
+    const paint = (url, ratio) => {
+      if (stamp !== artStamp) return;
+      el.art.onload = null;
+      if (el.art.getAttribute('src') !== url) el.art.src = url;
+      el.cover.classList.remove('is-empty');
+      root.style.setProperty('--freq-art', 'url("' + url.replace(/"/g, '%22') + '")');
+      setFrame(ratio);
+    };
     const use = n => {
       const url = choices[n];
       if (!url) {
@@ -183,11 +204,17 @@ export function setupFrequencyPlayer(audioItems) {
         root.style.removeProperty('--freq-art');
         return;
       }
-      el.art.onload = () => {
+      el.art.onload = async () => {
         // YouTube answers a missing sharp thumbnail with a tiny grey placeholder.
         if (el.art.naturalWidth <= 120 && choices[n + 1]) { use(n + 1); return; }
+        const natural = el.art.naturalWidth / (el.art.naturalHeight || 1);
         el.cover.classList.remove('is-empty');
         root.style.setProperty('--freq-art', 'url("' + url.replace(/"/g, '%22') + '")');
+        setFrame(natural);
+        const fit = await trimCover(url);
+        if (stamp !== artStamp || !fit) return;
+        if (fit.trimmed) trimmedURL = fit.url;
+        paint(fit.trimmed ? fit.url : url, fit.ratio);
       };
       el.art.onerror = () => use(n + 1);
       el.art.hidden = false;
