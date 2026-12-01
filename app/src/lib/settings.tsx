@@ -16,6 +16,8 @@ type Settings = {
   setLang: (lang: Lang) => void;
   setAppearance: (value: Appearance) => void;
   ready: boolean;
+  flags: { movingCover: boolean; homeExclusives: boolean };
+  setFlag: (key: 'movingCover' | 'homeExclusives', on: boolean) => void;
 };
 
 const SettingsContext = createContext<Settings | null>(null);
@@ -25,10 +27,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(deviceLang());
   const [appearance, setAppearanceState] = useState<Appearance>('system');
   const [ready, setReady] = useState(false);
+  const [flags, setFlags] = useState({ movingCover: true, homeExclusives: true });
 
   useEffect(() => {
-    AsyncStorage.multiGet(['luka.lang', 'luka.appearance']).then((pairs) => {
+    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags']).then((pairs) => {
       const saved = Object.fromEntries(pairs);
+      try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...JSON.parse(saved['luka.flags'] as string) })); } catch { /* ignore */ }
       if (saved['luka.lang'] === 'ar' || saved['luka.lang'] === 'en') setLangState(saved['luka.lang']);
       if (['system', 'dark', 'light'].includes(saved['luka.appearance'] ?? '')) setAppearanceState(saved['luka.appearance'] as Appearance);
     }).finally(() => setReady(true));
@@ -36,6 +40,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback((value: Lang) => { setLangState(value); AsyncStorage.setItem('luka.lang', value); }, []);
   const setAppearance = useCallback((value: Appearance) => { setAppearanceState(value); AsyncStorage.setItem('luka.appearance', value); }, []);
+
+  const setFlag = useCallback((key: 'movingCover' | 'homeExclusives', on: boolean) => {
+    setFlags((f) => { const next = { ...f, [key]: on }; AsyncStorage.setItem('luka.flags', JSON.stringify(next)); return next; });
+  }, []);
 
   const value = useMemo<Settings>(() => {
     const isDark = appearance === 'system' ? scheme !== 'light' : appearance === 'dark';
@@ -49,8 +57,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setLang,
       setAppearance,
       ready,
+      flags,
+      setFlag,
     };
-  }, [lang, appearance, scheme, setLang, setAppearance, ready]);
+  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, setFlag]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

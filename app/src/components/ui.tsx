@@ -20,7 +20,7 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
         fontSize: size,
         color: muted ? colors.muted : faint ? colors.faint : colors.text,
         textAlign: rtl ? 'right' : 'left',
-        writingDirection: rtl ? 'rtl' : 'ltr',
+        writingDirection: 'auto',
       }, style as StyleProp<TextStyle>]}
     />
   );

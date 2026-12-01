@@ -32,7 +32,7 @@ export default function Profile() {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={26} numberOfLines={2}>{me.name}</T>
-            <T muted size={13}>{t('likedCount', { n: account.likes.length })} · {t('playlistsCount', { n: account.playlists.length })}</T>
+            <T muted size={13}>{t('followersLine', { a: account.playlists.length, b: account.likes.length })}</T>
           </View>
         </View>
         <View style={[row, { gap: 14, marginTop: 18 }]}>
@@ -41,10 +41,14 @@ export default function Profile() {
             <T weight="medium" size={13}>{t('edit')}</T>
           </Press>
           <Press onPress={() => Share.share({ message: `${me.name} — LuKa` })} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
+          <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={22} /></Press>
         </View>
       </LinearGradient>
 
-      <T weight="bold" size={20} style={{ paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }}>{t('playlists')}</T>
+      <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
+        <T weight="bold" size={20}>{t('playlists')}</T>
+        <Press onPress={() => router.push('/library')} hitSlop={8} style={[row, { gap: 6 }]}><Icon name="pencil" size={15} color={colors.muted} /><T muted weight="bold" size={13}>{t('manage')}</T></Press>
+      </View>
       <Press onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
         <LinearGradient colors={['#4a4d55', '#0d0e10']} style={{ width: 56, height: 56, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="heart" size={22} color="#fff" />
