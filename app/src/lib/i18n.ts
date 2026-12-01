@@ -118,6 +118,8 @@ const words = {
   showExclusivesHint: ['Show the videos row on the home screen.', 'يطلع صف الفيديوهات في الرئيسية.'],
   account2: ['Account', 'الحساب'],
   playback: ['Playback', 'التشغيل'],
+  moreFromMe: ['Want to hear more from me?', 'تبي باقي تسمع من عندي؟'],
+  fromOthers: ['Or something from other artists?', 'ولا تبي تسمع من الفنانين الثانين؟'],
   artistLabel: ['Artist', 'فنان'],
   verifiedArtist: ['Verified by LuKa', 'موثّق من LuKa'],
   welcomeLine1: ['Sounds better here.', 'صوتياتي احلى.'],

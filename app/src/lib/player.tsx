@@ -75,6 +75,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [recents, setRecents] = useState<{ type: 'track' | 'artist'; id: number }[]>([]);
   const pushRecent = useCallback((type: 'track' | 'artist', id: number) => {
     setRecents((list) => {
+      // An artist that is already there keeps its place; songs move to the front.
+      if (type === 'artist' && list.some((x) => x.type === 'artist' && x.id === id)) return list;
       const next = [{ type, id }, ...list.filter((x) => !(x.type === type && x.id === id))].slice(0, 30);
       AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(next)).catch(() => {});
       return next;
