@@ -19,8 +19,11 @@ export function youtubeId(value) {
   } catch { return ''; }
 }
 
-export function youtubeThumbnail(id) {
-  return id ? 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hqdefault.jpg' : '';
+/** Thumbnails from sharpest to safest; the 16:9 ones have no black bars, so they fill a square cleanly. */
+export function youtubeThumbnails(id) {
+  if (!id) return [];
+  const base = 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/';
+  return [base + 'maxresdefault.jpg', base + 'mqdefault.jpg'];
 }
 
 /** Spotify, Apple Music and SoundCloud links cannot be driven from outside, so they open their own embed. */

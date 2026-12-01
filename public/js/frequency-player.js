@@ -1,6 +1,6 @@
 import { PREVIEW_MODE } from './config.js';
 import { $, safeURL } from './utils.js';
-import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnail, platformEmbedURL, sourceKind } from './audio-engines.js';
+import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnails, platformEmbedURL, sourceKind } from './audio-engines.js';
 
 /**
  * The homepage player. Tracks come from the Studio library; a track can be an
@@ -172,20 +172,27 @@ export function setupFrequencyPlayer(audioItems) {
   function showArtwork(item) {
     const link = safeURL(item.external_url || '');
     const own = safeURL(item.artwork_url || '');
-    const url = own || (kind === 'youtube' ? youtubeThumbnail(youtubeId(link)) : '');
-    el.art.onload = () => el.cover.classList.remove('is-empty');
-    el.art.onerror = () => { el.art.hidden = true; el.cover.classList.add('is-empty'); };
-    if (url) {
+    const choices = own ? [own] : (kind === 'youtube' ? youtubeThumbnails(youtubeId(link)) : []);
+    const use = n => {
+      const url = choices[n];
+      if (!url) {
+        el.art.hidden = true;
+        el.art.removeAttribute('src');
+        el.cover.classList.add('is-empty');
+        root.style.removeProperty('--freq-art');
+        return;
+      }
+      el.art.onload = () => {
+        // YouTube answers a missing sharp thumbnail with a tiny grey placeholder.
+        if (el.art.naturalWidth <= 120 && choices[n + 1]) { use(n + 1); return; }
+        el.cover.classList.remove('is-empty');
+        root.style.setProperty('--freq-art', 'url("' + url.replace(/"/g, '%22') + '")');
+      };
+      el.art.onerror = () => use(n + 1);
       el.art.hidden = false;
       el.art.src = url;
-      el.cover.classList.remove('is-empty');
-      root.style.setProperty('--freq-art', 'url("' + url.replace(/"/g, '%22') + '")');
-    } else {
-      el.art.hidden = true;
-      el.art.removeAttribute('src');
-      el.cover.classList.add('is-empty');
-      root.style.removeProperty('--freq-art');
-    }
+    };
+    use(0);
     el.art.alt = (item.title || 'LuKa') + ' artwork';
   }
 

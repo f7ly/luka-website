@@ -3,356 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080808">
+  <meta name="theme-color" content="#070809">
   <title>تتبع التذكرة — LuKa</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    /* يخفي رسالة الخطأ فوق التذكرة */
-    .hidden { display: none !important; }
-
-    .ticket-page {
-      max-width: 800px;
-      margin: 40px auto;
-      padding: 0 20px;
-    }
-    .ticket-detail {
-      margin-top: 30px;
-    }
-    .status-badge {
-      display: inline-block;
-      padding: 6px 16px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-family: 'DM Mono', monospace;
-      text-transform: uppercase;
-    }
-    .status-badge.open { background: #1a3a1a; color: #4ade80; }
-    .status-badge.in_progress { background: #3a341a; color: #fbbf24; }
-    .status-badge.closed { background: #2a2a2a; color: #888; }
-    
-    /* تنسيقات المحادثة */
-    .conversation {
-      margin: 30px 0;
-      padding: 0;
-    }
-    .message {
-      padding: 20px;
-      margin-bottom: 16px;
-      border-radius: 12px;
-      border: 1px solid #222;
-    }
-    .message.user {
-      background: #0a0a0a;
-      border-right: 3px solid #4ade80;
-      margin-left: 40px;
-    }
-    .message.admin {
-      background: #111;
-      border-right: 3px solid #fbbf24;
-      margin-right: 40px;
-    }
-    .message-head {
-      font-size: 11px;
-      font-family: 'DM Mono', monospace;
-      color: #888;
-      margin-bottom: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    
-    /* عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
-    .message-time {
-      direction: ltr;
-      unicode-bidi: isolate;
-      text-align: left;
-      display: inline-block;
-    }
-
-    .message-body {
-      color: #ddd;
-      font-size: 14px;
-      line-height: 1.7;
-      white-space: pre-wrap;
-      /* إصلاح اتجاه النص لعلامات الترقيم */
-      unicode-bidi: plaintext; 
-      text-align: right;
-    }
-    .ticket-image {
-      max-width: 100%;
-      border-radius: 8px;
-      margin-top: 15px;
-      display: block;
-      border: 1px solid #333;
-    }
-    
-    /* صندوق الرد */
-    .reply-box {
-      margin-top: 30px;
-      padding: 20px;
-      background: #0a0a0a;
-      border: 1px solid #222;
-      border-radius: 12px;
-    }
-    .reply-box textarea {
-      width: 100%;
-      min-height: 120px;
-      margin: 10px 0;
-      background: #090909;
-      border: 1px solid #333;
-      color: #fff;
-      padding: 12px;
-      border-radius: 6px;
-      font: inherit;
-      font-size: 13px;
-      resize: vertical;
-    }
-    
-    /* تحسين شكل زر إرفاق الصورة */
-    .file-upload-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 16px;
-      border: 1px dashed #444;
-      border-radius: 6px;
-      cursor: pointer;
-      color: #bbb;
-      font-size: 13px;
-      transition: all 0.2s;
-    }
-    .file-upload-label:hover {
-      border-color: #4ade80;
-      color: #4ade80;
-    }
-
-    .error-box {
-      text-align: center;
-      padding: 40px;
-      color: #ff8585;
-    }
-    
-    /* لوحة تحكم الإدارة */
-    .admin-controls {
-      margin-top: 20px;
-      padding: 20px;
-      background: #0a0a0a;
-      border: 1px solid #4ade80;
-      border-radius: 12px;
-    }
-    .admin-controls h3 {
-      margin: 0 0 15px 0;
-      font-size: 16px;
-      color: #4ade80;
-    }
-    .admin-controls textarea {
-      width: 100%;
-      min-height: 100px;
-      margin: 10px 0;
-      background: #090909;
-      border: 1px solid #333;
-      color: #fff;
-      padding: 12px;
-      border-radius: 6px;
-      font: inherit;
-      font-size: 13px;
-      resize: vertical;
-    }
-
-    /* أزرار الإدارة */
-    .admin-actions {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      margin-top: 15px;
-    }
-    .admin-actions button {
-      padding: 10px 20px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-family: inherit;
-      cursor: pointer;
-      transition: all 0.2s;
-      border: 1px solid transparent;
-    }
-    .admin-actions .primary {
-      background: #fff; 
-      color: #000;
-      font-weight: 600;
-    }
-    .admin-actions .primary:hover {
-      background: #ddd;
-    }
-    .btn-close-ticket {
-      background: transparent;
-      color: #f87171;
-      border-color: #f87171;
-    }
-    .btn-close-ticket:hover {
-      background: rgba(248, 113, 113, 0.1);
-    }
-    .text-muted {
-      color: #888;
-      font-size: 13px;
-      margin-bottom: 10px;
-    }
-    .btn-receive {
-      padding: 12px 24px;
-      background: #4ade80;
-      color: #000;
-      font-weight: bold;
-      border-radius: 8px;
-      border: none;
-      cursor: pointer;
-    }
-
-    /* الهيدر */
-    .shell { max-width: 1120px; margin: auto; padding: 0 28px; }
-    .top { height: 78px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #292929; font: 11px 'DM Mono'; letter-spacing: 1.5px; color: #aaa; }
-    .brand { font: 700 24px Manrope; color: #fff; text-decoration: none; letter-spacing: -2px; }
-    .brand span { font: 11px Manrope; vertical-align: top; margin-left: 3px; }
-    .status-dot { display: inline-block; width: 6px; height: 6px; background: #ddd; border-radius: 50%; margin-left: 8px; box-shadow: 0 0 10px #fff; }
-    .ghost { background: transparent; color: #bbb; border: 1px solid #333; padding: 9px 12px; border-radius: 5px; cursor: pointer; text-decoration: none; }
-    .ghost:hover { background: #151515; color: #fff; }
-    footer { display: flex; justify-content: space-between; border-top: 1px solid #292929; margin-top: 70px; padding: 22px 0; color: #777; font: 9px 'DM Mono'; letter-spacing: 1px; }
-
-:root{color-scheme:dark;--ticket-line:rgba(255,255,255,.13);--ticket-muted:#989da6}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,rgba(255,255,255,.09),transparent 42%),#070809;color:#f5f5f5;font-family:"IBM Plex Sans Arabic",Manrope,sans-serif}.shell{width:min(100% - 40px,980px);margin:auto;padding:0}.top{height:82px;border-bottom:1px solid var(--ticket-line);font-family:"DM Mono",monospace;letter-spacing:1px}.brand{font-size:25px;letter-spacing:-1.8px}.brand span{color:#aeb3bb}.status{color:#aeb3bb;font-size:10px;letter-spacing:2px}.status-dot{background:#d9dde3;box-shadow:0 0 12px rgba(255,255,255,.45)}.ghost{border:1px solid var(--ticket-line);border-radius:999px;padding:10px 16px;color:#d7d9dd;background:rgba(255,255,255,.035);font:11px "DM Mono",monospace}.ticket-page{max-width:780px;margin:clamp(28px,7vh,76px) auto;padding:0 0 30px}.ticket-detail{margin:0}.ticket-summary{position:relative;overflow:hidden;padding:clamp(22px,5vw,38px);border:1px solid rgba(255,255,255,.16);border-radius:24px;background:linear-gradient(135deg,rgba(255,255,255,.105),rgba(255,255,255,.025) 48%,rgba(255,255,255,.055));box-shadow:0 24px 80px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.1);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}.ticket-summary:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent)}#ticketTitle{font-size:clamp(24px,4vw,34px);font-weight:650;letter-spacing:-1px}#ticketMeta{color:var(--ticket-muted);font-size:12px}.status-badge{padding:7px 13px;border:1px solid var(--ticket-line);border-radius:999px;background:rgba(255,255,255,.055);font:10px "DM Mono",monospace;color:#e6e8eb}.status-badge.open{color:#d9e8dc;background:rgba(112,165,128,.12);border-color:rgba(140,195,155,.22)}.status-badge.in_progress{color:#e8dfc7;background:rgba(190,166,112,.12);border-color:rgba(190,166,112,.22)}.status-badge.closed{color:#aeb2b8;background:rgba(255,255,255,.045)}#ticketView>h3{margin:34px 0 16px!important;color:#c7c9ce!important;font:11px "DM Mono",monospace!important;letter-spacing:2px;text-transform:uppercase}.conversation{display:grid;gap:14px;margin:0}.message{position:relative;padding:20px 22px;margin:0;border:1px solid var(--ticket-line);border-radius:18px;background:rgba(255,255,255,.035);box-shadow:inset 0 1px rgba(255,255,255,.035)}.message.user{margin:0 0 0 7%;border-right:2px solid rgba(210,216,225,.7);background:linear-gradient(130deg,rgba(255,255,255,.07),rgba(255,255,255,.025))}.message.admin{margin:0 7% 0 0;border-right:2px solid rgba(151,164,181,.65);background:linear-gradient(130deg,rgba(110,122,140,.13),rgba(255,255,255,.025))}.message-head{font:10px "DM Mono",monospace;color:#aeb3bc;letter-spacing:.5px}.message-body{font-size:14px;line-height:1.9;color:#f0f1f3;overflow-wrap:anywhere}.message-time{color:#828791}.ticket-image{max-width:min(100%,520px);max-height:440px;object-fit:contain;border-radius:14px;border:1px solid var(--ticket-line)}.reply-box,.admin-controls{margin-top:22px;padding:clamp(18px,4vw,26px);border:1px solid rgba(255,255,255,.15);border-radius:22px;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));box-shadow:inset 0 1px rgba(255,255,255,.05);backdrop-filter:blur(18px)}.reply-box h3,.admin-controls h3{color:#f3f4f6!important;font-size:17px!important}.reply-box .muted,.text-muted{color:#9a9fa8!important}.reply-box textarea,.admin-controls textarea{width:100%;min-height:130px;margin:14px 0;padding:15px;border:1px solid rgba(255,255,255,.15);border-radius:14px;background:rgba(0,0,0,.32);color:#fff;font:14px/1.8 "IBM Plex Sans Arabic",sans-serif;outline:none;resize:vertical}.reply-box textarea:focus,.admin-controls textarea:focus{border-color:rgba(255,255,255,.48);box-shadow:0 0 0 3px rgba(255,255,255,.055)}.file-upload-label{border:1px dashed rgba(255,255,255,.24);border-radius:999px;padding:10px 16px;color:#d8dbe0}.file-upload-label:hover{border-color:#fff;color:#fff}#sendReply,.admin-actions .primary,.btn-receive,.error-box a{border:1px solid #e4e6e9!important;border-radius:999px!important;background:#e4e6e9!important;color:#08090b!important;padding:11px 22px!important;font:600 12px Manrope,sans-serif!important;box-shadow:0 5px 20px rgba(255,255,255,.08)}#sendReply:hover,.admin-actions .primary:hover,.btn-receive:hover{background:#fff!important;transform:translateY(-1px)}.admin-actions{flex-wrap:wrap}.btn-close-ticket{border:1px solid rgba(235,130,130,.45)!important;border-radius:999px!important;padding:11px 18px!important;background:rgba(180,70,70,.08)!important;color:#efaaaa!important}.error-box{margin-top:70px;padding:50px 25px;border:1px solid var(--ticket-line);border-radius:24px;background:rgba(255,255,255,.035);color:#e4e6e9}.error-box .muted{color:#9ca1aa}footer{margin-top:34px;border-color:var(--ticket-line);color:#7f848d;gap:16px;flex-wrap:wrap}@media(max-width:640px){.shell{width:min(100% - 28px,980px)}.top{height:70px}.status{display:none}.ticket-page{margin:26px auto}.message.user{margin-left:3%}.message.admin{margin-right:3%}.message{padding:16px;border-radius:15px}.admin-actions{display:grid;grid-template-columns:1fr}.admin-actions button{width:100%}footer{font-size:8px}}
-  
-/* Ticket status indicator follows the live ticket state */
-.status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-inline-end:9px;background:#9299a3;box-shadow:0 0 10px currentColor;transition:background .2s,box-shadow .2s}
-.status-dot.status-dot-open{background:#55d98a;color:#55d98a}
-.status-dot.status-dot-in_progress{background:#f0ad4e;color:#f0ad4e}
-.status-dot.status-dot-closed{background:#ef6666;color:#ef6666}
-.status-badge.closed{color:#ff9a9a;background:rgba(220,75,75,.13);border-color:rgba(235,100,100,.28)}
-.ticket-attachment{display:inline-flex;flex-direction:column;gap:7px;margin-top:13px;color:#c7cbd2;text-decoration:none;font-size:11px}
-.ticket-attachment .ticket-image{display:block;margin:0}
-.ticket-admin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:20px}
-.ticket-admin-heading h3{margin:7px 0 4px;font-size:20px;color:#f1f2f4}.ticket-status-control{margin:18px 0 22px;padding:16px;border:1px solid var(--ticket-line);border-radius:14px;background:rgba(255,255,255,.025)}.ticket-status-row{display:flex;gap:10px;align-items:center}.ticket-status-row select{flex:1;min-width:0}.ticket-status-row button{white-space:nowrap}@media(max-width:480px){.ticket-status-row{align-items:stretch;flex-direction:column}.ticket-status-row button{width:100%}}
-.ticket-admin-heading .eyebrow{font:9px 'DM Mono',monospace;letter-spacing:.16em;color:#9ba3ae}
-.ticket-field-label{display:block;margin:17px 0 8px;color:#aeb5bf;font:10px 'DM Mono',monospace;letter-spacing:.1em;text-transform:uppercase}
-[hidden]{display:none!important}
-.ticket-quick-replies{margin-bottom:14px}
-#quickReplySelect,#adminTicketStatus,#adminReplyMessage{width:100%;padding:13px 14px;border:1px solid var(--ticket-line);border-radius:12px;background:#090b0e;color:#f3f4f6;font-family:inherit;font-size:13px}
-#adminReplyMessage{min-height:125px;resize:vertical;line-height:1.8}
-.ticket-admin-attachment{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
-.ticket-admin-attachment input{max-width:220px;color:#aab0b9;font-size:11px}
-#adminActionStatus{min-height:18px;margin-top:10px}
-.admin-actions a.ghost{display:inline-flex;align-items:center;justify-content:center}
-.saved-tickets-view{display:grid;gap:18px}
-.saved-ticket-heading{padding:clamp(22px,5vw,38px);border:1px solid var(--ticket-line);border-radius:22px;background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.02));}
-.saved-ticket-heading .eyebrow{font:9px 'DM Mono',monospace;letter-spacing:.18em;color:#aeb6c1}
-.saved-ticket-heading h2{margin:9px 0;font-size:clamp(27px,5vw,38px);letter-spacing:-.04em}
-.saved-ticket-heading p{margin:0 0 18px;color:#aab1bb;font-size:13px;line-height:1.8}
-.saved-ticket-cards{display:grid;gap:11px}
-.saved-ticket-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:19px;border:1px solid var(--ticket-line);border-radius:16px;background:rgba(255,255,255,.035);color:inherit;text-decoration:none;transition:border-color .2s,transform .2s}
-.saved-ticket-card:hover{border-color:rgba(255,255,255,.35);transform:translateY(-2px)}
-.saved-ticket-card h3{margin:7px 0;font-size:16px}
-.saved-ticket-card p{margin:0 0 8px;color:#9da5af;font-size:12px;line-height:1.7}
-.saved-ticket-card small{font:9px 'DM Mono',monospace;color:#7f8995}
-.ticket-list-loading,.ticket-list-empty{padding:25px;border:1px dashed var(--ticket-line);border-radius:14px;text-align:center;color:#9da5af;font-size:12px}
-@media(max-width:640px){.ticket-admin-heading{flex-direction:column}.saved-ticket-card{align-items:flex-start;flex-direction:column}.saved-ticket-card .status-badge{align-self:flex-start}.ticket-admin-attachment{align-items:flex-start;flex-direction:column}.admin-actions{grid-template-columns:1fr}}
-
-  
-/* Refined visitor and admin conversation surfaces */
-.reply-box,.admin-controls{border:1px solid rgba(255,255,255,.15)!important;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.02))!important;box-shadow:0 18px 55px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.05)}
-.admin-controls h3{color:#eef0f3!important}
-.reply-box textarea,.admin-controls textarea{width:100%;min-height:120px;padding:15px;border:1px solid rgba(255,255,255,.15);border-radius:13px;background:#080a0d;color:#f5f5f5;line-height:1.8;outline:none}
-.reply-box textarea:focus,.admin-controls textarea:focus{border-color:rgba(220,225,233,.5);box-shadow:0 0 0 3px rgba(220,225,233,.06)}
-#sendReply,.admin-actions .primary,.btn-receive{border-radius:999px!important;padding:12px 20px!important;background:#e6e8ec!important;color:#111318!important;font-weight:700!important;transition:transform .2s,background .2s}
-#sendReply:hover,.admin-actions .primary:hover,.btn-receive:hover{background:#fff!important;transform:translateY(-1px)}
-#sendReply:disabled,.admin-actions button:disabled{opacity:.55;cursor:wait;transform:none}
-.file-upload-label{border-color:rgba(255,255,255,.2);border-radius:999px;padding:10px 15px;color:#c5cbd3}
-.file-upload-label:hover{border-color:#d4d9e0;color:#fff}
-.message-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.message-time{direction:ltr;unicode-bidi:isolate;text-align:left;white-space:nowrap;font:9px 'DM Mono',monospace;color:#8d96a2}
-.message-body{unicode-bidi:plaintext;text-align:start}
-.ticket-image{cursor:zoom-in}
-@media(max-width:640px){.reply-box,.admin-controls{padding:16px}.admin-actions{display:grid;grid-template-columns:1fr}.admin-actions button,.admin-actions a{width:100%}}
-
-
-/* Arabic text: no letter spacing, no mono face, no caps */
-.status,.ghost,.status-badge,.message-head,.message-time,.ticket-field-label,.conversation-title,footer,.saved-ticket-card small,.saved-ticket-card .ticket-number{font-family:"IBM Plex Sans Arabic",Manrope,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
-.status{font-size:13px;display:flex!important;align-items:center}
-.message-time{direction:rtl!important;text-align:start!important}
-.ghost{font-size:13px}
-.status-badge{font-size:12px}
-.message-head{font-size:13px}
-.message-time{font-size:12px}
-.ticket-field-label{font-size:13px;margin:18px 0 8px}
-.conversation-title{margin:34px 0 14px!important;font-size:16px!important;font-weight:600;color:#c7c9ce!important}
-#ticketView>h3.conversation-title{font:600 16px "IBM Plex Sans Arabic",sans-serif!important;letter-spacing:0!important}
-footer{font-size:12px!important;padding-bottom:calc(22px + 80px)}
-.ticket-summary > div{align-items:center!important}
-#ticketTitle{font-size:clamp(24px,4vw,32px)}
-#ticketMeta{font-size:13px}
-.ticket-admin-attachment input[type=file]{display:none}
-.ticket-admin-attachment .text-muted{margin:0}
-.ticket-admin-heading h3{margin:0 0 6px}
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/ticket.css?v=20261201-glass-01">
 </head>
 <body>
+  <div class="glow" aria-hidden="true"></div>
   <div class="shell">
-    <header class="top">
+    <header class="top glass">
       <a class="brand" href="/">LuKa</a>
       <div class="status"><span class="status-dot" id="ticketStatusDot" aria-label="حالة التذكرة"></span><span id="ticketStatusText">الدعم</span></div>
-      <a href="/" class="ghost" style="text-decoration:none;">الرئيسية</a>
+      <a href="/" class="btn">الرئيسية</a>
     </header>
 
-    <div class="ticket-page">
+    <main class="ticket-page">
       <div id="savedTicketsView" class="saved-tickets-view hidden"></div>
-      <!-- صفحة التذكرة -->
-      <div id="ticketView" class="ticket-detail hidden">
-        <div class="ticket-summary">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;">
-            <div>
-              <h2 style="margin:0;font-size:28px;" id="ticketTitle">#—</h2>
-              <p class="muted" style="margin:10px 0 0 0; color: #888; font-size: 13px;" id="ticketMeta">—</p>
-            </div>
-            <span class="status-badge" id="ticketStatus">—</span>
-          </div>
-        </div>
 
-        <h3 class="conversation-title">المحادثة</h3>
+      <div id="ticketView" class="ticket-detail hidden">
+        <section class="ticket-summary glass">
+          <div>
+            <h1 id="ticketTitle">تذكرة</h1>
+            <p id="ticketMeta">—</p>
+          </div>
+          <span class="status-badge" id="ticketStatus">—</span>
+        </section>
+
+        <h2 class="conversation-title">المحادثة</h2>
         <div id="conversation" class="conversation"></div>
 
-        <!-- للزائر: صندوق الرد العادي -->
-        <div id="replyBox" class="reply-box hidden">
-          <h3 style="margin:0 0 10px 0;font-size:16px;">أضف رداً</h3>
-          <p class="muted" style="margin:0;font-size:13px; color: #888;">سيرى فريق LuKa ردك ويتم الرد عليك.</p>
-          <textarea id="replyMessage" placeholder="اكتب ردك هنا..." rows="4"></textarea>
-          
-          <div style="margin-bottom:15px;">
-            <label for="replyImage" class="file-upload-label">
-              إرفاق صورة (اختياري)
-            </label>
-            <input type="file" id="replyImage" accept="image/*" style="display:none;">
-            <span id="imagePreviewName" style="font-size:12px;color:#888;margin-right:10px;"></span>
-          </div>
+        <p id="closedNote" class="closed-note hidden">هذي التذكرة مغلقة. إذا عندك شي جديد افتح تذكرة ثانية من الموقع.</p>
 
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <button id="sendReply" class="primary" type="button" style="background: #fff; color: #000; padding: 10px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; border: none;">إرسال الرد</button>
-            <span id="replyStatus" class="muted" style="font-size:13px; color: #888;"></span>
+        <form id="replyBox" class="composer glass hidden" onsubmit="return false">
+          <label for="replyImage" class="btn btn-icon" title="إرفاق صورة" aria-label="إرفاق صورة">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7-7L13 4.5a3.4 3.4 0 0 1 4.8 4.8l-7.8 7.8a1.8 1.8 0 0 1-2.5-2.5l7-7"/></svg>
+          </label>
+          <input type="file" id="replyImage" accept="image/*" hidden>
+          <textarea id="replyMessage" placeholder="اكتب ردك هنا…" rows="1" aria-label="ردك"></textarea>
+          <button id="sendReply" class="btn btn-icon btn-main" type="button" aria-label="إرسال الرد">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+          </button>
+          <div class="composer-note">
+            <span id="imagePreviewName"></span>
+            <span id="replyStatus" role="status" aria-live="polite"></span>
           </div>
-        </div>
+        </form>
 
-        <!-- للمطور: لوحة التحكم -->
-        <div id="adminControls" class="admin-controls hidden"></div>
+        <div id="adminControls" class="admin-controls glass hidden"></div>
       </div>
 
-      <!-- خطأ -->
-      <div id="errorView" class="error-box hidden">
-        <p style="font-size:48px;margin:0;">⚠</p>
+      <div id="errorView" class="error-box glass hidden">
         <h2 id="errorTitle">التذكرة غير موجودة</h2>
-        <p class="muted" id="errorMessage">تأكد من رقم التذكرة.</p>
-        <a href="/" class="primary" style="display:inline-block;width:auto;padding:12px 30px;margin-top:20px;text-decoration:none; background: #fff; color: #000; border-radius: 6px; font-weight: bold;">رجوع للرئيسية</a>
+        <p id="errorMessage">تأكد من رقم التذكرة.</p>
+        <a href="/" class="btn btn-main btn-text">رجوع للرئيسية</a>
       </div>
-    </div>
+    </main>
 
     <footer>LuKa</footer>
   </div>
 
-  <script src="ticket.js?v=20261201-ticket-arabic"></script>
+  <script src="ticket.js?v=20261201-ticket-glass"></script>
 </body>
 </html>
