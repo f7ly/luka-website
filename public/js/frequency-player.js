@@ -9,7 +9,7 @@ import { fileEngine, youtubeEngine, spotifyEngine, soundcloudEngine, platformCov
  * uploaded file or a link (YouTube plays as plain audio, Spotify / Apple Music
  * / SoundCloud open their own player inside the card).
  */
-export function setupFrequencyPlayer(audioItems) {
+export function setupFrequencyPlayer(audioItems, options = {}) {
   const root = $('#frequencyDeck');
   if (!root || root.dataset.bound) return;
   root.dataset.bound = '1';
@@ -42,7 +42,8 @@ export function setupFrequencyPlayer(audioItems) {
     embedOpen: $('#freqEmbedOpen'),
     audio: $('#freqAudio'),
     youtubeHost: $('#freqYouTube'),
-    share: $('#freqShare')
+    share: $('#freqShare'),
+    more: $('#freqMore')
   };
 
   const arabic = () => document.documentElement.lang === 'ar';
@@ -54,11 +55,14 @@ export function setupFrequencyPlayer(audioItems) {
   let kind = '';
   let seeking = false;
   let pendingAutoplay = false;
-  let userVolume = Math.min(1, Math.max(0, Number(read('luka_volume', '0.8')) || 0));
-  let muted = read('luka_muted', '0') === '1';
+  // On phones and tablets the device's own volume buttons are the control, so the player stays at full level.
+  const touchDevice = window.matchMedia('(pointer: coarse)').matches;
+  let userVolume = touchDevice ? 1 : Math.min(1, Math.max(0, Number(read('luka_volume', '0.8')) || 0));
+  let muted = touchDevice ? false : read('luka_muted', '0') === '1';
   let fadeLevel = 1;
   let fadeFrame = 0;
   let previewNote = false;
+  let wantFade = false;
 
   // iPhone fixes the media volume to the phone's buttons, so only mute is offered there.
   const volumeWorks = (() => { try { const probe = new Audio(); probe.volume = .5; return probe.volume === .5; } catch { return false; } })();
@@ -128,6 +132,7 @@ export function setupFrequencyPlayer(audioItems) {
     el.volume?.setAttribute('aria-label', say('Volume', 'مستوى الصوت'));
     el.seek.setAttribute('aria-label', say('Seek through track', 'التقدّم في المقطع'));
     el.share?.setAttribute('aria-label', say('Share this track', 'شارك المقطع'));
+    if (el.more) el.more.textContent = say('Want to hear other frequencies?', 'تبي تسمع ترددات ثانية؟');
     el.artist.textContent = say('LuKa', 'لوكا');
   };
   const renderVolume = () => {
@@ -160,7 +165,8 @@ export function setupFrequencyPlayer(audioItems) {
       pendingAutoplay = false;
       if (!previewNote) setStatus('');
       setPlaying(true);
-      if (!wasPlaying) fadeIn();
+      if (!wasPlaying && wantFade) fadeIn();
+      wantFade = false;
     } else if (s === 'paused') {
       setPlaying(false);
     } else if (s === 'buffering') {
@@ -255,7 +261,7 @@ export function setupFrequencyPlayer(audioItems) {
   }
 
   function renderQueue() {
-    if (items.length < 2) { el.queue.hidden = true; return; }
+    if (items.length < 2 || options.hideQueue) { el.queue.hidden = true; return; }
     el.queue.hidden = false;
     el.queue.replaceChildren(...items.map((item, i) => {
       const li = document.createElement('li');
@@ -310,6 +316,7 @@ export function setupFrequencyPlayer(audioItems) {
     setPlaying(false);
     setStatus('');
     previewNote = false;
+    wantFade = Boolean(autoplay);
     kind = sourceKind(item);
     root.classList.toggle('is-embed-track', kind === 'embed');
     root.classList.toggle('is-fixed-volume', kind === 'spotify');
@@ -322,6 +329,7 @@ export function setupFrequencyPlayer(audioItems) {
     labels();
     markQueue();
     updateMediaSession(item);
+    if (options.onChange) options.onChange(item);
     if (kind === 'embed') { pendingAutoplay = false; if (autoplay) openEmbed(item); return; }
     const engine = engineFor(kind);
     fadeLevel = 0;
@@ -345,8 +353,19 @@ export function setupFrequencyPlayer(audioItems) {
     if (kind === 'embed') { openEmbed(items[index]); return; }
     const engine = active();
     if (!engine) return;
-    if (engine.playing()) engine.pause();
-    else { fadeLevel = 1; output(); engine.play(); }
+    if (root.classList.contains('is-playing') || engine.playing()) {
+      // The button answers at once; the engine catches up a moment later.
+      setPlaying(false);
+      engine.pause();
+      return;
+    }
+    cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    fadeLevel = 1;
+    wantFade = false;
+    output();
+    setPlaying(true);
+    engine.play().then(ok => { if (ok === false) setPlaying(false); });
   }
 
   el.toggle.addEventListener('click', toggle);
@@ -362,12 +381,18 @@ export function setupFrequencyPlayer(audioItems) {
     renderVolume();
   });
   el.volume?.addEventListener('input', () => {
+    cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    fadeLevel = 1;
     userVolume = Math.min(1, Math.max(0, Number(el.volume.value) / 100));
     muted = false;
-    if (!fadeFrame) fadeLevel = 1;
+    output();
+    fill(el.volume, userVolume);
+    el.mute.classList.toggle('is-muted', userVolume === 0);
+  });
+  el.volume?.addEventListener('change', () => {
     keep('luka_volume', String(userVolume));
     keep('luka_muted', '0');
-    output();
     renderVolume();
   });
 
@@ -433,9 +458,16 @@ export function setupFrequencyPlayer(audioItems) {
     });
   }
 
+  const single = items.length < 2;
+  el.prev.disabled = single;
+  el.next.disabled = single;
+  if (options.hideQueue) el.queue.hidden = true;
+  if (el.more) { el.more.hidden = !(options.alwaysMore || items.length > 1); labels(); }
+
   renderQueue();
   const wanted = new URLSearchParams(location.search).get('track');
-  const first = wanted ? Math.max(0, items.findIndex(item => String(item.id) === wanted)) : 0;
+  const startId = options.startId != null ? String(options.startId) : wanted;
+  const first = startId ? Math.max(0, items.findIndex(item => String(item.id) === startId)) : 0;
   // Studio previews stay silent until the owner presses play.
   show(first, !PREVIEW_MODE);
 }

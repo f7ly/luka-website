@@ -1,0 +1,23 @@
+/* The page that lists every frequency. */
+.tracks-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 32px 18px calc(32px + env(safe-area-inset-bottom)); }
+.tracks-head { width: min(100%, 560px); display: grid; gap: 6px; text-align: start; }
+.tracks-head .track-brand { margin: 0 0 6px; }
+.tracks-head h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+.tracks-count { margin: 0; font-size: 14px; color: rgba(255,255,255,.55); }
+.tracks-list { width: min(100%, 560px); margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.tracks-row {
+  display: grid; grid-template-columns: 60px minmax(0, 1fr) 22px; align-items: center; gap: 14px;
+  padding: 8px 10px; border-radius: 18px; color: #fff; text-decoration: none;
+  transition: background .2s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.tracks-row:hover { background: rgba(255,255,255,.07); }
+.tracks-row:active { transform: scale(.98); transition-duration: .1s; }
+.tracks-row:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tracks-cover { width: 60px; height: 60px; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #2f3338, #111317 72%); display: grid; place-items: center; font: 700 15px var(--font-main); color: #c8cbd1; }
+.tracks-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tracks-text { display: grid; gap: 3px; min-width: 0; }
+.tracks-text b { font-size: 17px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tracks-text small { font-size: 13px; color: rgba(255,255,255,.55); }
+.tracks-row svg { width: 20px; height: 20px; fill: none; stroke: rgba(255,255,255,.45); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+[dir="rtl"] .tracks-row svg { transform: scaleX(-1); }

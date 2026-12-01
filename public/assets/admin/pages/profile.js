@@ -72,6 +72,21 @@ function cardPreview(config) {
     </div>`;
 }
 
+/** A picture with what is there now, an upload, and a link. */
+function imageBlock(label, fileName, urlName, url) {
+  return html`
+    <div class="image-block">
+      <span class="field-label">${label}</span>
+      <div class="image-body">
+        ${url ? html`<img class="image-thumb" src="${url}" alt="">` : html`<span class="image-thumb is-empty" aria-hidden="true">L</span>`}
+        <div class="image-fields">
+          ${fileInput(t('Upload a picture'), fileName, 'image/*', { wide: true, compact: true, hint: url ? t('Leave empty to keep the current picture.') : '' })}
+          ${input(t('Or paste a link'), urlName, url, { type: 'url', placeholder: 'https://', wide: true })}
+        </div>
+      </div>
+    </div>`;
+}
+
 async function load(view) {
   ({ settings = {} } = await api('/api/admin/settings'));
   const config = readProfileConfig(settings);
@@ -94,18 +109,27 @@ async function load(view) {
     ${panel(t('Profile card'), html`
       <form id="cardForm">
         <div class="form-grid">
-          ${select(t('Show the profile card'), 'enabled', String(config.enabled !== false), [['true', t('Yes')], ['false', t('No, hide it')]])}
+          ${select(t('Show the profile card'), 'enabled', String(config.enabled !== false), [['true', t('Yes')], ['false', t('No, hide it')]], { wide: true })}
+
+          <h4 class="form-group-title">${t('Card text')}</h4>
           ${input(t('Username'), 'username', config.username || '@notlwka')}
           ${input(t('Line above your name'), 'tagline', config.tagline || '')}
-          ${input(t('Labels (separate with commas)'), 'badges', (config.badges || []).join(', '))}
-          ${fileInput(t('Profile photo'), 'avatar_file', 'image/*', { wide: false, hint: config.avatarUrl ? t('Leave empty to keep the current photo.') : '' })}
-          ${fileInput(t('Cover image'), 'background_file', 'image/*', { wide: false, hint: config.backgroundUrl ? t('Leave empty to keep the current cover.') : '' })}
-          ${input(t('Profile photo link'), 'avatarUrl', config.avatarUrl, { type: 'url', placeholder: 'https://' })}
-          ${input(t('Cover image link'), 'backgroundUrl', config.backgroundUrl, { type: 'url', placeholder: 'https://' })}
+          ${input(t('Labels (separate with commas)'), 'badges', (config.badges || []).join(', '), { wide: true })}
+
+          <h4 class="form-group-title">${t('Pictures')}</h4>
+          ${imageBlock(t('Profile photo'), 'avatar_file', 'avatarUrl', config.avatarUrl)}
+          ${imageBlock(t('Cover image'), 'background_file', 'backgroundUrl', config.backgroundUrl)}
+
+          <h4 class="form-group-title">${t('Look')}</h4>
           ${select(t('Background animation'), 'effect', config.effect || 'aurora', EFFECTS.map((key) => [key, t(cap(key))]))}
           ${select(t('Card style'), 'layout', config.layout || 'glass', LAYOUTS.map((key) => [key, t(cap(key))]))}
-          ${input(t('Accent colour'), 'accent', accent, { type: 'color' })}
-          ${input(t('Artist name in the player'), 'audioArtist', config.audioArtist || 'LuKa')}
+          <div class="field">
+            <label for="f_accent">${t('Accent colour')}</label>
+            <div class="color-row"><input id="f_accent" name="accent" type="color" value="${accent}"><code dir="ltr">${accent}</code></div>
+          </div>
+
+          <h4 class="form-group-title">${t('Card player')}</h4>
+          ${input(t('Artist name in the player'), 'audioArtist', config.audioArtist || 'LuKa', { wide: true })}
           ${textarea(t('Songs in the card player'), 'playlist', playlist, {
             hint: t('Playlist tracks (one per line: Title | link). Links must start with https:// or be a /media/ file from Files.'),
           })}

@@ -1,4 +1,4 @@
-// One song on its own page: the same player as the homepage, with only this track.
+// One song on its own page: the same player as the homepage, with every song one tap away.
 import { setupFrequencyPlayer } from './frequency-player.js';
 
 let stored = '';
@@ -7,11 +7,21 @@ const english = stored === 'en';
 document.documentElement.lang = english ? 'en' : 'ar';
 document.documentElement.dir = english ? 'ltr' : 'rtl';
 
-let item = null;
-try { item = JSON.parse(document.getElementById('trackData').textContent || 'null'); } catch {}
+let data = null;
+try { data = JSON.parse(document.getElementById('trackData').textContent || 'null'); } catch {}
 
-if (item) {
-  setupFrequencyPlayer([item]);
+if (data && Array.isArray(data.items) && data.items.length) {
+  setupFrequencyPlayer(data.items, {
+    startId: data.id,
+    hideQueue: true,
+    alwaysMore: true,
+    // Moving to another song changes the address, so copying it shares that song.
+    onChange: item => {
+      if (item.id == null) return;
+      history.replaceState(null, '', '/track/' + encodeURIComponent(String(item.id)));
+      document.title = (item.title || 'LuKa') + ' | LuKa';
+    }
+  });
 } else {
   const note = document.getElementById('trackMissing');
   note.textContent = english ? 'This track is not available.' : 'هالمقطع مو موجود.';

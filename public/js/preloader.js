@@ -1,5 +1,5 @@
 /** Intro screens, then either the site or the maintenance screen. */
-import { CONFIG, PREVIEW_MODE, SELECTORS, maintenanceEnabled } from './config.js';
+import { CONFIG, PREVIEW_MODE, SELECTORS, maintenanceEnabled, siteSettingsReady } from './config.js';
 import { $, createElement } from './utils.js';
 import { showOwnerRefresh } from './owner-refresh.js';
 
@@ -27,6 +27,8 @@ export const Preloader = {
     }
     document.body.classList.add('is-loading');
     document.body.style.overflow = 'hidden';
+    // The owner can switch the opening animation off in the Studio.
+    siteSettingsReady.then(settings => { if (String(settings?.intro_enabled ?? '') === 'false') this.hide(); });
     const startedAt = performance.now();
     let loadComplete = document.readyState === 'complete';
     let minimumTimer = null;

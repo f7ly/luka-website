@@ -36,8 +36,12 @@ export function renderArtistProfile(settings) {
     ['Instagram', settings.instagram], ['X', settings.x], ['Spotify', settings.spotify],
     ['Apple Music', settings.apple_music], ['YouTube', settings.youtube],
   ];
-  const links = (Array.isArray(config.links) && config.links.length ? config.links : fallbackLinks.map(x => ({ label: x[0], url: x[1] })))
-    .filter(x => x && safeURL(String(x.url || ''))).slice(0, 8);
+  // The official accounts first, then any extra buttons added in the Studio (no address twice).
+  const seen = new Set();
+  const links = [...fallbackLinks.map(x => ({ label: x[0], url: x[1] })), ...(Array.isArray(config.links) ? config.links : [])]
+    .filter(x => x && safeURL(String(x.url || '')))
+    .filter(x => { const key = safeURL(String(x.url)); if (seen.has(key)) return false; seen.add(key); return true; })
+    .slice(0, 10);
   const playlist = (Array.isArray(config.playlist) ? config.playlist : [])
     .map(track => ({ title: String(track.title || 'LuKa').slice(0, 120), src: safeURL(String(track.src || '')) }))
     .filter(track => track.src).slice(0, 20);
