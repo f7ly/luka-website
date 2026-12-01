@@ -7,7 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { Shelf } from '../../components/Shelf';
-import { Cover, Glass, Icon, Press, T, useRow } from '../../components/ui';
+import { Cover, Glass, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
@@ -40,11 +40,11 @@ export default function Home() {
       case 'artist': return (
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
           {catalog.artists.map((a) => (
-            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 150, alignItems: 'center', gap: 10 }}>
-              <Image source={{ uri: a.avatar }} style={{ width: 150, height: 150, borderRadius: 75, backgroundColor: colors.raised }} transition={200} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                <T weight="bold" size={14} style={{ textAlign: 'center' }}>{a.name}</T>
-                {a.verified ? <Icon name="checkmark-circle" size={15} color="#4cb3ff" /> : null}
+            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 130, alignItems: 'center', gap: 10 }}>
+              <Image source={{ uri: a.avatar || a.cover }} style={{ width: 130, height: 130, borderRadius: 65, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 130 }}>
+                <T weight="bold" size={14} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
+                {a.verified ? <VerifiedBadge size={13} /> : null}
               </View>
             </Press>
           ))}
@@ -96,8 +96,8 @@ export default function Home() {
   const chips: [Chip, string][] = [['all', t('all')], ['audio', t('songs')], ['frequency', t('frequencies')]];
 
   return (
-    <Page>
-      <View style={[row, { gap: 8, paddingHorizontal: 16, paddingBottom: 4 }]}>
+    <Page bar={(
+      <View style={[row, { gap: 8, paddingHorizontal: 16, }]}>
         <Press onPress={() => router.push(account.listener ? '/profile' : '/account')} hitSlop={8} scaleTo={0.88}
           style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
           {account.listener
@@ -113,16 +113,16 @@ export default function Home() {
           ))}
         </ScrollView>
       </View>
-
+    )}>
       {config.notice ? (
-        <View style={{ marginHorizontal: 16, marginTop: 14 }}>
+        <View style={{ marginHorizontal: 16, marginTop: 8 }}>
           <Glass radius={10} style={{ padding: 12 }}><T weight="medium" size={13}>{config.notice}</T></Glass>
         </View>
       ) : null}
 
       {catalog.error && !catalog.tracks.length ? <T muted style={{ padding: 24, textAlign: 'center' }}>{t('offline')}</T> : null}
 
-      <Animated.View entering={FadeIn.duration(300)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 14 }]}>
+      <Animated.View entering={FadeIn.duration(300)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
         {quick.map((item) => {
           const current = player.current?.id === item.id;
           return (

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
-import { Glass, Icon, Press, T, useRow } from '../components/ui';
+import { Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -22,24 +22,25 @@ export default function Artist() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const artist = catalog.artists.find((a) => String(a.id) === id) ?? catalog.artist;
   const songs = catalog.tracks.filter((item) => item.artistId === artist.id || (!item.artistId && artist === catalog.artist));
-  const picture = artist.cover || artist.avatar;
+  // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
+  const picture = artist.avatar || artist.cover;
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
 
   return (
     <Page inTabs={false} top={false}>
-      <View style={{ height: 360, justifyContent: 'flex-end', padding: 16 }}>
+      <View style={{ height: 380, justifyContent: 'flex-end', padding: 16 }}>
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" /> : null}
-        <LinearGradient colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', colors.bg]} locations={[0, 0.45, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+        <LinearGradient colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.5)', colors.bg]} locations={[0, 0.35, 0.78, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
+        <T weight="bold" size={46} numberOfLines={2} style={{ color: '#fff', lineHeight: 54 }}>{artist.name}</T>
         {artist.verified ? (
-          <View style={[row, { gap: 6, marginBottom: 2 }]}>
-            <Icon name="checkmark-circle" size={22} color="#4cb3ff" />
-            <T weight="medium" size={14} style={{ color: '#fff' }}>{t('verifiedArtist')}</T>
+          <View style={[row, { gap: 8, marginTop: 6 }]}>
+            <VerifiedBadge size={18} onImage />
+            <T weight="bold" size={14} style={{ color: '#fff' }}>{t('verifiedArtist')}</T>
           </View>
         ) : null}
-        <T weight="bold" size={52} style={{ color: '#fff' }}>{artist.name}</T>
       </View>
 
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 6 }]}>

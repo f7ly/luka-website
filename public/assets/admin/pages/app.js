@@ -274,7 +274,8 @@ function openArtistForm(artist = {}) {
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
         ${input(t('Name'), 'name', artist.name || '', { wide: true, hint: t('Leave empty to use the channel name.') })}
-        ${textarea(t('YouTube links'), 'channel_url', artist.channel_url || '', { rows: 3, placeholder: 'https://www.youtube.com/@…', hint: t('One link per line: the channel, the Topic channel, or album and release playlists. Only your own or an artist who agreed to it.') })}
+        ${textarea(t('YouTube channel'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
+        ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('Photo, cover and about come from the channel when they are empty.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
@@ -294,9 +295,10 @@ function openArtistForm(artist = {}) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
-  if (!record.name && !record.channel_url) throw new Error(t('Write the artist name or add a channel link.'));
-  if (record.channel_url && record.channel_url.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l))) throw new Error(t('Use youtube.com links, one per line.'));
+  const record = { verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  if (!record.name && !record.channel_url && !record.topic_url) throw new Error(t('Write the artist name or add a channel link.'));
+  const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
+  if (badLink(record.channel_url) || badLink(record.topic_url)) throw new Error(t('Use youtube.com links, one per line.'));
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
   const cover = fileOf(form, 'cover_file');

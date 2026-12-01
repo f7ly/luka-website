@@ -762,6 +762,10 @@ export default {
   'Use youtube.com links, one per line.': 'حط روابط youtube.com، كل رابط في سطر.',
   'Publish every draft of this artist in the app?': 'تنشر كل مسودات هالفنان في التطبيق؟',
   '{n} published': 'انتشر {n}',
+  'YouTube channel': 'قناة يوتيوب',
+  "The artist's YouTube channel. Only your own or an artist who agreed to it.": 'قناة الفنان في يوتيوب. قناتك أو فنان موافق بس.',
+  'YouTube Music (Topic)': 'يوتيوب ميوزك (Topic)',
+  'From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.': 'من يوتيوب ميوزك: صفحة الفنان، أو قائمة مثل Music videos أو ألبوم. كل رابط في سطر.',
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

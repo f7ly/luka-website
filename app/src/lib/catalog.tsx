@@ -102,7 +102,7 @@ export type AppConfig = {
   notice: string;
   sections: { id: SectionId; on: boolean }[];
 };
-export const DEFAULT_SECTIONS: SectionId[] = ['recent', 'today', 'frequency', 'audio', 'exclusives', 'artist'];
+export const DEFAULT_SECTIONS: SectionId[] = ['recent', 'artist', 'today', 'frequency', 'audio', 'exclusives'];
 
 function toConfig(text: string): AppConfig {
   let raw: any = {};
