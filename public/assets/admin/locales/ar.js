@@ -637,6 +637,7 @@ export default {
   "Show the start screen": "إظهار شاشة البداية",
   "A full address (https://…) or a part of this page (#streaming).": "رابط كامل (https://…) أو قسم من الصفحة (#streaming).",
   "Link address: start it with https://, # or /": "عنوان الرابط: لازم يبدأ بـ https:// أو # أو /",
+  "Videos in the Exclusives section of the website.": "الفيديوهات اللي تطلع في قسم الحصريات بالموقع.",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

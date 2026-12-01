@@ -59,6 +59,13 @@ export const PublicData = {
             ? (media ? '<audio controls preload="none" src="' + escapeHtml(media) + '">Your browser does not support audio playback.</audio>' : '')
             : (media ? '<video controls playsinline preload="metadata"' + (artwork ? ' poster="' + escapeHtml(artwork) + '"' : '') + '><source src="' + escapeHtml(media) + '">Your browser does not support video playback.</video>' : '');
           const open = external ? '<a class="studio-public-open" href="' + escapeHtml(external) + '" target="_blank" rel="noopener noreferrer">OPEN ↗</a>' : '';
+          if (category === 'video') {
+            // Videos fill the whole width; a cover image is not needed here.
+            const body = media
+              ? '<video controls playsinline preload="metadata"><source src="' + escapeHtml(media) + '">Your browser does not support video playback.</video>'
+              : open;
+            return '<article class="studio-public-video">' + body + '<div class="studio-public-video-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + (media ? open : '') + '</div></article>';
+          }
           return '<article class="studio-public-card">' + cover + '<div class="studio-public-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + player + open + '</div></article>';
         }).join('');
       };
