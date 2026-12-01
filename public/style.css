@@ -2631,6 +2631,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* Volume */
 .frequency-player-volume{display:flex;align-items:center;gap:8px;margin-inline-end:auto;min-width:0}
+.frequency-player-volume input[hidden]{display:none}
 .frequency-player-volume input{width:clamp(70px,10vw,120px);height:5px;accent-color:currentColor;cursor:pointer}
 #frequencyPlayerMute .cross{display:none}
 #frequencyPlayerMute.is-muted .wave{display:none}

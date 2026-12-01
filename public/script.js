@@ -1520,32 +1520,14 @@
           let userVolume = Math.min(1, Math.max(0, Number(readStored('luka_volume', '0.8')) || 0));
           let muted = readStored('luka_muted', '0') === '1';
           let fadeLevel = 0;
-          // iPhone ignores audio.volume, so the volume goes through Web Audio once
-          // the visitor has touched the page. Only same-site files can go through it.
-          let audioContext = null;
-          let gainNode = null;
-          const sameSite = url => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } };
-          const canRouteAudio = audioItems.every(item => !safeURL(item.media_url) || sameSite(item.media_url));
+          // iPhone keeps audio.volume fixed (the phone's buttons set it), so there
+          // the slider is hidden and only mute is offered. Native audio keeps
+          // playing with the screen locked, which Web Audio would not.
+          const volumeWorks = (() => { try { const probe = new Audio(); probe.volume = 0.5; return probe.volume === 0.5; } catch { return false; } })();
+          if (volumeInput) volumeInput.hidden = !volumeWorks;
           const output = () => {
-            const level = userVolume * fadeLevel;
             audio.muted = muted;
-            if (gainNode) { gainNode.gain.value = level; try { audio.volume = 1; } catch {} }
-            else { try { audio.volume = level; } catch {} }
-          };
-          const ensureAudioGraph = () => {
-            const Context = window.AudioContext || window.webkitAudioContext;
-            if (gainNode || audioContext || !Context || !canRouteAudio) { audioContext?.resume?.().catch(() => {}); return; }
-            try {
-              audioContext = new Context();
-              // Connect only once the context is running, so the track never goes silent.
-              Promise.resolve(audioContext.resume()).then(() => {
-                if (audioContext.state !== 'running' || gainNode) return;
-                const source = audioContext.createMediaElementSource(audio);
-                gainNode = audioContext.createGain();
-                source.connect(gainNode).connect(audioContext.destination);
-                output();
-              }).catch(() => {});
-            } catch { audioContext = null; }
+            try { audio.volume = userVolume * fadeLevel; } catch {}
           };
           const renderVolume = () => {
             const silent = muted || userVolume === 0;
@@ -1674,7 +1656,6 @@
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
             muteButton?.addEventListener('click', () => {
-              ensureAudioGraph();
               if (muted || userVolume === 0) { muted = false; if (userVolume === 0) userVolume = 0.5; }
               else muted = true;
               store('luka_muted', muted ? '1' : '0');
@@ -1683,7 +1664,6 @@
               renderVolume();
             });
             volumeInput?.addEventListener('input', () => {
-              ensureAudioGraph();
               userVolume = Math.min(1, Math.max(0, Number(volumeInput.value) / 100));
               muted = false;
               if (!fadeFrame) fadeLevel = audio.paused ? fadeLevel : 1;
@@ -1693,7 +1673,6 @@
               renderVolume();
             });
             toggle?.addEventListener('click', async () => {
-              ensureAudioGraph();
               const item=audioItems[activeIndex];
               if(!safeURL(item?.media_url)){
                 const destination=safeURL(item?.external_url||'');
@@ -1761,7 +1740,6 @@
           const unlockEvents = ['pointerdown', 'touchend', 'click', 'keydown'];
           const unlockOnFirstGesture = event => {
             if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek, #frequencyPlayerMute, #frequencyPlayerVolume')) return;
-            if (event.type !== 'pointerdown') ensureAudioGraph();
             if (!pendingAutoplay) return;
             const started = attemptStart();
             Promise.resolve(started).then(playing => {
@@ -1772,7 +1750,6 @@
           };
           unlockEvents.forEach(type => document.addEventListener(type, unlockOnFirstGesture, true));
           document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) audioContext?.resume?.().catch(() => {});
             if (!document.hidden && pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
               attemptStart();
             }
