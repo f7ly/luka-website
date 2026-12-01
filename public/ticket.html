@@ -274,7 +274,7 @@
 
 /* Arabic text: no letter spacing, no mono face, no caps */
 .status,.ghost,.status-badge,.message-head,.message-time,.ticket-field-label,.conversation-title,footer,.saved-ticket-card small,.saved-ticket-card .ticket-number{font-family:"IBM Plex Sans Arabic",Manrope,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
-.status{font-size:13px}
+.status{font-size:13px;display:flex!important;align-items:center}
 .message-time{direction:rtl!important;text-align:start!important}
 .ghost{font-size:13px}
 .status-badge{font-size:12px}
@@ -296,7 +296,7 @@ footer{font-size:12px!important;padding-bottom:calc(22px + 80px)}
   <div class="shell">
     <header class="top">
       <a class="brand" href="/">LuKa</a>
-      <div class="status"><span class="status-dot" id="ticketStatusDot" aria-label="حالة التذكرة"></span> الدعم</div>
+      <div class="status"><span class="status-dot" id="ticketStatusDot" aria-label="حالة التذكرة"></span><span id="ticketStatusText">الدعم</span></div>
       <a href="/" class="ghost" style="text-decoration:none;">الرئيسية</a>
     </header>
 
