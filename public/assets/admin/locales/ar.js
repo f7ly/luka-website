@@ -741,6 +741,9 @@ export default {
   'Content': 'المحتوى',
   'Artists': 'الفنانين',
   'Round pictures that open each artist page': 'صور دائرية تفتح صفحة كل فنان',
+  'Write the artist name or add a channel link.': 'اكتب اسم الفنان أو حط رابط قناته.',
+  'Leave empty to use the channel name.': 'خله فاضي ويجيب اسم القناة.',
+  'Photo, cover and about come from the channel when they are empty.': 'الصورة والغلاف والنبذة تجي من القناة إذا تركتها فاضية.',
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

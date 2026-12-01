@@ -320,12 +320,14 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
       const row = artistRow(data);
-      if (!row.name) return json({ error: 'Write the artist name.' }, 400);
+      if (!row.name && !row.channel_url) return json({ error: 'Write the artist name or add a channel link.' }, 400);
+      if (!row.name) row.name = '…'; // filled from the channel right after
       const created = await db.insert('app_artists', row);
       const artist = created[0];
       let added = 0;
       if (artist.channel_url) added = await syncArtist(env, artist).catch(() => 0);
-      return json({ artist, added });
+      const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
+      return json({ artist: fresh, added });
     }
     const artistMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)(\/sync)?$/);
     if (artistMatch) {
@@ -339,8 +341,16 @@ export async function handleAppAdmin(request, env, url, role) {
       if (request.method === 'PUT') {
         const row = artistRow(await body(request));
         if (!row.name) return json({ error: 'Write the artist name.' }, 400);
+        const before = (await db.select('app_artists', 'select=channel_url&id=eq.' + id + '&limit=1'))?.[0];
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
-        return json({ ok: true });
+        // A new or changed channel link: read it straight away.
+        let added = 0;
+        if (row.channel_url && row.channel_url !== before?.channel_url) {
+          await db.update('app_artists', 'id=eq.' + id, { channel_id: '' }, { returning: false });
+          const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
+          if (artist) added = await syncArtist(env, artist).catch(() => 0);
+        }
+        return json({ ok: true, added });
       }
       if (request.method === 'DELETE') {
         if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
@@ -440,6 +450,38 @@ async function channelIdOf(env, link) {
   return page.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
 }
 
+/** The channel's name, picture, description and banner, to fill an artist's empty fields. */
+async function channelInfo(env, link, channelId) {
+  const info = { name: '', avatar: '', bio: '', banner: '' };
+  if (env.YOUTUBE_API_KEY) {
+    try {
+      const res = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet,brandingSettings', id: channelId, key: env.YOUTUBE_API_KEY }))).json();
+      const ch = res.items?.[0];
+      if (ch) {
+        const th = ch.snippet?.thumbnails || {};
+        info.name = ch.snippet?.title || '';
+        info.bio = ch.snippet?.description || '';
+        info.avatar = (th.high || th.medium || th.default || {}).url || '';
+        info.banner = ch.brandingSettings?.image?.bannerExternalUrl ? ch.brandingSettings.image.bannerExternalUrl + '=w2120-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj' : '';
+        if (info.name && info.avatar) return info;
+      }
+    } catch { /* fall back to the page */ }
+  }
+  try {
+    const page = await (await fetch('https://www.youtube.com/channel/' + channelId, { headers: { 'accept-language': 'ar,en' } })).text();
+    const meta = (prop) => page.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1] || '';
+    const decode = (v) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    info.name ||= decode(meta('og:title'));
+    info.bio ||= decode(meta('og:description'));
+    info.avatar ||= meta('og:image').replace(/=s\d+-/, '=s800-');
+    // The banner sits in the page data; the biggest copy is listed last.
+    const banners = [...page.matchAll(/"url":"(https:\/\/yt3\.googleusercontent\.com\/[^"]+?=w\d+[^"]*)"/g)].map((m) => m[1].replace(/\\u0026/g, '&'));
+    info.banner ||= banners.length ? banners[banners.length - 1] : '';
+  } catch { /* keep what we have */ }
+  void link;
+  return info;
+}
+
 /** Every video on the channel (all of them with an API key, the latest 15 without). */
 async function channelVideos(env, channelId) {
   if (env.YOUTUBE_API_KEY) {
@@ -489,7 +531,16 @@ async function syncArtist(env, artist) {
       artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: 0,
     })), { onConflict: 'youtube_id', returning: false });
   }
-  await db.update('app_artists', 'id=eq.' + Number(artist.id), { channel_id: channelId, synced_at: new Date().toISOString() }, { returning: false });
+  // Fill whatever the artist is missing from the channel itself. Anything typed in the dashboard stays.
+  const patch = { channel_id: channelId, synced_at: new Date().toISOString() };
+  if (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…') {
+    const info = await channelInfo(env, artist.channel_url, channelId);
+    if ((!artist.name || artist.name === '…') && info.name) patch.name = info.name.slice(0, 80);
+    if (!artist.avatar_url && info.avatar) patch.avatar_url = info.avatar;
+    if (!artist.cover_url && info.banner) patch.cover_url = info.banner;
+    if (!artist.bio && info.bio) patch.bio = info.bio.slice(0, 1500);
+  }
+  await db.update('app_artists', 'id=eq.' + Number(artist.id), patch, { returning: false });
   return fresh.length;
 }
 
