@@ -79,7 +79,8 @@ export default function SettingsScreen() {
         {account.listener
           ? <>
               {item(t('profile'), () => router.push('/profile'))}
-              {item(t('signOut'), () => { account.signOut(); router.back(); })}
+              {item(t('switchAccount'), () => router.push('/who'))}
+              {item(t('signOut'), () => { account.signOut(); })}
               {item(t('deleteAccount'), () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [
                 { text: t('cancel'), style: 'cancel' },
                 { text: t('delete'), style: 'destructive', onPress: () => account.deleteAccount().then(() => router.back()).catch(() => {}) },

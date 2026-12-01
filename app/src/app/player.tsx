@@ -27,6 +27,7 @@ export default function PlayerScreen() {
   const row = useRow();
   const [showQueue, setShowQueue] = useState(false);
   const track = player.current;
+  const who = catalog.artistOf(track);
   // The cover settles back a little when paused and grows when playing, like music apps.
   const rest = flags.movingCover ? 0.86 : 1;
   const coverScale = useSharedValue(player.playing ? 1 : rest);
@@ -75,7 +76,7 @@ export default function PlayerScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
           <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('cancel')}><Icon name="chevron-down" size={28} /></Press>
-          <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{catalog.artist.name}</T>
+          <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>
           <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
         </View>
 
@@ -88,7 +89,7 @@ export default function PlayerScreen() {
         <View style={[row, { gap: 12 }]}>
           <View style={{ flex: 1 }}>
             <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
-            <T muted size={15}>{catalog.artist.name}</T>
+            <T muted size={15}>{who.name}</T>
           </View>
           <Press onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
             <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
@@ -146,14 +147,14 @@ export default function PlayerScreen() {
           </View>
         )}
 
-        <Press onPress={() => { router.back(); router.push('/artist'); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
-          {catalog.artist.cover || catalog.artist.avatar ? (
-            <Image source={{ uri: catalog.artist.cover || catalog.artist.avatar }} style={{ width: '100%', height: 180 }} contentFit="cover" />
+        <Press onPress={() => { router.back(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
+          {who.cover || who.avatar ? (
+            <Image source={{ uri: who.cover || who.avatar }} style={{ width: '100%', height: 180 }} contentFit="cover" />
           ) : null}
           <View style={{ padding: 16, gap: 6 }}>
             <T weight="bold" size={16}>{t('about')}</T>
-            <T weight="bold" size={18}>{catalog.artist.name}</T>
-            {catalog.artist.bio ? <T muted size={14} numberOfLines={3}>{catalog.artist.bio}</T> : null}
+            <T weight="bold" size={18}>{who.name}</T>
+            {who.bio ? <T muted size={14} numberOfLines={3}>{who.bio}</T> : null}
           </View>
         </Press>
       </ScrollView>

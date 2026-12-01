@@ -7,7 +7,8 @@ import { Cover, Press, T } from './ui';
 
 export function Card({ track, onPress, size = 150 }: { track: Track; onPress: () => void; size?: number }) {
   const { t } = useSettings();
-  const { artist } = useCatalog();
+  const { artistOf } = useCatalog();
+  const artist = artistOf(track);
   return (
     <Press onPress={onPress} scaleTo={0.95} style={{ width: size }}>
       <Cover uri={track.cover} size={size} radius={4} />

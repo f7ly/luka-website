@@ -1,6 +1,6 @@
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
@@ -16,7 +16,15 @@ import { SettingsProvider, useSettings } from '../lib/settings';
 
 function Shell() {
   const { colors, ready } = useSettings();
-  const { token } = useAccount();
+  const { token, ready: accountReady, saved } = useAccount();
+  const segments = useSegments();
+  // Nobody uses the app without an account: the welcome screen, or "Who's listening?" first.
+  useEffect(() => {
+    if (!accountReady) return;
+    const place = segments[0] as string | undefined;
+    const outside = place === 'welcome' || place === 'who' || place === 'account';
+    if (!token && !outside) router.replace(saved.length ? '/who' : '/welcome');
+  }, [accountReady, token, saved.length, segments]);
   const catalog = useCatalog();
   const player = usePlayer();
 
@@ -27,14 +35,16 @@ function Shell() {
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
   }), [catalog, player]);
 
-  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
       <StatusBar style={colors.dark ? 'light' : 'dark'} />
       <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom', gestureEnabled: true }} />
-        <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="account" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="who" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
       </Stack>

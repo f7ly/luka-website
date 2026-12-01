@@ -47,7 +47,7 @@ function shuffled<T>(list: T[], keepFirst?: T) {
 }
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { artist } = useCatalog();
+  const { artistOf } = useCatalog();
   const playlistRef = useRef<AudioPlaylist | null>(null);
   const [base, setBase] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -60,7 +60,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const queueRef = useRef<Track[]>([]);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepEndRef = useRef(false);
-  const artistName = artist.name;
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
@@ -75,10 +74,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const showOnLockScreen = useCallback((track: Track | undefined, first = false) => {
     const playlist = playlistRef.current;
     if (!playlist || !track) return;
-    const metadata = { title: track.title, artist: artistName, albumTitle: 'LuKa', artworkUrl: track.cover || artist.avatar || undefined };
+    const who = artistOf(track);
+    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKa', artworkUrl: track.cover || who.avatar || undefined };
     if (first) playlist.setActiveForLockScreen(true, metadata, { showNextTrack: true, showPreviousTrack: true });
     else playlist.updateLockScreenMetadata(metadata);
-  }, [artistName, artist.avatar]);
+  }, [artistOf]);
 
   const remember = useCallback((id: number) => {
     setHistory((list) => {
