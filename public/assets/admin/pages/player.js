@@ -5,13 +5,13 @@
  * automatically from links.
  */
 import { api, previewLink, uploadFile } from '../core/api.js';
-import { $, fileOf, formValues, html, render } from '../core/dom.js';
+import { $, fileOf, formValues, html, raw, render } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
 import {
-  badge, button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, openModal,
-  pageHeading, select, statusLine, table, textarea, thumb, toast,
+  badge, button, cancelButton, closeModal, confirmAction, fileInput, formActions, input, openModal,
+  pageHeading, segmented, statusLine, textarea, thumb, toast,
 } from '../core/ui.js';
 
 const COLLECTIONS = {
@@ -30,34 +30,55 @@ const isYouTube = (url) => { try { return YOUTUBE_HOSTS.includes(new URL(url).ho
 const isUploaded = (url) => /^\/media\//.test(url || '');
 const sourceOf = (item) => (item.external_url ? 'platform' : item.media_url && !isUploaded(item.media_url) ? 'direct' : 'upload');
 
+const ICONS = {
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14 7 3 3"/></svg>',
+  remove: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg>',
+};
+const iconButton = (action, id, label, extra = '') => html`
+  <button class="icon-btn ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${raw(ICONS[action])}</button>`;
+
+/** What kind of source the item plays from, in a few plain words. */
+function sourceLabel(item) {
+  if (item.external_url) {
+    try {
+      const host = new URL(item.external_url).hostname;
+      if (host.includes('spotify')) return 'Spotify';
+      if (host.includes('apple')) return 'Apple Music';
+      if (YOUTUBE_HOSTS.includes(host)) return 'YouTube';
+    } catch { /* fall through */ }
+    return t('Streaming link');
+  }
+  if (item.media_url) return isUploaded(item.media_url) ? fileName(item.media_url) : t('Direct link');
+  return t('No file');
+}
+
 async function load(view, params) {
   collection = COLLECTIONS[params.collection] ? params.collection : 'audio';
   ({ items = [] } = await api(`/api/admin/studio-library?category=${collection}`));
 
   const rows = items.map((item) => html`
-    <tr>
-      <td><div class="title-cell">${thumb(item.artwork_url, '♫')}
-        <div class="grow"><span class="table-title">${item.title || t('Untitled')}</span>
-        <small>${fileName(item.media_url) || (item.external_url ? t('Streaming link') : t('No file'))}</small></div></div></td>
-      <td>${badge(Number(item.published) ? 'published' : 'draft')}</td>
-      <td>${item.sort_order ?? 0}</td>
-      <td><div class="row-actions">
-        ${button(t('Edit'), { action: 'edit', id: item.id, kind: 'small' })}
-        ${button(t('Delete'), { action: 'remove', id: item.id, kind: 'small danger' })}
-      </div></td>
-    </tr>`);
+    <li class="media-row">
+      ${thumb(item.artwork_url, '♫')}
+      <div class="media-info">
+        <b>${item.title || t('Untitled')}</b>
+        <div class="media-meta">${badge(Number(item.published) ? 'published' : 'draft')}<small>${sourceLabel(item)}${item.sort_order ? ` · ${t('Order')} ${item.sort_order}` : ''}</small></div>
+      </div>
+      <div class="media-actions">
+        ${iconButton('edit', item.id, t('Edit'))}
+        ${iconButton('remove', item.id, t('Delete'), 'danger')}
+      </div>
+    </li>`);
 
   render(view, html`
     ${pageHeading(t('Player'), { actions: button(t('Add to player'), { action: 'add', kind: 'primary' }) })}
-    <div class="toolbar">
-      <div class="tabs" role="tablist">
-        ${Object.entries(COLLECTIONS).map(([key, info]) => html`
-          <button class="btn tab ${key === collection ? 'active' : ''}" type="button" role="tab"
-            aria-selected="${key === collection}" data-action="collection" data-id="${key}">${t(info.name)}</button>`)}
-      </div>
-      <span class="muted">${t(COLLECTIONS[collection].note)} ${t('{n} items', { n: num(items.length) })}</span>
+    <div class="segmented segmented-tabs" role="tablist">
+      ${Object.entries(COLLECTIONS).map(([key, info]) => html`
+        <button class="seg" type="button" role="tab" aria-selected="${key === collection}" data-action="collection" data-id="${key}">${t(info.name)}</button>`)}
     </div>
-    ${items.length ? table([t('Title'), t('Status'), t('Order'), ''], rows) : empty(t('Nothing here yet'))}`);
+    <p class="muted list-note">${t(COLLECTIONS[collection].note)} ${t('{n} items', { n: num(items.length) })}</p>
+    ${items.length
+      ? html`<ul class="media-list">${rows}</ul>`
+      : html`<div class="empty-state"><b>${t('Nothing here yet')}</b><span>${t('Use Add to put the first one in.')}</span></div>`}`);
 }
 
 /* ---------- Form ---------- */
@@ -79,24 +100,25 @@ function openItemForm(item = {}) {
   const modal = openModal(item.id ? t('Edit item') : t('Add to player'), html`
     <form id="playerForm" data-id="${item.id || ''}" novalidate>
       <div class="form-grid">
-        ${select(t('Collection'), 'category', kind, Object.entries(COLLECTIONS).map(([key, info]) => [key, t(info.name)]))}
-        ${select(t('How do you want to add it?'), 'source_mode', sourceOf(item), [
-          ['upload', t('Upload a file')], ['platform', t('Spotify or Apple Music link')], ['direct', t('YouTube link or direct audio link')],
+        ${segmented(t('Collection'), 'category', kind, Object.entries(COLLECTIONS).map(([key, info]) => [key, t(info.name)]))}
+        ${segmented(t('How do you want to add it?'), 'source_mode', sourceOf(item), [
+          ['upload', t('Upload a file')], ['platform', t('Spotify / Apple Music')], ['direct', t('YouTube / direct link')],
         ])}
-        ${input(t('Title (optional)'), 'title', item.title)}
-        ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
-        ${textarea(t('Description (optional)'), 'description', item.description)}
         ${linkLookup('platform', t('Spotify or Apple Music link'), 'https://open.spotify.com/track/…', item.external_url)}
         ${linkLookup('direct', t('YouTube link or direct audio link'), 'https://youtu.be/…', isUploaded(item.media_url) ? '' : item.media_url)}
         <div class="field wide" data-source="upload">
           ${fileInput(audio ? t('Audio file') : t('Media file'), 'media_file', audio ? AUDIO_TYPES : 'audio/*,video/*,image/*', {
+            wide: false, compact: true,
             hint: item.media_url && isUploaded(item.media_url) ? `${t('Current file:')} ${fileName(item.media_url)}` : '',
           })}
         </div>
         <input type="hidden" name="uploaded_url" value="${isUploaded(item.media_url) ? item.media_url : ''}">
         <input type="hidden" name="artwork_url" value="${item.artwork_url || ''}">
-        ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
-        ${select(t('Visibility'), 'published', String(item.published ?? 1), [['1', t('Published')], ['0', t('Draft')]])}
+        ${input(t('Title (optional)'), 'title', item.title)}
+        ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
+        ${textarea(t('Description (optional)'), 'description', item.description, { rows: 3 })}
+        ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+        ${segmented(t('Visibility'), 'published', String(item.published ?? 1), [['1', t('Published')], ['0', t('Draft')]])}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
@@ -106,7 +128,7 @@ function openItemForm(item = {}) {
   const showSource = () => {
     form.querySelectorAll('[data-source]').forEach((field) => { field.hidden = field.dataset.source !== form.elements.source_mode.value; });
   };
-  form.elements.source_mode.addEventListener('change', showSource);
+  form.addEventListener('change', (event) => { if (event.target.name === 'source_mode') showSource(); });
   showSource();
 
   form.addEventListener('click', (event) => {

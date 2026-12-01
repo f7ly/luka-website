@@ -111,9 +111,19 @@ export const select = (label, name, value, options, { wide = false, hint = '' } 
     ${hintLine(hint)}
   </div>`;
 
-/** File inputs are turned into drag-and-drop zones automatically (see dropzone.js). */
-export const fileInput = (label, name, accept, { hint = '', wide = true, required = false } = {}) => html`
+/** A row of choices where exactly one is picked. options: [[value, label], …] */
+export const segmented = (label, name, value, options, { wide = true } = {}) => html`
   <div class="field ${wide ? 'wide' : ''}">
+    <span class="field-label" id="${fieldId(name)}_label">${label}</span>
+    <div class="segmented" role="radiogroup" aria-labelledby="${fieldId(name)}_label">
+      ${options.map(([optionValue, optionLabel]) => html`
+        <label><input type="radio" name="${name}" value="${optionValue}" ${String(optionValue) === String(value) ? raw('checked') : ''}><span>${optionLabel}</span></label>`)}
+    </div>
+  </div>`;
+
+/** File inputs are turned into drag-and-drop zones automatically (see dropzone.js). */
+export const fileInput = (label, name, accept, { hint = '', wide = true, required = false, compact = false } = {}) => html`
+  <div class="field ${wide ? 'wide' : ''} ${compact ? 'compact' : ''}">
     <label>${label}</label>
     <input type="file" name="${name}" accept="${accept}" ${required ? raw('required') : ''}>
     ${hintLine(hint)}
