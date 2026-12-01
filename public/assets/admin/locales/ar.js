@@ -609,7 +609,10 @@ export default {
   "Private to you. Not shown on the website.": "خاص فيك، ما يظهر في الموقع.",
   "Profile": "البروفايل",
   "Promo": "الترويج",
-  "Server": "السيرفر"
+  "Server": "السيرفر",
+  "Refresh": "تحديث",
+  "Refreshing…": "جاري التحديث…",
+  "Refresh the dashboard? Anything you have not saved will be lost.": "نحدّث اللوحة؟ أي شي ما حفظته بيضيع.",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

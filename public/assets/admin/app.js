@@ -20,12 +20,18 @@ import { closePreview, handlePreviewClick } from './core/preview.js';
 import { watchFileInputs } from './core/dropzone.js';
 import { currentPage, go, onPageChange, reload, setUnauthorizedHandler, show, startRouter } from './core/router.js';
 import { can, isSignedIn, refreshSession, signIn, signOut } from './core/session.js';
-import { closeModal, toast } from './core/ui.js';
+import { closeModal, confirmAction, toast } from './core/ui.js';
 
 /* ---------- Shell actions (available on every page) ---------- */
 
 const shellActions = {
   reload: () => reload(),
+  refresh: async (id, el) => {
+    if ($('#modalRoot').children.length && !(await confirmAction(t('Refresh the dashboard? Anything you have not saved will be lost.'), { label: t('Refresh') }))) return;
+    el.classList.add('is-spinning');
+    toast(t('Refreshing…'));
+    setTimeout(() => location.reload(), 350);
+  },
   logout: () => leaveStudio(),
   menu: () => $('#sidebar').classList.toggle('open'),
   'toggle-lang': () => setLang(lang() === 'ar' ? 'en' : 'ar'),

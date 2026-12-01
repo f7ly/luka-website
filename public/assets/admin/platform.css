@@ -597,3 +597,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .modal .form-actions { justify-content: flex-start; }
 .modal .form-actions .btn.primary { order: -1; }
 html[dir="ltr"] .modal .form-actions { flex-direction: row-reverse; }
+
+.icon-btn.is-spinning svg { animation: refreshSpin .7s cubic-bezier(.4, 0, .2, 1) infinite; }
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.is-spinning svg { animation: none; } }
