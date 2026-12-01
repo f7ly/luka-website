@@ -53,17 +53,19 @@ export const Preloader = {
     setTimeout(() => this.hide(), CONFIG.animations.preloaderFallback);
   },
 
-  hide() {
+  /**
+   * Fades the intro out while the page (or the maintenance screen) fades in
+   * underneath, so there is no black gap between the two.
+   */
+  async hide() {
     if (this.hasHidden || !this.element) return;
     this.hasHidden = true;
     clearTimeout(this.creditTimer);
+    await this.finish();
+    document.body.classList.remove('is-loading');
+    document.body.classList.add('is-loaded');
     this.element.classList.add('hidden');
-    setTimeout(() => {
-      if (this.element) this.element.style.display = 'none';
-      document.body.classList.remove('is-loading');
-      document.body.classList.add('is-loaded');
-      this.finish();
-    }, 1150);
+    setTimeout(() => { if (this.element) this.element.style.display = 'none'; }, 1150);
   },
 
   async finish() {
@@ -121,6 +123,8 @@ export const Preloader = {
     const isArabic = document.documentElement.lang === 'ar';
     const badge = createElement('div', 'owner-preview-badge',
       isArabic ? 'أنت تشوف الموقع، الزوار يشوفون الصيانة' : 'You can see the site. Visitors see maintenance.');
+    badge.dataset.en = 'You can see the site. Visitors see maintenance.';
+    badge.dataset.ar = 'أنت تشوف الموقع، الزوار يشوفون الصيانة';
     badge.setAttribute('role', 'status');
     document.body.appendChild(badge);
   },
