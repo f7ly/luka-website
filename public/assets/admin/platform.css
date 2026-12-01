@@ -562,18 +562,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .media-meta .badge { padding: 2px 9px; font-size: 12px; }
 .media-meta small { color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .media-actions { display: flex; gap: 6px; }
-.icon-btn {
+.row-btn {
   display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
   border: 1px solid var(--edge); border-radius: 50%; background: rgba(255,255,255,.05); box-shadow: var(--lit);
   color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: transform .4s var(--spring), background .25s, color .25s, border-color .25s;
 }
-.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.icon-btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(255,255,255,.12); }
-.icon-btn:active { transform: scale(.88); transition-duration: .1s; }
-.icon-btn.danger { color: #ff9a92; }
-.icon-btn.danger:hover { background: var(--bad-soft); border-color: rgba(255,69,58,.35); }
-.icon-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.row-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.row-btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(255,255,255,.12); }
+.row-btn:active { transform: scale(.88); transition-duration: .1s; }
+.row-btn.danger { color: #ff9a92; }
+.row-btn.danger:hover { background: var(--bad-soft); border-color: rgba(255,69,58,.35); }
+.row-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .empty-state span { color: var(--dim); }
 
 /* ---------- Add dialog ---------- */
@@ -592,7 +592,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .modal .form-actions .btn.primary { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .media-row, .icon-btn, .segmented label span, .segmented .seg { transition-duration: .01s; }
+  .media-row, .row-btn, .segmented label span, .segmented .seg { transition-duration: .01s; }
 }
 .modal .form-actions { justify-content: flex-start; }
 .modal .form-actions .btn.primary { order: -1; }

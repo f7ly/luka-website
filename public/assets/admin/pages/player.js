@@ -34,8 +34,8 @@ const ICONS = {
   edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14 7 3 3"/></svg>',
   remove: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg>',
 };
-const iconButton = (action, id, label, extra = '') => html`
-  <button class="icon-btn ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${raw(ICONS[action])}</button>`;
+const rowButton = (action, id, label, extra = '') => html`
+  <button class="row-btn ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${raw(ICONS[action])}</button>`;
 
 /** What kind of source the item plays from, in a few plain words. */
 function sourceLabel(item) {
@@ -64,8 +64,8 @@ async function load(view, params) {
         <div class="media-meta">${badge(Number(item.published) ? 'published' : 'draft')}<small>${sourceLabel(item)}${item.sort_order ? ` · ${t('Order')} ${item.sort_order}` : ''}</small></div>
       </div>
       <div class="media-actions">
-        ${iconButton('edit', item.id, t('Edit'))}
-        ${iconButton('remove', item.id, t('Delete'), 'danger')}
+        ${rowButton('edit', item.id, t('Edit'))}
+        ${rowButton('remove', item.id, t('Delete'), 'danger')}
       </div>
     </li>`);
 
