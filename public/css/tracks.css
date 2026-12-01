@@ -133,3 +133,40 @@ html, .lib-body { max-width: 100%; overflow-x: clip; }
   .sheet .track-page { padding-inline: calc((100% - 560px) / 2); }
   .sheet .freq-solo .freq-cover { width: min(100%, 50vh); }
 }
+
+/* Phones: proportions of the Spotify app's now-playing screen. */
+@media (max-width: 600px) {
+  .sheet .track-page { padding: max(10px, env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
+  .sheet .np-top { grid-template-columns: 40px minmax(0, 1fr) 40px; margin-bottom: 6px; }
+  .sheet .np-heading { font-size: 14px; }
+  .sheet .track-stage { padding-top: 22px; }
+  .sheet .freq-solo .freq-glass { gap: 34px; }
+  .sheet .freq-solo .freq-cover { width: 100%; border-radius: 8px; }
+  .sheet .freq-solo .freq-body { gap: 18px; }
+  .sheet .freq-solo .freq-meta strong { font-size: 24px; -webkit-line-clamp: 1; }
+  .sheet .freq-solo .freq-meta span { font-size: 16px; }
+  .sheet .freq-solo .freq-seek { font-size: 12px; }
+  .sheet .freq-solo .freq-transport { justify-content: space-between; padding: 0 22px; }
+  .sheet .freq-solo .freq-btn:not(.freq-btn-main) { width: 52px; height: 52px; }
+  .sheet .freq-solo .freq-btn:not(.freq-btn-main) svg { width: 34px; height: 34px; }
+  .sheet .freq-solo .freq-btn-main { width: 68px; height: 68px; }
+  .sheet .freq-solo .freq-btn-main svg { width: 30px; height: 30px; }
+  .lib-hero { height: 42vh; min-height: 280px; padding: 0 16px 16px; }
+  .lib-name { font-size: 48px; }
+  .lib-bar { padding: 12px 16px 4px; }
+  .lib-section { padding: 6px 8px 0; }
+  .lib-heading { font-size: 20px; margin: 12px 8px 10px; }
+  .lib-row { grid-template-columns: 22px 48px minmax(0, 1fr); gap: 12px; padding: 6px 8px; }
+  .lib-cover { width: 48px; height: 48px; }
+}
+@media (max-width: 600px) {
+  .sheet .track-stage { padding-top: clamp(28px, 7vh, 64px); }
+  .sheet .freq-solo .freq-glass { gap: clamp(34px, 6vh, 56px); }
+  .sheet .freq-solo .freq-body { gap: 22px; }
+  .sheet .freq-solo .freq-controls { margin-top: 4px; }
+  .sheet .np-more { margin-top: 40px; }
+}
+@media (max-width: 600px) {
+  .sheet .freq-solo .freq-meta strong { font-size: 22px; }
+  .sheet .freq-solo .freq-meta span { font-size: 14px; }
+}
