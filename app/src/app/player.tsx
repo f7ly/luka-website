@@ -3,7 +3,8 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
@@ -13,6 +14,7 @@ import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { clock, usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { spring } from '../lib/theme';
 
 export default function PlayerScreen() {
   const { t, colors } = useSettings();
@@ -25,6 +27,12 @@ export default function PlayerScreen() {
   const row = useRow();
   const [showQueue, setShowQueue] = useState(false);
   const track = player.current;
+  // The cover settles back a little when paused and grows when playing, like music apps.
+  const coverScale = useSharedValue(player.playing ? 1 : 0.86);
+  useEffect(() => { coverScale.value = withSpring(player.playing ? 1 : 0.86, spring); }, [player.playing, coverScale]);
+  const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
+  const heart = useSharedValue(1);
+  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   if (!track) {
     return (
@@ -71,9 +79,9 @@ export default function PlayerScreen() {
         </View>
 
         <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
-          <View style={{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }}>
+          <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
             <Cover uri={track.cover} size={cover} radius={10} />
-          </View>
+          </Animated.View>
         </View>
 
         <View style={[row, { gap: 12 }]}>
@@ -81,8 +89,8 @@ export default function PlayerScreen() {
             <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
             <T muted size={15}>{catalog.artist.name}</T>
           </View>
-          <Press onPress={() => account.toggleLike(track.id)} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
-            <Icon name={liked ? 'heart' : 'heart-outline'} size={28} />
+          <Press onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
+            <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
           </Press>
         </View>
 

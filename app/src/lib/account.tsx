@@ -16,6 +16,8 @@ type Account = {
   toggleLike: (id: number) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
+  signInWithApple: (identityToken: string, name: string) => Promise<void>;
+  rename: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   createPlaylist: (name: string) => Promise<Playlist>;
@@ -88,6 +90,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       signIn: async (email, password) => begin(await api('/api/app/login', { method: 'POST', body: { email, password } })),
       signUp: async (name, email, password) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password } })),
+      signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
+      rename: async (name) => {
+        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });
+        setListener(updated);
+      },
       signOut: async () => {
         try { await call('/api/app/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
         await SecureStore.deleteItemAsync(TOKEN_KEY);

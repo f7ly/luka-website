@@ -34,7 +34,7 @@ for(const route of ['/api/login','/api/team/login','/api/team/accept','/api/sess
 }
 assert.ok(worker.includes('getAdminSession')&&worker.includes("role==='analyst'")&&worker.includes("role==='support'")&&worker.includes("role==='editor'"),'Worker must enforce server-side role-based access');
 assert.ok(worker.includes("auth/v1/invite?redirect_to=")&&worker.includes("auth/v1/token?grant_type=password"),'Team access must use Supabase Auth invitations and password login');
-assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile_config' ? 12000"),'Worker must persist structured artist profile config');
+assert.ok(worker.includes("'profile_config'")&&worker.includes("['profile_config', 'app_config'].includes(key) ? 12000"),'Worker must persist structured artist profile config');
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase rather than D1');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 

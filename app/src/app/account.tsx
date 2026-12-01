@@ -1,6 +1,7 @@
 // Account and settings: sign in or create an account, language, look, alerts, sign out.
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T, useRow } from '../components/ui';
@@ -33,6 +34,20 @@ export default function AccountScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [apple, setApple] = useState(false);
+  useEffect(() => { AppleAuthentication.isAvailableAsync().then(setApple).catch(() => setApple(false)); }, []);
+  // Once signed in, this screen hands over to the profile.
+  useEffect(() => { if (account.listener) router.replace('/profile'); }, [account.listener]);
+
+  const withApple = async () => {
+    try {
+      const credential = await AppleAuthentication.signInAsync({ requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL] });
+      const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
+      if (credential.identityToken) await account.signInWithApple(credential.identityToken, name);
+    } catch (problem: any) {
+      if (problem?.code !== 'ERR_REQUEST_CANCELED') setError(problem?.message || t('tryAgain'));
+    }
+  };
 
   const field = (label: string, value: string, onChange: (v: string) => void, extra: object = {}) => (
     <View style={{ gap: 6 }}>
@@ -74,6 +89,16 @@ export default function AccountScreen() {
         ) : (
           <View style={{ gap: 14 }}>
             <T muted size={14}>{t('signInToSave')}</T>
+            {apple && (
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                buttonStyle={colors.dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                cornerRadius={26}
+                style={{ height: 52 }}
+                onPress={withApple}
+              />
+            )}
+            {apple && <T muted size={13} style={{ textAlign: 'center' }}>{t('orEmail')}</T>}
             {mode === 'up' && field(t('name'), name, setName, { autoComplete: 'name', textContentType: 'name' })}
             {field(t('email'), email, setEmail, { autoCapitalize: 'none', keyboardType: 'email-address', autoComplete: 'email', textContentType: 'emailAddress' })}
             {field(t('password'), password, setPassword, { secureTextEntry: true, autoComplete: mode === 'in' ? 'current-password' : 'new-password', textContentType: mode === 'in' ? 'password' : 'newPassword' })}

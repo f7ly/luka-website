@@ -31,6 +31,7 @@ type Player = {
   setShuffle: (on: boolean) => void;
   cycleRepeat: () => void;
   setSleep: (minutes: number | 'end' | null) => void;
+  clearHistory: () => void;
 };
 
 const HISTORY_KEY = 'luka.history';
@@ -193,6 +194,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const clearHistory = useCallback(() => { setHistory([]); AsyncStorage.removeItem(HISTORY_KEY).catch(() => {}); }, []);
+
   const value = useMemo<Player>(() => ({
     current, queue, index,
     playing: Boolean(status.playing),
@@ -200,8 +203,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     position: status.currentTime ?? 0,
     duration: status.duration ?? 0,
     shuffle, repeat, sleepAt, sleepAtEnd, history,
-    playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep,
-  }), [current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
+    playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
+  }), [clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

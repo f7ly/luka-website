@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, handleAppApi } from './app-api.js';
+import { announceRelease, handleAppAdmin, handleAppApi } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -1107,6 +1107,8 @@ export default {
         if (role==='support' && (!path.startsWith('/api/admin/tickets') || !['GET','HEAD','OPTIONS','PUT'].includes(request.method))) return json({error:'ليس لديك صلاحية لهذا القسم.'},403);
         const editorWriteAllowed=['/api/admin/content','/api/admin/releases','/api/admin/studio-library','/api/admin/upload','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/settings'].some(prefix=>path===prefix||path.startsWith(prefix+'/'));
         if (role==='editor' && (path.startsWith('/api/admin/tickets') || (!isRead && !editorWriteAllowed))) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
+        // The App page in LuKa Studio: listeners and alerts.
+        if (path.startsWith('/api/admin/app/')) return await handleAppAdmin(request, env, url, role);
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
@@ -1612,7 +1614,7 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text', 'profile_config', 'maintenance_mode', 'intro_enabled'
+            'footer_text', 'profile_config', 'maintenance_mode', 'intro_enabled', 'app_config'
           ];
           if (!['owner','admin'].includes(role) && Object.keys(body).some(key => ADMIN_ONLY_SETTING_KEYS.includes(key))) {
             return json({ error: 'المالك أو المدير فقط يستطيع تشغيل أو إيقاف وضع الصيانة.' }, 403);
@@ -1622,7 +1624,7 @@ export default {
           }
           const rows = Object.entries(body)
             .filter(([key]) => allowed.includes(key))
-            .map(([key, value]) => ({ key, value: cleanText(value, key === 'profile_config' ? 12000 : 1500) }));
+            .map(([key, value]) => ({ key, value: cleanText(value, ['profile_config', 'app_config'].includes(key) ? 12000 : 1500) }));
           if (rows.length) {
             const supabase = createSupabase(env);
             await supabase.upsert('settings', rows, { onConflict: 'key', returning: false });
