@@ -41,9 +41,10 @@ function Shell() {
 }
 
 export default function RootLayout() {
-  const [grotesk] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
-  const [cairo] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
-  if (!grotesk || !cairo) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+  const [grotesk, groteskError] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
+  const [cairo, cairoError] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
+  // If a font cannot load, carry on with the system font instead of a blank screen.
+  if ((!grotesk && !groteskError) || (!cairo && !cairoError)) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
