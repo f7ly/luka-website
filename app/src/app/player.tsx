@@ -1,0 +1,153 @@
+// Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
+// sleep timer, share, what plays next, and the artist card underneath.
+import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useState } from 'react';
+import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Slider } from '../components/Slider';
+import { shareTrack, useTrackMenu } from '../components/TrackMenu';
+import { Cover, Icon, Press, T, useRow } from '../components/ui';
+import { useAccount } from '../lib/account';
+import { useCatalog } from '../lib/catalog';
+import { clock, usePlayer } from '../lib/player';
+import { useSettings } from '../lib/settings';
+
+export default function PlayerScreen() {
+  const { t, colors } = useSettings();
+  const player = usePlayer();
+  const account = useAccount();
+  const catalog = useCatalog();
+  const menu = useTrackMenu();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const row = useRow();
+  const [showQueue, setShowQueue] = useState(false);
+  const track = player.current;
+
+  if (!track) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <T muted>{t('nothingYet')}</T>
+      </View>
+    );
+  }
+
+  const side = 24;
+  const cover = Math.min(width - side * 2, 420);
+  const liked = account.isLiked(track.id);
+  const sleepLabel = player.sleepAtEnd ? t('endOfTrack') : player.sleepAt ? t('sleepSet', { n: Math.max(1, Math.round((player.sleepAt - Date.now()) / 60000)) }) : '';
+
+  const chooseSleep = () => {
+    const choices: [string, number | 'end' | null][] = [
+      [t('minutes', { n: 15 }), 15], [t('minutes', { n: 30 }), 30], [t('minutes', { n: 60 }), 60],
+      [t('endOfTrack'), 'end'], [t('sleepOff'), null],
+    ];
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: t('sleepTimer'), options: [...choices.map(([label]) => label), t('cancel')], cancelButtonIndex: choices.length },
+        (i) => { if (i < choices.length) player.setSleep(choices[i][1]); },
+      );
+    } else {
+      Alert.alert(t('sleepTimer'), undefined, choices.map(([label, value]) => ({ text: label, onPress: () => player.setSleep(value) })));
+    }
+  };
+
+  const upNext = player.queue.slice(player.index + 1);
+  const dim = colors.dark ? 'rgba(255,255,255,0.55)' : 'rgba(17,17,17,0.5)';
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* The cover's colours wash over the background. */}
+      {track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', width: '100%', height: '70%' }} blurRadius={60} contentFit="cover" /> : null}
+      <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.35)' : 'rgba(246,246,247,0.45)', colors.bg]} locations={[0, 0.75]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
+        <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
+          <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('cancel')}><Icon name="chevron-down" size={28} /></Press>
+          <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{catalog.artist.name}</T>
+          <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
+        </View>
+
+        <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
+          <View style={{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }}>
+            <Cover uri={track.cover} size={cover} radius={10} />
+          </View>
+        </View>
+
+        <View style={[row, { gap: 12 }]}>
+          <View style={{ flex: 1 }}>
+            <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
+            <T muted size={15}>{catalog.artist.name}</T>
+          </View>
+          <Press onPress={() => account.toggleLike(track.id)} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
+            <Icon name={liked ? 'heart' : 'heart-outline'} size={28} />
+          </Press>
+        </View>
+
+        <View style={{ marginTop: 16 }}>
+          <Slider value={player.position} max={player.duration} onSeek={player.seek} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' }}>
+            <T muted size={12} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(player.position)}</T>
+            <T muted size={12} style={{ textAlign: 'right', writingDirection: 'ltr' }}>-{clock(Math.max(0, player.duration - player.position))}</T>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, direction: 'ltr' }}>
+          <Press onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')}>
+            <Icon name="shuffle" size={26} color={player.shuffle ? colors.text : dim} />
+            {player.shuffle && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text, marginTop: 3 }} />}
+          </Press>
+          <Press onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
+          <Press onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
+            style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={player.playing ? 'pause' : 'play'} size={32} color={colors.accentText} />
+          </Press>
+          <Press onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="play-skip-forward" size={34} /></Press>
+          <Press onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')}>
+            <View>
+              <Icon name="repeat" size={26} color={player.repeat === 'none' ? dim : colors.text} />
+              {player.repeat === 'single' && <T weight="bold" size={9} style={{ position: 'absolute', right: -4, top: -4, textAlign: 'center' }}>1</T>}
+            </View>
+            {player.repeat !== 'none' && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text, marginTop: 3 }} />}
+          </Press>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, direction: 'ltr' }}>
+          <Press onPress={chooseSleep} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('sleepTimer')}>
+            <Icon name="timer-outline" size={22} color={sleepLabel ? colors.text : dim} />
+            {sleepLabel ? <T size={12}>{sleepLabel}</T> : null}
+          </Press>
+          <View style={{ flexDirection: 'row', gap: 26 }}>
+            <Press onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
+            <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
+          </View>
+        </View>
+
+        {showQueue && (
+          <View style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 8 }}>
+            <T weight="bold" size={16} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>{t('upNext')}</T>
+            {upNext.length ? upNext.map((item, i) => (
+              <Press key={`${item.id}-${i}`} onPress={() => player.jumpTo(player.index + 1 + i)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6 }]}>
+                <Cover uri={item.cover} size={42} radius={4} />
+                <T weight="medium" size={15} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
+              </Press>
+            )) : <T muted size={14} style={{ paddingHorizontal: 14, paddingBottom: 8 }}>{t('nothingYet')}</T>}
+          </View>
+        )}
+
+        <Press onPress={() => { router.back(); router.push('/artist'); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
+          {catalog.artist.cover || catalog.artist.avatar ? (
+            <Image source={{ uri: catalog.artist.cover || catalog.artist.avatar }} style={{ width: '100%', height: 180 }} contentFit="cover" />
+          ) : null}
+          <View style={{ padding: 16, gap: 6 }}>
+            <T weight="bold" size={16}>{t('about')}</T>
+            <T weight="bold" size={18}>{catalog.artist.name}</T>
+            {catalog.artist.bio ? <T muted size={14} numberOfLines={3}>{catalog.artist.bio}</T> : null}
+          </View>
+        </Press>
+      </ScrollView>
+    </View>
+  );
+}

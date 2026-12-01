@@ -1,0 +1,132 @@
+// Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api } from './api';
+
+export type Listener = { id: number; email: string; name: string };
+export type Playlist = { id: number; name: string; items: number[] };
+
+type Account = {
+  listener: Listener | null;
+  token: string | null;
+  likes: number[];
+  playlists: Playlist[];
+  isLiked: (id: number) => boolean;
+  toggleLike: (id: number) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
+  createPlaylist: (name: string) => Promise<Playlist>;
+  renamePlaylist: (id: number, name: string) => Promise<void>;
+  deletePlaylist: (id: number) => Promise<void>;
+  addToPlaylist: (id: number, itemId: number) => Promise<void>;
+  removeFromPlaylist: (id: number, itemId: number) => Promise<void>;
+  reload: () => Promise<void>;
+};
+
+const TOKEN_KEY = 'luka.session';
+const LOCAL_LIKES = 'luka.likes';
+const AccountContext = createContext<Account | null>(null);
+
+export function AccountProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [listener, setListener] = useState<Listener | null>(null);
+  const [likes, setLikes] = useState<number[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+
+  const reload = useCallback(async (current = token) => {
+    if (!current) return;
+    try {
+      const [me, liked, lists] = await Promise.all([
+        api('/api/app/me', { token: current }),
+        api('/api/app/likes', { token: current }),
+        api('/api/app/playlists', { token: current }),
+      ]);
+      setListener(me.listener);
+      setLikes(liked.likes || []);
+      setPlaylists(lists.playlists || []);
+    } catch (error: any) {
+      if (error?.status === 401) { await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null); }
+    }
+  }, [token]);
+
+  useEffect(() => {
+    (async () => {
+      const saved = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+      if (saved) { setToken(saved); reload(saved); return; }
+      const local = await AsyncStorage.getItem(LOCAL_LIKES);
+      if (local) { try { setLikes(JSON.parse(local)); } catch { /* ignore */ } }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const begin = useCallback(async (session: { token: string; listener: Listener }) => {
+    await SecureStore.setItemAsync(TOKEN_KEY, session.token);
+    setToken(session.token);
+    setListener(session.listener);
+    // Likes made before signing in move into the account.
+    const local = JSON.parse((await AsyncStorage.getItem(LOCAL_LIKES)) || '[]');
+    await Promise.all(local.map((id: number) => api(`/api/app/likes/${id}`, { method: 'PUT', token: session.token }).catch(() => {})));
+    await AsyncStorage.removeItem(LOCAL_LIKES);
+    await reload(session.token);
+  }, [reload]);
+
+  const value = useMemo<Account>(() => {
+    const call = (path: string, options: { method?: string; body?: unknown } = {}) => api(path, { ...options, token });
+    return {
+      listener, token, likes, playlists, reload: () => reload(),
+      isLiked: (id) => likes.includes(id),
+      toggleLike: async (id) => {
+        const on = !likes.includes(id);
+        const next = on ? [id, ...likes] : likes.filter((x) => x !== id);
+        setLikes(next);
+        if (!token) { await AsyncStorage.setItem(LOCAL_LIKES, JSON.stringify(next)); return; }
+        try { await call(`/api/app/likes/${id}`, { method: on ? 'PUT' : 'DELETE' }); }
+        catch { setLikes(likes); }
+      },
+      signIn: async (email, password) => begin(await api('/api/app/login', { method: 'POST', body: { email, password } })),
+      signUp: async (name, email, password) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password } })),
+      signOut: async () => {
+        try { await call('/api/app/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
+        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        setToken(null); setListener(null); setLikes([]); setPlaylists([]);
+      },
+      deleteAccount: async () => {
+        await call('/api/app/account', { method: 'DELETE' });
+        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        setToken(null); setListener(null); setLikes([]); setPlaylists([]);
+      },
+      createPlaylist: async (name) => {
+        const { playlist } = await call('/api/app/playlists', { method: 'POST', body: { name } });
+        setPlaylists((lists) => [playlist, ...lists]);
+        return playlist;
+      },
+      renamePlaylist: async (id, name) => {
+        await call(`/api/app/playlists/${id}`, { method: 'PATCH', body: { name } });
+        setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, name } : list)));
+      },
+      deletePlaylist: async (id) => {
+        await call(`/api/app/playlists/${id}`, { method: 'DELETE' });
+        setPlaylists((lists) => lists.filter((list) => list.id !== id));
+      },
+      addToPlaylist: async (id, itemId) => {
+        await call(`/api/app/playlists/${id}/items`, { method: 'POST', body: { item_id: itemId } });
+        setPlaylists((lists) => lists.map((list) => (list.id === id && !list.items.includes(itemId) ? { ...list, items: [...list.items, itemId] } : list)));
+      },
+      removeFromPlaylist: async (id, itemId) => {
+        await call(`/api/app/playlists/${id}/items/${itemId}`, { method: 'DELETE' });
+        setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, items: list.items.filter((x) => x !== itemId) } : list)));
+      },
+    };
+  }, [listener, token, likes, playlists, reload, begin]);
+
+  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
+}
+
+export function useAccount() {
+  const value = useContext(AccountContext);
+  if (!value) throw new Error('useAccount outside AccountProvider');
+  return value;
+}

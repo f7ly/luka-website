@@ -1,0 +1,64 @@
+import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
+import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
+import { Stack, router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { TrackMenuProvider } from '../components/TrackMenu';
+import { AccountProvider, useAccount } from '../lib/account';
+import { CatalogProvider, useCatalog } from '../lib/catalog';
+import { onAlertOpened, registerForAlerts } from '../lib/notifications';
+import { PlayerProvider, usePlayer } from '../lib/player';
+import { SettingsProvider, useSettings } from '../lib/settings';
+
+function Shell() {
+  const { colors, ready } = useSettings();
+  const { token } = useAccount();
+  const catalog = useCatalog();
+  const player = usePlayer();
+
+  useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
+  useEffect(() => { registerForAlerts(token).catch(() => {}); }, [token]);
+  useEffect(() => onAlertOpened((id) => {
+    const track = catalog.byId(id);
+    if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
+  }), [catalog, player]);
+
+  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  return (
+    <>
+      <StatusBar style={colors.dark ? 'light' : 'dark'} />
+      <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom', gestureEnabled: true }} />
+        <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [grotesk] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
+  const [cairo] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
+  if (!grotesk || !cairo) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <SettingsProvider>
+          <CatalogProvider>
+            <AccountProvider>
+              <PlayerProvider>
+                <TrackMenuProvider>
+                  <Shell />
+                </TrackMenuProvider>
+              </PlayerProvider>
+            </AccountProvider>
+          </CatalogProvider>
+        </SettingsProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
