@@ -1,59 +1,65 @@
-/* A single song on its own page. */
-:root { --font-main: 'Space Grotesk', 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif; --text-muted: rgba(255,255,255,.58); }
+/* A song on its own page, laid out like a music app's now-playing screen. */
+:root { --font-main: 'Space Grotesk', 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif; --text-muted: rgba(255,255,255,.6); }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 .track-body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #0b0c0e; color: #fff; font-family: var(--font-main); }
-.track-page { position: relative; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px 18px calc(28px + env(safe-area-inset-bottom)); overflow: hidden; }
-.track-brand { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: rgba(255,255,255,.8); z-index: 1; }
-.track-stage { width: min(100%, 440px); position: relative; z-index: 1; }
-.track-missing { margin: 0; font-size: 18px; color: var(--text-muted); z-index: 1; }
-.track-site { z-index: 1; font-size: 13px; color: rgba(255,255,255,.5); text-decoration: none; padding: 8px 14px; border-radius: 999px; transition: color .2s ease, background .2s ease; }
-.track-site:hover { color: #fff; background: rgba(255,255,255,.08); }
-.track-site:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.track-page {
+  position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden;
+  width: min(100%, 560px); margin: 0 auto;
+  display: flex; flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) clamp(20px, 6vw, 32px) calc(18px + env(safe-area-inset-bottom));
+}
+.track-stage { position: relative; z-index: 1; width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: center; padding-top: 12px; }
+.track-missing { margin: 40px 0 0; text-align: center; font-size: 18px; color: var(--text-muted); z-index: 1; }
 
-/* The cover's colors fill the whole page behind the card. */
-.freq-solo .freq-glow { position: fixed; inset: -12%; border-radius: 0; filter: blur(90px) saturate(1.25) brightness(.7); opacity: .55; }
-.freq-solo:not(.is-playing) .freq-glow { opacity: .4; }
-.freq-solo .freq-glass { grid-template-columns: 1fr; padding: 16px; border-radius: 30px; }
-.freq-solo .freq-cover { width: 100%; margin: 0; border-radius: 20px; transform: none; }
-.freq-solo.is-wide-cover .freq-glass { grid-template-columns: 1fr; }
-.freq-solo .freq-meta { text-align: start; }
-.freq-solo .freq-meta strong { font-size: 22px; }
-.freq-solo .freq-queue { display: none; }
-@media (min-width: 761px) { .freq-solo .freq-glass { padding: 20px; } }
+/* Top row: back to the list, the song name, an empty slot to keep it centred. */
+.np-top { position: relative; z-index: 1; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
+.np-heading { margin: 0; text-align: center; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: #fff; -webkit-tap-highlight-color: transparent; transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), background .2s ease; }
+a.np-icon:hover { background: rgba(255,255,255,.08); }
+a.np-icon:active { transform: scale(.88); }
+.np-icon:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.np-icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.np-small svg { width: 25px; height: 25px; }
 
-/* Now-playing look: no box around the player, a big cover and plain controls. */
-.freq-solo .freq-glass { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; border-radius: 0; gap: 22px; }
+/* Bottom row: home, share, the list. */
+.np-bottom { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+.np-bottom[hidden] { display: none; }
+.np-share-slot { display: contents; }
+
+/* The cover's colours fill the whole page behind everything. */
+.freq-solo .freq-glow { position: fixed; inset: -12%; border-radius: 0; filter: blur(90px) saturate(1.2) brightness(.6); opacity: .6; }
+.freq-solo:not(.is-playing) .freq-glow { opacity: .5; }
+
+/* No card: the player sits straight on the page. */
+.freq-solo .freq-glass { display: flex; flex-direction: column; align-items: stretch; gap: clamp(22px, 4.5vh, 40px); padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .freq-solo .freq-glass::before, .freq-solo .freq-glass::after { display: none; }
-.freq-solo .freq-cover { border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); transform: scale(.94); }
-.freq-solo.is-playing .freq-cover { transform: none; }
-.freq-solo .freq-body { gap: 18px; }
-.freq-solo .freq-meta strong { font-size: 26px; font-weight: 700; line-height: 1.25; }
-.freq-solo .freq-meta span { font-size: 16px; }
-.freq-solo .freq-transport { gap: 22px; }
-.freq-solo .freq-btn:not(.freq-btn-main) { width: 56px; height: 56px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.freq-solo .freq-btn:not(.freq-btn-main) svg { width: 28px; height: 28px; }
-.freq-solo .freq-btn:not(.freq-btn-main)::before { display: none; }
-.freq-solo .freq-btn-main { width: 72px; height: 72px; }
-.freq-solo .freq-share { width: 44px; height: 44px; }
-.freq-solo .freq-btn.freq-share { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.freq-solo .freq-share svg { width: 24px; height: 24px; }
-.freq-solo .freq-more { margin-top: 6px; }
+.freq-solo .freq-cover { width: min(100%, 46vh); align-self: center; aspect-ratio: 1; margin: 0; border-radius: 10px; transform: none; box-shadow: 0 26px 60px rgba(0,0,0,.5); }
+.freq-solo .freq-body { gap: clamp(16px, 2.6vh, 24px); }
+.freq-solo .freq-head { display: block; }
+.freq-solo .freq-meta { text-align: start; gap: 4px; }
+.freq-solo .freq-meta strong { -webkit-line-clamp: 2; font-size: clamp(24px, 7vw, 32px); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.freq-solo .freq-meta span { font-size: clamp(15px, 4.2vw, 18px); color: var(--text-muted); }
 
-/* Laid out like a music app's now-playing screen. */
-.track-page { justify-content: flex-start; padding-top: max(28px, env(safe-area-inset-top)); }
-.track-stage { width: min(100%, 460px); }
-.freq-solo .freq-cover { aspect-ratio: 1; border-radius: 10px; }
-.freq-solo .freq-head { align-items: center; }
-.freq-solo .freq-meta strong { -webkit-line-clamp: 2; font-size: 27px; letter-spacing: -.015em; }
-.freq-solo .freq-meta span { font-size: 16px; color: rgba(255,255,255,.62); }
-.freq-solo .freq-seek { grid-template-columns: 1fr 1fr; row-gap: 6px; font: 500 13px var(--font-main); }
+.freq-solo .freq-seek { grid-template-columns: 1fr 1fr; row-gap: 8px; gap: 8px 0; font: 500 13px var(--font-main); color: var(--text-muted); }
 .freq-solo .freq-seek input { grid-column: 1 / -1; grid-row: 1; }
 .freq-solo .freq-seek #freqCurrent { grid-row: 2; justify-self: start; }
 .freq-solo .freq-seek #freqDuration { grid-row: 2; justify-self: end; }
 .freq-solo input[type="range"]::-webkit-slider-runnable-track { height: 4px; }
-.freq-solo input[type="range"]::-webkit-slider-thumb { margin-top: -6px; transform: scale(1); width: 14px; height: 14px; }
-.freq-solo .freq-transport { gap: 34px; }
-.freq-solo .freq-btn-main { width: 76px; height: 76px; }
-.freq-solo .freq-btn-main svg { width: 30px; height: 30px; }
-.freq-solo .freq-more { width: 100%; }
+.freq-solo input[type="range"]::-webkit-slider-thumb { margin-top: -5px; width: 14px; height: 14px; transform: scale(1); }
+
+.freq-solo .freq-controls { justify-items: stretch; }
+.freq-solo .freq-transport { justify-content: space-evenly; gap: 0; }
+.freq-solo .freq-btn:not(.freq-btn-main) { width: 64px; height: 64px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.freq-solo .freq-btn:not(.freq-btn-main)::before, .freq-solo .freq-btn:not(.freq-btn-main)::after { display: none; }
+.freq-solo .freq-btn:not(.freq-btn-main) svg { width: 38px; height: 38px; }
+.freq-solo .freq-btn-main { width: clamp(72px, 21vw, 88px); height: clamp(72px, 21vw, 88px); }
+.freq-solo .freq-btn-main svg { width: 36px; height: 36px; }
+.freq-solo .freq-more, .freq-solo .freq-queue { display: none; }
+
+/* The share button in the bottom row. */
+.np-top .freq-share { width: 44px; height: 44px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.np-top .freq-share::before, .np-top .freq-share::after { display: none; }
+.np-top .freq-share svg { width: 25px; height: 25px; }
+
+

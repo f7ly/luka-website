@@ -10,6 +10,12 @@ document.documentElement.dir = english ? 'ltr' : 'rtl';
 let data = null;
 try { data = JSON.parse(document.getElementById('trackData').textContent || 'null'); } catch {}
 
+const heading = document.getElementById('npHeading');
+document.getElementById('npBack').setAttribute('aria-label', english ? 'All frequencies' : 'كل الترددات');
+// The share button moves to the top row, like a music app.
+const share = document.getElementById('freqShare');
+if (share) document.getElementById('npShareSlot').append(share);
+
 if (data && Array.isArray(data.items) && data.items.length) {
   setupFrequencyPlayer(data.items, {
     startId: data.id,
@@ -20,6 +26,7 @@ if (data && Array.isArray(data.items) && data.items.length) {
       if (item.id == null) return;
       history.replaceState(null, '', '/track/' + encodeURIComponent(String(item.id)));
       document.title = (item.title || 'LuKa') + ' | LuKa';
+      heading.textContent = item.title || 'LuKa';
     }
   });
 } else {
