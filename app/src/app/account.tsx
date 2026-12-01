@@ -1,4 +1,4 @@
-// Log in like Spotify: email first, then a 6-digit code from the email (or a password), or Apple.
+// Log in like Spotify: email first, then the code from the email (or a password), or Apple.
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -39,6 +39,7 @@ export default function LogIn() {
   };
 
   const sendCode = () => run(async () => { await account.sendCode(email.trim()); setCode(''); setStep('code'); setTimeout(() => codeInput.current?.focus(), 300); });
+  const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const checkCode = (value = code) => run(() => account.verifyCode(email.trim(), value));
   const withPassword = () => run(() => (creating ? account.signUp(name.trim(), email.trim(), password) : account.signIn(email.trim(), password)));
   const withApple = async () => {
@@ -101,7 +102,7 @@ export default function LogIn() {
             <T weight="bold" size={24}>{t('codeTitle')}</T>
             <T muted size={14}>{t('codeSent', { email: email.trim() })}</T>
             <Press onPress={() => codeInput.current?.focus()} scaleTo={1} style={{ flexDirection: 'row', gap: 10, justifyContent: 'space-between', direction: 'ltr' }}>
-              {Array.from({ length: 6 }).map((_, i) => (
+              {Array.from({ length: Math.max(6, code.length) }).map((_, i) => (
                 <View key={i} style={{ flex: 1, height: 58, borderRadius: 6, borderWidth: 1.5, borderColor: i === code.length ? colors.text : colors.faint, alignItems: 'center', justifyContent: 'center' }}>
                   <T weight="bold" size={24} style={{ textAlign: 'center' }}>{code[i] ?? ''}</T>
                 </View>
@@ -110,14 +111,21 @@ export default function LogIn() {
             <TextInput
               ref={codeInput}
               value={code}
-              onChangeText={(v) => { const digits = v.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) checkCode(digits); }}
+              onChangeText={(v) => {
+                // Supabase sends 6 to 8 digits depending on its settings; log in once typing stops.
+                const digits = v.replace(/\D/g, '').slice(0, 8);
+                setCode(digits);
+                if (codeTimer.current) clearTimeout(codeTimer.current);
+                if (digits.length === 8) checkCode(digits);
+                else if (digits.length >= 6) codeTimer.current = setTimeout(() => checkCode(digits), 900);
+              }}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
               autoComplete="one-time-code"
               style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
             />
             {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
-            {mainButton(t('logIn'), () => checkCode(), code.length === 6)}
+            {mainButton(t('logIn'), () => checkCode(), code.length >= 6)}
             <Press onPress={sendCode} style={[row, { alignSelf: 'center', gap: 8, padding: 8 }]}><Icon name="refresh" size={18} /><T weight="bold" size={14}>{t('resend')}</T></Press>
             <Press onPress={() => { setError(''); setStep('password'); }} style={{ alignSelf: 'center', padding: 8 }}><T weight="bold" size={14}>{t('withPassword')}</T></Press>
           </Animated.View>

@@ -1,7 +1,7 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { API_BASE } from '../lib/api';
 import type { Track } from '../lib/catalog';
@@ -15,6 +15,13 @@ export const shareTrack = (track: Track) =>
   Share.share({ message: `${track.title} — LuKa\n${API_BASE}/track/${track.id}`, url: `${API_BASE}/track/${track.id}` });
 
 export function askName(title: string, initial: string, onDone: (name: string) => void, t: (k: any) => string) {
+  // The text box in an alert only exists on iPhone; the web preview uses the browser's own.
+  if (Platform.OS === 'web') {
+    const value = typeof window !== 'undefined' ? window.prompt(title, initial) : null;
+    const name = (value || '').trim();
+    if (name) onDone(name);
+    return;
+  }
   Alert.prompt(title, undefined, [
     { text: t('cancel'), style: 'cancel' },
     { text: t('save'), onPress: (value?: string) => { const name = (value || '').trim(); if (name) onDone(name); } },
