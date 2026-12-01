@@ -1,0 +1,149 @@
+/* The maintenance screen and the owner preview badge. */
+.maintenance-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 28px 22px;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.075) 0%, rgba(255,255,255,0) 43%),
+    #030303;
+  color: #f5f5f5;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .8s ease, visibility .8s ease;
+}
+.maintenance-screen.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.maintenance-content {
+  width: min(100%, 620px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.maintenance-eyebrow,
+.maintenance-footer {
+  color: rgba(255,255,255,.48);
+  font: 400 10px/1.5 'JetBrains Mono', monospace;
+  letter-spacing: .24em;
+}
+.maintenance-symbol {
+  width: 82px;
+  height: 82px;
+  margin: 48px 0 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 50%;
+  background: rgba(255,255,255,.035);
+}
+.maintenance-symbol svg {
+  width: 38px;
+  height: 38px;
+  stroke: #f2f2f2;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.maintenance-content h1 {
+  margin: 0;
+  color: #fff;
+  font: 500 clamp(27px, 5vw, 44px)/1.15 'Space Grotesk', sans-serif;
+  letter-spacing: -.055em;
+}
+.maintenance-content p {
+  margin: 15px 0 0;
+  color: rgba(255,255,255,.58);
+  font: 300 15px/1.6 'Space Grotesk', sans-serif;
+  letter-spacing: .04em;
+}
+.maintenance-ar {
+  margin-top: 34px;
+  color: rgba(255,255,255,.86);
+  font: 400 17px/1.8 'Cairo', sans-serif;
+}
+.maintenance-rule {
+  width: 94px;
+  height: 1px;
+  margin: 32px 0 24px;
+  overflow: hidden;
+  background: rgba(255,255,255,.13);
+}
+.maintenance-rule span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: rgba(255,255,255,.85);
+  animation: maintenanceSweep 2.4s ease-in-out infinite alternate;
+}
+@keyframes maintenanceSweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(140%); }
+}
+.maintenance-footer { font-size: 9px; letter-spacing: .2em; }
+@media (max-width: 480px){
+  .maintenance-symbol { width: 72px; height: 72px; margin: 40px 0 26px; }
+  .maintenance-ar { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce){
+  .maintenance-screen, .maintenance-rule span { transition: none; animation: none; }
+}
+.maintenance-symbol {
+  margin: 0 0 30px;
+  width: 96px;
+  height: 96px;
+  border-color: rgba(255,255,255,.24);
+  background: rgba(255,255,255,.025);
+}
+.maintenance-symbol svg {
+  width: 48px;
+  height: 48px;
+  stroke: #f2f2f2;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 480px){
+  .maintenance-symbol { width: 84px; height: 84px; margin: 0 0 26px; }
+  .maintenance-symbol svg { width: 43px; height: 43px; }
+}
+html:has(body.is-maintenance),
+body.is-maintenance {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+}
+body.is-maintenance {
+  position: fixed !important;
+  inset: 0 !important;
+}
+body.is-maintenance #maintenanceScreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 100% !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+.owner-preview-badge {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10000;
+  max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 999px;
+  background: #f5c542; color: #111; font: 600 12px/1.4 var(--font-main, sans-serif);
+  box-shadow: 0 8px 30px rgba(0,0,0,.45); text-align: center; pointer-events: none;
+}

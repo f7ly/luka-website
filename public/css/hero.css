@@ -1,0 +1,149 @@
+/* Top of the page: title, intro line and the moving strip. */
+html[lang="ar"] .hero-title {
+  font-family: var(--font-arabic);
+}
+.hero {
+  position: relative; min-height: 100vh; display: flex; align-items: center;
+  justify-content: center; padding: 0 var(--padding-x); overflow: hidden;
+}
+.hero::before {
+  content: ''; position: absolute; top: 20%; left: 50%; transform: translateX(-50%);
+  width: 60vw; height: 60vw; background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, transparent 60%);
+  border-radius: 50%; pointer-events: none; z-index: 0;
+}
+body.light-mode .hero::before { background: radial-gradient(circle, rgba(0, 0, 0, 0.05) 0%, transparent 60%); }
+.hero::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 80px 80px; mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+  pointer-events: none; z-index: 0;
+}
+body.light-mode .hero::after {
+  background-image: linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
+}
+.hero-chrome-bg {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 80vw; height: 80vh; background: url('/assets/chrome-orbit.gif') center/contain no-repeat;
+  opacity: 0.12; pointer-events: none; z-index: 1; mix-blend-mode: screen;
+}
+body.light-mode .hero-chrome-bg { opacity: 0.05; mix-blend-mode: multiply; filter: invert(1); }
+.hero-content {
+  position: relative; z-index: 10; text-align: center; display: flex;
+  flex-direction: column; align-items: center; gap: 20px; padding-top: 80px;
+}
+.hero-subtitle {
+  font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.2em; color: var(--text-muted); border: 1px solid var(--line);
+  padding: 6px 16px; border-radius: 50px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.hero-title {
+  font-family: var(--font-main); font-size: clamp(60px, 14vw, 220px);
+  font-weight: 700; line-height: 0.9; letter-spacing: -0.07em; text-transform: uppercase; position: relative;
+}
+.hero-title .line { display: block; overflow: hidden; }
+.hero-title .line span { display: block; transform: translateY(110%); animation: slideUp var(--duration-slow) var(--ease) forwards; }
+.hero-title .line:nth-child(2) span { animation-delay: 0.15s; }
+.hero-title .outline span { -webkit-text-stroke: 1.5px var(--text); color: transparent; }
+.hero-desc {
+  font-size: clamp(14px, 1.5vw, 18px); color: var(--text-muted);
+  max-width: 400px; margin-top: 10px; line-height: 1.6;
+}
+.btn-circle {
+  display: inline-flex; align-items: center; gap: 12px; padding: 10px 10px 10px 24px;
+  border: 1px solid var(--line-strong); border-radius: 40px;
+  font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em;
+  transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
+  margin-top: 20px; will-change: transform;
+}
+html[lang="ar"] .btn-circle { padding: 10px 24px 10px 10px; }
+.btn-circle:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+.btn-circle svg { background: var(--text); color: var(--bg); border-radius: 50%; padding: 8px; width: 36px; height: 36px; transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
+.btn-circle:hover svg { background: var(--bg); color: var(--text); }
+.scroll-indicator {
+  position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); z-index: 10;
+}
+.scroll-line { width: 1px; height: 50px; background: linear-gradient(to bottom, var(--text), transparent); animation: scrollLine 2s ease-in-out infinite; }
+.marquee {
+  padding: 15px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  overflow: hidden; background: var(--surface); position: relative;
+}
+.marquee-track {
+  display: flex; gap: 40px; width: max-content; animation: marqueeScroll 20s linear infinite;
+  font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text);
+}
+.marquee-track .dot { color: var(--text-dim); }
+@keyframes marqueeScroll { to { transform: translateX(-50%); } }
+@media (max-width: 1024px){
+  .hero-title { font-size: clamp(60px, 16vw, 160px); }
+}
+@media (max-width: 768px){
+  .hero { padding-top: 100px; }
+  .hero-title { font-size: clamp(50px, 16vw, 100px); }
+  .hero-subtitle { font-size: 10px; padding: 5px 12px; }
+  .scroll-indicator { display: none; }
+}
+@media (max-width: 480px){
+  .hero-title { font-size: clamp(44px, 14vw, 80px); }
+  .btn-circle { padding: 8px 8px 8px 18px; font-size: 10px; }
+  .btn-circle svg { width: 30px; height: 30px; }
+}
+.hero-title {
+  font-family: 'Space Grotesk', sans-serif;
+  line-height: .92;
+  letter-spacing: -.07em;
+  text-transform: uppercase;
+}
+.hero-title .line {
+  display: block;
+  overflow: visible;
+  min-height: 1em;
+}
+.hero-title .line > span {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+}
+html[lang="en"] .hero-title,
+html:not([lang="ar"]) .hero-title {
+  font-family: 'Space Grotesk', sans-serif;
+  direction: ltr;
+  text-align: left;
+}
+html[lang="ar"] .hero-title {
+  font-family: var(--font-arabic), 'Cairo', sans-serif !important;
+  direction: rtl;
+  text-align: right;
+  letter-spacing: 0 !important;
+  line-height: 1.32 !important;
+  text-transform: none !important;
+}
+html[lang="ar"] .hero-title .line {
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 1.32;
+  min-height: 1.32em;
+}
+html[lang="ar"] .hero-title .line > span {
+  direction: rtl;
+  unicode-bidi: isolate;
+  width: auto;
+  font-weight: 700;
+  transform-origin: right center;
+}
+html[lang="ar"] .hero-title .outline > span {
+  -webkit-text-stroke: 1.2px var(--text);
+  color: transparent;
+  letter-spacing: 0;
+}
+@media (max-width: 768px){
+  html[lang="ar"] .hero-title {
+    font-size: clamp(54px, 14vw, 104px);
+    line-height: 1.3 !important;
+  }
+  html[lang="ar"] .hero-title .line {
+    min-height: 1.3em;
+    line-height: 1.3;
+  }
+}
