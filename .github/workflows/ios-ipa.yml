@@ -36,8 +36,13 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: 1
 
+      # Newer Xcode builds libraries in Swift 6 mode, where one Expo library stops on a strict
+      # concurrency check. Building the libraries in Swift 5 mode turns that into a warning.
       - name: Install iOS libraries
-        run: cd ios && pod install
+        run: |
+          ruby -i -pe 'if $_ =~ /^\s*post_install do \|installer\|/ then $_ += "    installer.pods_project.targets.each { |t| t.build_configurations.each { |c| c.build_settings[\"SWIFT_VERSION\"] = \"5.0\"; c.build_settings[\"SWIFT_STRICT_CONCURRENCY\"] = \"minimal\" } }\n" end' ios/Podfile
+          grep -n "SWIFT_VERSION" ios/Podfile
+          cd ios && pod install
 
       - name: Build
         run: |
