@@ -557,7 +557,7 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
         const id = sn.resourceId?.videoId;
         if (!id || /^(Private|Deleted) video$/.test(sn.title || '')) continue;
         const th = sn.thumbnails || {};
-        videos.push({ id, title: sn.title || '', published: sn.publishedAt || null, thumb: th.maxres?.url || `https://i.ytimg.com/vi/${id}/hq720.jpg`, description: sn.description || '' });
+        videos.push({ id, title: sn.title || '', published: sn.publishedAt || null, thumb: th.maxres?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, description: sn.description || '' });
       }
       if (!res.nextPageToken) break;
       pageToken = res.nextPageToken;
@@ -572,7 +572,7 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
       id,
       title: decode(entry.match(/<title>([^<]*)</)?.[1] || ''),
       published: entry.match(/<published>([^<]+)</)?.[1] || null,
-      thumb: `https://i.ytimg.com/vi/${id}/hq720.jpg`,
+      thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       description: decode(entry.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || '').slice(0, 1000),
     };
   }).filter((v) => v.id);
