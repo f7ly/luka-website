@@ -102,24 +102,24 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
   };
   const fill = (input, fraction) => input?.style.setProperty('--p', Math.round(Math.min(1, Math.max(0, fraction)) * 1000) / 10 + '%');
 
+  let sent = '';
   const output = () => {
     const engine = active();
     if (!engine) return;
+    const level = userVolume * fadeLevel;
+    const key = kind + '|' + muted + '|' + level.toFixed(3);
+    if (key === sent) return;
+    sent = key;
     engine.setMuted(muted);
-    engine.setVolume(userVolume * fadeLevel);
+    engine.setVolume(level);
   };
+  // Tracks start at full level. A gradual fade sent dozens of volume messages a second to
+  // the YouTube player, which made play and pause lag and the level jump.
   const fadeIn = () => {
     cancelAnimationFrame(fadeFrame);
-    const started = performance.now();
-    fadeLevel = 0;
+    fadeFrame = 0;
+    fadeLevel = 1;
     output();
-    const step = now => {
-      const t = Math.min(1, (now - started) / 1600);
-      fadeLevel = t * t * (3 - 2 * t);
-      output();
-      fadeFrame = t < 1 ? requestAnimationFrame(step) : 0;
-    };
-    fadeFrame = requestAnimationFrame(step);
   };
 
   const labels = () => {
@@ -335,7 +335,8 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
     if (options.onChange) options.onChange(item);
     if (kind === 'embed') { pendingAutoplay = false; if (autoplay) openEmbed(item); return; }
     const engine = engineFor(kind);
-    fadeLevel = 0;
+    fadeLevel = 1;
+    sent = '';
     output();
     engine.load(item, autoplay);
     pendingAutoplay = Boolean(autoplay);

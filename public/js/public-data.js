@@ -62,7 +62,7 @@ export const PublicData = {
           if (category === 'video') {
             // Videos fill the whole width; a cover image is not needed here.
             const body = media
-              ? '<video controls playsinline preload="metadata"><source src="' + escapeHtml(media) + '">Your browser does not support video playback.</video>'
+              ? '<video controls playsinline muted loop autoplay preload="metadata" data-autoplay><source src="' + escapeHtml(media + '#t=0.1') + '">Your browser does not support video playback.</video>'
               : open;
             return '<article class="studio-public-video">' + body + '<div class="studio-public-video-copy"><h4>' + title + '</h4>' + (description ? '<p>' + description + '</p>' : '') + (media ? open : '') + '</div></article>';
           }
@@ -70,6 +70,27 @@ export const PublicData = {
         }).join('');
       };
       renderPublicLibrary('video', 'publicVideoLibrary', 'publicVideoGrid');
+      // Videos start on their own, without sound, while they are on screen; the controls stay for sound and pausing.
+      const autoVideos = Array.from(document.querySelectorAll('#publicVideoGrid video[data-autoplay]'));
+      if (autoVideos.length && 'IntersectionObserver' in window) {
+        const stoppedByVisitor = new WeakSet();
+        autoVideos.forEach(video => {
+          video.muted = true;
+          video.addEventListener('pause', () => { if (video.dataset.offscreen !== '1') stoppedByVisitor.add(video); });
+          video.addEventListener('play', () => stoppedByVisitor.delete(video));
+        });
+        const watcher = new IntersectionObserver(entries => entries.forEach(entry => {
+          const video = entry.target;
+          if (entry.isIntersecting) {
+            video.dataset.offscreen = '0';
+            if (!stoppedByVisitor.has(video)) video.play().catch(() => {});
+          } else if (!video.paused) {
+            video.dataset.offscreen = '1';
+            video.pause();
+          }
+        }), { threshold: 0.35 });
+        autoVideos.forEach(video => watcher.observe(video));
+      }
 
 
       const items = Array.isArray(data.content) ? data.content : [];
