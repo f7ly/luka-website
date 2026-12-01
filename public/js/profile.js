@@ -60,23 +60,27 @@ export function renderArtistProfile(settings) {
       '<audio id="lpeAudio" preload="metadata"></audio>' +
     '</div>') : '';
 
+  const host = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   root.innerHTML =
     '<div class="container">' +
       '<div class="section-header">' +
         '<h2 class="section-title" id="lpeHeading"><span data-en="Who\'s" data-ar="مين">Who\'s</span> <span class="italic" data-en="LuKa?" data-ar="لوكا؟">LuKa?</span></h2>' +
       '</div>' +
-      '<article class="lpe-card">' +
-        '<div class="lpe-portrait"><img src="' + escapeHtml(portrait) + '" alt="' + text(name) + '" loading="lazy"></div>' +
-        '<div class="lpe-details">' +
-          (tagline ? '<p class="lpe-kicker">' + text(tagline) + '</p>' : '') +
-          '<h3 class="lpe-name">' + text(name) + '</h3>' +
-          '<p class="lpe-handle" dir="ltr">' + text(username) + '</p>' +
+      '<div class="lpe-spread">' +
+        '<figure class="lpe-photo"><img src="' + escapeHtml(portrait) + '" alt="' + text(name) + '" loading="lazy">' +
+          '<figcaption dir="ltr">' + text(username) + '</figcaption></figure>' +
+        '<p class="lpe-name" dir="ltr" aria-hidden="true">' + text(name) + '</p>' +
+        '<div class="lpe-notes">' +
+          (tagline ? '<p class="lpe-kicker" dir="auto">' + text(tagline) + '</p>' : '') +
           '<p class="lpe-bio" dir="auto">' + text(bio) + '</p>' +
-          (badges.length ? '<ul class="lpe-badges">' + badges.map(x => '<li dir="auto">' + text(x) + '</li>').join('') + '</ul>' : '') +
-          (links.length ? '<nav class="lpe-links" aria-label="' + text(name) + '">' + links.map(x => '<a href="' + escapeHtml(safeURL(String(x.url))) + '" target="_blank" rel="noopener noreferrer" dir="auto">' + text(x.label || 'Link') + '</a>').join('') + '</nav>' : '') +
+          (badges.length ? '<p class="lpe-badges" dir="auto">' + badges.map(text).join(', ') + '</p>' : '') +
+          (links.length ? '<ul class="lpe-links">' + links.map(x => {
+            const url = safeURL(String(x.url));
+            return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer"><span dir="auto">' + text(x.label || 'Link') + '</span><small dir="ltr">' + text(host(url)) + '</small></a></li>';
+          }).join('') + '</ul>' : '') +
           player +
         '</div>' +
-      '</article>' +
+      '</div>' +
     '</div>';
 
   // The profile is drawn after the language is set, so label it now.
