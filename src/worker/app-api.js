@@ -348,11 +348,11 @@ export async function handleAppAdmin(request, env, url, role) {
       if (request.method === 'PUT') {
         const row = artistRow(await body(request));
         if (!row.name) return json({ error: 'Write the artist name.' }, 400);
-        const before = (await db.select('app_artists', 'select=channel_url&id=eq.' + id + '&limit=1'))?.[0];
+        const before = (await db.select('app_artists', 'select=channel_url,topic_url&id=eq.' + id + '&limit=1'))?.[0];
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
         // A new or changed channel link: read it straight away.
         let added = 0;
-        if (row.channel_url && row.channel_url !== before?.channel_url) {
+        if ((row.channel_url && row.channel_url !== before?.channel_url) || (row.topic_url && row.topic_url !== before?.topic_url)) {
           await db.update('app_artists', 'id=eq.' + id, { channel_id: '' }, { returning: false });
           const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
           if (artist) added = await syncArtist(env, artist).catch(() => 0);
@@ -434,7 +434,8 @@ function artistRow(data) {
     bio: clean(data.bio, 1500),
     avatar_url: safeLink(data.avatar_url),
     cover_url: safeLink(data.cover_url),
-    channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
+    topic_url: String(data.topic_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l) && all.indexOf(l) === i).slice(0, 8).join('\n'),
+    channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => all.indexOf(l) === i).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
     verified: Number(data.verified) ? 1 : 0,
     auto_publish: Number(data.auto_publish ?? 1) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
@@ -513,6 +514,19 @@ async function channelInfo(env, link, channelId) {
   return info;
 }
 
+/** The playlists a channel shows (for Topic channels: its releases). */
+async function channelPlaylists(env, channelId) {
+  const ids = [];
+  let pageToken = '';
+  for (let page = 0; page < 4; page++) {
+    const res = await (await fetch('https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'id', channelId, maxResults: '50', key: env.YOUTUBE_API_KEY, ...(pageToken ? { pageToken } : {}) }))).json();
+    ids.push(...(res.items || []).map((p) => p.id));
+    if (!res.nextPageToken) break;
+    pageToken = res.nextPageToken;
+  }
+  return ids.slice(0, 60);
+}
+
 /** The auto-made "Name - Topic" channel that holds an artist's released songs, if there is one. */
 async function findTopicChannel(env, channelId) {
   const key = env.YOUTUBE_API_KEY;
@@ -543,7 +557,7 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
         const id = sn.resourceId?.videoId;
         if (!id || /^(Private|Deleted) video$/.test(sn.title || '')) continue;
         const th = sn.thumbnails || {};
-        videos.push({ id, title: sn.title || '', published: sn.publishedAt || null, thumb: (th.maxres || th.standard || th.high || th.medium || th.default || {}).url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, description: sn.description || '' });
+        videos.push({ id, title: sn.title || '', published: sn.publishedAt || null, thumb: th.maxres?.url || `https://i.ytimg.com/vi/${id}/hq720.jpg`, description: sn.description || '' });
       }
       if (!res.nextPageToken) break;
       pageToken = res.nextPageToken;
@@ -558,14 +572,15 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
       id,
       title: decode(entry.match(/<title>([^<]*)</)?.[1] || ''),
       published: entry.match(/<published>([^<]+)</)?.[1] || null,
-      thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      thumb: `https://i.ytimg.com/vi/${id}/hq720.jpg`,
       description: decode(entry.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || '').slice(0, 1000),
     };
   }).filter((v) => v.id);
 }
 
 /** Links saved for an artist: channels (main, Topic) and playlists (albums, releases), one per line. */
-const artistLinks = (artist) => String(artist.channel_url || '').split(/\s+/).filter((l) => /^https:\/\//.test(l));
+const splitLinks = (text) => String(text || '').split(/\s+/).filter((l, i, all) => /^https:\/\//.test(l) && all.indexOf(l) === i);
+const artistLinks = (artist) => [...splitLinks(artist.channel_url), ...splitLinks(artist.topic_url)];
 const playlistOf = (link) => { try { return new URL(link).searchParams.get('list') || ''; } catch { return ''; } };
 
 /** Adds new videos from every link of the artist. New ones are published at once when the artist is set to. Returns how many were added. */
@@ -582,8 +597,13 @@ async function syncArtist(env, artist) {
       if (list) { videos.push(...await listVideos(env, list)); continue; }
       const id = await channelIdOf(env, link);
       if (!id) { problems.push(link); continue; }
-      channelId ||= id;
-      videos.push(...await channelVideos(env, id));
+      const isTopic = splitLinks(artist.topic_url).includes(link);
+      if (!isTopic) channelId ||= id;
+      try { videos.push(...await channelVideos(env, id)); } catch { /* Topic channels often have no uploads list */ }
+      // A Topic / YouTube Music artist keeps songs in release playlists (albums, singles, music videos).
+      if (isTopic && env.YOUTUBE_API_KEY) {
+        for (const list of await channelPlaylists(env, id)) videos.push(...await listVideos(env, list).catch(() => []));
+      }
     } catch { problems.push(link); }
   }
   if (!channelId && !videos.length) throw new Error('Could not read that YouTube link.');
@@ -591,8 +611,11 @@ async function syncArtist(env, artist) {
   if (channelId && env.YOUTUBE_API_KEY && !Number(artist.topic_checked)) {
     const topic = await findTopicChannel(env, channelId).catch(() => '');
     const extra = topic && !links.some((l) => l.includes(topic)) ? 'https://www.youtube.com/channel/' + topic : '';
-    if (extra) { try { videos.push(...await channelVideos(env, topic)); } catch { /* next run */ } }
-    await db.update('app_artists', 'id=eq.' + Number(artist.id), { topic_checked: 1, ...(extra ? { channel_url: [...links, extra].join('\n') } : {}) }, { returning: false });
+    if (extra) {
+      try { videos.push(...await channelVideos(env, topic)); } catch { /* releases below */ }
+      for (const list of await channelPlaylists(env, topic).catch(() => [])) videos.push(...await listVideos(env, list).catch(() => []));
+    }
+    await db.update('app_artists', 'id=eq.' + Number(artist.id), { topic_checked: 1, ...(extra ? { topic_url: [...splitLinks(artist.topic_url), extra].join('\n') } : {}) }, { returning: false });
   }
   const known = new Set(((await db.select('app_tracks', 'select=youtube_id&youtube_id=not.is.null')) || []).map((r) => r.youtube_id));
   const seen = new Set();
@@ -621,7 +644,7 @@ async function syncArtist(env, artist) {
 export async function syncAllArtists(env) {
   try {
     const db = createSupabase(env);
-    const artists = await db.select('app_artists', "select=*&channel_url=neq.");
+    const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)');
     for (const artist of artists || []) await syncArtist(env, artist).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
   } catch (error) {
     console.error('Channel sync failed:', error && error.stack ? error.stack : error);
