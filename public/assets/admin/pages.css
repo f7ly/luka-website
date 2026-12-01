@@ -160,3 +160,10 @@ html[dir="rtl"] .login-card.is-waiting .btn.primary::after { transform-origin: r
 .color-row code { font-size: 13px; color: var(--muted, #9aa0a8); }
 @media (max-width: 560px) { .image-body { grid-template-columns: 1fr; } .image-thumb { width: 84px; height: 84px; } }
 .stack > .panel { margin: 0; }
+
+/* App preview: a phone with the app running inside. */
+.phone-stage { display: grid; place-items: center; padding: 10px 0 30px; }
+.phone { position: relative; width: min(390px, 100%); aspect-ratio: 390 / 844; max-height: 82vh; border-radius: 54px; padding: 12px; background: linear-gradient(160deg, #2b2d32, #0b0c0e); box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.12), inset 0 0 0 4px #000; }
+.phone iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 42px; background: #000; }
+.phone-island { position: absolute; top: 22px; left: 50%; width: 110px; height: 32px; margin-left: -55px; border-radius: 20px; background: #000; z-index: 1; pointer-events: none; }
+@media (max-width: 560px) { .phone { border-radius: 0; padding: 0; background: none; box-shadow: none; aspect-ratio: auto; height: 78vh; max-height: none; } .phone iframe { border-radius: 18px; } .phone-island { display: none; } }

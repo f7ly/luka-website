@@ -642,7 +642,11 @@ export default {
   "Drag the picture to place it in the square.": "اسحب الصورة عشان تضبطها داخل المربع.",
   "Zoom": "تكبير",
   "Use this crop": "اعتمد القص",
-  "This picture could not be opened.": "ما قدرنا نفتح الصورة."
+  "This picture could not be opened.": "ما قدرنا نفتح الصورة.",
+  "App": "التطبيق",
+  "How the iPhone app looks with your current songs. Tap around: everything works except the lock screen and alerts, which need the real app.": "شكل تطبيق الآيفون بأغانيك الحالية. اضغط وتنقل فيه، كل شي يشتغل ما عدا شاشة القفل والتنبيهات لأنها تحتاج التطبيق الحقيقي.",
+  "Reload": "إعادة تحميل",
+  "Open full screen": "افتح بشاشة كاملة",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */
