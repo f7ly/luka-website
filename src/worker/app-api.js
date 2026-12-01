@@ -419,13 +419,22 @@ export async function handleAppAdmin(request, env, url, role) {
 const clean = (value, max) => String(value ?? '').trim().slice(0, max);
 const safeLink = (value) => { const v = clean(value, 1000); return /^(https:\/\/|\/media\/)/.test(v) ? v : ''; };
 
+// Share links carry tracking bits (?si=…); keep only the address and the playlist id.
+function tidyLink(link) {
+  try {
+    const url = new URL(link.trim());
+    const list = url.searchParams.get('list');
+    return url.origin + url.pathname.replace(/\/$/, '') + (list ? '?list=' + list : '');
+  } catch { return ''; }
+}
+
 function artistRow(data) {
   return {
     name: clean(data.name, 80),
     bio: clean(data.bio, 1500),
     avatar_url: safeLink(data.avatar_url),
     cover_url: safeLink(data.cover_url),
-    channel_url: String(data.channel_url || '').split(/\s+/).map((l) => l.trim()).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
+    channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
     verified: Number(data.verified) ? 1 : 0,
     auto_publish: Number(data.auto_publish ?? 1) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
@@ -468,7 +477,7 @@ async function channelIdOf(env, link) {
     const found = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'id', key: env.YOUTUBE_API_KEY, ...target }))).json();
     if (found.items?.[0]?.id) return found.items[0].id;
   }
-  const page = await (await fetch(link, { headers: { 'accept-language': 'en' } })).text();
+  const page = await (await fetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } })).text();
   return page.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
 }
 
@@ -502,6 +511,18 @@ async function channelInfo(env, link, channelId) {
   } catch { /* keep what we have */ }
   void link;
   return info;
+}
+
+/** The auto-made "Name - Topic" channel that holds an artist's released songs, if there is one. */
+async function findTopicChannel(env, channelId) {
+  const key = env.YOUTUBE_API_KEY;
+  const own = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet', id: channelId, key }))).json();
+  const name = own.items?.[0]?.snippet?.title;
+  if (!name) return '';
+  const found = await (await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'channel', q: name + ' - Topic', maxResults: '5', key }))).json();
+  const wanted = (name + ' - Topic').toLowerCase();
+  const hit = (found.items || []).find((item) => String(item.snippet?.title || '').toLowerCase() === wanted);
+  return hit?.id?.channelId || hit?.snippet?.channelId || '';
 }
 
 /** Every video on the channel (all of them with an API key, the latest 15 without). */
@@ -566,6 +587,13 @@ async function syncArtist(env, artist) {
     } catch { problems.push(link); }
   }
   if (!channelId && !videos.length) throw new Error('Could not read that YouTube link.');
+  // Songs from distributors sit on the artist's "- Topic" channel. Look for it once and keep the link.
+  if (channelId && env.YOUTUBE_API_KEY && !Number(artist.topic_checked)) {
+    const topic = await findTopicChannel(env, channelId).catch(() => '');
+    const extra = topic && !links.some((l) => l.includes(topic)) ? 'https://www.youtube.com/channel/' + topic : '';
+    if (extra) { try { videos.push(...await channelVideos(env, topic)); } catch { /* next run */ } }
+    await db.update('app_artists', 'id=eq.' + Number(artist.id), { topic_checked: 1, ...(extra ? { channel_url: [...links, extra].join('\n') } : {}) }, { returning: false });
+  }
   const known = new Set(((await db.select('app_tracks', 'select=youtube_id&youtube_id=not.is.null')) || []).map((r) => r.youtube_id));
   const seen = new Set();
   const fresh = videos.filter((v) => !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
