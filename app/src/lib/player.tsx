@@ -24,6 +24,9 @@ type Player = {
   sleepAt: number | null;
   sleepAtEnd: boolean;
   history: number[];
+  /** Recent items in order: songs and artists the listener opened, newest first. */
+  recents: { type: 'track' | 'artist'; id: number }[];
+  visitArtist: (id: number) => void;
   playList: (tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => void;
   toggle: () => void;
   next: () => void;
@@ -37,6 +40,7 @@ type Player = {
 };
 
 const HISTORY_KEY = 'luka.history';
+const RECENTS_KEY = 'luka.recents';
 const PlayerContext = createContext<Player | null>(null);
 
 function shuffled<T>(list: T[], keepFirst?: T) {
@@ -68,12 +72,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [sleepAtEnd, setSleepAtEnd] = useState(false);
   const [history, setHistory] = useState<number[]>([]);
+  const [recents, setRecents] = useState<{ type: 'track' | 'artist'; id: number }[]>([]);
+  const pushRecent = useCallback((type: 'track' | 'artist', id: number) => {
+    setRecents((list) => {
+      const next = [{ type, id }, ...list.filter((x) => !(x.type === type && x.id === id))].slice(0, 30);
+      AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepEndRef = useRef(false);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
     AsyncStorage.getItem(HISTORY_KEY).then((saved) => { if (saved) { try { setHistory(JSON.parse(saved)); } catch { /* ignore */ } } });
+    AsyncStorage.getItem(RECENTS_KEY).then((saved) => { if (saved) { try { setRecents(JSON.parse(saved)); } catch { /* ignore */ } } });
     return () => { playlistRef.current?.destroy(); };
   }, []);
 
@@ -85,7 +98,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
-  }, []);
+    pushRecent('track', id);
+  }, [pushRecent]);
 
   // Lock screen details follow the song that is playing.
   const showOnLockScreen = useCallback((track: Track | undefined, first = false) => {
@@ -296,7 +310,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clearHistory = useCallback(() => { setHistory([]); AsyncStorage.removeItem(HISTORY_KEY).catch(() => {}); }, []);
+  const clearHistory = useCallback(() => { setHistory([]); setRecents([]); AsyncStorage.multiRemove([HISTORY_KEY, RECENTS_KEY]).catch(() => {}); }, []);
+  const visitArtist = useCallback((id: number) => pushRecent('artist', id), [pushRecent]);
 
   const value = useMemo<Player>(() => ({
     current, queue, index,
@@ -304,9 +319,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     buffering: status.buffering,
     position: status.position,
     duration: status.duration,
-    shuffle, repeat, sleepAt, sleepAtEnd, history,
+    shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
     playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
-  }), [clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
+  }), [recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   return (
     <PlayerContext.Provider value={value}>
