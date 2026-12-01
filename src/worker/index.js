@@ -1,5 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
+import { announceRelease, handleAppApi } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -727,7 +728,7 @@ async function previewPlatformLink(rawValue) {
 // Main Worker
 // ==========================================
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
 
@@ -921,6 +922,8 @@ export default {
       }
 
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
+      // The iPhone app's own endpoints live in app-api.js.
+      if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url);
       if (path === '/tracks' && ['GET', 'HEAD'].includes(request.method)) return await tracksPage(request, env, url);
       const trackMatch = path.match(/^\/track\/(\d{1,12})\/?$/);
       if (trackMatch && ['GET', 'HEAD'].includes(request.method)) return await trackPage(request, env, url, trackMatch[1]);
@@ -1270,6 +1273,8 @@ export default {
           });
           const id=Number(inserted?.[0]?.id||0);
           await recordStudioActivity(env,'created',category,id,'Added '+category+': '+title);
+          // A new published song or frequency lets app listeners know.
+          if(Number(body.published)&&category!=='video'&&ctx?.waitUntil) ctx.waitUntil(announceRelease(env,{id,title}));
           return json({ok:true,id});
         }
         const studioItemMatch=path.match(/^\/api\/admin\/studio-library\/(\d+)$/);
