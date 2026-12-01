@@ -1,6 +1,7 @@
 // Everything published in LuKa Studio: songs, frequencies, videos and the artist's details.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { absolute, api } from './api';
 
 export type Kind = 'audio' | 'frequency' | 'video';
@@ -145,19 +146,39 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const lastText = useRef('');
+  // `quiet` checks for changes in the background: no spinner, and the screen only updates when something changed.
+  const load = useCallback(async (quiet: boolean) => {
+    if (!quiet) setLoading(true);
     try {
       const fresh = await api('/api/app/catalog');
-      setData(fresh);
+      const text = JSON.stringify(fresh);
+      if (text !== lastText.current) {
+        lastText.current = text;
+        setData(fresh);
+        AsyncStorage.setItem(CACHE_KEY, text).catch(() => {});
+      }
       setError('');
-      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).catch(() => {});
     } catch (problem: any) {
-      setError(problem?.message || 'offline');
+      if (!quiet) setError(problem?.message || 'offline');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
+  const refresh = useCallback(() => load(false), [load]);
+
+  // Whatever changes in LuKa Studio shows up on its own: every 20 seconds while the app is open,
+  // and right away when the listener comes back to it.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 20000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        load(true);
+        if (!timer) timer = setInterval(() => load(true), 20000);
+      } else if (timer) { clearInterval(timer); timer = null; }
+    });
+    return () => { if (timer) clearInterval(timer); sub.remove(); };
+  }, [load]);
 
   useEffect(() => {
     // Show the last copy straight away, then fetch the latest.

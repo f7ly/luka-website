@@ -55,12 +55,11 @@ export default function Home() {
       ) : null;
       case 'recent': {
         // Like Spotify: songs and the artists you opened, newest first. Artists are round.
-        const items = (player.recents.length ? player.recents : player.history.map((hid) => ({ type: 'track' as const, id: hid })))
-          .map((r) => (r.type === 'artist' ? { kind: 'artist' as const, artist: catalog.artists.find((x) => x.id === r.id) } : { kind: 'track' as const, track: catalog.byId(r.id) }))
-          .filter((x: any) => (x.kind === 'artist' ? x.artist : x.track && x.track.kind !== 'video' && (chip === 'all' || x.track.kind === chip)))
-          .slice(0, 16) as any[];
-        // Artists stay put at the start, like Spotify; songs follow, newest first.
-        items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'artist' ? -1 : 1));
+        // One artist only: whoever made the song playing now (or played last). It follows the music on its own.
+        const lastTrack = player.current ?? (player.history.length ? catalog.byId(player.history[0]) : undefined);
+        const nowArtist = lastTrack ? catalog.artists.find((x) => x.id === lastTrack.artistId) : undefined;
+        const songs = player.history.map((hid) => catalog.byId(hid)).filter((x): x is Track => Boolean(x && x.kind !== 'video' && (chip === 'all' || x.kind === chip))).slice(0, 15);
+        const items: any[] = [...(nowArtist ? [{ kind: 'artist', artist: nowArtist }] : []), ...songs.map((track) => ({ kind: 'track', track }))];
         if (!items.length) return null;
         return (
           <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
