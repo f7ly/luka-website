@@ -49,6 +49,8 @@
     dot.className='status-dot status-dot-'+(status||'unknown');
     dot.setAttribute('aria-label','حالة التذكرة: '+(statusName(status)));
     dot.title=statusName(status);
+    const label=$('#ticketStatusText');
+    if(label)label.textContent=statusName(status);
   }
   async function loadTicket(id,isAdmin=false,key=''){
     if(!/^\d+$/.test(String(id))||Number(id)<1){showError('رقم التذكرة غير صحيح','تأكد من رابط التذكرة وحاول مرة أخرى.');return;}
