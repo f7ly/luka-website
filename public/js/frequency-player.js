@@ -1,6 +1,7 @@
 import { PREVIEW_MODE } from './config.js';
 import { $, safeURL } from './utils.js';
 import { trimCover, frameRatio } from './cover-fit.js';
+import { setupShare } from './freq-share.js';
 import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnails, platformEmbedURL, sourceKind } from './audio-engines.js';
 
 /**
@@ -40,7 +41,8 @@ export function setupFrequencyPlayer(audioItems) {
     embedFrame: $('#freqEmbedFrame'),
     embedOpen: $('#freqEmbedOpen'),
     audio: $('#freqAudio'),
-    youtubeHost: $('#freqYouTube')
+    youtubeHost: $('#freqYouTube'),
+    share: $('#freqShare')
   };
 
   const arabic = () => document.documentElement.lang === 'ar';
@@ -112,6 +114,7 @@ export function setupFrequencyPlayer(audioItems) {
     el.mute.setAttribute('aria-label', silent ? say('Unmute', 'تشغيل الصوت') : say('Mute', 'كتم الصوت'));
     el.volume?.setAttribute('aria-label', say('Volume', 'مستوى الصوت'));
     el.seek.setAttribute('aria-label', say('Seek through track', 'التقدّم في المقطع'));
+    el.share?.setAttribute('aria-label', say('Share this track', 'شارك المقطع'));
     el.artist.textContent = say('LuKa', 'لوكا');
   };
   const renderVolume = () => {
@@ -381,7 +384,34 @@ export function setupFrequencyPlayer(audioItems) {
     if (!document.hidden && pendingAutoplay) { const engine = active(); if (engine) engine.play(); }
   });
 
+  const trackLink = item => {
+    const url = new URL('/', location.origin);
+    if (item.id != null) url.searchParams.set('track', String(item.id));
+    url.hash = 'music';
+    return url.toString();
+  };
+  if (el.share) {
+    setupShare({
+      button: el.share,
+      family: getComputedStyle(root).fontFamily,
+      say,
+      current: () => {
+        const item = items[index];
+        return {
+          title: item.title || say('Untitled', 'بدون عنوان'),
+          artist: say('LuKa', 'لوكا'),
+          site: location.host,
+          coverURL: el.art.hidden ? '' : (el.art.getAttribute('src') || ''),
+          ratio: Number(el.cover.style.getPropertyValue('--ratio')) || 1,
+          link: trackLink(item)
+        };
+      }
+    });
+  }
+
   renderQueue();
+  const wanted = new URLSearchParams(location.search).get('track');
+  const first = wanted ? Math.max(0, items.findIndex(item => String(item.id) === wanted)) : 0;
   // Studio previews stay silent until the owner presses play.
-  show(0, !PREVIEW_MODE);
+  show(first, !PREVIEW_MODE);
 }
