@@ -37,10 +37,10 @@ export default function Artist() {
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
         <T weight="bold" size={46} numberOfLines={2} style={{ color: '#fff', lineHeight: 54 }}>{artist.name}</T>
-        {artist.verified ? (
+        {artist.verified || artist.owner ? (
           <View style={[row, { gap: 8, marginTop: 6 }]}>
-            <VerifiedBadge size={18} onImage />
-            <T weight="bold" size={14} style={{ color: '#fff' }}>{t('verifiedArtist')}</T>
+            <VerifiedBadge size={18} onImage owner={artist.owner} />
+            <T weight="bold" size={14} style={{ color: '#fff' }}>{artist.owner ? 'Owner' : t('verifiedArtist')}</T>
           </View>
         ) : null}
       </View>

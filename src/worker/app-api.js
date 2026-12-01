@@ -149,7 +149,7 @@ export async function handleAppApi(request, env, url) {
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([
-        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
+        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
       ]);
@@ -405,7 +405,7 @@ export async function handleAppAdmin(request, env, url, role) {
       const data = await body(request);
       const message = text(data.body, 180);
       if (!message) return json({ error: 'Write the message.' }, 400);
-      const sent = await sendAlert(env, { title: text(data.title, 60) || 'LuKa', body: message, data: data.itemId ? { itemId: Number(data.itemId) } : {} });
+      const sent = await sendAlert(env, { title: text(data.title, 60) || 'LuKaMusic', body: message, data: data.itemId ? { itemId: Number(data.itemId) } : {} });
       return json({ ok: true, sent });
     }
     return json({ error: 'Not found.' }, 404);
@@ -437,6 +437,7 @@ function artistRow(data) {
     topic_url: String(data.topic_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l) && all.indexOf(l) === i).slice(0, 8).join('\n'),
     channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => all.indexOf(l) === i).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
     verified: Number(data.verified) ? 1 : 0,
+    owner: Number(data.owner) ? 1 : 0,
     auto_publish: Number(data.auto_publish ?? 1) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
     published: Number(data.published ?? 1) ? 1 : 0,
@@ -696,7 +697,7 @@ async function sendAlert(env, { title, body: message, data }) {
 /** Tells every app install that a new song is out. Never throws. */
 export async function announceRelease(env, item) {
   try {
-    await sendAlert(env, { title: 'LuKa', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80), data: { itemId: item.id } });
+    await sendAlert(env, { title: 'LuKaMusic', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80), data: { itemId: item.id } });
   } catch (error) {
     console.error('Release announcement failed:', error && error.stack ? error.stack : error);
   }

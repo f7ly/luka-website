@@ -44,7 +44,7 @@ export default function Home() {
               <Image source={{ uri: a.avatar || a.cover }} style={{ width: 130, height: 130, borderRadius: 65, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 130 }}>
                 <T weight="bold" size={14} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
-                {a.verified ? <VerifiedBadge size={13} /> : null}
+                {a.verified || a.owner ? <VerifiedBadge size={13} owner={a.owner} /> : null}
               </View>
             </Press>
           ))}

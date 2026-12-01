@@ -31,6 +31,7 @@ export type Artist = {
   cover: string;
   tagline: string;
   verified: boolean;
+  owner: boolean;
   links: { label: string; url: string }[];
 };
 
@@ -91,11 +92,12 @@ function toArtist(row: any): Artist {
     cover: absolute(row.cover_url),
     tagline: '',
     verified: Boolean(Number(row.verified)),
+    owner: Boolean(Number(row.owner)),
     links,
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, links: [] };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [] };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {
