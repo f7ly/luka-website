@@ -14,6 +14,7 @@ import {
   pageHeading, segmented, statusLine, textarea, thumb, toast,
 } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
+import { requireSquareCrop } from '../core/cropper.js';
 
 const COLLECTIONS = {
   audio: { name: 'Songs', note: 'Songs in the homepage player.' },
@@ -125,6 +126,7 @@ function openItemForm(item = {}) {
     form.querySelectorAll('[data-source]').forEach((field) => { field.hidden = field.dataset.source !== form.elements.source_mode.value; });
   };
   // Videos show without a cover on the website, so the cover field is only for songs.
+  requireSquareCrop(form, 'artwork_file');
   const showCover = () => { form.querySelector('[data-cover]').hidden = form.elements.category.value === 'video'; };
   form.addEventListener('change', (event) => {
     if (event.target.name === 'source_mode') showSource();

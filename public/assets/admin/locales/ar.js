@@ -638,6 +638,11 @@ export default {
   "A full address (https://…) or a part of this page (#streaming).": "رابط كامل (https://…) أو قسم من الصفحة (#streaming).",
   "Link address: start it with https://, # or /": "عنوان الرابط: لازم يبدأ بـ https:// أو # أو /",
   "Videos in the Exclusives section of the website.": "الفيديوهات اللي تطلع في قسم الحصريات بالموقع.",
+  "Crop the cover": "قص الغلاف",
+  "Drag the picture to place it in the square.": "اسحب الصورة عشان تضبطها داخل المربع.",
+  "Zoom": "تكبير",
+  "Use this crop": "اعتمد القص",
+  "This picture could not be opened.": "ما قدرنا نفتح الصورة."
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

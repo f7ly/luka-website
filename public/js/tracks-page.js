@@ -10,6 +10,21 @@ document.documentElement.lang = english ? 'en' : 'ar';
 document.documentElement.dir = english ? 'ltr' : 'rtl';
 const say = (en, ar) => (english ? en : ar);
 
+/* Light or dark, the same choice as on the main site. */
+let theme = 'dark';
+try { theme = localStorage.getItem('luka_theme') || 'dark'; } catch {}
+const applyTheme = () => {
+  document.body.classList.toggle('light-mode', theme === 'light');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f6f6f7' : '#121212');
+  document.getElementById('libTheme')?.setAttribute('aria-label', theme === 'light' ? say('Dark look', 'الوضع الداكن') : say('Light look', 'الوضع الفاتح'));
+};
+applyTheme();
+document.getElementById('libTheme')?.addEventListener('click', () => {
+  theme = theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('luka_theme', theme); } catch {}
+  applyTheme();
+});
+
 const $ = id => document.getElementById(id);
 let data = null;
 try { data = JSON.parse($('trackData').textContent || 'null'); } catch {}
@@ -132,7 +147,6 @@ function openSheet() {
   document.body.classList.add('sheet-open');
   const item = player?.current();
   if (item) history.replaceState(null, '', '/track/' + encodeURIComponent(String(item.id)));
-  $('npClose').focus({ preventScroll: true });
 }
 function closeSheet() {
   sheet.classList.remove('is-open');
