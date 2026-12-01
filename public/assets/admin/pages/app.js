@@ -271,9 +271,9 @@ function openArtistForm(artist = {}) {
   const modal = openModal(artist.id ? t('Edit artist') : t('Add artist'), html`
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
-        ${input(t('Name'), 'name', artist.name || '', { wide: true })}
+        ${input(t('Name'), 'name', artist.name || '', { wide: true, hint: t('Leave empty to use the channel name.') })}
         ${input(t('YouTube channel link'), 'channel_url', artist.channel_url || '', { type: 'url', wide: true, placeholder: 'https://www.youtube.com/@…', hint: t('Only your own channel or an artist who agreed to it.') })}
-        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4 })}
+        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('Photo, cover and about come from the channel when they are empty.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
         ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: artist.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
@@ -291,7 +291,7 @@ async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
   const record = { name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
-  if (!record.name) throw new Error(t('Write the artist name.'));
+  if (!record.name && !record.channel_url) throw new Error(t('Write the artist name or add a channel link.'));
   if (record.channel_url && !/^https:\/\/(www\.|m\.)?youtube\.com\//.test(record.channel_url)) throw new Error(t('Use a youtube.com channel link.'));
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
