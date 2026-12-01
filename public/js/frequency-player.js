@@ -462,7 +462,7 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
   el.prev.disabled = single;
   el.next.disabled = single;
   if (options.hideQueue) el.queue.hidden = true;
-  if (el.more) { el.more.hidden = !(options.alwaysMore || items.length > 1); labels(); }
+  if (el.more) { el.more.hidden = false; labels(); }
 
   renderQueue();
   const wanted = new URLSearchParams(location.search).get('track');
