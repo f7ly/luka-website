@@ -144,6 +144,7 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
 
   const setPlaying = on => {
     root.classList.toggle('is-playing', on);
+    if (options.onState) options.onState(on);
     root.classList.remove('is-loading');
     labels();
   };
@@ -193,6 +194,7 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
     const total = engine.duration();
     const now = engine.time();
     el.current.textContent = clock(seeking ? total * Number(el.seek.value) / 1000 : now);
+    if (options.onTime) options.onTime(now, total);
     const solo = root.classList.contains('freq-solo');
     el.duration.textContent = !total ? '0:00' : solo ? '-' + clock(Math.max(0, total - now)) : clock(total);
     if (!seeking && total) {
@@ -470,5 +472,17 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
   const startId = options.startId != null ? String(options.startId) : wanted;
   const first = startId ? Math.max(0, items.findIndex(item => String(item.id) === startId)) : 0;
   // Studio previews stay silent until the owner presses play.
-  show(first, !PREVIEW_MODE);
+  show(first, options.autoplay ?? !PREVIEW_MODE);
+
+  return {
+    playId(id) {
+      const i = items.findIndex(item => String(item.id) === String(id));
+      if (i < 0) return;
+      if (i === index && kind) { if (!root.classList.contains('is-playing')) toggle(); return; }
+      show(i, true);
+    },
+    toggle,
+    playing: () => root.classList.contains('is-playing'),
+    current: () => items[index]
+  };
 }

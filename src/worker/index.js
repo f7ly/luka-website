@@ -393,8 +393,21 @@ function previewTags({ title, description, pageUrl, cover, type = 'music.song' }
   ].join('\n');
 }
 
+/** Name and pictures for the top of the frequencies page. */
+async function artistInfo(env, origin) {
+  try {
+    const settings = await getSettings(env);
+    let card = {};
+    try { card = JSON.parse(settings.profile_config || '{}') || {}; } catch { card = {}; }
+    const pic = (value) => { try { const link = new URL(String(value || ''), origin); return ['https:', 'http:'].includes(link.protocol) ? link.href : ''; } catch { return ''; } };
+    return { name: cleanText(settings.artist_name, 80) || 'LuKa', avatar: pic(card.avatarUrl) || new URL('/assets/IMG_4322.png', origin).href, cover: pic(card.backgroundUrl) };
+  } catch {
+    return { name: 'LuKa', avatar: new URL('/assets/IMG_4322.png', origin).href, cover: '' };
+  }
+}
+
 async function trackPage(request, env, url, id) {
-  const songs = await publishedSongs(env);
+  const [songs, artist] = await Promise.all([publishedSongs(env), artistInfo(env, url.origin)]);
   const song = songs.find((row) => String(row.id) === String(Number(id)));
   const fallbackCover = new URL('/assets/IMG_4316.png', url.origin).href;
   const name = song ? cleanText(song.title, 160) || 'LuKa' : '';
@@ -405,19 +418,19 @@ async function trackPage(request, env, url, id) {
     cover: song ? await trackCover(song, url.origin) : fallbackCover
   });
   return renderSongPage(request, env, url, {
-    template: '/track.html', meta, found: Boolean(song), cacheable: Boolean(song),
-    data: song ? { id: song.id, items: songs.map(songData) } : null
+    template: '/tracks.html', meta, found: Boolean(song), cacheable: Boolean(song),
+    data: { id: song ? song.id : null, items: songs.map(songData), artist }
   });
 }
 
 async function tracksPage(request, env, url) {
-  const songs = await publishedSongs(env);
+  const [songs, artist] = await Promise.all([publishedSongs(env), artistInfo(env, url.origin)]);
   const meta = previewTags({
     title: 'الترددات | LuKa', description: 'كل أغاني لوكا في مكان واحد.', type: 'website',
     pageUrl: new URL('/tracks', url.origin).href,
     cover: songs[0] ? await trackCover(songs[0], url.origin) : new URL('/assets/IMG_4316.png', url.origin).href
   });
-  return renderSongPage(request, env, url, { template: '/tracks.html', meta, found: true, cacheable: true, data: { items: songs.map(songData) } });
+  return renderSongPage(request, env, url, { template: '/tracks.html', meta, found: true, cacheable: true, data: { items: songs.map(songData), artist } });
 }
 
 async function cleanupTickets(env) {

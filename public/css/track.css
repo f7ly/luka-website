@@ -63,3 +63,6 @@ a.np-icon:active { transform: scale(.88); }
 .np-top .freq-share svg { width: 25px; height: 25px; }
 
 
+button.np-icon { border: 0; padding: 0; background: none; font: inherit; cursor: pointer; }
+button.np-icon:hover { background: rgba(255,255,255,.08); }
+button.np-icon:active { transform: scale(.88); }
