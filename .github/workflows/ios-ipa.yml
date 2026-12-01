@@ -7,6 +7,9 @@ on:
   push:
     tags: ['app-v*']
 
+permissions:
+  contents: write
+
 jobs:
   ipa:
     runs-on: macos-15
@@ -52,8 +55,20 @@ jobs:
           cd build/ipa && zip -qry ../LuKaMusic.ipa Payload
           ls -lh ../LuKaMusic.ipa
 
-      - uses: actions/upload-artifact@v4
+      - name: Release name
+        id: tag
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          echo "tag=app-v$VERSION-build$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Every build lands in Releases with the .ipa attached, ready to download on the phone.
+      - uses: softprops/action-gh-release@v2
         with:
-          name: LuKaMusic-ipa
-          path: app/build/LuKaMusic.ipa
-          retention-days: 30
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.tag.outputs.tag }}
+          name: LuKaMusic ${{ steps.tag.outputs.version }} (build ${{ github.run_number }})
+          body: |
+            LuKaMusic for iPhone, version ${{ steps.tag.outputs.version }}.
+            The .ipa is unsigned: sign it with your certificate before installing.
+          files: app/build/LuKaMusic.ipa
+          make_latest: true
