@@ -1,6 +1,6 @@
 // Log in like Spotify: email first, then a 6-digit code from the email (or a password), or Apple.
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
@@ -16,19 +16,22 @@ export default function LogIn() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const [step, setStep] = useState<Step>('email');
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const [step, setStep] = useState<Step>(mode === 'signup' ? 'password' : 'email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(mode === 'signup');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [apple, setApple] = useState(false);
   const codeInput = useRef<any>(null);
 
   useEffect(() => { AppleAuthentication.isAvailableAsync().then(setApple).catch(() => setApple(false)); }, []);
-  useEffect(() => { if (account.listener) router.replace('/profile'); }, [account.listener]);
+  // Signed in: straight to Home.
+  const signedInAt = useRef(account.token);
+  useEffect(() => { if (account.token && account.token !== signedInAt.current) router.replace('/'); }, [account.token]);
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true); setError('');
@@ -66,7 +69,7 @@ export default function LogIn() {
     </Press>
   );
 
-  const back = () => (step === 'email' ? router.back() : setStep('email'));
+  const back = () => (step === 'email' || mode === 'signup' ? (router.canGoBack() ? router.back() : router.replace('/welcome')) : setStep('email'));
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>

@@ -12,11 +12,12 @@ import { Cover, Icon, Press, T, useRow } from './ui';
 export function MiniPlayer() {
   const player = usePlayer();
   const account = useAccount();
-  const { artist } = useCatalog();
+  const { artistOf } = useCatalog();
   const { t } = useSettings();
   const row = useRow();
   const track = player.current;
   if (!track) return null;
+  const artist = artistOf(track);
   const progress = player.duration ? Math.min(1, player.position / player.duration) : 0;
   const liked = account.isLiked(track.id);
   return (

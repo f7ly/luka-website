@@ -17,9 +17,11 @@ export type Track = {
   source: Source;
   order: number;
   createdAt: string;
+  artistId: number | null;
 };
 
 export type Artist = {
+  id: number;
   name: string;
   bio: string;
   avatar: string;
@@ -66,27 +68,26 @@ function toTrack(row: any): Track {
     cover: absolute(row.artwork_url) || (yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : ''),
     source: sourceOf(audioUrl, externalUrl),
     order: Number(row.sort_order || 0),
-    createdAt: String(row.created_at || ''),
+    createdAt: String(row.released_at || row.created_at || ''),
+    artistId: row.artist_id != null ? Number(row.artist_id) : null,
   };
 }
 
-function toArtist(settings: any): Artist {
-  let card: any = {};
-  try { card = JSON.parse(settings?.profile_config || '{}') || {}; } catch { card = {}; }
-  const official = [
-    ['Instagram', settings?.instagram], ['X', settings?.x], ['YouTube', settings?.youtube],
-    ['Spotify', settings?.spotify], ['Apple Music', settings?.apple_music],
-  ].filter(([, url]) => url).map(([label, url]) => ({ label, url }));
-  const extra = Array.isArray(card.links) ? card.links.filter((link: any) => link?.url) : [];
+function toArtist(row: any): Artist {
+  let links: { label: string; url: string }[] = [];
+  if (row.channel_url) links = [{ label: 'YouTube', url: row.channel_url }];
   return {
-    name: settings?.artist_name || 'LuKa',
-    bio: settings?.artist_bio || '',
-    avatar: absolute(card.avatarUrl) || absolute('/assets/IMG_4322.png'),
-    cover: absolute(card.backgroundUrl),
-    tagline: card.tagline || '',
-    links: [...official, ...extra],
+    id: Number(row.id),
+    name: String(row.name || 'LuKa'),
+    bio: String(row.bio || ''),
+    avatar: absolute(row.avatar_url),
+    cover: absolute(row.cover_url),
+    tagline: '',
+    links,
   };
 }
+
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', links: [] };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {
@@ -98,9 +99,9 @@ export type AppConfig = {
 };
 export const DEFAULT_SECTIONS: SectionId[] = ['recent', 'today', 'frequency', 'audio', 'exclusives', 'artist'];
 
-function toConfig(settings: any): AppConfig {
+function toConfig(text: string): AppConfig {
   let raw: any = {};
-  try { raw = JSON.parse(settings?.app_config || '{}') || {}; } catch { raw = {}; }
+  try { raw = JSON.parse(text || '{}') || {}; } catch { raw = {}; }
   const saved = Array.isArray(raw.sections) ? raw.sections.filter((s: any) => DEFAULT_SECTIONS.includes(s?.id)) : [];
   const missing = DEFAULT_SECTIONS.filter((id) => !saved.some((s: any) => s.id === id)).map((id) => ({ id, on: true }));
   return {
@@ -116,7 +117,9 @@ type Catalog = {
   tracks: Track[];
   videos: Track[];
   all: Track[];
+  artists: Artist[];
   artist: Artist;
+  artistOf: (track?: Track | null) => Artist;
   config: AppConfig;
   loading: boolean;
   error: string;
@@ -124,27 +127,21 @@ type Catalog = {
   byId: (id: number) => Track | undefined;
 };
 
-const CACHE_KEY = 'luka.catalog';
+const CACHE_KEY = 'luka.app-catalog';
 const CatalogContext = createContext<Catalog | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [rows, setRows] = useState<any[]>([]);
-  const [settings, setSettings] = useState<any>({});
+  const [data, setData] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  const apply = (data: any) => {
-    setRows(Array.isArray(data?.studioLibrary) ? data.studioLibrary : []);
-    setSettings(data?.settings || {});
-  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api('/api/public');
-      apply(data);
+      const fresh = await api('/api/app/catalog');
+      setData(fresh);
       setError('');
-      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(data)).catch(() => {});
+      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).catch(() => {});
     } catch (problem: any) {
       setError(problem?.message || 'offline');
     } finally {
@@ -154,18 +151,22 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Show the last copy straight away, then fetch the latest.
-    AsyncStorage.getItem(CACHE_KEY).then((saved) => { if (saved) { try { apply(JSON.parse(saved)); } catch { /* ignore */ } } }).finally(refresh);
+    AsyncStorage.getItem(CACHE_KEY).then((saved) => { if (saved) { try { setData(JSON.parse(saved)); } catch { /* ignore */ } } }).finally(refresh);
   }, [refresh]);
 
   const value = useMemo<Catalog>(() => {
-    const all = rows.filter((row) => Number(row.published ?? 1)).map(toTrack).sort((a, b) => a.order - b.order);
-    const tracks = all.filter((item) => item.kind !== 'video' && item.source !== 'none');
-    const videos = all.filter((item) => item.kind === 'video' && item.audioUrl);
+    const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
+    const artists = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
+    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
+    const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
+    const main = artists[0] ?? FALLBACK_ARTIST;
     return {
-      tracks, videos, all, artist: toArtist(settings), config: toConfig(settings), loading, error, refresh,
-      byId: (id) => all.find((item) => item.id === id),
+      tracks, videos, all, artists, artist: main,
+      artistOf: (track) => artists.find((a: Artist) => a.id === track?.artistId) ?? main,
+      config: toConfig(data.app_config), loading, error, refresh,
+      byId: (id) => all.find((item: Track) => item.id === id),
     };
-  }, [rows, settings, loading, error, refresh]);
+  }, [data, loading, error, refresh]);
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }

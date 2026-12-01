@@ -1,28 +1,50 @@
 /**
- * The iPhone app: a live preview, what the home screen shows, the listeners
- * who signed up, and alerts sent to everyone who has the app.
+ * The iPhone app: a live preview, its own songs and artists, what the home
+ * screen shows, the listeners who signed up, and alerts.
+ * The app's content is separate from the website's Player.
  */
-import { api } from '../core/api.js';
-import { formValues, html, render } from '../core/dom.js';
+import { api, uploadFile } from '../core/api.js';
+import { requireSquareCrop } from '../core/cropper.js';
+import { $, fileOf, formValues, html, render } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
 import { can } from '../core/session.js';
-import { button, confirmAction, empty, formActions, input, kpi, kpis, notice, pageHeading, panel, select, table, textarea, toast, toggle } from '../core/ui.js';
+import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
 
 const SRC = '/app-preview/';
-const TABS = [['preview', 'Preview'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['alerts', 'Alerts']];
+const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['alerts', 'Alerts']];
+const KINDS = [['frequency', 'Frequency'], ['audio', 'Song'], ['video', 'Video']];
+const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.aiff,.aif';
+const fileName = (url) => String(url || '').split('/').pop().split('?')[0];
 const SECTIONS = [
   ['recent', 'Recently played', 'The songs each listener played last'],
   ['today', 'Made for today', 'A new mix of your songs every day'],
   ['frequency', 'Frequencies', 'Everything in Frequencies'],
   ['audio', 'Songs', 'Everything in Songs'],
   ['exclusives', 'Exclusives', 'Your videos'],
-  ['artist', 'Your artist', 'A round picture that opens your artist page'],
+  ['artist', 'Artists', 'Round pictures that open each artist page'],
 ];
 
 let settings = {};
 let config = {};
+let artists = [];
+let tracks = [];
+let missingTables = false;
+
+/** Artists and tracks of the app. The tables may not exist until the SQL file runs. */
+async function loadCatalog(artistId) {
+  try {
+    ({ artists = [] } = await api('/api/admin/app/artists'));
+    ({ tracks = [] } = await api('/api/admin/app/tracks' + (artistId ? '?artist=' + artistId : '')));
+    missingTables = false;
+  } catch {
+    artists = []; tracks = []; missingTables = true;
+  }
+}
+
+const setupNotice = () => notice(t('The app tables are not set up yet. Run the app SQL files in Supabase.'), { error: true });
+const artistName = (id) => artists.find((a) => String(a.id) === String(id))?.name || '';
 
 function readConfig() {
   try { config = JSON.parse(settings.app_config || '{}') || {}; } catch { config = {}; }
@@ -48,9 +70,7 @@ function previewTab() {
 }
 
 async function homeTab() {
-  const { items = [] } = await api('/api/admin/studio-library?category=audio');
-  const { items: freq = [] } = await api('/api/admin/studio-library?category=frequency');
-  const songs = [...freq, ...items].filter((item) => Number(item.published));
+  const songs = tracks.filter((item) => Number(item.published) && item.kind !== 'video');
   const byId = Object.fromEntries(SECTIONS.map((s) => [s[0], s]));
   return html`
     <form id="appHomeForm">
@@ -102,9 +122,7 @@ async function listenersTab() {
 }
 
 async function alertsTab() {
-  const { items = [] } = await api('/api/admin/studio-library?category=audio');
-  const { items: freq = [] } = await api('/api/admin/studio-library?category=frequency');
-  const songs = [...freq, ...items].filter((item) => Number(item.published));
+  const songs = tracks.filter((item) => Number(item.published) && item.kind !== 'video');
   if (!can('managers')) return notice(t('Only the owner or an admin can send alerts.'));
   return panel(t('Send an alert'), html`
     <form id="appAlertForm">
@@ -114,23 +132,203 @@ async function alertsTab() {
         ${select(t('Opens this song when tapped'), 'itemId', '', [['', t('Just open the app')], ...songs.map((song) => [String(song.id), song.title])], { wide: true })}
       </div>
       ${formActions(button(t('Send to everyone'), { type: 'submit', kind: 'primary' }))}
-    </form>`, { note: t('New songs published in Player send an alert on their own.') });
+    </form>`, { note: t('Publishing a song or frequency in the app sends an alert on its own.') });
+}
+
+
+/* ---------- Content: the app's own songs, frequencies and videos ---------- */
+
+const trackRow = (item, { showArtist = true } = {}) => html`
+  <li class="media-row">
+    ${thumb(item.artwork_url, '♫')}
+    <div class="media-info">
+      <b>${item.title || t('Untitled')}</b>
+      <small>
+        ${t(KINDS.find(([k]) => k === item.kind)?.[1] || 'Frequency')}
+        ${showArtist && artistName(item.artist_id) ? html` · ${artistName(item.artist_id)}` : ''}
+        · ${item.media_url ? fileName(item.media_url) : html`<span class="badge warn">${t('Needs a file')}</span>`}
+      </small>
+    </div>
+    <span class="badge ${Number(item.published) ? 'good' : ''}">${Number(item.published) ? t('Published') : t('Draft')}</span>
+    <div class="media-actions">
+      ${rowButton('edit', item.id, t('Edit'))}
+      ${rowButton('remove', item.id, t('Delete'), 'danger')}
+    </div>
+  </li>`;
+
+let contentFilter = 'all';
+
+function contentTab() {
+  if (missingTables) return setupNotice();
+  const shown = tracks.filter((item) => contentFilter === 'all' || (contentFilter === 'draft' ? !Number(item.published) : item.kind === contentFilter));
+  const drafts = tracks.filter((item) => !Number(item.published)).length;
+  return html`
+    <div class="segmented segmented-tabs" role="tablist">
+      ${[['all', t('All')], ...[['frequency', t('Frequencies')], ['audio', t('Songs')], ['video', t('Videos')]], ['draft', t('Drafts') + (drafts ? ` (${drafts})` : '')]].map(([key, label]) => html`
+        <button class="seg" type="button" role="tab" aria-selected="${key === contentFilter}" data-action="filter" data-id="${key}">${label}</button>`)}
+    </div>
+    <p class="muted list-note">${t('Only what you publish here shows in the app. The website Player is separate.')}</p>
+    ${shown.length ? html`<ul class="media-list">${shown.map((item) => trackRow(item))}</ul>` : empty(t('Nothing here yet'))}`;
+}
+
+function openTrackForm(item = {}) {
+  const fromYouTube = Boolean(item.youtube_id);
+  const modal = openModal(item.id ? t('Edit item') : t('Add to the app'), html`
+    <form id="appTrackForm" data-id="${item.id || ''}" novalidate>
+      ${fromYouTube ? html`<p class="muted list-note">${t('Came from the artist channel. Add the audio file, check the title and cover, then publish. It plays from your file, not from YouTube.')}</p>` : ''}
+      <div class="form-grid">
+        ${segmented(t('Type'), 'kind', item.kind || 'frequency', KINDS.map(([k, l]) => [k, t(l)]))}
+        ${select(t('Artist'), 'artist_id', String(item.artist_id || artists[0]?.id || ''), [['', t('No artist')], ...artists.map((a) => [String(a.id), a.name])], { wide: true })}
+        ${input(t('Title'), 'title', item.title || '', { wide: true })}
+        <div class="field wide">
+          ${fileInput(t('Audio or video file'), 'media_file', AUDIO_TYPES + ',video/*', { compact: true, hint: item.media_url ? `${t('Current file:')} ${fileName(item.media_url)}` : t('Needed before publishing.') })}
+        </div>
+        <input type="hidden" name="media_url" value="${item.media_url || ''}">
+        <input type="hidden" name="artwork_url" value="${item.artwork_url || ''}">
+        <div class="field wide">
+          ${item.artwork_url ? html`<img class="art-preview" src="${item.artwork_url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px">` : ''}
+          ${fileInput(t('Cover image (optional)'), 'artwork_file', 'image/*', { compact: true, hint: item.artwork_url ? t('Leave empty to keep the current cover.') : '' })}
+        </div>
+        ${textarea(t('Description (optional)'), 'description', item.description || '', { rows: 3 })}
+        ${input(t('Order'), 'sort_order', item.sort_order ?? 0, { type: 'number' })}
+        ${segmented(t('Visibility'), 'published', String(item.published ?? 0), [['1', t('Published')], ['0', t('Draft')]])}
+      </div>
+      ${statusLine()}
+      ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
+    </form>`);
+  requireSquareCrop($('#appTrackForm', modal), 'artwork_file');
+}
+
+async function saveTrack(form) {
+  const status = form.querySelector('[data-status]');
+  const values = formValues(form);
+  const record = {
+    kind: values.kind, artist_id: Number(values.artist_id) || null, title: String(values.title || '').trim(),
+    description: values.description, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0,
+    media_url: values.media_url, artwork_url: values.artwork_url,
+  };
+  const file = fileOf(form, 'media_file');
+  if (file) {
+    const { url } = await uploadFile(file, (p) => { status.textContent = t('Uploading audio… {p}%', { p: Math.round(p * 100) }); });
+    record.media_url = url;
+    record.title ||= file.name.replace(/\.[^.]+$/, '');
+  }
+  const cover = fileOf(form, 'artwork_file');
+  if (cover) { status.textContent = t('Uploading cover…'); record.artwork_url = (await uploadFile(cover)).url; }
+  if (!record.title) throw new Error(t('Write a title.'));
+  if (record.published && !record.media_url) throw new Error(t('Add the audio file before publishing.'));
+  status.textContent = t('Saving…');
+  const id = form.dataset.id;
+  await api('/api/admin/app/tracks' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
+  closeModal();
+  toast(record.published ? t('Published in the app') : t('Saved as a draft'));
+  reload();
+}
+
+/* ---------- Artists ---------- */
+
+function artistsTab(artistId) {
+  if (missingTables) return setupNotice();
+  const artist = artists.find((a) => String(a.id) === String(artistId));
+  if (artist) {
+    const drafts = tracks.filter((item) => !Number(item.published));
+    return html`
+      <div class="artist-head" style="display:flex;gap:16px;align-items:center;margin-bottom:16px">
+        ${artist.avatar_url ? html`<img src="${artist.avatar_url}" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover">` : html`<div class="art-thumb" style="width:84px;height:84px;border-radius:50%">${artist.name.slice(0, 1)}</div>`}
+        <div class="grow">
+          <h3 style="margin:0">${artist.name}</h3>
+          <small class="muted">${artist.channel_url
+            ? (artist.synced_at ? t('Channel checked {when}', { when: new Date(artist.synced_at).toLocaleString('ar-u-nu-latn') }) : t('Channel not checked yet'))
+            : t('No YouTube channel')}</small>
+        </div>
+        <div class="media-actions">
+          ${artist.channel_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
+          ${button(t('Edit artist'), { action: 'edit-artist', id: artist.id })}
+          ${button(t('Back'), { action: 'artists-back' })}
+        </div>
+      </div>
+      ${drafts.length ? html`<p class="muted list-note">${t('{n} new videos are waiting. Add an audio file to each one and publish it.', { n: drafts.length })}</p>` : ''}
+      ${tracks.length ? html`<ul class="media-list">${tracks.map((item) => trackRow(item, { showArtist: false }))}</ul>` : empty(artist.channel_url ? t('No videos yet. Check the channel.') : t('Nothing here yet'))}`;
+  }
+  return html`
+    <p class="muted list-note">${t('Each artist has a page in the app. Add a YouTube channel and new videos come here as drafts every hour.')}</p>
+    ${artists.length ? html`<ul class="media-list">${artists.map((a) => html`
+      <li class="media-row">
+        ${a.avatar_url ? html`<img class="art-thumb" src="${a.avatar_url}" alt="" style="border-radius:50%">` : html`<div class="art-thumb" style="border-radius:50%">${a.name.slice(0, 1)}</div>`}
+        <div class="media-info">
+          <b>${a.name}</b>
+          <small>${t('{n} in the app', { n: a.live || 0 })}${a.tracks - a.live ? html` · <span class="badge warn">${t('{n} drafts', { n: a.tracks - a.live })}</span>` : ''}${a.channel_url ? ' · YouTube' : ''}</small>
+        </div>
+        <div class="media-actions">
+          ${button(t('Open'), { action: 'open-artist', id: a.id })}
+          ${rowButton('edit', a.id, t('Edit'))}
+          ${can('managers') ? rowButton('remove', a.id, t('Delete'), 'danger') : ''}
+        </div>
+      </li>`)}</ul>` : empty(t('No artists yet. Add the first one.'))}`;
+}
+
+function openArtistForm(artist = {}) {
+  const modal = openModal(artist.id ? t('Edit artist') : t('Add artist'), html`
+    <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
+      <div class="form-grid">
+        ${input(t('Name'), 'name', artist.name || '', { wide: true })}
+        ${input(t('YouTube channel link'), 'channel_url', artist.channel_url || '', { type: 'url', wide: true, placeholder: 'https://www.youtube.com/@…', hint: t('Only your own channel or an artist who agreed to it.') })}
+        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4 })}
+        <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
+        <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
+        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: artist.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
+        ${fileInput(t('Cover (wide)'), 'cover_file', 'image/*', { compact: true, hint: artist.cover_url ? t('Leave empty to keep the current cover.') : '' })}
+        ${input(t('Order'), 'sort_order', artist.sort_order ?? 0, { type: 'number' })}
+        ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
+      </div>
+      ${statusLine()}
+      ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
+    </form>`);
+  requireSquareCrop($('#appArtistForm', modal), 'avatar_file');
+}
+
+async function saveArtist(form) {
+  const status = form.querySelector('[data-status]');
+  const values = formValues(form);
+  const record = { name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  if (!record.name) throw new Error(t('Write the artist name.'));
+  if (record.channel_url && !/^https:\/\/(www\.|m\.)?youtube\.com\//.test(record.channel_url)) throw new Error(t('Use a youtube.com channel link.'));
+  const photo = fileOf(form, 'avatar_file');
+  if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
+  const cover = fileOf(form, 'cover_file');
+  if (cover) { status.textContent = t('Uploading cover…'); record.cover_url = (await uploadFile(cover)).url; }
+  status.textContent = record.channel_url ? t('Saving and reading the channel…') : t('Saving…');
+  const id = form.dataset.id;
+  const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
+  closeModal();
+  toast(result.added ? t('Saved. {n} videos came from the channel.', { n: result.added }) : t('Saved'));
+  if (!id && result.artist) go('app', { tab: 'artists', artist: result.artist.id });
+  else reload();
 }
 
 let currentTab = 'preview';
+let currentArtist = '';
 
 async function load(view, params = {}) {
   currentTab = TABS.some(([key]) => key === params.tab) ? params.tab : 'preview';
+  currentArtist = currentTab === 'artists' ? String(params.artist || '') : '';
   ({ settings = {} } = await api('/api/admin/settings'));
   readConfig();
+  if (currentTab !== 'preview') await loadCatalog(currentArtist);
+  if (currentArtist && !missingTables) ({ artists = [] } = await api('/api/admin/app/artists'));
   const body = currentTab === 'home' ? await homeTab()
+    : currentTab === 'content' ? contentTab()
+    : currentTab === 'artists' ? artistsTab(currentArtist)
     : currentTab === 'listeners' ? await listenersTab()
     : currentTab === 'alerts' ? await alertsTab()
     : previewTab();
   render(view, html`
     ${pageHeading(t('App'), {
-      intro: t('Everything in the iPhone app comes from here and from Player.'),
-      actions: currentTab === 'preview' ? [button(t('Reload'), { action: 'reload-app' }), button(t('Open full screen'), { action: 'open-app' })] : '',
+      intro: t('Everything in the iPhone app comes from here. It is separate from the website.'),
+      actions: currentTab === 'preview' ? [button(t('Reload'), { action: 'reload-app' }), button(t('Open full screen'), { action: 'open-app' })]
+        : currentTab === 'content' ? button(t('Add to the app'), { action: 'add-track', kind: 'primary' })
+        : currentTab === 'artists' && !currentArtist ? button(t('Add artist'), { action: 'add-artist', kind: 'primary' })
+        : currentTab === 'artists' ? button(t('Add to the app'), { action: 'add-track', kind: 'primary' }) : '',
     })}
     ${tabs(currentTab)}
     <div class="app-tab">${body}</div>`);
@@ -158,14 +356,40 @@ export default {
     'open-app': () => window.open(SRC, '_blank', 'noopener'),
     'move-up': (i) => move(Number(i), Number(i) - 1),
     'move-down': (i) => move(Number(i), Number(i) + 1),
+    filter: (key) => { contentFilter = key; render(document.querySelector('.app-tab'), contentTab()); },
+    'add-track': () => openTrackForm({ artist_id: currentArtist || undefined }),
+    'add-artist': () => openArtistForm(),
+    'open-artist': (id) => go('app', { tab: 'artists', artist: id }),
+    'artists-back': () => go('app', { tab: 'artists' }),
+    'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
+    sync: async (id) => {
+      toast(t('Checking the channel…'));
+      const { added } = await api(`/api/admin/app/artists/${id}/sync`, { method: 'POST' });
+      toast(added ? t('{n} new videos came in.', { n: added }) : t('No new videos.'));
+      reload();
+    },
+    edit: (id) => {
+      if (currentTab === 'artists' && !currentArtist) return openArtistForm(artists.find((a) => String(a.id) === String(id)));
+      return openTrackForm(tracks.find((item) => String(item.id) === String(id)));
+    },
     remove: async (id) => {
-      if (!(await confirmAction(t('Delete this listener with their likes and playlists?'), { danger: true }))) return;
-      await api(`/api/admin/app/listeners/${id}`, { method: 'DELETE' });
+      if (currentTab === 'listeners') {
+        if (!(await confirmAction(t('Delete this listener with their likes and playlists?'), { danger: true }))) return;
+        await api(`/api/admin/app/listeners/${id}`, { method: 'DELETE' });
+      } else if (currentTab === 'artists' && !currentArtist) {
+        if (!(await confirmAction(t('Delete this artist and everything under them in the app?'), { danger: true }))) return;
+        await api(`/api/admin/app/artists/${id}`, { method: 'DELETE' });
+      } else {
+        if (!(await confirmAction(t('Delete this {item}? This cannot be undone.', { item: tracks.find((x) => String(x.id) === String(id))?.title || '' }), { danger: true }))) return;
+        await api(`/api/admin/app/tracks/${id}`, { method: 'DELETE' });
+      }
       toast(t('Deleted'));
       reload();
     },
   },
   forms: {
+    appTrackForm: saveTrack,
+    appArtistForm: saveArtist,
     appHomeForm: async (form) => {
       const values = formValues(form);
       const next = {

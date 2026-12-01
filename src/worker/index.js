@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, handleAppAdmin, handleAppApi } from './app-api.js';
+import { announceRelease, handleAppAdmin, handleAppApi, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -1779,6 +1779,8 @@ export default {
 
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(cleanupTickets(env));
+    // Every hour: new videos from the app's artists. Once a day: old tickets.
+    if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
+    else ctx.waitUntil(syncAllArtists(env));
   }
 };

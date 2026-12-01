@@ -118,6 +118,13 @@ const words = {
   showExclusivesHint: ['Show the videos row on the home screen.', 'يطلع صف الفيديوهات في الرئيسية.'],
   account2: ['Account', 'الحساب'],
   playback: ['Playback', 'التشغيل'],
+  welcomeLine1: ['Sounds better here.', 'صوتياتي احلى.'],
+  welcomeLine2: ['Let LuKa take care of you.', 'دع لوكا يهتم بك.'],
+  signUpFree: ['Sign up free', 'سجّل مجاناً'],
+  whoListening: ["Who's listening?", 'مين يسمع؟'],
+  whoHint: ['Get your own likes, playlists and more.', 'كل واحد له إعجاباته وقوائمه وأشياءه.'],
+  addAccount: ['Add account', 'إضافة حساب'],
+  switchAccount: ['Switch account', 'تبديل الحساب'],
   createPlaylistHint: ['Build a playlist with songs and frequencies', 'سوّ قائمة فيها أغاني وترددات'],
 } as const;
 

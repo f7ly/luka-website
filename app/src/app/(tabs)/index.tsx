@@ -38,12 +38,14 @@ export default function Home() {
   const section = (id: SectionId) => {
     switch (id) {
       case 'artist': return (
-        <Shelf key={id} title={t('favoriteArtists')}>
-          <Press onPress={() => router.push('/artist')} scaleTo={0.95} style={{ width: 150, alignItems: 'center', gap: 10 }}>
-            <Image source={{ uri: catalog.artist.avatar }} style={{ width: 150, height: 150, borderRadius: 75, backgroundColor: colors.raised }} transition={200} />
-            <T weight="bold" size={14} style={{ textAlign: 'center' }}>{catalog.artist.name}</T>
-          </Press>
-        </Shelf>
+        catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
+          {catalog.artists.map((a) => (
+            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 150, alignItems: 'center', gap: 10 }}>
+              <Image source={{ uri: a.avatar }} style={{ width: 150, height: 150, borderRadius: 75, backgroundColor: colors.raised }} transition={200} />
+              <T weight="bold" size={14} style={{ textAlign: 'center' }}>{a.name}</T>
+            </Press>
+          ))}
+        </Shelf> : null
       );
       case 'today': return pool.length ? (
         <Shelf key={id} title={t('today')}>{todaysMix(pool).map((item) => <Card key={item.id} track={item} onPress={() => play(todaysMix(pool), item.id)} />)}</Shelf>
