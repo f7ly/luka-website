@@ -635,6 +635,8 @@ export default {
   "You can add up to {n} other accounts.": "تقدر تضيف لين {n} حسابات ثانية.",
   "Delete {name}? This cannot be undone.": "نحذف {name}؟ ما يمديك ترجعه.",
   "Show the start screen": "إظهار شاشة البداية",
+  "A full address (https://…) or a part of this page (#streaming).": "رابط كامل (https://…) أو قسم من الصفحة (#streaming).",
+  "Link address: start it with https://, # or /": "عنوان الرابط: لازم يبدأ بـ https:// أو # أو /",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

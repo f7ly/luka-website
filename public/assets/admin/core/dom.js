@@ -38,7 +38,11 @@ export function html(strings, ...values) {
 /** Replace an element's content with a template. */
 export function render(target, template) {
   const element = typeof target === 'string' ? $(target) : target;
-  if (element) element.innerHTML = toHTML(template);
+  if (element) {
+    element.innerHTML = toHTML(template);
+    // Pages check their own fields; the browser's built-in check blocks saving with an unclear bubble.
+    element.querySelectorAll('form').forEach((form) => { form.noValidate = true; });
+  }
   return element;
 }
 

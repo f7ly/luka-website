@@ -34,7 +34,7 @@ const TEXT_GROUPS = [
     ['music_title', 'Heading', 'Out now'],
     ['music_desc', 'Description', 'It starts playing on its own. Pause it or turn it down from the player.', 'long'],
     ['music_link_text', 'Link text', 'Also on Spotify and Apple Music'],
-    ['music_link_url', 'Link address', 'https://', 'url'],
+    ['music_link_url', 'Link address', '#streaming', 'link'],
   ]],
   ['Visuals', [
     ['visuals_title', 'Section title', 'Some photos.'],
@@ -69,7 +69,7 @@ const switchRow = (settings) => ([key, title, note]) => toggle(key, t(title), t(
 
 function textField(settings, [key, label, placeholder, kind]) {
   if (kind === 'long') return textarea(t(label), key, settings[key], { placeholder, rows: 3 });
-  return input(t(label), key, settings[key], { placeholder, type: kind === 'url' ? 'url' : 'text' });
+  return input(t(label), key, settings[key], { placeholder, hint: kind === 'link' ? t('A full address (https://…) or a part of this page (#streaming).') : '' });
 }
 
 function maintenanceCard(on) {
@@ -132,6 +132,8 @@ export default {
   },
   forms: {
     websiteForm: async (form) => {
+      const link = String(form.elements.music_link_url?.value || '').trim();
+      if (link && !/^(https:\/\/|#|\/)/.test(link)) throw new Error(t('Link address: start it with https://, # or /'));
       await api('/api/admin/settings', { method: 'PUT', body: collect(form) });
       toast(t('Homepage saved'));
       reload();
