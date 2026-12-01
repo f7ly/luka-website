@@ -2,7 +2,7 @@ import { PREVIEW_MODE } from './config.js';
 import { $, safeURL } from './utils.js';
 import { trimCover, frameRatio } from './cover-fit.js';
 import { setupShare } from './freq-share.js';
-import { fileEngine, youtubeEngine, youtubeId, youtubeThumbnails, platformEmbedURL, sourceKind } from './audio-engines.js';
+import { fileEngine, youtubeEngine, spotifyEngine, soundcloudEngine, platformCover, youtubeId, youtubeThumbnails, platformEmbedURL, sourceKind } from './audio-engines.js';
 
 /**
  * The homepage player. Tracks come from the Studio library; a track can be an
@@ -58,6 +58,7 @@ export function setupFrequencyPlayer(audioItems) {
   let muted = read('luka_muted', '0') === '1';
   let fadeLevel = 1;
   let fadeFrame = 0;
+  let previewNote = false;
 
   // iPhone fixes the media volume to the phone's buttons, so only mute is offered there.
   const volumeWorks = (() => { try { const probe = new Audio(); probe.volume = .5; return probe.volume === .5; } catch { return false; } })();
@@ -66,17 +67,29 @@ export function setupFrequencyPlayer(audioItems) {
   const engines = {};
   const makeHandlers = which => ({
     state: s => { if (which === kind) onState(s); },
-    time: () => { if (which === kind) tick(); }
+    time: () => { if (which === kind) tick(); },
+    note: n => {
+      if (which !== kind || n !== 'preview') return;
+      previewNote = true;
+      setStatus(say('30-second preview. Sign in to Spotify in this browser to hear it in full.', 'معاينة ٣٠ ثانية. سجّل دخولك في سبوتيفاي من هالمتصفح عشان تسمعها كاملة.'), safeURL(items[index]?.external_url || ''));
+    }
   });
+  const platformHost = document.createElement('div');
+  platformHost.className = 'freq-platform';
+  platformHost.setAttribute('aria-hidden', 'true');
+  root.append(platformHost);
   const engineFor = which => {
     if (!engines[which]) {
-      engines[which] = which === 'file'
-        ? fileEngine(el.audio, makeHandlers('file'))
-        : youtubeEngine(el.youtubeHost, makeHandlers('youtube'));
+      const on = makeHandlers(which);
+      engines[which] = which === 'file' ? fileEngine(el.audio, on)
+        : which === 'youtube' ? youtubeEngine(el.youtubeHost, on)
+        : which === 'spotify' ? spotifyEngine(platformHost, on)
+        : soundcloudEngine(platformHost, on);
     }
     return engines[which];
   };
-  const active = () => (kind === 'file' || kind === 'youtube' ? engines[kind] : null);
+  const PLAYABLE = ['file', 'youtube', 'spotify', 'soundcloud'];
+  const active = () => (PLAYABLE.includes(kind) ? engines[kind] : null);
 
   const clock = value => {
     const s = Number(value);
@@ -145,7 +158,7 @@ export function setupFrequencyPlayer(audioItems) {
     if (s === 'playing') {
       const wasPlaying = root.classList.contains('is-playing');
       pendingAutoplay = false;
-      setStatus('');
+      if (!previewNote) setStatus('');
       setPlaying(true);
       if (!wasPlaying) fadeIn();
     } else if (s === 'paused') {
@@ -157,6 +170,13 @@ export function setupFrequencyPlayer(audioItems) {
       show(index + 1, true);
     } else if (s === 'error') {
       setPlaying(false);
+      if ((kind === 'spotify' || kind === 'soundcloud') && platformEmbedURL(safeURL(items[index]?.external_url || ''))) {
+        engines[kind]?.stop();
+        kind = 'embed';
+        root.classList.add('is-embed-track');
+        openEmbed(items[index]);
+        return;
+      }
       setStatus(say('This track would not play.', 'ما قدرنا نشغّل هذا المقطع.'), safeURL(items[index]?.external_url || ''));
     }
   }
@@ -188,6 +208,13 @@ export function setupFrequencyPlayer(audioItems) {
     const own = safeURL(item.artwork_url || '');
     const choices = own ? [own] : (kind === 'youtube' ? youtubeThumbnails(youtubeId(link)) : []);
     const stamp = ++artStamp;
+    if (!own && (kind === 'spotify' || kind === 'soundcloud')) {
+      platformCover(link).then(url => {
+        if (stamp !== artStamp || !url) return;
+        choices.push(url);
+        use(0);
+      });
+    }
     if (trimmedURL) { URL.revokeObjectURL(trimmedURL); trimmedURL = ''; }
     setFrame(1);
     const paint = (url, ratio) => {
@@ -282,8 +309,10 @@ export function setupFrequencyPlayer(audioItems) {
     closeEmbed();
     setPlaying(false);
     setStatus('');
+    previewNote = false;
     kind = sourceKind(item);
     root.classList.toggle('is-embed-track', kind === 'embed');
+    root.classList.toggle('is-fixed-volume', kind === 'spotify');
     el.title.textContent = item.title || say('Untitled', 'بدون عنوان');
     showArtwork(item);
     el.current.textContent = '0:00';
@@ -293,7 +322,7 @@ export function setupFrequencyPlayer(audioItems) {
     labels();
     markQueue();
     updateMediaSession(item);
-    if (kind === 'embed') { pendingAutoplay = false; return; }
+    if (kind === 'embed') { pendingAutoplay = false; if (autoplay) openEmbed(item); return; }
     const engine = engineFor(kind);
     fadeLevel = 0;
     output();
