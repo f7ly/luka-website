@@ -1,5 +1,6 @@
 // Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
@@ -68,6 +69,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       // Offline: keep the saved name so the app still opens.
     }
   }, [token]);
+
+  // Coming back to the app brings likes, playlists and the name up to date (another phone may have changed them).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') reload(); });
+    return () => sub.remove();
+  }, [reload]);
 
   useEffect(() => {
     (async () => {

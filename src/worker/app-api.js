@@ -155,7 +155,7 @@ export async function handleAppApi(request, env, url) {
       ]);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
       return new Response(JSON.stringify({ artists: artists || [], tracks: (tracks || []).filter((t) => t.media_url || t.youtube_id), app_config: config }), {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
       });
     }
 
