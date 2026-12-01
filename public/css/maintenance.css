@@ -28,12 +28,6 @@
   align-items: center;
   text-align: center;
 }
-.maintenance-eyebrow,
-.maintenance-footer {
-  color: rgba(255,255,255,.48);
-  font: 400 10px/1.5 'JetBrains Mono', monospace;
-  letter-spacing: .24em;
-}
 .maintenance-symbol {
   width: 82px;
   height: 82px;
@@ -87,13 +81,13 @@
   from { transform: translateX(0); }
   to { transform: translateX(140%); }
 }
-.maintenance-footer { font-size: 9px; letter-spacing: .2em; }
 @media (max-width: 480px){
   .maintenance-symbol { width: 72px; height: 72px; margin: 40px 0 26px; }
   .maintenance-ar { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce){
-  .maintenance-screen, .maintenance-rule span { transition: none; animation: none; }
+  .maintenance-screen,
+  .maintenance-rule span { transition: none; animation: none; }
 }
 .maintenance-symbol {
   margin: 0 0 30px;

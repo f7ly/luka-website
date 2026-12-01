@@ -156,65 +156,66 @@ body.light-mode #playPauseTrack {
   .player-info { width: 100%; justify-content: center; }
 }
 @media (max-width: 768px){
-  .cursor, .cursor-follower { display: none; }
+  .cursor,
+  .cursor-follower { display: none; }
 }
-.frequency-player-timeline{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;gap:15px;font:clamp(14px,2vw,22px) var(--font-mono);font-weight:300;color:var(--text)}
-.frequency-player-timeline input{width:100%;height:5px;accent-color:currentColor;cursor:pointer}
-.frequency-player-controls{display:flex;align-items:center;justify-content:flex-end;gap:24px}
-.frequency-player-controls button{border:0;background:transparent;color:var(--text);font-size:25px;min-width:38px;height:42px;cursor:pointer;opacity:.8}
-.frequency-player-controls button:hover{opacity:1;transform:scale(1.06)}
-.frequency-player-controls .frequency-player-toggle{font-size:36px;min-width:52px}
+.frequency-player-timeline {display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;gap:15px;font:clamp(14px,2vw,22px) var(--font-mono);font-weight:300;color:var(--text)}
+.frequency-player-timeline input {width:100%;height:5px;accent-color:currentColor;cursor:pointer}
+.frequency-player-controls {display:flex;align-items:center;justify-content:flex-end;gap:24px}
+.frequency-player-controls button {border:0;background:transparent;color:var(--text);font-size:25px;min-width:38px;height:42px;cursor:pointer;opacity:.8}
+.frequency-player-controls button:hover {opacity:1;transform:scale(1.06)}
+.frequency-player-controls .frequency-player-toggle {font-size:36px;min-width:52px}
 @media(max-width:680px){
-  .frequency-player-timeline{gap:8px;font-size:12px}
-  .frequency-player-controls{gap:12px}
-  .frequency-player-controls button{font-size:19px;min-width:28px}
-  .frequency-player-controls .frequency-player-toggle{font-size:29px;min-width:38px}
+  .frequency-player-timeline {gap:8px;font-size:12px}
+  .frequency-player-controls {gap:12px}
+  .frequency-player-controls button {font-size:19px;min-width:28px}
+  .frequency-player-controls .frequency-player-toggle {font-size:29px;min-width:38px}
 }
-.frequency-player-timeline input:disabled{opacity:.35;cursor:not-allowed}
-.frequency-player-timeline input:disabled::-webkit-slider-thumb{display:none}
-.frequency-player-controls button{transition:opacity .18s ease,transform .18s ease}
-.frequency-player-controls button:active{transform:scale(.94)}
-#music .frequency-player-timeline{grid-template-columns:auto minmax(20px,1fr) auto;gap:9px;font-size:clamp(9px,1vw,12px);letter-spacing:.02em}
-#music .frequency-player-controls{gap:clamp(8px,1.5vw,18px)}
-#music .frequency-player-controls button{min-width:32px;height:38px;font-size:19px}
-#music .frequency-player-controls .frequency-player-toggle{min-width:42px;font-size:26px}
-#music .frequency-deck.is-platform-track .frequency-player-timeline{grid-template-columns:1fr auto}
+.frequency-player-timeline input:disabled {opacity:.35;cursor:not-allowed}
+.frequency-player-timeline input:disabled::-webkit-slider-thumb {display:none}
+.frequency-player-controls button {transition:opacity .18s ease,transform .18s ease}
+.frequency-player-controls button:active {transform:scale(.94)}
+#music .frequency-player-timeline {grid-template-columns:auto minmax(20px,1fr) auto;gap:9px;font-size:clamp(9px,1vw,12px);letter-spacing:.02em}
+#music .frequency-player-controls {gap:clamp(8px,1.5vw,18px)}
+#music .frequency-player-controls button {min-width:32px;height:38px;font-size:19px}
+#music .frequency-player-controls .frequency-player-toggle {min-width:42px;font-size:26px}
+#music .frequency-deck.is-platform-track .frequency-player-timeline {grid-template-columns:1fr auto}
 @media(max-width:390px){
-  #music .frequency-player-controls{gap:5px}
-  #music .frequency-player-controls button{min-width:27px;font-size:17px}
-  #music .frequency-player-controls .frequency-player-toggle{min-width:34px;font-size:23px}
+  #music .frequency-player-controls {gap:5px}
+  #music .frequency-player-controls button {min-width:27px;font-size:17px}
+  #music .frequency-player-controls .frequency-player-toggle {min-width:34px;font-size:23px}
 }
-#music .frequency-deck.is-embedded .frequency-player-timeline{display:none}
-#music .frequency-deck.is-embedded .frequency-player-controls #frequencyPlayerToggle{font-size:25px}
-#music .frequency-player-controls{display:flex;align-items:center;justify-content:flex-end;gap:12px}
-#music .frequency-player-controls button{display:grid;place-items:center;width:42px;height:42px;min-width:42px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(255,255,255,.045);color:#f5f5f5;font-family:Arial,sans-serif;font-size:17px;line-height:1;opacity:.88;transition:background .2s ease,border-color .2s ease,transform .2s ease,opacity .2s ease}
-#music .frequency-player-controls button:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.36);opacity:1;transform:translateY(-2px)}
-#music .frequency-player-controls button:active{transform:scale(.93)}
-#music .frequency-player-controls .frequency-player-toggle{width:50px;height:50px;min-width:50px;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.13);font-size:19px}
-#music .frequency-player-controls .frequency-player-toggle:hover{background:rgba(255,255,255,.22)}
-#music .frequency-deck.is-platform-track .frequency-player-controls .frequency-player-toggle{font-size:19px}
+#music .frequency-deck.is-embedded .frequency-player-timeline {display:none}
+#music .frequency-deck.is-embedded .frequency-player-controls #frequencyPlayerToggle {font-size:25px}
+#music .frequency-player-controls {display:flex;align-items:center;justify-content:flex-end;gap:12px}
+#music .frequency-player-controls button {display:grid;place-items:center;width:42px;height:42px;min-width:42px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(255,255,255,.045);color:#f5f5f5;font-family:Arial,sans-serif;font-size:17px;line-height:1;opacity:.88;transition:background .2s ease,border-color .2s ease,transform .2s ease,opacity .2s ease}
+#music .frequency-player-controls button:hover {background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.36);opacity:1;transform:translateY(-2px)}
+#music .frequency-player-controls button:active {transform:scale(.93)}
+#music .frequency-player-controls .frequency-player-toggle {width:50px;height:50px;min-width:50px;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.13);font-size:19px}
+#music .frequency-player-controls .frequency-player-toggle:hover {background:rgba(255,255,255,.22)}
+#music .frequency-deck.is-platform-track .frequency-player-controls .frequency-player-toggle {font-size:19px}
 @media(max-width:760px){
-  #music .frequency-player-controls{gap:8px}
-  #music .frequency-player-controls button{width:36px;height:36px;min-width:36px;font-size:15px}
-  #music .frequency-player-controls .frequency-player-toggle{width:44px;height:44px;min-width:44px;font-size:18px}
+  #music .frequency-player-controls {gap:8px}
+  #music .frequency-player-controls button {width:36px;height:36px;min-width:36px;font-size:15px}
+  #music .frequency-player-controls .frequency-player-toggle {width:44px;height:44px;min-width:44px;font-size:18px}
 }
 @media(prefers-reduced-motion:reduce){
   #music .frequency-player-controls button {transition:none}
 }
-#music .frequency-player-controls button{display:grid;place-items:center;flex:0 0 auto;width:42px;height:42px;min-width:42px;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.045);color:#f4f4f4;opacity:.9;transition:background .18s ease,border-color .18s ease,transform .18s ease}
-#music .frequency-player-controls button svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#music .frequency-player-controls button svg .fill{fill:currentColor;stroke:none}
-#music .frequency-player-controls button:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.38);opacity:1;transform:translateY(-1px)}
-#music .frequency-player-controls button:active{transform:scale(.95)}
-#music .frequency-player-controls .frequency-player-toggle{width:50px;height:50px;min-width:50px;background:#f2f2f2;color:#080808;border-color:#f2f2f2}
-#music .frequency-player-controls .frequency-player-toggle svg{width:19px;height:19px}
-#music .frequency-player-controls .frequency-player-toggle:hover{background:#fff;border-color:#fff}
-#music .frequency-deck.is-platform-track .frequency-player-timeline{display:none}
+#music .frequency-player-controls button {display:grid;place-items:center;flex:0 0 auto;width:42px;height:42px;min-width:42px;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.045);color:#f4f4f4;opacity:.9;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+#music .frequency-player-controls button svg {display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#music .frequency-player-controls button svg .fill {fill:currentColor;stroke:none}
+#music .frequency-player-controls button:hover {background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.38);opacity:1;transform:translateY(-1px)}
+#music .frequency-player-controls button:active {transform:scale(.95)}
+#music .frequency-player-controls .frequency-player-toggle {width:50px;height:50px;min-width:50px;background:#f2f2f2;color:#080808;border-color:#f2f2f2}
+#music .frequency-player-controls .frequency-player-toggle svg {width:19px;height:19px}
+#music .frequency-player-controls .frequency-player-toggle:hover {background:#fff;border-color:#fff}
+#music .frequency-deck.is-platform-track .frequency-player-timeline {display:none}
 @media(max-width:760px){
-  #music .frequency-player-controls{gap:8px}
-  #music .frequency-player-controls button{width:36px;height:36px;min-width:36px}
-  #music .frequency-player-controls button svg{width:15px;height:15px}
-  #music .frequency-player-controls .frequency-player-toggle{width:44px;height:44px;min-width:44px}
+  #music .frequency-player-controls {gap:8px}
+  #music .frequency-player-controls button {width:36px;height:36px;min-width:36px}
+  #music .frequency-player-controls button svg {width:15px;height:15px}
+  #music .frequency-player-controls .frequency-player-toggle {width:44px;height:44px;min-width:44px}
 }
-#music .frequency-deck.is-embedded .frequency-player-controls #frequencyPlayerToggle{display:none!important}
-#music .frequency-deck.is-embedded.is-platform-track .frequency-player-controls{justify-content:flex-end}
+#music .frequency-deck.is-embedded .frequency-player-controls #frequencyPlayerToggle {display:none!important}
+#music .frequency-deck.is-embedded.is-platform-track .frequency-player-controls {justify-content:flex-end}

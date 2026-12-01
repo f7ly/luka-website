@@ -38,19 +38,8 @@ body.light-mode .nav a:hover { color: #000; }
 }
 .nav a:hover::after { width: 100%; }
 .nav a:hover { color: var(--text); }
-.menu-btn {
-  display: none; flex-direction: column; gap: 6px; background: none; border: none;
-  cursor: pointer; z-index: calc(var(--z-nav) + 2); padding: 5px;
-}
-.menu-btn span {
-  display: block; width: 25px; height: 2px; background: var(--text);
-  transition: transform var(--duration-fast) var(--ease);
-}
 @media (max-width: 768px){
   .header { padding: 20px var(--padding-x); }
-  .menu-btn { display: flex; }
-  .menu-btn.active span:first-child { transform: translateY(4px) rotate(45deg); }
-  .menu-btn.active span:last-child { transform: translateY(-4px) rotate(-45deg); }
   .nav {
     position: fixed; top: 0; left: 0; width: 100%; height: 100vh; background: var(--bg);
     flex-direction: column; justify-content: center; align-items: center; gap: 30px;
@@ -108,60 +97,6 @@ body.light-mode .nav {
 }
 body.light-mode .nav a { color: rgba(0,0,0,.58); }
 body.light-mode .nav a:hover { color: #000; }
-.header-login {
-  margin-left: auto;
-  min-height: 43px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 0 15px 0 17px;
-  border: 1px solid rgba(255,255,255,.22);
-  border-radius: 999px;
-  color: var(--text);
-  background: linear-gradient(135deg, rgba(255,255,255,.11), rgba(255,255,255,.035));
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 7px 24px rgba(0,0,0,.16);
-  transition: color .25s ease, background .25s ease, border-color .25s ease, transform .3s var(--ease), box-shadow .3s ease;
-}
-.header-login svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.header-login-arrow {
-  margin-left: 2px;
-  color: var(--text-muted);
-  font-size: 14px;
-  transition: transform .25s ease, color .25s ease;
-}
-.header-login:hover {
-  color: #050505;
-  background: #fff;
-  border-color: #fff;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(255,255,255,.12);
-}
-.header-login:hover .header-login-arrow { color: #050505; transform: translate(2px,-2px); }
-body.light-mode .header-login {
-  border-color: rgba(0,0,0,.2);
-  background: linear-gradient(135deg, rgba(0,0,0,.07), rgba(0,0,0,.015));
-}
-body.light-mode .header-login:hover { color: #fff; background: #050505; border-color: #050505; }
-body.light-mode .header-login:hover .header-login-arrow { color: #fff; }
-.menu-btn { margin-left: 14px; }
-.menu-btn span { width: 23px; }
-.menu-btn:focus-visible,
-.header-login:focus-visible,
 .nav a:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 5px;
@@ -170,7 +105,6 @@ body.light-mode .header-login:hover .header-login-arrow { color: #fff; }
   .header { padding-inline: 30px; }
   .nav { gap: 17px; padding-inline: 16px; }
   .nav a { font-size: 9px; }
-  .header-login { padding-inline: 12px; }
 }
 @media (max-width: 768px){
   .header {
@@ -197,21 +131,9 @@ body.light-mode .header-login:hover .header-login-arrow { color: #fff; }
   }
   body.light-mode .nav { background: rgba(245,245,245,.99); }
   .nav a { font-size: clamp(22px, 6vw, 28px); }
-  .header-login {
-    margin-left: auto;
-    min-height: 39px;
-    padding: 0 12px;
-    gap: 7px;
-    font-size: 9px;
-    letter-spacing: .1em;
-  }
-  .header-login svg { width: 13px; height: 13px; }
-  .header-login-arrow { display: none; }
-  .menu-btn { margin-left: 0; padding: 8px 2px 8px 8px; }
 }
 @media (max-width: 380px){
   .header { gap: 8px; }
-  .header-login { padding-inline: 9px; gap: 5px; font-size: 8px; }
 }
 .header {
   overflow: visible;
@@ -245,62 +167,9 @@ body.light-mode .header-login:hover .header-login-arrow { color: #fff; }
   animation: lukaHeaderLine 9s linear infinite;
   pointer-events: none;
 }
-.header-actions {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 5px;
-  border: 1px solid rgba(255,255,255,.09);
-  border-radius: 999px;
-  background: rgba(255,255,255,.035);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 8px 28px rgba(0,0,0,.13);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-}
-.header-tool {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 38px;
-  height: 38px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  color: var(--text);
-  background: transparent;
-  transition: color .3s ease, background .3s ease, border-color .3s ease, transform .35s var(--ease), box-shadow .35s ease;
-}
-.header-tool svg { width: 17px; height: 17px; }
-.header-tool:hover {
-  transform: translateY(-2px);
-  background: rgba(255,255,255,.1);
-  border-color: rgba(255,255,255,.12);
-  box-shadow: 0 0 22px rgba(255,255,255,.08);
-}
-body.light-mode .header-actions {
-  background: rgba(0,0,0,.035);
-  border-color: rgba(0,0,0,.09);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 8px 28px rgba(0,0,0,.045);
-}
-body.light-mode .header-tool:hover {
-  background: rgba(0,0,0,.07);
-  border-color: rgba(0,0,0,.1);
-  box-shadow: 0 0 22px rgba(0,0,0,.07);
-}
-.header-login { margin-left: 2px; }
 .nav { z-index: 1; }
-.menu-btn { z-index: 4; }
-.header-tool:focus-visible, .header-login:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
-}
 @media (max-width: 1024px) and (min-width: 769px){
   .header { padding-inline: 25px; }
-  .header-actions { gap: 4px; }
-  .header-tool { min-width: 34px; padding-inline: 8px; }
 }
 @media (max-width: 768px){
   .header {
@@ -308,36 +177,15 @@ body.light-mode .header-tool:hover {
     padding: 12px var(--padding-x);
     gap: 9px;
   }
-  .header-actions {
-    margin-left: auto;
-    gap: 3px;
-    padding: 3px;
-  }
-  .header-tool { min-width: 33px; height: 34px; padding-inline: 7px; }
-  .header-tool svg { width: 16px; height: 16px; }
-  .header-login {
-    min-height: 36px;
-    padding-inline: 10px;
-    gap: 6px;
-    font-size: 8px;
-  }
-  .header-login svg { width: 12px; height: 12px; }
-  .header-login-arrow { display: none; }
-  .menu-btn { margin-left: 0; padding: 7px 0 7px 5px; }
   .nav { z-index: 3; }
 }
 @media (max-width: 390px){
   .header { padding-inline: 14px; gap: 6px; }
-  .header-actions { gap: 1px; }
-  .header-tool { min-width: 30px; padding-inline: 5px; }
-  .header-login { padding-inline: 8px; font-size: 7px; }
-  .menu-btn span { width: 20px; }
 }
 @media (prefers-reduced-motion: reduce){
-  .header::before, .header::after { animation: none !important; }
-  .header-tool,
-.header-login,
-.nav a { transition: none !important; }
+  .header::before,
+  .header::after { animation: none !important; }
+  .nav a { transition: none !important; }
 }
 .header.cesium-header {
   position: absolute;
@@ -385,14 +233,6 @@ body.light-mode .header-tool:hover {
 .cesium-icon-link:hover { background:rgba(255,255,255,.09);transform:translateY(-2px); }
 .cesium-icon-link.cesium-home { background:rgba(255,255,255,.105); }
 .cesium-icon-link.cesium-home svg { width:36px;height:36px; }
-.cesium-nav-item {display:flex;align-items:center;gap:clamp(8px,1.5vw,20px);}
-.cesium-chevron {
-  width:13px;height:13px;display:block;
-  border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;
-  transform:rotate(45deg) translateY(-3px);border-radius:1px;color:#f4f4f5;
-}
-.cesium-sparkle {color:#f5cb43;}
-.cesium-sparkle svg {width:40px;height:40px;stroke-width:3;filter:drop-shadow(0 0 7px rgba(245,203,67,.18));}
 .cesium-divider {height:62px;width:1px;flex:0 0 1px;background:rgba(255,255,255,.16);margin-inline:4px;}
 .cesium-account {
   direction:ltr;display:flex;align-items:center;justify-content:center;
@@ -418,8 +258,10 @@ body.light-mode .header-tool:hover {
 .cesium-language svg {width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;}
 .cesium-language:hover {color:#d4ceff;}
 body.light-mode .header.cesium-header {background:rgba(242,242,244,.94);border-color:rgba(0,0,0,.13);box-shadow:0 0 0 3px rgba(0,0,0,.035),inset 0 1px 2px rgba(255,255,255,.9),0 12px 42px rgba(0,0,0,.1);}
-body.light-mode .cesium-icon-link,body.light-mode .cesium-chevron,body.light-mode .cesium-login {color:#252529;}
-body.light-mode .cesium-icon-link.cesium-home,body.light-mode .cesium-icon-link:hover {background:rgba(0,0,0,.08);}
+body.light-mode .cesium-icon-link,
+body.light-mode .cesium-login {color:#252529;}
+body.light-mode .cesium-icon-link.cesium-home,
+body.light-mode .cesium-icon-link:hover {background:rgba(0,0,0,.08);}
 body.light-mode .cesium-account {background:rgba(0,0,0,.045);border-color:rgba(0,0,0,.07);}
 body.light-mode .cesium-language {border-color:rgba(0,0,0,.15);}
 @media(max-width:768px){
@@ -428,9 +270,6 @@ body.light-mode .cesium-language {border-color:rgba(0,0,0,.15);}
   .cesium-icon-link {width:42px;height:42px;flex-basis:42px;}
   .cesium-icon-link svg {width:28px;height:28px;stroke-width:2.7;}
   .cesium-icon-link.cesium-home svg {width:27px;height:27px;}
-  .cesium-nav-item {gap:5px;}
-  .cesium-chevron {width:9px;height:9px;border-width:2px;}
-  .cesium-sparkle svg {width:29px;height:29px;}
   .cesium-divider {height:44px;margin-inline:1px;}
   .cesium-account {height:48px;min-width:0;flex:1;padding:0 5px;}
   .cesium-login {font-size:clamp(12px,3.3vw,17px);padding:0 5px;}
@@ -442,13 +281,14 @@ body.light-mode .cesium-language {border-color:rgba(0,0,0,.15);}
   .header.cesium-header {width:calc(100% - 20px);height:62px;padding:5px 6px;}
   .cesium-icon-link {width:36px;height:36px;flex-basis:36px;}
   .cesium-icon-link svg {width:25px;height:25px;}
-  .cesium-sparkle svg {width:26px;height:26px;}
   .cesium-account {height:44px;}
   .cesium-login {font-size:12px;}
   .cesium-language svg {width:22px;height:22px;}
 }
 @media(prefers-reduced-motion:reduce){
-  .cesium-icon-link,.cesium-login,.cesium-language {transition:none!important;}
+  .cesium-icon-link,
+  .cesium-login,
+  .cesium-language {transition:none!important;}
 }
 .header.cesium-header {
   background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -459,12 +299,9 @@ body.light-mode .cesium-language {border-color:rgba(0,0,0,.15);}
     0 12px 42px rgba(0,0,0,.34);
 }
 .cesium-icon-link,
-.cesium-chevron,
 .cesium-login { color: var(--text); }
 .cesium-icon-link.cesium-home { background: color-mix(in srgb, var(--text) 9%, transparent); }
 .cesium-icon-link:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
-.cesium-sparkle { color: var(--text); }
-.cesium-sparkle svg { filter: none; }
 .cesium-account {
   background: color-mix(in srgb, var(--text) 5%, transparent);
   border-color: var(--line);
@@ -480,7 +317,6 @@ body.light-mode .header.cesium-header {
   box-shadow: 0 0 0 3px var(--line), inset 0 1px 2px rgba(255,255,255,.8), 0 12px 42px rgba(0,0,0,.08);
 }
 body.light-mode .cesium-icon-link,
-body.light-mode .cesium-chevron,
 body.light-mode .cesium-login { color: var(--text); }
 body.light-mode .cesium-icon-link.cesium-home,
 body.light-mode .cesium-icon-link:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
@@ -561,7 +397,7 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
 }
 @media(prefers-reduced-motion:reduce){
   .header.cesium-header .cesium-icon-link,
- .header.cesium-header .cesium-icon-link svg {transition:none!important;}
+  .header.cesium-header .cesium-icon-link svg {transition:none!important;}
 }
 @media(max-width:430px){
   .header.cesium-header .cesium-nav {gap:1px;}
@@ -578,7 +414,7 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
   }
 }
 .header.cesium-header {
-  position:absolute!important;
+  position:fixed!important;
   top:clamp(18px,3vw,36px)!important;
   left:50%!important;
   right:auto!important;
@@ -603,27 +439,28 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
     height:62px!important;
   }
 }
-.header.cesium-header{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;width:min(94%,1120px);height:72px;min-height:72px;padding:7px 12px;border-radius:999px;background:rgba(13,14,16,.78);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:blur(28px) saturate(135%);-webkit-backdrop-filter:blur(28px) saturate(135%)}
-.header.cesium-header .cesium-nav{gap:clamp(5px,1vw,14px)}
-.header.cesium-header .cesium-icon-link{width:46px;height:46px;flex:0 0 46px;color:#e8eaee}
-.header.cesium-header .cesium-icon-link svg{width:23px;height:23px;stroke-width:1.8}
-.header.cesium-header .cesium-icon-link:hover,.header.cesium-header .cesium-icon-link.cesium-home{background:rgba(255,255,255,.09)}
-.header.cesium-header .cesium-account{height:48px;min-width:clamp(125px,20%,240px);background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.1)}
-.header.cesium-header .cesium-login{font-size:clamp(12px,1.1vw,15px);font-weight:500;letter-spacing:.02em}
-.header.cesium-header .cesium-language{height:38px;min-width:48px;color:#c7cbd2}
-.header.cesium-header .cesium-language svg{width:21px;height:21px;stroke-width:1.8}
+.header.cesium-header {position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;width:min(94%,1120px);height:72px;min-height:72px;padding:7px 12px;border-radius:999px;background:rgba(13,14,16,.78);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:blur(28px) saturate(135%);-webkit-backdrop-filter:blur(28px) saturate(135%)}
+.header.cesium-header .cesium-nav {gap:clamp(5px,1vw,14px)}
+.header.cesium-header .cesium-icon-link {width:46px;height:46px;flex:0 0 46px;color:#e8eaee}
+.header.cesium-header .cesium-icon-link svg {width:23px;height:23px;stroke-width:1.8}
+.header.cesium-header .cesium-icon-link:hover,
+.header.cesium-header .cesium-icon-link.cesium-home {background:rgba(255,255,255,.09)}
+.header.cesium-header .cesium-account {height:48px;min-width:clamp(125px,20%,240px);background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.1)}
+.header.cesium-header .cesium-login {font-size:clamp(12px,1.1vw,15px);font-weight:500;letter-spacing:.02em}
+.header.cesium-header .cesium-language {height:38px;min-width:48px;color:#c7cbd2}
+.header.cesium-header .cesium-language svg {width:21px;height:21px;stroke-width:1.8}
 @media(max-width:768px){
-  .header.cesium-header{top:calc(env(safe-area-inset-top,0px) + 8px);width:calc(100% - 22px);height:60px;min-height:60px;padding:5px 6px}
-  .header.cesium-header .cesium-nav{gap:1px}
-  .header.cesium-header .cesium-icon-link{width:clamp(30px,8.6vw,38px);height:38px;flex-basis:clamp(30px,8.6vw,38px)}
-  .header.cesium-header .cesium-icon-link svg{width:20px;height:20px}
-  .header.cesium-header .cesium-account{height:40px;min-width:72px;padding:0 3px}
-  .header.cesium-header .cesium-login{font-size:11px;padding:0 3px}
-  .header.cesium-header .cesium-language{min-width:30px;height:34px;padding:0 2px}
-  .header.cesium-header .cesium-language svg{width:19px;height:19px}
+  .header.cesium-header {top:calc(env(safe-area-inset-top,0px) + 8px);width:calc(100% - 22px);height:60px;min-height:60px;padding:5px 6px}
+  .header.cesium-header .cesium-nav {gap:1px}
+  .header.cesium-header .cesium-icon-link {width:clamp(30px,8.6vw,38px);height:38px;flex-basis:clamp(30px,8.6vw,38px)}
+  .header.cesium-header .cesium-icon-link svg {width:20px;height:20px}
+  .header.cesium-header .cesium-account {height:40px;min-width:72px;padding:0 3px}
+  .header.cesium-header .cesium-login {font-size:11px;padding:0 3px}
+  .header.cesium-header .cesium-language {min-width:30px;height:34px;padding:0 2px}
+  .header.cesium-header .cesium-language svg {width:19px;height:19px}
 }
 @media(prefers-reduced-motion:reduce){
-  .header.cesium-header{scroll-behavior:auto}
+  .header.cesium-header {scroll-behavior:auto}
 }
 .cesium-icon-link[hidden] { display: none !important; }
 .header.cesium-header { direction: inherit; }
@@ -641,9 +478,11 @@ body.light-mode .cesium-language { border-color: var(--line-strong); color: var(
   will-change: transform,width,height;
 }
 .cesium-nav.is-ready .cesium-active-indicator { opacity: 1; }
-.cesium-icon-link.cesium-home, .cesium-icon-link.active { background: transparent !important; }
+.cesium-icon-link.cesium-home,
+.cesium-icon-link.active { background: transparent !important; }
 .cesium-icon-link.active { color: #fff; }
-.cesium-account, .cesium-login { direction: inherit; }
+.cesium-account,
+.cesium-login { direction: inherit; }
 .cesium-language { border-left: 0; border-inline-start: 1px solid rgba(255,255,255,.16); }
 body.light-mode .cesium-nav .cesium-active-indicator {
   background: rgba(0,0,0,.09); border-color: rgba(0,0,0,.1);
@@ -656,3 +495,12 @@ body.light-mode .cesium-icon-link.active { color: #171719; }
 @media(prefers-reduced-motion:reduce){
   .cesium-nav .cesium-active-indicator { transition: none; }
 }
+/* The bar stays on screen: it tucks away while scrolling down and comes back when scrolling up. */
+.header.cesium-header { transition: translate .45s cubic-bezier(.2,.75,.25,1), opacity .3s ease; }
+.header.cesium-header.is-tucked { translate: 0 calc(-100% - 40px); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce){
+  .header.cesium-header { transition: none; }
+}
+/* Light theme: the dark-theme icon colour above is more specific, so set it again here. */
+body.light-mode .header.cesium-header .cesium-icon-link { color: #3a3a3f; }
+body.light-mode .header.cesium-header .cesium-icon-link.active { color: #111113; }

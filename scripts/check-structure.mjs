@@ -38,16 +38,16 @@ assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase rather than D1');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('/css/profile.css')&&profileCss.includes('.lpe-card'),'Public website must load the artist profile visual system');
+assert.ok(publicHtml.includes('/css/profile.css')&&profileCss.includes('.lpe-card')&&profileCss.includes('.lpe-portrait'),'Public website must load the artist profile visual system');
 assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
-assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('data-lpe-tilt'),'Artist profile must support motion presets and 3D tilt');
+assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('lpe-layout-'),'Artist profile must honour the effect and card style chosen in the Studio');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.studio_members')&&migration.includes('ENABLE ROW LEVEL SECURITY'),'Team membership must be stored in an RLS-protected Supabase table');
 assert.ok(migration.includes('GRANT ALL ON TABLE public.studio_members TO service_role')&&migration.includes('REVOKE ALL ON TABLE public.studio_members FROM anon, authenticated'),'Only service_role may access team membership records');
 assert.ok(pkg.scripts.check.includes('check:syntax')&&pkg.scripts['check:syntax'].includes('scripts/check-modules.mjs')&&pkg.scripts['check:syntax'].includes('scripts/check-modules.mjs'),'CI must syntax-check all Studio modules and public profile code');
 
 
-assert.ok(publicScript.includes('requestAnimationFrame(updateTilt)')&&publicScript.includes('initializeProfileAudio'),'Artist profile must port the upstream 3D tilt and playlist audio transport');
+assert.ok(publicScript.includes('initializeProfileAudio'),'Artist profile keeps its playlist player');
 assert.ok(publicScript.includes('data-lpe-prev')&&publicScript.includes('data-lpe-next')&&publicScript.includes('data-lpe-seek'),'Artist audio player must provide playlist navigation and seeking');
 
 assert.ok(/<script type="module" src="\/assets\/admin\/app\.js/.test(admin)&&admin.includes('/assets/admin/platform.css')&&admin.includes('/assets/admin/pages.css'),'Admin must load the module entry point and both stylesheets');

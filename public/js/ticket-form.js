@@ -11,6 +11,7 @@ export const TicketForm = {
   isSubmitting: false,
 
   init() {
+    this.watchLanguage();
     if (!CONFIG.features.ticketForm) return;
     this.form = $(SELECTORS.ticketForm);
     this.status = $(SELECTORS.formStatus);
@@ -33,6 +34,11 @@ export const TicketForm = {
     this.status.className = `form-status ${type}`;
   },
 
+  /** A status line left in the old language would look broken after a switch. */
+  watchLanguage() {
+    document.addEventListener('luka:language', () => { if (!this.isSubmitting) this.clearStatus(); });
+  },
+
   clearStatus() {
     this.status.textContent = '';
     this.status.className = 'form-status';
@@ -41,7 +47,7 @@ export const TicketForm = {
   validate(data) {
     const lang = document.documentElement.lang;
     if (!data.name || data.name.length < 2) {
-      this.setStatus(lang === 'en' ? 'Please enter your full name.' : 'الرجاء إدخال اسمك الكامل.', 'error');
+      this.setStatus(lang === 'en' ? 'Please enter your name.' : 'اكتب اسمك.', 'error');
       return false;
     }
     if (!data.message) {
@@ -67,7 +73,7 @@ export const TicketForm = {
     }
     
     const lang = document.documentElement.lang;
-    this.setStatus(lang === 'en' ? 'Creating ticket...' : 'جاري إنشاء التذكرة...', 'info');
+    this.setStatus(lang === 'en' ? 'Sending…' : 'يرسل…', 'info');
 
     try {
       const result = await fetchJSON(CONFIG.api.tickets, {
@@ -79,7 +85,7 @@ export const TicketForm = {
       const ticketKey = result.ticketKey || '';
       if (ticketId && ticketKey) {
         MyTickets.save(ticketId, ticketKey);
-        this.setStatus(lang === 'en' ? 'Created! Redirecting...' : 'تم الإنشاء! جاري التوجيه...', 'success');
+        this.setStatus(lang === 'en' ? 'Sent. Opening your ticket…' : 'وصلت. نفتح تذكرتك…', 'success');
         this.form.reset();
         setTimeout(() => {
           window.location.href = `/ticket.html?id=${encodeURIComponent(ticketId)}&key=${encodeURIComponent(ticketKey)}`;
@@ -89,7 +95,7 @@ export const TicketForm = {
       }
     } catch (error) {
       logError('Ticket submission failed:', error);
-      this.setStatus(error.message || (lang === 'en' ? 'Something went wrong.' : 'حدث خطأ ما.'), 'error');
+      this.setStatus(error.message || (lang === 'en' ? 'It didn’t send. Try again.' : 'ما وصلت. جرّب مرة ثانية.'), 'error');
     } finally {
       this.isSubmitting = false;
       if (this.submitBtn) {

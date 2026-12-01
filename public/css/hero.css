@@ -132,11 +132,21 @@ html[lang="ar"] .hero-title .line > span {
   font-weight: 700;
   transform-origin: right center;
 }
+/* The name stays in its Latin typeface in both languages. */
+html[lang="ar"] .hero-title .line:first-child > span {
+  font-family: 'Space Grotesk', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.07em;
+  direction: ltr;
+  line-height: .92;
+}
+/* Arabic letters join, so an outline (or a see-through fill) shows the seams; a solid dim fill reads cleaner. */
 html[lang="ar"] .hero-title .outline > span {
-  -webkit-text-stroke: 1.2px var(--text);
-  color: transparent;
+  -webkit-text-stroke: 0;
+  color: #5c5c5c;
   letter-spacing: 0;
 }
+html[lang="ar"] body.light-mode .hero-title .outline > span { color: #b4b4b4; -webkit-text-stroke: 0; }
 @media (max-width: 768px){
   html[lang="ar"] .hero-title {
     font-size: clamp(54px, 14vw, 104px);

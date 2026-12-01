@@ -12,7 +12,7 @@ import { button, fileInput, formActions, input, pageHeading, panel, select, text
 import { readProfileConfig } from './shared/profile-config.js';
 
 const BLOCKED_LABELS = /(hero|legend|champion|warrior)/i;
-const EFFECTS = ['aurora', 'stars', 'snow', 'rain', 'plasma', 'fireflies', 'none'];
+const EFFECTS = ['aurora', 'stars', 'none'];
 const LAYOUTS = ['glass', 'minimal', 'stacked', 'compact'];
 const DEFAULT_ACCENT = '#c5c9d0';
 const cap = (word) => word[0].toUpperCase() + word.slice(1);
@@ -65,7 +65,7 @@ function cardPreview(config) {
   return html`
     <div class="profile-preview">
       <div class="avatar">${config.avatarUrl ? html`<img src="${config.avatarUrl}" alt="">` : 'L'}</div>
-      <span class="muted">${config.tagline || 'OFFICIAL ARTIST'}</span>
+      <span class="muted">${config.tagline || ''}</span>
       <h3>${settings.artist_name || 'LuKa'}</h3>
       <p>${settings.artist_bio || config.bio || ''}</p>
       ${badges.length ? html`<div class="profile-links">${badges.map((label) => html`<span>${label}</span>`)}</div>` : ''}
@@ -96,7 +96,7 @@ async function load(view) {
         <div class="form-grid">
           ${select(t('Show the profile card'), 'enabled', String(config.enabled !== false), [['true', t('Yes')], ['false', t('No, hide it')]])}
           ${input(t('Username'), 'username', config.username || '@notlwka')}
-          ${input(t('Line above your name'), 'tagline', config.tagline || 'OFFICIAL ARTIST')}
+          ${input(t('Line above your name'), 'tagline', config.tagline || '')}
           ${input(t('Labels (separate with commas)'), 'badges', (config.badges || []).join(', '))}
           ${fileInput(t('Profile photo'), 'avatar_file', 'image/*', { wide: false, hint: config.avatarUrl ? t('Leave empty to keep the current photo.') : '' })}
           ${fileInput(t('Cover image'), 'background_file', 'image/*', { wide: false, hint: config.backgroundUrl ? t('Leave empty to keep the current cover.') : '' })}

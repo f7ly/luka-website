@@ -1,7 +1,6 @@
 /** The artist profile card and its small playlist. */
 import { escapeHtml, safeURL } from './utils.js';
 
-// Configurable artist profile experience inspired by open-source profile builders.
 export function renderArtistProfile(settings) {
   let config = {};
   try { config = JSON.parse(String(settings.profile_config || '{}')); } catch {}
@@ -15,100 +14,93 @@ export function renderArtistProfile(settings) {
   if (!root) {
     root = document.createElement('section');
     root.id = 'lukaProfileExperience';
-    root.className = 'lpe-section';
-    root.setAttribute('aria-label', 'LuKa artist profile');
+    root.setAttribute('aria-labelledby', 'lpeHeading');
   }
-  // The artist profile is the second content section, after The Sound.
+  // The profile sits right after the music section.
   if (musicSection.nextElementSibling !== root) musicSection.insertAdjacentElement('afterend', root);
-  const safeText = value => escapeHtml(String(value || ''));
+
+  const text = value => escapeHtml(String(value || ''));
   const name = config.displayName || settings.artist_name || 'LuKa';
   const username = config.username || '@notlwka';
-  const tagline = config.tagline || '';
+  // The old default line is dropped; only a line the artist wrote is shown.
+  const tagline = /^official artist$/i.test(String(config.tagline || '').trim()) ? '' : config.tagline || '';
   const bio = config.bio || settings.artist_bio || 'Music is life.';
-  const avatar = safeURL(config.avatarUrl || '');
-  const background = safeURL(config.backgroundUrl || '');
-  const effect = ['aurora','stars','snow','rain','plasma','fireflies','none'].includes(config.effect) ? config.effect : 'aurora';
-  const badges = Array.isArray(config.badges) ? config.badges.filter(x=>!/(hero|legend|champion|warrior)/i.test(String(x))).slice(0,12) : [];
-  const profileAccent = /^#[0-9a-f]{6}$/i.test(config.accent || '') && String(config.accent).toLowerCase() !== '#c6f36a' ? config.accent : '#c5c9d0';
+  // Without an uploaded photo, use the same portrait as the intro screen.
+  const portrait = safeURL(config.avatarUrl || '') || '/assets/IMG_4322.png';
+  const cover = safeURL(config.backgroundUrl || '');
+  const effect = ['stars', 'none'].includes(config.effect) ? config.effect : 'glow';
+  const layout = ['minimal', 'stacked', 'compact'].includes(config.layout) ? config.layout : 'glass';
+  const badges = Array.isArray(config.badges) ? config.badges.filter(x => !/(hero|legend|champion|warrior)/i.test(String(x))).slice(0, 8) : [];
+  const accent = /^#[0-9a-f]{6}$/i.test(config.accent || '') && String(config.accent).toLowerCase() !== '#c6f36a' ? config.accent : '#c5c9d0';
   const fallbackLinks = [
-    ['Instagram',settings.instagram],['X',settings.x],['Spotify',settings.spotify],
-    ['Apple Music',settings.apple_music],['YouTube',settings.youtube]
+    ['Instagram', settings.instagram], ['X', settings.x], ['Spotify', settings.spotify],
+    ['Apple Music', settings.apple_music], ['YouTube', settings.youtube],
   ];
-  const links = (Array.isArray(config.links) && config.links.length ? config.links : fallbackLinks.map(x=>({label:x[0],url:x[1]})))
-    .filter(x=>x && safeURL(String(x.url||''))).slice(0,12);
+  const links = (Array.isArray(config.links) && config.links.length ? config.links : fallbackLinks.map(x => ({ label: x[0], url: x[1] })))
+    .filter(x => x && safeURL(String(x.url || ''))).slice(0, 8);
   const playlist = (Array.isArray(config.playlist) ? config.playlist : [])
-    .map(track=>({title:String(track.title||'LuKa track').slice(0,120),src:safeURL(String(track.src||''))}))
-    .filter(track=>track.src).slice(0,20);
+    .map(track => ({ title: String(track.title || 'LuKa').slice(0, 120), src: safeURL(String(track.src || '')) }))
+    .filter(track => track.src).slice(0, 20);
   if (!playlist.length && config.audioUrl && safeURL(config.audioUrl)) {
-    playlist.push({title:String(config.audioTitle||'LuKa audio').slice(0,120),src:safeURL(config.audioUrl)});
+    playlist.push({ title: String(config.audioTitle || 'LuKa').slice(0, 120), src: safeURL(config.audioUrl) });
   }
-  root.className = 'lpe-section lpe-effect-' + effect + ' lpe-layout-' + (['glass','minimal','stacked','compact'].includes(config.layout)?config.layout:'glass');
-  root.style.setProperty('--lpe-accent', profileAccent);
-  root.style.setProperty('--lpe-cover', background ? 'url("' + background.replace(/"/g,'%22') + '")' : 'none');
+
+  root.className = 'section lpe-section lpe-effect-' + effect + ' lpe-layout-' + layout;
+  root.style.setProperty('--lpe-accent', accent);
+  root.style.setProperty('--lpe-cover', cover ? 'url("' + cover.replace(/"/g, '%22') + '")' : 'none');
+
+  const player = playlist.length ? (
+    '<div class="lpe-audio" id="lpeAudioPlayer">' +
+      '<button type="button" class="lpe-play" data-lpe-play aria-label="Play">' + ICONS.play + '</button>' +
+      '<div class="lpe-audio-body">' +
+        '<div class="lpe-audio-meta"><b id="lpeSongTitle">' + text(playlist[0].title) + '</b><span>' + text(config.audioArtist || name) + '</span></div>' +
+        '<div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div>' +
+      '</div>' +
+      (playlist.length > 1 ? '<div class="lpe-audio-skip"><button type="button" data-lpe-prev aria-label="Previous track">' + ICONS.prev + '</button><button type="button" data-lpe-next aria-label="Next track">' + ICONS.next + '</button></div>' : '') +
+      '<audio id="lpeAudio" preload="metadata"></audio>' +
+    '</div>') : '';
+
   root.innerHTML =
-    '<div class="container lpe-container">' +
-      '<div class="section-header lpe-section-header">' +
-        '<div class="lpe-heading-main">' +
-        '<h2 class="section-title"><span data-en="Who\'s" data-ar="مين">Who\'s</span> <span class="italic" data-en="LuKa?" data-ar="لوكا؟">LuKa?</span></h2></div>' +
+    '<div class="container">' +
+      '<div class="section-header">' +
+        '<h2 class="section-title" id="lpeHeading"><span data-en="Who\'s" data-ar="مين">Who\'s</span> <span class="italic" data-en="LuKa?" data-ar="لوكا؟">LuKa?</span></h2>' +
       '</div>' +
-      '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
-      '<div class="lpe-card" data-lpe-tilt>' +
-      '<div class="lpe-cover"></div>' +
-      '<div class="lpe-profile-main">' +
-        '<div class="lpe-avatar">' + (avatar ? '<img src="' + avatar + '" alt="' + safeText(name) + '">' : '<span>L</span>') + '</div>' +
-        '<div class="lpe-identity">' + (tagline ? '<span class="lpe-kicker">' + safeText(tagline) + '</span>' : '') + '<h2>' + safeText(name) + '</h2><small>' + safeText(username) + '</small></div>' +
-        '<p class="lpe-bio">' + safeText(bio) + '</p>' +
-        (badges.length ? '<div class="lpe-badges">' + badges.map(x=>'<span>' + safeText(x) + '</span>').join('') + '</div>' : '') +
-        (links.length ? '<div class="lpe-links">' + links.map(x=>'<a href="' + safeURL(String(x.url)) + '" target="_blank" rel="noopener noreferrer">' + safeText(x.label || 'Open') + '<i>↗</i></a>').join('') + '</div>' : '') +
-        (playlist.length ? '<div class="lpe-audio" id="lpeAudioPlayer"><div class="lpe-audio-meta"><b id="lpeSongTitle">' + safeText(playlist[0].title) + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio id="lpeAudio" preload="metadata"></audio><div class="lpe-audio-controls"><div class="lpe-audio-transport"><button type="button" data-lpe-prev aria-label="Previous track">|◀</button><button type="button" data-lpe-play aria-label="Play or pause">▶</button><button type="button" data-lpe-next aria-label="Next track">▶|</button></div><div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div><input data-lpe-volume type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div></div>' : '') +
-      '</div>' +
-      '</div>' +
+      '<article class="lpe-card">' +
+        '<div class="lpe-portrait"><img src="' + escapeHtml(portrait) + '" alt="' + text(name) + '" loading="lazy"></div>' +
+        '<div class="lpe-details">' +
+          (tagline ? '<p class="lpe-kicker">' + text(tagline) + '</p>' : '') +
+          '<h3 class="lpe-name">' + text(name) + '</h3>' +
+          '<p class="lpe-handle" dir="ltr">' + text(username) + '</p>' +
+          '<p class="lpe-bio" dir="auto">' + text(bio) + '</p>' +
+          (badges.length ? '<ul class="lpe-badges">' + badges.map(x => '<li dir="auto">' + text(x) + '</li>').join('') + '</ul>' : '') +
+          (links.length ? '<nav class="lpe-links" aria-label="' + text(name) + '">' + links.map(x => '<a href="' + escapeHtml(safeURL(String(x.url))) + '" target="_blank" rel="noopener noreferrer" dir="auto">' + text(x.label || 'Link') + '</a>').join('') + '</nav>' : '') +
+          player +
+        '</div>' +
+      '</article>' +
     '</div>';
+
   // The profile is drawn after the language is set, so label it now.
   const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
   root.querySelectorAll('[data-en][data-ar]').forEach(el => { el.textContent = el.getAttribute('data-' + lang); });
-  const card = root.querySelector('[data-lpe-tilt]');
-  if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    card.dataset.tiltReady = '1';
-    // Adapted from 6sfy/guns.lol/src/js/main.js (MIT): requestAnimationFrame 3D card tilt.
-    const intensity = 5;
-    const perspective = 1100;
-    let rect = card.getBoundingClientRect();
-    let ticking = false;
-    let curX = 0, curY = 0;
-    card.style.willChange = 'transform';
-    function updateTilt() {
-      const rotY = (curX / (rect.width / 2)) * intensity;
-      const rotX = -(curY / (rect.height / 2)) * intensity;
-      card.style.transform = 'perspective(' + perspective + 'px) rotateX(' + rotX + 'deg) rotateY(' + rotY + 'deg)';
-      ticking = false;
-    }
-    card.addEventListener('pointermove', function(event) {
-      rect = card.getBoundingClientRect();
-      curX = event.clientX - rect.left - rect.width / 2;
-      curY = event.clientY - rect.top - rect.height / 2;
-      if (!ticking) { window.requestAnimationFrame(updateTilt); ticking = true; }
-    });
-    window.addEventListener('resize', function() { rect = card.getBoundingClientRect(); }, {passive:true});
-    card.addEventListener('pointerleave', function() {
-      card.style.transform = 'perspective(' + perspective + 'px) rotateX(0deg) rotateY(0deg)';
-    });
-  }
   initializeProfileAudio(root, playlist);
 }
 
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 6v12l-9-6z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 6v12l9-6z"/></svg>',
+};
 
 // Playlist transport adapted from 6sfy/guns.lol/src/js/main.js (MIT).
 export function initializeProfileAudio(root, playlist) {
   const audio = root.querySelector('#lpeAudio');
   if (!audio || !playlist.length) return;
-  const player = root.querySelector('#lpeAudioPlayer');
   const title = root.querySelector('#lpeSongTitle');
   const play = root.querySelector('[data-lpe-play]');
   const prev = root.querySelector('[data-lpe-prev]');
   const next = root.querySelector('[data-lpe-next]');
   const seek = root.querySelector('[data-lpe-seek]');
-  const volume = root.querySelector('[data-lpe-volume]');
   const current = root.querySelector('[data-lpe-current]');
   const total = root.querySelector('[data-lpe-total]');
   let currentTrack = 0;
@@ -127,10 +119,11 @@ export function initializeProfileAudio(root, playlist) {
     if (shouldPlay) audio.play().catch(() => {});
   }
   function updatePlayButton() {
-    if (play) play.textContent = audio.paused ? '▶' : 'Ⅱ';
+    if (!play) return;
+    play.innerHTML = audio.paused ? ICONS.play : ICONS.pause;
+    play.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
   }
   audio.addEventListener('loadedmetadata', () => {
-    if (player) player.style.display = 'flex';
     if (total) total.textContent = formatTime(audio.duration);
   });
   audio.addEventListener('play', updatePlayButton);
@@ -160,7 +153,5 @@ export function initializeProfileAudio(root, playlist) {
   if (seek) seek.addEventListener('input', () => {
     if (audio.duration) audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
   });
-  if (volume) volume.addEventListener('input', () => { audio.volume = Number(volume.value); });
-  audio.volume = volume ? Number(volume.value) : 0.8;
   loadTrack(0, false);
 }

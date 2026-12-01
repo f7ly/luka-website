@@ -5,7 +5,9 @@
 .support-info p { color: var(--text-muted); max-width: 380px; font-size: 14px; line-height: 1.7; }
 .support-form { display: flex; flex-direction: column; gap: 25px; }
 .input-group { position: relative; }
-.input-group input, .input-group select, .input-group textarea {
+.input-group input,
+.input-group select,
+.input-group textarea {
   width: 100%; background: transparent; border: none; border-bottom: 1px solid var(--line);
   padding: 12px 0; color: var(--text); font-family: var(--font-main); font-size: 15px; transition: border-color var(--duration-fast) var(--ease);
 }
@@ -17,12 +19,17 @@
   pointer-events: none; transition: top var(--duration-fast) var(--ease), font-size var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 html[lang="ar"] .input-group label { left: auto; right: 0; }
-.input-group input:focus + label, .input-group input:not(:placeholder-shown) + label,
-.input-group textarea:focus + label, .input-group textarea:not(:placeholder-shown) + label,
-.input-group select:focus + label, .input-group select:valid + label {
+.input-group input:focus + label,
+.input-group input:not(:placeholder-shown) + label,
+.input-group textarea:focus + label,
+.input-group textarea:not(:placeholder-shown) + label,
+.input-group select:focus + label,
+.input-group select:valid + label {
   top: -14px; font-size: 10px; color: var(--text);
 }
-.input-group input:focus, .input-group textarea:focus, .input-group select:focus { border-bottom-color: var(--text); }
+.input-group input:focus,
+.input-group textarea:focus,
+.input-group select:focus { border-bottom-color: var(--text); }
 .btn-submit {
   display: inline-flex; align-items: center; justify-content: space-between;
   padding: 16px 24px; background: var(--text); color: var(--bg); border-radius: 2px;
@@ -34,7 +41,7 @@ html[lang="ar"] .input-group label { left: auto; right: 0; }
 .btn-submit:hover svg { transform: translateX(4px); }
 .form-status { font-family: var(--font-mono); font-size: 12px; margin-top: 10px; min-height: 16px; transition: color var(--duration-fast) var(--ease); }
 .form-status.success { color: var(--success); }
-.form-status.error   { color: var(--error); }
+.form-status.error { color: var(--error); }
 @media (max-width: 1024px){
   .support-layout { grid-template-columns: 1fr; gap: var(--gap-md); }
 }

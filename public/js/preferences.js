@@ -49,12 +49,25 @@ export const Preferences = {
   toggleLanguage() {
     const currentLang = document.documentElement.lang;
     const newLang = currentLang === 'en' ? 'ar' : 'en';
-    this.setLanguage(newLang, { animate: true, goHome: true });
+    this.setLanguage(newLang, { animate: true });
+  },
+
+  /** The section at the top of the screen, so a language switch can keep the visitor there. */
+  readingPosition() {
+    const header = $(SELECTORS.header);
+    const top = header ? header.getBoundingClientRect().bottom : 0;
+    const section = $$('main > section, footer').find(el => !el.hidden && el.getBoundingClientRect().bottom > top + 1);
+    return section ? { section, offset: section.getBoundingClientRect().top } : null;
   },
 
   setLanguage(lang, options = {}) {
     lang = lang === 'ar' ? 'ar' : 'en';
-    if (options.animate && !prefersReducedMotion) document.body.classList.add('is-language-switching');
+    const position = options.animate && window.scrollY > 0 ? this.readingPosition() : null;
+    if (options.animate && !prefersReducedMotion) {
+      document.body.classList.remove('is-language-switching');
+      void document.body.offsetWidth;
+      document.body.classList.add('is-language-switching');
+    }
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     try { localStorage.setItem('luka_lang', lang); } catch {}
@@ -94,13 +107,19 @@ export const Preferences = {
       if (title) el.setAttribute('title', title);
     });
 
-    document.title = lang === 'ar' ? 'لوكا — ادخل عالمي' : 'LuKa — Enter My World';
+    document.title = lang === 'ar' ? 'لوكا' : 'LuKa';
     const description = $('meta[name="description"]');
     if (description) description.content = lang === 'ar'
-      ? 'لوكا — فنان مستقل. الموسيقى الرسمية والأعمال المرئية وعالم لوكا.'
-      : 'LuKa — Independent Artist. Official music, visuals, and universe.';
+      ? 'لوكا، فنان مستقل من السعودية. الأغاني والفيديوهات والروابط.'
+      : 'LuKa, independent artist from Saudi Arabia. Songs, videos and links.';
 
-    if (options.goHome) HeaderNavigationMotion.goHome();
+    // Text lengths change, so put the visitor back on the section they were reading.
+    if (position) window.scrollTo({ top: window.scrollY + position.section.getBoundingClientRect().top - position.offset, behavior: 'instant' });
+    HeaderNavigationMotion.lastY = window.scrollY;
+    // The bar's items swap sides in Arabic, so move the highlight with them.
+    requestAnimationFrame(() => HeaderNavigationMotion.positionIndicator(true));
+    document.fonts?.ready.then(() => HeaderNavigationMotion.positionIndicator(true));
+    document.dispatchEvent(new CustomEvent('luka:language', { detail: { lang } }));
     if (options.animate && !prefersReducedMotion) {
       window.setTimeout(() => document.body.classList.remove('is-language-switching'), 520);
     }

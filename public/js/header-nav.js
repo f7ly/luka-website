@@ -12,9 +12,11 @@ export const HeaderNavigationMotion = {
     this.indicator.setAttribute('aria-hidden', 'true');
     this.nav.insertBefore(this.indicator, this.nav.firstChild);
     this.links.forEach(link => link.addEventListener('click', () => this.setActive(link)));
+    this.header = this.nav.closest('.header');
+    this.lastY = window.scrollY;
     window.addEventListener('scroll', () => {
       if (this.frame) return;
-      this.frame = requestAnimationFrame(() => { this.frame = 0; this.syncFromScroll(); });
+      this.frame = requestAnimationFrame(() => { this.frame = 0; this.syncFromScroll(); this.tuck(); });
     }, { passive: true });
     window.addEventListener('resize', debounce(() => this.positionIndicator(), 120));
     const hashLink = this.links.find(link => link.getAttribute('href') === window.location.hash);
@@ -58,6 +60,15 @@ export const HeaderNavigationMotion = {
     this.indicator.style.height = rect.height + 'px';
     this.indicator.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
     if (immediate) requestAnimationFrame(() => this.indicator?.style.removeProperty('transition'));
+  },
+  /** Hide the bar while reading down the page; bring it back on any scroll up. */
+  tuck() {
+    if (!this.header) return;
+    const y = window.scrollY;
+    const delta = y - this.lastY;
+    if (Math.abs(delta) < 6) return;
+    this.header.classList.toggle('is-tucked', delta > 0 && y > window.innerHeight * 0.5);
+    this.lastY = y;
   },
   syncFromScroll() {
     if (!this.links.length) return;
