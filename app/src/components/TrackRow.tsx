@@ -1,7 +1,7 @@
 // One song in a list: number or playing bars, cover, title, and a menu button.
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { playsInApp, sourceName, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -33,13 +33,14 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
   const isCurrent = player.current?.id === track.id;
   const external = !playsInApp(track);
   return (
-    <Press onPress={() => player.playList(list, track.id)} scaleTo={0.98} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
+    <Animated.View entering={number !== undefined && number <= 14 ? FadeInDown.delay(number * 28).duration(320) : undefined}>
+    <Press onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
           {isCurrent ? <PlayingBars active={player.playing} /> : <T muted size={15}>{number}</T>}
         </View>
       )}
-      <Cover uri={track.cover} size={50} radius={5} />
+      <Cover uri={track.cover} ratio={track.coverRatio} size={50} radius={5} />
       <View style={{ flex: 1, gap: 2 }}>
         <T weight={isCurrent ? 'bold' : 'medium'} size={16} numberOfLines={1}>{track.title}</T>
         <T muted size={13} numberOfLines={1}>{external ? t('opensIn', { app: sourceName[track.source] }) : t(track.kind === 'frequency' ? 'frequencies' : 'songs')}</T>
@@ -50,5 +51,6 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
         </Press>
       )}
     </Press>
+    </Animated.View>
   );
 }

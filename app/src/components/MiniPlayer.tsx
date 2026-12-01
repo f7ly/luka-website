@@ -26,7 +26,7 @@ export function MiniPlayer() {
         {track.cover ? <Image source={{ uri: track.cover }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" /> : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,22,0.55)' }]} />
         <View style={[row, { gap: 10, padding: 8, paddingBottom: 9 }]}>
-          <Cover uri={track.cover} size={40} radius={4} />
+          <Cover uri={track.cover} ratio={track.coverRatio} size={40} radius={4} />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff' }}>{track.title}</T>
             <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist.name}</T>

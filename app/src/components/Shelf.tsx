@@ -1,6 +1,7 @@
 // A titled row you swipe sideways, with an optional "Show all". Starts from the right in Arabic.
 import { Children, type ReactNode } from 'react';
 import { FlatList, View } from 'react-native';
+import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { Press, T, useRow } from './ui';
 
@@ -19,7 +20,12 @@ export function Shelf({ title, children, onShowAll }: { title: string; children:
         inverted={rtl}
         data={items}
         keyExtractor={(_, i) => String(i)}
-        renderItem={({ item }) => <View>{item as ReactNode}</View>}
+        renderItem={({ item, index }) => (
+          <Animated.View entering={index < 8 ? FadeInRight.delay(index * 45).duration(380).springify().damping(18) : undefined}>{item as ReactNode}</Animated.View>
+        )}
+        initialNumToRender={6}
+        windowSize={5}
+        removeClippedSubviews
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 14, alignItems: 'flex-start' }}
       />
