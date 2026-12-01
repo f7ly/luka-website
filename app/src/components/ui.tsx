@@ -57,10 +57,8 @@ export function Glass({ children, style, radius = 22, intensity = 40 }: { childr
   );
 }
 
-/** A YouTube thumbnail in HD, falling back to the smaller one older videos always have. */
-function lowerThumb(uri: string) {
-  return /i\.ytimg\.com\/vi\/[^/]+\/(hq720|maxresdefault)\.jpg/.test(uri) ? uri.replace(/(hq720|maxresdefault)\.jpg/, 'hqdefault.jpg') : '';
-}
+/** YouTube's always-there thumbnails are 4:3 with black bars around a 16:9 picture. */
+const barred = (uri?: string) => Boolean(uri && /i\.ytimg\.com\/vi\/[^/]+\/(hqdefault|sddefault|0)\.jpg/.test(uri));
 
 /** Cover with a quiet fallback when there is no picture. Square by default; `natural` keeps the picture's own shape. */
 export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight }: { uri?: string; size: number | `${number}%`; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number }) {
@@ -68,14 +66,15 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
   const [src, setSrc] = useState(uri);
   const [ratio, setRatio] = useState(1);
   useEffect(() => { setSrc(uri); }, [uri]);
-  let shape = natural ? ratio : 1;
+  const bars = barred(src);
+  let shape = natural ? (bars ? 16 / 9 : ratio) : 1;
   if (natural && maxHeight && typeof size === 'number' && size / shape > maxHeight) shape = size / maxHeight;
   return (
     <View style={[{ width: size as any, aspectRatio: shape, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
       {src
-        ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk"
-            onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h) setRatio(Math.max(0.75, Math.min(1.9, w / h))); }}
-            onError={() => { const lower = lowerThumb(src); if (lower && lower !== src) setSrc(lower); }} />
+        // Zoom past the black bars so only the picture shows.
+        ? <Image source={{ uri: src }} style={[StyleSheet.absoluteFill, bars ? { transform: [{ scale: 1.34 }] } : null]} contentFit="cover" transition={200} cachePolicy="memory-disk"
+            onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h) setRatio(Math.max(0.75, Math.min(1.9, w / h))); }} />
         : <Text style={{ fontFamily: font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>}
     </View>
   );
