@@ -63,8 +63,9 @@
   }
   function buildMessage({name,time,message,image_url,type}){
     image_url=safeImage(image_url);
-    return '<article class="message '+type+'"><div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div><div class="message-body">'+escapeHtml(message||'')+'</div>'+
-      (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</article>';
+    return '<article class="message '+type+'"><div class="bubble"><div class="message-body">'+escapeHtml(message||'')+'</div>'+
+      (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</div>'+
+      '<div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div></article>';
   }
   function renderTicket(ticket,isAdmin){
     errorView?.classList.add('hidden');
@@ -88,25 +89,29 @@
     });
     messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
     $('#conversation').innerHTML=messages.map(buildMessage).join('');
-    const replyBox=$('#replyBox'),adminControls=$('#adminControls');
+    const replyBox=$('#replyBox'),adminControls=$('#adminControls'),closedNote=$('#closedNote');
+    closedNote.classList.toggle('hidden',isAdmin||ticket.status!=='closed');
     if(isAdmin){replyBox.classList.add('hidden');adminControls.classList.remove('hidden');renderAdminControls(ticket,adminControls);}
     else{
       adminControls.classList.add('hidden');
       if(ticket.status==='closed')replyBox.classList.add('hidden');
-      else{replyBox.classList.remove('hidden');$('#replyMessage').value='';$('#replyStatus').textContent='';$('#replyImage').value='';$('#imagePreviewName').textContent='';}
+      else{replyBox.classList.remove('hidden');$('#replyMessage').value='';$('#replyMessage').style.height='';$('#replyStatus').textContent='';$('#replyImage').value='';$('#imagePreviewName').textContent='';}
     }
     window.scrollTo({top:0,behavior:'smooth'});
   }
 
   function renderAdminControls(ticket,container){
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
-    container.innerHTML='<div class="ticket-admin-heading"><div><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
-      '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select></div><p id="adminStatusSaveState" class="text-muted" role="status" aria-live="polite"></p></div>'+
-      '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
-      '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
-      '<div class="admin-actions"><button id="adminSaveTicket" class="primary" type="submit">إرسال الرد</button><a class="ghost" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" class="text-muted" role="status"></p></form>';
+    const segments=Object.entries(statusLabels).map(([value,label])=>'<button type="button" data-status="'+value+'" aria-pressed="'+(ticket.status===value)+'">'+label+'</button>').join('');
+    container.innerHTML='<div class="ticket-admin-heading"><div><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة وتنحفظ لحالها، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+      '<div class="ticket-status-control"><span class="ticket-field-label" id="adminStatusLabel">حالة التذكرة</span><div class="segments" role="group" aria-labelledby="adminStatusLabel">'+segments+'</div><select id="adminTicketStatus" name="status" tabindex="-1" aria-hidden="true">'+statusOptions+'</select><p id="adminStatusSaveState" role="status" aria-live="polite"></p></div>'+
+      '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا…" rows="5"></textarea>'+
+      '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="btn">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
+      '<div class="admin-actions"><button id="adminSaveTicket" class="btn btn-main btn-text" type="submit">إرسال الرد</button><a class="btn" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" role="status"></p></form>';
     loadQuickReplies();
     const statusSelect=$('#adminTicketStatus');
+    const syncSegments=()=>container.querySelectorAll('.segments button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===statusSelect.value)));
+    container.querySelectorAll('.segments button').forEach(b=>b.addEventListener('click',()=>{if(statusSelect.disabled||statusSelect.value===b.dataset.status)return;statusSelect.value=b.dataset.status;syncSegments();statusSelect.dispatchEvent(new Event('change'));}));
     statusSelect.addEventListener('change',async()=>{
       const statusMessage=$('#adminStatusSaveState');
       const selectedStatus=statusSelect.value;
@@ -126,6 +131,7 @@
         statusMessage.textContent='تم حفظ الحالة تلقائيًا.';
       }catch(err){
         statusSelect.value=previousStatus;
+        syncSegments();
         statusMessage.textContent=err.message||'تعذر حفظ الحالة؛ أعد المحاولة.';
       }finally{
         statusSelect.disabled=false;
@@ -180,6 +186,10 @@
     const uploaded=await request('/api/public/upload',{method:'POST',body:fd});
     return uploaded.url||'';
   }
+  const replyField=$('#replyMessage');
+  replyField.addEventListener('input',()=>{replyField.style.height='auto';replyField.style.height=Math.min(replyField.scrollHeight,160)+'px';});
+  replyField.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#sendReply').click();}});
+  document.addEventListener('pointermove',e=>{const b=e.target.closest&&e.target.closest('.btn');if(!b)return;const r=b.getBoundingClientRect();b.style.setProperty('--mx',e.clientX-r.left+'px');b.style.setProperty('--my',e.clientY-r.top+'px');});
   $('#replyImage').addEventListener('change',e=>{$('#imagePreviewName').textContent=e.target.files?.[0]?.name||'';});
   $('#sendReply').addEventListener('click',async()=>{
     const id=new URLSearchParams(location.search).get('id');
@@ -201,7 +211,7 @@
     ticketView?.classList.add('hidden');errorView?.classList.add('hidden');
     savedTicketsView?.classList.remove('hidden');
     const saved=readSaved();
-    if(!saved.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
+    if(!saved.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="btn btn-main btn-text" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
     savedTicketsView.innerHTML='<div class="saved-ticket-heading"><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
     const results=await Promise.all(saved.map(async entry=>{try{const r=await request(ticketUrl(entry.id,entry.key));return r.ticket?{ticket:r.ticket,key:entry.key}:null}catch{return null}}));
     const found=results.filter(Boolean);
