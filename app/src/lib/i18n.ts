@@ -69,7 +69,7 @@ const words = {
   follow: ['Accounts', 'الحسابات'],
   website: ['Website', 'الموقع'],
   opensIn: ['Opens in {app}', 'يفتح في {app}'],
-  offline: ["Can't reach LuKa right now. Pull down to try again.", 'ما قدرنا نوصل للوكا الحين. اسحب لتحت وجرب مرة ثانية.'],
+  offline: ["Can't reach LuKaMusic right now. Pull down to try again.", 'ما قدرنا نوصل للوكا الحين. اسحب لتحت وجرب مرة ثانية.'],
   tryAgain: ['Try again', 'جرب مرة ثانية'],
   nothingYet: ['Nothing here yet.', 'ما فيه شي هنا للحين.'],
   tracks: ['{n} tracks', '{n} مقطع'],

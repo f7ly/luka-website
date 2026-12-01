@@ -100,9 +100,15 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
   );
 }
 
-/** The blue verified mark next to an artist's name. */
-export function VerifiedBadge({ size = 18 }: { size?: number; onImage?: boolean }) {
-  return <Icon name="checkmark-circle" size={size + 3} color="#4cb3ff" />;
+/** The verified mark next to an artist's name: blue, or black for the app's owner. */
+export function VerifiedBadge({ size = 18, owner = false }: { size?: number; onImage?: boolean; owner?: boolean }) {
+  if (!owner) return <Icon name="checkmark-circle" size={size + 3} color="#4cb3ff" />;
+  const box = size + 2;
+  return (
+    <View style={{ width: box, height: box, borderRadius: box / 2, backgroundColor: '#000', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="checkmark" size={size * 0.72} color="#fff" />
+    </View>
+  );
 }
 
 /** Row direction that follows the language (right to left in Arabic). */

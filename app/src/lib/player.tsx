@@ -106,7 +106,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playlist = playlistRef.current;
     if (!playlist || !track) return;
     const who = artistOf(track);
-    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKa', artworkUrl: track.cover || who.avatar || undefined };
+    const metadata = { title: track.title, artist: who.name, albumTitle: 'LuKaMusic', artworkUrl: track.cover || who.avatar || undefined };
     if (first) playlist.setActiveForLockScreen(true, metadata, { showNextTrack: true, showPreviousTrack: true });
     else playlist.updateLockScreenMetadata(metadata);
   }, [artistOf]);
