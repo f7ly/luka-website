@@ -101,9 +101,9 @@ export default function LogIn() {
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 20 }}>
             <T weight="bold" size={24}>{t('codeTitle')}</T>
             <T muted size={14}>{t('codeSent', { email: email.trim() })}</T>
-            <Press onPress={() => codeInput.current?.focus()} scaleTo={1} style={{ flexDirection: 'row', gap: 10, justifyContent: 'space-between', direction: 'ltr' }}>
-              {Array.from({ length: Math.max(6, code.length) }).map((_, i) => (
-                <View key={i} style={{ flex: 1, height: 58, borderRadius: 6, borderWidth: 1.5, borderColor: i === code.length ? colors.text : colors.faint, alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={() => codeInput.current?.focus()} scaleTo={1} style={{ flexDirection: 'row', gap: 7, justifyContent: 'space-between', direction: 'ltr' }}>
+              {Array.from({ length: 8 }).map((_, i) => (
+                <View key={i} style={{ flex: 1, height: 54, borderRadius: 6, borderWidth: 1.5, borderColor: i === code.length ? colors.text : colors.faint, alignItems: 'center', justifyContent: 'center' }}>
                   <T weight="bold" size={24} style={{ textAlign: 'center' }}>{code[i] ?? ''}</T>
                 </View>
               ))}
