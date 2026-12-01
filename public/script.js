@@ -10,9 +10,7 @@
 (() => {
   'use strict';
 
-  // ==========================================================================
-  // 01. CORE CONFIGURATION & CONSTANTS
-  // ==========================================================================
+  // Core configuration & constants
   
   // Maintenance switch. LuKa Studio's "Maintenance mode" setting decides this
   // (on / off). This value is only the fallback when that setting has never been
@@ -103,9 +101,7 @@
     playerTitle: '#playerTrackTitle',
   };
 
-  // ==========================================================================
-  // 02. UTILITY FUNCTIONS
-  // ==========================================================================
+  // Utility functions
 
   const $ = (selector, context = document) => context.querySelector(selector);
   const $$ = (selector, context = document) => Array.from(context.querySelectorAll(selector));
@@ -199,9 +195,7 @@
     };
   }
 
-  // ==========================================================================
-  // 03. THEME & LANGUAGE MODULE
-  // ==========================================================================
+  // Theme & language
   
   const HeaderNavigationMotion = {
     nav: null, indicator: null, links: [], activeLink: null, frame: 0,
@@ -389,9 +383,7 @@
     }
   };
 
-  // ==========================================================================
-  // 04. PRELOADER MODULE
-  // ==========================================================================
+  // Preloader
   
   const Preloader = {
     element: null,
@@ -516,9 +508,7 @@
     },
   };
 
-  // ==========================================================================
-  // 05. CUSTOM CURSOR MODULE
-  // ==========================================================================
+  // Custom cursor
   
   const Cursor = {
     dot: null,
@@ -582,9 +572,7 @@
     },
   };
 
-  // ==========================================================================
-  // 06. SCROLL PROGRESS MODULE
-  // ==========================================================================
+  // Scroll progress
   
   const ScrollProgress = {
     bar: null,
@@ -606,9 +594,7 @@
     },
   };
 
-  // ==========================================================================
-  // 07. NAVIGATION MODULE
-  // ==========================================================================
+  // Navigation
   
   const Navigation = {
     menuBtn: null,
@@ -649,9 +635,7 @@
     },
   };
 
-  // ==========================================================================
-  // 08. SCROLL REVEAL MODULE
-  // ==========================================================================
+  // Scroll reveal
   
   const ScrollReveal = {
     observer: null,
@@ -678,9 +662,7 @@
     },
   };
 
-  // ==========================================================================
-  // 09. MAGNETIC BUTTONS MODULE
-  // ==========================================================================
+  // Magnetic buttons
   
   const MagneticButtons = {
     init() {
@@ -708,9 +690,7 @@
     },
   };
 
-  // ==========================================================================
-  // 10. MY TICKETS MODULE
-  // ==========================================================================
+  // My tickets
   
   const MyTickets = {
     STORAGE_KEY: 'luka_my_tickets',
@@ -745,9 +725,7 @@
     },
   };
 
-  // ==========================================================================
-  // 11. AUDIO PLAYER MODULE — native audio + inline media playback
-  // ==========================================================================
+  // Audio player
   const Player = {
     audio: null,
     tracks: [],
@@ -804,7 +782,7 @@
         event.preventDefault();
         event.stopPropagation();
         if (!this.tracks.length) {
-          window.alert(document.documentElement.lang === 'ar' ? 'لا يوجد مقطع منشور في قسم التردد. اختر إصدارًا من لوحة التحكم أولاً.' : 'No published featured release is available. Select a release in the dashboard first.');
+          window.alert(document.documentElement.lang === 'ar' ? 'ما فيه أغنية منشورة للحين.' : 'No song is published yet.');
           return;
         }
         if (this.audio && !this.audio.paused && this.audio.src) { this.audio.pause(); return; }
@@ -821,7 +799,7 @@
     },
 
     updateTitle(track) {
-      if (this.titleEl && track) this.titleEl.textContent = track.title || 'Untitled Track';
+      if (this.titleEl && track) this.titleEl.textContent = track.title || '';
       const vinyl = $('.vinyl');
       const wrap = $('.vinyl-wrap');
       const oldFrame = wrap?.querySelector('.vinyl-track-frame');
@@ -1016,9 +994,7 @@
     }
   };
 
-  // ==========================================================================
-  // 12. SUPPORT TICKET MODULE
-  // ==========================================================================
+  // Support ticket
   
   const TicketForm = {
     form: null,
@@ -1116,9 +1092,7 @@
     },
   };
 
-  // ==========================================================================
-  // 13. YOUTUBE INTEGRATION MODULE
-  // ==========================================================================
+  // Youtube integration
   
   const YouTube = {
     allVideos: [],
@@ -1185,8 +1159,8 @@
       const channel = safeURL($('.youtube .track-link')?.getAttribute('href') || '') || 'https://youtube.com/@notlwka';
       wrap.innerHTML = `<a class="yt-fallback" href="${escapeHtml(channel)}" target="_blank" rel="noopener noreferrer">`
         + `<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>`
-        + `<span>${isArabic ? 'شاهد أحدث الفيديوهات على يوتيوب' : 'Watch the latest videos on YouTube'}</span>`
-        + `<small>${isArabic ? 'فتح القناة ↗' : 'Open channel ↗'}</small></a>`;
+        + `<span>${isArabic ? 'الفيديوهات على يوتيوب' : 'Videos are on YouTube'}</span>`
+        + `<small>${isArabic ? 'افتح القناة' : 'Open the channel'}</small></a>`;
     },
 
     renderMainPlayer(video, autoplay = true, muted = true, lazy = false) {
@@ -1279,7 +1253,7 @@
     const safeText = value => escapeHtml(String(value || ''));
     const name = config.displayName || settings.artist_name || 'LuKa';
     const username = config.username || '@notlwka';
-    const tagline = config.tagline || 'OFFICIAL ARTIST';
+    const tagline = config.tagline || '';
     const bio = config.bio || settings.artist_bio || 'Music is life.';
     const avatar = safeURL(config.avatarUrl || '');
     const background = safeURL(config.backgroundUrl || '');
@@ -1304,24 +1278,25 @@
     root.innerHTML =
       '<div class="container lpe-container">' +
         '<div class="section-header lpe-section-header">' +
-          '<div class="lpe-heading-main"><span class="section-num" data-en="02 / The Artist" data-ar="02 / الفنان">02 / The Artist</span>' +
-          '<h2 class="section-title"><span data-en="The" data-ar="عالم">The</span> <span class="italic" data-en="Artist." data-ar="الفنان.">Artist.</span></h2></div>' +
-          '<div class="lpe-heading-aside"><span class="lpe-header-index">LK / 02</span><span class="lpe-header-note">OFFICIAL ARTIST PROFILE</span></div>' +
+          '<div class="lpe-heading-main">' +
+          '<h2 class="section-title"><span data-en="Who\'s" data-ar="مين">Who\'s</span> <span class="italic" data-en="LuKa?" data-ar="لوكا؟">LuKa?</span></h2></div>' +
         '</div>' +
         '<div class="lpe-atmosphere" aria-hidden="true"></div>' +
         '<div class="lpe-card" data-lpe-tilt>' +
         '<div class="lpe-cover"></div>' +
         '<div class="lpe-profile-main">' +
           '<div class="lpe-avatar">' + (avatar ? '<img src="' + avatar + '" alt="' + safeText(name) + '">' : '<span>L</span>') + '</div>' +
-          '<div class="lpe-identity"><span class="lpe-kicker">' + safeText(tagline) + '</span><h2>' + safeText(name) + '</h2><small>' + safeText(username) + '</small></div>' +
+          '<div class="lpe-identity">' + (tagline ? '<span class="lpe-kicker">' + safeText(tagline) + '</span>' : '') + '<h2>' + safeText(name) + '</h2><small>' + safeText(username) + '</small></div>' +
           '<p class="lpe-bio">' + safeText(bio) + '</p>' +
           (badges.length ? '<div class="lpe-badges">' + badges.map(x=>'<span>' + safeText(x) + '</span>').join('') + '</div>' : '') +
           (links.length ? '<div class="lpe-links">' + links.map(x=>'<a href="' + safeURL(String(x.url)) + '" target="_blank" rel="noopener noreferrer">' + safeText(x.label || 'Open') + '<i>↗</i></a>').join('') + '</div>' : '') +
-          (playlist.length ? '<div class="lpe-audio" id="lpeAudioPlayer"><div class="lpe-audio-meta"><small>NOW PLAYING</small><b id="lpeSongTitle">' + safeText(playlist[0].title) + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio id="lpeAudio" preload="metadata"></audio><div class="lpe-audio-controls"><div class="lpe-audio-transport"><button type="button" data-lpe-prev aria-label="Previous track">|◀</button><button type="button" data-lpe-play aria-label="Play or pause">▶</button><button type="button" data-lpe-next aria-label="Next track">▶|</button></div><div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div><input data-lpe-volume type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div></div>' : '') +
+          (playlist.length ? '<div class="lpe-audio" id="lpeAudioPlayer"><div class="lpe-audio-meta"><b id="lpeSongTitle">' + safeText(playlist[0].title) + '</b><span>' + safeText(config.audioArtist || name) + '</span></div><audio id="lpeAudio" preload="metadata"></audio><div class="lpe-audio-controls"><div class="lpe-audio-transport"><button type="button" data-lpe-prev aria-label="Previous track">|◀</button><button type="button" data-lpe-play aria-label="Play or pause">▶</button><button type="button" data-lpe-next aria-label="Next track">▶|</button></div><div class="lpe-audio-progress"><span data-lpe-current>0:00</span><input data-lpe-seek type="range" min="0" max="1000" value="0" aria-label="Track progress"><span data-lpe-total>0:00</span></div><input data-lpe-volume type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div></div>' : '') +
         '</div>' +
-        '<div class="lpe-card-foot"><span>LuKa / ARTIST PROFILE</span><span>EST. IN SOUND</span></div>' +
         '</div>' +
       '</div>';
+    // The profile is drawn after the language is set, so label it now.
+    const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+    root.querySelectorAll('[data-en][data-ar]').forEach(el => { el.textContent = el.getAttribute('data-' + lang); });
     const card = root.querySelector('[data-lpe-tilt]');
     if (card && !card.dataset.tiltReady && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       card.dataset.tiltReady = '1';
@@ -1420,9 +1395,7 @@
     loadTrack(0, false);
   }
 
-  // ==========================================================================
-  // 14. PUBLIC DATA MODULE (✅ الربط مع لوحة التحكم)
-  // ==========================================================================
+  // Public data
   
   const PublicData = {
     async load() {
@@ -1644,8 +1617,8 @@
             }
             if (title) title.textContent = item.title || 'Untitled';
             if (playerStatus) playerStatus.textContent = '';
-            const provider = /apple\.com/i.test(item.external_url||'') ? 'APPLE MUSIC' : /spotify/i.test(item.external_url||'') ? 'SPOTIFY' : /soundcloud/i.test(item.external_url||'') ? 'SOUNDCLOUD' : 'STREAMING PLATFORM';
-            if (current) current.textContent = hasDirectAudio?'0:00':'LISTEN ON';
+            const provider = /apple\.com/i.test(item.external_url||'') ? 'Apple Music' : /spotify/i.test(item.external_url||'') ? 'Spotify' : /soundcloud/i.test(item.external_url||'') ? 'SoundCloud' : '';
+            if (current) current.textContent = hasDirectAudio?'0:00':'';
             if (duration) duration.textContent = hasDirectAudio?'0:00':provider;
             if (seek) {seek.value='0';seek.disabled=!hasDirectAudio;}
             if (toggle) { toggle.innerHTML = PLAYER_ICONS.play; toggle.setAttribute('aria-label',hasDirectAudio?'Play':'Play '+provider+' inside LuKa'); toggle.title=hasDirectAudio?'Play':'Play '+provider+' inside LuKa'; }
@@ -1886,7 +1859,7 @@
           } else {
             discographyRoot.hidden = false;
             discographyGrid.innerHTML = releases.map(item => {
-              const title = escapeHtml(item.title || 'Untitled release');
+              const title = escapeHtml(item.title || '');
               const description = escapeHtml(item.description || '');
               const artwork = safeURL(item.artwork_url || '');
               const audio = safeURL(item.file_url || '');
@@ -1911,7 +1884,7 @@
         const artworkEl = $('.vinyl');
         const detailLink = $('.track-details .track-link');
         if (track) {
-          if (titleEl) { titleEl.textContent = track.title || 'Untitled Track'; titleEl.dataset.cmsFeatured = '1'; }
+          if (titleEl) { titleEl.textContent = track.title || ''; titleEl.dataset.cmsFeatured = '1'; }
           setText('.music-info p', track.description || s.music_desc);
           if (trackLabelEl) trackLabelEl.textContent = s.track_label || 'Featured Release';
           if (artworkEl) {
@@ -2023,12 +1996,10 @@
     },
   };
 
-  // ==========================================================================
-  // 16. INITIALIZATION
-  // ==========================================================================
+  // Initialization
   
   function initApp() {
-    log('🚀 Initializing LuKa Website...');
+    log('init');
 
     // Start the loader first: a preference/storage error must never trap the page behind it.
     try { Preloader.init(); } catch (error) { logError('Preloader init failed:', error); }
@@ -2053,7 +2024,7 @@
 
     // Never let a failed API request or module prevent the rest of the page from working.
     PublicData.load().catch(error => logError('Public data request failed:', error));
-    log('✅ All modules initialized.');
+    log('ready');
   }
 
   if (document.readyState === 'loading') {

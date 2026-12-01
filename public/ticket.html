@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    /* ✅ هذا السطر الوحيد اللي أضفته لحل مشكلة ظهور رسالة الخطأ فوق التذكرة */
+    /* يخفي رسالة الخطأ فوق التذكرة */
     .hidden { display: none !important; }
 
     .ticket-page {
@@ -63,7 +63,7 @@
       align-items: center;
     }
     
-    /* ✅ عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
+    /* عزل التوقيت لمنع تداخل الأرقام مع النص العربي */
     .message-time {
       direction: ltr;
       unicode-bidi: isolate;
@@ -76,7 +76,7 @@
       font-size: 14px;
       line-height: 1.7;
       white-space: pre-wrap;
-      /* ✅ إصلاح اتجاه النص لعلامات الترقيم */
+      /* إصلاح اتجاه النص لعلامات الترقيم */
       unicode-bidi: plaintext; 
       text-align: right;
     }
@@ -110,7 +110,7 @@
       resize: vertical;
     }
     
-    /* ✅ تحسين شكل زر إرفاق الصورة */
+    /* تحسين شكل زر إرفاق الصورة */
     .file-upload-label {
       display: inline-flex;
       align-items: center;
@@ -161,7 +161,7 @@
       resize: vertical;
     }
 
-    /* ✅ تنسيقات أزرار لوحة الإدارة لتبدو مرتبة */
+    /* أزرار الإدارة */
     .admin-actions {
       display: flex;
       gap: 12px;
@@ -208,7 +208,7 @@
       cursor: pointer;
     }
 
-    /* ✅ تنسيقات الهيدر الأساسية (عشان ما تخرب لو تغير admin.css) */
+    /* الهيدر */
     .shell { max-width: 1120px; margin: auto; padding: 0 28px; }
     .top { height: 78px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #292929; font: 11px 'DM Mono'; letter-spacing: 1.5px; color: #aaa; }
     .brand { font: 700 24px Manrope; color: #fff; text-decoration: none; letter-spacing: -2px; }
