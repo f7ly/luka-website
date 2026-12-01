@@ -365,7 +365,14 @@
   transition: transform .3s var(--freq-spring), background .2s ease;
   touch-action: manipulation;
 }
+.freq-more { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .freq-more[hidden] { display: none; }
 .freq-more:hover { background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); }
 .freq-more:active { transform: scale(.96); transition-duration: .1s; }
 .freq-more:focus-visible { outline: 2px solid rgba(255,255,255,.85); outline-offset: 3px; }
+
+/* Title in the card: one tidy line on wide screens, the share button beside it. */
+.freq-head { align-items: center; }
+.freq-meta strong { -webkit-line-clamp: 1; font-size: clamp(18px, 1.8vw, 22px); }
+.freq-meta span { font-size: 13px; }
+@media (max-width: 760px) { .freq-meta strong { -webkit-line-clamp: 2; } }

@@ -193,7 +193,8 @@ export function setupFrequencyPlayer(audioItems, options = {}) {
     const total = engine.duration();
     const now = engine.time();
     el.current.textContent = clock(seeking ? total * Number(el.seek.value) / 1000 : now);
-    el.duration.textContent = total ? clock(total) : '0:00';
+    const solo = root.classList.contains('freq-solo');
+    el.duration.textContent = !total ? '0:00' : solo ? '-' + clock(Math.max(0, total - now)) : clock(total);
     if (!seeking && total) {
       el.seek.value = String(Math.round(now / total * 1000));
       fill(el.seek, now / total);

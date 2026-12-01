@@ -91,8 +91,7 @@ export function trimCover(url) {
 }
 
 // Square-ish pictures become a square; otherwise the frame follows the picture, within sane limits.
-export function frameRatio(ratio) {
-  if (!ratio || !isFinite(ratio)) return 1;
-  if (Math.abs(ratio - 1) < .07) return 1;
-  return Math.min(1.78, Math.max(.75, ratio));
+// Covers always sit in a square, the way music apps show them; the picture fills it.
+export function frameRatio() {
+  return 1;
 }
