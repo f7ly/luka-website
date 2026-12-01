@@ -19,7 +19,7 @@
     if(!value)return '—';
     const d=new Date(value);
     if(Number.isNaN(d.getTime()))return '—';
-    return d.toLocaleTimeString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit',hour12:true});
+    return d.toLocaleString('ar-u-nu-latn',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true});
   };
   const statusName = value => statusLabels[value]||'غير معروف';
   // Only images uploaded to this site are shown as attachments.
@@ -47,7 +47,7 @@
     const dot=$('#ticketStatusDot');
     if(!dot)return;
     dot.className='status-dot status-dot-'+(status||'unknown');
-    dot.setAttribute('aria-label','Ticket status: '+(statusName(status)));
+    dot.setAttribute('aria-label','حالة التذكرة: '+(statusName(status)));
     dot.title=statusName(status);
   }
   async function loadTicket(id,isAdmin=false,key=''){
@@ -68,7 +68,7 @@
     errorView?.classList.add('hidden');
     savedTicketsView?.classList.add('hidden');
     ticketView?.classList.remove('hidden');
-    $('#ticketTitle').textContent='#'+ticket.id+' — '+(ticket.name||'Visitor');
+    $('#ticketTitle').textContent='تذكرة رقم '+ticket.id;
     $('#ticketMeta').textContent=formatTime(ticket.created_at);
     const status=$('#ticketStatus');
     status.textContent=statusName(ticket.status);
@@ -77,12 +77,12 @@
 
     let replies=[];
     try{replies=JSON.parse(ticket.user_replies||'[]');if(!Array.isArray(replies))replies=[];}catch{}
-    const messages=[{name:ticket.name||'Visitor',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user'}];
+    const messages=[{name:ticket.name||'زائر',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user'}];
     const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
     if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
     replies.forEach(reply=>{
       const isAdminReply=reply.sender==='admin'||reply.type==='admin';
-      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'Visitor'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user'});
+      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user'});
     });
     messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
     $('#conversation').innerHTML=messages.map(buildMessage).join('');
@@ -98,7 +98,7 @@
 
   function renderAdminControls(ticket,container){
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
-    container.innerHTML='<div class="ticket-admin-heading"><div><span class="eyebrow">TICKET CONTROL</span><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+    container.innerHTML='<div class="ticket-admin-heading"><div><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة ليتم حفظها تلقائيًا، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
       '<div class="ticket-status-control"><label class="ticket-field-label" for="adminTicketStatus">حالة التذكرة</label><div class="ticket-status-row"><select id="adminTicketStatus" name="status">'+statusOptions+'</select></div><p id="adminStatusSaveState" class="text-muted" role="status" aria-live="polite"></p></div>'+
       '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا..." rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="file-upload-label">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
@@ -199,13 +199,13 @@
     ticketView?.classList.add('hidden');errorView?.classList.add('hidden');
     savedTicketsView?.classList.remove('hidden');
     const saved=readSaved();
-    if(!saved.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
-    savedTicketsView.innerHTML='<div class="saved-ticket-heading"><span class="eyebrow">LUKA / SUPPORT</span><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
+    if(!saved.length){savedTicketsView.innerHTML='<div class="saved-ticket-heading"><h2>تذاكري</h2><p>ما عندك تذاكر محفوظة على هذا الجهاز. إذا أنشأت تذكرة من الموقع، بتظهر هنا تلقائيًا.</p><a class="ghost" href="/#support">إنشاء تذكرة جديدة</a></div>';return;}
+    savedTicketsView.innerHTML='<div class="saved-ticket-heading"><h2>تذاكري</h2><p>اختر التذكرة لعرض المحادثة ومتابعة الردود.</p></div><div class="saved-ticket-cards"><div class="ticket-list-loading">جارٍ تحميل تذاكرك…</div></div>';
     const results=await Promise.all(saved.map(async entry=>{try{const r=await request(ticketUrl(entry.id,entry.key));return r.ticket?{ticket:r.ticket,key:entry.key}:null}catch{return null}}));
     const found=results.filter(Boolean);
     if(!found.length){savedTicketsView.querySelector('.saved-ticket-cards').innerHTML='<div class="ticket-list-empty">ما لقينا تذاكر محفوظة صالحة. تقدر ترجع للموقع وتنشئ تذكرة جديدة.</div>';return;}
     writeSaved(found.map(f=>({id:String(f.ticket.id),key:f.key})));
-    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=found.map(({ticket,key})=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'&key='+encodeURIComponent(key)+'"><div><span class="ticket-number">TICKET #'+escapeHtml(ticket.id)+'</span><h3>'+'تذكرة دعم'+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
+    savedTicketsView.querySelector('.saved-ticket-cards').innerHTML=found.map(({ticket,key})=>'<a class="saved-ticket-card" href="/ticket.html?id='+encodeURIComponent(ticket.id)+'&key='+encodeURIComponent(key)+'"><div><span class="ticket-number">تذكرة رقم '+escapeHtml(ticket.id)+'</span><h3>'+'تذكرة دعم'+'</h3><p>'+escapeHtml(String(ticket.message||'').slice(0,130))+'</p><small>'+formatTime(ticket.updated_at||ticket.created_at)+'</small></div><span class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></a>').join('');
   }
 
   const params=new URLSearchParams(location.search);
