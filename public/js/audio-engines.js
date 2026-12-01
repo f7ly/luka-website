@@ -160,7 +160,10 @@ export function youtubeEngine(host, on) {
     ready = loadYouTubeApi().then(YT => new Promise(resolve => {
       const mount = document.createElement('div');
       host.append(mount);
+      // A tiny player: YouTube's default 640px frame made iPhones zoom the page out.
       player = new YT.Player(mount, {
+        width: '2',
+        height: '2',
         host: 'https://www.youtube-nocookie.com',
         videoId: id,
         playerVars: { playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, origin: location.origin },

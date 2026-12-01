@@ -69,7 +69,7 @@
 .sheet { position: fixed; inset: 0; z-index: 100; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); transform: translateY(100%); visibility: hidden; transition: transform .5s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .5s; }
 .sheet.is-open { transform: none; visibility: visible; transition: transform .5s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
 .sheet .track-page { min-height: 100vh; min-height: 100dvh; }
-.np-more { position: relative; z-index: 1; margin-top: 26px; }
+.np-more { position: relative; z-index: 1; margin-top: 30px; }
 .np-more .lib-heading { margin: 0 0 12px; font-size: 18px; }
 .lib-cards { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 12px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .lib-cards::-webkit-scrollbar { display: none; }
@@ -87,7 +87,9 @@
 .np-about-link:active { transform: scale(.95); }
 
 /* The full-screen player fills the screen on its own; no extra page padding needed. */
-.sheet .track-stage { flex: none; min-height: calc(100dvh - 80px); }
+.sheet .track-stage { flex: none; justify-content: flex-start; padding-top: 18px; }
+.sheet .track-page { min-height: 0; }
+.sheet { overflow-x: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, .mini, .lib-row, .lib-play { transition: none !important; animation: none !important; }
