@@ -1,6 +1,7 @@
 /** Intro screens, then either the site or the maintenance screen. */
 import { CONFIG, PREVIEW_MODE, SELECTORS, maintenanceEnabled } from './config.js';
 import { $, createElement } from './utils.js';
+import { showOwnerRefresh } from './owner-refresh.js';
 
 
 export const Preloader = {
@@ -72,6 +73,7 @@ export const Preloader = {
       const maintenance = await maintenanceEnabled();
       const ownerPreview = maintenance && await this.ownerPreview;
       const MAINTENANCE_MODE = maintenance;
+      if (!PREVIEW_MODE && await this.ownerPreview) showOwnerRefresh();
       // Normal mode (or the owner previewing): restore the page scroll and leave the website untouched.
       if (!MAINTENANCE_MODE || ownerPreview) {
         document.body.style.removeProperty('overflow');
