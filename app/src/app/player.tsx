@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, ZoomIn } from 'react-native-reanimated';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
@@ -82,7 +82,9 @@ export default function PlayerScreen() {
 
         <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
-            <Cover uri={track.cover} size={cover} radius={10} natural maxHeight={cover} />
+            <Animated.View key={track.id} entering={ZoomIn.duration(360).springify().damping(16)}>
+              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} radius={10} natural maxHeight={cover} />
+            </Animated.View>
           </Animated.View>
         </View>
 
@@ -140,7 +142,7 @@ export default function PlayerScreen() {
             <T weight="bold" size={16} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>{t('upNext')}</T>
             {upNext.length ? upNext.map((item, i) => (
               <Press key={`${item.id}-${i}`} onPress={() => player.jumpTo(player.index + 1 + i)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6 }]}>
-                <Cover uri={item.cover} size={42} radius={4} />
+                <Cover uri={item.cover} ratio={item.coverRatio} size={42} radius={4} />
                 <T weight="medium" size={15} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
               </Press>
             )) : <T muted size={14} style={{ paddingHorizontal: 14, paddingBottom: 8 }}>{t('nothingYet')}</T>}

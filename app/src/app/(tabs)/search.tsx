@@ -71,7 +71,7 @@ export default function Search() {
           {tracks.map((track) => <TrackRow key={track.id} track={track} list={tracks} onMenu={menu.open} />)}
           {videos.map((video) => (
             <Press key={video.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(video.id) } })} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
-              <Cover uri={video.cover} size={50} radius={5} />
+              <Cover uri={video.cover} ratio={video.coverRatio} size={50} radius={5} />
               <View style={{ flex: 1 }}>
                 <T weight="medium" size={16} numberOfLines={1}>{video.title}</T>
                 <T muted size={13}>{t('exclusives')}</T>

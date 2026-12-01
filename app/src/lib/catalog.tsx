@@ -19,6 +19,8 @@ export type Track = {
   createdAt: string;
   artistId: number | null;
   youtubeId: string;
+  /** The picture's real width / height (from the video), when known. */
+  coverRatio: number | null;
 };
 
 export type Artist = {
@@ -73,6 +75,7 @@ function toTrack(row: any): Track {
     createdAt: String(row.released_at || row.created_at || ''),
     artistId: row.artist_id != null ? Number(row.artist_id) : null,
     youtubeId: yt,
+    coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
   };
 }
 

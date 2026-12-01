@@ -57,7 +57,7 @@ export function TrackMenuProvider({ children }: { children: ReactNode }) {
           <Glass radius={28} intensity={70} style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 34, maxHeight: '70%' }}>
             <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />
             <View style={[row, { gap: 14, padding: 20 }]}>
-              <Cover uri={track.cover} size={52} />
+              <Cover uri={track.cover} ratio={track.coverRatio} size={52} />
               <View style={{ flex: 1 }}>
                 <T weight="bold" size={16} numberOfLines={1}>{track.title}</T>
                 <T muted size={13}>LuKa</T>

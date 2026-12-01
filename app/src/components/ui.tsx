@@ -57,25 +57,49 @@ export function Glass({ children, style, radius = 22, intensity = 40 }: { childr
   );
 }
 
-/** YouTube's always-there thumbnails are 4:3 with black bars around a 16:9 picture. */
-const barred = (uri?: string) => Boolean(uri && /i\.ytimg\.com\/vi\/[^/]+\/(hqdefault|sddefault|0)\.jpg/.test(uri));
+const fromYouTube = (uri?: string) => Boolean(uri && /i\.ytimg\.com\/vi\//.test(uri));
 
-/** Cover with a quiet fallback when there is no picture. Square by default; `natural` keeps the picture's own shape. */
-export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight }: { uri?: string; size: number | `${number}%`; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number }) {
+/**
+ * Cover with a quiet fallback when there is no picture.
+ * `ratio` is the picture's real shape (width / height). A YouTube thumbnail carries black bars
+ * around the video; showing it in a frame of the video's own shape with "cover" removes exactly
+ * those bars and nothing else, so the picture is never zoomed.
+ * Square by default: a picture of another shape sits whole in the middle, on a soft blurred
+ * copy of itself. `natural` drops the square and uses the picture's own shape.
+ */
+export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font } = useSettings();
-  const [src, setSrc] = useState(uri);
-  const [ratio, setRatio] = useState(1);
-  useEffect(() => { setSrc(uri); }, [uri]);
-  const bars = barred(src);
-  let shape = natural ? (bars ? 16 / 9 : ratio) : 1;
-  if (natural && maxHeight && typeof size === 'number' && size / shape > maxHeight) shape = size / maxHeight;
+  const [loaded, setLoaded] = useState<number | null>(null);
+  useEffect(() => { setLoaded(null); }, [uri]);
+  // YouTube pictures without a known shape are almost always 16:9 videos.
+  const real = ratio || (fromYouTube(uri) ? 16 / 9 : loaded || 1);
+  const image = (
+    <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="memory-disk"
+      onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) setLoaded(w / h); }} />
+  );
+  if (!uri) {
+    return (
+      <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Text style={{ fontFamily: font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>
+      </View>
+    );
+  }
+  if (natural) {
+    // The frame takes the picture's exact shape; very tall pictures get narrower instead of taller.
+    let width = size;
+    if (maxHeight && width / real > maxHeight) width = maxHeight * real;
+    return <View style={[{ width, aspectRatio: real, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised }, style]}>{image}</View>;
+  }
+  const square = Math.abs(real - 1) < 0.02;
   return (
-    <View style={[{ width: size as any, aspectRatio: shape, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
-      {src
-        // Zoom past the black bars so only the picture shows.
-        ? <Image source={{ uri: src }} style={[StyleSheet.absoluteFill, bars ? { transform: [{ scale: 1.34 }] } : null]} contentFit="cover" transition={200} cachePolicy="memory-disk"
-            onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h) setRatio(Math.max(0.75, Math.min(1.9, w / h))); }} />
-        : <Text style={{ fontFamily: font.bold, color: colors.faint, fontSize: 13 }}>LuKa</Text>}
+    <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
+      {square ? image : (
+        <>
+          <Image source={{ uri }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} contentFit="cover" blurRadius={20} cachePolicy="memory-disk" />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
+          <View style={real > 1 ? { width: '100%', aspectRatio: real, overflow: 'hidden' } : { height: '100%', aspectRatio: real, overflow: 'hidden' }}>{image}</View>
+        </>
+      )}
     </View>
   );
 }

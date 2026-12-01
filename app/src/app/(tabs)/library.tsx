@@ -45,7 +45,7 @@ export default function Library() {
         const first = catalog.byId(list.items[0]);
         return (
           <Press key={list.id} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(list.id) } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
-            <Cover uri={first?.cover} size={64} radius={6} />
+            <Cover uri={first?.cover} ratio={first?.coverRatio} size={64} radius={6} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={16} numberOfLines={1}>{list.name}</T>
               <T muted size={13}>{t('tracks', { n: list.items.length })}</T>

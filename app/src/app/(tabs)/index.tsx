@@ -57,7 +57,7 @@ export default function Home() {
         <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
           {recent.slice(0, 10).map((item) => (
             <Press key={item.id} onPress={() => play(recent, item.id)} scaleTo={0.95} style={{ width: 110, gap: 8 }}>
-              <Cover uri={item.cover} size={110} radius={4} />
+              <Cover uri={item.cover} ratio={item.coverRatio} size={110} radius={4} />
               <T weight="medium" size={13} numberOfLines={1}>{item.title}</T>
             </Press>
           ))}
@@ -83,7 +83,7 @@ export default function Home() {
         <Shelf key={id} title={t('exclusives')} onShowAll={() => router.push('/exclusives')}>
           {catalog.videos.map((item) => (
             <Press key={item.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(item.id) } })} scaleTo={0.95} style={{ width: 150, gap: 8 }}>
-              <Cover uri={item.cover} size={150} radius={4} />
+              <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
               <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
             </Press>
           ))}
@@ -128,7 +128,7 @@ export default function Home() {
           return (
             <Press key={item.id} onPress={() => play(quick, item.id)} scaleTo={0.96}
               style={[row, { width: '48.5%', height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised, gap: 10 }]}>
-              <Cover uri={item.cover} size={56} radius={0} style={{ backgroundColor: colors.dark ? '#2f3136' : '#d9dade' }} />
+              <Cover uri={item.cover} ratio={item.coverRatio} size={56} radius={0} style={{ backgroundColor: colors.dark ? '#2f3136' : '#d9dade' }} />
               <T weight="bold" size={13} numberOfLines={2} style={{ flex: 1, paddingEnd: 8 }}>{item.title}</T>
               {current && player.playing ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.text, marginEnd: 10 }} /> : null}
             </Press>

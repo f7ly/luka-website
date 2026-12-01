@@ -11,7 +11,7 @@ export function Card({ track, onPress, size = 150 }: { track: Track; onPress: ()
   const artist = artistOf(track);
   return (
     <Press onPress={onPress} scaleTo={0.95} style={{ width: size }}>
-      <Cover uri={track.cover} size={size} radius={4} />
+      <Cover uri={track.cover} ratio={track.coverRatio} size={size} radius={4} />
       <View style={{ marginTop: 8, gap: 1 }}>
         <T muted size={12}>{track.kind === 'frequency' ? t('frequencyLabel') : t('single')}</T>
         <T weight="bold" size={14} numberOfLines={1}>{track.title}</T>

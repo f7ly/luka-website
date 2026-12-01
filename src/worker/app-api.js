@@ -150,7 +150,7 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([
         db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,youtube_id,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
+        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
       ]);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
@@ -514,6 +514,30 @@ async function channelInfo(env, link, channelId) {
   return info;
 }
 
+/** The real shape (width / height) of YouTube videos, read from their player size. */
+async function videoRatios(env, ids) {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const res = await (await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'player', id: ids.slice(i, i + 50).join(','), maxWidth: '1280', key: env.YOUTUBE_API_KEY }))).json();
+    for (const item of res.items || []) {
+      const w = Number(item.player?.embedWidth);
+      const h = Number(item.player?.embedHeight);
+      if (w > 0 && h > 0) out[item.id] = Math.round((w / h) * 1000) / 1000;
+    }
+  }
+  return out;
+}
+
+/** Saves the shape of every track of the artist that does not have one yet. */
+async function fillRatios(env, db, artistId) {
+  if (!env.YOUTUBE_API_KEY) return;
+  const rows = (await db.select('app_tracks', `select=youtube_id&artist_id=eq.${Number(artistId)}&youtube_id=not.is.null&artwork_ratio=is.null&limit=300`)) || [];
+  if (!rows.length) return;
+  const ratios = await videoRatios(env, rows.map((r) => r.youtube_id));
+  const items = Object.entries(ratios).map(([youtube_id, ratio]) => ({ youtube_id, ratio }));
+  if (items.length) await db.rpc('app_set_artwork_ratios', { items });
+}
+
 /** The playlists a channel shows (for Topic channels: its releases). */
 async function channelPlaylists(env, channelId) {
   const ids = [];
@@ -627,6 +651,7 @@ async function syncArtist(env, artist) {
       artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live,
     })), { onConflict: 'youtube_id', returning: false });
   }
+  await fillRatios(env, db, artist.id).catch(() => {});
   // Fill whatever the artist is missing from the channel itself. Anything typed in the dashboard stays.
   const patch = { channel_id: channelId || artist.channel_id || '', synced_at: new Date().toISOString() };
   if (channelId && (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…')) {
