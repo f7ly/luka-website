@@ -88,11 +88,36 @@ function toArtist(settings: any): Artist {
   };
 }
 
+export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
+export type AppConfig = {
+  greetingAr: string;
+  greetingEn: string;
+  featuredId: number | null;
+  notice: string;
+  sections: { id: SectionId; on: boolean }[];
+};
+export const DEFAULT_SECTIONS: SectionId[] = ['recent', 'today', 'frequency', 'audio', 'exclusives', 'artist'];
+
+function toConfig(settings: any): AppConfig {
+  let raw: any = {};
+  try { raw = JSON.parse(settings?.app_config || '{}') || {}; } catch { raw = {}; }
+  const saved = Array.isArray(raw.sections) ? raw.sections.filter((s: any) => DEFAULT_SECTIONS.includes(s?.id)) : [];
+  const missing = DEFAULT_SECTIONS.filter((id) => !saved.some((s: any) => s.id === id)).map((id) => ({ id, on: true }));
+  return {
+    greetingAr: String(raw.greeting_ar || ''),
+    greetingEn: String(raw.greeting_en || ''),
+    featuredId: Number(raw.featured_id) || null,
+    notice: String(raw.notice || ''),
+    sections: [...saved.map((s: any) => ({ id: s.id, on: s.on !== false })), ...missing],
+  };
+}
+
 type Catalog = {
   tracks: Track[];
   videos: Track[];
   all: Track[];
   artist: Artist;
+  config: AppConfig;
   loading: boolean;
   error: string;
   refresh: () => Promise<void>;
@@ -137,7 +162,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const tracks = all.filter((item) => item.kind !== 'video' && item.source !== 'none');
     const videos = all.filter((item) => item.kind === 'video' && item.audioUrl);
     return {
-      tracks, videos, all, artist: toArtist(settings), loading, error, refresh,
+      tracks, videos, all, artist: toArtist(settings), config: toConfig(settings), loading, error, refresh,
       byId: (id) => all.find((item) => item.id === id),
     };
   }, [rows, settings, loading, error, refresh]);

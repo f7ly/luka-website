@@ -20,7 +20,8 @@
       },
       "associatedDomains": [
         "applinks:lukahere.com"
-      ]
+      ],
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.lukahere.app",
@@ -48,7 +49,8 @@
       ],
       "expo-font",
       "expo-secure-store",
-      "expo-image"
+      "expo-image",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": false,

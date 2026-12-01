@@ -96,6 +96,22 @@ export async function handleAppApi(request, env, url) {
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
 
+    // Sign in with Apple: the app sends Apple's signed token; we check it against Apple's keys.
+    if (path === '/api/app/apple' && method === 'POST') {
+      const data = await body(request);
+      const claims = await verifyAppleToken(String(data.identityToken || ''), env);
+      if (!claims) return fail('Apple sign-in could not be confirmed.', 401);
+      const email = text(claims.email || `${claims.sub}@apple.lukahere`, 254).toLowerCase();
+      const found = await db.select('app_listeners', 'select=id,email,name&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      let listener = found?.[0];
+      if (!listener) {
+        const name = text(data.name, 60) || 'LuKa listener';
+        const created = await db.insert('app_listeners', { email, name, password_hash: 'apple$' + claims.sub });
+        listener = created[0];
+      }
+      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+    }
+
     // Notification tokens can be saved before signing in.
     if (path === '/api/app/push-token' && method === 'POST') {
       const data = await body(request);
@@ -111,6 +127,12 @@ export async function handleAppApi(request, env, url) {
     const me = Number(listener.id);
 
     if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });
+    if (path === '/api/app/me' && method === 'PATCH') {
+      const name = text((await body(request)).name, 60);
+      if (!name) return fail('Write a name.');
+      await db.update('app_listeners', 'id=eq.' + me, { name }, { returning: false });
+      return reply({ listener: { ...publicListener(listener), name } });
+    }
     if (path === '/api/app/logout' && method === 'POST') {
       const header = request.headers.get('authorization') || '';
       await db.remove('app_sessions', 'token_hash=eq.' + encodeURIComponent(await sha256(header.slice(7).trim())), { returning: false });
@@ -187,26 +209,89 @@ export async function handleAppApi(request, env, url) {
   }
 }
 
+const APPLE_AUDIENCES = ['com.lukahere.app', 'host.exp.Exponent'];
+let appleKeys = null;
+
+async function verifyAppleToken(token, env) {
+  try {
+    const [head, payload, signature] = token.split('.');
+    if (!head || !payload || !signature) return null;
+    const decode = (part) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - part.length % 4) % 4)), (c) => c.charCodeAt(0))));
+    const header = decode(head);
+    const claims = decode(payload);
+    if (!appleKeys) appleKeys = (await (await fetch('https://appleid.apple.com/auth/keys')).json()).keys || [];
+    const jwk = appleKeys.find((key) => key.kid === header.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const sig = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - signature.length % 4) % 4)), (c) => c.charCodeAt(0));
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, encoder.encode(head + '.' + payload));
+    const audiences = [...APPLE_AUDIENCES, ...String(env.APPLE_BUNDLE_IDS || '').split(',').map((x) => x.trim()).filter(Boolean)];
+    if (!ok || claims.iss !== 'https://appleid.apple.com' || !audiences.includes(claims.aud) || claims.exp * 1000 < Date.now()) return null;
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+/** /api/admin/app/*: listeners and alerts for the App page in LuKa Studio. Called after the admin check. */
+export async function handleAppAdmin(request, env, url, role) {
+  const path = url.pathname;
+  if (!path.startsWith('/api/admin/app/')) return null;
+  const json = (data, status = 200) => reply(data, status);
+  const db = createSupabase(env);
+  const manager = ['owner', 'admin'].includes(role);
+  try {
+    if (path === '/api/admin/app/listeners' && request.method === 'GET') {
+      const [listeners, tokens, likes, lists] = await Promise.all([
+        db.select('app_listeners', 'select=id,email,name,created_at&order=created_at.desc&limit=500'),
+        db.select('app_push_tokens', 'select=token'),
+        db.select('app_likes', 'select=item_id'),
+        db.select('app_playlists', 'select=id'),
+      ]);
+      const counts = {};
+      for (const row of likes || []) counts[row.item_id] = (counts[row.item_id] || 0) + 1;
+      return json({ listeners: listeners || [], devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
+    }
+    const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
+    if (listenerMatch && request.method === 'DELETE') {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      await db.remove('app_listeners', 'id=eq.' + Number(listenerMatch[1]), { returning: false });
+      return json({ ok: true });
+    }
+    if (path === '/api/admin/app/notify' && request.method === 'POST') {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      const data = await body(request);
+      const message = text(data.body, 180);
+      if (!message) return json({ error: 'Write the message.' }, 400);
+      const sent = await sendAlert(env, { title: text(data.title, 60) || 'LuKa', body: message, data: data.itemId ? { itemId: Number(data.itemId) } : {} });
+      return json({ ok: true, sent });
+    }
+    return json({ error: 'Not found.' }, 404);
+  } catch (error) {
+    console.error('App admin failed:', error && error.stack ? error.stack : error);
+    if (error && (error.code === '42P01' || error.code === 'PGRST205')) return json({ error: 'The app tables are not set up yet. Run the app SQL file in Supabase.', setup: false }, 503);
+    return json({ error: 'Something went wrong. Try again.' }, 500);
+  }
+}
+
+async function sendAlert(env, { title, body: message, data }) {
+  const db = createSupabase(env);
+  const rows = await db.select('app_push_tokens', 'select=token');
+  const tokens = (rows || []).map((row) => row.token);
+  for (let i = 0; i < tokens.length; i += 100) {
+    await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(tokens.slice(i, i + 100).map((to) => ({ to, title, body: message, sound: 'default', data }))),
+    });
+  }
+  return tokens.length;
+}
+
 /** Tells every app install that a new song is out. Never throws. */
 export async function announceRelease(env, item) {
   try {
-    const db = createSupabase(env);
-    const rows = await db.select('app_push_tokens', 'select=token');
-    const tokens = (rows || []).map((row) => row.token);
-    for (let i = 0; i < tokens.length; i += 100) {
-      const messages = tokens.slice(i, i + 100).map((to) => ({
-        to,
-        title: 'LuKa',
-        body: 'نزل جديد: ' + String(item.title || '').slice(0, 80),
-        sound: 'default',
-        data: { itemId: item.id }
-      }));
-      await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify(messages)
-      });
-    }
+    await sendAlert(env, { title: 'LuKa', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80), data: { itemId: item.id } });
   } catch (error) {
     console.error('Release announcement failed:', error && error.stack ? error.stack : error);
   }
