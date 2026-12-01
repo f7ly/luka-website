@@ -69,14 +69,14 @@ export function renderArtistProfile(settings) {
       '<div class="lpe-spread">' +
         '<figure class="lpe-photo"><img src="' + escapeHtml(portrait) + '" alt="' + text(name) + '" loading="lazy">' +
           '<figcaption dir="ltr">' + text(username) + '</figcaption></figure>' +
-        '<p class="lpe-name" dir="ltr" aria-hidden="true">' + text(name) + '</p>' +
         '<div class="lpe-notes">' +
-          (tagline ? '<p class="lpe-kicker" dir="auto">' + text(tagline) + '</p>' : '') +
+          '<p class="lpe-name" dir="ltr">' + text(name) + '</p>' +
+          (tagline ? '<p class="lpe-kicker">' + text(tagline) + '</p>' : '') +
           '<p class="lpe-bio" dir="auto">' + text(bio) + '</p>' +
-          (badges.length ? '<p class="lpe-badges" dir="auto">' + badges.map(text).join(', ') + '</p>' : '') +
+          (badges.length ? '<p class="lpe-badges">' + badges.map(text).join(', ') + '</p>' : '') +
           (links.length ? '<ul class="lpe-links">' + links.map(x => {
             const url = safeURL(String(x.url));
-            return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer"><span dir="auto">' + text(x.label || 'Link') + '</span><small dir="ltr">' + text(host(url)) + '</small></a></li>';
+            return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer"><span>' + text(x.label || 'Link') + '</span><small dir="ltr">' + text(host(url)) + '</small></a></li>';
           }).join('') + '</ul>' : '') +
           player +
         '</div>' +
