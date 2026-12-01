@@ -56,9 +56,12 @@ export default function Home() {
       case 'recent': return recent.length ? (
         <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
           {recent.slice(0, 10).map((item) => (
-            <Press key={item.id} onPress={() => play(recent, item.id)} scaleTo={0.95} style={{ width: 110, gap: 8 }}>
-              <Cover uri={item.cover} ratio={item.coverRatio} size={110} radius={4} />
-              <T weight="medium" size={13} numberOfLines={1}>{item.title}</T>
+            <Press key={item.id} onPress={() => play(recent, item.id)} scaleTo={0.95} style={{ width: 140, gap: 6 }}>
+              <Cover uri={item.cover} ratio={item.coverRatio} size={140} radius={4} />
+              <View style={{ gap: 1 }}>
+                <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
+                <T muted size={13} numberOfLines={1}>{(item.kind === 'frequency' ? t('frequencyLabel') : t('single')) + ' • ' + catalog.artistOf(item).name}</T>
+              </View>
             </Press>
           ))}
         </Shelf>
