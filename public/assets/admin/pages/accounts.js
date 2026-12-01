@@ -1,69 +1,133 @@
 /**
- * My accounts: every social and streaming address in one place. The website uses
- * them for the streaming buttons, the YouTube section and the profile card.
+ * My accounts: the social and streaming addresses. The five official ones feed
+ * the streaming buttons, the YouTube section and the profile card; any other
+ * address you add shows as an extra button on the profile card.
  */
 import { api } from '../core/api.js';
-import { formValues, html, render } from '../core/dom.js';
+import { $, formValues, html, render } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { openPreview } from '../core/preview.js';
 import { reload } from '../core/router.js';
-import { button, formActions, pageHeading, panel, textarea, toast } from '../core/ui.js';
+import { button, cancelButton, closeModal, confirmAction, empty, formActions, input, openModal, pageHeading, select, statusLine, thumb, toast } from '../core/ui.js';
 import { readProfileConfig } from './shared/profile-config.js';
+import { rowButton } from './shared/row-buttons.js';
 
-const PLATFORMS = [
+const OFFICIAL = [
   ['instagram', 'Instagram', 'IG'],
   ['x', 'X', 'X'],
   ['youtube', 'YouTube', 'YT'],
   ['spotify', 'Spotify', 'SP'],
   ['apple_music', 'Apple Music', 'AM'],
 ];
+const MAX_EXTRA = 12;
 
 let settings = {};
 
 const isHttps = (value) => { try { return new URL(value).protocol === 'https:'; } catch { return false; } };
+const hostOf = (value) => { try { return new URL(value).host; } catch { return value; } };
+const initials = (name) => String(name || '?').trim().slice(0, 2).toUpperCase();
+const extras = () => (Array.isArray(readProfileConfig(settings).links) ? readProfileConfig(settings).links : []);
 
-/** "Name | link" per line → [{ label, url }] (HTTPS only). */
-function parseButtons(text) {
-  return String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    .map((line) => {
-      const [label, ...rest] = line.split('|');
-      return { label: (label || 'Link').trim().slice(0, 40), url: rest.join('|').trim() };
-    })
-    .filter((entry) => isHttps(entry.url))
-    .slice(0, 12);
+/** Everything on the list: official accounts that have an address, then the extras. */
+function entries() {
+  const official = OFFICIAL.filter(([key]) => settings[key]).map(([key, label, short]) => ({ id: `site:${key}`, name: label, url: settings[key], short }));
+  const more = extras().map((link, index) => ({ id: `link:${index}`, name: link.label || t('Link'), url: link.url, short: initials(link.label) }));
+  return [...official, ...more];
 }
+const find = (id) => entries().find((entry) => entry.id === id);
 
-/** Account addresses plus the card's buttons, ready to save as settings. */
-function collect(form) {
-  const values = formValues(form);
-  const result = {};
-  PLATFORMS.forEach(([key]) => { result[key] = String(values[key] || '').trim(); });
-  result.profile_config = JSON.stringify({ ...readProfileConfig(settings), links: parseButtons(values.profile_links) });
-  return result;
+async function saveExtras(links) {
+  await api('/api/admin/settings', { method: 'PUT', body: { profile_config: JSON.stringify({ ...readProfileConfig(settings), links }) } });
 }
-
-const accountField = (key, label, short, value) => html`
-  <div class="field">
-    <label for="f_${key}">${label}</label>
-    <div class="account-field">
-      <span class="account-icon" aria-hidden="true">${short}</span>
-      <input id="f_${key}" name="${key}" type="url" dir="ltr" value="${value || ''}" placeholder="https://">
-    </div>
-  </div>`;
 
 async function load(view) {
   ({ settings = {} } = await api('/api/admin/settings'));
-  const buttons = (readProfileConfig(settings).links || []).map((entry) => `${entry.label || 'Link'} | ${entry.url || ''}`).join('\n');
+  const list = entries();
   render(view, html`
-    ${pageHeading(t('My accounts'), { actions: button(t('Preview'), { action: 'preview' }) })}
-    <form id="accountsForm">
-      ${panel(t('Official accounts'), html`
-        <div class="form-grid">${PLATFORMS.map(([key, label, short]) => accountField(key, label, short, settings[key]))}</div>`)}
-      ${panel(t('Buttons on the profile card'), html`
-        <div class="form-grid">${textarea(t('One button per line: Name | address'), 'profile_links', buttons, { placeholder: 'Instagram | https://instagram.com/…' })}</div>`,
-        { note: t('Optional. When empty, the card shows the official accounts above.') })}
-      ${formActions(button(t('Save'), { type: 'submit', kind: 'primary' }))}
+    ${pageHeading(t('My accounts'), {
+      actions: [button(t('Preview'), { action: 'preview' }), button(t('Add account'), { action: 'add', kind: 'primary' })],
+    })}
+    <p class="muted list-note">${t('Instagram, X, YouTube, Spotify and Apple Music feed the website’s buttons. Other accounts show on the profile card.')}</p>
+    ${list.length
+      ? html`<ul class="media-list">${list.map((entry) => html`
+        <li class="media-row">
+          ${thumb('', entry.short)}
+          <div class="media-info">
+            <b>${entry.name}</b>
+            <div class="media-meta"><small dir="ltr">${hostOf(entry.url)}</small></div>
+          </div>
+          <div class="media-actions">
+            ${rowButton('edit', entry.id, t('Edit'))}
+            ${rowButton('remove', entry.id, t('Delete'), 'danger')}
+          </div>
+        </li>`)}</ul>`
+      : empty(t('No accounts yet'), t('Use Add account to put the first one in.'))}`);
+}
+
+function openForm(entry) {
+  const editing = Boolean(entry);
+  const key = editing && entry.id.startsWith('site:') ? entry.id.slice(5) : '';
+  const taken = new Set(OFFICIAL.map(([id]) => id).filter((id) => settings[id]));
+  const choices = editing
+    ? [[key || 'other', key ? entry.name : t('Other')]]
+    : [...OFFICIAL.filter(([id]) => !taken.has(id)).map(([id, label]) => [id, label]), ['other', t('Other')]];
+  const platform = choices[0][0];
+
+  const modal = openModal(editing ? t('Edit account') : t('Add account'), html`
+    <form id="accountForm" data-id="${editing ? entry.id : ''}" novalidate>
+      <div class="form-grid">
+        ${editing
+          ? html`<input type="hidden" name="platform" value="${platform}">${input(t('Platform'), 'platform_name', choices[0][1], { wide: true })}`
+          : select(t('Platform'), 'platform', platform, choices, { wide: true })}
+        <div class="field wide" data-other>${input(t('Name'), 'label', editing && !key ? entry.name : '', { wide: true, placeholder: 'TikTok' })}</div>
+        ${input(t('Link'), 'url', editing ? entry.url : '', { type: 'url', wide: true, placeholder: 'https://' })}
+      </div>
+      ${statusLine()}
+      ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
     </form>`);
+
+  const form = $('#accountForm', modal);
+  if (editing) form.elements.platform_name.disabled = true;
+  const showName = () => { form.querySelector('[data-other]').hidden = form.elements.platform.value !== 'other'; };
+  form.addEventListener('change', (event) => { if (event.target.name === 'platform') showName(); });
+  showName();
+}
+
+async function saveAccount(form) {
+  const values = formValues(form);
+  const url = String(values.url || '').trim();
+  const status = form.querySelector('[data-status]');
+  const fail = (message) => { if (status) status.textContent = message; throw new Error(message); };
+  if (!isHttps(url)) fail(t('Use an address that starts with https://'));
+  const id = form.dataset.id;
+  const platform = values.platform;
+
+  if (platform !== 'other') {
+    await api('/api/admin/settings', { method: 'PUT', body: { [platform]: url } });
+  } else {
+    const label = String(values.label || '').trim().slice(0, 40);
+    if (!label) fail(t('Write a name for this account.'));
+    const links = extras().slice();
+    if (id.startsWith('link:')) links[Number(id.slice(5))] = { label, url };
+    else if (links.length >= MAX_EXTRA) fail(t('You can add up to {n} other accounts.', { n: MAX_EXTRA }));
+    else links.push({ label, url });
+    await saveExtras(links);
+  }
+  closeModal();
+  toast(t('Account saved'));
+  reload();
+}
+
+async function removeAccount(id) {
+  const entry = find(id);
+  if (!entry || !(await confirmAction(t('Delete {name}? This cannot be undone.', { name: entry.name }), { danger: true }))) return;
+  if (id.startsWith('site:')) {
+    await api('/api/admin/settings', { method: 'PUT', body: { [id.slice(5)]: '' } });
+  } else {
+    await saveExtras(extras().filter((_, index) => `link:${index}` !== id));
+  }
+  toast(t('Deleted'));
+  reload();
 }
 
 export default {
@@ -74,16 +138,10 @@ export default {
   icon: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   load,
   actions: {
-    preview: () => openPreview(() => collect(document.getElementById('accountsForm'))),
+    preview: () => openPreview(() => ({})),
+    add: () => openForm(),
+    edit: (id) => openForm(find(id)),
+    remove: removeAccount,
   },
-  forms: {
-    accountsForm: async (form) => {
-      const values = collect(form);
-      const invalid = PLATFORMS.find(([key]) => values[key] && !isHttps(values[key]));
-      if (invalid) throw new Error(t('{name}: use an address that starts with https://', { name: invalid[1] }));
-      await api('/api/admin/settings', { method: 'PUT', body: values });
-      toast(t('Links saved'));
-      reload();
-    },
-  },
+  forms: { accountForm: saveAccount },
 };

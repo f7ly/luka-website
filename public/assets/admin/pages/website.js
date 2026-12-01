@@ -59,7 +59,13 @@ const TEXT_GROUPS = [
   ]],
 ];
 
+/** The opening animation before the site shows. On unless saved as 'false'. */
+const START_SCREEN = ['intro_enabled', 'Show the start screen', 'The opening animation. Turn it off to go straight to the site.'];
+
+const SWITCHES = [...SECTIONS, START_SCREEN];
+
 const isOn = (value) => !['false', '0'].includes(String(value ?? ''));
+const switchRow = (settings) => ([key, title, note]) => toggle(key, t(title), t(note), isOn(settings[key]));
 
 function textField(settings, [key, label, placeholder, kind]) {
   if (kind === 'long') return textarea(t(label), key, settings[key], { placeholder, rows: 3 });
@@ -83,7 +89,7 @@ function maintenanceCard(on) {
 /** Form values as settings: switches become 'true' / 'false'. */
 function collect(form, { dropEmpty = false } = {}) {
   const values = formValues(form);
-  SECTIONS.forEach(([key]) => { values[key] = form.elements[key]?.checked ? 'true' : 'false'; });
+  SWITCHES.forEach(([key]) => { values[key] = form.elements[key]?.checked ? 'true' : 'false'; });
   if (dropEmpty) Object.keys(values).forEach((key) => { if (values[key] === '') delete values[key]; });
   return values;
 }
@@ -103,7 +109,10 @@ async function load(view) {
               <h4 class="form-group-title">${t(title)}</h4>
               ${fields.map((field) => textField(settings, field))}`)}
           </div>`, { note: t('Leave a field empty to keep the current wording on the site.') })}
-        ${panel(t('Sections on the homepage'), SECTIONS.map(([key, title, note]) => toggle(key, t(title), t(note), isOn(settings[key]))))}
+        <div class="stack">
+          ${panel(t('Start screen'), switchRow(settings)(START_SCREEN))}
+          ${panel(t('Sections on the homepage'), SECTIONS.map(switchRow(settings)))}
+        </div>
       </div>
       ${formActions(button(t('Preview'), { action: 'preview' }), button(t('Save'), { type: 'submit', kind: 'primary' }))}
     </form>`);

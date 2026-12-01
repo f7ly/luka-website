@@ -348,25 +348,40 @@ async function trackCover(item, origin) {
   return new URL('/assets/IMG_4316.png', origin).href;
 }
 
-async function trackPage(request, env, url, id) {
-  let item = null;
+const LIBRARY_FIELDS = 'id,title,description,media_url,external_url,artwork_url';
+
+/** Every published song, in the same order as the homepage player. */
+async function publishedSongs(env) {
   try {
-    const rows = await createSupabase(env).select('studio_library', 'select=id,category,title,description,media_url,external_url,artwork_url&id=eq.' + Number(id) + '&category=eq.audio&published=eq.1&limit=1');
-    item = rows && rows[0] ? rows[0] : null;
+    const rows = await createSupabase(env).select('studio_library', 'select=' + LIBRARY_FIELDS + '&category=eq.audio&published=eq.1&order=sort_order.asc,created_at.desc');
+    return Array.isArray(rows) ? rows : [];
   } catch (error) {
-    console.error('Track page lookup failed:', error && error.stack ? error.stack : error);
+    console.error('Song list lookup failed:', error && error.stack ? error.stack : error);
+    return [];
   }
+}
+
+const songData = (song) => ({
+  id: song.id, title: song.title || '', description: song.description || '',
+  media_url: song.media_url || '', external_url: song.external_url || '', artwork_url: song.artwork_url || ''
+});
+
+const embedJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+
+/** Fills a page template with link-preview tags and the data it needs, then answers with it. */
+async function renderSongPage(request, env, url, { template, meta, data, found, cacheable }) {
   if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') return textResponse('Static assets binding is not configured.', 503);
-  const template = await env.ASSETS.fetch(new Request(new URL('/track.html', url.origin).toString(), { method: 'GET' }));
-  let page = await template.text();
-  const title = item ? cleanText(item.title, 160) || 'LuKa' : 'LuKa';
-  const description = item ? (cleanText(item.description, 200) || 'اسمع الأغنية على موقع لوكا.') : 'هالمقطع مو موجود.';
-  const pageUrl = new URL('/track/' + Number(id), url.origin).href;
-  const cover = item ? await trackCover(item, url.origin) : new URL('/assets/IMG_4316.png', url.origin).href;
-  const meta = [
-    '<title>' + attr(item ? title + ' | LuKa' : 'LuKa') + '</title>',
+  const source = await env.ASSETS.fetch(new Request(new URL(template, url.origin).toString(), { method: 'GET' }));
+  const page = (await source.text()).replace('<!--TRACK_META-->', () => meta).replace('<!--TRACK_DATA-->', () => embedJson(data));
+  const headers = applySecurityHeaders({ 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheable ? 'public, max-age=60' : 'no-store' });
+  return new Response(request.method === 'HEAD' ? null : page, { status: found ? 200 : 404, headers });
+}
+
+function previewTags({ title, description, pageUrl, cover, type = 'music.song' }) {
+  return [
+    '<title>' + attr(title) + '</title>',
     '<meta name="description" content="' + attr(description) + '">',
-    '<meta property="og:type" content="music.song">',
+    '<meta property="og:type" content="' + type + '">',
     '<meta property="og:site_name" content="LuKa">',
     '<meta property="og:title" content="' + attr(title) + '">',
     '<meta property="og:description" content="' + attr(description) + '">',
@@ -376,13 +391,33 @@ async function trackPage(request, env, url, id) {
     '<meta name="twitter:title" content="' + attr(title) + '">',
     '<meta name="twitter:image" content="' + attr(cover) + '">'
   ].join('\n');
-  const data = JSON.stringify(item ? {
-    id: item.id, title: item.title, description: item.description || '', media_url: item.media_url || '',
-    external_url: item.external_url || '', artwork_url: item.artwork_url || ''
-  } : null).replace(/</g, '\\u003c');
-  page = page.replace('<!--TRACK_META-->', () => meta).replace('<!--TRACK_DATA-->', () => data);
-  const headers = applySecurityHeaders({ 'content-type': 'text/html; charset=utf-8', 'cache-control': item ? 'public, max-age=60' : 'no-store' });
-  return new Response(request.method === 'HEAD' ? null : page, { status: item ? 200 : 404, headers });
+}
+
+async function trackPage(request, env, url, id) {
+  const songs = await publishedSongs(env);
+  const song = songs.find((row) => String(row.id) === String(Number(id)));
+  const fallbackCover = new URL('/assets/IMG_4316.png', url.origin).href;
+  const name = song ? cleanText(song.title, 160) || 'LuKa' : '';
+  const meta = previewTags({
+    title: song ? name + ' | LuKa' : 'LuKa',
+    description: song ? (cleanText(song.description, 200) || 'اسمع الأغنية على موقع لوكا.') : 'هالمقطع مو موجود.',
+    pageUrl: new URL('/track/' + Number(id), url.origin).href,
+    cover: song ? await trackCover(song, url.origin) : fallbackCover
+  });
+  return renderSongPage(request, env, url, {
+    template: '/track.html', meta, found: Boolean(song), cacheable: Boolean(song),
+    data: song ? { id: song.id, items: songs.map(songData) } : null
+  });
+}
+
+async function tracksPage(request, env, url) {
+  const songs = await publishedSongs(env);
+  const meta = previewTags({
+    title: 'الترددات | LuKa', description: 'كل أغاني لوكا في مكان واحد.', type: 'website',
+    pageUrl: new URL('/tracks', url.origin).href,
+    cover: songs[0] ? await trackCover(songs[0], url.origin) : new URL('/assets/IMG_4316.png', url.origin).href
+  });
+  return renderSongPage(request, env, url, { template: '/tracks.html', meta, found: true, cacheable: true, data: { items: songs.map(songData) } });
 }
 
 async function cleanupTickets(env) {
@@ -873,6 +908,7 @@ export default {
       }
 
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
+      if (path === '/tracks' && ['GET', 'HEAD'].includes(request.method)) return await tracksPage(request, env, url);
       const trackMatch = path.match(/^\/track\/(\d{1,12})\/?$/);
       if (trackMatch && ['GET', 'HEAD'].includes(request.method)) return await trackPage(request, env, url, trackMatch[1]);
 
@@ -1558,7 +1594,7 @@ export default {
             'streaming_title', 'streaming_desc', 'spotify_enabled', 'apple_music_enabled', 'spotify_desc', 'apple_music_desc',
             'support_title', 'support_desc', 'support_enabled',
             'background_audio_url', 'background_audio_enabled', 'background_audio_volume', 'background_audio_echo',
-            'footer_text', 'profile_config', 'maintenance_mode'
+            'footer_text', 'profile_config', 'maintenance_mode', 'intro_enabled'
           ];
           if (!['owner','admin'].includes(role) && Object.keys(body).some(key => ADMIN_ONLY_SETTING_KEYS.includes(key))) {
             return json({ error: 'المالك أو المدير فقط يستطيع تشغيل أو إيقاف وضع الصيانة.' }, 403);

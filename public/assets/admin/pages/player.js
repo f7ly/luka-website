@@ -5,7 +5,7 @@
  * automatically from links.
  */
 import { api, previewLink, uploadFile } from '../core/api.js';
-import { $, fileOf, formValues, html, raw, render } from '../core/dom.js';
+import { $, fileOf, formValues, html, render } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
@@ -13,6 +13,7 @@ import {
   badge, button, cancelButton, closeModal, confirmAction, fileInput, formActions, input, openModal,
   pageHeading, segmented, statusLine, textarea, thumb, toast,
 } from '../core/ui.js';
+import { rowButton } from './shared/row-buttons.js';
 
 const COLLECTIONS = {
   audio: { name: 'Songs', note: 'Songs in the homepage player.' },
@@ -29,13 +30,6 @@ const fileName = (url) => String(url || '').split('/').pop().split('?')[0];
 const isYouTube = (url) => { try { return YOUTUBE_HOSTS.includes(new URL(url).hostname); } catch { return false; } };
 const isUploaded = (url) => /^\/media\//.test(url || '');
 const sourceOf = (item) => (item.external_url ? 'platform' : item.media_url && !isUploaded(item.media_url) ? 'direct' : 'upload');
-
-const ICONS = {
-  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14 7 3 3"/></svg>',
-  remove: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg>',
-};
-const rowButton = (action, id, label, extra = '') => html`
-  <button class="row-btn ${extra}" type="button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}">${raw(ICONS[action])}</button>`;
 
 /** What kind of source the item plays from, in a few plain words. */
 function sourceLabel(item) {

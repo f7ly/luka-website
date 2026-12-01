@@ -21,3 +21,21 @@ html { -webkit-text-size-adjust: 100%; }
 .freq-solo .freq-meta strong { font-size: 22px; }
 .freq-solo .freq-queue { display: none; }
 @media (min-width: 761px) { .freq-solo .freq-glass { padding: 20px; } }
+
+/* Now-playing look: no box around the player, a big cover and plain controls. */
+.freq-solo .freq-glass { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; border-radius: 0; gap: 22px; }
+.freq-solo .freq-glass::before, .freq-solo .freq-glass::after { display: none; }
+.freq-solo .freq-cover { border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); transform: scale(.94); }
+.freq-solo.is-playing .freq-cover { transform: none; }
+.freq-solo .freq-body { gap: 18px; }
+.freq-solo .freq-meta strong { font-size: 26px; font-weight: 700; line-height: 1.25; }
+.freq-solo .freq-meta span { font-size: 16px; }
+.freq-solo .freq-transport { gap: 22px; }
+.freq-solo .freq-btn:not(.freq-btn-main) { width: 56px; height: 56px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.freq-solo .freq-btn:not(.freq-btn-main) svg { width: 28px; height: 28px; }
+.freq-solo .freq-btn:not(.freq-btn-main)::before { display: none; }
+.freq-solo .freq-btn-main { width: 72px; height: 72px; }
+.freq-solo .freq-share { width: 44px; height: 44px; }
+.freq-solo .freq-btn.freq-share { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.freq-solo .freq-share svg { width: 24px; height: 24px; }
+.freq-solo .freq-more { margin-top: 6px; }
