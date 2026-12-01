@@ -51,7 +51,7 @@ function applyShellLanguage() {
   translateStatic();
   const narrow = window.matchMedia('(max-width:480px)').matches;
   $$('.lang-label').forEach((el) => {
-    el.textContent = lang() === 'ar' ? (narrow ? 'EN' : 'English') : (narrow ? 'ع' : 'العربية');
+    el.textContent = lang() === 'ar' ? (narrow ? 'EN' : 'English') : (narrow ? 'عربي' : 'العربية');
   });
   document.documentElement.classList.remove('i18n-pending');
 }
@@ -132,7 +132,10 @@ async function submitSignIn(form) {
     $('#loginPassword').value = '';
     await enterStudio({ animate: true });
   } catch (error) {
-    showSignIn(error.message || t('Sign-in failed. Try again.'));
+    const reason = error.status === 401 || error.status === 403 ? t('Wrong name or password.')
+      : error.status === 429 ? t('Too many tries. Wait a few minutes, then try again.')
+      : t('Could not sign in. Check your connection and try again.');
+    showSignIn(reason);
     replay(form, 'shake');
     $('#loginPassword').focus();
   } finally {

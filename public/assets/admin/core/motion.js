@@ -56,22 +56,8 @@ function followPointer() {
         surface.style.setProperty('--mx', `${last.clientX - box.left}px`);
         surface.style.setProperty('--my', `${last.clientY - box.top}px`);
       }
-      tiltSignIn(last);
     });
   }, { passive: true });
-}
-
-function tiltSignIn(event) {
-  const screen = $('#loginScreen');
-  if (!screen || screen.hidden || reduceMotion) return;
-  const x = event.clientX / window.innerWidth - 0.5;
-  const y = event.clientY / window.innerHeight - 0.5;
-  const card = $('#loginForm');
-  card.style.setProperty('--ry', `${x * 6}deg`);
-  card.style.setProperty('--rx', `${-y * 6}deg`);
-  const disc = $('.login-disc');
-  disc.style.setProperty('--px', `${-x * 30}px`);
-  disc.style.setProperty('--py', `${-y * 30}px`);
 }
 
 /** Restarts a one-off CSS animation class (e.g. the sign-in shake). */

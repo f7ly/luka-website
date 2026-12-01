@@ -10,13 +10,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="/assets/admin/platform.css?v=20261130-modules-01">
-<link rel="stylesheet" href="/assets/admin/pages.css?v=20261130-modules-01">
+<link rel="stylesheet" href="/assets/admin/platform.css?v=20261130-modules-02">
+<link rel="stylesheet" href="/assets/admin/pages.css?v=20261130-modules-02">
 <script>
   // Apply the saved language before first paint so the layout never flips after load.
   (function(){var l='ar';try{l=localStorage.getItem('luka_studio_lang')||'ar'}catch(e){}document.documentElement.lang=l==='en'?'en':'ar';document.documentElement.dir=l==='en'?'ltr':'rtl';document.documentElement.classList.add('i18n-pending');setTimeout(function(){document.documentElement.classList.remove('i18n-pending')},2500);})();
 </script>
-<script type="module" src="/assets/admin/app.js?v=20261130-modules-01"></script>
+<script type="module" src="/assets/admin/app.js?v=20261130-modules-02"></script>
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -24,15 +24,13 @@
 <section id="loginScreen" class="login-screen">
   <div class="login-tools"><button class="icon-btn" type="button" data-action="toggle-lang"><span class="lang-label" data-i18n="English">English</span></button></div>
   <div class="login-stage">
-    <div class="login-disc" aria-hidden="true"><img src="/assets/IMG_4316.png" alt=""></div>
     <form id="loginForm" class="login-card lit" novalidate>
-      <div class="login-top"><div class="wordmark">LuKa</div></div>
+      <div class="login-top"><div class="brand-mark" aria-hidden="true"><img src="/assets/IMG_4316.png" alt=""></div><div class="wordmark">LuKa</div></div>
       <h2 data-i18n="Welcome back">Welcome back</h2>
       <div class="field"><label for="loginUsername" data-i18n="Name or email">Name or email</label><input id="loginUsername" name="username" value="LuKa" autocomplete="username" dir="ltr" required></div>
       <div class="field"><label for="loginPassword" data-i18n="Password">Password</label><div class="password-wrap"><input id="loginPassword" name="password" type="password" autocomplete="current-password" dir="ltr" required><button type="button" class="reveal-btn" data-action="toggle-password" data-i18n="Show">Show</button></div><div class="caps-note" id="capsNote" data-i18n="Caps Lock is on" hidden>Caps Lock is on</div></div>
-      <button class="btn primary" type="submit"><span data-i18n="Sign in">Sign in</span></button>
       <div id="loginError" class="login-error" role="alert" hidden></div>
-      <p class="hint" style="text-align:center;margin-top:16px" data-i18n="Owner: use the name LuKa. Team members: use your email.">Owner: use the name LuKa. Team members: use your email.</p>
+      <button class="btn primary" type="submit"><span data-i18n="Sign in">Sign in</span></button>
     </form>
   </div>
 </section>
