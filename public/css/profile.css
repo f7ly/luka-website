@@ -1,99 +1,83 @@
-/* The "Who's LuKa?" section: portrait, name, bio, links and a small player. */
-.lpe-section { --lpe-accent: #c5c9d0; overflow: hidden; }
-.lpe-card {
-  position: relative;
-  isolation: isolate;
+/* "Who's LuKa?": laid out like the inside of a CD booklet. A square photo,
+   the name set large across its edge, then the bio and where to find him. */
+.lpe-section { --lpe-accent: #c5c9d0; overflow: hidden; background: var(--bg); }
+/* The page background is not part of the blend backdrop, so the section paints its own. */
+
+.lpe-spread {
+  --name-size: clamp(88px, 13vw, 210px);
   display: grid;
-  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
-  gap: clamp(28px, 5vw, 72px);
-  align-items: center;
-  padding: clamp(28px, 4vw, 56px);
-  border: 1px solid var(--line);
-  border-radius: 32px;
-  background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012));
-  overflow: hidden;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto auto;
+  column-gap: clamp(24px, 4vw, 64px);
 }
-/* Cover image, when one is set in the Studio, sits darkened behind everything. */
-.lpe-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background: linear-gradient(90deg, rgba(3,3,3,.92), rgba(3,3,3,.72)), var(--lpe-cover) center / cover no-repeat;
-  opacity: .9;
-}
-html[dir="rtl"] .lpe-card::before { background: linear-gradient(270deg, rgba(3,3,3,.92), rgba(3,3,3,.72)), var(--lpe-cover) center / cover no-repeat; }
-/* Soft light behind the portrait in the accent colour. */
-.lpe-card::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: 520px;
-  height: 520px;
-  inset-inline-start: -160px;
-  top: 50%;
-  translate: 0 -50%;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--lpe-accent) 22%, transparent), transparent 65%);
-  pointer-events: none;
-}
-.lpe-effect-none .lpe-card::after { display: none; }
-.lpe-effect-stars .lpe-card::after {
-  inset: 0;
-  width: auto;
-  height: auto;
-  translate: none;
-  border-radius: 0;
-  background-image: radial-gradient(rgba(255,255,255,.5) 1px, transparent 1.5px);
-  background-size: 46px 46px;
-  opacity: .25;
-}
-.lpe-portrait {
-  position: relative;
-  aspect-ratio: 1;
-  width: 100%;
-  border-radius: 50%;
-  padding: 8px;
-  border: 1px solid rgba(255,255,255,.16);
-  box-shadow: 0 30px 80px rgba(0,0,0,.45);
-}
-.lpe-portrait img {
+
+.lpe-photo { grid-column: 1; grid-row: 1 / 3; margin: calc(var(--name-size) * .45) 0 0; position: relative; }
+.lpe-photo img {
   display: block;
   width: 100%;
-  height: 100%;
-  border-radius: 50%;
+  aspect-ratio: 1;
   object-fit: cover;
+  border-radius: 4px;
+  filter: grayscale(1) contrast(1.05);
 }
-.lpe-details { min-width: 0; display: grid; gap: 14px; justify-items: start; }
-.lpe-kicker { margin: 0; font-size: 14px; color: var(--text-muted); }
-.lpe-name {
-  margin: 0;
-  font-family: var(--font-main);
-  font-size: clamp(48px, 7vw, 96px);
+.lpe-photo figcaption {
+  margin-top: 12px;
+  font: 12px var(--font-mono);
+  color: var(--text-muted);
+  text-align: left;
+}
+html[dir="rtl"] .lpe-photo figcaption { text-align: right; }
+
+/* The one loud thing: the name runs over the photo's top edge and inverts where it crosses it.
+   Nothing between it and the photo may start a new stacking context, or the blend stops working. */
+.lpe-name,
+html[lang="ar"] .lpe-name {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  margin: 0 0 28px calc(var(--name-size) * -1.1);
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: var(--name-size);
   font-weight: 600;
-  letter-spacing: -.05em;
-  line-height: .9;
+  letter-spacing: -.065em;
+  line-height: .82;
+  color: #fff;
+  mix-blend-mode: difference;
+  white-space: nowrap;
+  text-align: left;
+  pointer-events: none;
 }
-.lpe-handle { margin: 0; font-family: var(--font-mono); font-size: 14px; color: var(--text-muted); }
-.lpe-bio { margin: 8px 0 0; max-width: 46ch; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.6; color: var(--text); opacity: .86; }
-html[lang="ar"] .lpe-bio { font-family: var(--font-arabic); }
-.lpe-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
-.lpe-badges li { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; color: var(--text-muted); }
-.lpe-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
-.lpe-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 42px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
+html[dir="rtl"] .lpe-name { margin: 0 calc(var(--name-size) * -1.1) 28px 0; text-align: right; }
+
+.lpe-notes { grid-column: 2; grid-row: 2; min-width: 0; max-width: 560px; }
+.lpe-kicker { margin: 0 0 10px; font-size: 14px; color: var(--text-muted); }
+
+.lpe-bio {
+  margin: 0;
+  max-width: none;
+  font-size: clamp(20px, 2.1vw, 28px);
+  line-height: 1.45;
   color: var(--text);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: background .2s ease, color .2s ease, border-color .2s ease;
 }
-.lpe-links a:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+html[lang="ar"] .lpe-bio { font-family: var(--font-arabic); }
+.lpe-badges { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
+
+.lpe-links { list-style: none; margin: 36px 0 0; padding: 0; max-width: 520px; border-top: 1px solid var(--line-strong); }
+.lpe-links li { border-bottom: 1px solid var(--line); }
+.lpe-links a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 0;
+  color: var(--text);
+  text-decoration: none;
+  transition: padding .3s var(--ease), color .2s ease;
+}
+.lpe-links a span { font-size: 18px; font-weight: 500; }
+.lpe-links a small { font: 12px var(--font-mono); color: var(--text-muted); }
+.lpe-links a:hover, .lpe-links a:focus-visible { padding-inline-start: 10px; }
+
 /* Small player */
 .lpe-audio {
   width: 100%;
@@ -128,29 +112,17 @@ html[lang="ar"] .lpe-bio { font-family: var(--font-arabic); }
 html[dir="rtl"] .lpe-audio-skip svg { transform: scaleX(-1); }
 #lpeAudio { display: none; }
 /* Card styles chosen in the Studio */
-.lpe-layout-minimal .lpe-card { padding-inline: 0; border: 0; background: none; }
-.lpe-layout-minimal .lpe-card::before,
-.lpe-layout-minimal .lpe-card::after { display: none; }
-.lpe-layout-compact .lpe-card { grid-template-columns: 160px minmax(0, 1fr); }
-.lpe-layout-compact .lpe-name { font-size: clamp(40px, 5vw, 64px); }
-.lpe-layout-stacked .lpe-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
-.lpe-layout-stacked .lpe-portrait { width: min(240px, 60vw); }
-.lpe-layout-stacked .lpe-details { justify-items: center; }
-.lpe-layout-stacked .lpe-badges,
-.lpe-layout-stacked .lpe-links { justify-content: center; }
-/* Light theme */
-body.light-mode .lpe-card { background: linear-gradient(180deg, rgba(0,0,0,.03), rgba(0,0,0,.01)); }
-body.light-mode .lpe-card::before { background: linear-gradient(90deg, rgba(245,245,245,.94), rgba(245,245,245,.8)), var(--lpe-cover) center / cover no-repeat; }
-body.light-mode .lpe-portrait { border-color: rgba(0,0,0,.14); box-shadow: 0 30px 70px rgba(0,0,0,.14); }
-body.light-mode .lpe-audio { background: rgba(0,0,0,.03); }
-/* Phones: portrait on top, everything left-aligned (right in Arabic). */
-@media (max-width: 760px){
-  .lpe-card { grid-template-columns: 1fr; gap: 24px; padding: 24px; border-radius: 26px; }
-  .lpe-portrait { width: 148px; padding: 6px; }
-  .lpe-layout-compact .lpe-card { grid-template-columns: 1fr; }
-  .lpe-card::after { width: 360px; height: 360px; top: 80px; inset-inline-start: -120px; }
-  .lpe-name { font-size: clamp(44px, 13vw, 64px); }
-  .lpe-links a { min-height: 40px; padding: 0 15px; }
+
+.lpe-layout-compact .lpe-spread { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); }
+
+/* Phones: photo across the width, the name sitting on its bottom edge. */
+@media (max-width: 760px) {
+  .lpe-spread { --name-size: clamp(72px, 25vw, 120px); grid-template-columns: 1fr; grid-template-rows: auto; }
+  .lpe-photo { grid-column: 1; grid-row: 1; margin: 0; }
+  .lpe-name, html[lang="ar"] .lpe-name, html[dir="rtl"] .lpe-name { grid-column: 1; grid-row: 2; margin: -0.5em 0 22px; }
+  .lpe-notes { grid-column: 1; grid-row: 3; }
+  .lpe-photo figcaption { display: none; }
+  .lpe-links { margin-top: 28px; }
   .lpe-audio { grid-template-columns: auto minmax(0, 1fr); }
   .lpe-audio-skip { grid-column: 1 / -1; justify-content: center; }
 }

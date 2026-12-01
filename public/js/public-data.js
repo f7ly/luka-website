@@ -144,6 +144,7 @@ export const PublicData = {
         if (visualsSection) visualsSection.hidden = galleryItems.length === 0;
         const visualsLink = $('.cesium-nav a[href="#visuals"]');
         if (visualsLink) visualsLink.hidden = galleryItems.length === 0;
+        HeaderNavigationMotion.refresh();
       }
       const releases = items.filter(item => item.kind === 'release' && Number(item.published) === 1)
         .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));

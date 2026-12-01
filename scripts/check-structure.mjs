@@ -38,7 +38,7 @@ assert.ok(worker.includes("'profile_config'")&&worker.includes("key === 'profile
 assert.ok(worker.includes("from './supabase-db.js'")&&!/env\.DB/.test(worker),'Worker must use Supabase rather than D1');
 assert.ok(entry.includes("./src/worker/index.js")&&wrangler.includes('main = "worker.js"'),'Worker entrypoint must remain intact');
 
-assert.ok(publicHtml.includes('/css/profile.css')&&profileCss.includes('.lpe-card')&&profileCss.includes('.lpe-portrait'),'Public website must load the artist profile visual system');
+assert.ok(publicHtml.includes('/css/profile.css')&&profileCss.includes('.lpe-spread')&&profileCss.includes('.lpe-photo'),'Public website must load the artist profile visual system');
 assert.ok(publicScript.includes('renderArtistProfile(s)')&&publicScript.includes('lukaProfileExperience'),'Public site must render the profile configuration');
 assert.ok(publicScript.includes('lpe-effect-')&&publicScript.includes('lpe-layout-'),'Artist profile must honour the effect and card style chosen in the Studio');
 assert.ok(inviteHtml.includes('/api/team/accept')&&inviteHtml.includes('access_token'),'Invitation acceptance must create a password and establish a Worker session');
