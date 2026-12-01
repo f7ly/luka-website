@@ -58,7 +58,9 @@ export default function Home() {
         const items = (player.recents.length ? player.recents : player.history.map((hid) => ({ type: 'track' as const, id: hid })))
           .map((r) => (r.type === 'artist' ? { kind: 'artist' as const, artist: catalog.artists.find((x) => x.id === r.id) } : { kind: 'track' as const, track: catalog.byId(r.id) }))
           .filter((x: any) => (x.kind === 'artist' ? x.artist : x.track && x.track.kind !== 'video' && (chip === 'all' || x.track.kind === chip)))
-          .slice(0, 12) as any[];
+          .slice(0, 16) as any[];
+        // Artists stay put at the start, like Spotify; songs follow, newest first.
+        items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'artist' ? -1 : 1));
         if (!items.length) return null;
         return (
           <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>

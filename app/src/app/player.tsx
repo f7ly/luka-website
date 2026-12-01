@@ -3,18 +3,43 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, ZoomIn } from 'react-native-reanimated';
+import { useEffect, useMemo, useState } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, ZoomIn, FadeInDown } from 'react-native-reanimated';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Cover, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { useCatalog } from '../lib/catalog';
+import { useCatalog, type Track } from '../lib/catalog';
 import { clock, usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
+
+/** A rounded box with a title and tall cards you swipe sideways, like Spotify's "Explore" under the player. */
+function Explore({ title, items, onPick, showArtist = false }: { title: string; items: Track[]; onPick: (item: Track) => void; showArtist?: boolean }) {
+  const { colors, rtl } = useSettings();
+  const catalog = useCatalog();
+  return (
+    <Animated.View entering={FadeInDown.duration(380)} style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 18 }}>
+      <T weight="bold" size={17} style={{ paddingHorizontal: 16, marginBottom: 14 }}>{title}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, flexGrow: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+        {items.map((item) => (
+          <Press key={item.id} onPress={() => onPick(item)} scaleTo={0.95} style={{ width: 132, height: 196, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.bg }}>
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', marginLeft: -98, width: 196 }}>
+              <Cover uri={item.cover} ratio={item.coverRatio} size={196} radius={0} />
+            </View>
+            <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0.45, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+            <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10 }}>
+              <T weight="bold" size={14} numberOfLines={2} style={{ color: '#fff' }}>{item.title}</T>
+              {showArtist ? <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)' }}>{catalog.artistOf(item).name}</T> : null}
+            </View>
+          </Press>
+        ))}
+      </ScrollView>
+    </Animated.View>
+  );
+}
 
 export default function PlayerScreen() {
   const { t, colors, flags } = useSettings();
@@ -28,6 +53,15 @@ export default function PlayerScreen() {
   const [showQueue, setShowQueue] = useState(false);
   const track = player.current;
   const who = catalog.artistOf(track);
+  // Under the player, like Spotify: more from this artist, then a mix from everyone else.
+  const fromArtist = useMemo(() => catalog.tracks.filter((x) => x.artistId === who.id && x.id !== track?.id).slice(0, 12), [catalog.tracks, who.id, track?.id]);
+  const fromOthers = useMemo(() => {
+    const pool = catalog.tracks.filter((x) => x.artistId !== who.id);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool.slice(0, 12);
+  // A new mix each time the artist changes, not on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog.tracks, who.id]);
   // The cover settles back a little when paused and grows when playing, like music apps.
   const rest = flags.movingCover ? 0.86 : 1;
   const coverScale = useSharedValue(player.playing ? 1 : rest);
@@ -149,9 +183,16 @@ export default function PlayerScreen() {
           </View>
         )}
 
+        {fromArtist.length ? (
+          <Explore title={t('moreFromMe')} items={fromArtist} onPick={(item) => player.playList(fromArtist, item.id)} />
+        ) : null}
+        {fromOthers.length ? (
+          <Explore title={t('fromOthers')} items={fromOthers} onPick={(item) => player.playList(fromOthers, item.id)} showArtist />
+        ) : null}
+
         <Press onPress={() => { router.back(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
-          {who.cover || who.avatar ? (
-            <Image source={{ uri: who.cover || who.avatar }} style={{ width: '100%', height: 180 }} contentFit="cover" />
+          {who.avatar || who.cover ? (
+            <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 180 }} contentFit="cover" />
           ) : null}
           <View style={{ padding: 16, gap: 6 }}>
             <T weight="bold" size={16}>{t('about')}</T>
