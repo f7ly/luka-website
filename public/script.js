@@ -1468,6 +1468,8 @@
         const platformEmbed = $('#frequencyPlatformEmbed');
         const platformFrame = $('#frequencyPlatformFrame');
         const platformOpen = $('#frequencyPlatformOpen');
+        const muteButton = $('#frequencyPlayerMute');
+        const volumeInput = $('#frequencyPlayerVolume');
         let activePlatformEmbed = '';
         const PLAYER_ICONS = {
           play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg>',
@@ -1512,7 +1514,47 @@
           let pendingAutoplay = false;
           let fadeFrame = 0;
           const fadeDuration = 2400;
-          const targetVolume = 0.8;
+          // Visitor's volume and mute choice, kept for their next visit.
+          const readStored = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+          const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+          let userVolume = Math.min(1, Math.max(0, Number(readStored('luka_volume', '0.8')) || 0));
+          let muted = readStored('luka_muted', '0') === '1';
+          let fadeLevel = 0;
+          // iPhone ignores audio.volume, so the volume goes through Web Audio once
+          // the visitor has touched the page. Only same-site files can go through it.
+          let audioContext = null;
+          let gainNode = null;
+          const sameSite = url => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } };
+          const canRouteAudio = audioItems.every(item => !safeURL(item.media_url) || sameSite(item.media_url));
+          const output = () => {
+            const level = userVolume * fadeLevel;
+            audio.muted = muted;
+            if (gainNode) { gainNode.gain.value = level; try { audio.volume = 1; } catch {} }
+            else { try { audio.volume = level; } catch {} }
+          };
+          const ensureAudioGraph = () => {
+            const Context = window.AudioContext || window.webkitAudioContext;
+            if (gainNode || audioContext || !Context || !canRouteAudio) { audioContext?.resume?.().catch(() => {}); return; }
+            try {
+              audioContext = new Context();
+              // Connect only once the context is running, so the track never goes silent.
+              Promise.resolve(audioContext.resume()).then(() => {
+                if (audioContext.state !== 'running' || gainNode) return;
+                const source = audioContext.createMediaElementSource(audio);
+                gainNode = audioContext.createGain();
+                source.connect(gainNode).connect(audioContext.destination);
+                output();
+              }).catch(() => {});
+            } catch { audioContext = null; }
+          };
+          const renderVolume = () => {
+            const silent = muted || userVolume === 0;
+            muteButton?.classList.toggle('is-muted', silent);
+            muteButton?.setAttribute('aria-label', silent ? 'Unmute' : 'Mute');
+            if (muteButton) muteButton.title = silent ? 'Unmute' : 'Mute';
+            if (volumeInput) volumeInput.value = String(Math.round((muted ? 0 : userVolume) * 100));
+          };
+          renderVolume();
           const stopFade = () => {
             if (fadeFrame) cancelAnimationFrame(fadeFrame);
             fadeFrame = 0;
@@ -1520,12 +1562,13 @@
           const fadeIn = () => {
             stopFade();
             const startedAt = performance.now();
-            audio.volume = 0;
+            fadeLevel = 0;
+            output();
             const step = now => {
               const progress = Math.min(1, (now - startedAt) / fadeDuration);
               // Smooth ease-in so the track rises gently instead of appearing suddenly.
-              const eased = progress * progress * (3 - 2 * progress);
-              audio.volume = Math.min(1, targetVolume * eased);
+              fadeLevel = progress * progress * (3 - 2 * progress);
+              output();
               if (progress < 1 && !audio.paused) fadeFrame = requestAnimationFrame(step);
               else fadeFrame = 0;
             };
@@ -1535,8 +1578,8 @@
           // Browsers may still block unmuted autoplay according to their own policy.
           audio.preload = 'auto';
           audio.autoplay = true;
-          audio.muted = false;
-          audio.volume = 0;
+          fadeLevel = 0;
+          output();
           audio.loop = false;
           audio.playsInline = true;
           audio.setAttribute('autoplay','');
@@ -1591,7 +1634,8 @@
             closePlatformEmbed();
             stopFade();
             audio.pause();
-            audio.volume = 0;
+            fadeLevel = 0;
+            output();
             const directUrl=safeURL(item.media_url);
             const hasDirectAudio=!!directUrl;
             if(hasDirectAudio){
@@ -1629,7 +1673,27 @@
           };
           if (!audio.dataset.playerBound) {
             audio.dataset.playerBound = '1';
+            muteButton?.addEventListener('click', () => {
+              ensureAudioGraph();
+              if (muted || userVolume === 0) { muted = false; if (userVolume === 0) userVolume = 0.5; }
+              else muted = true;
+              store('luka_muted', muted ? '1' : '0');
+              store('luka_volume', String(userVolume));
+              output();
+              renderVolume();
+            });
+            volumeInput?.addEventListener('input', () => {
+              ensureAudioGraph();
+              userVolume = Math.min(1, Math.max(0, Number(volumeInput.value) / 100));
+              muted = false;
+              if (!fadeFrame) fadeLevel = audio.paused ? fadeLevel : 1;
+              store('luka_volume', String(userVolume));
+              store('luka_muted', '0');
+              output();
+              renderVolume();
+            });
             toggle?.addEventListener('click', async () => {
+              ensureAudioGraph();
               const item=audioItems[activeIndex];
               if(!safeURL(item?.media_url)){
                 const destination=safeURL(item?.external_url||'');
@@ -1692,19 +1756,23 @@
           // Like guns.lol, the first interaction with the page also starts the
           // already-loaded background track; the audio play call stays inside
           // the original pointer event rather than waiting for a later callback.
+          // On iPhone a tap only counts once the finger lifts (touchend/click),
+          // so those events are listened to as well as pointerdown.
+          const unlockEvents = ['pointerdown', 'touchend', 'click', 'keydown'];
           const unlockOnFirstGesture = event => {
-            if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek')) return;
+            if (event.target?.closest?.('#frequencyPlayerToggle, #frequencyPlayerPrev, #frequencyPlayerNext, #frequencyPlayerSeek, #frequencyPlayerMute, #frequencyPlayerVolume')) return;
+            if (event.type !== 'pointerdown') ensureAudioGraph();
+            if (!pendingAutoplay) return;
             const started = attemptStart();
             Promise.resolve(started).then(playing => {
               if (playing && safeURL(audioItems[activeIndex]?.media_url)) {
-                document.removeEventListener('pointerdown', unlockOnFirstGesture, true);
-                document.removeEventListener('keydown', unlockOnFirstGesture, true);
+                unlockEvents.forEach(type => document.removeEventListener(type, unlockOnFirstGesture, true));
               }
             });
           };
-          document.addEventListener('pointerdown', unlockOnFirstGesture, true);
-          document.addEventListener('keydown', unlockOnFirstGesture, true);
+          unlockEvents.forEach(type => document.addEventListener(type, unlockOnFirstGesture, true));
           document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) audioContext?.resume?.().catch(() => {});
             if (!document.hidden && pendingAutoplay && audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
               attemptStart();
             }

@@ -151,8 +151,8 @@
         
                 <div class="music-layout">
           <div class="music-info reveal">
-            <h3 data-en="Experience the newest frequencies" data-ar="جرب أحدث الترددات">Experience the newest frequencies</h3>
-            <p data-en="Every track is a different place. Step inside the sound and discover the world of LuKa." data-ar="كل مقطع هو مكان مختلف. ادخل إلى الصوت واكتشف عالم لوكا.">Every track is a different place. Step inside the sound and discover the world of LuKa.</p>
+            <h3 data-en="Out now" data-ar="نزلت">Out now</h3>
+            <p data-en="It starts playing on its own. Pause it or turn it down from the player." data-ar="تشتغل لحالها، وتقدر توقفها أو توطّي صوتها من المشغّل.">It starts playing on its own. Pause it or turn it down from the player.</p>
             <a href="#streaming" class="track-link" style="margin-top: 30px; display: inline-block;" data-en="Listen on streaming platforms ↗" data-ar="استمع على منصات البث ↗">Listen on streaming platforms ↗</a>
           </div>
           
@@ -168,6 +168,10 @@
                 <span id="frequencyPlayerDuration">0:00</span>
               </div>
               <div class="frequency-player-controls">
+                <div class="frequency-player-volume">
+                  <button type="button" id="frequencyPlayerMute" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" class="fill"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                  <input id="frequencyPlayerVolume" type="range" min="0" max="100" value="80" step="1" aria-label="Volume">
+                </div>
                 <button type="button" id="frequencyPlayerPrev" aria-label="Previous track" title="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 6l-8 6 8 6V6ZM10 6l-8 6 8 6V6Z"/></svg></button>
                 <button type="button" id="frequencyPlayerToggle" class="frequency-player-toggle" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg></button>
                 <button type="button" id="frequencyPlayerNext" aria-label="Next track" title="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 6l8 6-8 6V6Zm9 0 8 6-8 6V6Z"/></svg></button>

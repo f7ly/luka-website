@@ -2628,3 +2628,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   background: #f5c542; color: #111; font: 600 12px/1.4 var(--font-main, sans-serif);
   box-shadow: 0 8px 30px rgba(0,0,0,.45); text-align: center; pointer-events: none;
 }
+
+/* Volume */
+.frequency-player-volume{display:flex;align-items:center;gap:8px;margin-inline-end:auto;min-width:0}
+.frequency-player-volume input{width:clamp(70px,10vw,120px);height:5px;accent-color:currentColor;cursor:pointer}
+#frequencyPlayerMute .cross{display:none}
+#frequencyPlayerMute.is-muted .wave{display:none}
+#frequencyPlayerMute.is-muted .cross{display:block}
+@media(max-width:680px){.frequency-player-volume{gap:4px}.frequency-player-volume input{width:64px}}
