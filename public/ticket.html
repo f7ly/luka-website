@@ -271,14 +271,33 @@
 .ticket-image{cursor:zoom-in}
 @media(max-width:640px){.reply-box,.admin-controls{padding:16px}.admin-actions{display:grid;grid-template-columns:1fr}.admin-actions button,.admin-actions a{width:100%}}
 
+
+/* Arabic text: no letter spacing, no mono face, no caps */
+.status,.ghost,.status-badge,.message-head,.message-time,.ticket-field-label,.conversation-title,footer,.saved-ticket-card small,.saved-ticket-card .ticket-number{font-family:"IBM Plex Sans Arabic",Manrope,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+.status{font-size:13px}
+.message-time{direction:rtl!important;text-align:start!important}
+.ghost{font-size:13px}
+.status-badge{font-size:12px}
+.message-head{font-size:13px}
+.message-time{font-size:12px}
+.ticket-field-label{font-size:13px;margin:18px 0 8px}
+.conversation-title{margin:34px 0 14px!important;font-size:16px!important;font-weight:600;color:#c7c9ce!important}
+#ticketView>h3.conversation-title{font:600 16px "IBM Plex Sans Arabic",sans-serif!important;letter-spacing:0!important}
+footer{font-size:12px!important;padding-bottom:calc(22px + 80px)}
+.ticket-summary > div{align-items:center!important}
+#ticketTitle{font-size:clamp(24px,4vw,32px)}
+#ticketMeta{font-size:13px}
+.ticket-admin-attachment input[type=file]{display:none}
+.ticket-admin-attachment .text-muted{margin:0}
+.ticket-admin-heading h3{margin:0 0 6px}
   </style>
 </head>
 <body>
   <div class="shell">
     <header class="top">
       <a class="brand" href="/">LuKa</a>
-      <div class="status"><span class="status-dot" id="ticketStatusDot" aria-label="Ticket status"></span> SUPPORT</div>
-      <a href="/" class="ghost" style="text-decoration:none;">← الرئيسية</a>
+      <div class="status"><span class="status-dot" id="ticketStatusDot" aria-label="حالة التذكرة"></span> الدعم</div>
+      <a href="/" class="ghost" style="text-decoration:none;">الرئيسية</a>
     </header>
 
     <div class="ticket-page">
@@ -288,7 +307,6 @@
         <div class="ticket-summary">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;">
             <div>
-              <p class="eyebrow" style="margin:0 0 10px 0; font: 10px 'DM Mono'; color: #999;">TICKET</p>
               <h2 style="margin:0;font-size:28px;" id="ticketTitle">#—</h2>
               <p class="muted" style="margin:10px 0 0 0; color: #888; font-size: 13px;" id="ticketMeta">—</p>
             </div>
@@ -296,7 +314,7 @@
           </div>
         </div>
 
-        <h3 style="margin:30px 0 15px 0;font-size:16px;color:#999;">المحادثة</h3>
+        <h3 class="conversation-title">المحادثة</h3>
         <div id="conversation" class="conversation"></div>
 
         <!-- للزائر: صندوق الرد العادي -->
@@ -332,9 +350,9 @@
       </div>
     </div>
 
-    <footer>LuKa — SUPPORT</footer>
+    <footer>LuKa</footer>
   </div>
 
-  <script src="ticket.js?v=20261130-ticket-workspace-06"></script>
+  <script src="ticket.js?v=20261201-ticket-arabic"></script>
 </body>
 </html>
