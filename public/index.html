@@ -173,17 +173,18 @@
                   <span id="freqDuration">0:00</span>
                 </div>
                 <div class="freq-controls">
-                  <div class="freq-volume">
-                    <button type="button" class="freq-btn freq-btn-small" id="freqMute"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
-                    <input id="freqVolume" type="range" min="0" max="100" value="80" step="1">
-                  </div>
                   <div class="freq-transport">
                     <button type="button" class="freq-btn" id="freqPrev"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 5.5h2v13H6zM19 6v12l-9.5-6z"/></svg></button>
                     <button type="button" class="freq-btn freq-btn-main" id="freqToggle"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8.5 5.2v13.6a.6.6 0 0 0 .9.5l10.8-6.8a.6.6 0 0 0 0-1L9.4 4.7a.6.6 0 0 0-.9.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z"/></svg></button>
                     <button type="button" class="freq-btn" id="freqNext"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M16 5.5h2v13h-2zM5 6v12l9.5-6z"/></svg></button>
                   </div>
+                  <div class="freq-volume">
+                    <button type="button" class="freq-btn freq-btn-small" id="freqMute"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                    <input id="freqVolume" type="range" min="0" max="100" value="80" step="1">
+                  </div>
                 </div>
               </div>
+              <ol class="freq-queue" id="freqQueue" hidden></ol>
               <div class="freq-embed" id="freqEmbed" hidden>
                 <iframe id="freqEmbedFrame" title="LuKa" allow="autoplay *; encrypted-media *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
                 <a id="freqEmbedOpen" href="#" target="_blank" rel="noopener noreferrer" data-en="Open in the app" data-ar="افتح في التطبيق">Open in the app</a>

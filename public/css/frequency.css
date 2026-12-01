@@ -165,10 +165,10 @@
   color: var(--text-muted);
 }
 
-.freq-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 18px; direction: ltr; }
-.freq-volume { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.freq-volume input { width: clamp(56px, 6vw, 84px); }
-.freq-transport { display: flex; align-items: center; gap: clamp(10px, 1.4vw, 14px); flex: none; }
+.freq-controls { display: grid; justify-items: center; gap: 16px; direction: ltr; }
+.freq-transport { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 2vw, 20px); }
+.freq-volume { display: flex; align-items: center; gap: 10px; width: min(100%, 300px); }
+.freq-volume input { flex: 1; width: auto; min-width: 0; }
 
 /* Glass buttons */
 .freq-btn {
@@ -226,6 +226,41 @@
 #freqMute.is-muted .wave { display: none; }
 #freqMute.is-muted .cross { display: block; }
 
+/* Track list under the player */
+.freq-queue { grid-column: 1 / -1; list-style: none; margin: 4px 0 0; padding: 12px 0 0; display: grid; gap: 4px; border-top: 1px solid rgba(255,255,255,.1); }
+.freq-queue[hidden] { display: none; }
+.freq-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .25s ease, transform .4s var(--freq-spring);
+}
+.freq-row:hover { background: rgba(255,255,255,.08); }
+.freq-row:active { transform: scale(.98); transition-duration: .1s; }
+.freq-row:focus-visible { outline: 2px solid rgba(255,255,255,.85); outline-offset: 2px; }
+.freq-row img { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 10px; background: radial-gradient(circle at 50% 35%, #2f3338, #111317 72%); color: transparent; }
+.freq-row-title { font-size: 15px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.freq-row[aria-current="true"] { background: rgba(255,255,255,.1); }
+.freq-row[aria-current="true"] .freq-row-title { font-weight: 600; }
+.freq-bars { display: none; height: 16px; align-items: flex-end; gap: 2px; }
+.freq-row[aria-current="true"] .freq-bars { display: flex; }
+.freq-bars i { display: block; width: 3px; height: 4px; border-radius: 2px; background: #fff; }
+.freq.is-playing .freq-row[aria-current="true"] .freq-bars i { animation: freqBars .9s ease-in-out infinite; }
+.freq.is-playing .freq-row[aria-current="true"] .freq-bars i:nth-child(2) { animation-delay: -.3s; }
+.freq.is-playing .freq-row[aria-current="true"] .freq-bars i:nth-child(3) { animation-delay: -.6s; }
+@keyframes freqBars { 0%, 100% { height: 4px; } 50% { height: 16px; } }
+
 /* Spotify / Apple Music / SoundCloud tracks open their own player in the card. */
 .freq-embed { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .freq-embed[hidden] { display: none; }
@@ -245,9 +280,6 @@
   .freq-glass { grid-template-columns: 1fr; border-radius: 26px; padding: 16px; }
   .freq-cover { width: min(70%, 250px); margin-inline: auto; }
   .freq-meta { text-align: center; }
-  .freq-controls { flex-direction: column; gap: 16px; }
-  .freq-volume { order: 2; width: min(100%, 240px); }
-  .freq-volume input { flex: 1; width: auto; }
   .freq-embed { grid-template-columns: 1fr; }
   .freq-embed a { justify-self: end; }
 }

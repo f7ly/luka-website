@@ -34,6 +34,7 @@ export function setupFrequencyPlayer(audioItems) {
     next: $('#freqNext'),
     mute: $('#freqMute'),
     volume: $('#freqVolume'),
+    queue: $('#freqQueue'),
     embed: $('#freqEmbed'),
     embedFrame: $('#freqEmbedFrame'),
     embedOpen: $('#freqEmbedOpen'),
@@ -196,6 +197,39 @@ export function setupFrequencyPlayer(audioItems) {
     el.art.alt = (item.title || 'LuKa') + ' artwork';
   }
 
+  function renderQueue() {
+    if (items.length < 2) { el.queue.hidden = true; return; }
+    el.queue.hidden = false;
+    el.queue.replaceChildren(...items.map((item, i) => {
+      const li = document.createElement('li');
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'freq-row';
+      const thumb = document.createElement('img');
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      const own = safeURL(item.artwork_url || '');
+      const yt = youtubeId(safeURL(item.external_url || ''));
+      const thumbUrl = own || (yt ? youtubeThumbnails(yt)[1] : '');
+      if (thumbUrl) thumb.src = thumbUrl;
+      thumb.onerror = () => { thumb.removeAttribute('src'); };
+      const name = document.createElement('span');
+      name.className = 'freq-row-title';
+      name.textContent = item.title || say('Untitled', 'بدون عنوان');
+      const bars = document.createElement('span');
+      bars.className = 'freq-bars';
+      bars.setAttribute('aria-hidden', 'true');
+      bars.innerHTML = '<i></i><i></i><i></i>';
+      row.append(thumb, name, bars);
+      row.addEventListener('click', () => { if (i === index) toggle(); else show(i, true); });
+      li.append(row);
+      return li;
+    }));
+  }
+  function markQueue() {
+    el.queue.querySelectorAll('.freq-row').forEach((row, k) => row.setAttribute('aria-current', String(k === index)));
+  }
+
   function closeEmbed() {
     el.embedFrame.src = 'about:blank';
     el.embed.hidden = true;
@@ -227,6 +261,7 @@ export function setupFrequencyPlayer(audioItems) {
     el.seek.value = '0';
     fill(el.seek, 0);
     labels();
+    markQueue();
     updateMediaSession(item);
     if (kind === 'embed') { pendingAutoplay = false; return; }
     const engine = engineFor(kind);
@@ -319,6 +354,7 @@ export function setupFrequencyPlayer(audioItems) {
     if (!document.hidden && pendingAutoplay) { const engine = active(); if (engine) engine.play(); }
   });
 
+  renderQueue();
   // Studio previews stay silent until the owner presses play.
   show(0, !PREVIEW_MODE);
 }
