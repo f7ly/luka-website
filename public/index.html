@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/css/maintenance.css?v=20261201-split-01">
   <link rel="stylesheet" href="/css/hero.css?v=20261201-split-01">
   <link rel="stylesheet" href="/css/music.css?v=20261201-split-01">
+  <link rel="stylesheet" href="/css/frequency.css?v=20261201-freq-01">
   <link rel="stylesheet" href="/css/profile.css?v=20261201-split-01">
   <link rel="stylesheet" href="/css/visuals.css?v=20261201-split-01">
   <link rel="stylesheet" href="/css/youtube.css?v=20261201-split-01">
@@ -156,33 +157,42 @@
             <a href="#streaming" class="track-link" style="margin-top: 30px; display: inline-block;" data-en="Also on Spotify and Apple Music" data-ar="موجودة في سبوتيفاي وأبل ميوزك">Also on Spotify and Apple Music</a>
           </div>
           
-          <div class="featured-track reveal" id="featuredFrequencySlot"><div class="frequency-deck" id="frequencyDeck" hidden>
-          <div class="frequency-glass-player">
-            <div class="frequency-player-art-frame"><img class="frequency-player-art" id="frequencyPlayerArtwork" src="" alt="Album artwork" loading="eager"></div>
-            <div class="frequency-player-main">
-              <div class="frequency-player-meta"><strong id="frequencyPlayerTitle">Choose a track</strong><small id="frequencyPlayerStatus" class="frequency-player-status" role="status" aria-live="polite"></small></div>
-              <div class="frequency-player-timeline">
-                <span id="frequencyPlayerCurrent">0:00</span>
-                <input id="frequencyPlayerSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek through track">
-                <span id="frequencyPlayerDuration">0:00</span>
-              </div>
-              <div class="frequency-player-controls">
-                <div class="frequency-player-volume">
-                  <button type="button" id="frequencyPlayerMute" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" class="fill"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
-                  <input id="frequencyPlayerVolume" type="range" min="0" max="100" value="80" step="1" aria-label="Volume">
+          <div class="featured-track reveal" id="featuredFrequencySlot"><div class="freq" id="frequencyDeck" hidden>
+            <div class="freq-glow" aria-hidden="true"></div>
+            <div class="freq-glass">
+              <figure class="freq-cover is-empty" id="freqCover"><img id="freqArt" src="" alt="" hidden></figure>
+              <div class="freq-body">
+                <div class="freq-meta">
+                  <strong id="freqTitle"></strong>
+                  <span id="freqArtist">LuKa</span>
+                  <small id="freqStatus" role="status" aria-live="polite"></small>
                 </div>
-                <button type="button" id="frequencyPlayerPrev" aria-label="Previous track" title="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 6l-8 6 8 6V6ZM10 6l-8 6 8 6V6Z"/></svg></button>
-                <button type="button" id="frequencyPlayerToggle" class="frequency-player-toggle" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" class="fill"/></svg></button>
-                <button type="button" id="frequencyPlayerNext" aria-label="Next track" title="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 6l8 6-8 6V6Zm9 0 8 6-8 6V6Z"/></svg></button>
+                <div class="freq-seek">
+                  <span id="freqCurrent">0:00</span>
+                  <input id="freqSeek" type="range" min="0" max="1000" value="0" step="1">
+                  <span id="freqDuration">0:00</span>
+                </div>
+                <div class="freq-controls">
+                  <div class="freq-volume">
+                    <button type="button" class="freq-btn freq-btn-small" id="freqMute"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+                    <input id="freqVolume" type="range" min="0" max="100" value="80" step="1">
+                  </div>
+                  <div class="freq-transport">
+                    <button type="button" class="freq-btn" id="freqPrev"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 5.5h2v13H6zM19 6v12l-9.5-6z"/></svg></button>
+                    <button type="button" class="freq-btn freq-btn-main" id="freqToggle"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8.5 5.2v13.6a.6.6 0 0 0 .9.5l10.8-6.8a.6.6 0 0 0 0-1L9.4 4.7a.6.6 0 0 0-.9.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z"/></svg></button>
+                    <button type="button" class="freq-btn" id="freqNext"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M16 5.5h2v13h-2zM5 6v12l9.5-6z"/></svg></button>
+                  </div>
+                </div>
               </div>
-              <div class="frequency-platform-embed" id="frequencyPlatformEmbed" hidden>
-                <iframe id="frequencyPlatformFrame" title="LuKa streaming player" allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-                <a id="frequencyPlatformOpen" href="#" target="_blank" rel="noopener noreferrer" data-en="Open in the app" data-ar="افتح في التطبيق">Open in the app</a>
+              <div class="freq-embed" id="freqEmbed" hidden>
+                <iframe id="freqEmbedFrame" title="LuKa" allow="autoplay *; encrypted-media *; clipboard-write" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                <a id="freqEmbedOpen" href="#" target="_blank" rel="noopener noreferrer" data-en="Open in the app" data-ar="افتح في التطبيق">Open in the app</a>
               </div>
             </div>
-            <audio id="frequencyDeckAudio" preload="metadata"></audio>
+            <audio id="freqAudio" preload="metadata"></audio>
+            <div class="freq-youtube" id="freqYouTube" aria-hidden="true"></div>
           </div>
-        </div></div>
+        </div>
         </div>
         </div>
         <div class="studio-public-library" id="publicDiscography" hidden>
