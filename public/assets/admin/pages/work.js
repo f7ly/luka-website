@@ -18,7 +18,7 @@ const row = (item) => html`
   <tr data-search="${`${item.title} ${item.description || ''}`.toLowerCase()}">
     <td><div class="title-cell">${thumb(item.artwork_url)}
       <div class="grow"><span class="table-title">${item.title}</span><small>${item.description || ''}</small></div></div></td>
-    <td>${item.kind === 'visual' ? t('Visual') : t('Release')}</td>
+    <td>${item.kind === 'visual' ? t('Photo') : t('Release')}</td>
     <td>${badge(Number(item.published) ? 'published' : 'draft')}</td>
     <td>${date(item.created_at)}</td>
     <td><div class="row-actions">
@@ -31,7 +31,7 @@ const row = (item) => html`
 async function load(view) {
   ({ content: items = [] } = await api('/api/admin/content'));
   render(view, html`
-    ${pageHeading(t('My work'), { actions: button(t('Add to catalog'), { action: 'add', kind: 'primary' }) })}
+    ${pageHeading(t('My work'), { actions: [button(t('Add photos'), { action: 'add-photos' }), button(t('Add to catalog'), { action: 'add', kind: 'primary' })] })}
     <div class="toolbar">
       <span class="muted">${t('{n} items', { n: num(items.length) })}</span>
       <input class="control" id="workSearch" type="search" placeholder="${t('Search the catalog')}" aria-label="${t('Search the catalog')}">
@@ -51,20 +51,47 @@ export function openItemForm(item = {}) {
   openModal(item.id ? t('Edit') : t('Add to catalog'), html`
     <form id="itemForm" data-id="${item.id || ''}">
       <div class="form-grid">
-        ${select(t('Type'), 'kind', item.kind || 'release', [['release', t('Release')], ['visual', t('Visual')]])}
+        ${select(t('Type'), 'kind', item.kind || 'release', [['release', t('Release')], ['visual', t('Photo for the gallery')]])}
         ${input(t('Title'), 'title', item.title, { required: true })}
         ${textarea(t('Description'), 'description', item.description)}
-        ${fileInput(t('Artwork'), 'artwork_file', 'image/*', { hint: item.artwork_url ? t('Leave empty to keep the current artwork.') : '' })}
-        ${fileInput(t('Audio file (optional)'), 'audio_file', 'audio/*', { hint: item.file_url ? t('Leave empty to keep the current file.') : '' })}
-        ${input(t('Artwork link'), 'artwork_url', item.artwork_url, { type: 'url', placeholder: 'https://' })}
-        ${input(t('Audio link'), 'file_url', item.file_url, { type: 'url', placeholder: 'https://' })}
-        ${input(t('Listen link (Spotify, Apple Music…)'), 'external_url', item.external_url, { type: 'url', wide: true, placeholder: 'https://' })}
+        ${fileInput(t('Image'), 'artwork_file', 'image/*', { hint: item.artwork_url ? t('Leave empty to keep the current artwork.') : '' })}
+        ${input(t('Image link'), 'artwork_url', item.artwork_url, { type: 'url', placeholder: 'https://' })}
+        <div class="release-only">
+          ${fileInput(t('Audio file (optional)'), 'audio_file', 'audio/*', { hint: item.file_url ? t('Leave empty to keep the current file.') : '' })}
+          ${input(t('Audio link'), 'file_url', item.file_url, { type: 'url', placeholder: 'https://' })}
+          ${input(t('Listen link (Spotify, Apple Music…)'), 'external_url', item.external_url, { type: 'url', wide: true, placeholder: 'https://' })}
+        </div>
         ${input(t('Order'), 'sort_order', item.sort_order || 0, { type: 'number' })}
         ${select(t('Visibility'), 'published', String(item.published ?? 0), [['0', t('Draft, hidden from the website')], ['1', t('Published, shown on the website')]])}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
     </form>`);
+  // A photo has no audio or listen link, so those fields only show for releases.
+  const form = $('#itemForm');
+  const showRelease = () => { $('.release-only', form).hidden = form.elements.kind.value !== 'release'; };
+  form.elements.kind.addEventListener('change', showRelease);
+  showRelease();
+}
+
+/** Picks several images at once and adds each one to the website's photo grid. */
+function addPhotos() {
+  const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true });
+  picker.addEventListener('change', async () => {
+    const files = [...picker.files];
+    if (!files.length) return;
+    let done = 0;
+    for (const file of files) {
+      toast(t('Uploading photo {n} of {total}…', { n: done + 1, total: files.length }));
+      const { url } = await uploadFile(file);
+      const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || t('Photo');
+      await api('/api/admin/content', { method: 'POST', body: { kind: 'visual', title, description: '', artwork_url: url, published: 1, sort_order: 0 } });
+      done += 1;
+    }
+    toast(t('Added {n} photos to the website', { n: done }));
+    reload();
+  });
+  picker.click();
 }
 
 /** Uploads any chosen files, then saves the item. Shared with Home. */
@@ -98,6 +125,7 @@ export default {
   load,
   actions: {
     add: () => openItemForm(),
+    'add-photos': addPhotos,
     edit: (id) => openItemForm(find(id)),
     credits: (id) => go('credits', { release: id }),
     remove: async (id) => {

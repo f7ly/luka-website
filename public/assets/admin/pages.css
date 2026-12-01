@@ -145,3 +145,7 @@ textarea.lyrics { min-height: 340px; line-height: 1.9; }
 .login-card.is-waiting .btn.primary::after { content: ""; position: absolute; inset-block-end: 0; inset-inline-start: 0; height: 3px; width: 100%; background: #0a0a0a; opacity: .35; transform-origin: left; animation: login-wait 4s linear both; }
 html[dir="rtl"] .login-card.is-waiting .btn.primary::after { transform-origin: right; }
 @keyframes login-wait { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Fields that only apply to releases, inside the catalog form */
+.release-only { display: contents; }
+.release-only[hidden] { display: none; }
