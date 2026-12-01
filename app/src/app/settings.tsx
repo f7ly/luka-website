@@ -1,7 +1,7 @@
 // Settings: language, look, alerts, history, account, version.
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Alert, Linking, ScrollView, View } from 'react-native';
+import { Alert, Linking, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -51,6 +51,19 @@ export default function SettingsScreen() {
       <View style={{ gap: 10 }}>
         <T weight="bold" size={17}>{t('appearance')}</T>
         <Choice value={settings.appearance} options={[['system', t('system')], ['dark', t('darkMode')], ['light', t('lightMode')]]} onChange={settings.setAppearance} />
+      </View>
+
+      <View style={{ gap: 4 }}>
+        <T weight="bold" size={19}>{t('contentDisplay')}</T>
+        {([['movingCover', 'moveCover', 'moveCoverHint'], ['homeExclusives', 'showExclusives', 'showExclusivesHint']] as const).map(([key, label, hint]) => (
+          <View key={key} style={[row, { gap: 14, paddingVertical: 12 }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="medium" size={15}>{t(label)}</T>
+              <T muted size={12}>{t(hint)}</T>
+            </View>
+            <Switch value={settings.flags[key]} onValueChange={(on) => settings.setFlag(key, on)} trackColor={{ true: colors.dark ? '#8e9198' : '#3a3d44', false: colors.raised }} thumbColor="#fff" />
+          </View>
+        ))}
       </View>
 
       <View style={{ gap: 6 }}>

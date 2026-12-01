@@ -23,7 +23,7 @@ export default function Library() {
   return (
     <Page>
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 18 }]}>
-        <T weight="bold" size={28}>{t('library')}</T>
+        <T weight="bold" size={26}>{t('yourLibrary')}</T>
         <View style={[row, { gap: 18 }]}>
           <Press onPress={newList} hitSlop={10}><Icon name="add" size={28} /></Press>
           <Press onPress={() => router.push(account.listener ? '/profile' : '/account')} hitSlop={10}><Icon name="person-circle-outline" size={28} /></Press>

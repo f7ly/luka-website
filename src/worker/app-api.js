@@ -96,6 +96,30 @@ export async function handleAppApi(request, env, url) {
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
 
+    // Sign in with a 6-digit code sent by email (Supabase Auth sends the email).
+    if (path === '/api/app/code' && method === 'POST') {
+      const email = text((await body(request)).email, 254).toLowerCase();
+      if (!validEmail(email)) return fail('Enter a valid email.');
+      const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
+      if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
+      return reply({ ok: true });
+    }
+    if (path === '/api/app/code/verify' && method === 'POST') {
+      const data = await body(request);
+      const email = text(data.email, 254).toLowerCase();
+      const code = text(data.code, 10).replace(/\D/g, '');
+      if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
+      const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
+      if (!checked.ok) return fail('That code is wrong or has expired.', 401);
+      const found = await db.select('app_listeners', 'select=id,email,name&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      let listener = found?.[0];
+      if (!listener) {
+        const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], password_hash: 'code$' });
+        listener = created[0];
+      }
+      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+    }
+
     // Sign in with Apple: the app sends Apple's signed token; we check it against Apple's keys.
     if (path === '/api/app/apple' && method === 'POST') {
       const data = await body(request);
@@ -206,6 +230,20 @@ export async function handleAppApi(request, env, url) {
     // Before the app tables exist, say so plainly instead of a vague failure.
     if (error && (error.code === '42P01' || error.code === 'PGRST205')) return fail('The app is not set up on the server yet.', 503);
     return fail('Something went wrong. Try again.', 500);
+  }
+}
+
+async function supabaseAuth(env, route, payload) {
+  const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const key = String(env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '');
+  try {
+    return await fetch(base + '/auth/v1' + route, {
+      method: 'POST',
+      headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    return { ok: false };
   }
 }
 

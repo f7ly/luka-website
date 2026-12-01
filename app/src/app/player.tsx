@@ -17,7 +17,7 @@ import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 
 export default function PlayerScreen() {
-  const { t, colors } = useSettings();
+  const { t, colors, flags } = useSettings();
   const player = usePlayer();
   const account = useAccount();
   const catalog = useCatalog();
@@ -28,8 +28,9 @@ export default function PlayerScreen() {
   const [showQueue, setShowQueue] = useState(false);
   const track = player.current;
   // The cover settles back a little when paused and grows when playing, like music apps.
-  const coverScale = useSharedValue(player.playing ? 1 : 0.86);
-  useEffect(() => { coverScale.value = withSpring(player.playing ? 1 : 0.86, spring); }, [player.playing, coverScale]);
+  const rest = flags.movingCover ? 0.86 : 1;
+  const coverScale = useSharedValue(player.playing ? 1 : rest);
+  useEffect(() => { coverScale.value = withSpring(player.playing ? 1 : rest, spring); }, [player.playing, coverScale, rest]);
   const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));

@@ -17,6 +17,8 @@ type Account = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
+  sendCode: (email: string) => Promise<void>;
+  verifyCode: (email: string, code: string) => Promise<void>;
   rename: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -90,6 +92,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       signIn: async (email, password) => begin(await api('/api/app/login', { method: 'POST', body: { email, password } })),
       signUp: async (name, email, password) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password } })),
+      sendCode: async (email) => { await api('/api/app/code', { method: 'POST', body: { email } }); },
+      verifyCode: async (email, code) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code } })),
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });

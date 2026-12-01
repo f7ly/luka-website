@@ -5,10 +5,11 @@ import { useSettings } from '../../lib/settings';
 export default function TabsLayout() {
   const { t, colors } = useSettings();
   return (
-    <Tabs id={undefined} tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
+    <Tabs id={undefined} tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
       <Tabs.Screen name="index" options={{ title: t('home') }} />
       <Tabs.Screen name="search" options={{ title: t('search') }} />
-      <Tabs.Screen name="library" options={{ title: t('library') }} />
+      <Tabs.Screen name="library" options={{ title: t('yourLibrary') }} />
+      <Tabs.Screen name="create" options={{ title: t('createTab') }} />
     </Tabs>
   );
 }
