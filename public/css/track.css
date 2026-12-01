@@ -87,7 +87,7 @@ button.np-icon:active { transform: scale(.88); }
 .freq-solo .freq-btn-main::before { display: none; }
 .freq-solo .freq-btn { color: var(--fg); }
 .freq-solo, .sheet .track-stage { position: static; }
-.freq-solo .freq-glow { position: absolute; inset: -10%; z-index: 0; }
+.freq-solo .freq-glow { position: absolute; inset: 0; z-index: 0; }
 .freq-solo .freq-glass { position: relative; z-index: 1; }
 .light-mode .freq-solo .freq-glow { filter: blur(90px) saturate(1.1) brightness(1.15); opacity: .35; }
 

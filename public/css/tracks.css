@@ -110,3 +110,9 @@
 .lib-hero .lib-name { text-shadow: 0 2px 18px rgba(0,0,0,.35); }
 .light-mode .lib-hero.is-plain .lib-name { color: var(--fg); text-shadow: none; }
 body, .sheet, .mini, .lib-row, .lib-cover { transition: background-color .35s ease, color .35s ease; }
+
+/* Nothing may make the page wider than the phone: iPhones zoom the whole page out when anything sticks past the edge. */
+html, .lib-body { max-width: 100%; overflow-x: clip; }
+.lib, .sheet, .sheet .track-page, .mini { max-width: 100vw; }
+.freq-youtube, .freq-platform { max-width: 2px !important; max-height: 2px !important; overflow: hidden !important; }
+.freq-platform { width: 2px !important; height: 2px !important; }
