@@ -38,7 +38,7 @@ const artistName = artist.name || 'LuKa';
 for (const id of ['miniTitle', 'npHeading', 'freqTitle']) { const node = $(id); if (node) node.dir = 'auto'; }
 $('libName').textContent = artistName;
 $('libHeading').textContent = say('Frequencies', 'الترددات');
-$('libMoreHeading').textContent = say('More from LuKa', 'المزيد من لوكا');
+$('libMoreHeading').textContent = say('Want to hear my new frequencies?', 'تبي تسمع الجديد من تردداتي؟');
 $('libHome').setAttribute('aria-label', say('LuKa website', 'موقع لوكا'));
 $('npClose').setAttribute('aria-label', say('Close', 'إغلاق'));
 $('npAboutTitle').textContent = say('About the artist', 'عن الفنان');
