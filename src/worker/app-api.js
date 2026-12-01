@@ -149,12 +149,12 @@ export async function handleAppApi(request, env, url) {
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([
-        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
+        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
+        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,youtube_id,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
       ]);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
-      return new Response(JSON.stringify({ artists: artists || [], tracks: (tracks || []).filter((t) => t.media_url), app_config: config }), {
+      return new Response(JSON.stringify({ artists: artists || [], tracks: (tracks || []).filter((t) => t.media_url || t.youtube_id), app_config: config }), {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
@@ -329,6 +329,13 @@ export async function handleAppAdmin(request, env, url, role) {
       const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
       return json({ artist: fresh, added });
     }
+    const publishAll = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/publish$/);
+    if (publishAll && request.method === 'POST') {
+      const id = Number(publishAll[1]);
+      const drafts = (await db.select('app_tracks', `select=id&artist_id=eq.${id}&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)`)) || [];
+      if (drafts.length) await db.update('app_tracks', `artist_id=eq.${id}&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)`, { published: 1 }, { returning: false });
+      return json({ published: drafts.length });
+    }
     const artistMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)(\/sync)?$/);
     if (artistMatch) {
       const id = Number(artistMatch[1]);
@@ -368,7 +375,7 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/tracks' && request.method === 'POST') {
       const row = trackRow(await body(request));
       if (!row.title) return json({ error: 'Write a title.' }, 400);
-      if (row.published && !row.media_url) return json({ error: 'Add the audio file before publishing.' }, 400);
+      if (row.published && !row.media_url && !row.youtube_id) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
       const created = await db.insert('app_tracks', row);
       if (row.published && row.kind !== 'video') await announceRelease(env, created[0]);
       return json({ track: created[0] });
@@ -377,10 +384,11 @@ export async function handleAppAdmin(request, env, url, role) {
     if (trackMatch) {
       const id = Number(trackMatch[1]);
       if (request.method === 'PUT') {
-        const before = (await db.select('app_tracks', 'select=published&id=eq.' + id + '&limit=1'))?.[0];
+        const before = (await db.select('app_tracks', 'select=published,youtube_id&id=eq.' + id + '&limit=1'))?.[0];
         const row = trackRow(await body(request));
+        if (!row.youtube_id) delete row.youtube_id;
         if (!row.title) return json({ error: 'Write a title.' }, 400);
-        if (row.published && !row.media_url) return json({ error: 'Add the audio file before publishing.' }, 400);
+        if (row.published && !row.media_url && !(row.youtube_id || before?.youtube_id)) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
         await db.update('app_tracks', 'id=eq.' + id, row, { returning: false });
         // Publishing a draft counts as a new release.
         if (row.published && before && !Number(before.published) && row.kind !== 'video') await announceRelease(env, { id, title: row.title });
@@ -417,10 +425,23 @@ function artistRow(data) {
     bio: clean(data.bio, 1500),
     avatar_url: safeLink(data.avatar_url),
     cover_url: safeLink(data.cover_url),
-    channel_url: /^https:\/\/(www\.|m\.)?youtube\.com\//.test(clean(data.channel_url, 300)) ? clean(data.channel_url, 300) : '',
+    channel_url: String(data.channel_url || '').split(/\s+/).map((l) => l.trim()).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
+    verified: Number(data.verified) ? 1 : 0,
+    auto_publish: Number(data.auto_publish ?? 1) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
     published: Number(data.published ?? 1) ? 1 : 0,
   };
+}
+
+function youtubeIdOf(value) {
+  const v = String(value || '').trim();
+  if (/^[\w-]{11}$/.test(v)) return v;
+  try {
+    const url = new URL(v);
+    if (url.hostname === 'youtu.be') return url.pathname.slice(1, 12);
+    if (/youtube\.com$/.test(url.hostname)) return url.searchParams.get('v') || url.pathname.match(/\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1] || '';
+  } catch { /* not a link */ }
+  return '';
 }
 
 function trackRow(data) {
@@ -431,6 +452,7 @@ function trackRow(data) {
     description: clean(data.description, 1000),
     media_url: safeLink(data.media_url),
     artwork_url: safeLink(data.artwork_url),
+    youtube_id: youtubeIdOf(data.youtube_url || data.youtube_id) || null,
     published: Number(data.published) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
   };
@@ -484,8 +506,13 @@ async function channelInfo(env, link, channelId) {
 
 /** Every video on the channel (all of them with an API key, the latest 15 without). */
 async function channelVideos(env, channelId) {
+  return listVideos(env, 'UU' + channelId.slice(2), 'channel_id=' + channelId);
+}
+
+/** Every video in a playlist (a channel's uploads are a playlist too). */
+async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
   if (env.YOUTUBE_API_KEY) {
-    const uploads = 'UU' + channelId.slice(2);
+    const uploads = playlistId;
     const videos = [];
     let pageToken = '';
     for (let page = 0; page < 10; page++) {
@@ -493,7 +520,7 @@ async function channelVideos(env, channelId) {
       for (const item of res.items || []) {
         const sn = item.snippet || {};
         const id = sn.resourceId?.videoId;
-        if (!id) continue;
+        if (!id || /^(Private|Deleted) video$/.test(sn.title || '')) continue;
         const th = sn.thumbnails || {};
         videos.push({ id, title: sn.title || '', published: sn.publishedAt || null, thumb: (th.maxres || th.standard || th.high || th.medium || th.default || {}).url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, description: sn.description || '' });
       }
@@ -502,7 +529,7 @@ async function channelVideos(env, channelId) {
     }
     if (videos.length) return videos;
   }
-  const xml = await (await fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + channelId)).text();
+  const xml = await (await fetch('https://www.youtube.com/feeds/videos.xml?' + feed)).text();
   const decode = (v) => v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, entry]) => {
     const id = entry.match(/<yt:videoId>([^<]+)</)?.[1] || '';
@@ -516,25 +543,43 @@ async function channelVideos(env, channelId) {
   }).filter((v) => v.id);
 }
 
-/** Adds the channel's new videos to the artist as drafts. Returns how many were added. */
+/** Links saved for an artist: channels (main, Topic) and playlists (albums, releases), one per line. */
+const artistLinks = (artist) => String(artist.channel_url || '').split(/\s+/).filter((l) => /^https:\/\//.test(l));
+const playlistOf = (link) => { try { return new URL(link).searchParams.get('list') || ''; } catch { return ''; } };
+
+/** Adds new videos from every link of the artist. New ones are published at once when the artist is set to. Returns how many were added. */
 async function syncArtist(env, artist) {
-  if (!artist.channel_url) return 0;
+  const links = artistLinks(artist);
+  if (!links.length) return 0;
   const db = createSupabase(env);
-  const channelId = artist.channel_id || await channelIdOf(env, artist.channel_url);
-  if (!channelId) throw new Error('Could not find that YouTube channel.');
-  const videos = await channelVideos(env, channelId);
-  const known = new Set(((await db.select('app_tracks', 'select=youtube_id&artist_id=eq.' + Number(artist.id))) || []).map((r) => r.youtube_id));
-  const fresh = videos.filter((v) => !known.has(v.id));
+  let channelId = '';
+  const videos = [];
+  const problems = [];
+  for (const link of links) {
+    try {
+      const list = playlistOf(link);
+      if (list) { videos.push(...await listVideos(env, list)); continue; }
+      const id = await channelIdOf(env, link);
+      if (!id) { problems.push(link); continue; }
+      channelId ||= id;
+      videos.push(...await channelVideos(env, id));
+    } catch { problems.push(link); }
+  }
+  if (!channelId && !videos.length) throw new Error('Could not read that YouTube link.');
+  const known = new Set(((await db.select('app_tracks', 'select=youtube_id&youtube_id=not.is.null')) || []).map((r) => r.youtube_id));
+  const seen = new Set();
+  const fresh = videos.filter((v) => !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
+  const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
   if (fresh.length) {
     await db.upsert('app_tracks', fresh.map((v) => ({
       artist_id: artist.id, kind: 'frequency', title: v.title.slice(0, 160), description: v.description.slice(0, 1000),
-      artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: 0,
+      artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live,
     })), { onConflict: 'youtube_id', returning: false });
   }
   // Fill whatever the artist is missing from the channel itself. Anything typed in the dashboard stays.
-  const patch = { channel_id: channelId, synced_at: new Date().toISOString() };
-  if (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…') {
-    const info = await channelInfo(env, artist.channel_url, channelId);
+  const patch = { channel_id: channelId || artist.channel_id || '', synced_at: new Date().toISOString() };
+  if (channelId && (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…')) {
+    const info = await channelInfo(env, links[0], channelId);
     if ((!artist.name || artist.name === '…') && info.name) patch.name = info.name.slice(0, 80);
     if (!artist.avatar_url && info.avatar) patch.avatar_url = info.avatar;
     if (!artist.cover_url && info.banner) patch.cover_url = info.banner;

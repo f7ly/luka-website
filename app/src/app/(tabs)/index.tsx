@@ -7,7 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { Shelf } from '../../components/Shelf';
-import { Cover, Glass, Press, T, useRow } from '../../components/ui';
+import { Cover, Glass, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
@@ -42,7 +42,10 @@ export default function Home() {
           {catalog.artists.map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 150, alignItems: 'center', gap: 10 }}>
               <Image source={{ uri: a.avatar }} style={{ width: 150, height: 150, borderRadius: 75, backgroundColor: colors.raised }} transition={200} />
-              <T weight="bold" size={14} style={{ textAlign: 'center' }}>{a.name}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                <T weight="bold" size={14} style={{ textAlign: 'center' }}>{a.name}</T>
+                {a.verified ? <Icon name="checkmark-circle" size={15} color="#4cb3ff" /> : null}
+              </View>
             </Press>
           ))}
         </Shelf> : null
