@@ -177,6 +177,13 @@ h1, h2, h3, p { margin: 0; }
 .message-body { font-size: 15px; line-height: 1.9; color: #f3f4f6; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
 .message-head { display: flex; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); }
 .message.admin .message-head { justify-content: flex-end; }
+.message-head { align-items: center; }
+.ticket-person { display: inline-flex; align-items: center; gap: 7px; color: var(--text, #fff); }
+.ticket-person b { font-weight: 700; font-size: 13px; }
+.ticket-person small { color: var(--muted); font-size: 11px; }
+.ticket-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; background: #2a2b2f; }
+.ticket-avatar-letter { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #000; background: #fff; }
+.ticket-badge { width: 15px; height: 15px; flex: none; }
 .message-time { direction: rtl; unicode-bidi: isolate; }
 .ticket-attachment { display: block; margin-top: 12px; }
 .ticket-image { display: block; max-width: min(100%, 460px); max-height: 380px; object-fit: contain; border-radius: 16px; border: 1px solid var(--line); cursor: zoom-in; }

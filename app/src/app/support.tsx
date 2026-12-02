@@ -1,10 +1,10 @@
-// Help and support inside the app, like the website's contact form: name and message become a
-// ticket in LuKa Studio.
+// Help and support inside the app, like the website's contact form. Sent from the listener's own
+// account: the ticket in LuKa Studio shows their picture, name and badge.
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -14,7 +14,6 @@ export default function Support() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const [name, setName] = useState(account.listener?.name || '');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,10 +21,10 @@ export default function Support() {
 
   const send = async () => {
     setError('');
-    if (!name.trim() || !message.trim()) { setError(t('supportNeedBoth')); return; }
+    if (!message.trim()) { setError(t('supportNeedMessage')); return; }
     setBusy(true);
     try {
-      const res = await api<{ ticketId: number }>('/api/app/support', { method: 'POST', body: { name: name.trim(), message: message.trim() } });
+      const res = await api<{ ticketId: number }>('/api/app/support', { method: 'POST', body: { message: message.trim() }, token: account.token });
       setSent(res.ticketId || -1);
       setMessage('');
     } catch (problem: any) {
@@ -34,6 +33,20 @@ export default function Support() {
       setBusy(false);
     }
   };
+
+  const me = account.listener;
+  if (!me) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 22 }}>
+        <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start', marginBottom: 26 }}><Icon name="chevron-back" size={26} flip /></Press>
+        <T weight="bold" size={28}>{t('supportOpen')}</T>
+        <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
+        <Press onPress={() => router.push('/account')} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
+          <T weight="bold" size={15} style={{ color: colors.bg }}>{t('signIn')}</T>
+        </Press>
+      </View>
+    );
+  }
 
   const input = { fontFamily: font.regular, fontSize: 16, color: colors.text, textAlign: (rtl ? 'right' : 'left') as 'right' | 'left', borderBottomWidth: 1, borderBottomColor: colors.faint, paddingVertical: 14 };
 
@@ -60,7 +73,17 @@ export default function Support() {
           <>
             <T weight="bold" size={28}>{t('supportOpen')}</T>
             <T muted size={14} style={{ marginTop: 8, marginBottom: 18 }}>{t('supportHint')}</T>
-            <TextInput value={name} onChangeText={setName} placeholder={t('supportName')} placeholderTextColor={colors.muted} maxLength={120} style={input} />
+            {/* Who is writing: the signed-in listener, as LuKa Studio will see them. */}
+            <View style={[row, { alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
+              <Avatar name={me.name} uri={me.avatar} size={44} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={[row, { alignItems: 'center', gap: 6 }]}>
+                  <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
+                  {me.verified ? <VerifiedBadge size={15} /> : null}
+                </View>
+                <T muted size={13} numberOfLines={1}>{t('supportAs')}</T>
+              </View>
+            </View>
             <TextInput value={message} onChangeText={setMessage} placeholder={t('supportMessage')} placeholderTextColor={colors.muted} multiline maxLength={5000}
               style={[input, { minHeight: 140, textAlignVertical: 'top', marginTop: 8 }]} />
             {error ? <T size={14} style={{ color: colors.danger, marginTop: 14 }}>{error}</T> : null}
