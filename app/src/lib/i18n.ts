@@ -124,6 +124,8 @@ const words = {
   fromOthers: ['Or something from other artists?', 'ولا تبي تسمع من الفنانين الثانين؟'],
   artistLabel: ['Artist', 'فنان'],
   followArtist: ['Follow', 'متابعة'],
+  verifiedByLuka: ['Verified by LuKaMusic', 'Verified by LuKaMusic'],
+  ownerLabel: ['Owner · LuKaMusic', 'Owner · LuKaMusic'],
   noFollowsYet: ['Artists you follow show here. Open an artist and tap Follow.', 'الفنانين اللي تتابعهم يطلعون هنا. افتح صفحة فنان واضغط متابعة.'],
   subscribersCount: ['{n} subscribers on YouTube', '{n} مشترك على يوتيوب'],
   monthlyListeners: ['{n} monthly listeners', '{n} مستمع شهرياً'],

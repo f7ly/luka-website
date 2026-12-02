@@ -43,6 +43,8 @@ export default function Artist() {
   // sync), listeners in the app for YouTube Music / Topic artists.
   const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n));
   const audience = artist.subscribers > 0 ? t('subscribersCount', { n: short(artist.subscribers) }) : artist.listeners > 0 ? t('monthlyListeners', { n: short(artist.listeners) }) : '';
+  // Smaller type for longer names, so the whole name fits on one line.
+  const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length))));
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
 
   return (
@@ -52,14 +54,16 @@ export default function Artist() {
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
-        {/* The badge sits right after the last word of the name, on the same line, whatever its length. */}
-        <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14 }}>
-          <T weight="bold" size={artist.name.length > 18 ? 34 : 44} numberOfLines={2} style={{ color: '#fff', lineHeight: artist.name.length > 18 ? 44 : 56, paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
-            {artist.name}
-            {artist.verified || artist.owner ? (
-              <T size={artist.name.length > 18 ? 34 : 44}>{'\u00A0'}<View style={{ width: 26, height: 26, transform: [{ translateY: artist.name.length > 18 ? 3 : 1 }] }}><VerifiedBadge size={24} owner={artist.owner} /></View></T>
-            ) : null}
-          </T>
+        {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
+            badge with "Verified by LuKaMusic". */}
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
+          <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color: '#fff', lineHeight: Math.round(nameSize * 1.3), paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>{artist.name}</T>
+          {artist.verified || artist.owner ? (
+            <View style={[row, { gap: 7, alignItems: 'center' }]}>
+              <VerifiedBadge size={20} owner={artist.owner} />
+              <T weight="bold" size={14} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
+            </View>
+          ) : null}
         </View>
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
