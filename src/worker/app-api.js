@@ -1,6 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
+import { aiReply, supportAiOn } from './support-ai.js';
 
 const SESSION_DAYS = 90;
 const encoder = new TextEncoder();
@@ -94,7 +95,10 @@ async function fromOurWorkflow(request) {
   }
 }
 
-export async function handleAppApi(request, env, url) {
+// Work that goes on after the answer is sent (LuKa AI writing its reply).
+const later = (ctx, job) => { if (ctx?.waitUntil) ctx.waitUntil(job.catch(() => {})); else job.catch(() => {}); };
+
+export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
   const method = request.method;
@@ -154,7 +158,7 @@ export async function handleAppApi(request, env, url) {
         let list = []; try { list = JSON.parse(tk.user_replies || '[]'); } catch { /* none */ }
         if (!Array.isArray(list)) list = [];
         const lastOne = list[list.length - 1];
-        return { id: tk.id, status: tk.status, preview: String((lastOne?.message) || tk.message || '').slice(0, 120), lastFrom: lastOne && (lastOne.sender === 'admin' || lastOne.type === 'admin') ? 'luka' : 'me', createdAt: tk.created_at, updatedAt: tk.updated_at };
+        return { id: tk.id, status: tk.status, preview: String((lastOne?.message) || tk.message || '').slice(0, 120), lastFrom: lastOne && (lastOne.sender === 'admin' || lastOne.type === 'admin' || lastOne.sender === 'ai') ? 'luka' : 'me', createdAt: tk.created_at, updatedAt: tk.updated_at };
       }) });
     }
     // A photo or a video for a support conversation, sent as the raw file. Returns where it is kept.
@@ -191,9 +195,9 @@ export async function handleAppApi(request, env, url) {
       if (!ticketMatch[2] && method === 'GET') {
         const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
         if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
-        for (const r of list) messages.push({ from: r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
+        for (const r of list) messages.push({ from: r.sender === 'ai' ? 'ai' : r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
         messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, lukaTyping: Boolean(tk.admin_typing_at && Date.now() - new Date(tk.admin_typing_at).getTime() < 4000), messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, lukaTyping: Boolean(tk.admin_typing_at && Date.now() - new Date(tk.admin_typing_at).getTime() < 4000), aiTyping: Boolean(tk.ai_thinking), aiMode: Boolean(tk.ai_mode), messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (ticketMatch[2] && method === 'POST') {
         if (tk.status === 'closed') return fail('This ticket is closed.', 400);
@@ -204,7 +208,9 @@ export async function handleAppApi(request, env, url) {
         if (!message && !file) return fail('Write your message.', 400);
         if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
         list.push({ sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() });
-        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
+        // While LuKa AI handles the ticket it stays "open" for it; once handed over it waits for the developer.
+        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: tk.ai_handoff ? 'in_progress' : 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
+        if (tk.ai_mode) later(ctx, aiReply(env, id));
         return reply({ ok: true });
       }
       return fail('Not found.', 404);
@@ -221,7 +227,9 @@ export async function handleAppApi(request, env, url) {
       const recent = await db.select('tickets', 'select=id&listener_id=eq.' + Number(listener.id) + '&created_at=gt.' + since).catch(() => []);
       if ((recent || []).length >= 5) return fail('Too many messages, try again in a few minutes.', 429);
       const now = new Date().toISOString();
-      const rows = await db.insert('tickets', { name: listener.name || 'Listener', email: '', subject: 'inquiry', message, image_url: '', status: 'open', listener_id: Number(listener.id), created_at: now, updated_at: now });
+      const ai = await supportAiOn(env, db);
+      const rows = await db.insert('tickets', { name: listener.name || 'Listener', email: '', subject: 'inquiry', message, image_url: '', status: 'open', listener_id: Number(listener.id), ai_mode: ai, created_at: now, updated_at: now });
+      if (ai && rows?.[0]?.id) later(ctx, aiReply(env, rows[0].id));
       return reply({ ok: true, ticketId: Number(rows?.[0]?.id) || 0 });
     }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes

@@ -172,3 +172,6 @@ html[dir="rtl"] .login-card.is-waiting .btn.primary::after { transform-origin: r
 .phone-island { position: absolute; top: 22px; left: 50%; width: 110px; height: 32px; margin-left: -55px; border-radius: 20px; background: #000; z-index: 1; pointer-events: none; }
 @media (max-width: 560px) { .phone { border-radius: 0; padding: 0; background: none; box-shadow: none; aspect-ratio: auto; height: 78vh; max-height: none; } .phone iframe { border-radius: 18px; } .phone-island { display: none; } }
 .app-tab { margin-top: 18px; } .row-btn[disabled] { opacity: .3; pointer-events: none; }
+
+.ticket-ai-chip { font-size: 11px; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.15)); color: var(--muted); }
+.ticket-ai-chip.is-handoff { color: var(--text, #fff); border-color: rgba(255,255,255,.4); }

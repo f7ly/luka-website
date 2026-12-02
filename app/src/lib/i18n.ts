@@ -178,6 +178,7 @@ const words = {
   ticketClosedNote: ['This ticket is closed. Open a new one if you need anything.', 'التذكرة مغلقة. إذا تحتاج شي افتح تذكرة جديدة.'],
   ticketReplyHere: ['Write a reply', 'اكتب ردك'],
   lukaTyping: ['LuKa Studio is typing…', 'LuKa Studio يكتب…'],
+  aiTyping: ['LuKa AI is typing…', 'LuKa AI يكتب…'],
   attachMedia: ['Send a photo or video', 'أرسل صورة أو مقطع'],
   videoTooBig: ['The video is too big (60 MB at most).', 'المقطع كبير، الحد ٦٠ ميقا.'],
   photoTooBig: ['The photo is too big.', 'الصورة كبيرة.'],
