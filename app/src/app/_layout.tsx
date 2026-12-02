@@ -55,6 +55,7 @@ function Shell() {
         <Stack.Screen name="track/[id]" options={{ animation: 'none' }} />
         <Stack.Screen name="f/[id]" options={{ animation: 'none' }} />
         <Stack.Screen name="a/[id]" options={{ animation: 'none' }} />
+        <Stack.Screen name="u/[id]" options={{ animation: 'none' }} />
         {/* Opening an artist eases in softly (from search, home, the player). */}
         <Stack.Screen name="find" options={{ animation: 'fade', animationDuration: 200 }} />
         <Stack.Screen name="artist" options={{ animation: 'fade_from_bottom', animationDuration: 450 }} />

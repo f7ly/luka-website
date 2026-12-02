@@ -256,7 +256,7 @@ export default function Find() {
             {suggestions.length ? <View style={{ height: 8 }} /> : null}
             {artists.map((a) => artistRow(a))}
             {people.slice(0, 5).map((p) => (
-              <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+              <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
                 <Avatar name={p.name} uri={p.avatar} size={52} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={[row, { gap: 5 }]}>

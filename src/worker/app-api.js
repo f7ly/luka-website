@@ -611,6 +611,21 @@ export async function artistSharePage(env, url, id) {
   return new Response(html, { status: artist ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 
+/** A listener's profile shared from the app: app.lukahere.com/u/<id>. */
+export async function personSharePage(env, url, id) {
+  const db = createSupabase(env);
+  const person = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const image = mediaUrl(env, url, person?.avatar_url);
+  const deep = person ? 'luka://person?id=' + Number(person.id) : '';
+  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#3d9df2;color:#fff;font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
+  const html = pageShell({
+    title: person ? person.name + ' · LuKaMusic' : 'LuKaMusic', description: 'على LuKaMusic', image, pageUrl: url.origin + '/u/' + Number(id), tint: '#2a2b30', deep,
+    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="">` : ''}<h1>${esc(person.name)}${badge}</h1><p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
+  });
+  return new Response(html, { status: person ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+}
+
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
 export function appHome(url) {
   const html = pageShell({ title: 'LuKaMusic', description: 'LuKaMusic', image: '', pageUrl: url.origin + '/', tint: '#2a2b30', deep: '',
@@ -621,7 +636,7 @@ export function appHome(url) {
 /** Universal links: tells iPhone that app.lukahere.com/f/* and /a/* open in the app. */
 export function appleAppSiteAssociation(env) {
   const ids = String(env.APPLE_APP_IDS || '').split(/[\s,]+/).filter(Boolean);
-  const body = { applinks: { details: [{ appIDs: ids.length ? ids : ['TEAMID.com.lukahere.app'], components: [{ '/': '/f/*' }, { '/': '/a/*' }] }] } };
+  const body = { applinks: { details: [{ appIDs: ids.length ? ids : ['TEAMID.com.lukahere.app'], components: [{ '/': '/f/*' }, { '/': '/a/*' }, { '/': '/u/*' }] }] } };
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
 }
 
