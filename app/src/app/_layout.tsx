@@ -4,7 +4,7 @@ import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, 
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -63,6 +63,7 @@ function Shell() {
 }
 
 export default function RootLayout() {
+  const [opened, setOpened] = useState(false);
   const [grotesk, groteskError] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
   const [cairo, cairoError] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
   // If a font cannot load, carry on with the system font instead of a blank screen.
@@ -75,8 +76,8 @@ export default function RootLayout() {
             <AccountProvider>
               <PlayerProvider>
                 <TrackMenuProvider>
-                  <Shell />
-                  <Intro />
+                  {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                  <Intro onLeave={() => setOpened(true)} />
                 </TrackMenuProvider>
               </PlayerProvider>
             </AccountProvider>
