@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appleAppSiteAssociation, artistSharePage, personSharePage, handleAppAdmin, handleAppApi, sharePage, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, personSharePage, handleAppAdmin, handleAppApi, sharePage, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -747,7 +747,9 @@ export default {
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);
-        if (path === '/' || path === '') return appHome(url);
+        if (path === '/' || path === '') return await appHome(url, env);
+        if (path === '/robots.txt') return appRobots(url);
+        if (path === '/sitemap.xml') return await appSitemap(env, url);
         if (!path.startsWith('/media/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
       }
 
