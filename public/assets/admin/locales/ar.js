@@ -746,6 +746,8 @@ export default {
   'Photo, cover and about come from the channel when they are empty.': 'الصورة والغلاف والنبذة تجي من القناة إذا تركتها فاضية.',
   'Plays from YouTube': 'يشتغل من يوتيوب',
   'Audio files': 'ملفات الصوت',
+  'The artist agreed to audio files': 'الفنان موافق على ملفات الصوت',
+  'Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.': 'ينسحب صوته ويتخزن في التطبيق عشان يكمّل في الخلفية. بس لقناتك أو لفنان قال لك نعم.',
   'With their own audio': 'لها ملف صوت',
   'Still from YouTube': 'باقي تشتغل من يوتيوب',
   'YouTube sign-in for pulling audio': 'دخول يوتيوب لسحب الصوت',
