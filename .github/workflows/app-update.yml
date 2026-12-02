@@ -40,6 +40,8 @@ jobs:
           npx expo export --platform ios --output-dir ../build/ota
           npx expo config --type public --json > ../build/app-config.json
           node scripts/make-update.mjs ../build/ota ../build/app-config.json
+          # The app preview in LuKa Studio is rebuilt too, so it always shows the same app as the phones.
+          node build-preview.mjs
 
       - name: Publish it with the website
         env:
@@ -48,7 +50,7 @@ jobs:
         run: |
           git config user.name "LuKa Studio"
           git config user.email "actions@users.noreply.github.com"
-          git add public/app-updates
+          git add public/app-updates public/app-preview
           if git diff --cached --quiet; then echo "Nothing new to publish."; exit 0; fi
           git commit -m "App update${NOTE:+: $NOTE}"
           # Straight to main when allowed; otherwise through a pull request that is merged right away.
