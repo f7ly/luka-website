@@ -9,7 +9,19 @@ import type { YouTubeEvents, YouTubeHandle } from './youtube-engine.types';
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;background:#000}#p{width:200px;height:200px}</style></head><body><div id="p"></div>
 <script>
-var player=null,ready=false,pending=null,timer=null,wantPlay=false;window.lukaAway=false;
+var player=null,ready=false,pending=null,timer=null,wantPlay=false,retry=null;
+// iOS pauses web media while the app changes state. Ask again a few times, a little later each time:
+// the first tries can be refused during the switch, a later one goes through.
+function resume(){
+  clearTimeout(retry);var waits=[250,500,900,1500,2500,4000],i=0;
+  (function go(){
+    if(!wantPlay||!player)return;
+    if(player.getPlayerState&&player.getPlayerState()===1)return;
+    player.playVideo();
+    if(i<waits.length)retry=setTimeout(go,waits[i++]);
+  })();
+}
+window.lukaBack=function(){if(wantPlay)resume()};
 function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m))}
 function tick(){if(!player||!player.getCurrentTime)return;send({t:'time',p:player.getCurrentTime()||0,d:player.getDuration()||0})}
 window.onYouTubeIframeAPIReady=function(){
@@ -20,7 +32,8 @@ window.onYouTubeIframeAPIReady=function(){
         var s=e.data;
         if(s===0){wantPlay=false;send({t:'ended'})}
         // iOS pauses web media when the app goes to the background; if the listener did not pause, carry on.
-        if(s===2&&wantPlay){if(window.lukaAway){player.playVideo()}else{setTimeout(function(){if(wantPlay)player.playVideo()},250)}return}
+        if(s===2&&wantPlay){clearTimeout(retry);retry=setTimeout(resume,250);return}
+        if(s===1)clearTimeout(retry);
         send({t:'state',playing:s===1,buffering:s===3});
         clearInterval(timer);if(s===1){timer=setInterval(tick,500)}tick();
       },
@@ -31,9 +44,9 @@ function run(c){
   if(!ready){pending=c;return}
   if(c.a==='load'){wantPlay=!!c.auto;c.auto?player.loadVideoById(c.id):player.cueVideoById(c.id)}
   if(c.a==='play'){wantPlay=true;player.playVideo()}
-  if(c.a==='pause'){wantPlay=false;player.pauseVideo()}
+  if(c.a==='pause'){wantPlay=false;clearTimeout(retry);player.pauseVideo()}
   if(c.a==='seek'){player.seekTo(c.s,true);tick()}
-  if(c.a==='stop'){wantPlay=false;player.stopVideo()}
+  if(c.a==='stop'){wantPlay=false;clearTimeout(retry);player.stopVideo()}
 }
 window.luka=run;
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>`;
@@ -56,10 +69,10 @@ export const YouTubeEngine = forwardRef<YouTubeHandle, YouTubeEvents>(function Y
   handlers.current = events;
   const run = (command: object) => web.current?.injectJavaScript(`window.luka(${JSON.stringify(command)});true;`);
 
-  // While the app is away from the screen, a pause the listener did not ask for is resumed at once.
+  // Back on screen: if the sound was meant to be playing and got stopped, carry on.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      web.current?.injectJavaScript(`window.lukaAway=${state !== 'active'};true;`);
+      if (state === 'active') web.current?.injectJavaScript('window.lukaBack&&window.lukaBack();true;');
     });
     return () => sub.remove();
   }, []);
