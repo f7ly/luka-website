@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Linking, View } from 'react-native';
+import { Linking, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
@@ -31,15 +31,16 @@ export default function Artist() {
   const [showAll, setShowAll] = useState(false);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
   const picture = artist.avatar || artist.cover;
+  const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
 
   return (
     <Page inTabs={false} top={false}>
       {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
-      <View style={{ width: '100%', aspectRatio: 1, maxHeight: 520, justifyContent: 'flex-end', padding: 16 }}>
-        {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" contentPosition="top" transition={250} /> : null}
-        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.55)', colors.bg]} locations={[0, 0.22, 0.55, 0.85, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      <View style={{ width: screen.width, height: Math.min(screen.width, 520), justifyContent: 'flex-end', padding: 16, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
+        {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
+        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} locations={[0, 0.25, 0.5, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
