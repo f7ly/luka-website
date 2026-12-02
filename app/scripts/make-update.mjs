@@ -1,0 +1,55 @@
+// Turns `expo export` output into an over-the-air update the website serves to the iPhone app.
+//
+//   node scripts/make-update.mjs <export dir> <public config json>
+//
+// Writes:
+//   public/app-updates/assets/<name>.<ext>        pictures and fonts, shared by every update
+//   public/app-updates/<runtime>/<id>.bundle       the app code of this update (older ones are removed)
+//   public/app-updates/<runtime>/manifest.json     what /api/app/updates/manifest hands to the app
+import { createHash, randomUUID } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [exportDir, configPath] = process.argv.slice(2);
+if (!exportDir || !configPath) throw new Error('Usage: make-update.mjs <export dir> <public config json>');
+
+const here = dirname(fileURLToPath(import.meta.url));
+const site = join(here, '..', '..', 'public', 'app-updates');
+const config = JSON.parse(readFileSync(configPath, 'utf8'));
+const runtime = typeof config.runtimeVersion === 'string' ? config.runtimeVersion : String(config.version);
+const metadata = JSON.parse(readFileSync(join(exportDir, 'metadata.json'), 'utf8'));
+const ios = metadata.fileMetadata.ios;
+
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('base64url');
+const md5 = (file) => createHash('md5').update(readFileSync(file)).digest('hex');
+const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ttf: 'font/ttf', otf: 'font/otf', wav: 'audio/wav', mp3: 'audio/mpeg', json: 'application/json' };
+
+mkdirSync(join(site, 'assets'), { recursive: true });
+mkdirSync(join(site, runtime), { recursive: true });
+
+const assets = ios.assets.map(({ path, ext }) => {
+  const from = join(exportDir, path);
+  const name = path.split('/').pop();
+  const to = join(site, 'assets', `${name}.${ext}`);
+  if (!existsSync(to)) cpSync(from, to);
+  return { hash: sha256(from), key: md5(from), contentType: types[ext] || 'application/octet-stream', fileExtension: `.${ext}`, url: `/app-updates/assets/${name}.${ext}` };
+});
+
+// Only the newest bundle is kept for this runtime.
+for (const old of readdirSync(join(site, runtime))) if (old.endsWith('.bundle')) rmSync(join(site, runtime, old));
+const bundleFrom = join(exportDir, ios.bundle);
+const id = randomUUID();
+cpSync(bundleFrom, join(site, runtime, `${id}.bundle`));
+
+const manifest = {
+  id,
+  createdAt: new Date().toISOString(),
+  runtimeVersion: runtime,
+  launchAsset: { hash: sha256(bundleFrom), key: md5(bundleFrom), contentType: 'application/javascript', fileExtension: '.bundle', url: `/app-updates/${runtime}/${id}.bundle` },
+  assets,
+  metadata: {},
+  extra: { expoClient: config },
+};
+writeFileSync(join(site, runtime, 'manifest.json'), JSON.stringify(manifest));
+console.log(`Update ${id} for runtime ${runtime}: ${assets.length} assets.`);

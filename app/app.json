@@ -73,6 +73,13 @@
     "web": {
       "bundler": "metro",
       "output": "single"
+    },
+    "runtimeVersion": "1",
+    "updates": {
+      "url": "https://lukahere.com/api/app/updates/manifest",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

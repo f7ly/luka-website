@@ -12,6 +12,7 @@ import { TrackMenuProvider } from '../components/TrackMenu';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, registerForAlerts } from '../lib/notifications';
+import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { SettingsProvider, useSettings } from '../lib/settings';
 
@@ -30,6 +31,7 @@ function Shell() {
   const player = usePlayer();
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
+  useEffect(() => watchForUpdates(), []);
   useEffect(() => { registerForAlerts(token).catch(() => {}); }, [token]);
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
