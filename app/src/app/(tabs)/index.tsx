@@ -1,9 +1,9 @@
 // Home, laid out like Spotify's: chips, quick tiles, favourite artists, today's picks, recents.
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
@@ -19,6 +19,33 @@ type Chip = 'all' | 'artists' | 'frequency';
 function todaysMix(list: Track[]) {
   const day = Math.floor(Date.now() / 86400000);
   return [...list].sort((a, b) => ((a.id * 9301 + day * 49297) % 233280) - ((b.id * 9301 + day * 49297) % 233280)).slice(0, 10);
+}
+
+// "Following" slides out from behind "Artists" when it is picked, and slides back in (slowly) when it isn't.
+function FollowingChip({ open, on, onPress }: { open: boolean; on: boolean; onPress: () => void }) {
+  const { t, colors } = useSettings();
+  const p = useSharedValue(open ? 1 : 0);
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) setShown(true);
+    p.value = withTiming(open ? 1 : 0, { duration: 520, easing: Easing.out(Easing.cubic) }, (done) => { if (done && !open) runOnJS(setShown)(false); });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({
+    width: p.value * 104,
+    marginStart: p.value * 8 - 8,
+    opacity: p.value,
+    transform: [{ translateX: (1 - p.value) * -40 } as const, { scale: 0.85 + p.value * 0.15 } as const] as any,
+  }));
+  if (!shown) return null;
+  return (
+    <Animated.View style={[{ overflow: 'hidden', height: 32 }, style]}>
+      <Press onPress={onPress} scaleTo={0.92}>
+        <View style={{ width: 104, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.accent : colors.raised }}>
+          <T weight="medium" size={13} numberOfLines={1} style={{ color: on ? colors.accentText : colors.text }}>{t('following')}</T>
+        </View>
+      </Press>
+    </Animated.View>
+  );
 }
 
 export default function Home() {
@@ -48,10 +75,7 @@ export default function Home() {
     switch (id) {
       case 'artist': return (
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
-          {onlyFollowing && !catalog.artists.some((a) => account.isFollowing(a.id)) ? (
-            <T muted size={14} style={{ width: '100%', textAlign: 'center', paddingVertical: 40 }}>{t('noFollowsYet')}</T>
-          ) : null}
-          {(onlyFollowing ? catalog.artists.filter((a) => account.isFollowing(a.id)) : catalog.artists).map((a) => (
+          {catalog.artists.map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 140, alignItems: 'center', gap: 8 }}>
               <Avatar name={a.name} uri={a.avatar || a.cover} size={140} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 140 }}>
@@ -151,15 +175,7 @@ export default function Home() {
                 </View>
               )}
             </Press>
-            {key === 'artists' && chip === 'artists' ? (
-              <Animated.View entering={FadeIn.duration(260)}>
-                <Press onPress={() => setOnlyFollowing(!onlyFollowing)} scaleTo={0.92}>
-                  <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: onlyFollowing ? colors.accent : colors.raised }}>
-                    <T weight="medium" size={13} style={{ color: onlyFollowing ? colors.accentText : colors.text }}>{t('following')}</T>
-                  </View>
-                </Press>
-              </Animated.View>
-            ) : null}
+            {key === 'artists' ? <FollowingChip open={chip === 'artists'} on={onlyFollowing} onPress={() => setOnlyFollowing(!onlyFollowing)} /> : null}
           </View>))}
         </ScrollView>
       </View>
@@ -174,8 +190,11 @@ export default function Home() {
 
       {chip === 'artists' ? (
         // Every artist, three to a row, round photos like Spotify's artist list.
-        <Animated.View key="artists" entering={FadeIn.duration(600)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
-          {catalog.artists.map((a) => (
+        <Animated.View key={onlyFollowing ? 'following' : 'artists'} entering={FadeIn.duration(500)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
+          {onlyFollowing && !catalog.artists.some((a) => account.isFollowing(a.id)) ? (
+            <T muted size={14} style={{ width: '100%', textAlign: 'center', paddingVertical: 40 }}>{t('noFollowsYet')}</T>
+          ) : null}
+          {(onlyFollowing ? catalog.artists.filter((a) => account.isFollowing(a.id)) : catalog.artists).map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: artistSize, alignItems: 'center', gap: 8 }}>
               <Avatar name={a.name} uri={a.avatar || a.cover} size={artistSize} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: artistSize }}>
