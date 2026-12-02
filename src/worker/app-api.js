@@ -881,6 +881,8 @@ async function syncArtist(env, artist, budget = 26) {
   if (!links.length) return 0;
   const db = createSupabase(env);
   let channelId = '';
+  // The first channel read from any link (a Topic / YouTube Music link alone is enough for the name and picture).
+  let anyId = '';
   const videos = [];
   const problems = [];
   for (const link of links) {
@@ -893,6 +895,7 @@ async function syncArtist(env, artist, budget = 26) {
       // YouTube Music artist pages and Topic channels hold the distributor's releases.
       const isTopic = splitLinks(artist.topic_url).includes(link) || /music\.youtube\.com/.test(link);
       if (!isTopic) channelId ||= id;
+      anyId ||= id;
       let uploads = [];
       try { uploads = await channelVideos(env, id); } catch { /* Topic channels often have no public uploads list */ }
       videos.push(...uploads.map((v) => ({ ...v, release: isTopic })));
@@ -903,7 +906,7 @@ async function syncArtist(env, artist, budget = 26) {
       }
     } catch { problems.push(link); }
   }
-  if (!channelId && !videos.length) throw new Error('Could not read that YouTube link.');
+  if (!anyId && !videos.length) throw new Error('Could not read that YouTube link.');
   // Songs from distributors sit on the artist's "- Topic" channel. Look for it once and keep the link.
   if (channelId && env.YOUTUBE_API_KEY && !Number(artist.topic_checked)) {
     const topic = await findTopicChannel(env, channelId).catch(() => '');
@@ -933,9 +936,11 @@ async function syncArtist(env, artist, budget = 26) {
   // Fill whatever the artist is missing from the channel itself (name, picture, banner, bio) before
   // anything else uses up the call budget. Anything typed in the dashboard stays.
   const patch = { channel_id: channelId || artist.channel_id || '', synced_at: new Date().toISOString() };
-  if (channelId && (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…')) {
+  const infoId = channelId || anyId;
+  const infoLink = links.find((l) => !playlistOf(l)) || links[0];
+  if (infoId && (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…')) {
     ytLeft = Math.max(ytLeft, 3);
-    const info = await channelInfo(env, links[0], channelId).catch(() => ({}));
+    const info = await channelInfo(env, infoLink, infoId).catch(() => ({}));
     if ((!artist.name || artist.name === '…') && info.name) patch.name = info.name.slice(0, 80);
     if (!artist.avatar_url && info.avatar) patch.avatar_url = info.avatar;
     if (!artist.cover_url && info.banner) patch.cover_url = info.banner;
