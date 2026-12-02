@@ -58,6 +58,7 @@ function Shell() {
         {/* Opening an artist eases in softly (from search, home, the player). */}
         <Stack.Screen name="find" options={{ animation: 'fade', animationDuration: 200 }} />
         <Stack.Screen name="artist" options={{ animation: 'fade_from_bottom', animationDuration: 450 }} />
+        <Stack.Screen name="person" options={{ animation: 'fade_from_bottom', animationDuration: 400 }} />
         <Stack.Screen name="account" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="who" options={{ animation: 'fade', gestureEnabled: false }} />

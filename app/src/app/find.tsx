@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -16,11 +17,65 @@ import { useSettings } from '../lib/settings';
 const RECENT_KEY = 'luka.recentSearches';
 type Recent = { type: 'artist' | 'track'; id: number };
 
-// Arabic and English written loosely: no marks, one form of alef / yaa / taa marbuta, lower case.
+// Arabic and English written loosely: no marks, one form of alef / yaa / waw / taa marbuta,
+// Arabic digits as 0-9, lower case, no symbols.
 const normal = (text: string) => text.toLowerCase()
-  .replace(/[ً-ْـ]/g, '')
-  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه')
+  .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+// "الماجد" and "ماجد" are the same word for searching.
+const bare = (word: string) => (word.length > 4 && word.startsWith('ال') ? word.slice(2) : word);
+
+// One slip allowed in longer words (a missing, extra or wrong letter): "رشد" still finds "راشد".
+function near(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+// The sound of a word in plain Latin consonants, the same for Arabic and English spellings:
+// "مونا" / "Mona" → mn, "راشد" / "Rashed" → rshd, "بصماوي" / "Basmawi" → bsm, "mesqa3" / "مسقع" → msk.
+const AR: Record<string, string> = { 'ا': '', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'th', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': '', 'غ': 'gh', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': '', 'ي': '', 'ء': '' };
+const ARABIZI: Record<string, string> = { '2': '', '3': '', '5': 'kh', '6': 't', '7': 'h', '9': 's' };
+function sound(word: string) {
+  const w = bare(word);
+  let out = [...w].map((c) => (c in AR ? AR[c] : c)).join('');
+  if (/[a-z]/.test(out)) out = out.replace(/[235679]/g, (d) => ARABIZI[d] ?? d);
+  return out.replace(/^al(?=.{3})/, '').replace(/[qg]/g, 'k').replace(/ph/g, 'f').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
+}
+
+/** How well the typed words fit a text: 0 = no match, higher is better. */
+function fit(text: string, tokens: string[], words: string[], sounds?: string[], wordSounds?: string[]) {
+  let total = 0;
+  for (const w of words) {
+    const wb = bare(w);
+    let best = 0;
+    for (const tk of tokens) {
+      const tb = bare(tk);
+      if (tk === w || tb === wb) { best = 4; break; }
+      if (tk.startsWith(w) || tb.startsWith(wb)) best = Math.max(best, 3);
+      else if (tk.includes(w)) best = Math.max(best, 2);
+      else if (w.length >= 3 && (near(wb, tb) || near(wb, tb.slice(0, wb.length)))) best = Math.max(best, 1);
+    }
+    if (!best && text.includes(w)) best = 2;
+    // Written in the other alphabet, or spelled differently: compare how it sounds.
+    if (!best && sounds && wordSounds) {
+      const ws = wordSounds[words.indexOf(w)];
+      if (ws && ws.length >= 2 && sounds.some((sd) => sd.startsWith(ws))) best = 1;
+    }
+    if (!best) return 0;
+    total += best;
+  }
+  return total;
+}
+
+type Person = { id: number; name: string; avatar: string; verified: boolean };
 
 export default function Find() {
   const { t, colors, font, rtl } = useSettings();
@@ -45,24 +100,46 @@ export default function Find() {
   const words = q ? q.split(' ') : [];
   // Everything is made searchable once, not on every key press (this is what made typing stick).
   const index = useMemo(() => ({
-    artists: catalog.artists.map((a) => ({ a, name: normal(a.name) })),
-    tracks: catalog.tracks.map((x) => { const title = normal(x.title); const who = normal(catalog.artistOf(x).name); return { x, title, who, all: title + ' ' + who }; }),
+    artists: catalog.artists.map((a) => { const name = normal(a.name); const tokens = name.split(' '); return { a, name, tokens, sounds: tokens.map(sound) }; }),
+    tracks: catalog.tracks.map((x) => {
+      const title = normal(x.title); const who = normal(catalog.artistOf(x).name);
+      const tokens = (title + ' ' + who).split(' ');
+      return { x, title, who, all: title + ' ' + who, tokens, titleTokens: title.split(' '), sounds: tokens.map(sound) };
+    }),
   }), [catalog]);
-  const has = (text: string) => words.every((w) => text.includes(w));
+  const wordSounds = useMemo(() => words.map(sound), [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const artistHits = useMemo(() => {
     if (!q) return [];
-    return index.artists.filter((e) => has(e.name))
-      .sort((a, b) => Number(!a.name.startsWith(q)) - Number(!b.name.startsWith(q)) || a.name.length - b.name.length)
-      .map((e) => e.a);
+    return index.artists.map((e) => ({ e, s: fit(e.name, e.tokens, words, e.sounds, wordSounds) + (e.name.startsWith(q) ? 3 : 0) + (e.a.verified ? 0.5 : 0) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s || a.e.name.length - b.e.name.length)
+      .map((x) => x.e.a);
   }, [q, index]); // eslint-disable-line react-hooks/exhaustive-deps
   const artists = artistHits.slice(0, 4);
+  // Listeners by name, from the server (a short pause after typing, the newest answer wins).
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => {
+    if (q.length < 2) { setPeople([]); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(q)).then((data) => { if (live) setPeople((data.people || []).filter((p) => p.id !== account.listener?.id)); }).catch(() => {});
+    }, 280);
+    return () => { live = false; clearTimeout(timer); };
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const tracks = useMemo(() => {
     if (!q) return [];
     // Ranking, like Spotify: the matching artist's own songs first (when you typed an artist's name),
     // then titles that start with what you typed, then any title or artist that contains it.
     const top = new Set(artistHits.slice(0, 1).map((a) => a.id));
-    const score = (e: (typeof index.tracks)[number]) => (top.has(e.x.artistId ?? -1) ? 0 : e.title.startsWith(q) ? 1 : has(e.title) ? 2 : 3);
-    return index.tracks.filter((e) => has(e.all)).sort((a, b) => score(a) - score(b)).slice(0, 40).map((e) => e.x);
+    const scored: { x: Track; s: number }[] = [];
+    for (const e of index.tracks) {
+      const s = fit(e.all, e.tokens, words, e.sounds, wordSounds);
+      if (!s) continue;
+      // The typed artist's own songs first, then titles that start with it, then titles, then the rest.
+      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0);
+      scored.push({ x: e.x, s: s + bonus });
+    }
+    return scored.sort((a, b) => b.s - a.s).slice(0, 40).map((e) => e.x);
   }, [q, index, artistHits]); // eslint-disable-line react-hooks/exhaustive-deps
   // Word suggestions under the box: names and titles that begin with (or contain) what you typed.
   const suggestions = useMemo(() => {
@@ -178,8 +255,20 @@ export default function Find() {
             ))}
             {suggestions.length ? <View style={{ height: 8 }} /> : null}
             {artists.map((a) => artistRow(a))}
+            {people.slice(0, 3).map((p) => (
+              <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+                <Avatar name={p.name} uri={p.avatar} size={52} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={[row, { gap: 5 }]}>
+                    <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
+                    {p.verified ? <VerifiedBadge size={13} /> : null}
+                  </View>
+                  <T muted size={13}>{t('listenerLabel')}</T>
+                </View>
+              </Press>
+            ))}
             {tracks.map((track) => trackRow(track, tracks))}
-            {!artists.length && !tracks.length ? (
+            {!artists.length && !tracks.length && !people.length ? (
               <View style={{ alignItems: 'center', paddingTop: 60, paddingHorizontal: 30, gap: 8 }}>
                 <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
                 <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
