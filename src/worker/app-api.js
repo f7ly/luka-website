@@ -585,7 +585,9 @@ export async function handleAppAdmin(request, env, url, role) {
       }
       if (request.method === 'PUT') {
         const row = artistRow(await body(request));
-        if (!row.name) return json({ error: 'Write the artist name.' }, 400);
+        // The name comes from the links now; an empty one keeps what is there (or is read again below).
+        if (!row.name) delete row.name;
+        if (!row.channel_url && !row.topic_url) return json({ error: 'Add a YouTube channel or a YouTube Music (Topic) link.' }, 400);
         const before = (await db.select('app_artists', 'select=channel_url,topic_url&id=eq.' + id + '&limit=1'))?.[0];
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
         // A new or changed channel link: read it straight away.
@@ -863,6 +865,16 @@ const artistLinks = (artist) => [...splitLinks(artist.channel_url), ...splitLink
 const playlistOf = (link) => { try { return new URL(link).searchParams.get('list') || ''; } catch { return ''; } };
 
 /** Adds new videos from every link of the artist. New ones are published at once when the artist is set to. Returns how many were added. */
+/** The albums and singles on a channel's Releases tab (YouTube Music / Topic artists), newest first. */
+async function releasePlaylists(channelId) {
+  try {
+    const page = await (await ytFetch('https://www.youtube.com/channel/' + channelId + '/releases', { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0' } })).text();
+    return [...new Set([...page.matchAll(/"playlistId":"(OLAK5uy_[\w-]{30,})"/g)].map((m) => m[1]))].slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
 async function syncArtist(env, artist, budget = 26) {
   ytLeft = budget;
   const links = artistLinks(artist);
@@ -878,12 +890,16 @@ async function syncArtist(env, artist, budget = 26) {
       if (list) { videos.push(...(await listVideos(env, list)).map((v) => ({ ...v, release: true }))); continue; }
       const id = await channelIdOf(env, link);
       if (!id) { problems.push(link); continue; }
-      const isTopic = splitLinks(artist.topic_url).includes(link);
+      // YouTube Music artist pages and Topic channels hold the distributor's releases.
+      const isTopic = splitLinks(artist.topic_url).includes(link) || /music\.youtube\.com/.test(link);
       if (!isTopic) channelId ||= id;
-      try { videos.push(...(await channelVideos(env, id)).map((v) => ({ ...v, release: isTopic }))); } catch { /* Topic channels often have no uploads list */ }
-      // A Topic / YouTube Music artist keeps songs in release playlists (albums, singles, music videos).
-      if (isTopic && env.YOUTUBE_API_KEY) {
-        for (const list of await channelPlaylists(env, id)) if (ytLeft > 3) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
+      let uploads = [];
+      try { uploads = await channelVideos(env, id); } catch { /* Topic channels often have no public uploads list */ }
+      videos.push(...uploads.map((v) => ({ ...v, release: isTopic })));
+      // Their songs live in release playlists (albums, singles), listed on the channel's Releases tab.
+      if (isTopic || !uploads.length) {
+        for (const list of await releasePlaylists(id)) if (ytLeft > 3) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
+        if (env.YOUTUBE_API_KEY) for (const list of await channelPlaylists(env, id).catch(() => [])) if (ytLeft > 3) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
       }
     } catch { problems.push(link); }
   }
@@ -894,11 +910,17 @@ async function syncArtist(env, artist, budget = 26) {
     const extra = topic && !links.some((l) => l.includes(topic)) ? 'https://www.youtube.com/channel/' + topic : '';
     if (extra) {
       try { videos.push(...await channelVideos(env, topic)); } catch { /* releases below */ }
+      for (const list of await releasePlaylists(topic)) if (ytLeft > 3) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
       for (const list of await channelPlaylists(env, topic).catch(() => [])) if (ytLeft > 3) videos.push(...await listVideos(env, list).catch(() => []));
     }
     await db.update('app_artists', 'id=eq.' + Number(artist.id), { topic_checked: 1, ...(extra ? { topic_url: [...splitLinks(artist.topic_url), extra].join('\n') } : {}) }, { returning: false });
   }
-  const known = new Set(((await db.select('app_tracks', 'select=youtube_id&youtube_id=not.is.null')) || []).map((r) => r.youtube_id));
+  const candidates = [...new Set(videos.map((v) => v.id))];
+  const known = new Set();
+  for (let i = 0; i < candidates.length; i += 150) {
+    const chunk = candidates.slice(i, i + 150).map((x) => '"' + x + '"').join(',');
+    for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
+  }
   const seen = new Set();
   const fresh = videos.filter((v) => !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
   const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
