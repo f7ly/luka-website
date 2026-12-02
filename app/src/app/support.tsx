@@ -1,7 +1,7 @@
 // Help and support inside the app, like the website's contact form. Sent from the listener's own
 // account: the ticket in LuKa Studio shows their picture, name and badge.
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
@@ -18,6 +18,12 @@ export default function Support() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(0);
+  // "My tickets": what this listener sent before, newest activity first.
+  const [mine, setMine] = useState<{ id: number; status: string; preview: string; lastFrom: 'me' | 'luka'; updatedAt: string }[]>([]);
+  useEffect(() => {
+    if (!account.token) return;
+    api<{ tickets: typeof mine }>('/api/app/support', { token: account.token }).then((r) => setMine(r.tickets || [])).catch(() => {});
+  }, [account.token]);
 
   const send = async () => {
     setError('');
@@ -25,8 +31,10 @@ export default function Support() {
     setBusy(true);
     try {
       const res = await api<{ ticketId: number }>('/api/app/support', { method: 'POST', body: { message: message.trim() }, token: account.token });
-      setSent(res.ticketId || -1);
       setMessage('');
+      // Straight into the new conversation, where LuKa's reply will show.
+      if (res.ticketId) router.replace(`/ticket/${res.ticketId}`);
+      else setSent(-1);
     } catch (problem: any) {
       setError(problem?.message || t('somethingWrong'));
     } finally {
@@ -92,6 +100,29 @@ export default function Support() {
               <T weight="bold" size={15} style={{ color: colors.bg }}>{t('send')}</T>
               {busy ? <ActivityIndicator color={colors.bg} /> : <Icon name="arrow-forward" size={20} color={colors.bg} />}
             </Press>
+
+            {mine.length ? (
+              <View style={{ marginTop: 44 }}>
+                <T weight="bold" size={22} style={{ marginBottom: 6 }}>{t('myTickets')}</T>
+                {mine.map((tk) => (
+                  <Press key={tk.id} onPress={() => router.push(`/ticket/${tk.id}`)} scaleTo={0.98}
+                    style={[row, { alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={[row, { alignItems: 'center', gap: 8 }]}>
+                        <T weight="bold" size={15}>{t('ticketNumber', { n: tk.id })}</T>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: tk.status === 'closed' ? colors.raised : tk.lastFrom === 'luka' ? colors.text : colors.raised }}>
+                          <T weight="bold" size={11} style={{ color: tk.status !== 'closed' && tk.lastFrom === 'luka' ? colors.bg : colors.muted }}>
+                            {tk.status === 'closed' ? t('ticketClosed') : tk.lastFrom === 'luka' ? t('ticketReplied') : tk.status === 'in_progress' ? t('ticketInProgress') : t('ticketOpen')}
+                          </T>
+                        </View>
+                      </View>
+                      <T muted size={13} numberOfLines={1}>{tk.preview}</T>
+                    </View>
+                    <Icon name="chevron-forward" size={18} color={colors.muted} flip />
+                  </Press>
+                ))}
+              </View>
+            ) : null}
           </>
         )}
       </ScrollView>

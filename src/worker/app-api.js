@@ -111,8 +111,13 @@ export async function handleAppApi(request, env, url) {
         const last = (await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0;
         return reply({ last: Number(last), alerts: [] });
       }
-      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,created_at&id=gt.' + Math.floor(after) + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
-      const last = rows.length ? rows[rows.length - 1].id : after;
+      // Alerts for everyone, plus this listener's own (replies to their support tickets).
+      const me = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const whose = me ? '&or=(listener_id.is.null,listener_id.eq.' + Number(me.id) + ')' : '&listener_id=is.null';
+      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
+      // Where to start next time: the newest alert of all, so other people's alerts are skipped too.
+      const newest = Number((await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0);
+      const last = rows.length >= 20 ? rows[rows.length - 1].id : Math.max(after, newest);
       return new Response(JSON.stringify({ last: Number(last), alerts: rows }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
     // Audio files for YouTube frequencies, filled in by the "Pull audio" workflow so they play natively
@@ -140,6 +145,45 @@ export async function handleAppApi(request, env, url) {
       return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
     // "Help and support" inside the app: a ticket in LuKa Studio, the same as the website's contact form.
+    // The listener's own tickets: the list, one conversation, and replying from the app.
+    if (path === '/api/app/support' && method === 'GET') {
+      const listener = await listenerFrom(request, db);
+      if (!listener) return fail('Sign in first.', 401);
+      const rows = (await db.select('tickets', 'select=id,status,message,user_replies,created_at,updated_at&listener_id=eq.' + Number(listener.id) + '&order=updated_at.desc&limit=50')) || [];
+      return reply({ tickets: rows.map((tk) => {
+        let list = []; try { list = JSON.parse(tk.user_replies || '[]'); } catch { /* none */ }
+        if (!Array.isArray(list)) list = [];
+        const lastOne = list[list.length - 1];
+        return { id: tk.id, status: tk.status, preview: String((lastOne?.message) || tk.message || '').slice(0, 120), lastFrom: lastOne && (lastOne.sender === 'admin' || lastOne.type === 'admin') ? 'luka' : 'me', createdAt: tk.created_at, updatedAt: tk.updated_at };
+      }) });
+    }
+    const ticketMatch = path.match(/^\/api\/app\/support\/(\d+)(\/reply)?$/);
+    if (ticketMatch) {
+      const listener = await listenerFrom(request, db);
+      if (!listener) return fail('Sign in first.', 401);
+      const id = Number(ticketMatch[1]);
+      const tk = (await db.select('tickets', 'select=*&id=eq.' + id + '&listener_id=eq.' + Number(listener.id) + '&limit=1'))?.[0];
+      if (!tk) return fail('Not found.', 404);
+      let list = []; try { list = JSON.parse(tk.user_replies || '[]'); } catch { /* none */ }
+      if (!Array.isArray(list)) list = [];
+      if (!ticketMatch[2] && method === 'GET') {
+        const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
+        if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
+        for (const r of list) messages.push({ from: r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', at: r.at });
+        messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
+        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image) })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (ticketMatch[2] && method === 'POST') {
+        if (tk.status === 'closed') return fail('This ticket is closed.', 400);
+        const message = text((await body(request)).message, 5000);
+        if (!message) return fail('Write your message.', 400);
+        if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
+        list.push({ sender: 'visitor', message, image_url: '', at: new Date().toISOString() });
+        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: 'open', updated_at: new Date().toISOString() }, { returning: false });
+        return reply({ ok: true });
+      }
+      return fail('Not found.', 404);
+    }
     if (path === '/api/app/support' && method === 'POST') {
       // Sent from the listener's own account: the ticket shows their picture, name and badge.
       const listener = await listenerFrom(request, db);

@@ -1751,7 +1751,7 @@ export default {
             const body = await request.json();
             const id = Number(ticketMatch[1]);
             const supabase = createSupabase(env);
-            const existing = await supabase.select('tickets','select=id,status,user_replies&id=eq.'+id+'&limit=1');
+            const existing = await supabase.select('tickets','select=id,status,user_replies,listener_id&id=eq.'+id+'&limit=1');
             const ticket = existing?.[0];
             if (!ticket) return json({ error:'التذكرة غير موجودة' },404);
 
@@ -1785,6 +1785,11 @@ export default {
             }
             if (!saved || (values.status && saved.status !== values.status)) {
               return json({ error:'لم يتم حفظ التغييرات في قاعدة البيانات. أعد المحاولة.' },500);
+            }
+            // A ticket sent from the app: tell that listener on their phone that LuKa replied.
+            if (ticket.listener_id && values.admin_reply_at) {
+              const preview = String(values.admin_reply || 'صورة').replace(/\s+/g, ' ').slice(0, 140);
+              await supabase.insert('app_alerts', { title: 'رد عليك LuKa Studio', body: 'تذكرة #' + id + ': ' + preview, listener_id: Number(ticket.listener_id), ticket_id: id }, { returning: false }).catch(() => {});
             }
             await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
             return json({ ok: true, status:saved.status || values.status || ticket.status });

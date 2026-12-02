@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
+import * as SecureStore from './secure';
 
 const LAST = 'luka.alerts.last';
 const TASK = 'luka-check-alerts';
@@ -32,16 +33,21 @@ export function checkAlerts(): Promise<number> {
         await AsyncStorage.setItem(LAST, String(last || 0));
         return 0;
       }
-      const { last, alerts } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`);
+      // Signed in: the listener's own alerts come too (LuKa replied to their support ticket).
+      const token = await SecureStore.getItemAsync('luka.session').catch(() => null);
+      const { last, alerts: all } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
       await AsyncStorage.setItem(LAST, String(last || saved));
-      if (!alerts.length || !(await alertsOn())) return 0;
+      // Replies to a ticket always show; new releases only while their switch is on.
+      const releasesOn = await alertsOn();
+      const alerts = all.filter((a) => a.ticket_id || releasesOn);
+      if (!alerts.length) return 0;
       const { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') return 0;
       // Many at once (a batch of new songs): the latest few, then one line for the rest.
       const shown = alerts.slice(-3);
       for (const alert of shown) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.item_id ? { itemId: alert.item_id } : {} },
+          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.item_id ? { itemId: alert.item_id } : {} },
           trigger: null,
         });
       }
@@ -94,9 +100,12 @@ export function startAlerts() {
 /** The old push sign-up is no longer needed; kept so older code keeps working. */
 export async function registerForAlerts(_token: string | null) { /* alerts come from the app itself now */ }
 
-export function onAlertOpened(handler: (itemId: number) => void) {
+export function onAlertOpened(handler: (itemId: number) => void, onTicket?: (ticketId: number) => void) {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const itemId = Number((response.notification.request.content.data as any)?.itemId);
+    const data = response.notification.request.content.data as any;
+    const ticketId = Number(data?.ticketId);
+    if (ticketId && onTicket) { onTicket(ticketId); return; }
+    const itemId = Number(data?.itemId);
     if (itemId) handler(itemId);
   });
   return () => subscription.remove();
