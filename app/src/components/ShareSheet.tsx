@@ -11,9 +11,12 @@ import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { Cover, Icon, Press, T } from './ui';
 
-let openSheet: ((track: Track) => void) | null = null;
+// One sheet in the app's root, and one inside the full-screen player (a sheet from the root can't
+// show on top of the player on iPhone). The newest one mounted is used.
+const sheets: ((track: Track) => void)[] = [];
 /** Opens the share sheet for a frequency (falls back to the phone's own share box before it is ready). */
 export function shareTrack(track: Track) {
+  const openSheet = sheets[sheets.length - 1];
   if (openSheet) openSheet(track);
   else Share.share({ message: `${track.title}\n${API_BASE}/f/${track.id}` });
 }
@@ -37,8 +40,9 @@ export function ShareSheetHost() {
   const p = useSharedValue(0);
 
   useEffect(() => {
-    openSheet = (next) => { setTrack(next); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
-    return () => { openSheet = null; };
+    const openSheet = (next: Track) => { setTrack(next); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    sheets.push(openSheet);
+    return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => { p.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); }); };
@@ -59,6 +63,7 @@ export function ShareSheetHost() {
   const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void }[] = [
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
+    { key: 'threads', label: 'Threads', icon: 'logo-threads', bg: '#000000', onPress: () => open('barcelona://create?text=' + enc(text + '\n' + link), 'https://www.threads.net/intent/post?text=' + enc(text + '\n' + link)) },
     { key: 'x', label: 'X', icon: 'logo-x', bg: '#000000', onPress: () => open('https://x.com/intent/post?text=' + enc(text) + '&url=' + enc(link)) },
     { key: 'telegram', label: 'Telegram', icon: 'paper-plane', bg: '#2aabee', onPress: () => open('https://t.me/share/url?url=' + enc(link) + '&text=' + enc(text)) },
     { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => Share.share({ message: text + '\n' + link, url: link }) },

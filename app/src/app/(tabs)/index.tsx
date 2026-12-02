@@ -36,7 +36,10 @@ export default function Home() {
   const pool = useMemo(() => (chip === 'all' ? catalog.tracks : catalog.tracks.filter((item) => item.kind === chip)), [chip, catalog.tracks]);
   const recent = player.history.map((id) => catalog.byId(id)).filter((item): item is Track => Boolean(item && item.kind !== 'video' && (chip === 'all' || item.kind === chip)));
   // Quick tiles: what was played last, topped up with the newest songs.
-  const quick = [...recent, ...[...pool].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((x) => !recent.includes(x))].slice(0, 6);
+  // Sorted once per catalog change, not on every redraw.
+  const newest = useMemo(() => [...pool].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30), [pool]);
+  const newestFrequencies = useMemo(() => catalog.tracks.filter((x) => x.kind === 'frequency').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20), [catalog.tracks]);
+  const quick = [...recent, ...newest.filter((x) => !recent.includes(x))].slice(0, 6);
   const play = (list: Track[], id: number) => player.playList(list, id);
 
   const section = (id: SectionId) => {
@@ -89,7 +92,7 @@ export default function Home() {
       }
       case 'frequency': {
         // The newest 20 on Home; the whole list is one tap away. Drawing every frequency froze the app.
-        const list = [...catalog.tracks.filter((x) => x.kind === 'frequency')].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20);
+        const list = newestFrequencies;
         return list.length ? (
           <Shelf key={id} title={t('frequencies')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'frequency' } })}>
             {list.map((item) => <Card key={item.id} track={item} onPress={() => play(list, item.id)} />)}
