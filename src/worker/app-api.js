@@ -139,6 +139,30 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
       return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes
+    // (channel link, or the YouTube Music / Topic link when there is no channel) and saves them here.
+    if (path === '/api/app/subscribers/targets' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
+      return reply({ artists: (rows || []).map((a) => ({ id: a.id, url: a.channel_id ? 'https://www.youtube.com/channel/' + a.channel_id : (a.channel_url || a.topic_url) })) });
+    }
+    if (path === '/api/app/subscribers' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).filter((x) => Number(x.id) && Number(x.subscribers) > 0).slice(0, 200);
+      const at = new Date().toISOString();
+      for (const item of items) await db.update('app_artists', 'id=eq.' + Number(item.id), { subscribers: Math.round(Number(item.subscribers)), subscribers_at: at }, { returning: false });
+      return reply({ saved: items.length });
+    }
+    // The numbers under an artist's name, read again while their page is open.
+    const audienceMatch = path.match(/^\/api\/app\/artists\/(\d+)\/audience$/);
+    if (audienceMatch && method === 'GET') {
+      const id = Number(audienceMatch[1]);
+      const [a, l] = await Promise.all([
+        db.select('app_artists', 'select=subscribers&id=eq.' + id + '&limit=1').catch(() => []),
+        db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + id + '&limit=1').catch(() => []),
+      ]);
+      return new Response(JSON.stringify({ subscribers: Number(a?.[0]?.subscribers) || 0, listeners: Number(l?.[0]?.listeners) || 0 }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
+    }
     // Upright videos (Shorts): their usual thumbnails are the picture squeezed between black bars.
     // The workflow swaps in YouTube's full upright picture when it exists.
     if (path === '/api/app/covers/pending' && method === 'GET') {
