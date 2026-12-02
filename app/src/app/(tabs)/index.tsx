@@ -48,6 +48,9 @@ export default function Home() {
     switch (id) {
       case 'artist': return (
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
+          {onlyFollowing && !catalog.artists.some((a) => account.isFollowing(a.id)) ? (
+            <T muted size={14} style={{ width: '100%', textAlign: 'center', paddingVertical: 40 }}>{t('noFollowsYet')}</T>
+          ) : null}
           {(onlyFollowing ? catalog.artists.filter((a) => account.isFollowing(a.id)) : catalog.artists).map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 140, alignItems: 'center', gap: 8 }}>
               <Avatar name={a.name} uri={a.avatar || a.cover} size={140} />
@@ -148,7 +151,7 @@ export default function Home() {
                 </View>
               )}
             </Press>
-            {key === 'artists' && chip === 'artists' && account.follows.length ? (
+            {key === 'artists' && chip === 'artists' ? (
               <Animated.View entering={FadeIn.duration(260)}>
                 <Press onPress={() => setOnlyFollowing(!onlyFollowing)} scaleTo={0.92}>
                   <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: onlyFollowing ? colors.accent : colors.raised }}>

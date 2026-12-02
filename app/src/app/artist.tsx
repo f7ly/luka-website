@@ -52,9 +52,14 @@ export default function Artist() {
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
-        <View style={[row, { position: 'absolute', left: 16, right: 16, bottom: 14, gap: 10, alignItems: 'flex-end' }]}>
-          <T weight="bold" size={artist.name.length > 18 ? 34 : 44} numberOfLines={2} style={{ color: '#fff', flexShrink: 1, lineHeight: artist.name.length > 18 ? 44 : 56, paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>{artist.name}</T>
-          {artist.verified || artist.owner ? <View style={{ marginBottom: artist.name.length > 18 ? 10 : 14 }}><VerifiedBadge size={22} owner={artist.owner} /></View> : null}
+        {/* The badge sits right after the last word of the name, on the same line, whatever its length. */}
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14 }}>
+          <T weight="bold" size={artist.name.length > 18 ? 34 : 44} numberOfLines={2} style={{ color: '#fff', lineHeight: artist.name.length > 18 ? 44 : 56, paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
+            {artist.name}
+            {artist.verified || artist.owner ? (
+              <T size={artist.name.length > 18 ? 34 : 44}>{'\u00A0'}<View style={{ width: 26, height: 26, transform: [{ translateY: artist.name.length > 18 ? 3 : 1 }] }}><VerifiedBadge size={24} owner={artist.owner} /></View></T>
+            ) : null}
+          </T>
         </View>
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
