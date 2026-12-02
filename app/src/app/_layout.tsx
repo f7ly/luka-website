@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Intro } from '../components/Intro';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
@@ -75,6 +76,7 @@ export default function RootLayout() {
               <PlayerProvider>
                 <TrackMenuProvider>
                   <Shell />
+                  <Intro />
                 </TrackMenuProvider>
               </PlayerProvider>
             </AccountProvider>
