@@ -24,8 +24,6 @@ export default function Library() {
         <T weight="bold" size={26}>{t('yourLibrary')}</T>
         <View style={[row, { gap: 18 }]}>
           <Press onPress={newList} hitSlop={10}><Icon name="add" size={28} /></Press>
-          <Press onPress={() => router.push(account.listener ? '/profile' : '/account')} hitSlop={10}><Icon name="person-circle-outline" size={28} /></Press>
-          <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={25} /></Press>
         </View>
       </View>
 

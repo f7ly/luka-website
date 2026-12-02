@@ -6,7 +6,7 @@ import { TextInput, View } from 'react-native';
 import { Page } from '../../components/Page';
 import { useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
-import { Cover, Icon, Press, T, useRow } from '../../components/ui';
+import { Avatar, Cover, Icon, Press, T, useRow } from '../../components/ui';
 import { useCatalog } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
 
@@ -22,16 +22,24 @@ export default function Search() {
   const results = useMemo(() => {
     const q = normal(query);
     if (!q) return [];
-    return catalog.all.filter((item) => normal(item.title).includes(q) || normal(item.description).includes(q));
-  }, [query, catalog.all]);
+    // Only what can actually play, so a result never leads to nothing.
+    return [...catalog.tracks, ...catalog.videos].filter((item) => normal(item.title).includes(q) || normal(item.description).includes(q) || normal(catalog.artistOf(item).name).includes(q));
+  }, [query, catalog]);
+  const people = useMemo(() => (query ? catalog.artists.filter((a) => normal(a.name).includes(normal(query))) : []), [query, catalog.artists]);
   const tracks = results.filter((item) => item.kind !== 'video');
   const videos = results.filter((item) => item.kind === 'video');
 
+  // Browse: only what actually has something in it, then one tile per artist in their cover's colour.
+  const paint = (c: string): [string, string] => [c, '#111214'];
   const tiles: { label: string; colors: [string, string]; go: () => void }[] = [
-    { label: t('frequencies'), colors: ['#3a3d44', '#15161a'], go: () => router.push({ pathname: '/collection', params: { kind: 'frequency' } }) },
-    { label: t('songs'), colors: ['#5a5f69', '#1d1f24'], go: () => router.push({ pathname: '/collection', params: { kind: 'audio' } }) },
-    { label: t('exclusives'), colors: ['#2a2c31', '#000000'], go: () => router.push('/exclusives') },
-    { label: t('about'), colors: ['#77706a', '#24211f'], go: () => router.push('/artist') },
+    { label: t('frequencies'), colors: ['#3a3d44', '#15161a'] as [string, string], go: () => router.push({ pathname: '/collection', params: { kind: 'frequency' } }) },
+    ...(catalog.tracks.some((x) => x.fromRelease) ? [{ label: t('releases'), colors: ['#5a5f69', '#1d1f24'] as [string, string], go: () => router.push({ pathname: '/collection', params: { kind: 'release' } }) }] : []),
+    ...(catalog.videos.length ? [{ label: t('exclusives'), colors: ['#2a2c31', '#000000'] as [string, string], go: () => router.push('/exclusives') }] : []),
+    ...catalog.artists.map((a) => ({
+      label: a.name,
+      colors: paint(catalog.tracks.find((x) => x.artistId === a.id && x.color)?.color || '#4a4d55'),
+      go: () => router.push({ pathname: '/artist', params: { id: String(a.id) } }),
+    })),
   ];
 
   return (
@@ -64,10 +72,19 @@ export default function Search() {
             ))}
           </View>
         </>
-      ) : !results.length ? (
+      ) : !results.length && !people.length ? (
         <T muted style={{ padding: 24, textAlign: 'center' }}>{t('noResults')}</T>
       ) : (
         <View style={{ marginTop: 14 }}>
+          {people.map((a) => (
+            <Press key={'a' + a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
+              <Avatar name={a.name} uri={a.avatar || a.cover} size={50} />
+              <View style={{ flex: 1 }}>
+                <T weight="medium" size={16} numberOfLines={1}>{a.name}</T>
+                <T muted size={13}>{t('artistLabel')}</T>
+              </View>
+            </Press>
+          ))}
           {tracks.map((track) => <TrackRow key={track.id} track={track} list={tracks} onMenu={menu.open} />)}
           {videos.map((video) => (
             <Press key={video.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(video.id) } })} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>

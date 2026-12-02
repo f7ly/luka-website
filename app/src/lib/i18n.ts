@@ -40,7 +40,7 @@ const words = {
   delete: ['Delete', 'حذف'],
   removeFromPlaylist: ['Remove from this playlist', 'شيله من القائمة'],
   added: ['Added', 'انضاف'],
-  searchHint: ['Songs, frequencies, videos', 'أغاني، ترددات، فيديوهات'],
+  searchHint: ['Frequencies, artists', 'ترددات، فنانين'],
   noResults: ['Nothing matches that.', 'ما لقينا شي بهالاسم.'],
   browse: ['Browse', 'تصفّح'],
   playlists: ['Playlists', 'القوائم'],

@@ -16,10 +16,12 @@ export default function Collection() {
   const player = usePlayer();
   const list = kind === 'recent'
     ? player.history.map((id) => catalog.byId(id)).filter((item): item is Track => Boolean(item && item.kind !== 'video'))
-    : catalog.tracks.filter((item) => item.kind === (kind === 'frequency' ? 'frequency' : 'audio'));
+    : kind === 'release' ? catalog.tracks.filter((item) => item.fromRelease)
+    : kind === 'frequency' ? catalog.tracks
+    : catalog.tracks.filter((item) => item.kind === 'audio');
   return (
     <Page inTabs={false} top={false}>
-      <ListHeader title={t(kind === 'recent' ? 'recents' : kind === 'frequency' ? 'frequencies' : 'songs')} subtitle={t('tracks', { n: list.length })} cover={list[0]?.cover} list={list} />
+      <ListHeader title={t(kind === 'recent' ? 'recents' : kind === 'release' ? 'releases' : kind === 'frequency' ? 'frequencies' : 'songs')} subtitle={t('tracks', { n: list.length })} cover={list[0]?.cover} list={list} />
       {list.map((track, i) => <TrackRow key={track.id} track={track} list={list} number={i + 1} onMenu={menu.open} />)}
     </Page>
   );
