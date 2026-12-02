@@ -38,6 +38,10 @@ export type Artist = {
   verified: boolean;
   owner: boolean;
   links: { label: string; url: string }[];
+  /** YouTube subscribers of the artist's channel (0 for YouTube Music / Topic artists). */
+  subscribers: number;
+  /** Phones that played the artist in the app in the last 28 days. */
+  listeners: number;
 };
 
 const YOUTUBE = /(^|\.)youtube\.com$|^youtu\.be$/;
@@ -101,10 +105,12 @@ function toArtist(row: any): Artist {
     verified: Boolean(Number(row.verified)),
     owner: Boolean(Number(row.owner)),
     links,
+    subscribers: Number(row.subscribers) || 0,
+    listeners: Number(row.listeners) || 0,
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [] };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0 };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {

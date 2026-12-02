@@ -11,6 +11,7 @@ import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { Shelf } from '../components/Shelf';
 import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -36,13 +37,25 @@ export default function Artist() {
   const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
+  const account = useAccount();
+  const following = account.isFollowing(artist.id);
+  // Like Spotify's "monthly listeners": YouTube subscribers for channel artists (refreshed on every
+  // sync), listeners in the app for YouTube Music / Topic artists.
+  const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n));
+  const audience = artist.subscribers > 0 ? t('subscribersCount', { n: short(artist.subscribers) }) : artist.listeners > 0 ? t('monthlyListeners', { n: short(artist.listeners) }) : '';
+  const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
 
   return (
     <Page inTabs={false} top={false}>
       {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
       <View style={{ width: screen.width, height: Math.min(screen.width, 520), overflow: 'hidden', backgroundColor: '#1c1d21' }}>
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
-        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} locations={[0, 0.3]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
+        <View style={[row, { position: 'absolute', left: 16, right: 16, bottom: 14, gap: 10, alignItems: 'flex-end' }]}>
+          <T weight="bold" size={artist.name.length > 18 ? 34 : 44} numberOfLines={2} style={{ color: '#fff', flexShrink: 1, lineHeight: artist.name.length > 18 ? 44 : 56, paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>{artist.name}</T>
+          {artist.verified || artist.owner ? <View style={{ marginBottom: artist.name.length > 18 ? 10 : 14 }}><VerifiedBadge size={22} owner={artist.owner} /></View> : null}
+        </View>
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
@@ -51,25 +64,26 @@ export default function Artist() {
         </Press>
       </View>
 
-      {/* The name sits under the photo, never on it, so neither one covers the other. */}
-      <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 6 }}>
-        <T weight="bold" size={34} numberOfLines={2} style={{ lineHeight: 46, paddingTop: 2 }}>{artist.name}</T>
-        {artist.verified || artist.owner ? (
-          <View style={[row, { gap: 8 }]}>
-            <VerifiedBadge size={18} owner={artist.owner} />
-            <T weight="bold" size={14}>{artist.owner ? 'Owner' : t('verifiedArtist')}</T>
-          </View>
+      {audience ? <T muted size={14} style={{ paddingHorizontal: 16, marginTop: 12 }}>{audience}</T> : null}
+
+      {/* Follow, more, shuffle and play, like Spotify. */}
+      <View style={[row, { alignItems: 'center', paddingHorizontal: 16, marginTop: 12, gap: 14 }]}>
+        <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : router.push('/account'))} scaleTo={0.92}
+          style={{ paddingHorizontal: 18, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: following ? colors.text : colors.muted, alignItems: 'center', justifyContent: 'center' }}>
+          <T weight="bold" size={14}>{following ? t('following') : t('followArtist')}</T>
+        </Press>
+        <Press onPress={() => shareArtist(artist)} hitSlop={10} scaleTo={0.85}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
+        <View style={{ flex: 1 }} />
+        {songs.length ? (
+          <>
+            <Press haptic onPress={shuffleAll} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
+            <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
+              style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={26} color={colors.accentText} />
+            </Press>
+          </>
         ) : null}
       </View>
-
-      {/* Nothing to count or play until their first file is ready. */}
-      {songs.length ? <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 10 }]}>
-        <T muted size={14}>{t('tracks', { n: songs.length })}</T>
-        <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
-          style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={26} color={colors.accentText} />
-        </Press>
-      </View> : null}
 
       {songs.length ? <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T> : null}
       {popular.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}

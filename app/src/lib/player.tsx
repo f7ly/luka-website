@@ -5,6 +5,7 @@ import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioP
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
+import { api } from './api';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -117,6 +118,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const current = queue[index] ?? null;
+  // Each song that starts counts the artist's monthly listeners (not in a private session).
+  useEffect(() => {
+    if (!current?.id || prefs.current.privateSession) return;
+    api('/api/app/plays', { method: 'POST', body: { track_id: current.id } }).catch(() => {});
+  }, [current?.id]);
 
   const remember = useCallback((id: number) => {
     if (prefs.current.privateSession) return;

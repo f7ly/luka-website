@@ -313,12 +313,16 @@ export async function handleAppApi(request, env, url) {
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
       const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
-      const [artists, settings, ...pages] = await Promise.all([
-        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
+      const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
+        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
+        db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
         ...[0, 1000, 2000, 3000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
       ]);
       const tracks = pages.flatMap((page) => page || []);
+      // Monthly listeners in the app (phones that played the artist in the last 28 days).
+      const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
+      const artists = (artistRows || []).map((a) => ({ ...a, listeners: heard.get(Number(a.id)) || 0 }));
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
       return new Response(JSON.stringify({ artists: artists || [], tracks, app_config: config }), {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
@@ -337,6 +341,16 @@ export async function handleAppApi(request, env, url) {
       const people = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&id=in.(' + ids.join(',') + ')');
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map(publicListener) });
+    }
+    // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
+    if (path === '/api/app/plays' && method === 'POST') {
+      if (!deviceHash) return reply({ ok: false });
+      const trackId = Number((await body(request)).track_id);
+      const row = trackId ? (await db.select('app_tracks', 'select=artist_id&id=eq.' + trackId + '&limit=1'))?.[0] : null;
+      if (row?.artist_id) {
+        await db.upsert('app_plays', { device_hash: deviceHash, artist_id: Number(row.artist_id), day: new Date().toISOString().slice(0, 10) }, { onConflict: 'device_hash,artist_id,day', returning: false }).catch(() => {});
+      }
+      return reply({ ok: true });
     }
     // Listeners found by name in the app's search (name, picture and badge only, never the email).
     if (path === '/api/app/people' && method === 'GET') {
@@ -1119,6 +1133,22 @@ async function channelInfo(env, link, channelId) {
   return info;
 }
 
+/** How many subscribers a YouTube channel has (0 when hidden or unknown). */
+async function channelSubscribers(env, channelId) {
+  if (env.YOUTUBE_API_KEY) {
+    try {
+      const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'statistics', id: channelId, key: env.YOUTUBE_API_KEY }))).json();
+      const st = res.items?.[0]?.statistics;
+      if (st && !st.hiddenSubscriberCount && Number(st.subscriberCount) > 0) return Number(st.subscriberCount);
+    } catch { /* the page below */ }
+  }
+  const page = await (await ytFetch('https://www.youtube.com/channel/' + channelId + '?hl=en', { headers: { 'accept-language': 'en-US,en' } })).text();
+  const m = page.match(/"(?:content|simpleText)":"([\d.,]+)\s*([KMB]?)\s+subscribers?"/i);
+  if (!m) return 0;
+  const n = parseFloat(m[1].replace(/,/g, ''));
+  return Math.round(n * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase()] || 1));
+}
+
 // A Worker request may only make a limited number of outside calls. Big channels (thousands of videos,
 // dozens of albums) used to run past it and the whole save failed. Each sync gets a budget instead:
 // the newest videos come first, and the rest is picked up by the next hourly check.
@@ -1311,6 +1341,12 @@ async function syncArtist(env, artist, budget = 26) {
     if (!artist.avatar_url && info.avatar) patch.avatar_url = info.avatar;
     if (!artist.cover_url && info.banner) patch.cover_url = info.banner;
     if (!artist.bio && info.bio) patch.bio = info.bio.slice(0, 1500);
+  }
+  // YouTube subscribers of the artist's own channel, shown on their page and refreshed each sync.
+  if (channelId) {
+    ytLeft = Math.max(ytLeft, 2);
+    const subs = await channelSubscribers(env, channelId).catch(() => 0);
+    if (subs > 0) { patch.subscribers = subs; patch.subscribers_at = new Date().toISOString(); }
   }
   await db.update('app_artists', 'id=eq.' + Number(artist.id), patch, { returning: false });
   ytLeft = Math.max(ytLeft, 4); // a little for the shapes and sharp covers of the new videos
