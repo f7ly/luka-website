@@ -141,19 +141,18 @@ export async function handleAppApi(request, env, url) {
     }
     // "Help and support" inside the app: a ticket in LuKa Studio, the same as the website's contact form.
     if (path === '/api/app/support' && method === 'POST') {
+      // Sent from the listener's own account: the ticket shows their picture, name and badge.
+      const listener = await listenerFrom(request, db);
+      if (!listener) return fail('Sign in first.', 401);
       const data = await body(request);
-      const name = text(data.name, 120);
       const message = text(data.message, 5000);
-      if (!name || !message) return fail('Name and message are needed.', 400);
-      const device = String(request.headers.get('x-luka-device') || '');
-      if (!/^[\w-]{32,100}$/.test(device)) return fail('Not allowed.', 403);
-      // At most 5 messages from one phone in 10 minutes.
-      const hash = await sha256('device:' + device);
+      if (!message) return fail('Write your message.', 400);
+      // At most 5 messages from one account in 10 minutes.
       const since = new Date(Date.now() - 600000).toISOString();
-      const recent = await db.select('tickets', 'select=id&device_hash=eq.' + hash + '&created_at=gt.' + since).catch(() => []);
+      const recent = await db.select('tickets', 'select=id&listener_id=eq.' + Number(listener.id) + '&created_at=gt.' + since).catch(() => []);
       if ((recent || []).length >= 5) return fail('Too many messages, try again in a few minutes.', 429);
       const now = new Date().toISOString();
-      const rows = await db.insert('tickets', { name, email: '', subject: 'inquiry', message: message + '\n\n— LuKaMusic app', image_url: '', status: 'open', device_hash: hash, created_at: now, updated_at: now });
+      const rows = await db.insert('tickets', { name: listener.name || 'Listener', email: '', subject: 'inquiry', message, image_url: '', status: 'open', listener_id: Number(listener.id), created_at: now, updated_at: now });
       return reply({ ok: true, ticketId: Number(rows?.[0]?.id) || 0 });
     }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes

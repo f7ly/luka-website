@@ -164,6 +164,7 @@ export default {
   "{n} sources could not load. The rest of the page is up to date.": "تعذّر تحميل {n} من المصادر. بقية الصفحة محدّثة.",
   "Messages waiting": "تذاكر تنتظرك",
   "Visitors are waiting for your reply": "ناس ينتظرون ردك",
+  "From the app": "من التطبيق",
   "Every message has a reply": "رديت على الكل",
   "Drafts": "مسودات",
   "Saved but not on the website yet": "محفوظة وما نزلت الموقع",

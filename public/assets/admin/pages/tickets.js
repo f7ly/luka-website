@@ -12,6 +12,14 @@ let tickets = [];
 
 const canEditReplies = () => ['owner', 'admin', 'support'].includes(role());
 
+// Tickets from the app: the listener's picture, name and badge.
+function listenerHead(person) {
+  const pic = /^\/media\//.test(person.avatar || '')
+    ? html`<img class="ticket-card-avatar" src="${person.avatar}" alt="">`
+    : html`<span class="ticket-card-avatar">${(person.name || '?').slice(0, 1).toUpperCase()}</span>`;
+  return html`${pic}<span>${person.name}</span>${person.verified ? html`<svg class="ticket-card-badge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#4cb3ff"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}<small class="ticket-card-from">${t('From the app')}</small>`;
+}
+
 function card(ticket) {
   const waiting = isWaiting(ticket);
   const id = String(ticket.id);
@@ -20,7 +28,7 @@ function card(ticket) {
     <article class="ticket-card ${waiting ? 'is-waiting' : ''}">
       <div class="ticket-card-main">
         <div class="ticket-card-top"><span class="ticket-number">#${id}</span>${badge(waiting ? 'waiting' : ticket.status)}</div>
-        <h3>${ticket.name || t('Visitor')}</h3>
+        <h3 class="ticket-card-who">${ticket.listener ? listenerHead(ticket.listener) : (ticket.name || t('Visitor'))}</h3>
         <p class="ticket-card-preview">${preview || t('No message text')}</p>
         <div class="ticket-card-foot">
           <span>${t('{n} replies', { n: num(replies(ticket).length) })}</span>

@@ -61,11 +61,18 @@
       renderTicket(data.ticket,isAdmin);
     }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رابط التذكرة.');}
   }
-  function buildMessage({name,time,message,image_url,type}){
+  // A listener writing from the app: their round picture, name and blue badge beside the message.
+  const BADGE='<svg class="ticket-badge" viewBox="0 0 24 24" aria-label="موثّق"><circle cx="12" cy="12" r="11" fill="#4cb3ff"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function who(person,name){
+    if(!person)return '<span>'+escapeHtml(name)+'</span>';
+    const pic=/^\/media\//.test(person.avatar||'')?'<img class="ticket-avatar" src="'+escapeHtml(person.avatar)+'" alt="" loading="lazy">':'<span class="ticket-avatar ticket-avatar-letter">'+escapeHtml((person.name||'?').slice(0,1).toUpperCase())+'</span>';
+    return '<span class="ticket-person">'+pic+'<b>'+escapeHtml(person.name||name)+'</b>'+(person.verified?BADGE:'')+'<small>من التطبيق</small></span>';
+  }
+  function buildMessage({name,time,message,image_url,type,person}){
     image_url=safeImage(image_url);
     return '<article class="message '+type+'"><div class="bubble"><div class="message-body">'+escapeHtml(message||'')+'</div>'+
       (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</div>'+
-      '<div class="message-head"><span>'+escapeHtml(name)+'</span><time class="message-time">'+formatTime(time)+'</time></div></article>';
+      '<div class="message-head">'+who(person,name)+'<time class="message-time">'+formatTime(time)+'</time></div></article>';
   }
   function renderTicket(ticket,isAdmin){
     errorView?.classList.add('hidden');
@@ -80,12 +87,12 @@
 
     let replies=[];
     try{replies=JSON.parse(ticket.user_replies||'[]');if(!Array.isArray(replies))replies=[];}catch{}
-    const messages=[{name:ticket.name||'زائر',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user'}];
+    const messages=[{name:ticket.name||'زائر',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user',person:ticket.listener}];
     const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
     if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
     replies.forEach(reply=>{
       const isAdminReply=reply.sender==='admin'||reply.type==='admin';
-      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user'});
+      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user',person:isAdminReply?null:ticket.listener});
     });
     messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
     $('#conversation').innerHTML=messages.map(buildMessage).join('');

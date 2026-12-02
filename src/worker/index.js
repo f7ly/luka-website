@@ -728,6 +728,16 @@ async function previewPlatformLink(rawValue) {
 // ==========================================
 // Main Worker
 // ==========================================
+
+// Tickets sent from the app carry the listener's account: their picture, name and badge.
+async function withListeners(supabase, tickets) {
+  const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
+  if (!ids.length) return tickets || [];
+  const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
+  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: Boolean(Number(p.verified)) }]));
+  return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1099,7 +1109,7 @@ export default {
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
-          return json({ ticket });
+          return json({ ticket: (await withListeners(supabase, [ticket]))[0] });
         } catch (err) {
           console.error('Public ticket lookup failed:', String(err?.message || err).slice(0,180));
           return json({ error: 'تعذر تحميل التذكرة. حاول مرة أخرى.' }, 500);
@@ -1727,7 +1737,7 @@ export default {
         if (path === '/api/admin/tickets' && request.method === 'GET') {
           try {
             const supabase = createSupabase(env);
-            const tickets = await supabase.select('tickets','select=*&order=created_at.desc');
+            const tickets = await withListeners(supabase, await supabase.select('tickets','select=*&order=created_at.desc'));
             return json({ tickets });
           } catch (err) {
             return json({ tickets: [], error: cleanText(err.message,240) }, 500);
