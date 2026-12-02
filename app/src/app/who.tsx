@@ -22,9 +22,9 @@ export default function Who() {
     if (ok) router.replace('/');
     else router.push({ pathname: '/account', params: { email } });
   };
-  const remove = (token: string, name: string) => Alert.alert(name, t('removeAccountAsk'), [
+  const remove = (id: number, name: string) => Alert.alert(name, t('removeAccountAsk'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('removeAccount'), style: 'destructive', onPress: () => { account.forget(token); } },
+    { text: t('removeAccount'), style: 'destructive', onPress: () => { account.forget(id); } },
   ]);
 
   return (
@@ -35,7 +35,7 @@ export default function Who() {
       </View>
       {account.saved.map((entry, i) => (
         <Animated.View key={entry.listener.id} entering={FadeInDown.delay(i * 70).duration(420)}>
-          <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.token, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
+          <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.listener.id, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
             <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
             <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
               <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>

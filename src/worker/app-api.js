@@ -106,18 +106,13 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/audio/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       // Only artists who agreed (their own channel or a written OK) get their sound copied.
-      const okArtists = ((await db.select('app_artists', 'select=id&audio_ok=eq.1')) || []).map((a) => a.id);
+      const okArtists = ((await db.select('app_artists', 'select=id,sort_order&audio_ok=eq.1&order=sort_order.asc,id.asc')) || []).map((a) => a.id);
       if (!okArtists.length) return reply({ tracks: [] });
-      const rows = await db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=in.(' + okArtists.join(',') + ')&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=1000');
-      // Take turns between artists (newest first for each), so every new artist shows up in the app
-      // after the first run instead of waiting behind one artist's 500 songs.
-      const byArtist = new Map();
-      for (const row of rows || []) { if (!byArtist.has(row.artist_id)) byArtist.set(row.artist_id, []); byArtist.get(row.artist_id).push(row); }
-      const queues = [...byArtist.values()];
-      const turns = [];
-      for (let round = 0; turns.length < 300 && queues.some((q) => q.length > round); round++) {
-        for (const q of queues) if (q[round] && turns.length < 300) turns.push(q[round]);
-      }
+      // In order, one artist at a time: the artist with the fewest songs left goes first, so each
+      // artist is finished before the next starts. Artists already complete have nothing left and
+      // are never touched (only songs with no file are listed).
+      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
+      const turns = lists.filter((list) => list.length).sort((a, b) => a.length - b.length).flat().slice(0, 300);
       return reply({ tracks: turns });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
@@ -157,6 +152,8 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_tracks', 'select=id,youtube_id,media_url&id=eq.' + id + '&limit=1');
       const track = rows?.[0];
       if (!track?.youtube_id) return fail('Not found.', 404);
+      // Already has its file: leave it as it is.
+      if (track.media_url) return reply({ ok: true, media_url: track.media_url, kept: true });
       const bytes = await request.arrayBuffer();
       if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
       const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
@@ -280,8 +277,31 @@ export async function handleAppApi(request, env, url) {
       });
     }
 
+    // "Who's listening?": the accounts used on this phone. The phone proves itself with its own
+    // random secret (x-luka-device); only the hash is kept.
+    const deviceSecret = String(request.headers.get('x-luka-device') || '');
+    const deviceHash = /^[\w-]{32,100}$/.test(deviceSecret) ? await sha256('device:' + deviceSecret) : '';
+    if (path === '/api/app/device/accounts' && method === 'GET') {
+      if (!deviceHash) return fail('Missing device.', 400);
+      const rows = await db.select('app_devices', 'select=listener_id,last_seen&device_hash=eq.' + encodeURIComponent(deviceHash) + '&order=last_seen.desc&limit=12');
+      const ids = (rows || []).map((row) => Number(row.listener_id));
+      if (!ids.length) return reply({ accounts: [] });
+      const people = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&id=in.(' + ids.join(',') + ')');
+      const byId = new Map((people || []).map((p) => [Number(p.id), p]));
+      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map(publicListener) });
+    }
+    if (path.startsWith('/api/app/device/accounts/') && method === 'DELETE') {
+      if (!deviceHash) return fail('Missing device.', 400);
+      await db.remove('app_devices', 'device_hash=eq.' + encodeURIComponent(deviceHash) + '&listener_id=eq.' + Number(path.split('/').pop()), { returning: false });
+      return reply({ ok: true });
+    }
+
     const listener = await listenerFrom(request, db);
     if (!listener) return fail('Sign in first.', 401);
+    if (deviceHash && path === '/api/app/me' && method === 'GET') {
+      // Remember this phone for the account (the app asks for /me on sign-in and when it opens).
+      await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
+    }
     const me = Number(listener.id);
 
     if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });

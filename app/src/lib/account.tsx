@@ -16,7 +16,7 @@ type Account = {
   /** Opens a saved account; false when its session ended (log in again). */
   switchTo: (token: string) => Promise<boolean>;
   /** Takes an account off "Who's listening?" and ends its session. */
-  forget: (token: string) => Promise<void>;
+  forget: (listenerId: number) => Promise<void>;
   /** Brings the saved accounts' names, photos and blue badges up to date. */
   refreshSaved: () => Promise<void>;
   listener: Listener | null;
@@ -97,7 +97,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      try { setSaved(JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => null)) || '[]')); } catch { /* ignore */ }
+      let local: Saved[] = [];
+      try { local = JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => null)) || '[]'); } catch { /* ignore */ }
+      setSaved(local);
+      // The server also knows which accounts were used on this phone (kept even if the app's own list is lost).
+      try {
+        const remote = await Promise.race([
+          api('/api/app/device/accounts'),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), 3000)),
+        ]) as { accounts: Listener[] };
+        const merged = remote.accounts.map((person) => {
+          const mine = local.find((x) => x.listener.id === person.id);
+          return { token: mine?.token || '', listener: person };
+        });
+        for (const entry of local) if (!merged.some((x) => x.listener.id === entry.listener.id)) merged.push(entry);
+        await storeSaved(merged);
+      } catch { /* offline: the phone's own list */ }
       const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       if (current) { setToken(current); await reload(current); }
       setReady(true);
@@ -124,9 +139,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return {
       ready, saved,
       switchTo: async (next) => {
+        if (!next) return false;
         try { await api('/api/app/me', { token: next }); }
         catch (error: any) {
-          if (error?.status === 401) { await storeSaved(saved.filter((x) => x.token !== next)); return false; }
+          if (error?.status === 401) { await storeSaved(saved.map((x) => (x.token === next ? { ...x, token: '' } : x))); return false; }
           // Offline: open it anyway with the saved name.
         }
         await SecureStore.setItemAsync(TOKEN_KEY, next);
@@ -136,16 +152,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         await reload(next);
         return true;
       },
-      forget: async (old) => {
-        try { await api('/api/app/logout', { method: 'POST', token: old }); } catch { /* gone from the phone anyway */ }
-        await storeSaved(saved.filter((x) => x.token !== old));
+      forget: async (id) => {
+        const entry = saved.find((x) => x.listener.id === id);
+        await api(`/api/app/device/accounts/${id}`, { method: 'DELETE' }).catch(() => {});
+        if (entry?.token) await api('/api/app/logout', { method: 'POST', token: entry.token }).catch(() => {});
+        await storeSaved(saved.filter((x) => x.listener.id !== id));
       },
       refreshSaved: async () => {
-        const fresh = await Promise.all(saved.map(async (entry) => {
-          try { const me = await api('/api/app/me', { token: entry.token }); return { ...entry, listener: me.listener }; }
-          catch (error: any) { return error?.status === 401 ? null : entry; }
-        }));
-        await storeSaved(fresh.filter(Boolean) as Saved[]);
+        // Names, photos and blue badges come from the server's list for this phone.
+        try {
+          const { accounts } = await api('/api/app/device/accounts');
+          const fresh = saved.map((entry) => ({ ...entry, listener: (accounts as Listener[]).find((p) => p.id === entry.listener.id) || entry.listener }));
+          await storeSaved(fresh);
+        } catch { /* offline */ }
       },
       listener, token, likes, playlists, reload: () => reload(),
       isLiked: (id) => likes.includes(id),
