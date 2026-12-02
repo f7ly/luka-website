@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, handleAppAdmin, handleAppApi, sharePage, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appleAppSiteAssociation, artistSharePage, handleAppAdmin, handleAppApi, sharePage, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -293,6 +293,7 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
 // Settings used only inside LuKa Studio; never sent to public visitors.
 const PRIVATE_SETTING_KEYS = ['ticket_quick_replies'];
 // Settings only the owner or an admin may change.
+const APP_HOST = 'app.lukahere.com';
 const ADMIN_ONLY_SETTING_KEYS = ['maintenance_mode'];
 function publicSettings(settings) {
   const copy = { ...settings };
@@ -733,6 +734,20 @@ export default {
     const path = url.pathname;
 
     try {
+      // app.lukahere.com belongs to the iPhone app only: its API, song files, shared links and
+      // updates. Nothing of the website (pages, maintenance screen, dashboard) answers here.
+      if (url.hostname === APP_HOST) {
+        if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
+        if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url);
+        const appShare = path.match(/^\/f\/(\d{1,12})\/?$/);
+        if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
+        const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
+        if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
+        if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
+        if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);
+        if (path === '/' || path === '') return appHome(url);
+        if (!path.startsWith('/media/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
+      }
 
       // YouTube OAuth callback — state is single-use and stored server-side.
       if (path === '/api/youtube/oauth/callback' && request.method === 'GET') {

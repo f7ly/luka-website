@@ -8,7 +8,7 @@ import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
-import { Avatar, Cover, Glass, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
@@ -134,9 +134,17 @@ export default function Home() {
         </Press>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
           {chips.map(([key, label]) => (
-            <Press key={key} onPress={() => setChip(key)} scaleTo={0.92}
-              style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: chip === key ? colors.accent : colors.raised }}>
-              <T weight="medium" size={13} style={{ textAlign: 'center', color: chip === key ? colors.accentText : colors.text }}>{label}</T>
+            <Press key={key} onPress={() => setChip(key)} scaleTo={0.92}>
+              {/* Apple's glass for the chips, like Spotify on iOS 26; the chosen one is filled. */}
+              {liquid ? (
+                <Glass radius={16} interactive tint={chip === key ? colors.accent : undefined} style={{ paddingHorizontal: 14, height: 32, justifyContent: 'center' }}>
+                  <T weight="medium" size={13} style={{ textAlign: 'center', color: chip === key ? colors.accentText : colors.text }}>{label}</T>
+                </Glass>
+              ) : (
+                <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: chip === key ? colors.accent : colors.raised }}>
+                  <T weight="medium" size={13} style={{ textAlign: 'center', color: chip === key ? colors.accentText : colors.text }}>{label}</T>
+                </View>
+              )}
             </Press>
           ))}
         </ScrollView>

@@ -1,11 +1,33 @@
-// Talks to the same server as lukahere.com. The app never holds database keys.
+// The app's own server: app.lukahere.com (part of the LuKa project, separate from the website).
+// The app never holds database keys.
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import * as SecureStore from './secure';
 
+const extra = (Constants.expoConfig?.extra as any) || {};
+const configured: string = extra.apiBase || 'https://app.lukahere.com';
+// Used only if the app's address can't be reached (so the app never stops working).
+const FALLBACK = 'https://lukahere.com';
+// Song files and pictures come straight from storage, not through any website.
+const MEDIA_BASE: string = extra.mediaBase || 'https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/';
+const preview = Platform.OS === 'web' && typeof window !== 'undefined' && /lukahere\.com$/.test(window.location.hostname);
 // In the Studio preview the app runs on the website itself, so it asks the same address.
-const configured: string = (Constants.expoConfig?.extra as any)?.apiBase || 'https://lukahere.com';
-export const API_BASE: string = Platform.OS === 'web' && typeof window !== 'undefined' && /lukahere\.com$/.test(window.location.hostname) ? window.location.origin : configured;
+export let API_BASE: string = preview ? window.location.origin : configured;
+
+// Checked once at launch: the app's own address answers, or the fallback is used.
+const reachable = preview || configured === FALLBACK ? Promise.resolve() : (async () => {
+  try {
+    const answer = await Promise.race([
+      fetch(configured + '/api/app/ping', { headers: { accept: 'application/json' } }),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), 3500)),
+    ]);
+    if (!(answer as Response).ok) throw new Error('down');
+  } catch {
+    API_BASE = FALLBACK;
+  }
+})();
+/** Resolves once the app knows which address to use. */
+export const apiReady = () => reachable;
 
 export class ApiError extends Error {
   status: number;
@@ -30,6 +52,7 @@ export function deviceId(): Promise<string> {
 }
 
 export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+  await reachable;
   const response = await fetch(API_BASE + path, {
     method,
     headers: {
@@ -49,5 +72,6 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
 /** Links saved on the server can be site-relative (/media/...). */
 export function absolute(url?: string | null) {
   if (!url) return '';
+  if (url.startsWith('/media/') && !preview) return MEDIA_BASE + url.slice('/media/'.length);
   try { return new URL(url, API_BASE).href; } catch { return ''; }
 }
