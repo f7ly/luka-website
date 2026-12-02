@@ -38,22 +38,26 @@ export default function Artist() {
   return (
     <Page inTabs={false} top={false}>
       {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
-      <View style={{ width: screen.width, height: Math.min(screen.width, 520), justifyContent: 'flex-end', padding: 16, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
+      <View style={{ width: screen.width, height: Math.min(screen.width, 520), overflow: 'hidden', backgroundColor: '#1c1d21' }}>
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
-        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} locations={[0, 0.25, 0.5, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} locations={[0, 0.3]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>
-        <T weight="bold" size={46} numberOfLines={2} style={{ color: '#fff', lineHeight: 54 }}>{artist.name}</T>
+      </View>
+
+      {/* The name sits under the photo, never on it, so neither one covers the other. */}
+      <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 6 }}>
+        <T weight="bold" size={34} numberOfLines={2} style={{ lineHeight: 46, paddingTop: 2 }}>{artist.name}</T>
         {artist.verified || artist.owner ? (
-          <View style={[row, { gap: 8, marginTop: 6 }]}>
-            <VerifiedBadge size={18} onImage owner={artist.owner} />
-            <T weight="bold" size={14} style={{ color: '#fff' }}>{artist.owner ? 'Owner' : t('verifiedArtist')}</T>
+          <View style={[row, { gap: 8 }]}>
+            <VerifiedBadge size={18} owner={artist.owner} />
+            <T weight="bold" size={14}>{artist.owner ? 'Owner' : t('verifiedArtist')}</T>
           </View>
         ) : null}
       </View>
 
-      <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 6 }]}>
+      <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 10 }]}>
         <T muted size={14}>{t('tracks', { n: songs.length })}</T>
         <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
           style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
