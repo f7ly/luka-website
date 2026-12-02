@@ -108,6 +108,11 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_tracks', 'select=id,youtube_id,title&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=60');
       return reply({ tracks: rows || [] });
     }
+    if (path === '/api/app/audio/cookies' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
+      return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     const audioMatch = path.match(/^\/api\/app\/audio\/(\d+)$/);
     if (audioMatch && method === 'PUT') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -407,6 +412,27 @@ export async function handleAppAdmin(request, env, url, role) {
   const db = createSupabase(env);
   const manager = ['owner', 'admin'].includes(role);
   try {
+    // Audio files for YouTube frequencies: how many are done, and the YouTube sign-in the puller uses.
+    if (path === '/api/admin/app/audio' && request.method === 'GET') {
+      const [rows, secret] = await Promise.all([
+        db.select('app_tracks', 'select=id,media_url,youtube_id&published=eq.1&youtube_id=neq.'),
+        db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
+      ]);
+      const list = rows || [];
+      return json({
+        done: list.filter((x) => String(x.media_url || '').startsWith('/media/')).length,
+        total: list.length,
+        cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null,
+      });
+    }
+    if (path === '/api/admin/app/audio/cookies' && request.method === 'PUT') {
+      if (role !== 'owner') return json({ error: 'Only the owner can do this.' }, 403);
+      const value = String((await body(request)).cookies || '').trim();
+      if (value && !/youtube\.com/.test(value)) return json({ error: 'This does not look like a cookies.txt file from YouTube.' }, 400);
+      if (value.length > 200000) return json({ error: 'That file is too big.' }, 400);
+      await db.upsert('app_private', [{ key: 'youtube_cookies', value, updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false });
+      return json({ ok: true });
+    }
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
       const [listeners, tokens, likes, lists] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,created_at&order=created_at.desc&limit=500'),
