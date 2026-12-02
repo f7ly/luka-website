@@ -2,11 +2,12 @@
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { TextInput, View } from 'react-native';
 import { Page } from '../../components/Page';
 import { useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
-import { Avatar, Cover, Icon, Press, T, useRow } from '../../components/ui';
+import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useCatalog } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
 
@@ -76,7 +77,22 @@ export default function Search() {
         <T muted style={{ padding: 24, textAlign: 'center' }}>{t('noResults')}</T>
       ) : (
         <View style={{ marginTop: 14 }}>
-          {people.map((a) => (
+          {/* Like Spotify: the best-matching artist as a big "top result" card. */}
+          {people[0] ? (
+            <Animated.View key={'top' + people[0].id} entering={FadeInDown.duration(550)} style={{ marginHorizontal: 16, marginBottom: 12 }}>
+              <T weight="bold" size={18} style={{ marginBottom: 10 }}>{t('topResult')}</T>
+              <Press haptic onPress={() => router.push({ pathname: '/artist', params: { id: String(people[0].id) } })} scaleTo={0.97}
+                style={{ padding: 16, borderRadius: 12, backgroundColor: colors.raised, gap: 12, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+                <Avatar name={people[0].name} uri={people[0].avatar || people[0].cover} size={96} />
+                <View style={[row, { gap: 6 }]}>
+                  <T weight="bold" size={24} numberOfLines={1} style={{ flexShrink: 1 }}>{people[0].name}</T>
+                  {people[0].verified || people[0].owner ? <VerifiedBadge size={16} owner={people[0].owner} /> : null}
+                </View>
+                <T muted size={13}>{t('artistLabel')}</T>
+              </Press>
+            </Animated.View>
+          ) : null}
+          {people.slice(1).map((a) => (
             <Press key={'a' + a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
               <Avatar name={a.name} uri={a.avatar || a.cover} size={50} />
               <View style={{ flex: 1 }}>
@@ -85,7 +101,7 @@ export default function Search() {
               </View>
             </Press>
           ))}
-          {tracks.map((track) => <TrackRow key={track.id} track={track} list={tracks} onMenu={menu.open} />)}
+          {tracks.slice(0, 60).map((track) => <TrackRow key={track.id} track={track} list={tracks} onMenu={menu.open} />)}
           {videos.map((video) => (
             <Press key={video.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(video.id) } })} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
               <Cover uri={video.cover} ratio={video.coverRatio} size={50} radius={5} />

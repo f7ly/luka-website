@@ -116,6 +116,19 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
       return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // Upright videos (Shorts): their usual thumbnails are the picture squeezed between black bars.
+    // The workflow swaps in YouTube's full upright picture when it exists.
+    if (path === '/api/app/covers/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,artwork_url&artwork_ratio=lt.0.9&youtube_id=neq.&artwork_url=like.*i.ytimg.com*&artwork_url=not.like.*oar*&limit=500');
+      return reply({ tracks: rows || [] });
+    }
+    if (path === '/api/app/covers' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).filter((x) => Number(x.id) && /^https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/oar[\w]*\.jpg$/.test(x.artwork_url)).slice(0, 40);
+      for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { artwork_url: item.artwork_url, color: '' }, { returning: false });
+      return reply({ saved: items.length });
+    }
     // Cover colours for the player background, worked out by the same workflow.
     if (path === '/api/app/colors/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -243,13 +256,17 @@ export async function handleAppApi(request, env, url) {
 
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
-      const [artists, tracks, settings] = await Promise.all([
+      // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
+      // the database hands back at most 1000 rows at a time, which used to cut artists off.
+      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+      const [artists, settings, ...pages] = await Promise.all([
         db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
+        ...[0, 1000, 2000, 3000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
       ]);
+      const tracks = pages.flatMap((page) => page || []);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
-      return new Response(JSON.stringify({ artists: artists || [], tracks: (tracks || []).filter((t) => t.media_url || t.youtube_id), app_config: config }), {
+      return new Response(JSON.stringify({ artists: artists || [], tracks, app_config: config }), {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
       });
     }
