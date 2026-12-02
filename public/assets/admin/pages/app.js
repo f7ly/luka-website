@@ -8,12 +8,12 @@ import { requireSquareCrop } from '../core/cropper.js';
 import { $, fileOf, formValues, html, render } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
-import { can } from '../core/session.js';
+import { can, role } from '../core/session.js';
 import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
 
 const SRC = '/app-preview/';
-const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['alerts', 'Alerts']];
+const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['audio', 'Audio files'], ['alerts', 'Alerts']];
 const KINDS = [['frequency', 'Frequency'], ['audio', 'Song'], ['video', 'Video']];
 const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.aiff,.aif';
 const fileName = (url) => String(url || '').split('/').pop().split('?')[0];
@@ -119,6 +119,23 @@ async function listenersTab() {
       kpi(t('Likes'), String(Object.values(data.likes || {}).reduce((a, b) => a + b, 0))),
     ])}
     ${panel(t('Listeners'), rows.length ? table([t('Name'), t('Email'), t('Joined'), ''], rows) : empty(t('No one has signed up in the app yet.')))}`;
+}
+
+// Audio files: each YouTube frequency gets its own sound file so the iPhone plays it natively.
+async function audioTab() {
+  if (missingTables) return setupNotice();
+  const { done = 0, total = 0, cookiesAt = null } = await api('/api/admin/app/audio');
+  const owner = role() === 'owner';
+  return html`
+    ${kpis([kpi(t('With their own audio'), done + ' / ' + total), kpi(t('Still from YouTube'), String(Math.max(0, total - done)))])}
+    ${panel(t('YouTube sign-in for pulling audio'), owner ? html`
+      <form id="appCookiesForm">
+        <p><span class="badge ${cookiesAt ? 'good' : 'warn'}">${cookiesAt ? t('Saved {d}', { d: new Date(cookiesAt).toLocaleString() }) : t('Not added yet')}</span></p>
+        <div class="form-grid">
+          ${textarea(t('cookies.txt from YouTube'), 'cookies', '', { rows: 6, placeholder: '# Netscape HTTP Cookie File', wide: true })}
+        </div>
+        ${formActions(button(t('Save'), { type: 'submit', kind: 'primary' }))}
+      </form>` : notice(t('Only the owner can do this.')), { note: t('Use a second YouTube account, not your main one. The file is kept on the server and is never shown again. The puller runs every 3 hours.') })}`;
 }
 
 async function alertsTab() {
@@ -327,6 +344,7 @@ async function load(view, params = {}) {
     : currentTab === 'content' ? contentTab()
     : currentTab === 'artists' ? artistsTab(currentArtist)
     : currentTab === 'listeners' ? await listenersTab()
+    : currentTab === 'audio' ? await audioTab()
     : currentTab === 'alerts' ? await alertsTab()
     : previewTab();
   render(view, html`
@@ -415,6 +433,13 @@ export default {
       };
       await saveConfig(next);
       toast(t('Home screen saved'));
+      reload();
+    },
+    appCookiesForm: async (form) => {
+      const cookies = String(formValues(form).cookies || '').trim();
+      if (!cookies) throw new Error(t('Paste the cookies.txt text first.'));
+      await api('/api/admin/app/audio/cookies', { method: 'PUT', body: { cookies } });
+      toast(t('Saved'));
       reload();
     },
     appAlertForm: async (form) => {

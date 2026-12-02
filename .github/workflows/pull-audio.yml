@@ -4,8 +4,9 @@
 name: Pull audio for app frequencies
 
 on:
-  # Manual only: YouTube asks servers to sign in, so scheduled runs would just fail.
   workflow_dispatch:
+  schedule:
+    - cron: '23 */3 * * *'
 
 permissions:
   contents: read
@@ -24,6 +25,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg jq > /dev/null
           python3 -m pip install -q -U "yt-dlp[default]"
+          curl -fsSL https://deno.land/install.sh | sh -s -- -y > /dev/null 2>&1 && echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
           yt-dlp --version
 
       - name: Pull and upload
@@ -33,6 +35,9 @@ jobs:
           token() {
             curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value
           }
+          # YouTube asks servers to sign in: use the account saved in the dashboard (App › Audio files).
+          curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/cookies > cookies.txt || true
+          if ! grep -q youtube cookies.txt; then echo "No YouTube sign-in saved yet (App › Audio files)."; exit 0; fi
           list=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/pending)
           echo "$list" | jq -r '.tracks | length' | xargs echo "Waiting for audio:"
           ok=0; bad=0
@@ -40,8 +45,7 @@ jobs:
           while read -r id yid; do
             [ -z "$id" ] && continue
             rm -f work/*
-            if ! yt-dlp -q --no-playlist --no-warnings -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
-                 --extractor-args "youtube:player_client=default,tv_simply,mweb" \
+            if ! yt-dlp -q --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
                  -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid"; then
               echo "✗ $id ($yid) could not be pulled"; bad=$((bad+1)); continue
             fi
@@ -50,7 +54,7 @@ jobs:
             code=$(curl -s -o work/r.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token)" \
               -H 'content-type: audio/mp4' --data-binary "@$f" "https://lukahere.com/api/app/audio/$id")
             if [ "$code" = "200" ]; then echo "✓ $id ($(du -h "$f" | cut -f1))"; ok=$((ok+1)); else echo "✗ $id upload $code $(cat work/r.json)"; bad=$((bad+1)); fi
-            sleep 3
+            sleep 8
           done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
           echo "Done: $ok uploaded, $bad failed"
           echo "### Audio: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
