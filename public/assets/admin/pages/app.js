@@ -552,6 +552,8 @@ export default {
       toast(a?.audio_priority ? t('Back to the normal order') : t('This artist is pulled first in the next run (within the hour).'));
       await refreshAudio();
     },
+    // Checks every file of the artist, then: all there → Complete; something missing or still
+    // waiting → pulling turns on for this artist and it goes first in the next run.
     'audio-verify': async (id) => {
       let offset = 0; let missing = 0; let checked = 0;
       toast(t('Checking the files…'));
@@ -559,7 +561,18 @@ export default {
         const answer = await api(`/api/admin/app/audio/artists/${id}/verify?offset=${offset}`, { method: 'POST' });
         missing += answer.missing; checked += answer.checked; offset = answer.next;
       }
-      toast(missing ? t('{n} files were missing. They go back in the queue.', { n: missing }) : t('All {n} files are there.', { n: checked }));
+      const data = await api('/api/admin/app/audio');
+      audioArtists = data.artists || [];
+      const a = audioArtists.find((x) => String(x.id) === String(id)) || {};
+      const left = Number(a.waiting || 0) + Number(a.failed || 0);
+      if (!left) {
+        toast(t('All {n} files are there. Complete.', { n: checked }));
+      } else {
+        if (a.failed) await api(`/api/admin/app/audio/artists/${id}/retry`, { method: 'POST' });
+        if (!Number(a.audio_ok)) await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { audio_ok: true } });
+        await api(`/api/admin/app/audio/artists/${id}/priority`, { method: 'POST', body: { on: true } });
+        toast(t('{n} songs are missing. Pulling goes on for this artist first.', { n: left }));
+      }
       await refreshAudio();
     },
     'audio-sync': async (id) => {
