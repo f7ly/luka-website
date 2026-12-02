@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,9 +14,20 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio",
-          "remote-notification"
+          "remote-notification",
+          "fetch"
         ],
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSBluetoothAlwaysUsageDescription": "LuKaMusic uses Bluetooth to play on your headphones and speakers.",
+        "NSLocalNetworkUsageDescription": "LuKaMusic looks for speakers on your Wi-Fi to play on them.",
+        "NSBonjourServices": [
+          "_lukamusic._tcp"
+        ],
+        "CFBundleLocalizations": [
+          "en",
+          "ar"
+        ],
+        "CFBundleDevelopmentRegion": "en"
       },
       "associatedDomains": [
         "applinks:lukahere.com"
@@ -58,7 +69,14 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "Lets LuKaMusic suggest frequencies that fit what you like."
+        }
+      ],
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": false,
@@ -74,12 +92,16 @@
       "bundler": "metro",
       "output": "single"
     },
-    "runtimeVersion": "1",
+    "runtimeVersion": "2",
     "updates": {
       "url": "https://lukahere.com/api/app/updates/manifest",
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "ar": "./locales/ar.json"
     }
   }
 }

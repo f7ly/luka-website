@@ -30,10 +30,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [flags, setFlags] = useState({ movingCover: true, homeExclusives: true });
 
   useEffect(() => {
-    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags']).then((pairs) => {
+    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice']).then((pairs) => {
       const saved = Object.fromEntries(pairs);
       try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...JSON.parse(saved['luka.flags'] as string) })); } catch { /* ignore */ }
-      if (saved['luka.lang'] === 'ar' || saved['luka.lang'] === 'en') setLangState(saved['luka.lang']);
+      // The language picked for the app in the iPhone's Settings wins when it changed since last time.
+      const device = deviceLang();
+      if (saved['luka.langDevice'] && saved['luka.langDevice'] !== device) { setLangState(device); AsyncStorage.setItem('luka.lang', device); }
+      else if (saved['luka.lang'] === 'ar' || saved['luka.lang'] === 'en') setLangState(saved['luka.lang']);
+      AsyncStorage.setItem('luka.langDevice', device);
       if (['system', 'dark', 'light'].includes(saved['luka.appearance'] ?? '')) setAppearanceState(saved['luka.appearance'] as Appearance);
     }).finally(() => setReady(true));
   }, []);

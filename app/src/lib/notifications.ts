@@ -11,11 +11,12 @@ Notifications.setNotificationHandler({
 
 export async function registerForAlerts(token: string | null) {
   if (!Device.isDevice) return;
-  const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId;
-  if (!projectId) return; // Set once the app is linked to an Expo account (see app/README.md).
+  // Ask first, so the switch shows under the app in the iPhone's Settings even before alerts are wired up.
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
   if (status !== 'granted') return;
+  const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId;
+  if (!projectId) return; // The token needs the app linked to an Expo account (see app/README.md).
   const push = await Notifications.getExpoPushTokenAsync({ projectId });
   await api('/api/app/push-token', { method: 'POST', body: { token: push.data, platform: Platform.OS }, token });
 }
