@@ -196,10 +196,15 @@ export async function handleAppApi(request, env, url) {
       const reason = String(data.reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Could not be pulled';
       const row = (await db.select('app_tracks', 'select=audio_tries&id=eq.' + id + '&limit=1'))?.[0];
       if (!row) return fail('Not found.', 404);
-      // A live stream or a recording of one: taken out of the app and never pulled again.
-      if (data.stream) {
-        await db.update('app_tracks', 'id=eq.' + id, { published: 0, audio_tries: 9, audio_error: 'Live stream (skipped)' }, { returning: false });
-        return reply({ ok: true, skipped: true });
+      // A live stream (or its recording), or a video YouTube blocks for good: it can never play,
+      // so it is removed from the app and never added again.
+      const blocked = /video unavailable|blocked|private video|removed by the uploader|account associated with this video has been terminated|copyright/i.test(reason);
+      if (data.stream || (blocked && Number(row.audio_tries || 0) >= 1)) {
+        const yt = (await db.select('app_tracks', 'select=youtube_id&id=eq.' + id + '&limit=1'))?.[0]?.youtube_id;
+        if (yt) await db.upsert('app_skipped_videos', { youtube_id: yt, reason: data.stream ? 'Live stream' : 'Blocked on YouTube' }, { onConflict: 'youtube_id', returning: false }).catch(() => {});
+        await db.remove('app_alerts', 'item_id=eq.' + id, { returning: false }).catch(() => {});
+        await db.remove('app_tracks', 'id=eq.' + id, { returning: false });
+        return reply({ ok: true, removed: true });
       }
       await db.update('app_tracks', 'id=eq.' + id, { audio_tries: Math.min(9, Number(row.audio_tries || 0) + 1), audio_error: reason }, { returning: false });
       return reply({ ok: true });
@@ -754,11 +759,11 @@ export async function handleAppAdmin(request, env, url, role) {
       for (const row of pages.flatMap((p) => p || [])) {
         if (!row.youtube_id && !row.media_url) continue;
         const s = stats.get(row.artist_id) || { total: 0, done: 0, failed: 0, waiting: 0, hidden: 0 };
-        s.total++;
-        if (String(row.media_url || '').startsWith('/media/')) s.done++;
+        // Hidden songs without a file are not in the app: not counted in the progress.
+        if (String(row.media_url || '').startsWith('/media/')) { s.done++; s.total++; }
         else if (!Number(row.published)) s.hidden++;
-        else if (Number(row.audio_tries) >= 3) s.failed++;
-        else s.waiting++;
+        else if (Number(row.audio_tries) >= 3) { s.failed++; s.total++; }
+        else { s.waiting++; s.total++; }
         stats.set(row.artist_id, s);
       }
       const list = (people || []).map((a) => ({ ...a, ...(stats.get(a.id) || { total: 0, done: 0, failed: 0, waiting: 0, hidden: 0 }) }));
@@ -1265,6 +1270,8 @@ async function syncArtist(env, artist, budget = 26) {
   for (let i = 0; i < candidates.length; i += 150) {
     const chunk = candidates.slice(i, i + 150).map((x) => '"' + x + '"').join(',');
     for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
+    // Live streams and videos YouTube blocks, taken out once: never added again.
+    for (const row of (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=in.(' + chunk + ')').catch(() => [])) || []) known.add(row.youtube_id);
   }
   const seen = new Set();
   // Live streams (and their long recordings) are not songs: never added.

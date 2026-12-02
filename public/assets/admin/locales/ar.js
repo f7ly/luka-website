@@ -841,6 +841,7 @@ export default {
   'Own picture (optional)': 'صورة خاصة (اختياري)',
   'Leave empty to use the picture from YouTube. A GIF moves in the app.': 'خلها فاضية عشان تجي صورته من يوتيوب. الـGIF يتحرك في التطبيق.',
   'A GIF moves in the app.': 'الـGIF يتحرك في التطبيق.',
+  'No songs yet': 'ما فيه ترددات للحين',
 };
 
 /** Explanation lines that are left out of the interface in both languages. */
