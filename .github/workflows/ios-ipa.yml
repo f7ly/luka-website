@@ -22,7 +22,8 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          # Expo SDK 58 compiles cleanly with Xcode 26.2; 26.3 stops on a Swift concurrency check in ExpoModulesJSI.
+          xcode-version: '26.2'
 
       - uses: actions/setup-node@v4
         with:
