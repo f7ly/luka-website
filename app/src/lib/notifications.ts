@@ -77,7 +77,7 @@ TaskManager.defineTask(TASK, async () => {
   }
 });
 
-/** Asks for permission once, then keeps checking: on open, every minute, and in the background. */
+/** Asks for permission once, then keeps checking: on open, every 5 seconds, and in the background. */
 export function startAlerts() {
   if (Platform.OS === 'web') return () => {};
   (async () => {
@@ -91,8 +91,8 @@ export function startAlerts() {
       if (!registered) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 15 });
     } catch { /* background checks unavailable: the app still checks while open */ }
   })().catch(() => {});
-  // Every minute while the app is open or playing in the background, and each time it comes back.
-  const timer = setInterval(() => { checkAlerts(); }, 60000);
+  // Every 5 seconds while the app is open or playing in the background, and each time it comes back.
+  const timer = setInterval(() => { checkAlerts(); }, 5000);
   const sub = AppState.addEventListener('change', (state) => { if (state === 'active') checkAlerts(); });
   return () => { clearInterval(timer); sub.remove(); };
 }
