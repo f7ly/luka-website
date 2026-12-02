@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, ScrollView, Switch, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
 import { Avatar, Glass, Icon, Press, T, useRow } from '../components/ui';
@@ -61,12 +61,40 @@ export default function SettingsScreen() {
     { key: 'playback', icon: 'volume-medium-outline', label: t('playback'), hint: t('playbackSub') },
     { key: 'notifications', icon: 'notifications-outline', label: t('notifications'), hint: t('notifSub') },
     { key: 'devices', icon: 'phone-portrait-outline', label: t('devices'), hint: t('devicesSub') },
-    { key: 'storage', icon: 'download-outline', label: t('storage'), hint: t('storageSub') },
+    { key: 'storage', icon: 'download-outline', label: t('dataStorage'), hint: t('storageSub') },
     { key: 'about', icon: 'information-circle-outline', label: t('aboutApp'), hint: t('aboutSub') },
   ];
   const current = parts.find((x) => x.key === part);
-  const lookName = settings.appearance === 'system' ? t('system') : settings.appearance === 'dark' ? t('darkMode') : t('lightMode');
-  const nextLook = () => settings.setAppearance(settings.appearance === 'system' ? (colors.dark ? 'light' : 'dark') : settings.appearance === 'dark' ? 'light' : 'system');
+
+  // Pieces of a settings page, like Spotify's: a bold group title, rows with a switch on the side,
+  // small notes with an (i), and a line between groups.
+  const group = (title: string, first = false) => (
+    <View style={{ borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: colors.faint, marginTop: first ? 4 : 18, paddingTop: first ? 4 : 22, marginBottom: 4 }}>
+      <T weight="bold" size={21}>{title}</T>
+    </View>
+  );
+  const switchRow = (label: string, hint: string, on: boolean, onChange: (v: boolean) => void) => (
+    <View style={[row, { gap: 14, paddingVertical: 12 }]}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <T weight="medium" size={16}>{label}</T>
+        <T muted size={13} style={{ lineHeight: 19 }}>{hint}</T>
+      </View>
+      {toggle(on, onChange)}
+    </View>
+  );
+  const note = (text: string) => (
+    <View style={[row, { gap: 8, alignItems: 'flex-start', paddingBottom: 8 }]}>
+      <Icon name="information-circle-outline" size={16} color={colors.muted} />
+      <T muted size={13} style={{ flex: 1, lineHeight: 19 }}>{text}</T>
+    </View>
+  );
+  const valueRow = (label: string, value: string) => (
+    <View style={[row, { justifyContent: 'space-between', paddingVertical: 14, gap: 12 }]}>
+      <T weight="medium" size={16}>{label}</T>
+      <T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{value}</T>
+    </View>
+  );
+  const linkRow = (label: string, hint: string | undefined, onPress: () => void) => item({ label, hint, onPress });
 
   const body = () => {
     switch (part) {
@@ -84,6 +112,7 @@ export default function SettingsScreen() {
       ) : null;
       case 'content': return (
         <>
+          {group(t('displayPrefs'), true)}
           <View style={{ gap: 8, paddingVertical: 10 }}>
             <T weight="medium" size={16}>{t('language')}</T>
             <Choice value={settings.lang} options={[['ar', 'العربية'], ['en', 'English']]} onChange={settings.setLang} />
@@ -92,34 +121,66 @@ export default function SettingsScreen() {
             <T weight="medium" size={16}>{t('appearance')}</T>
             <Choice value={settings.appearance} options={[['system', t('system')], ['dark', t('darkMode')], ['light', t('lightMode')]]} onChange={settings.setAppearance} />
           </View>
-          {item({ label: t('showExclusives'), hint: t('showExclusivesHint'), right: toggle(settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on)) })}
+          {switchRow(t('createButtonLabel'), t('createButtonHint'), settings.flags.createButton, (on) => settings.setFlag('createButton', on))}
+          {group(t('videosGroup'))}
+          {switchRow(t('showExclusives'), t('showExclusivesHint'), settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on))}
         </>
       );
       case 'privacy': return (
         <>
-          {item({ icon: 'albums-outline', label: t('playlistsOnProfile'), hint: t('publicPlaylistsHint'), onPress: () => router.push('/profile-playlists') })}
-          {item({ icon: 'time-outline', label: t('clearHistory'), hint: t('clearHistoryHint'), onPress: () => { player.clearHistory(); Alert.alert(t('cleared')); } })}
-          {item({ icon: 'eye-off-outline', label: t('trackingLabel'), hint: t('trackingHint'), onPress: () => Linking.openSettings() })}
+          {group(t('listeningVisibility'), true)}
+          {switchRow(t('privateSession'), t('privateSessionHint'), settings.privateSession, settings.setPrivateSession)}
+          {group(t('playlistVisibility'))}
+          {switchRow(t('newOnProfile'), t('newOnProfileHint'), settings.flags.newOnProfile, (on) => settings.setFlag('newOnProfile', on))}
+          {note(t('newOnProfileNote'))}
+          {linkRow(t('playlistsOnProfile'), t('publicPlaylistsHint'), () => router.push('/profile-playlists'))}
+          {group(t('historyGroup'))}
+          {linkRow(t('clearHistory'), t('clearHistoryHint'), () => Alert.alert(t('clearHistory'), t('clearHistoryHint'), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('delete'), style: 'destructive', onPress: () => { player.clearHistory(); } },
+          ]))}
+          {linkRow(t('trackingLabel'), t('trackingHint'), () => Linking.openSettings())}
         </>
       );
       case 'playback': return (
         <>
-          {item({ icon: 'musical-notes-outline', label: t('backgroundPlay'), hint: t('backgroundPlayHint') })}
+          {group(t('listeningControls'), true)}
+          {switchRow(t('autoplay'), t('autoplayHint'), settings.flags.autoplay, (on) => settings.setFlag('autoplay', on))}
+          {group(t('backgroundGroup'))}
+          {valueRow(t('backgroundPlay'), t('alwaysOn'))}
+          {note(t('backgroundPlayHint'))}
         </>
       );
-      case 'notifications': return item({ icon: 'notifications-outline', label: t('openSettings'), hint: t('alertsSettings'), onPress: () => Linking.openSettings() });
+      case 'notifications': return (
+        <>
+          {group(t('notifications'), true)}
+          {linkRow(t('openSettings'), t('alertsSettings'), () => Linking.openSettings())}
+          {note(t('alertsNote'))}
+        </>
+      );
       case 'devices': return (
         <>
-          {item({ icon: 'bluetooth-outline', label: t('bluetoothLabel'), hint: t('devicesHint'), onPress: () => Linking.openSettings() })}
-          {item({ icon: 'wifi-outline', label: t('speakersLabel'), hint: t('devicesHint'), onPress: () => Linking.openSettings() })}
+          {group(t('deviceManagement'), true)}
+          {linkRow(t('bluetoothLabel'), t('bluetoothHint'), () => Linking.openSettings())}
+          {linkRow(t('speakersLabel'), t('speakersHint'), () => Linking.openSettings())}
+          {note(t('devicesHint'))}
         </>
       );
-      case 'storage': return item({ icon: 'trash-outline', label: t('clearCache'), hint: t('clearCacheHint'), onPress: async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); } });
+      case 'storage': return (
+        <>
+          {group(t('dataSaving'), true)}
+          {switchRow(t('dataSaver'), t('dataSaverHint'), settings.flags.dataSaver, (on) => settings.setFlag('dataSaver', on))}
+          {group(t('storage'))}
+          {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
+        </>
+      );
       case 'about': return (
         <>
-          {item({ icon: 'information-circle-outline', label: 'LuKaMusic', hint: t('version', { v: Constants.expoConfig?.version || '1.0.0' }) + (Updates.createdAt && !Updates.isEmbeddedLaunch ? ' · ' + t('updatedOn', { d: Updates.createdAt.toLocaleString() }) : '') })}
-          {item({ icon: 'globe-outline', label: t('website'), hint: 'lukahere.com', onPress: () => Linking.openURL('https://lukahere.com') })}
-          {item({ icon: 'help-circle-outline', label: t('supportLabel'), onPress: () => Linking.openURL('https://lukahere.com/#contact') })}
+          {valueRow(t('versionLabel'), Constants.expoConfig?.version || '1.0.0')}
+          {valueRow(t('appUpdate'), Updates.createdAt && !Updates.isEmbeddedLaunch ? Updates.createdAt.toLocaleDateString() + ' · ' + String(Updates.updateId ?? '').slice(0, 8) : t('builtIn'))}
+          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginVertical: 8 }} />
+          {linkRow(t('website'), 'lukahere.com', () => Linking.openURL('https://lukahere.com'))}
+          {linkRow(t('supportLabel'), undefined, () => Linking.openURL('https://lukahere.com/#contact'))}
         </>
       );
       default: return null;
@@ -148,8 +209,8 @@ export default function SettingsScreen() {
         {current ? body() : (
           <>
             <View style={[row, { gap: 12, marginBottom: 14 }]}>
-              {tile(colors.dark ? 'moon-outline' : 'sunny-outline', t('appearance'), lookName, nextLook)}
-              {tile('language-outline', t('language'), settings.lang === 'ar' ? 'العربية' : 'English', () => settings.setLang(settings.lang === 'ar' ? 'en' : 'ar'))}
+              {tile('cellular-outline', t('dataSaver'), settings.flags.dataSaver ? t('on') : t('off'), () => settings.setFlag('dataSaver', !settings.flags.dataSaver))}
+              {tile('eye-off-outline', t('privateSession'), settings.privateSession ? t('on') : t('off'), () => settings.setPrivateSession(!settings.privateSession))}
             </View>
 
             {me ? (

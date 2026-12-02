@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { playsInApp, useCatalog, type Track } from './catalog';
+import { useSettings } from './settings';
 import { YouTubeEngine } from './youtube-engine';
 import type { YouTubeHandle } from './youtube-engine.types';
 
@@ -53,7 +54,11 @@ function shuffled<T>(list: T[], keepFirst?: T) {
 }
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { artistOf } = useCatalog();
+  const { artistOf, tracks: allTracks } = useCatalog();
+  const { flags, privateSession } = useSettings();
+  // Read inside callbacks that were made earlier, so they always see the latest settings.
+  const prefs = useRef({ autoplay: flags.autoplay, privateSession, allTracks });
+  prefs.current = { autoplay: flags.autoplay, privateSession, allTracks };
   const playlistRef = useRef<AudioPlaylist | null>(null);
   const ytRef = useRef<YouTubeHandle | null>(null);
   // Which engine is playing: uploaded files (background + lock screen) or the hidden YouTube player.
@@ -74,6 +79,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<number[]>([]);
   const [recents, setRecents] = useState<{ type: 'track' | 'artist'; id: number }[]>([]);
   const pushRecent = useCallback((type: 'track' | 'artist', id: number) => {
+    if (prefs.current.privateSession) return; // Private session: nothing is remembered.
     setRecents((list) => {
       // An artist that is already there keeps its place; songs move to the front.
       if (type === 'artist' && list.some((x) => x.type === 'artist' && x.id === id)) return list;
@@ -95,6 +101,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const current = queue[index] ?? null;
 
   const remember = useCallback((id: number) => {
+    if (prefs.current.privateSession) return;
     setHistory((list) => {
       const next = [id, ...list.filter((x) => x !== id)].slice(0, 30);
       AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
@@ -133,6 +140,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const nextIndex = indexRef.current + 1;
     if (nextIndex < queueRef.current.length) startAt(nextIndex);
     else if (repeatRef.current === 'all' && queueRef.current.length) startAt(0);
+    else if (prefs.current.autoplay && queueRef.current.length) {
+      // Autoplay: when the list ends, carry on with more from the same artist, then from the others.
+      const last = queueRef.current[queueRef.current.length - 1];
+      const played = new Set(queueRef.current.map((x) => x.id));
+      const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && !played.has(x.id) && playsInApp(x));
+      const mix = (arr: Track[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+      const more = [...mix(pool.filter((x) => x.artistId === last.artistId)), ...mix(pool.filter((x) => x.artistId !== last.artistId))].slice(0, 10);
+      if (!more.length) { setStatus((s) => ({ ...s, playing: false })); return; }
+      const at = queueRef.current.length;
+      queueRef.current = [...queueRef.current, ...more];
+      setQueue(queueRef.current);
+      startAt(at);
+    }
     else setStatus((s) => ({ ...s, playing: false }));
   };
 

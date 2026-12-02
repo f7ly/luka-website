@@ -11,6 +11,9 @@ const SCENE_TWO = 3200;
 
 export function Intro({ onLeave }: { onLeave: () => void }) {
   const [gone, setGone] = useState(false);
+  // Start only once the disc picture is ready, so the disc and "Music is Life" come in together.
+  const [discReady, setDiscReady] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setDiscReady(true), 1500); return () => clearTimeout(id); }, []);
   const all = useSharedValue(1);
   const first = useSharedValue(0);
   const second = useSharedValue(0);
@@ -26,13 +29,14 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
   };
 
   useEffect(() => {
+    if (!discReady) return undefined;
     const ease = Easing.bezier(0.2, 0.75, 0.25, 1);
     first.value = withSequence(withTiming(1, { duration: 1400, easing: ease }), withDelay(SCENE_ONE - 2500, withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.cubic) })));
     second.value = withDelay(SCENE_ONE - 300, withTiming(1, { duration: 1400, easing: ease }));
     float.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true);
     const id = setTimeout(leave, SCENE_ONE + SCENE_TWO);
     return () => clearTimeout(id);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [discReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wrap = useAnimatedStyle(() => ({ opacity: all.value }));
   const one = useAnimatedStyle(() => ({ opacity: first.value, transform: [{ scale: 0.95 + first.value * 0.05 }] }));
@@ -48,7 +52,7 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
 
         <Animated.View style={[styles.center, one]}>
           <Animated.View style={disc}>
-            <Image source={require('../../assets/intro-disc.png')} style={{ width: 220, height: 220 }} contentFit="contain" />
+            <Image source={require('../../assets/intro-disc.png')} style={{ width: 220, height: 220 }} contentFit="contain" priority="high" onLoad={() => setDiscReady(true)} onDisplay={() => setDiscReady(true)} />
           </Animated.View>
           <Text style={styles.tagline}>
             <Text style={{ color: '#f5f5f5', fontFamily: fonts.latin.bold }}>Music</Text>

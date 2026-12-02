@@ -68,8 +68,15 @@ const fromYouTube = (uri?: string) => Boolean(uri && /i\.ytimg\.com\/vi\//.test(
  * Square by default, cut from the middle like music apps. `natural` drops the square and uses
  * the picture's own shape.
  */
-export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
-  const { colors, font } = useSettings();
+/** Data saver: smaller YouTube pictures (the 480px version instead of the full HD one, small channel photos). */
+export function lighter(uri: string | undefined, on: boolean) {
+  if (!on || !uri) return uri;
+  return uri.replace(/maxresdefault|sddefault/, 'hqdefault').replace(/=s\d{3,4}-/, '=s240-');
+}
+
+export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
+  const { colors, font, flags } = useSettings();
+  const uri = lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
   // YouTube pictures without a known shape are almost always 16:9 videos.
@@ -103,8 +110,8 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
 
 /** A listener's round picture, or the first letter of their name when there is none. */
 export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
-  const { colors, font } = useSettings();
-  const src = uri ? absoluteUrl(uri) : '';
+  const { colors, font, flags } = useSettings();
+  const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       {src
