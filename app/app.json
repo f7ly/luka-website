@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -27,7 +27,18 @@
           "en",
           "ar"
         ],
-        "CFBundleDevelopmentRegion": "en"
+        "CFBundleDevelopmentRegion": "en",
+        "LSApplicationQueriesSchemes": [
+          "instagram-stories",
+          "instagram",
+          "snapchat",
+          "tiktok",
+          "whatsapp",
+          "tg",
+          "twitter",
+          "barcelona"
+        ],
+        "FacebookAppID": "133279779256753"
       },
       "associatedDomains": [
         "applinks:app.lukahere.com",
@@ -89,13 +100,14 @@
       "eas": {
         "projectId": ""
       },
-      "mediaBase": "https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/"
+      "mediaBase": "https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/",
+      "instagramAppId": "133279779256753"
     },
     "web": {
       "bundler": "metro",
       "output": "single"
     },
-    "runtimeVersion": "4",
+    "runtimeVersion": "5",
     "updates": {
       "url": "https://app.lukahere.com/api/app/updates/manifest",
       "enabled": true,

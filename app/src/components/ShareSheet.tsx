@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
+import { shareToInstagramStories } from '../../modules/luka-device';
 import { API_BASE } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -26,6 +28,8 @@ export function shareTrack(track: Track) {
   if (openSheet) openSheet(track);
   else Share.share({ message: `${track.title}\n${API_BASE}/f/${track.id}` });
 }
+
+const IG_APP_ID: string = (Constants.expoConfig?.extra as any)?.instagramAppId || '';
 
 export const shareLink = (track: Track) => `${API_BASE}/f/${track.id}`;
 export const artistLink = (artist: { id: number }) => `${API_BASE}/a/${artist.id}`;
@@ -51,6 +55,7 @@ export function ShareSheetHost() {
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<any>(null);
+  const stickerRef = useRef<any>(null);
   const p = useSharedValue(0);
 
   useEffect(() => {
@@ -96,6 +101,16 @@ export function ShareSheetHost() {
     try { file = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* share the link only */ }
     closeThen(() => { Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {}); });
   };
+  // Instagram Stories straight away, like Spotify: the card as a sticker on the cover's colours.
+  const toInstagram = async () => {
+    let file = '';
+    try { file = await captureRef(stickerRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* no picture */ }
+    closeThen(async () => {
+      const ok = file && IG_APP_ID ? await shareToInstagramStories(file, shade(tint, 0.1), shade(tint, 0.6), IG_APP_ID) : false;
+      // Instagram not installed, or this build can't: the iPhone's share box with the picture.
+      if (!ok) Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {});
+    });
+  };
   const copy = async () => {
     await Clipboard.setStringAsync(link).catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -103,7 +118,8 @@ export function ShareSheetHost() {
   };
   const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void; keepOpen?: boolean }[] = [
     { key: 'copy', label: copied ? t('copied') : t('copyLink'), icon: copied ? 'checkmark' : 'link', bg: '#3a3b40', onPress: copy, keepOpen: true },
-    { key: 'stories', label: t('stories'), icon: 'logo-instagram', bg: '#d62976', onPress: shareCard, keepOpen: true },
+    { key: 'instagram', label: t('instagramStories'), icon: 'logo-instagram', bg: '#d62976', onPress: toInstagram, keepOpen: true },
+    { key: 'stories', label: t('asPicture'), icon: 'image-outline', bg: '#5b5c63', onPress: shareCard, keepOpen: true },
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
     { key: 'threads', label: 'Threads', icon: 'logo-threads', bg: '#000000', onPress: () => open('barcelona://create?text=' + enc(text + '\n' + link), 'https://www.threads.net/intent/post?text=' + enc(text + '\n' + link)) },
@@ -122,7 +138,7 @@ export function ShareSheetHost() {
 
         {/* The song card on its cover's colour. */}
         <View ref={cardRef} collapsable={false} style={{ alignSelf: 'center', marginTop: 18, padding: 22, borderRadius: 20, backgroundColor: shade(tint, 0.15, '#ffffff') }}>
-          <View style={{ width: card, borderRadius: 12, padding: 14, backgroundColor: shade(tint, 0.55) }}>
+          <View ref={stickerRef} collapsable={false} style={{ width: card, borderRadius: 12, padding: 14, backgroundColor: shade(tint, 0.55) }}>
             <Cover uri={track.cover} ratio={track.coverRatio} size={card - 28} radius={6} />
             <T weight="bold" size={17} numberOfLines={2} style={{ color: '#fff', marginTop: 12 }}>{track.title}</T>
             <T size={14} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)', marginTop: 2 }}>{who.name}</T>
