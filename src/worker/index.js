@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, handleAppAdmin, handleAppApi, syncAllArtists } from './app-api.js';
+import { announceRelease, handleAppAdmin, handleAppApi, sharePage, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -924,6 +924,9 @@ export default {
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
       // The iPhone app's own endpoints live in app-api.js.
       if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url);
+      // A frequency shared from the app.
+      const shareMatch = path.match(/^\/f\/(\d{1,12})\/?$/);
+      if (shareMatch && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, shareMatch[1]);
       if (path === '/tracks' && ['GET', 'HEAD'].includes(request.method)) return await tracksPage(request, env, url);
       const trackMatch = path.match(/^\/track\/(\d{1,12})\/?$/);
       if (trackMatch && ['GET', 'HEAD'].includes(request.method)) return await trackPage(request, env, url, trackMatch[1]);

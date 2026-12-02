@@ -28,6 +28,15 @@ jobs:
           curl -fsSL https://deno.land/install.sh | sh -s -- -y > /dev/null 2>&1 && echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
           yt-dlp --version
 
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - name: Cover colours for the player
+        run: |
+          python3 -m pip install -q pillow
+          python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
+
       - name: Pull and upload
         shell: bash
         run: |

@@ -116,6 +116,18 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
       return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // Cover colours for the player background, worked out by the same workflow.
+    if (path === '/api/app/colors/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', "select=id,artwork_url&published=eq.1&color=eq.&artwork_url=neq.&order=id.asc&limit=500");
+      return reply({ tracks: rows || [] });
+    }
+    if (path === '/api/app/colors' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).filter((x) => Number(x.id) && /^#[0-9a-f]{6}$/i.test(x.color)).slice(0, 40);
+      for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { color: item.color.toLowerCase() }, { returning: false });
+      return reply({ saved: items.length });
+    }
     const audioMatch = path.match(/^\/api\/app\/audio\/(\d+)$/);
     if (audioMatch && method === 'PUT') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -233,7 +245,7 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([
         db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
+        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
       ]);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
@@ -408,6 +420,47 @@ async function verifyAppleToken(token, env) {
 }
 
 /** /api/admin/app/*: listeners and alerts for the App page in LuKa Studio. Called after the admin check. */
+/** The page a shared frequency opens: its cover, name and artist, a player, and a button into the app. */
+export async function sharePage(env, url, id) {
+  const db = createSupabase(env);
+  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color&published=eq.1&id=eq.' + Number(id) + '&limit=1');
+  const track = rows?.[0];
+  const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const abs = (v) => (!v ? '' : /^https?:/.test(v) ? v : url.origin + v);
+  const title = track ? track.title : 'LuKaMusic';
+  const who = artist?.name || 'LuKa';
+  const cover = abs(track?.artwork_url) || url.origin + '/assets/IMG_4316.png';
+  const tint = /^#[0-9a-f]{6}$/i.test(track?.color || '') ? track.color : '#2a2b30';
+  const pageUrl = url.origin + '/f/' + Number(id);
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(title)} · ${esc(who)}</title>
+<meta name="description" content="اسمعه على LuKaMusic">
+<meta property="og:type" content="music.song"><meta property="og:site_name" content="LuKaMusic">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(who)} · LuKaMusic">
+<meta property="og:url" content="${esc(pageUrl)}"><meta property="og:image" content="${esc(cover)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(cover)}">
+<meta name="theme-color" content="#000">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:-apple-system,"SF Pro Text","Segoe UI",Tahoma,sans-serif;color:#fff;
+background:linear-gradient(180deg,${tint} 0%,#0b0b0c 70%);display:flex;align-items:center;justify-content:center;padding:28px}
+main{width:100%;max-width:380px;text-align:center}
+img.cover{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,255,255,.65);font-size:15px}
+audio{width:100%;margin:22px 0 8px}
+a.open{display:block;margin-top:14px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
+small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
+</style></head><body><main>
+<img class="cover" src="${esc(cover)}" alt="">
+<h1>${esc(title)}</h1><p>${esc(who)}</p>
+${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}"></audio>` : ''}
+${track ? `<a class="open" href="luka://track/${Number(track.id)}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
+<small>LuKaMusic</small>
+</main></body></html>`;
+  return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+}
+
 export async function handleAppAdmin(request, env, url, role) {
   const path = url.pathname;
   if (!path.startsWith('/api/admin/app/')) return null;
