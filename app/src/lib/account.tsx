@@ -13,7 +13,12 @@ export type Saved = { token: string; listener: Listener };
 type Account = {
   ready: boolean;
   saved: Saved[];
-  switchTo: (token: string) => Promise<void>;
+  /** Opens a saved account; false when its session ended (log in again). */
+  switchTo: (token: string) => Promise<boolean>;
+  /** Takes an account off "Who's listening?" and ends its session. */
+  forget: (token: string) => Promise<void>;
+  /** Brings the saved accounts' names, photos and blue badges up to date. */
+  refreshSaved: () => Promise<void>;
   listener: Listener | null;
   token: string | null;
   likes: number[];
@@ -70,6 +75,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         api('/api/app/playlists', { token: current }),
       ]);
       setListener(me.listener);
+      // Keep the copy on "Who's listening?" fresh (name, photo, blue badge).
+      setSaved((list) => {
+        const next = list.map((entry) => (entry.token === current ? { ...entry, listener: me.listener } : entry));
+        SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
       setLikes(liked.likes || []);
       setPlaylists(lists.playlists || []);
     } catch (error: any) {
@@ -113,11 +124,28 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return {
       ready, saved,
       switchTo: async (next) => {
+        try { await api('/api/app/me', { token: next }); }
+        catch (error: any) {
+          if (error?.status === 401) { await storeSaved(saved.filter((x) => x.token !== next)); return false; }
+          // Offline: open it anyway with the saved name.
+        }
         await SecureStore.setItemAsync(TOKEN_KEY, next);
         setToken(next);
         const entry = saved.find((x) => x.token === next);
         if (entry) setListener(entry.listener);
         await reload(next);
+        return true;
+      },
+      forget: async (old) => {
+        try { await api('/api/app/logout', { method: 'POST', token: old }); } catch { /* gone from the phone anyway */ }
+        await storeSaved(saved.filter((x) => x.token !== old));
+      },
+      refreshSaved: async () => {
+        const fresh = await Promise.all(saved.map(async (entry) => {
+          try { const me = await api('/api/app/me', { token: entry.token }); return { ...entry, listener: me.listener }; }
+          catch (error: any) { return error?.status === 401 ? null : entry; }
+        }));
+        await storeSaved(fresh.filter(Boolean) as Saved[]);
       },
       listener, token, likes, playlists, reload: () => reload(),
       isLiked: (id) => likes.includes(id),
@@ -154,9 +182,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         await call('/api/app/me/password', { method: 'POST', body: { current, password: next } });
       },
       signOut: async () => {
-        try { await call('/api/app/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
+        // Like Spotify: the account stays on "Who's listening?" so one tap opens it again
+        // (long-press it there to remove it and end its session).
         await SecureStore.deleteItemAsync(TOKEN_KEY);
-        await storeSaved(saved.filter((entry) => entry.token !== token));
+        if (listener && token && !saved.some((entry) => entry.token === token)) await storeSaved([{ token, listener }, ...saved]);
         setToken(null); setListener(null); setLikes([]); setPlaylists([]);
       },
       deleteAccount: async () => {

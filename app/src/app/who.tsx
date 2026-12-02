@@ -1,9 +1,11 @@
-// "Who's listening?": the accounts used on this phone, plus adding another.
+// "Who's listening?" (like Spotify): accounts used on this phone, one tap opens it again.
+// Shown after signing out. Long-press an account to remove it from this phone.
 import { router } from 'expo-router';
-import { ScrollView, View } from 'react-native';
+import { useEffect } from 'react';
+import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Icon, Press, T, VerifiedBadge, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -12,21 +14,37 @@ export default function Who() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
+  // Names, photos and the blue badge may have changed in LuKa Studio since.
+  useEffect(() => { account.refreshSaved().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = async (token: string, email: string) => {
+    const ok = await account.switchTo(token);
+    if (ok) router.replace('/');
+    else router.push({ pathname: '/account', params: { email } });
+  };
+  const remove = (token: string, name: string) => Alert.alert(name, t('removeAccountAsk'), [
+    { text: t('cancel'), style: 'cancel' },
+    { text: t('removeAccount'), style: 'destructive', onPress: () => { account.forget(token); } },
+  ]);
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 90, paddingHorizontal: 28, paddingBottom: 40, gap: 26 }}>
-      <View style={{ gap: 10, marginBottom: 20 }}>
-        <T weight="bold" size={32} style={{ textAlign: 'center' }}>{t('whoListening')}</T>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 130, paddingHorizontal: 28, paddingBottom: 40, gap: 22 }}>
+      <View style={{ gap: 12, marginBottom: 26 }}>
+        <T weight="bold" size={34} style={{ textAlign: 'center' }}>{t('whoListening')}</T>
         <T muted size={15} style={{ textAlign: 'center' }}>{t('whoHint')}</T>
       </View>
       {account.saved.map((entry, i) => (
-        <Animated.View key={entry.listener.id} entering={FadeInDown.delay(i * 70)}>
-          <Press onPress={async () => { await account.switchTo(entry.token); router.replace('/'); }} scaleTo={0.97} style={[row, { gap: 18 }]}>
+        <Animated.View key={entry.listener.id} entering={FadeInDown.delay(i * 70).duration(420)}>
+          <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.token, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
             <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
-            <T weight="medium" size={18}>{entry.listener.name}</T>
+            <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
+              <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
+              {entry.listener.verified ? <VerifiedBadge size={15} /> : null}
+            </View>
           </Press>
         </Animated.View>
       ))}
-      <Press onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18 }]}>
+      <Press haptic onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="add" size={30} color={colors.muted} />
         </View>

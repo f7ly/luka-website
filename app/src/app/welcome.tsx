@@ -11,14 +11,16 @@ import { useSettings } from '../lib/settings';
 
 export default function Welcome() {
   const { t, colors, rtl } = useSettings();
-  const signedIn = Boolean(useAccount().listener);
+  const account = useAccount();
+  // Back arrow while signed in (adding another account), or to "Who's listening?" when accounts are saved.
+  const signedIn = Boolean(account.listener) || account.saved.length > 0;
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
       <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'center' }}>
         {/* Adding another account while signed in: a way back to the app. */}
         {signedIn ? (
-          <Press haptic onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} accessibilityLabel={t('back')}
+          <Press haptic onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} hitSlop={10} accessibilityLabel={t('back')}
             style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="chevron-back" size={22} flip />
           </Press>
