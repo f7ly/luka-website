@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, StatusBar, useWindowDimensions, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
@@ -21,6 +21,19 @@ const statusText = (t: (k: any) => string, status: string) => (status === 'close
 function TicketVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer({ uri });
   return <VideoView player={player} style={{ width: 220, height: 300, borderRadius: 12, backgroundColor: '#000' }} contentFit="contain" nativeControls fullscreenOptions={{ enable: true }} />;
+}
+
+// A photo in the conversation at its own shape (never cut); tapping it opens it full screen.
+function TicketPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
+  const [ratio, setRatio] = useState(1);
+  const width = 230;
+  const height = Math.min(360, Math.max(120, width / ratio));
+  return (
+    <Press onPress={onOpen} scaleTo={0.97}>
+      <Image source={{ uri }} style={{ width: Math.min(width, height * ratio), height, borderRadius: 12 }} contentFit="contain"
+        onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h) setRatio(w / h); }} />
+    </Press>
+  );
 }
 
 export default function TicketPage() {
@@ -50,6 +63,8 @@ export default function TicketPage() {
 
   // A photo or a video from the phone, sent straight into the conversation.
   const [sending, setSending] = useState(false);
+  const [viewing, setViewing] = useState('');
+  const screen = useWindowDimensions();
   const attach = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
@@ -122,7 +137,7 @@ export default function TicketPage() {
               </View>
               <View style={{ maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, backgroundColor: mine ? colors.raised : 'transparent', borderWidth: mine ? 0 : 1, borderColor: colors.faint }}>
                 {m.message ? <T size={15} style={{ lineHeight: 23 }}>{m.message}</T> : null}
-                {m.image ? <Image source={{ uri: m.image }} style={{ width: 220, height: 220, borderRadius: 12, marginTop: m.message ? 8 : 0 }} contentFit="cover" /> : null}
+                {m.image ? <View style={{ marginTop: m.message ? 8 : 0 }}><TicketPhoto uri={m.image} onOpen={() => setViewing(m.image)} /></View> : null}
                 {m.video ? <View style={{ marginTop: m.message ? 8 : 0 }}><TicketVideo uri={m.video} /></View> : null}
               </View>
             </View>
@@ -145,6 +160,20 @@ export default function TicketPage() {
           </Press>
         </View>
       ) : null}
+
+      {/* Full screen: the whole photo, pinch to zoom, tap ✕ to close. */}
+      <Modal visible={Boolean(viewing)} transparent animationType="fade" onRequestClose={() => setViewing('')}>
+        <StatusBar hidden />
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          <ScrollView maximumZoomScale={4} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
+            {viewing ? <Image source={{ uri: viewing }} style={{ width: screen.width, height: screen.height }} contentFit="contain" /> : null}
+          </ScrollView>
+          <Press onPress={() => setViewing('')} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="close" size={22} color="#fff" />
+          </Press>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
