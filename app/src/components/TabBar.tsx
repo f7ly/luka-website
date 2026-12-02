@@ -3,9 +3,9 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -27,6 +27,14 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
+  const [sheetShown, setSheetShown] = useState(false);
+  const sp = useSharedValue(0);
+  useEffect(() => {
+    if (sheet) { setSheetShown(true); sp.value = withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }); }
+    else sp.value = withTiming(0, { duration: 320, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setSheetShown)(false); });
+  }, [sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sheetDim = useAnimatedStyle(() => ({ opacity: sp.value }));
+  const sheetUp = useAnimatedStyle(() => ({ opacity: sp.value, transform: [{ translateY: (1 - sp.value) * 60 }] }));
   const create = () => {
     if (!account.listener) { router.push('/account'); return; }
     setSheet(true);
@@ -41,11 +49,11 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
         style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
         pointerEvents="none"
       />
-      <Modal visible={sheet} transparent animationType="none" onRequestClose={() => setSheet(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} onPress={() => setSheet(false)}>
-          <Animated.View entering={FadeIn.duration(250)} style={{ flex: 1 }} />
-        </Pressable>
-        <Animated.View entering={SlideInDown.duration(380)} style={{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 64, borderRadius: 16, backgroundColor: colors.raised, padding: 8 }}>
+      <Modal visible={sheetShown} transparent animationType="none" onRequestClose={() => setSheet(false)}>
+        <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }, sheetDim]}>
+          <Pressable style={{ flex: 1 }} onPress={() => setSheet(false)} />
+        </Animated.View>
+        <Animated.View style={[sheetUp, { position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 64, borderRadius: 16, backgroundColor: colors.raised, padding: 8 }]}>
           <Press onPress={() => { setSheet(false); router.push('/new-playlist'); }} scaleTo={0.98} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, padding: 12 }}>
             <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="musical-notes-outline" size={24} color={colors.text} />

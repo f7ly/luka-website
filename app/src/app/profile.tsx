@@ -23,7 +23,6 @@ export default function Profile() {
       <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
         <View style={[row, { justifyContent: 'space-between' }]}>
           <Press onPress={() => router.back()} hitSlop={10}><Icon name="chevron-back" size={26} flip /></Press>
-          <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={24} /></Press>
         </View>
         <View style={[row, { gap: 16, marginTop: 22 }]}>
           <Press onPress={() => router.push('/edit-profile')} scaleTo={0.95}>

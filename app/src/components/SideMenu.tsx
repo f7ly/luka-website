@@ -1,7 +1,8 @@
 // Spotify's side menu from the avatar on Home: your account card, other accounts, then shortcuts.
 import { router } from 'expo-router';
-import { Modal, Pressable, View } from 'react-native';
-import Animated, { FadeIn, SlideInLeft, SlideInRight } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -13,8 +14,19 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   const insets = useSafeAreaInsets();
   const row = useRow();
   const me = account.listener;
+  const { width } = useWindowDimensions();
+  const panelWidth = width * 0.86;
+  // Driven by hand (entering animations do not run inside a Modal): a slow, soft slide and fade.
+  const [shown, setShown] = useState(false);
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (open) { setShown(true); p.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }); }
+    else p.value = withTiming(0, { duration: 380, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * panelWidth * (rtl ? 1 : -1) }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: p.value }));
   if (!me) return null;
-  const go = (fn: () => void) => { onClose(); setTimeout(fn, 180); };
+  const go = (fn: () => void) => { onClose(); setTimeout(fn, 260); };
   const others = account.saved.filter((x) => x.listener.id !== me.id);
   const panel = colors.dark ? '#1f1f22' : '#f4f4f6';
   const card = colors.dark ? '#2a2a2e' : '#ffffff';
@@ -27,9 +39,12 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   );
 
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
-      <View style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-        <Animated.View entering={(rtl ? SlideInRight : SlideInLeft).duration(320)} style={{ width: '86%', backgroundColor: panel, paddingTop: insets.top + 16 }}>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)' }, dim]}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
+      </Animated.View>
+      <View pointerEvents="box-none" style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+        <Animated.View style={[{ width: panelWidth, backgroundColor: panel, paddingTop: insets.top + 16 }, slide]}>
           <View style={{ marginHorizontal: 10, borderRadius: 14, backgroundColor: card, overflow: 'hidden' }}>
             <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
               <Avatar name={me.name} uri={me.avatar} size={52} />
@@ -59,9 +74,6 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             {item('settings-outline', t('settingsPrivacy'), () => router.push('/settings'))}
           </View>
         </Animated.View>
-        <Pressable style={{ flex: 1 }} onPress={onClose}>
-          <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} />
-        </Pressable>
       </View>
     </Modal>
   );
