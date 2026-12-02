@@ -768,7 +768,7 @@ const artistLinks = (artist) => [...splitLinks(artist.channel_url), ...splitLink
 const playlistOf = (link) => { try { return new URL(link).searchParams.get('list') || ''; } catch { return ''; } };
 
 /** Adds new videos from every link of the artist. New ones are published at once when the artist is set to. Returns how many were added. */
-async function syncArtist(env, artist, budget = 30) {
+async function syncArtist(env, artist, budget = 26) {
   ytLeft = budget;
   const links = artistLinks(artist);
   if (!links.length) return 0;
@@ -813,18 +813,20 @@ async function syncArtist(env, artist, budget = 30) {
       artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live, from_release: v.release ? 1 : 0,
     })), { onConflict: 'youtube_id', returning: false });
   }
-  ytLeft = Math.max(ytLeft, 4); // keep a little for shapes and the channel's name and picture
-  await fillRatios(env, db, artist.id).catch(() => {});
-  // Fill whatever the artist is missing from the channel itself. Anything typed in the dashboard stays.
+  // Fill whatever the artist is missing from the channel itself (name, picture, banner, bio) before
+  // anything else uses up the call budget. Anything typed in the dashboard stays.
   const patch = { channel_id: channelId || artist.channel_id || '', synced_at: new Date().toISOString() };
   if (channelId && (!artist.avatar_url || !artist.cover_url || !artist.bio || !artist.name || artist.name === '…')) {
-    const info = await channelInfo(env, links[0], channelId);
+    ytLeft = Math.max(ytLeft, 3);
+    const info = await channelInfo(env, links[0], channelId).catch(() => ({}));
     if ((!artist.name || artist.name === '…') && info.name) patch.name = info.name.slice(0, 80);
     if (!artist.avatar_url && info.avatar) patch.avatar_url = info.avatar;
     if (!artist.cover_url && info.banner) patch.cover_url = info.banner;
     if (!artist.bio && info.bio) patch.bio = info.bio.slice(0, 1500);
   }
   await db.update('app_artists', 'id=eq.' + Number(artist.id), patch, { returning: false });
+  ytLeft = Math.max(ytLeft, 4); // a little for the shapes and sharp covers of the new videos
+  await fillRatios(env, db, artist.id).catch(() => {});
   return fresh.length;
 }
 
