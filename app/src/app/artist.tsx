@@ -7,6 +7,7 @@ import { Linking, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
+import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { Shelf } from '../components/Shelf';
 import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
@@ -44,6 +45,9 @@ export default function Artist() {
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} locations={[0, 0.3]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
+        </Press>
+        <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, right: 14 }} hitSlop={10} accessibilityLabel={t('share')}>
+          <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="share-outline" size={20} color="#fff" /></Glass>
         </Press>
       </View>
 

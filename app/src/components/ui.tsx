@@ -1,5 +1,6 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
 import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -53,8 +54,18 @@ export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: Pre
 }
 
 /** Frosted glass with a thin bright rim. */
-export function Glass({ children, style, radius = 22, intensity = 40 }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number }) {
+/** Apple's own Liquid Glass (iOS 26 and later); older iPhones get the blurred glass. */
+export const liquid = Platform.OS === 'ios' && (() => { try { return isLiquidGlassAvailable(); } catch { return false; } })();
+
+export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean }) {
   const { colors } = useSettings();
+  if (liquid) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive={interactive} tintColor={tint} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+        {children}
+      </GlassView>
+    );
+  }
   return (
     <View style={[{ borderRadius: radius, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.glassEdge }, style]}>
       <BlurView intensity={intensity} tint={colors.dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />

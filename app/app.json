@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -30,6 +30,7 @@
         "CFBundleDevelopmentRegion": "en"
       },
       "associatedDomains": [
+        "applinks:app.lukahere.com",
         "applinks:lukahere.com"
       ],
       "usesAppleSignIn": true
@@ -83,18 +84,19 @@
       "baseUrl": "/app-preview"
     },
     "extra": {
-      "apiBase": "https://lukahere.com",
+      "apiBase": "https://app.lukahere.com",
       "eas": {
         "projectId": ""
-      }
+      },
+      "mediaBase": "https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/"
     },
     "web": {
       "bundler": "metro",
       "output": "single"
     },
-    "runtimeVersion": "2",
+    "runtimeVersion": "3",
     "updates": {
-      "url": "https://lukahere.com/api/app/updates/manifest",
+      "url": "https://app.lukahere.com/api/app/updates/manifest",
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0

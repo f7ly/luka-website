@@ -101,6 +101,8 @@ export async function handleAppApi(request, env, url) {
   const db = createSupabase(env);
 
   try {
+    // The app checks its own address is reachable before using it.
+    if (path === '/api/app/ping') return reply({ ok: true });
     // Audio files for YouTube frequencies, filled in by the "Pull audio" workflow so they play natively
     // (no pause in the background, lock-screen controls).
     if (path === '/api/app/audio/pending' && method === 'GET') {
@@ -467,16 +469,78 @@ async function verifyAppleToken(token, env) {
 
 /** /api/admin/app/*: listeners and alerts for the App page in LuKa Studio. Called after the admin check. */
 /** The page a shared frequency opens: its cover, name and artist, a player, and a button into the app. */
+// Files in storage are public: shared pages and the app take them straight from the storage CDN,
+// not through the website.
+export function mediaUrl(env, url, v) {
+  if (!v) return '';
+  if (/^https?:/.test(v)) return v;
+  if (v.startsWith('/media/')) return String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/' + v.slice(7);
+  return url.origin + v;
+}
+
+// On a phone with the app, a shared link opens it straight away (the button stays for everyone else).
+const openAppScript = (deep) => `<script>if(/iPhone|iPad|iPod/.test(navigator.userAgent)){setTimeout(function(){location.href=${JSON.stringify(deep)}},350)}</script>`;
+
+const pageShell = ({ title, description, image, pageUrl, tint, body, deep }) => {
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(title)}</title><meta name="description" content="${esc(description)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaMusic">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(pageUrl)}">${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:image" content="${esc(image)}">` : ''}
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000">
+<meta name="apple-itunes-app" content="app-argument=${esc(deep || pageUrl)}">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:-apple-system,"SF Pro Text","Segoe UI",Tahoma,sans-serif;color:#fff;
+background:linear-gradient(180deg,${tint} 0%,#0b0b0c 70%);display:flex;align-items:center;justify-content:center;padding:28px}
+main{width:100%;max-width:380px;text-align:center}
+img.cover{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+img.round{width:62%;aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,255,255,.65);font-size:15px}
+a.open{display:block;margin-top:22px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
+small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
+</style></head><body><main>${body}<small>LuKaMusic</small></main>${deep ? openAppScript(deep) : ''}</body></html>`;
+};
+
+/** An artist shared from the app: app.lukahere.com/a/<id>. */
+export async function artistSharePage(env, url, id) {
+  const db = createSupabase(env);
+  const artist = (await db.select('app_artists', 'select=id,name,avatar_url,bio&published=eq.1&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const image = mediaUrl(env, url, artist?.avatar_url);
+  const deep = artist ? 'luka://artist?id=' + Number(artist.id) : '';
+  const html = pageShell({
+    title: artist ? artist.name + ' · LuKaMusic' : 'LuKaMusic', description: 'اسمعه على LuKaMusic', image, pageUrl: url.origin + '/a/' + Number(id), tint: '#2a2b30', deep,
+    body: artist ? `${image ? `<img class="round" src="${esc(image)}" alt="">` : ''}<h1>${esc(artist.name)}</h1><p>فنان على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>` : '<h1>LuKaMusic</h1><p>هالفنان مو موجود.</p>',
+  });
+  return new Response(html, { status: artist ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+}
+
+/** app.lukahere.com itself: the app's own address, nothing from the website. */
+export function appHome(url) {
+  const html = pageShell({ title: 'LuKaMusic', description: 'LuKaMusic', image: '', pageUrl: url.origin + '/', tint: '#2a2b30', deep: '',
+    body: '<h1>LuKaMusic</h1><p>افتح التطبيق على جوالك.</p><a class="open" href="luka://">افتح LuKaMusic</a>' });
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
+/** Universal links: tells iPhone that app.lukahere.com/f/* and /a/* open in the app. */
+export function appleAppSiteAssociation(env) {
+  const ids = String(env.APPLE_APP_IDS || '').split(/[\s,]+/).filter(Boolean);
+  const body = { applinks: { details: [{ appIDs: ids.length ? ids : ['TEAMID.com.lukahere.app'], components: [{ '/': '/f/*' }, { '/': '/a/*' }] }] } };
+  return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
+}
+
 export async function sharePage(env, url, id) {
   const db = createSupabase(env);
-  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color&published=eq.1&id=eq.' + Number(id) + '&limit=1');
+  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id&published=eq.1&id=eq.' + Number(id) + '&limit=1');
   const track = rows?.[0];
   const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const abs = (v) => (!v ? '' : /^https?:/.test(v) ? v : url.origin + v);
+  const abs = (v) => mediaUrl(env, url, v);
   const title = track ? track.title : 'LuKaMusic';
   const who = artist?.name || 'LuKa';
-  const cover = abs(track?.artwork_url) || url.origin + '/assets/IMG_4316.png';
+  const cover = abs(track?.artwork_url) || (track?.youtube_id ? `https://i.ytimg.com/vi/${track.youtube_id}/hqdefault.jpg` : url.origin + '/assets/IMG_4316.png');
   const tint = /^#[0-9a-f]{6}$/i.test(track?.color || '') ? track.color : '#2a2b30';
   const pageUrl = url.origin + '/f/' + Number(id);
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
@@ -503,7 +567,7 @@ small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
 ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}"></audio>` : ''}
 ${track ? `<a class="open" href="luka://track/${Number(track.id)}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
 <small>LuKaMusic</small>
-</main></body></html>`;
+</main>${track ? openAppScript('luka://track/' + Number(track.id)) : ''}</body></html>`;
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 

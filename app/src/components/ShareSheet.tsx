@@ -1,7 +1,9 @@
 // Sharing a frequency, like Spotify: a sheet with a card of the song (cover, name, artist) on its
 // cover's colour, and a row of apps to send it to. The link opens lukahere.com/f/<id>, which shows the
 // song, plays it, and has a button into the app.
-import { useEffect, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +12,10 @@ import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { Cover, Icon, Press, T } from './ui';
+
+// Pictures of the song card (its own type files don't build with this project's checks).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: any, options: any) => Promise<string> };
 
 // One sheet in the app's root, and one inside the full-screen player (a sheet from the root can't
 // show on top of the player on iPhone). The newest one mounted is used.
@@ -22,6 +28,12 @@ export function shareTrack(track: Track) {
 }
 
 export const shareLink = (track: Track) => `${API_BASE}/f/${track.id}`;
+export const artistLink = (artist: { id: number }) => `${API_BASE}/a/${artist.id}`;
+/** An artist's page goes out through the iPhone's own share sheet. */
+export function shareArtist(artist: { id: number; name: string }) {
+  const link = artistLink(artist);
+  Share.share(Platform.OS === 'ios' ? { message: artist.name, url: link } : { message: `${artist.name}\n${link}` }).catch(() => {});
+}
 
 /** Mixes a #rrggbb colour with black (amount 0..1). */
 export function shade(hex: string, amount: number, toward = '#000000') {
@@ -37,10 +49,12 @@ export function ShareSheetHost() {
   const { width } = useWindowDimensions();
   const [track, setTrack] = useState<Track | null>(null);
   const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const cardRef = useRef<any>(null);
   const p = useSharedValue(0);
 
   useEffect(() => {
-    const openSheet = (next: Track) => { setTrack(next); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    const openSheet = (next: Track) => { setTrack(next); setCopied(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
     sheets.push(openSheet);
     return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,13 +74,27 @@ export function ShareSheetHost() {
   const open = async (url: string, fallback?: string) => {
     try { await Linking.openURL(url); } catch { if (fallback) Linking.openURL(fallback).catch(() => {}); }
   };
-  const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void }[] = [
+  // The song card as a picture, for Instagram / Snapchat stories (chosen from the iPhone's share sheet).
+  const shareCard = async () => {
+    try {
+      const file = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
+      await Share.share({ url: file, message: text + '\n' + link });
+    } catch { Share.share({ message: text + '\n' + link, url: link }).catch(() => {}); }
+  };
+  const copy = async () => {
+    await Clipboard.setStringAsync(link).catch(() => {});
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setCopied(true);
+  };
+  const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void; keepOpen?: boolean }[] = [
+    { key: 'copy', label: copied ? t('copied') : t('copyLink'), icon: copied ? 'checkmark' : 'link', bg: '#3a3b40', onPress: copy, keepOpen: true },
+    { key: 'stories', label: t('stories'), icon: 'logo-instagram', bg: '#d62976', onPress: shareCard },
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
     { key: 'threads', label: 'Threads', icon: 'logo-threads', bg: '#000000', onPress: () => open('barcelona://create?text=' + enc(text + '\n' + link), 'https://www.threads.net/intent/post?text=' + enc(text + '\n' + link)) },
     { key: 'x', label: 'X', icon: 'logo-x', bg: '#000000', onPress: () => open('https://x.com/intent/post?text=' + enc(text) + '&url=' + enc(link)) },
     { key: 'telegram', label: 'Telegram', icon: 'paper-plane', bg: '#2aabee', onPress: () => open('https://t.me/share/url?url=' + enc(link) + '&text=' + enc(text)) },
-    { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => Share.share({ message: text + '\n' + link, url: link }) },
+    { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => Share.share(Platform.OS === 'ios' ? { message: text, url: link } : { message: text + '\n' + link }) },
   ];
 
   return (
@@ -78,7 +106,7 @@ export function ShareSheetHost() {
         <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />
 
         {/* The song card on its cover's colour. */}
-        <View style={{ alignSelf: 'center', marginTop: 18, padding: 22, borderRadius: 20, backgroundColor: shade(tint, 0.15, '#ffffff') }}>
+        <View ref={cardRef} collapsable={false} style={{ alignSelf: 'center', marginTop: 18, padding: 22, borderRadius: 20, backgroundColor: shade(tint, 0.15, '#ffffff') }}>
           <View style={{ width: card, borderRadius: 12, padding: 14, backgroundColor: shade(tint, 0.55) }}>
             <Cover uri={track.cover} ratio={track.coverRatio} size={card - 28} radius={6} />
             <T weight="bold" size={17} numberOfLines={2} style={{ color: '#fff', marginTop: 12 }}>{track.title}</T>
@@ -90,7 +118,7 @@ export function ShareSheetHost() {
         <View style={{ height: 1, backgroundColor: colors.faint, opacity: 0.5, marginTop: 20 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, gap: 16 }}>
           {targets.map((x) => (
-            <Press key={x.key} haptic onPress={() => { x.onPress(); close(); }} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
+            <Press key={x.key} haptic onPress={() => { x.onPress(); if (!x.keepOpen) close(); }} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
               <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: x.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={x.icon} size={28} color="#fff" />
               </View>

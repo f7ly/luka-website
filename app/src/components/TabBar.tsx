@@ -11,7 +11,7 @@ import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { MiniPlayer } from './MiniPlayer';
-import { Icon, Press, T } from './ui';
+import { Glass, Icon, liquid, Press, T } from './ui';
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home', 'home-outline'],
@@ -69,6 +69,33 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
         </Press>
       </Modal>
       <MiniPlayer />
+      {/* iOS 26: the tabs sit on Apple's Liquid Glass, floating above the content. */}
+      {liquid ? (
+        <Glass radius={32} interactive style={{ marginHorizontal: 16, marginBottom: Math.max(insets.bottom - 12, 8) }}>
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingVertical: 6 }}>
+        {state.routes.map((route, i) => {
+          const focused = state.index === i;
+          // Settings › Content and display can hide the Create button, like Spotify.
+          if (route.name === 'create' && !flags.createButton) return null;
+          const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
+          const label = String(descriptors[route.key].options.title ?? route.name);
+          return (
+            <Press haptic
+              key={route.key}
+              style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }}
+              scaleTo={0.86}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
+            >
+              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? colors.text : colors.muted} />
+              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? colors.text : colors.muted }}>{label}</T>
+            </Press>
+          );
+        })}
+          </View>
+        </Glass>
+      ) : (
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8) }}>
         {state.routes.map((route, i) => {
           const focused = state.index === i;
@@ -91,6 +118,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           );
         })}
       </View>
+      )}
     </View>
   );
 }

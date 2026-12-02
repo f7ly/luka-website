@@ -52,6 +52,8 @@ function Shell() {
         {/* Covers the whole screen like Spotify; pulled down from the top to close (see player.tsx). */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="track/[id]" options={{ animation: 'none' }} />
+        <Stack.Screen name="f/[id]" options={{ animation: 'none' }} />
+        <Stack.Screen name="a/[id]" options={{ animation: 'none' }} />
         {/* Opening an artist eases in softly (from search, home, the player). */}
         <Stack.Screen name="find" options={{ animation: 'fade', animationDuration: 200 }} />
         <Stack.Screen name="artist" options={{ animation: 'fade_from_bottom', animationDuration: 450 }} />
