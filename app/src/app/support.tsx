@@ -32,9 +32,7 @@ export default function Support() {
     try {
       const res = await api<{ ticketId: number }>('/api/app/support', { method: 'POST', body: { message: message.trim() }, token: account.token });
       setMessage('');
-      // Straight into the new conversation, where LuKa's reply will show.
-      if (res.ticketId) router.replace(`/ticket/${res.ticketId}`);
-      else setSent(-1);
+      setSent(res.ticketId || -1);
     } catch (problem: any) {
       setError(problem?.message || t('somethingWrong'));
     } finally {
@@ -72,9 +70,14 @@ export default function Support() {
           <View style={{ gap: 10 }}>
             <Icon name="checkmark-circle" size={44} color={colors.text} />
             <T weight="bold" size={24}>{t('supportSent')}</T>
-            <T muted size={15}>{sent > 0 ? t('supportSentNumber', { n: sent }) : t('supportSentHint')}</T>
-            <Press onPress={() => router.back()} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={15} style={{ color: colors.bg }}>{t('done')}</T>
+            <T muted size={15}>{t('supportSentHint')}</T>
+            {sent > 0 ? (
+              <Press onPress={() => router.replace(`/ticket/${sent}`)} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={15} style={{ color: colors.bg }}>{t('openConversation')}</T>
+              </Press>
+            ) : null}
+            <Press onPress={() => router.back()} scaleTo={0.97} style={{ marginTop: sent > 0 ? 10 : 26, height: 52, borderRadius: 4, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15}>{t('done')}</T>
             </Press>
           </View>
         ) : (
