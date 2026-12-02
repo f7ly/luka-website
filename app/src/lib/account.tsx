@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { API_BASE, ApiError, api } from './api';
+import { useSettings } from './settings';
 
 export type Listener = { id: number; email: string; name: string; avatar?: string };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
@@ -45,6 +46,9 @@ const SAVED_KEY = 'luka.accounts';
 const AccountContext = createContext<Account | null>(null);
 
 export function AccountProvider({ children }: { children: ReactNode }) {
+  // Settings › Privacy: whether new playlists start on the profile.
+  const { flags } = useSettings();
+  const newOnProfile = flags.newOnProfile;
   const [token, setToken] = useState<string | null>(null);
   const [listener, setListener] = useState<Listener | null>(null);
   const [likes, setLikes] = useState<number[]>([]);
@@ -162,7 +166,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setToken(null); setListener(null); setLikes([]); setPlaylists([]);
       },
       createPlaylist: async (name) => {
-        const { playlist } = await call('/api/app/playlists', { method: 'POST', body: { name } });
+        const { playlist } = await call('/api/app/playlists', { method: 'POST', body: { name, on_profile: newOnProfile } });
         setPlaylists((lists) => [playlist, ...lists]);
         return playlist;
       },
@@ -187,7 +191,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, items: list.items.filter((x) => x !== itemId) } : list)));
       },
     };
-  }, [listener, token, likes, playlists, reload, begin, ready, saved, storeSaved]);
+  }, [listener, token, likes, playlists, reload, begin, ready, saved, storeSaved, newOnProfile]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

@@ -259,9 +259,10 @@ export async function handleAppApi(request, env, url) {
       return reply({ playlists: (lists || []).map((list) => ({ ...list, items: (items || []).filter((row) => row.playlist_id === list.id).map((row) => row.item_id) })) });
     }
     if (path === '/api/app/playlists' && method === 'POST') {
-      const name = text((await body(request)).name, 60);
+      const data = await body(request);
+      const name = text(data.name, 60);
       if (!name) return fail('Give the playlist a name.');
-      const created = await db.insert('app_playlists', { listener_id: me, name });
+      const created = await db.insert('app_playlists', { listener_id: me, name, on_profile: data.on_profile === false ? 0 : 1 });
       return reply({ playlist: { ...created[0], items: [] } });
     }
     const listMatch = path.match(/^\/api\/app\/playlists\/(\d+)(?:\/items(?:\/(\d+))?)?$/);

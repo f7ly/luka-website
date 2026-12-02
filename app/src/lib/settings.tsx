@@ -16,9 +16,24 @@ type Settings = {
   setLang: (lang: Lang) => void;
   setAppearance: (value: Appearance) => void;
   ready: boolean;
-  flags: { movingCover: boolean; homeExclusives: boolean };
-  setFlag: (key: 'movingCover' | 'homeExclusives', on: boolean) => void;
+  flags: Flags;
+  setFlag: (key: FlagKey, on: boolean) => void;
+  /** Private session: nothing you play is saved to your history; ends by itself after 6 hours. */
+  privateSession: boolean;
+  setPrivateSession: (on: boolean) => void;
 };
+
+export const DEFAULT_FLAGS = {
+  movingCover: true,
+  homeExclusives: true,
+  autoplay: true,
+  createButton: true,
+  newOnProfile: true,
+  dataSaver: false,
+};
+export type Flags = typeof DEFAULT_FLAGS;
+export type FlagKey = keyof Flags;
+const PRIVATE_HOURS = 6;
 
 const SettingsContext = createContext<Settings | null>(null);
 
@@ -33,11 +48,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(deviceLang());
   const [appearance, setAppearanceState] = useState<Appearance>('system');
   const [ready, setReady] = useState(false);
-  const [flags, setFlags] = useState({ movingCover: true, homeExclusives: true });
+  const [flags, setFlags] = useState<Flags>(DEFAULT_FLAGS);
+  const [privateUntil, setPrivateUntil] = useState(0);
+  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice', 'luka.lookReset']).then((pairs) => {
+    AsyncStorage.multiGet(['luka.lang', 'luka.appearance', 'luka.flags', 'luka.langDevice', 'luka.lookReset', 'luka.privateUntil']).then((pairs) => {
       const saved = Object.fromEntries(pairs);
+      setPrivateUntil(Number(saved['luka.privateUntil']) || 0);
       try { if (saved['luka.flags']) setFlags((f) => ({ ...f, ...JSON.parse(saved['luka.flags'] as string) })); } catch { /* ignore */ }
       // The language picked for the app in the iPhone's Settings wins when it changed since last time.
       const device = deviceLang();
@@ -53,7 +71,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((value: Lang) => { setLangState(value); AsyncStorage.setItem('luka.lang', value); }, []);
   const setAppearance = useCallback((value: Appearance) => { setAppearanceState(value); AsyncStorage.setItem('luka.appearance', value); }, []);
 
-  const setFlag = useCallback((key: 'movingCover' | 'homeExclusives', on: boolean) => {
+  // Re-check the private session now and then so it ends on time.
+  useEffect(() => {
+    if (privateUntil <= Date.now()) return;
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    const back = AppState.addEventListener('change', (state) => { if (state === 'active') setNow(Date.now()); });
+    return () => { clearInterval(id); back.remove(); };
+  }, [privateUntil]);
+  const setPrivateSession = useCallback((on: boolean) => {
+    const until = on ? Date.now() + PRIVATE_HOURS * 3600000 : 0;
+    setPrivateUntil(until); setNow(Date.now());
+    AsyncStorage.setItem('luka.privateUntil', String(until));
+  }, []);
+
+  const setFlag = useCallback((key: FlagKey, on: boolean) => {
     setFlags((f) => { const next = { ...f, [key]: on }; AsyncStorage.setItem('luka.flags', JSON.stringify(next)); return next; });
   }, []);
 
@@ -71,8 +102,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       ready,
       flags,
       setFlag,
+      privateSession: privateUntil > now,
+      setPrivateSession,
     };
-  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, setFlag]);
+  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, setFlag, privateUntil, now, setPrivateSession]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

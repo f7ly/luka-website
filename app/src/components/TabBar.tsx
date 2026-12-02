@@ -22,7 +22,7 @@ const ICONS: Record<string, [IconName, IconName]> = {
 
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { colors, rtl, t } = useSettings();
+  const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
@@ -72,6 +72,8 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8) }}>
         {state.routes.map((route, i) => {
           const focused = state.index === i;
+          // Settings › Content and display can hide the Create button, like Spotify.
+          if (route.name === 'create' && !flags.createButton) return null;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
           const label = String(descriptors[route.key].options.title ?? route.name);
           return (
