@@ -114,6 +114,26 @@ async function load(view) {
 
   refreshList(view);
   reportTickets(tickets);
+  // Live: the list is read again every second while this page is open, so new tickets and
+  // replies show up without reloading. Stops by itself when you leave the page.
+  let last = JSON.stringify(tickets.map((tk) => [tk.id, tk.status, tk.updated_at, tk.user_replies]));
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (!document.contains(view) || !$('#ticketCards', view)) { clearInterval(timer); return; }
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const next = await api('/api/admin/tickets');
+      const list = Array.isArray(next.tickets) ? next.tickets : [];
+      const sig = JSON.stringify(list.map((tk) => [tk.id, tk.status, tk.updated_at, tk.user_replies]));
+      if (sig !== last) {
+        last = sig;
+        tickets = list;
+        refreshList(view);
+        reportTickets(tickets);
+      }
+    } catch { /* try again next second */ } finally { busy = false; }
+  }, 1000);
   $('#ticketSearch', view).addEventListener('input', () => refreshList(view));
   $('#ticketStatusFilter', view).addEventListener('change', () => refreshList(view));
 }

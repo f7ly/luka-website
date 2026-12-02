@@ -1,7 +1,7 @@
 // Help and support inside the app, like the website's contact form. Sent from the listener's own
 // account: the ticket in LuKa Studio shows their picture, name and badge.
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
@@ -20,10 +20,14 @@ export default function Support() {
   const [sent, setSent] = useState(0);
   // "My tickets": what this listener sent before, newest activity first.
   const [mine, setMine] = useState<{ id: number; status: string; preview: string; lastFrom: 'me' | 'luka'; updatedAt: string }[]>([]);
-  useEffect(() => {
-    if (!account.token) return;
-    api<{ tickets: typeof mine }>('/api/app/support', { token: account.token }).then((r) => setMine(r.tickets || [])).catch(() => {});
-  }, [account.token]);
+  // Kept up to date while the page is open (every 3 seconds), and read again on coming back to it.
+  useFocusEffect(useCallback(() => {
+    if (!account.token) return undefined;
+    const read = () => api<{ tickets: typeof mine }>('/api/app/support', { token: account.token }).then((r) => setMine(r.tickets || [])).catch(() => {});
+    read();
+    const timer = setInterval(read, 3000);
+    return () => clearInterval(timer);
+  }, [account.token]));
 
   const send = async () => {
     setError('');
