@@ -198,9 +198,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     // in the background and on the lock screen. The rest show up once their audio is pulled.
     const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
-    // An artist shows up once at least one of their frequencies can play; no empty pages.
-    const playing = new Set(tracks.map((x: Track) => x.artistId));
-    const artists = everyone.filter((a: Artist) => playing.has(a.id));
+    // Every artist shows; their frequencies appear as their audio files are ready.
+    const artists = everyone;
     const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
     return {
       tracks, videos, all, artists, artist: main,

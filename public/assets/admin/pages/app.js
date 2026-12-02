@@ -287,18 +287,16 @@ function artistsTab(artistId) {
 }
 
 function openArtistForm(artist = {}) {
-  const modal = openModal(artist.id ? t('Edit artist') : t('Add artist'), html`
+  openModal(artist.id ? t('Edit artist') : t('Add artist'), html`
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
-        ${input(t('Name'), 'name', artist.name || '', { wide: true, hint: t('Leave empty to use the channel name.') })}
-        ${textarea(t('YouTube channel'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
+        <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
+        ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
         ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
-        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('Photo, cover and about come from the channel when they are empty.') })}
+        ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
-        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: artist.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
-        ${fileInput(t('Cover (wide)'), 'cover_file', 'image/*', { compact: true, hint: artist.cover_url ? t('Leave empty to keep the current cover.') : '' })}
-        ${input(t('Order'), 'sort_order', artist.sort_order ?? 0, { type: 'number' })}
+        <input type="hidden" name="sort_order" value="${artist.sort_order ?? 0}">
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
         ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
@@ -308,21 +306,20 @@ function openArtistForm(artist = {}) {
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
     </form>`);
-  requireSquareCrop($('#appArtistForm', modal), 'avatar_file');
 }
 
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
   const record = { audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
-  if (!record.name && !record.channel_url && !record.topic_url) throw new Error(t('Write the artist name or add a channel link.'));
+  if (!record.channel_url && !record.topic_url) throw new Error(t('Add a YouTube channel or a YouTube Music (Topic) link.'));
   const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
   if (badLink(record.channel_url) || badLink(record.topic_url)) throw new Error(t('Use youtube.com links, one per line.'));
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
   const cover = fileOf(form, 'cover_file');
   if (cover) { status.textContent = t('Uploading cover…'); record.cover_url = (await uploadFile(cover)).url; }
-  status.textContent = record.channel_url ? t('Saving and reading the channel…') : t('Saving…');
+  status.textContent = record.channel_url || record.topic_url ? t('Saving and reading the channel…') : t('Saving…');
   const id = form.dataset.id;
   const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
   closeModal();
