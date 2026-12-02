@@ -48,7 +48,8 @@ function Progress({ seek }: { seek: (s: number) => void }) {
   const { position, duration } = useProgress();
   return (
     <>
-      <Slider value={position} max={duration} onSeek={seek} />
+      {/* Shows where the song is; it can't be dragged to skip ahead or back. */}
+      <Slider value={position} max={duration} onSeek={seek} locked />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' }}>
         <T muted size={12} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(position)}</T>
         <T muted size={12} style={{ textAlign: 'right', writingDirection: 'ltr' }}>-{clock(Math.max(0, duration - position))}</T>
