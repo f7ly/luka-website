@@ -77,6 +77,7 @@ const words = {
   soundsBetter: ['صوتياتي احلى', 'صوتياتي احلى'],
   goodbye: ['Signed out', 'طلعت من حسابك'],
   all: ['All', 'الكل'],
+  artistsChip: ['Artists', 'الفنانين'],
   today: ['Made for today', 'مقترح لك اليوم'],
   recents: ['Recently played', 'آخر اللي سمعته'],
   favoriteArtist: ['Your artist', 'فنانك'],
