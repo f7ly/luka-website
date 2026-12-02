@@ -1109,7 +1109,10 @@ export default {
           const rows = await supabase.select('tickets','select=*&id=eq.'+id+'&limit=1');
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
-          return json({ ticket: (await withListeners(supabase, [ticket]))[0] });
+          const typing = (at) => Boolean(at && Date.now() - new Date(at).getTime() < 4000);
+          const shown = { ...(await withListeners(supabase, [ticket]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) };
+          delete shown.user_typing_at; delete shown.admin_typing_at;
+          return json({ ticket: shown });
         } catch (err) {
           console.error('Public ticket lookup failed:', String(err?.message || err).slice(0,180));
           return json({ error: 'تعذر تحميل التذكرة. حاول مرة أخرى.' }, 500);
@@ -1745,6 +1748,12 @@ export default {
         }
 
         // Tickets (Update / Delete)
+        // LuKa Studio is typing a reply: the listener sees "typing…" in the app for a few seconds.
+        const typingMatch = path.match(/^\/api\/admin\/tickets\/(\d+)\/typing$/);
+        if (typingMatch && request.method === 'PUT') {
+          await createSupabase(env).update('tickets','id=eq.'+Number(typingMatch[1]),{ admin_typing_at:new Date().toISOString() },{ returning:false }).catch(() => {});
+          return json({ ok: true });
+        }
         const ticketMatch = path.match(/^\/api\/admin\/tickets\/(\d+)$/);
         if (ticketMatch && request.method === 'PUT') {
           try {
@@ -1774,6 +1783,7 @@ export default {
                 values.user_replies=JSON.stringify(replies);
                 values.admin_reply=reply;
                 values.admin_reply_at=at;
+                values.admin_typing_at=null;
               }
             }
 

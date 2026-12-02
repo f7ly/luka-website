@@ -13,7 +13,7 @@ import { api, API_BASE } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
 
 type Message = { from: 'me' | 'luka'; message: string; image: string; video?: string; at: string };
-type Ticket = { id: number; status: 'open' | 'in_progress' | 'closed'; createdAt: string; messages: Message[] };
+type Ticket = { id: number; status: 'open' | 'in_progress' | 'closed'; createdAt: string; lukaTyping?: boolean; messages: Message[] };
 
 const statusText = (t: (k: any) => string, status: string) => (status === 'closed' ? t('ticketClosed') : status === 'in_progress' ? t('ticketInProgress') : t('ticketOpen'));
 
@@ -33,6 +33,17 @@ function TicketPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
       <Image source={{ uri }} style={{ width: Math.min(width, height * ratio), height, borderRadius: 12 }} contentFit="contain"
         onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h) setRatio(w / h); }} />
     </Press>
+  );
+}
+
+// Three dots that rise in turn, while LuKa Studio is writing a reply.
+function TypingDots({ color }: { color: string }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => { const timer = setInterval(() => setStep((n) => (n + 1) % 3), 300); return () => clearInterval(timer); }, []);
+  return (
+    <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', height: 12 }}>
+      {[0, 1, 2].map((i) => <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color, opacity: step === i ? 1 : 0.35, transform: [{ translateY: step === i ? -3 : 0 }] }} />)}
+    </View>
   );
 }
 
@@ -59,7 +70,7 @@ export default function TicketPage() {
       setError(problem?.message || t('somethingWrong'));
     }
   }, [account.token, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); const timer = setInterval(load, 3000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { load(); const timer = setInterval(load, 1500); return () => clearInterval(timer); }, [load]);
 
   // A photo or a video from the phone, sent straight into the conversation.
   const [sending, setSending] = useState(false);
@@ -89,6 +100,15 @@ export default function TicketPage() {
     } finally {
       setSending(false);
     }
+  };
+
+  // While the listener types, LuKa Studio sees "<name> is typing…" (one note every 2 seconds at most).
+  const lastPing = useRef(0);
+  const typing = (value: string) => {
+    setDraft(value);
+    if (!value.trim() || Date.now() - lastPing.current < 2000 || !account.token) return;
+    lastPing.current = Date.now();
+    api(`/api/app/support/${Number(id)}/typing`, { method: 'POST', token: account.token }).catch(() => {});
   };
 
   const send = async () => {
@@ -143,6 +163,17 @@ export default function TicketPage() {
             </View>
           );
         })}
+        {ticket?.lukaTyping && !closed ? (
+          <View style={{ alignItems: rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
+            <View style={[row, { alignItems: 'center', gap: 7 }]}>
+              <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />
+              <T muted size={13}>{t('lukaTyping')}</T>
+            </View>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
+              <TypingDots color={colors.text} />
+            </View>
+          </View>
+        ) : null}
         {closed ? <T muted size={13} style={{ textAlign: 'center', marginTop: 6 }}>{t('ticketClosedNote')}</T> : null}
       </ScrollView>
 
@@ -152,7 +183,7 @@ export default function TicketPage() {
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             {sending ? <ActivityIndicator color={colors.text} /> : <Icon name="image-outline" size={21} color={colors.text} />}
           </Press>
-          <TextInput value={draft} onChangeText={setDraft} placeholder={t('ticketReplyHere')} placeholderTextColor={colors.muted} multiline maxLength={5000}
+          <TextInput value={draft} onChangeText={typing} placeholder={t('ticketReplyHere')} placeholderTextColor={colors.muted} multiline maxLength={5000}
             style={{ flex: 1, maxHeight: 120, minHeight: 44, fontFamily: font.regular, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left', backgroundColor: colors.raised, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }} />
           <Press onPress={send} disabled={busy || !draft.trim()} scaleTo={0.9}
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: draft.trim() ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
