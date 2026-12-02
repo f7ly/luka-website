@@ -9,6 +9,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
+import { ShareSheetHost } from '../components/ShareSheet';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
@@ -48,7 +49,9 @@ function Shell() {
       <StatusBar style={colors.dark ? 'light' : 'dark'} />
       <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom', gestureEnabled: true }} />
+        {/* Covers the whole screen like Spotify; pulled down from the top to close (see player.tsx). */}
+        <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="track/[id]" options={{ animation: 'none' }} />
         <Stack.Screen name="account" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="who" options={{ animation: 'fade', gestureEnabled: false }} />
@@ -77,6 +80,7 @@ export default function RootLayout() {
               <PlayerProvider>
                 <TrackMenuProvider>
                   {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                  <ShareSheetHost />
                   <Intro onLeave={() => setOpened(true)} />
                 </TrackMenuProvider>
               </PlayerProvider>

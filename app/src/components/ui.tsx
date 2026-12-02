@@ -1,8 +1,9 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
 import { BlurView } from 'expo-blur';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
@@ -31,14 +32,19 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** A button that dips when pressed and springs back, like the website's glass buttons. */
-export function Press({ children, style, scaleTo = 0.94, ...props }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number }) {
+export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <AnimatedPressable
       {...props}
       style={[style, animated]}
-      onPressIn={(event) => { scale.value = withSpring(scaleTo, spring); props.onPressIn?.(event); }}
+      onPressIn={(event) => {
+        scale.value = withSpring(scaleTo, spring);
+        // A light tap felt in the hand, like the iPhone's own apps.
+        if (haptic && Platform.OS !== 'web') Haptics.impactAsync(haptic === 'strong' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        props.onPressIn?.(event);
+      }}
       onPressOut={(event) => { scale.value = withSpring(1, spring); props.onPressOut?.(event); }}
     >
       {children}

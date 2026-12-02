@@ -199,6 +199,8 @@ const words = {
   builtIn: ['Built in', 'الأساسي'],
   on: ['On', 'شغّال'],
   off: ['Off', 'طافي'],
+  messagesApp: ['Messages', 'الرسائل'],
+  moreShare: ['More', 'المزيد'],
   accountSub: ['Email • Password • Switch account', 'الإيميل • كلمة المرور • تبديل الحساب'],
   contentSub: ['Language • Look • Create button', 'اللغة • الشكل • زر الإنشاء'],
   privacySocial: ['Privacy and social', 'الخصوصية'],

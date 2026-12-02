@@ -77,7 +77,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
           const label = String(descriptors[route.key].options.title ?? route.name);
           return (
-            <Press
+            <Press haptic
               key={route.key}
               style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }}
               scaleTo={0.86}

@@ -1,0 +1,99 @@
+// Sharing a frequency, like Spotify: a sheet with a card of the song (cover, name, artist) on its
+// cover's colour, and a row of apps to send it to. The link opens lukahere.com/f/<id>, which shows the
+// song, plays it, and has a button into the app.
+import { useEffect, useState } from 'react';
+import { Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { API_BASE } from '../lib/api';
+import { useCatalog, type Track } from '../lib/catalog';
+import { useSettings } from '../lib/settings';
+import type { IconName } from './icons';
+import { Cover, Icon, Press, T } from './ui';
+
+let openSheet: ((track: Track) => void) | null = null;
+/** Opens the share sheet for a frequency (falls back to the phone's own share box before it is ready). */
+export function shareTrack(track: Track) {
+  if (openSheet) openSheet(track);
+  else Share.share({ message: `${track.title}\n${API_BASE}/f/${track.id}` });
+}
+
+export const shareLink = (track: Track) => `${API_BASE}/f/${track.id}`;
+
+/** Mixes a #rrggbb colour with black (amount 0..1). */
+export function shade(hex: string, amount: number, toward = '#000000') {
+  const a = hex.replace('#', ''); const b = toward.replace('#', '');
+  const mix = (i: number) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - amount) + parseInt(b.slice(i, i + 2), 16) * amount).toString(16).padStart(2, '0');
+  return '#' + mix(0) + mix(2) + mix(4);
+}
+
+export function ShareSheetHost() {
+  const { t, colors } = useSettings();
+  const catalog = useCatalog();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [track, setTrack] = useState<Track | null>(null);
+  const [shown, setShown] = useState(false);
+  const p = useSharedValue(0);
+
+  useEffect(() => {
+    openSheet = (next) => { setTrack(next); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    return () => { openSheet = null; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const close = () => { p.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); }); };
+  const dim = useAnimatedStyle(() => ({ opacity: p.value }));
+  const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 520 }] }));
+
+  if (!track) return null;
+  const who = catalog.artistOf(track);
+  const link = shareLink(track);
+  const text = `${track.title} — ${who.name}`;
+  const enc = encodeURIComponent;
+  const tint = track.color || '#3a3b40';
+  const card = Math.min(width * 0.62, 280);
+
+  const open = async (url: string, fallback?: string) => {
+    try { await Linking.openURL(url); } catch { if (fallback) Linking.openURL(fallback).catch(() => {}); }
+  };
+  const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void }[] = [
+    { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
+    { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
+    { key: 'x', label: 'X', icon: 'logo-x', bg: '#000000', onPress: () => open('https://x.com/intent/post?text=' + enc(text) + '&url=' + enc(link)) },
+    { key: 'telegram', label: 'Telegram', icon: 'paper-plane', bg: '#2aabee', onPress: () => open('https://t.me/share/url?url=' + enc(link) + '&text=' + enc(text)) },
+    { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => Share.share({ message: text + '\n' + link, url: link }) },
+  ];
+
+  return (
+    <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }, dim]}>
+        <Pressable style={{ flex: 1 }} onPress={close} />
+      </Animated.View>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.dark ? '#242528' : '#f1f1f3', paddingBottom: insets.bottom + 14 }, up]}>
+        <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />
+
+        {/* The song card on its cover's colour. */}
+        <View style={{ alignSelf: 'center', marginTop: 18, padding: 22, borderRadius: 20, backgroundColor: shade(tint, 0.15, '#ffffff') }}>
+          <View style={{ width: card, borderRadius: 12, padding: 14, backgroundColor: shade(tint, 0.55) }}>
+            <Cover uri={track.cover} ratio={track.coverRatio} size={card - 28} radius={6} />
+            <T weight="bold" size={17} numberOfLines={2} style={{ color: '#fff', marginTop: 12 }}>{track.title}</T>
+            <T size={14} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)', marginTop: 2 }}>{who.name}</T>
+            <T weight="bold" size={12} style={{ color: '#fff', marginTop: 12, alignSelf: 'flex-end' }}>LuKaMusic</T>
+          </View>
+        </View>
+
+        <View style={{ height: 1, backgroundColor: colors.faint, opacity: 0.5, marginTop: 20 }} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, gap: 16 }}>
+          {targets.map((x) => (
+            <Press key={x.key} haptic onPress={() => { x.onPress(); close(); }} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
+              <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: x.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={x.icon} size={28} color="#fff" />
+              </View>
+              <T size={12} numberOfLines={1}>{x.label}</T>
+            </Press>
+          ))}
+        </ScrollView>
+      </Animated.View>
+    </Modal>
+  );
+}
