@@ -134,6 +134,7 @@ const words = {
   publicPlaylists: ['Playlists', 'القوائم'],
   noPublicPlaylists: ['No public playlists yet.', 'ما عنده قوائم ظاهرة للحين.'],
   songsCount: ['{n} songs', '{n} مقطع'],
+  frequenciesCount: ['{n} frequencies', '{n} تردد'],
   editProfile: ['Edit profile', 'تعديل الملف الشخصي'],
   changePhoto: ['Change photo', 'تغيير الصورة'],
   removePhoto: ['Remove photo', 'إزالة الصورة'],

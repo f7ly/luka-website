@@ -1,0 +1,54 @@
+# YouTube subscriber counts on the artists' pages in the app, read every 15 minutes.
+# Works with a channel link or, when the artist only has a YouTube Music / Topic link, the channel behind it.
+name: Artist subscribers
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: subscribers
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Tools
+        run: |
+          python3 -m pip install -q -U "yt-dlp[default]"
+          curl -fsSL https://deno.land/install.sh | sh -s -- -y > /dev/null 2>&1 && echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+
+      - name: Read and save
+        shell: bash
+        run: |
+          set -u
+          token() {
+            curl -sf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value
+          }
+          curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/cookies > cookies.txt || true
+          ck=""; grep -q youtube cookies.txt && ck="--cookies cookies.txt"
+          list=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/subscribers/targets)
+          echo '[]' > out.json
+          while read -r id link; do
+            [ -z "$id" ] && continue
+            info=$(yt-dlp $ck --no-warnings --flat-playlist -I 0 -J "$link" 2>/dev/null || true)
+            n=$(echo "$info" | jq -r '.channel_follower_count // 0' 2>/dev/null || echo 0)
+            # A YouTube Music / Topic playlist: the count is on the channel behind it.
+            if [ "${n:-0}" = "0" ] || [ "$n" = "null" ]; then
+              ch=$(echo "$info" | jq -r '.channel_id // .uploader_id // empty' 2>/dev/null)
+              if [ -n "$ch" ]; then
+                case "$ch" in UC*) url="https://www.youtube.com/channel/$ch" ;; *) url="https://www.youtube.com/$ch" ;; esac
+                n=$(yt-dlp $ck --no-warnings --flat-playlist -I 0 -J "$url" 2>/dev/null | jq -r '.channel_follower_count // 0' 2>/dev/null || echo 0)
+              fi
+            fi
+            echo "$id ${n:-0}"
+            [ "${n:-0}" != "0" ] && [ "$n" != "null" ] && jq --argjson id "$id" --argjson n "$n" '. + [{id:$id, subscribers:$n}]' out.json > o2.json && mv o2.json out.json
+          done < <(echo "$list" | jq -r '.artists[] | "\(.id) \(.url)"')
+          jq '{items: .}' out.json | curl -s -X POST -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary @- https://lukahere.com/api/app/subscribers

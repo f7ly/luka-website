@@ -1,6 +1,7 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, useWindowDimensions, View } from 'react-native';
@@ -42,7 +43,22 @@ export default function Artist() {
   // Like Spotify's "monthly listeners": YouTube subscribers for channel artists (refreshed on every
   // sync), listeners in the app for YouTube Music / Topic artists.
   const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n));
-  const audience = artist.subscribers > 0 ? t('subscribersCount', { n: short(artist.subscribers) }) : artist.listeners > 0 ? t('monthlyListeners', { n: short(artist.listeners) }) : '';
+  // Read again every minute while the page is open, so a new subscriber shows up without reopening the app.
+  const [live, setLive] = useState<{ subscribers: number; listeners: number } | null>(null);
+  useEffect(() => {
+    setLive(null);
+    if (!artist.id) return;
+    let on = true;
+    const read = () => api<{ subscribers: number; listeners: number }>(`/api/app/artists/${artist.id}/audience`).then((x) => on && setLive(x)).catch(() => {});
+    read(); const timer = setInterval(read, 60000);
+    return () => { on = false; clearInterval(timer); };
+  }, [artist.id]);
+  const subscribers = Math.max(live?.subscribers || 0, artist.subscribers || 0);
+  const listeners = live?.listeners ?? artist.listeners;
+  const audience = [
+    subscribers > 0 ? t('subscribersCount', { n: short(subscribers) }) : listeners > 0 ? t('monthlyListeners', { n: short(listeners) }) : '',
+    songs.length ? t('frequenciesCount', { n: songs.length }) : '',
+  ].filter(Boolean);
   // Smaller type for longer names, so the whole name fits on one line.
   const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length + (artist.verified || artist.owner ? 2 : 0)))));
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
@@ -57,13 +73,13 @@ export default function Artist() {
         {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
             badge with "Verified by LuKaMusic". */}
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
-          {/* The badge right after the name, on the same line; "Verified by LuKaMusic" in plain text under it. */}
-          <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color: '#fff', lineHeight: Math.round(nameSize * 1.3), paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
-            {artist.name}
-            {artist.verified || artist.owner ? (
-              <T size={nameSize}>{'\u00A0'}<View style={{ width: Math.round(nameSize * 0.6), height: Math.round(nameSize * 0.6), transform: [{ translateY: Math.round(nameSize * 0.05) }] }}><VerifiedBadge size={Math.round(nameSize * 0.58)} owner={artist.owner} /></View></T>
-            ) : null}
-          </T>
+          {/* The name on one line, the badge beside it, centred on the name's height. */}
+          <View style={[row, { alignItems: 'center', gap: Math.round(nameSize * 0.22) }]}>
+            <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ flexShrink: 1, color: '#fff', lineHeight: Math.round(nameSize * 1.25), textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
+              {artist.name}
+            </T>
+            {artist.verified || artist.owner ? <VerifiedBadge size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
+          </View>
           {artist.verified || artist.owner ? (
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
@@ -76,7 +92,17 @@ export default function Artist() {
         </Press>
       </View>
 
-      {audience ? <T muted size={14} style={{ paddingHorizontal: 16, marginTop: 12 }}>{audience}</T> : null}
+      {/* Each part on its own, so Arabic and numbers never swap places. */}
+      {audience.length ? (
+        <View style={[row, { flexWrap: 'wrap', alignItems: 'center', paddingHorizontal: 16, marginTop: 12, gap: 6 }]}>
+          {audience.map((part, i) => (
+            <View key={part} style={[row, { alignItems: 'center', gap: 6 }]}>
+              {i ? <T muted size={14}>•</T> : null}
+              <T muted size={14}>{part}</T>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* Follow, more, shuffle and play, like Spotify. */}
       <View style={[row, { alignItems: 'center', paddingHorizontal: 16, marginTop: 12, gap: 14 }]}>
