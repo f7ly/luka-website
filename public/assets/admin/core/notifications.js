@@ -1,5 +1,5 @@
 /**
- * Counts tickets waiting for a reply every minute (while the tab is visible),
+ * Counts tickets waiting for a reply every second (while the tab is visible),
  * shows the number in the menu and the browser tab, and announces new ones.
  */
 import { api } from './api.js';
@@ -8,7 +8,8 @@ import { can } from './session.js';
 import { isWaiting } from './tickets.js';
 import { toast } from './ui.js';
 
-const INTERVAL_MS = 60_000;
+const INTERVAL_MS = 1_000;
+let busy = false;
 let timer = 0;
 let waiting = 0;
 let primed = false;
@@ -30,11 +31,12 @@ function publish(count) {
 export const reportTickets = (tickets) => publish(tickets.filter(isWaiting).length);
 
 async function poll() {
-  if (document.hidden) return;
+  if (document.hidden || busy) return;
+  busy = true;
   try {
     const { tickets = [] } = await api('/api/admin/tickets', { background: true });
     reportTickets(tickets);
-  } catch { /* offline for a moment: try again next minute */ }
+  } catch { /* offline for a moment: try again next second */ } finally { busy = false; }
 }
 
 export function startWatching() {

@@ -81,6 +81,9 @@ export default function Home() {
   const recent = player.history.map((id) => catalog.byId(id)).filter((item): item is Track => Boolean(item && item.kind !== 'video' && (chip === 'all' || item.kind === chip)));
   // Quick tiles: what was played last, topped up with the newest songs.
   // Sorted once per catalog change, not on every redraw.
+  // Today's picks and the songs row, worked out once per catalog change (not on every redraw).
+  const today = useMemo(() => todaysMix(pool), [pool]);
+  const audioRow = useMemo(() => catalog.tracks.filter((x) => x.kind === 'audio').slice(0, 20), [catalog.tracks]);
   const newest = useMemo(() => [...pool].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30), [pool]);
   const newestFrequencies = useMemo(() => catalog.tracks.filter((x) => x.kind === 'frequency').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20), [catalog.tracks]);
   const quick = [...recent, ...newest.filter((x) => !recent.includes(x))].slice(0, 6);
@@ -102,7 +105,7 @@ export default function Home() {
         </Shelf> : null
       );
       case 'today': return pool.length ? (
-        <Shelf key={id} title={t('today')}>{todaysMix(pool).map((item) => <Card key={item.id} track={item} onPress={() => play(todaysMix(pool), item.id)} />)}</Shelf>
+        <Shelf key={id} title={t('today')}>{today.map((item) => <Card key={item.id} track={item} onPress={() => play(today, item.id)} />)}</Shelf>
       ) : null;
       case 'recent': {
         // Like Spotify: songs and the artists you opened, newest first. Artists are round.
@@ -144,7 +147,7 @@ export default function Home() {
         ) : null;
       }
       case 'audio': {
-        const list = catalog.tracks.filter((x) => x.kind === 'audio').slice(0, 20);
+        const list = audioRow;
         return chip !== 'frequency' && list.length ? (
           <Shelf key={id} title={t('songs')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'audio' } })}>
             {list.map((item) => <Card key={item.id} track={item} onPress={() => play(list, item.id)} />)}
