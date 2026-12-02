@@ -302,6 +302,7 @@ function openArtistForm(artist = {}) {
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
         ${toggle('owner', t('Owner'), t('The app owner: a black badge with "Owner" instead of the blue one.'), Number(artist.owner))}
+        ${toggle('audio_ok', t('The artist agreed to audio files'), t('Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.'), Number(artist.audio_ok))}
         ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
       ${statusLine()}
@@ -313,7 +314,7 @@ function openArtistForm(artist = {}) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  const record = { audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.name && !record.channel_url && !record.topic_url) throw new Error(t('Write the artist name or add a channel link.'));
   const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
   if (badLink(record.channel_url) || badLink(record.topic_url)) throw new Error(t('Use youtube.com links, one per line.'));

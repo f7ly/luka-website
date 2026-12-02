@@ -105,7 +105,10 @@ export async function handleAppApi(request, env, url) {
     // (no pause in the background, lock-screen controls).
     if (path === '/api/app/audio/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=300');
+      // Only artists who agreed (their own channel or a written OK) get their sound copied.
+      const okArtists = ((await db.select('app_artists', 'select=id&audio_ok=eq.1')) || []).map((a) => a.id);
+      if (!okArtists.length) return reply({ tracks: [] });
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&artist_id=in.(' + okArtists.join(',') + ')&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=300');
       return reply({ tracks: rows || [] });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
@@ -582,6 +585,7 @@ function artistRow(data) {
     auto_publish: Number(data.auto_publish ?? 1) ? 1 : 0,
     sort_order: Number(data.sort_order) || 0,
     published: Number(data.published ?? 1) ? 1 : 0,
+    audio_ok: Number(data.audio_ok) ? 1 : 0,
   };
 }
 
@@ -617,10 +621,10 @@ async function channelIdOf(env, link) {
   if (parts[0] === 'channel' && /^UC[\w-]{22}$/.test(parts[1] || '')) return parts[1];
   if (env.YOUTUBE_API_KEY) {
     const target = parts[0]?.startsWith('@') ? { forHandle: parts[0].slice(1) } : parts[0] === 'user' ? { forUsername: parts[1] } : { forHandle: parts[1] || parts[0] };
-    const found = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'id', key: env.YOUTUBE_API_KEY, ...target }))).json();
+    const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'id', key: env.YOUTUBE_API_KEY, ...target }))).json();
     if (found.items?.[0]?.id) return found.items[0].id;
   }
-  const page = await (await fetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } })).text();
+  const page = await (await ytFetch('https://www.youtube.com' + url.pathname, { headers: { 'accept-language': 'en' } })).text();
   return page.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] || page.match(/channel\/(UC[\w-]{22})/)?.[1] || '';
 }
 
@@ -629,7 +633,7 @@ async function channelInfo(env, link, channelId) {
   const info = { name: '', avatar: '', bio: '', banner: '' };
   if (env.YOUTUBE_API_KEY) {
     try {
-      const res = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet,brandingSettings', id: channelId, key: env.YOUTUBE_API_KEY }))).json();
+      const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet,brandingSettings', id: channelId, key: env.YOUTUBE_API_KEY }))).json();
       const ch = res.items?.[0];
       if (ch) {
         const th = ch.snippet?.thumbnails || {};
@@ -642,7 +646,7 @@ async function channelInfo(env, link, channelId) {
     } catch { /* fall back to the page */ }
   }
   try {
-    const page = await (await fetch('https://www.youtube.com/channel/' + channelId, { headers: { 'accept-language': 'ar,en' } })).text();
+    const page = await (await ytFetch('https://www.youtube.com/channel/' + channelId, { headers: { 'accept-language': 'ar,en' } })).text();
     const meta = (prop) => page.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1] || '';
     const decode = (v) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     info.name ||= decode(meta('og:title'));
@@ -656,11 +660,20 @@ async function channelInfo(env, link, channelId) {
   return info;
 }
 
+// A Worker request may only make a limited number of outside calls. Big channels (thousands of videos,
+// dozens of albums) used to run past it and the whole save failed. Each sync gets a budget instead:
+// the newest videos come first, and the rest is picked up by the next hourly check.
+let ytLeft = 30;
+function ytFetch(url, options) {
+  if (ytLeft-- <= 0) return Promise.reject(new Error('YouTube budget used up for this run'));
+  return fetch(url, options);
+}
+
 /** Each video's real shape (width / height) and its sharpest thumbnail that actually exists. */
 async function videoDetails(env, ids) {
   const out = {};
   for (let i = 0; i < ids.length; i += 50) {
-    const res = await (await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet,player', id: ids.slice(i, i + 50).join(','), maxWidth: '1280', key: env.YOUTUBE_API_KEY }))).json();
+    const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet,player', id: ids.slice(i, i + 50).join(','), maxWidth: '1280', key: env.YOUTUBE_API_KEY }))).json();
     for (const item of res.items || []) {
       const w = Number(item.player?.embedWidth);
       const h = Number(item.player?.embedHeight);
@@ -688,7 +701,8 @@ async function channelPlaylists(env, channelId) {
   const ids = [];
   let pageToken = '';
   for (let page = 0; page < 4; page++) {
-    const res = await (await fetch('https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'id', channelId, maxResults: '50', key: env.YOUTUBE_API_KEY, ...(pageToken ? { pageToken } : {}) }))).json();
+    if (ytLeft <= 2) break;
+    const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'id', channelId, maxResults: '50', key: env.YOUTUBE_API_KEY, ...(pageToken ? { pageToken } : {}) }))).json();
     ids.push(...(res.items || []).map((p) => p.id));
     if (!res.nextPageToken) break;
     pageToken = res.nextPageToken;
@@ -699,10 +713,10 @@ async function channelPlaylists(env, channelId) {
 /** The auto-made "Name - Topic" channel that holds an artist's released songs, if there is one. */
 async function findTopicChannel(env, channelId) {
   const key = env.YOUTUBE_API_KEY;
-  const own = await (await fetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet', id: channelId, key }))).json();
+  const own = await (await ytFetch('https://www.googleapis.com/youtube/v3/channels?' + new URLSearchParams({ part: 'snippet', id: channelId, key }))).json();
   const name = own.items?.[0]?.snippet?.title;
   if (!name) return '';
-  const found = await (await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'channel', q: name + ' - Topic', maxResults: '5', key }))).json();
+  const found = await (await ytFetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'channel', q: name + ' - Topic', maxResults: '5', key }))).json();
   const wanted = (name + ' - Topic').toLowerCase();
   const hit = (found.items || []).find((item) => String(item.snippet?.title || '').toLowerCase() === wanted);
   return hit?.id?.channelId || hit?.snippet?.channelId || '';
@@ -720,7 +734,8 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
     const videos = [];
     let pageToken = '';
     for (let page = 0; page < 10; page++) {
-      const res = await (await fetch('https://www.googleapis.com/youtube/v3/playlistItems?' + new URLSearchParams({ part: 'snippet', maxResults: '50', playlistId: uploads, key: env.YOUTUBE_API_KEY, ...(pageToken ? { pageToken } : {}) }))).json();
+      if (ytLeft <= 2) break;
+      const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/playlistItems?' + new URLSearchParams({ part: 'snippet', maxResults: '50', playlistId: uploads, key: env.YOUTUBE_API_KEY, ...(pageToken ? { pageToken } : {}) }))).json();
       for (const item of res.items || []) {
         const sn = item.snippet || {};
         const id = sn.resourceId?.videoId;
@@ -733,7 +748,7 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
     }
     if (videos.length) return videos;
   }
-  const xml = await (await fetch('https://www.youtube.com/feeds/videos.xml?' + feed)).text();
+  const xml = await (await ytFetch('https://www.youtube.com/feeds/videos.xml?' + feed)).text();
   const decode = (v) => v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, entry]) => {
     const id = entry.match(/<yt:videoId>([^<]+)</)?.[1] || '';
@@ -753,7 +768,8 @@ const artistLinks = (artist) => [...splitLinks(artist.channel_url), ...splitLink
 const playlistOf = (link) => { try { return new URL(link).searchParams.get('list') || ''; } catch { return ''; } };
 
 /** Adds new videos from every link of the artist. New ones are published at once when the artist is set to. Returns how many were added. */
-async function syncArtist(env, artist) {
+async function syncArtist(env, artist, budget = 30) {
+  ytLeft = budget;
   const links = artistLinks(artist);
   if (!links.length) return 0;
   const db = createSupabase(env);
@@ -772,7 +788,7 @@ async function syncArtist(env, artist) {
       try { videos.push(...(await channelVideos(env, id)).map((v) => ({ ...v, release: isTopic }))); } catch { /* Topic channels often have no uploads list */ }
       // A Topic / YouTube Music artist keeps songs in release playlists (albums, singles, music videos).
       if (isTopic && env.YOUTUBE_API_KEY) {
-        for (const list of await channelPlaylists(env, id)) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
+        for (const list of await channelPlaylists(env, id)) if (ytLeft > 3) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
       }
     } catch { problems.push(link); }
   }
@@ -783,7 +799,7 @@ async function syncArtist(env, artist) {
     const extra = topic && !links.some((l) => l.includes(topic)) ? 'https://www.youtube.com/channel/' + topic : '';
     if (extra) {
       try { videos.push(...await channelVideos(env, topic)); } catch { /* releases below */ }
-      for (const list of await channelPlaylists(env, topic).catch(() => [])) videos.push(...await listVideos(env, list).catch(() => []));
+      for (const list of await channelPlaylists(env, topic).catch(() => [])) if (ytLeft > 3) videos.push(...await listVideos(env, list).catch(() => []));
     }
     await db.update('app_artists', 'id=eq.' + Number(artist.id), { topic_checked: 1, ...(extra ? { topic_url: [...splitLinks(artist.topic_url), extra].join('\n') } : {}) }, { returning: false });
   }
@@ -797,6 +813,7 @@ async function syncArtist(env, artist) {
       artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live, from_release: v.release ? 1 : 0,
     })), { onConflict: 'youtube_id', returning: false });
   }
+  ytLeft = Math.max(ytLeft, 4); // keep a little for shapes and the channel's name and picture
   await fillRatios(env, db, artist.id).catch(() => {});
   // Fill whatever the artist is missing from the channel itself. Anything typed in the dashboard stays.
   const patch = { channel_id: channelId || artist.channel_id || '', synced_at: new Date().toISOString() };
@@ -815,8 +832,9 @@ async function syncArtist(env, artist) {
 export async function syncAllArtists(env) {
   try {
     const db = createSupabase(env);
-    const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)');
-    for (const artist of artists || []) await syncArtist(env, artist).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
+    // A few artists per run, the ones checked longest ago first, so every run stays within the Worker's limits.
+    const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
+    for (const artist of artists || []) await syncArtist(env, artist, 18).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
   } catch (error) {
     console.error('Channel sync failed:', error && error.stack ? error.stack : error);
   }
