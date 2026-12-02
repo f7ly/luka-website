@@ -1751,7 +1751,7 @@ export default {
         // LuKa AI for the whole support inbox: on or off (and whether its key is set).
         if (path === '/api/admin/tickets/ai' && request.method === 'GET') {
           const row = (await createSupabase(env).select('app_private','select=value&key=eq.support_ai&limit=1').catch(() => []))?.[0];
-          return json({ on: String(row?.value || 'on') !== 'off', ready: Boolean(env.XAI_API_KEY) });
+          return json({ on: String(row?.value || 'on') !== 'off', ready: Boolean(env.ANTHROPIC_API_KEY || env.XAI_API_KEY), engine: env.ANTHROPIC_API_KEY ? 'Claude' : env.XAI_API_KEY ? 'Grok' : '' });
         }
         if (path === '/api/admin/tickets/ai' && request.method === 'PUT') {
           const body = await request.json().catch(() => ({}));
