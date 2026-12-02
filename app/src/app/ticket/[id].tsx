@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { api, API_BASE } from '../../lib/api';
+import { setOpenTicket } from '../../lib/notifications';
 import { useSettings } from '../../lib/settings';
 
 type Message = { from: 'me' | 'luka'; message: string; image: string; video?: string; at: string };
@@ -71,6 +72,7 @@ export default function TicketPage() {
     }
   }, [account.token, id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); const timer = setInterval(load, 1500); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { setOpenTicket(Number(id)); return () => setOpenTicket(0); }, [id]);
 
   // A photo or a video from the phone, sent straight into the conversation.
   const [sending, setSending] = useState(false);

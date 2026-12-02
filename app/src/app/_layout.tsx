@@ -5,7 +5,7 @@ import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
@@ -18,6 +18,19 @@ import { askDeviceAccessOnce } from '../lib/permissions';
 import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { SettingsProvider, useSettings } from '../lib/settings';
+
+// If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
+export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<void> }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
+      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>صار خلل بسيط</Text>
+      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, textAlign: 'center' }}>Something went wrong. Try again.</Text>
+      <Pressable onPress={() => { retry().catch(() => {}); }} style={{ marginTop: 8, paddingHorizontal: 28, height: 46, borderRadius: 23, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#000', fontSize: 15, fontWeight: '700' }}>حاول مرة ثانية</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 function Shell() {
   const { colors, ready } = useSettings();

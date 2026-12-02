@@ -22,6 +22,10 @@ async function alertsOn() {
   try { const flags = JSON.parse((await AsyncStorage.getItem('luka.flags')) || '{}'); return flags.releaseAlerts !== false; } catch { return true; }
 }
 
+// The ticket conversation open on screen right now: its replies already show there, no banner needed.
+let openTicket = 0;
+export const setOpenTicket = (id: number) => { openTicket = id; };
+
 let checking: Promise<number> | null = null;
 /** Shows alerts newer than the last one seen. The first check only remembers where the list is. */
 export function checkAlerts(): Promise<number> {
@@ -39,7 +43,7 @@ export function checkAlerts(): Promise<number> {
       await AsyncStorage.setItem(LAST, String(last || saved));
       // Replies to a ticket always show; new releases only while their switch is on.
       const releasesOn = await alertsOn();
-      const alerts = all.filter((a) => a.ticket_id || releasesOn);
+      const alerts = all.filter((a) => (a.ticket_id ? Number(a.ticket_id) !== openTicket : releasesOn));
       if (!alerts.length) return 0;
       const { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') return 0;
