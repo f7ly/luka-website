@@ -1,12 +1,13 @@
 // A listener playlist, or "Liked songs" when the id is "liked".
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native';
 import { ListHeader } from '../../components/ListHeader';
 import { Page } from '../../components/Page';
 import { askName, useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
-import { Icon, Press, T } from '../../components/ui';
+import { Cover, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type Track } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
@@ -21,6 +22,20 @@ export default function PlaylistScreen() {
   const playlist = liked ? null : account.playlists.find((list) => String(list.id) === id);
   const ids = liked ? account.likes : playlist?.items ?? [];
   const list = ids.map((x) => catalog.byId(x)).filter((item): item is Track => Boolean(item));
+  const row = useRow();
+  // Like Spotify: songs to add under the playlist, from the same artists first, with a Refresh button.
+  const [round, setRound] = useState(0);
+  const suggestions = useMemo(() => {
+    if (!playlist) return [];
+    const inside = new Set(ids);
+    const artists = new Set(list.map((x) => x.artistId));
+    const pool = catalog.tracks.filter((x) => !inside.has(x.id));
+    const mix = (arr: Track[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    const near = mix(pool.filter((x) => artists.has(x.artistId)));
+    const rest = mix(pool.filter((x) => !artists.has(x.artistId)));
+    return [...near, ...rest].slice(0, 6);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playlist?.id, round, catalog.tracks, ids.length]);
 
   const manage = () => {
     if (!playlist) return;
@@ -48,7 +63,31 @@ export default function PlaylistScreen() {
         actions={playlist ? <Press onPress={manage} hitSlop={10}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press> : null}
       />
       {list.length ? list.map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={(item) => menu.open(item, { playlistId: playlist?.id })} />)
-        : <View style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></View>}
+        : !playlist ? <View style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></View> : null}
+
+      {playlist && suggestions.length ? (
+        <View style={{ marginTop: 22 }}>
+          <View style={{ paddingHorizontal: 16, marginBottom: 6, gap: 2 }}>
+            <T weight="bold" size={19}>{t('recommendedSongs')}</T>
+            <T muted size={13}>{t('basedOnTitle')}</T>
+          </View>
+          {suggestions.map((item) => (
+            <View key={item.id} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+              <Cover uri={item.cover} ratio={item.coverRatio} size={48} radius={4} />
+              <View style={{ flex: 1 }}>
+                <T weight="medium" size={15} numberOfLines={1}>{item.title}</T>
+                <T muted size={13} numberOfLines={1}>{catalog.artistOf(item).name}</T>
+              </View>
+              <Press onPress={() => account.addToPlaylist(playlist.id, item.id)} hitSlop={10} scaleTo={0.8}>
+                <Icon name="add-circle-outline" size={28} color={colors.text} />
+              </Press>
+            </View>
+          ))}
+          <Press onPress={() => setRound((n) => n + 1)} scaleTo={0.95} style={{ alignSelf: 'center', marginTop: 12, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
+            <T weight="bold" size={13}>{t('refresh')}</T>
+          </Press>
+        </View>
+      ) : null}
     </Page>
   );
 }

@@ -3,13 +3,14 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, View } from 'react-native';
+import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { MiniPlayer } from './MiniPlayer';
-import { askName } from './TrackMenu';
 import { Icon, Press, T } from './ui';
 
 const ICONS: Record<string, [IconName, IconName]> = {
@@ -24,12 +25,11 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const { colors, rtl, t } = useSettings();
   const account = useAccount();
 
+  // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
+  const [sheet, setSheet] = useState(false);
   const create = () => {
     if (!account.listener) { router.push('/account'); return; }
-    askName(t('newPlaylist'), '', async (name) => {
-      const list = await account.createPlaylist(name);
-      router.push({ pathname: '/playlist/[id]', params: { id: String(list.id) } });
-    }, t);
+    setSheet(true);
   };
 
   return (
@@ -41,6 +41,25 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
         style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
         pointerEvents="none"
       />
+      <Modal visible={sheet} transparent animationType="none" onRequestClose={() => setSheet(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} onPress={() => setSheet(false)}>
+          <Animated.View entering={FadeIn.duration(250)} style={{ flex: 1 }} />
+        </Pressable>
+        <Animated.View entering={SlideInDown.duration(380)} style={{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 64, borderRadius: 16, backgroundColor: colors.raised, padding: 8 }}>
+          <Press onPress={() => { setSheet(false); router.push('/new-playlist'); }} scaleTo={0.98} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, padding: 12 }}>
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="musical-notes-outline" size={24} color={colors.text} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="bold" size={16}>{t('playlistOption')}</T>
+              <T muted size={13}>{t('playlistOptionHint')}</T>
+            </View>
+          </Press>
+        </Animated.View>
+        <Press onPress={() => setSheet(false)} scaleTo={0.9} style={{ position: 'absolute', bottom: insets.bottom + 8, alignSelf: 'center', width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="close" size={24} color={colors.text} />
+        </Press>
+      </Modal>
       <MiniPlayer />
       <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8) }}>
         {state.routes.map((route, i) => {

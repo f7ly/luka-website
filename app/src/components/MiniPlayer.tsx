@@ -21,7 +21,7 @@ export function MiniPlayer() {
   const progress = player.duration ? Math.min(1, player.position / player.duration) : 0;
   const liked = account.isLiked(track.id);
   return (
-    <Animated.View entering={FadeInDown.springify().damping(18)} exiting={FadeOutDown} style={{ paddingHorizontal: 8, marginBottom: 4 }}>
+    <Animated.View entering={FadeInDown.duration(600)} exiting={FadeOutDown} style={{ paddingHorizontal: 8, marginBottom: 4 }}>
       <Press onPress={() => router.push('/player')} scaleTo={0.98} style={{ borderRadius: 8, overflow: 'hidden', backgroundColor: '#2a2b2f' }}>
         {track.cover ? <Image source={{ uri: track.cover }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" /> : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,22,0.55)' }]} />
