@@ -4,9 +4,8 @@
 name: Pull audio for app frequencies
 
 on:
+  # Manual only: YouTube asks servers to sign in, so scheduled runs would just fail.
   workflow_dispatch:
-  schedule:
-    - cron: '23 */3 * * *'
 
 permissions:
   contents: read
