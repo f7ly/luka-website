@@ -192,7 +192,7 @@ export default function PlayerScreen() {
 
         <Press onPress={() => { router.back(); router.push({ pathname: '/artist', params: { id: String(who.id) } }); }} scaleTo={0.98} style={{ marginTop: 26, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised }}>
           {who.avatar || who.cover ? (
-            <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 180 }} contentFit="cover" />
+            <Image source={{ uri: who.avatar || who.cover }} style={{ width: '100%', height: 240 }} contentFit="cover" contentPosition="top" />
           ) : null}
           <View style={{ padding: 16, gap: 6 }}>
             <T weight="bold" size={16}>{t('about')}</T>

@@ -1,6 +1,6 @@
 // Plays YouTube tracks on iPhone through a tiny hidden YouTube player, like the website does.
-import { forwardRef, useImperativeHandle, useRef } from 'react';
-import { View } from 'react-native';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { AppState, View } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
 
 const WebView = RNWebView as any;
@@ -9,7 +9,7 @@ import type { YouTubeEvents, YouTubeHandle } from './youtube-engine.types';
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;background:#000}#p{width:200px;height:200px}</style></head><body><div id="p"></div>
 <script>
-var player=null,ready=false,pending=null,timer=null,wantPlay=false;
+var player=null,ready=false,pending=null,timer=null,wantPlay=false;window.lukaAway=false;
 function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m))}
 function tick(){if(!player||!player.getCurrentTime)return;send({t:'time',p:player.getCurrentTime()||0,d:player.getDuration()||0})}
 window.onYouTubeIframeAPIReady=function(){
@@ -20,7 +20,7 @@ window.onYouTubeIframeAPIReady=function(){
         var s=e.data;
         if(s===0){wantPlay=false;send({t:'ended'})}
         // iOS pauses web media when the app goes to the background; if the listener did not pause, carry on.
-        if(s===2&&wantPlay){player.playVideo();return}
+        if(s===2&&wantPlay){if(window.lukaAway){player.playVideo()}else{setTimeout(function(){if(wantPlay)player.playVideo()},250)}return}
         send({t:'state',playing:s===1,buffering:s===3});
         clearInterval(timer);if(s===1){timer=setInterval(tick,500)}tick();
       },
@@ -48,19 +48,6 @@ const KEEP_VISIBLE = `(function(){
     var stop=function(e){e.stopImmediatePropagation()};
     ['visibilitychange','webkitvisibilitychange','pagehide','blur','freeze'].forEach(function(n){window.addEventListener(n,stop,true);document.addEventListener(n,stop,true)});
   }catch(e){}
-  // iOS pauses the <video> itself when the app leaves the screen. Pauses asked for by the player go
-  // through pause(), so mark those; any other pause gets play() straight away, in the same tick,
-  // before the sound has time to drop.
-  try{
-    var P=HTMLMediaElement.prototype,orig=P.pause;
-    P.pause=function(){this.__asked=Date.now();return orig.apply(this,arguments)};
-    document.addEventListener('pause',function(e){
-      var v=e.target;
-      if(!v||!v.play||v.ended||v.seeking||v.readyState<2||!(v.currentTime>0))return;
-      if(v.__asked&&Date.now()-v.__asked<1500)return;
-      var p=v.play();if(p&&p.catch)p.catch(function(){});
-    },true);
-  }catch(e){}
 })();true;`;
 
 export const YouTubeEngine = forwardRef<YouTubeHandle, YouTubeEvents>(function YouTubeEngine(events, ref) {
@@ -68,6 +55,14 @@ export const YouTubeEngine = forwardRef<YouTubeHandle, YouTubeEvents>(function Y
   const handlers = useRef(events);
   handlers.current = events;
   const run = (command: object) => web.current?.injectJavaScript(`window.luka(${JSON.stringify(command)});true;`);
+
+  // While the app is away from the screen, a pause the listener did not ask for is resumed at once.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      web.current?.injectJavaScript(`window.lukaAway=${state !== 'active'};true;`);
+    });
+    return () => sub.remove();
+  }, []);
 
   useImperativeHandle(ref, () => ({
     load: (id, auto) => run({ a: 'load', id, auto }),
