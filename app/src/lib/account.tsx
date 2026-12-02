@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { API_BASE, ApiError, api } from './api';
 
 export type Listener = { id: number; email: string; name: string; avatar?: string };
-export type Playlist = { id: number; name: string; items: number[] };
+export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
 export type Saved = { token: string; listener: Listener };
 
 type Account = {
@@ -32,6 +32,7 @@ type Account = {
   deleteAccount: () => Promise<void>;
   createPlaylist: (name: string) => Promise<Playlist>;
   renamePlaylist: (id: number, name: string) => Promise<void>;
+  showOnProfile: (ids: number[], on: boolean) => Promise<void>;
   deletePlaylist: (id: number) => Promise<void>;
   addToPlaylist: (id: number, itemId: number) => Promise<void>;
   removeFromPlaylist: (id: number, itemId: number) => Promise<void>;
@@ -164,6 +165,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const { playlist } = await call('/api/app/playlists', { method: 'POST', body: { name } });
         setPlaylists((lists) => [playlist, ...lists]);
         return playlist;
+      },
+      showOnProfile: async (ids, on) => {
+        setPlaylists((lists) => lists.map((list) => (ids.includes(list.id) ? { ...list, on_profile: on ? 1 : 0 } : list)));
+        await Promise.all(ids.map((id) => call(`/api/app/playlists/${id}`, { method: 'PATCH', body: { on_profile: on } }).catch(() => {})));
       },
       renamePlaylist: async (id, name) => {
         await call(`/api/app/playlists/${id}`, { method: 'PATCH', body: { name } });

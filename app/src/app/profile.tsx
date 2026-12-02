@@ -4,18 +4,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
-import { Avatar, Cover, Icon, Press, T, useRow } from '../components/ui';
+import { PlaylistArt } from '../components/PlaylistArt';
+import { Avatar, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 
 export default function Profile() {
   const { t, colors } = useSettings();
   const account = useAccount();
-  const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const row = useRow();
   const me = account.listener;
+  const onProfile = account.playlists.filter((x) => x.on_profile !== 0);
   if (!me) { router.replace('/account'); return null; }
 
   return (
@@ -31,7 +31,7 @@ export default function Profile() {
           </Press>
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={26} numberOfLines={2}>{me.name}</T>
-            <T muted size={13}>{t('followersLine', { a: account.playlists.length, b: account.likes.length })}</T>
+            <T muted size={13}>{t('followersLine', { a: onProfile.length, b: account.likes.length })}</T>
           </View>
         </View>
         <View style={[row, { gap: 14, marginTop: 18 }]}>
@@ -46,7 +46,7 @@ export default function Profile() {
 
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
         <T weight="bold" size={20}>{t('playlists')}</T>
-        <Press onPress={() => router.push('/library')} hitSlop={8} style={[row, { gap: 6 }]}><Icon name="pencil" size={15} color={colors.muted} /><T muted weight="bold" size={13}>{t('manage')}</T></Press>
+        <Press onPress={() => router.push('/profile-playlists')} hitSlop={8} style={[row, { gap: 6 }]}><Icon name="pencil" size={15} color={colors.muted} /><T muted weight="bold" size={13}>{t('manage')}</T></Press>
       </View>
       <Press onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
         <LinearGradient colors={['#4a4d55', '#0d0e10']} style={{ width: 56, height: 56, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }}>
@@ -57,9 +57,9 @@ export default function Profile() {
           <T muted size={13}>{t('tracks', { n: account.likes.length })}</T>
         </View>
       </Press>
-      {account.playlists.map((list) => (
+      {onProfile.map((list) => (
         <Press key={list.id} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(list.id) } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
-          <Cover uri={catalog.byId(list.items[0])?.cover} ratio={catalog.byId(list.items[0])?.coverRatio} size={56} radius={6} />
+          <PlaylistArt items={list.items} size={56} />
           <View style={{ flex: 1 }}>
             <T weight="bold" size={15} numberOfLines={1}>{list.name}</T>
             <T muted size={13}>{t('tracks', { n: list.items.length })}</T>

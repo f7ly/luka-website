@@ -6,6 +6,7 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
+import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
 import { Avatar, Cover, Glass, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
@@ -27,6 +28,7 @@ export default function Home() {
   const player = usePlayer();
   const row = useRow();
   const [chip, setChip] = useState<Chip>('all');
+  const [menu, setMenu] = useState(false);
   const { width } = useWindowDimensions();
   const artistSize = Math.floor((width - 32 - 28) / 3);
   const config = catalog.config;
@@ -120,7 +122,7 @@ export default function Home() {
   return (
     <Page bar={(
       <View style={[row, { gap: 8, paddingHorizontal: 16, }]}>
-        <Press onPress={() => router.push(account.listener ? '/profile' : '/account')} hitSlop={8} scaleTo={0.88}
+        <Press onPress={() => (account.listener ? setMenu(true) : router.push('/account'))} hitSlop={8} scaleTo={0.88}
           style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden' }}>
           {account.listener
             ? <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />
@@ -178,6 +180,7 @@ export default function Home() {
         <Animated.View key={s.id} entering={FadeIn.delay(150 + i * 140).duration(900)}>{section(s.id)}</Animated.View>
       ))}
       </>}
+      <SideMenu open={menu} onClose={() => setMenu(false)} />
     </Page>
   );
 }
