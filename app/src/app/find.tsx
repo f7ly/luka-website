@@ -2,7 +2,7 @@
 // then word suggestions and results (artists first, then frequencies) as you type.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,30 +40,44 @@ export default function Find() {
   const saveRecent = (next: Recent[]) => { setRecent(next); AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {}); };
   const remember = (item: Recent) => saveRecent([item, ...recent.filter((x) => !(x.type === item.type && x.id === item.id))].slice(0, 20));
 
-  const q = normal(query);
-  const artists = useMemo(() => (q ? catalog.artists.filter((a) => normal(a.name).includes(q)).slice(0, 4) : []), [q, catalog.artists]);
+  // Typing stays smooth: the search itself runs a beat behind the keyboard.
+  const q = normal(useDeferredValue(query));
+  const words = q ? q.split(' ') : [];
+  // Everything is made searchable once, not on every key press (this is what made typing stick).
+  const index = useMemo(() => ({
+    artists: catalog.artists.map((a) => ({ a, name: normal(a.name) })),
+    tracks: catalog.tracks.map((x) => { const title = normal(x.title); const who = normal(catalog.artistOf(x).name); return { x, title, who, all: title + ' ' + who }; }),
+  }), [catalog]);
+  const has = (text: string) => words.every((w) => text.includes(w));
+  const artistHits = useMemo(() => {
+    if (!q) return [];
+    return index.artists.filter((e) => has(e.name))
+      .sort((a, b) => Number(!a.name.startsWith(q)) - Number(!b.name.startsWith(q)) || a.name.length - b.name.length)
+      .map((e) => e.a);
+  }, [q, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const artists = artistHits.slice(0, 4);
   const tracks = useMemo(() => {
     if (!q) return [];
-    const hits = catalog.tracks.filter((x) => normal(x.title).includes(q) || normal(catalog.artistOf(x).name).includes(q));
-    // Titles that start with what you typed come first.
-    return hits.sort((a, b) => Number(!normal(a.title).startsWith(q)) - Number(!normal(b.title).startsWith(q))).slice(0, 40);
-  }, [q, catalog]);
+    // Ranking, like Spotify: the matching artist's own songs first (when you typed an artist's name),
+    // then titles that start with what you typed, then any title or artist that contains it.
+    const top = new Set(artistHits.slice(0, 1).map((a) => a.id));
+    const score = (e: (typeof index.tracks)[number]) => (top.has(e.x.artistId ?? -1) ? 0 : e.title.startsWith(q) ? 1 : has(e.title) ? 2 : 3);
+    return index.tracks.filter((e) => has(e.all)).sort((a, b) => score(a) - score(b)).slice(0, 40).map((e) => e.x);
+  }, [q, index, artistHits]); // eslint-disable-line react-hooks/exhaustive-deps
   // Word suggestions under the box: names and titles that begin with (or contain) what you typed.
   const suggestions = useMemo(() => {
     if (!q) return [];
     // Matched loosely, shown as written.
-    const words = new Map<string, { text: string; score: number }>();
-    const add = (text: string) => {
-      const n = normal(text);
+    const found = new Map<string, { text: string; score: number }>();
+    const add = (n: string, text: string) => {
       if (!n.includes(q) || n === q) return;
-      const shown = text.replace(/\s+/g, ' ').trim();
-      const was = words.get(n);
-      words.set(n, { text: was?.text ?? shown, score: (was?.score ?? 0) + (n.startsWith(q) ? 2 : 1) });
+      const was = found.get(n);
+      found.set(n, { text: was?.text ?? text.replace(/\s+/g, ' ').trim(), score: (was?.score ?? 0) + (n.startsWith(q) ? 2 : 1) });
     };
-    catalog.artists.forEach((a) => add(a.name));
-    catalog.tracks.forEach((x) => add(x.title));
-    return [...words.values()].sort((a, b) => b.score - a.score || a.text.length - b.text.length).slice(0, 5).map((w) => w.text);
-  }, [q, catalog]);
+    index.artists.forEach((e) => add(e.name, e.a.name));
+    for (let i = 0; i < index.tracks.length && found.size < 60; i++) add(index.tracks[i].title, index.tracks[i].x.title);
+    return [...found.values()].sort((a, b) => b.score - a.score || a.text.length - b.text.length).slice(0, 5).map((w) => w.text);
+  }, [q, index]);
 
   const openArtist = (a: Artist) => { remember({ type: 'artist', id: a.id }); Keyboard.dismiss(); router.push({ pathname: '/artist', params: { id: String(a.id) } }); };
   const playTrack = (track: Track, list: Track[]) => { remember({ type: 'track', id: track.id }); Keyboard.dismiss(); player.playList(list, track.id); };

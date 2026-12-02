@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { API_BASE, ApiError, api } from './api';
 import { useSettings } from './settings';
 
-export type Listener = { id: number; email: string; name: string; avatar?: string };
+export type Listener = { id: number; email: string; name: string; avatar?: string; verified?: boolean };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
 export type Saved = { token: string; listener: Listener };
 

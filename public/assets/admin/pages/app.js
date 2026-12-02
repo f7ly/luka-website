@@ -99,17 +99,25 @@ async function homeTab() {
     </form>`;
 }
 
+let listeners = [];
+
 async function listenersTab() {
   let data;
   try { data = await api('/api/admin/app/listeners'); }
   catch (error) { return notice(error.message || t('The app tables are not set up yet. Run the app SQL file in Supabase.'), { error: true }); }
   const manager = can('managers');
-  const rows = (data.listeners || []).map((person) => html`
+  listeners = data.listeners || [];
+  const rows = listeners.map((person) => html`
     <tr>
-      <td class="start"><b>${person.name}</b></td>
+      <td class="start">
+        <span style="display:inline-flex;align-items:center;gap:8px">
+          ${person.avatar_url ? html`<img src="${person.avatar_url}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover">` : ''}
+          <b>${person.name}</b>${Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}
+        </span>
+      </td>
       <td dir="ltr" class="start">${person.email.endsWith('@apple.lukahere') ? t('Apple account') : person.email}</td>
       <td>${new Date(person.created_at).toLocaleDateString('ar-u-nu-latn')}</td>
-      <td>${manager ? rowButton('remove', person.id, t('Delete'), 'danger') : ''}</td>
+      <td>${manager ? html`${rowButton('edit-listener', person.id, t('Edit'))} ${rowButton('remove', person.id, t('Delete'), 'danger')}` : ''}</td>
     </tr>`);
   return html`
     ${kpis([
@@ -119,6 +127,36 @@ async function listenersTab() {
       kpi(t('Likes'), String(Object.values(data.likes || {}).reduce((a, b) => a + b, 0))),
     ])}
     ${panel(t('Listeners'), rows.length ? table([t('Name'), t('Email'), t('Joined'), ''], rows) : empty(t('No one has signed up in the app yet.')))}`;
+}
+
+// Edit a listener: their name, picture, and the blue badge next to their name in the app.
+function openListenerForm(person) {
+  if (!person) return;
+  openModal(t('Edit listener'), html`
+    <form id="appListenerForm" data-id="${person.id}" novalidate>
+      <div class="form-grid">
+        ${input(t('Name'), 'name', person.name || '', { wide: true })}
+        <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
+        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
+        ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
+        ${toggle('verified', t('Verified listener'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
+      </div>
+      ${statusLine()}
+      ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
+    </form>`);
+}
+
+async function saveListener(form) {
+  const status = form.querySelector('[data-status]');
+  const values = formValues(form);
+  const record = { name: String(values.name || '').trim(), verified: form.elements.verified?.checked ? 1 : 0, avatar_url: form.elements.remove_avatar?.checked ? '' : values.avatar_url };
+  if (!record.name) throw new Error(t('Write a name.'));
+  const photo = fileOf(form, 'avatar_file');
+  if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
+  await api('/api/admin/app/listeners/' + form.dataset.id, { method: 'PATCH', body: record });
+  closeModal();
+  toast(t('Saved'));
+  reload();
 }
 
 // Audio files: each YouTube frequency gets its own sound file so the iPhone plays it natively.
@@ -384,6 +422,7 @@ export default {
     'add-artist': () => openArtistForm(),
     'open-artist': (id) => go('app', { tab: 'artists', artist: id }),
     'artists-back': () => go('app', { tab: 'artists' }),
+    'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
     'publish-all': async (id) => {
       if (!(await confirmAction(t('Publish every draft of this artist in the app?'), { label: t('Publish all') }))) return;
@@ -419,6 +458,7 @@ export default {
   forms: {
     appTrackForm: saveTrack,
     appArtistForm: saveArtist,
+    appListenerForm: saveListener,
     appHomeForm: async (form) => {
       const values = formValues(form);
       const next = {
