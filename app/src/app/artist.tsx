@@ -28,7 +28,8 @@ export default function Artist() {
   const releases = songs.filter((item) => item.fromRelease);
   const channelSongs = songs.filter((item) => !item.fromRelease);
   const popular = channelSongs.length ? channelSongs : songs;
-  const [showAll, setShowAll] = useState(false);
+  // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
+  const [shown, setShown] = useState(5);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
   const picture = artist.avatar || artist.cover;
   const screen = useWindowDimensions();
@@ -66,16 +67,16 @@ export default function Artist() {
       </View>
 
       <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T>
-      {(showAll ? popular : popular.slice(0, 5)).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
+      {popular.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
       {popular.length > 5 ? (
-        <Press onPress={() => setShowAll(!showAll)} scaleTo={0.95} style={{ alignSelf: 'flex-start', marginStart: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
-          <T weight="bold" size={13}>{showAll ? t('showLess') : t('seeMore')}</T>
+        <Press onPress={() => setShown(shown >= popular.length ? 5 : shown + 20)} scaleTo={0.95} style={{ alignSelf: 'flex-start', marginStart: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
+          <T weight="bold" size={13}>{shown >= popular.length ? t('showLess') : t('seeMore')}</T>
         </Press>
       ) : null}
 
       {releases.length ? (
         <Shelf title={t('releases')}>
-          {releases.map((item) => (
+          {releases.slice(0, 30).map((item) => (
             <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: 150, gap: 6 }}>
               <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
               <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>

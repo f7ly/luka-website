@@ -88,7 +88,8 @@ export default function Home() {
         );
       }
       case 'frequency': {
-        const list = catalog.tracks.filter((x) => x.kind === 'frequency');
+        // The newest 20 on Home; the whole list is one tap away. Drawing every frequency froze the app.
+        const list = [...catalog.tracks.filter((x) => x.kind === 'frequency')].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20);
         return list.length ? (
           <Shelf key={id} title={t('frequencies')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'frequency' } })}>
             {list.map((item) => <Card key={item.id} track={item} onPress={() => play(list, item.id)} />)}
@@ -96,7 +97,7 @@ export default function Home() {
         ) : null;
       }
       case 'audio': {
-        const list = catalog.tracks.filter((x) => x.kind === 'audio');
+        const list = catalog.tracks.filter((x) => x.kind === 'audio').slice(0, 20);
         return chip !== 'frequency' && list.length ? (
           <Shelf key={id} title={t('songs')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'audio' } })}>
             {list.map((item) => <Card key={item.id} track={item} onPress={() => play(list, item.id)} />)}
@@ -105,7 +106,7 @@ export default function Home() {
       }
       case 'exclusives': return chip === 'all' && flags.homeExclusives && catalog.videos.length ? (
         <Shelf key={id} title={t('exclusives')} onShowAll={() => router.push('/exclusives')}>
-          {catalog.videos.map((item) => (
+          {catalog.videos.slice(0, 20).map((item) => (
             <Press key={item.id} onPress={() => router.push({ pathname: '/exclusives', params: { id: String(item.id) } })} scaleTo={0.95} style={{ width: 150, gap: 8 }}>
               <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
               <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>

@@ -200,6 +200,8 @@ const words = {
   on: ['On', 'شغّال'],
   off: ['Off', 'طافي'],
   messagesApp: ['Messages', 'الرسائل'],
+  back: ['Back', 'رجوع'],
+  topResult: ['Top result', 'أفضل نتيجة'],
   moreShare: ['More', 'المزيد'],
   accountSub: ['Email • Password • Switch account', 'الإيميل • كلمة المرور • تبديل الحساب'],
   contentSub: ['Language • Look • Create button', 'اللغة • الشكل • زر الإنشاء'],

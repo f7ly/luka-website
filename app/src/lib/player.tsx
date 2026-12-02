@@ -126,10 +126,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return repeatRef.current === 'single' ? 'single' : repeatRef.current === 'all' && whole ? 'all' : 'none';
   };
 
+  // Forget which list is loaded (the player itself stays, so nothing keeps playing on the side).
   const dropPlaylist = () => {
-    playlistRef.current?.destroy();
-    playlistRef.current = null;
     runRef.current = null;
+    loadedRef.current = null;
+  };
+
+  const loadedRef = useRef<Track[] | null>(null);
+  // The listeners are attached once; they call the latest versions of these through this ref.
+  const live = useRef<{ advance: () => void; finishedOne: () => boolean; showOnLockScreen: (t?: Track, f?: boolean) => void; remember: (id: number) => void }>({ advance: () => {}, finishedOne: () => false, showOnLockScreen: (_t?: Track, _f?: boolean) => {}, remember: (_id: number) => {} });
+  const quietUntil = useRef(0);
+  const lockShown = useRef(false);
+  // The single audio player, made once and reused for every list.
+  const ensurePlaylist = () => {
+    if (playlistRef.current) return playlistRef.current;
+    const playlist = createAudioPlaylist({ sources: [], updateInterval: 250, loop: 'none' });
+    playlistRef.current = playlist;
+    playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
+      setStatus({ playing: Boolean(next.playing), buffering: Boolean(next.isBuffering), position: next.currentTime ?? 0, duration: next.duration ?? 0 });
+      const run = runRef.current;
+      if (next.didJustFinish && run) {
+        if (live.current.finishedOne()) { playlist.pause(); return; }
+        const last = (next.currentIndex ?? 0) + run.start >= run.end;
+        if (last && playlist.loop === 'none') live.current.advance();
+      }
+    });
+    playlist.addListener('trackChanged', ({ currentIndex }: { currentIndex: number }) => {
+      const run = runRef.current;
+      if (!run || Date.now() < quietUntil.current) return;
+      const at = run.start + currentIndex;
+      if (at === indexRef.current) return;
+      indexRef.current = at;
+      setIndex(at);
+      const playingNow = queueRef.current[at];
+      live.current.showOnLockScreen(playingNow);
+      if (playingNow) live.current.remember(playingNow.id);
+    });
+    return playlist;
   };
 
   // eslint-disable-next-line prefer-const
@@ -165,6 +198,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return false;
   };
 
+  live.current = { advance, finishedOne, showOnLockScreen, remember };
+
   startAt = (i: number, autoplay = true) => {
     const list = queueRef.current;
     const track = list[i];
@@ -183,48 +218,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     if (modeRef.current === 'youtube') ytRef.current?.stop();
     modeRef.current = 'file';
+    const playlist = ensurePlaylist();
     const run = runRef.current;
-    if (playlistRef.current && run && i >= run.start && i <= run.end) {
-      playlistRef.current.skipTo(i - run.start);
-      if (autoplay) playlistRef.current.play();
+    if (run && i >= run.start && i <= run.end && loadedRef.current === list) {
+      quietUntil.current = Date.now() + 400;
+      playlist.skipTo(i - run.start);
+      if (autoplay) playlist.play();
+      showOnLockScreen(track);
       return;
     }
 
-    // Load the files that sit next to each other in the queue, so the lock screen can skip between them.
+    // One player for the whole app: the old list is stopped and cleared before the new one goes in,
+    // so two frequencies can never sound at the same time.
+    quietUntil.current = Date.now() + 600;
+    playlist.pause();
+    playlist.clear();
+    // Load a window around the chosen song (a few before, up to 40 after), not a whole 500-song artist:
+    // loading everything at once is what made the app hang. Past the window the next window loads.
     let start = i;
     let end = i;
-    while (start > 0 && isFile(list[start - 1])) start--;
-    while (end < list.length - 1 && isFile(list[end + 1])) end++;
-    dropPlaylist();
+    while (start > 0 && i - start < 10 && isFile(list[start - 1])) start--;
+    while (end < list.length - 1 && end - i < 40 && isFile(list[end + 1])) end++;
     const nextRun = { start, end };
-    const playlist = createAudioPlaylist({
-      sources: list.slice(start, end + 1).map((item) => ({ uri: item.audioUrl })),
-      updateInterval: 250,
-      loop: loopFor(nextRun),
-    });
-    playlistRef.current = playlist;
+    list.slice(start, end + 1).forEach((item) => playlist.add({ uri: item.audioUrl }));
     runRef.current = nextRun;
-    playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
-      if (playlistRef.current !== playlist) return;
-      setStatus({ playing: Boolean(next.playing), buffering: Boolean(next.isBuffering), position: next.currentTime ?? 0, duration: next.duration ?? 0 });
-      if (next.didJustFinish) {
-        if (finishedOne()) { playlist.pause(); return; }
-        const last = (next.currentIndex ?? 0) + nextRun.start >= nextRun.end;
-        if (last && playlist.loop === 'none') advance();
-      }
-    });
-    playlist.addListener('trackChanged', ({ currentIndex }: { currentIndex: number }) => {
-      if (playlistRef.current !== playlist) return;
-      const at = nextRun.start + currentIndex;
-      indexRef.current = at;
-      setIndex(at);
-      const playingNow = queueRef.current[at];
-      showOnLockScreen(playingNow);
-      if (playingNow) remember(playingNow.id);
-    });
-    if (i - start > 0) playlist.skipTo(i - start);
+    loadedRef.current = list;
+    playlist.loop = loopFor(nextRun);
+    if (i - nextRun.start > 0) playlist.skipTo(i - nextRun.start);
     if (autoplay) playlist.play();
-    showOnLockScreen(track, true);
+    showOnLockScreen(track, !lockShown.current);
+    lockShown.current = true;
   };
 
   const playList = useCallback((tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => {

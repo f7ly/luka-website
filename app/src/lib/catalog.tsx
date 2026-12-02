@@ -176,11 +176,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   // Whatever changes in LuKa Studio shows up on its own: every 20 seconds while the app is open,
   // and right away when the listener comes back to it.
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 20000);
+    let timer: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 60000);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         load(true);
-        if (!timer) timer = setInterval(() => load(true), 20000);
+        if (!timer) timer = setInterval(() => load(true), 60000);
       } else if (timer) { clearInterval(timer); timer = null; }
     });
     return () => { if (timer) clearInterval(timer); sub.remove(); };

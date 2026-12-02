@@ -53,7 +53,32 @@ def absolute(url):
     return url if url.startswith('http') else SITE + url
 
 
+def upright_covers():
+    """Shorts: use YouTube's full upright picture (oardefault) instead of the one with black bars."""
+    todo = call('/api/app/covers/pending')['tracks']
+    print('Upright covers to check:', len(todo))
+    done = []
+    for item in todo:
+        url = 'https://i.ytimg.com/vi/%s/oardefault.jpg' % item['youtube_id']
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'LuKa'}), timeout=20).read()
+            w, h = Image.open(io.BytesIO(raw)).size
+            if h > w and w >= 300:
+                done.append({'id': item['id'], 'artwork_url': url})
+        except Exception:
+            pass
+        if len(done) == 40:
+            call('/api/app/covers', {'items': done})
+            done = []
+    if done:
+        call('/api/app/covers', {'items': done})
+
+
 def run():
+    try:
+        upright_covers()
+    except Exception as error:
+        print('upright covers skipped:', error)
     todo = call('/api/app/colors/pending')['tracks']
     print('Covers without a colour:', len(todo))
     done = []
