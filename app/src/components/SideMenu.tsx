@@ -6,7 +6,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { Avatar, Icon, Press, T, useRow } from './ui';
+import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from './ui';
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, colors, rtl } = useSettings();
@@ -49,7 +49,10 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
               <Avatar name={me.name} uri={me.avatar} size={52} />
               <View style={{ flex: 1 }}>
-                <T weight="bold" size={18} numberOfLines={1}>{me.name}</T>
+                <View style={[row, { gap: 6 }]}>
+                  <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
+                  {me.verified ? <VerifiedBadge size={15} /> : null}
+                </View>
                 <T muted size={14}>{t('viewProfile')}</T>
               </View>
             </Press>

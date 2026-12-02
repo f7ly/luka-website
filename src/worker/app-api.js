@@ -54,11 +54,11 @@ async function listenerFrom(request, db) {
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + encodeURIComponent(await sha256(token)) + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
-  const people = await db.select('app_listeners', 'select=id,email,name,avatar_url&id=eq.' + Number(session.listener_id) + '&limit=1');
+  const people = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
   return people?.[0] || null;
 }
 
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, avatar: listener.avatar_url || '' });
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)) });
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
 async function body(request) {
@@ -182,7 +182,7 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
-      const rows = await db.select('app_listeners', 'select=id,email,name,avatar_url,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const rows = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email or password.', 401);
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
@@ -203,7 +203,7 @@ export async function handleAppApi(request, env, url) {
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
       if (!checked.ok) return fail('That code is wrong or has expired.', 401);
-      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], password_hash: 'code$' });
@@ -218,7 +218,7 @@ export async function handleAppApi(request, env, url) {
       const claims = await verifyAppleToken(String(data.identityToken || ''), env);
       if (!claims) return fail('Apple sign-in could not be confirmed.', 401);
       const email = text(claims.email || `${claims.sub}@apple.lukahere`, 254).toLowerCase();
-      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const name = text(data.name, 60) || 'LuKa listener';
@@ -517,7 +517,7 @@ export async function handleAppAdmin(request, env, url, role) {
     }
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
       const [listeners, tokens, likes, lists] = await Promise.all([
-        db.select('app_listeners', 'select=id,email,name,created_at&order=created_at.desc&limit=500'),
+        db.select('app_listeners', 'select=id,email,name,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
         db.select('app_push_tokens', 'select=token'),
         db.select('app_likes', 'select=item_id'),
         db.select('app_playlists', 'select=id'),
@@ -527,6 +527,21 @@ export async function handleAppAdmin(request, env, url, role) {
       return json({ listeners: listeners || [], devices: (tokens || []).length, likes: counts, playlists: (lists || []).length });
     }
     const listenerMatch = path.match(/^\/api\/admin\/app\/listeners\/(\d+)$/);
+    // Edit a listener from the dashboard: name, picture, and the blue badge shown in the app.
+    if (listenerMatch && request.method === 'PATCH') {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      const data = await body(request);
+      const patch = {};
+      if (data.name !== undefined) {
+        const name = String(data.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name) return json({ error: 'Write a name.' }, 400);
+        patch.name = name;
+      }
+      if (data.avatar_url !== undefined) patch.avatar_url = String(data.avatar_url || '').slice(0, 500);
+      if (data.verified !== undefined) patch.verified = Number(data.verified) ? 1 : 0;
+      await db.update('app_listeners', 'id=eq.' + Number(listenerMatch[1]), patch, { returning: false });
+      return json({ ok: true });
+    }
     if (listenerMatch && request.method === 'DELETE') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
       await db.remove('app_listeners', 'id=eq.' + Number(listenerMatch[1]), { returning: false });

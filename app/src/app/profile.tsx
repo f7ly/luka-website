@@ -5,7 +5,7 @@ import { Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
-import { Avatar, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -29,7 +29,11 @@ export default function Profile() {
             <Avatar name={me.name} uri={me.avatar} size={110} />
           </Press>
           <View style={{ flex: 1, gap: 4 }}>
-            <T weight="bold" size={26} numberOfLines={2}>{me.name}</T>
+            {/* The blue badge, when LuKa Studio verified this listener. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{me.name}</T>
+              {me.verified ? <VerifiedBadge size={20} /> : null}
+            </View>
             <T muted size={13}>{t('followersLine', { a: onProfile.length, b: account.likes.length })}</T>
           </View>
         </View>

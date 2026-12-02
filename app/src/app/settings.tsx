@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
-import { Avatar, Glass, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -217,7 +217,10 @@ export default function SettingsScreen() {
               <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, paddingVertical: 10, marginBottom: 6 }]}>
                 <Avatar name={me.name} uri={me.avatar} size={52} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <T weight="bold" size={17} numberOfLines={1}>{me.name}</T>
+                  <View style={[row, { gap: 6 }]}>
+                    <T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
+                    {me.verified ? <VerifiedBadge size={14} /> : null}
+                  </View>
                   <T muted size={13}>{t('viewProfile')}</T>
                 </View>
                 <Icon name="chevron-forward" size={18} color={colors.muted} flip />
