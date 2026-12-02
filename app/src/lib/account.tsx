@@ -195,7 +195,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           return;
         }
         const blob = await (await fetch(uri)).blob();
-        const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${token}` }, body: blob });
+        // GIFs are sent as they are, so they keep moving.
+        const type = /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
+        const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
         setListener(data.listener);

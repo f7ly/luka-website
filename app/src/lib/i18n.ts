@@ -171,6 +171,7 @@ const words = {
   addAccount: ['Add account', 'إضافة حساب'],
   goToArtist: ['Go to artist', 'روح لصفحة الفنان'],
   copyLink: ['Copy link', 'نسخ الرابط'],
+  gifTooBig: ['That GIF is too big. Pick one under 10 MB.', 'الـGIF كبير، اختار واحد أقل من 10 ميقا.'],
   copied: ['Copied', 'انسخ'],
   stories: ['Stories', 'ستوري'],
   instagramStories: ['Stories', 'ستوري انستا'],

@@ -364,10 +364,12 @@ export async function handleAppApi(request, env, url) {
     // Profile picture: a small image sent straight from the phone.
     if (path === '/api/app/me/avatar' && method === 'POST') {
       const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' }[type];
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }[type];
       if (!ext) return fail('Send a photo.', 415);
       const bytes = await request.arrayBuffer();
-      if (!bytes.byteLength || bytes.byteLength > 6 * 1024 * 1024) return fail('The photo is too big.', 413);
+      // GIFs (moving pictures) may be bigger than photos.
+      if (!bytes.byteLength || bytes.byteLength > (ext === 'gif' ? 10 : 6) * 1024 * 1024) return fail('The photo is too big.', 413);
+      if (ext === 'gif' && new TextDecoder().decode(new Uint8Array(bytes, 0, 4)) !== 'GIF8') return fail('Send a photo.', 415);
       const key = `listeners/${me}-${crypto.randomUUID()}.${ext}`;
       await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
       const avatar_url = `/media/${key}`;

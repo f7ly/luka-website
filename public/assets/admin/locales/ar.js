@@ -838,6 +838,9 @@ export default {
   'It gets three new tries in the next run.': 'بتنجرّب ثلاث مرات جديدة في الدورة الجاية.',
   'Delete this audio file? It is pulled again in the next run.': 'تحذف ملف الصوت؟ بينسحب من جديد في الدورة الجاية.',
   'Sent. Phones with the app show it as a notification.': 'انرسل. الجوالات اللي فيها التطبيق بيطلع لها إشعار.',
+  'Own picture (optional)': 'صورة خاصة (اختياري)',
+  'Leave empty to use the picture from YouTube. A GIF moves in the app.': 'خلها فاضية عشان تجي صورته من يوتيوب. الـGIF يتحرك في التطبيق.',
+  'A GIF moves in the app.': 'الـGIF يتحرك في التطبيق.',
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

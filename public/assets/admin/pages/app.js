@@ -137,7 +137,7 @@ function openListenerForm(person) {
       <div class="form-grid">
         ${input(t('Name'), 'name', person.name || '', { wide: true })}
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
-        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
+        ${fileInput(t('Photo'), 'avatar_file', 'image/*,.gif', { compact: true, hint: (person.avatar_url ? t('Leave empty to keep the current photo.') + ' ' : '') + t('A GIF moves in the app.') })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
         ${toggle('verified', t('Verified listener'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
       </div>
@@ -452,6 +452,7 @@ function openArtistForm(artist = {}) {
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
+        ${fileInput(t('Own picture (optional)'), 'avatar_file', 'image/*,.gif', { compact: true, hint: t('Leave empty to use the picture from YouTube. A GIF moves in the app.') })}
         <input type="hidden" name="sort_order" value="${artist.sort_order ?? 0}">
         ${segmented(t('Visibility'), 'published', String(artist.published ?? 1), [['1', t('Published')], ['0', t('Hidden')]])}
         ${toggle('verified', t('Verified artist'), t('Shows the blue badge next to the name in the app.'), Number(artist.verified))}
