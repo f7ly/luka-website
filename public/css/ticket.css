@@ -302,3 +302,14 @@ footer { margin-top: 36px; padding: 22px 4px calc(22px + 70px); border-top: 1px 
   .message { animation: none; }
   .btn, .segments button, .saved-ticket-card { transition-duration: .01s; }
 }
+
+/* "is typing…" while the listener writes in the app. */
+.typing-now { margin-top: 14px; animation: rise .3s both; }
+.typing-now .bubble { padding: 14px 18px; width: max-content; }
+.typing-label { font-size: 12px; color: var(--muted); padding: 6px 8px 0; }
+.typing-dots { display: inline-flex; gap: 5px; align-items: center; height: 10px; }
+.typing-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.75); animation: typing 1.1s infinite ease-in-out; }
+.typing-dots i:nth-child(2) { animation-delay: .15s; }
+.typing-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .typing-dots i { animation: none; } }

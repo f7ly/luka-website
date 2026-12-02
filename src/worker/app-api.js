@@ -174,7 +174,7 @@ export async function handleAppApi(request, env, url) {
       await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
       return reply({ url: `/media/${key}`, kind: kind[1] });
     }
-    const ticketMatch = path.match(/^\/api\/app\/support\/(\d+)(\/reply)?$/);
+    const ticketMatch = path.match(/^\/api\/app\/support\/(\d+)(\/reply|\/typing)?$/);
     if (ticketMatch) {
       const listener = await listenerFrom(request, db);
       if (!listener) return fail('Sign in first.', 401);
@@ -183,12 +183,17 @@ export async function handleAppApi(request, env, url) {
       if (!tk) return fail('Not found.', 404);
       let list = []; try { list = JSON.parse(tk.user_replies || '[]'); } catch { /* none */ }
       if (!Array.isArray(list)) list = [];
+      // The listener is typing: LuKa Studio sees "typing…" for a few seconds.
+      if (ticketMatch[2] === '/typing' && method === 'POST') {
+        await db.update('tickets', 'id=eq.' + id, { user_typing_at: new Date().toISOString() }, { returning: false });
+        return reply({ ok: true });
+      }
       if (!ticketMatch[2] && method === 'GET') {
         const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
         if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
         for (const r of list) messages.push({ from: r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
         messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, lukaTyping: Boolean(tk.admin_typing_at && Date.now() - new Date(tk.admin_typing_at).getTime() < 4000), messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (ticketMatch[2] && method === 'POST') {
         if (tk.status === 'closed') return fail('This ticket is closed.', 400);
@@ -199,7 +204,7 @@ export async function handleAppApi(request, env, url) {
         if (!message && !file) return fail('Write your message.', 400);
         if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
         list.push({ sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() });
-        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: 'open', updated_at: new Date().toISOString() }, { returning: false });
+        await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: 'open', user_typing_at: null, updated_at: new Date().toISOString() }, { returning: false });
         return reply({ ok: true });
       }
       return fail('Not found.', 404);

@@ -94,6 +94,16 @@
   // Live: the conversation is read again every half second while the page is open, and only the
   // messages are redrawn when something changed (what you are typing is never touched).
   let watching=null,busyWatch=false;
+  // "<name> is typing…" under the conversation, while the listener writes in the app.
+  function showTyping(on,ticket){
+    let el=$('#typingNow');
+    if(!on){if(el)el.remove();return;}
+    if(el)return;
+    el=document.createElement('div');el.id='typingNow';el.className='message user typing-now';
+    const name=ticket.listener?.name||ticket.name||'الزائر';
+    el.innerHTML='<div class="bubble"><span class="typing-dots"><i></i><i></i><i></i></span></div><div class="typing-label">'+escapeHtml(name)+' يكتب…</div>';
+    $('#conversation').after(el);
+  }
   function watchTicket(id,key){
     if(watching)return;
     watching=setInterval(async()=>{
@@ -110,6 +120,7 @@
           box.querySelectorAll('.message').forEach(m=>m.style.animation='none');
           if(nearBottom)box.lastElementChild?.scrollIntoView({block:'nearest'});
         }
+        showTyping(Boolean(ticket.user_typing),ticket);
         const badge=$('#ticketStatus');
         if(badge&&!badge.classList.contains(ticket.status)){badge.textContent=statusName(ticket.status);badge.className='status-badge '+ticket.status;setStatusDot(ticket.status);}
       }catch{}finally{busyWatch=false;}
@@ -147,6 +158,13 @@
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="btn">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
       '<div class="admin-actions"><button id="adminSaveTicket" class="btn btn-main btn-text" type="submit">إرسال الرد</button><a class="btn" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" role="status"></p></form>';
     loadQuickReplies();
+    // While you type a reply, the listener sees "LuKa Studio is typing…" in the app.
+    let lastPing=0;
+    $('#adminReplyMessage').addEventListener('input',()=>{
+      if(Date.now()-lastPing<2000||!$('#adminReplyMessage').value.trim())return;
+      lastPing=Date.now();
+      request('/api/admin/tickets/'+encodeURIComponent(ticket.id)+'/typing',{method:'PUT',body:'{}'}).catch(()=>{});
+    });
     const statusSelect=$('#adminTicketStatus');
     const syncSegments=()=>container.querySelectorAll('.segments button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===statusSelect.value)));
     container.querySelectorAll('.segments button').forEach(b=>b.addEventListener('click',()=>{if(statusSelect.disabled||statusSelect.value===b.dataset.status)return;statusSelect.value=b.dataset.status;syncSegments();statusSelect.dispatchEvent(new Event('change'));}));
