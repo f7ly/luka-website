@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   id-token: write
+  actions: write
 
 concurrency:
   group: pull-audio
@@ -80,3 +81,10 @@ jobs:
           done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
           echo "Done: $ok uploaded, $bad failed"
           echo "### Audio: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
+          # More songs still waiting and this run got some: start the next run straight away
+          # (GitHub's hourly timer is often late), until every artist is done.
+          left=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')
+          echo "Still waiting: ${left:-?}"
+          if [ "${left:-0}" -gt 0 ] && [ "$ok" -gt 0 ]; then
+            GH_TOKEN=${{ github.token }} gh workflow run pull-audio.yml --repo "$GITHUB_REPOSITORY" --ref main || true
+          fi
