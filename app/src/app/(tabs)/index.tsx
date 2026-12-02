@@ -30,8 +30,8 @@ function ArtistsToggle({ open, following, onArtists, onFollowing }: { open: bool
   const [fW, setFW] = useState(96);
   const p = useSharedValue(open ? 1 : 0);
   const q = useSharedValue(following ? 1 : 0);
-  useEffect(() => { p.value = withTiming(open ? 1 : 0, { duration: 560, easing: Easing.out(Easing.cubic) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { q.value = withSpring(following ? 1 : 0, { damping: 18, stiffness: 140 }); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { p.value = withTiming(open ? 1 : 0, { duration: 300, easing: Easing.out(Easing.cubic) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { q.value = withSpring(following ? 1 : 0, { damping: 22, stiffness: 320 }); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useAnimatedStyle(() => ({ width: aW + p.value * fW }));
   const thumb = useAnimatedStyle(() => {
     const x = q.value * aW;
