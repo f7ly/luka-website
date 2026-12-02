@@ -842,6 +842,8 @@ export default {
   'Leave empty to use the picture from YouTube. A GIF moves in the app.': 'خلها فاضية عشان تجي صورته من يوتيوب. الـGIF يتحرك في التطبيق.',
   'A GIF moves in the app.': 'الـGIF يتحرك في التطبيق.',
   'No songs yet': 'ما فيه ترددات للحين',
+  'All {n} files are there. Complete.': 'كل الملفات موجودة ({n}). مكتمل.',
+  '{n} songs are missing. Pulling goes on for this artist first.': 'ناقص {n} أغنية. رجع السحب لهالفنان وبيكون أول واحد.',
 };
 
 /** Explanation lines that are left out of the interface in both languages. */
