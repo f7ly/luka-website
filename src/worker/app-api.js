@@ -192,9 +192,15 @@ export async function handleAppApi(request, env, url) {
     if (failMatch && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const id = Number(failMatch[1]);
-      const reason = String((await body(request)).reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Could not be pulled';
+      const data = await body(request);
+      const reason = String(data.reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Could not be pulled';
       const row = (await db.select('app_tracks', 'select=audio_tries&id=eq.' + id + '&limit=1'))?.[0];
       if (!row) return fail('Not found.', 404);
+      // A live stream or a recording of one: taken out of the app and never pulled again.
+      if (data.stream) {
+        await db.update('app_tracks', 'id=eq.' + id, { published: 0, audio_tries: 9, audio_error: 'Live stream (skipped)' }, { returning: false });
+        return reply({ ok: true, skipped: true });
+      }
       await db.update('app_tracks', 'id=eq.' + id, { audio_tries: Math.min(9, Number(row.audio_tries || 0) + 1), audio_error: reason }, { returning: false });
       return reply({ ok: true });
     }
@@ -1139,7 +1145,9 @@ async function syncArtist(env, artist, budget = 26) {
     for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
   }
   const seen = new Set();
-  const fresh = videos.filter((v) => !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
+  // Live streams (and their long recordings) are not songs: never added.
+  const isStream = (v) => /^\s*(بث مباشر|بث حي)|live\s?stream|\blive now\b|\bstreaming live\b/i.test(v.title || '');
+  const fresh = videos.filter((v) => !isStream(v) && !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
   const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
   if (fresh.length) {
     await db.upsert('app_tracks', fresh.map((v) => ({

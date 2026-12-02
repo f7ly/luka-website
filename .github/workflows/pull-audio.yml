@@ -54,8 +54,10 @@ jobs:
           while read -r id yid; do
             [ -z "$id" ] && continue
             rm -f work/*
-            if ! yt-dlp -q --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
-                 -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid" 2> work/err.txt; then
+            # Live streams and their recordings (or anything over an hour) are skipped: they are not songs.
+            if ! yt-dlp --no-progress --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
+                 --match-filter "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live & duration<?3600" \
+                 -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid" > work/out.txt 2> work/err.txt; then
               reason=$(grep -m1 -i "error" work/err.txt | sed 's/^ERROR: //' | cut -c1-280)
               echo "✗ $id ($yid) could not be pulled: $reason"; bad=$((bad+1))
               # Counted on the server with the reason; after 3 tries it waits in the dashboard (App › Audio files).
@@ -64,6 +66,12 @@ jobs:
               continue
             fi
             f=$(ls work/a.* 2>/dev/null | head -1)
+            if [ -z "$f" ] && grep -qi "does not pass filter" work/out.txt work/err.txt; then
+              echo "– $id ($yid) is a live stream or too long: taken out of the app"
+              curl -s -o /dev/null -X POST -H "Authorization: Bearer $(token)" -H 'content-type: application/json' \
+                --data '{"stream":true}' "https://lukahere.com/api/app/audio/$id/failed"
+              continue
+            fi
             [ -z "$f" ] && { echo "✗ $id no file"; bad=$((bad+1)); continue; }
             code=$(curl -s -o work/r.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token)" \
               -H 'content-type: audio/mp4' --data-binary "@$f" "https://lukahere.com/api/app/audio/$id")
