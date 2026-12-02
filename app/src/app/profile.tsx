@@ -4,8 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
-import { askName } from '../components/TrackMenu';
-import { Cover, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Cover, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -27,20 +26,20 @@ export default function Profile() {
           <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={24} /></Press>
         </View>
         <View style={[row, { gap: 16, marginTop: 22 }]}>
-          <View style={{ width: 110, height: 110, borderRadius: 55, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <T weight="bold" size={46} style={{ color: colors.accentText, textAlign: 'center' }}>{me.name.slice(0, 1).toUpperCase()}</T>
-          </View>
+          <Press onPress={() => router.push('/edit-profile')} scaleTo={0.95}>
+            <Avatar name={me.name} uri={me.avatar} size={110} />
+          </Press>
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={26} numberOfLines={2}>{me.name}</T>
             <T muted size={13}>{t('followersLine', { a: account.playlists.length, b: account.likes.length })}</T>
           </View>
         </View>
         <View style={[row, { gap: 14, marginTop: 18 }]}>
-          <Press onPress={() => askName(t('editName'), me.name, (name) => account.rename(name), t)} scaleTo={0.94}
+          <Press onPress={() => router.push('/edit-profile')} scaleTo={0.94}
             style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
             <T weight="medium" size={13}>{t('edit')}</T>
           </Press>
-          <Press onPress={() => Share.share({ message: `${me.name} — LuKa` })} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
+          <Press onPress={() => Share.share({ message: `${me.name} — LuKaMusic` })} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
           <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={22} /></Press>
         </View>
       </LinearGradient>

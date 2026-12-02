@@ -1,9 +1,12 @@
-// Settings: language, look, alerts, history, account, version.
+// Settings, laid out like Spotify's: your profile on top, then Account, Content and display,
+// Playback, Notifications, Storage, About, and signing out at the bottom.
 import Constants from 'expo-constants';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Alert, Linking, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T, useRow } from '../components/ui';
+import type { IconName } from '../components/icons';
+import { Avatar, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -12,9 +15,9 @@ function Choice<V extends string>({ value, options, onChange }: { value: V; opti
   const { colors } = useSettings();
   const row = useRow();
   return (
-    <View style={[row, { backgroundColor: colors.raised, borderRadius: 14, padding: 4, gap: 4 }]}>
+    <View style={[row, { backgroundColor: colors.raised, borderRadius: 12, padding: 4, gap: 4 }]}>
       {options.map(([key, label]) => (
-        <Press key={key} onPress={() => onChange(key)} scaleTo={0.95} style={{ flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: value === key ? colors.accent : 'transparent' }}>
+        <Press key={key} onPress={() => onChange(key)} scaleTo={0.95} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, backgroundColor: value === key ? colors.accent : 'transparent' }}>
           <T weight="medium" size={14} style={{ textAlign: 'center', color: value === key ? colors.accentText : colors.text }}>{label}</T>
         </Press>
       ))}
@@ -29,67 +32,98 @@ export default function SettingsScreen() {
   const player = usePlayer();
   const insets = useSafeAreaInsets();
   const row = useRow();
+  const me = account.listener;
 
-  const item = (label: string, onPress: () => void, danger = false) => (
-    <Press onPress={onPress} scaleTo={0.98} style={[row, { justifyContent: 'space-between', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.line }]}>
-      <T weight="medium" size={16} style={danger ? { color: colors.danger } : undefined}>{label}</T>
-      {!danger && <Icon name="chevron-forward" size={18} color={colors.faint} flip />}
+  const section = (title: string) => <T weight="bold" size={20} style={{ marginTop: 26, marginBottom: 6 }}>{title}</T>;
+
+  const item = ({ icon, label, hint, onPress, danger, right }: { icon?: IconName; label: string; hint?: string; onPress?: () => void; danger?: boolean; right?: React.ReactNode }) => (
+    <Press onPress={onPress} disabled={!onPress} scaleTo={0.985} style={[row, { gap: 14, paddingVertical: 13 }]}>
+      {icon ? <Icon name={icon} size={22} color={danger ? colors.danger : colors.muted} /> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <T weight="medium" size={16} style={danger ? { color: colors.danger } : undefined}>{label}</T>
+        {hint ? <T muted size={13}>{hint}</T> : null}
+      </View>
+      {right ?? (onPress && !danger ? <Icon name="chevron-forward" size={18} color={colors.faint} flip /> : null)}
     </Press>
   );
 
+  const toggle = (on: boolean, onChange: (v: boolean) => void) => (
+    <Switch value={on} onValueChange={onChange} trackColor={{ true: colors.dark ? '#8e9198' : '#3a3d44', false: colors.raised }} thumbColor="#fff" />
+  );
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 24 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 18, paddingBottom: insets.bottom + 48 }}>
       <View style={[row, { gap: 14 }]}>
         <Press onPress={() => router.back()} hitSlop={10}><Icon name="chevron-back" size={26} flip /></Press>
         <T weight="bold" size={24}>{t('settings')}</T>
       </View>
 
-      <View style={{ gap: 10 }}>
-        <T weight="bold" size={17}>{t('language')}</T>
+      {me ? (
+        <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, marginTop: 22, paddingVertical: 6 }]}>
+          <Avatar name={me.name} uri={me.avatar} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T weight="bold" size={18} numberOfLines={1}>{me.name}</T>
+            <T muted size={13}>{t('profile')}</T>
+          </View>
+          <Icon name="chevron-forward" size={18} color={colors.faint} flip />
+        </Press>
+      ) : null}
+
+      {me ? (
+        <>
+          {section(t('account'))}
+          {item({ icon: 'mail-outline', label: t('emailLabel'), hint: me.email })}
+          {item({ icon: 'person-outline', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
+          {item({ icon: 'key-outline', label: t('changePassword'), onPress: () => router.push('/password') })}
+          {item({ icon: 'people-outline', label: t('switchAccount'), onPress: () => router.push('/who') })}
+        </>
+      ) : null}
+
+      {section(t('contentDisplay'))}
+      <View style={{ gap: 8, paddingVertical: 8 }}>
+        <T weight="medium" size={15}>{t('language')}</T>
         <Choice value={settings.lang} options={[['ar', 'العربية'], ['en', 'English']]} onChange={settings.setLang} />
       </View>
-      <View style={{ gap: 10 }}>
-        <T weight="bold" size={17}>{t('appearance')}</T>
+      <View style={{ gap: 8, paddingVertical: 8 }}>
+        <T weight="medium" size={15}>{t('appearance')}</T>
         <Choice value={settings.appearance} options={[['system', t('system')], ['dark', t('darkMode')], ['light', t('lightMode')]]} onChange={settings.setAppearance} />
       </View>
+      {item({ label: t('showExclusives'), hint: t('showExclusivesHint'), right: toggle(settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on)) })}
 
-      <View style={{ gap: 4 }}>
-        <T weight="bold" size={19}>{t('contentDisplay')}</T>
-        {([['movingCover', 'moveCover', 'moveCoverHint'], ['homeExclusives', 'showExclusives', 'showExclusivesHint']] as const).map(([key, label, hint]) => (
-          <View key={key} style={[row, { gap: 14, paddingVertical: 12 }]}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <T weight="medium" size={15}>{t(label)}</T>
-              <T muted size={12}>{t(hint)}</T>
-            </View>
-            <Switch value={settings.flags[key]} onValueChange={(on) => settings.setFlag(key, on)} trackColor={{ true: colors.dark ? '#8e9198' : '#3a3d44', false: colors.raised }} thumbColor="#fff" />
-          </View>
-        ))}
+      {section(t('playback'))}
+      {item({ icon: 'musical-notes-outline', label: t('backgroundPlay'), hint: t('backgroundPlayHint') })}
+      {item({ icon: 'time-outline', label: t('clearHistory'), onPress: () => { player.clearHistory(); Alert.alert(t('cleared')); } })}
+
+      {section(t('notifications'))}
+      {item({ icon: 'notifications-outline', label: t('openSettings'), hint: t('alertsSettings'), onPress: () => Linking.openSettings() })}
+
+      {section(t('storage'))}
+      {item({ icon: 'trash-outline', label: t('clearCache'), hint: t('clearCacheHint'), onPress: async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); } })}
+
+      {section(t('aboutApp'))}
+      {item({ icon: 'globe-outline', label: t('website'), hint: 'lukahere.com', onPress: () => Linking.openURL('https://lukahere.com') })}
+      {item({ icon: 'help-circle-outline', label: t('supportLabel'), onPress: () => Linking.openURL('https://lukahere.com/#contact') })}
+      {item({ icon: 'information-circle-outline', label: 'LuKaMusic', hint: t('version', { v: Constants.expoConfig?.version || '1.0.0' }) })}
+
+      <View style={{ marginTop: 30, gap: 4 }}>
+        {me ? (
+          <>
+            <Press onPress={() => account.signOut()} scaleTo={0.96} style={{ alignSelf: 'center', paddingHorizontal: 30, height: 46, borderRadius: 23, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15} style={{ color: colors.accentText }}>{t('signOut')}</T>
+            </Press>
+            <Press onPress={() => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [
+              { text: t('cancel'), style: 'cancel' },
+              { text: t('delete'), style: 'destructive', onPress: () => account.deleteAccount().catch(() => {}) },
+            ])} hitSlop={8} style={{ alignSelf: 'center', marginTop: 16 }}>
+              <T size={14} style={{ color: colors.danger }}>{t('deleteAccount')}</T>
+            </Press>
+          </>
+        ) : (
+          <Press onPress={() => router.push('/account')} scaleTo={0.96} style={{ alignSelf: 'center', paddingHorizontal: 30, height: 46, borderRadius: 23, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <T weight="bold" size={15} style={{ color: colors.accentText }}>{t('signIn')}</T>
+          </Press>
+        )}
       </View>
-
-      <View style={{ gap: 6 }}>
-        <T weight="bold" size={17}>{t('notifications')}</T>
-        <T muted size={14}>{t('alertsSettings')}</T>
-        <Press onPress={() => Linking.openSettings()} style={{ alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.raised }}>
-          <T weight="medium" size={14}>{t('openSettings')}</T>
-        </Press>
-      </View>
-
-      <View>
-        {item(t('clearHistory'), () => { player.clearHistory(); Alert.alert(t('cleared')); })}
-        {account.listener
-          ? <>
-              {item(t('profile'), () => router.push('/profile'))}
-              {item(t('switchAccount'), () => router.push('/who'))}
-              {item(t('signOut'), () => { account.signOut(); })}
-              {item(t('deleteAccount'), () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [
-                { text: t('cancel'), style: 'cancel' },
-                { text: t('delete'), style: 'destructive', onPress: () => account.deleteAccount().then(() => router.back()).catch(() => {}) },
-              ]), true)}
-            </>
-          : item(t('signIn'), () => router.push('/account'))}
-      </View>
-
-      <T faint size={12} style={{ textAlign: 'center' }}>LuKa · {t('version', { v: Constants.expoConfig?.version || '1.0.0' })}</T>
     </ScrollView>
   );
 }

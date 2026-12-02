@@ -7,6 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 import { Icon } from './icons';
+import { absolute as absoluteUrl } from '../lib/api';
 
 type Weight = 'regular' | 'medium' | 'bold';
 
@@ -96,6 +97,19 @@ export function Cover({ uri, size, radius = 6, style, natural = false, maxHeight
   return (
     <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
       <View style={[inner, { overflow: 'hidden' }]}>{image}</View>
+    </View>
+  );
+}
+
+/** A listener's round picture, or the first letter of their name when there is none. */
+export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
+  const { colors, font } = useSettings();
+  const src = uri ? absoluteUrl(uri) : '';
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+      {src
+        ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+        : <Text style={{ fontFamily: font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
   );
 }

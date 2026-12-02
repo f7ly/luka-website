@@ -48,6 +48,8 @@ function Shell() {
         <Stack.Screen name="who" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="password" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

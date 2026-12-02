@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, ZoomIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
@@ -63,9 +63,9 @@ export default function PlayerScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog.tracks, who.id]);
   // The cover settles back a little when paused and grows when playing, like music apps.
-  const rest = flags.movingCover ? 0.86 : 1;
+  // The cover stays still, like Spotify.
+  const rest = 1;
   const coverScale = useSharedValue(player.playing ? 1 : rest);
-  useEffect(() => { coverScale.value = withSpring(player.playing ? 1 : rest, spring); }, [player.playing, coverScale, rest]);
   const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
@@ -116,7 +116,7 @@ export default function PlayerScreen() {
 
         <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
-            <Animated.View key={track.id} entering={ZoomIn.duration(360).springify().damping(16)}>
+            <Animated.View key={track.id} entering={FadeIn.duration(220)}>
               <Cover uri={track.cover} ratio={track.coverRatio} size={cover} radius={10} natural maxHeight={cover} />
             </Animated.View>
           </Animated.View>

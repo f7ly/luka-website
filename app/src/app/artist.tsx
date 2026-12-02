@@ -1,6 +1,6 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, View } from 'react-native';
@@ -8,7 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
-import { Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Shelf } from '../components/Shelf';
+import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -23,6 +24,11 @@ export default function Artist() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const artist = catalog.artists.find((a) => String(a.id) === id) ?? catalog.artist;
   const songs = catalog.tracks.filter((item) => item.artistId === artist.id || (!item.artistId && artist === catalog.artist));
+  // Like Spotify: popular songs from the channel, and the artist's releases (YouTube Music / Topic) in their own row.
+  const releases = songs.filter((item) => item.fromRelease);
+  const channelSongs = songs.filter((item) => !item.fromRelease);
+  const popular = channelSongs.length ? channelSongs : songs;
+  const [showAll, setShowAll] = useState(false);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
   const picture = artist.avatar || artist.cover;
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,7 +60,24 @@ export default function Artist() {
       </View>
 
       <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T>
-      {songs.map((track, i) => <TrackRow key={track.id} track={track} list={songs} number={i + 1} onMenu={menu.open} />)}
+      {(showAll ? popular : popular.slice(0, 5)).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
+      {popular.length > 5 ? (
+        <Press onPress={() => setShowAll(!showAll)} scaleTo={0.95} style={{ alignSelf: 'flex-start', marginStart: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>
+          <T weight="bold" size={13}>{showAll ? t('showLess') : t('seeMore')}</T>
+        </Press>
+      ) : null}
+
+      {releases.length ? (
+        <Shelf title={t('releases')}>
+          {releases.map((item) => (
+            <Press key={item.id} onPress={() => player.playList(releases, item.id)} scaleTo={0.95} style={{ width: 150, gap: 6 }}>
+              <Cover uri={item.cover} ratio={item.coverRatio} size={150} radius={4} />
+              <T weight="bold" size={14} numberOfLines={1}>{item.title}</T>
+              <T muted size={13} numberOfLines={1}>{[item.createdAt ? new Date(item.createdAt).getFullYear() : '', t('single')].filter(Boolean).join(' • ')}</T>
+            </Press>
+          ))}
+        </Shelf>
+      ) : null}
 
       {artist.bio ? (
         <View style={{ margin: 16, marginTop: 28, padding: 18, borderRadius: 18, backgroundColor: colors.raised, gap: 8 }}>
