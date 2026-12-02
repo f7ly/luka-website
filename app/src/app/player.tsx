@@ -251,15 +251,44 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
   const { t, colors } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
+  const screen = useWindowDimensions();
   const row = useRow();
   const p = useSharedValue(0);
+  // Follows the finger like Spotify's: drag it up and it grows to the top, drag it down and it goes.
+  const drag = useSharedValue(0);
+  const start = useSharedValue(0);
+  const contentH = useSharedValue(170);
+  const top = useSharedValue(-400);
   useEffect(() => { p.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const close = (next?: () => void) => {
     p.value = withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) });
+    drag.value = withTiming(Math.max(drag.value, 0) + 80, { duration: 220 });
     setTimeout(() => { onClose(); next?.(); }, 230);
   };
-  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value }));
-  const cardStyle = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 60 } as const, { scale: 0.96 + p.value * 0.04 } as const] as any }));
+  const pan = Gesture.Pan()
+    .onBegin(() => { start.value = drag.value; })
+    .onUpdate((e) => {
+      const next = start.value + e.translationY;
+      // Past the top it barely moves (a soft stop), downwards it follows freely.
+      drag.value = next < top.value ? top.value + (next - top.value) * 0.15 : next;
+    })
+    .onEnd((e) => {
+      if (drag.value > 90 || e.velocityY > 900) {
+        drag.value = withTiming(screen.height, { duration: 260, easing: Easing.in(Easing.cubic) });
+        p.value = withTiming(0, { duration: 260 }, (done) => { if (done) runOnJS(onClose)(); });
+      } else if (drag.value < top.value / 2 || e.velocityY < -900) {
+        drag.value = withSpring(top.value, { damping: 22, stiffness: 220 });
+      } else {
+        drag.value = withSpring(0, { damping: 22, stiffness: 220 });
+      }
+    });
+  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value * (1 + Math.min(0.6, Math.max(0, -drag.value) / 800)) }));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: p.value,
+    transform: [{ translateY: (1 - p.value) * 60 + Math.max(0, drag.value) } as const, { scale: 0.96 + p.value * 0.04 } as const] as any,
+  }));
+  // Dragged up, the card itself grows taller (its bottom stays put).
+  const growStyle = useAnimatedStyle(() => ({ height: contentH.value + Math.max(0, -drag.value) }));
   const following = account.isFollowing(artist.id);
   const liked = account.isLiked(track.id);
   const needAccount = () => close(() => { router.back(); setTimeout(() => router.push('/account'), 250); });
@@ -268,35 +297,40 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, dimStyle]}>
         <Press onPress={() => close()} scaleTo={1} style={{ flex: 1 }}><View style={{ flex: 1 }} /></Press>
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 8 }, cardStyle]}>
-        <Glass radius={34} intensity={70} style={{ paddingTop: 10, paddingBottom: 14 }}>
-          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 6 }} />
-          <Press onPress={() => close(() => { router.back(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
-            <Avatar name={artist.name} uri={artist.avatar || artist.cover} size={64} />
-            <View style={{ flex: 1, gap: 3 }}>
-              <View style={[row, { gap: 6 }]}>
-                <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{artist.name}</T>
-                {artist.verified || artist.owner ? <VerifiedBadge size={14} owner={artist.owner} /> : null}
+      <GestureDetector gesture={pan}>
+        <Animated.View style={[{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 8 }, cardStyle]}>
+          <Animated.View style={[{ borderRadius: 34, overflow: 'hidden' }, growStyle]}>
+            <Glass radius={34} intensity={70} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            <View onLayout={(e) => { contentH.value = e.nativeEvent.layout.height; top.value = -Math.max(0, screen.height - insets.top - insets.bottom - 70 - e.nativeEvent.layout.height); }} style={{ paddingTop: 10, paddingBottom: 14 }}>
+              <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 6 }} />
+            <Press onPress={() => close(() => { router.back(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
+              <Avatar name={artist.name} uri={artist.avatar || artist.cover} size={64} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={[row, { gap: 6 }]}>
+                  <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{artist.name}</T>
+                  {artist.verified || artist.owner ? <VerifiedBadge size={14} owner={artist.owner} /> : null}
+                </View>
+                <T muted size={14}>{t('artistLabel')}</T>
               </View>
-              <T muted size={14}>{t('artistLabel')}</T>
-            </View>
-            <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : needAccount())} scaleTo={0.92}
-              style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={14} style={{ color: following ? colors.bg : colors.text }}>{following ? t('following') : t('followArtist')}</T>
+              <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : needAccount())} scaleTo={0.92}
+                style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={14} style={{ color: following ? colors.bg : colors.text }}>{following ? t('following') : t('followArtist')}</T>
+              </Press>
             </Press>
-          </Press>
-          <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
-            <Cover uri={track.cover} ratio={track.coverRatio} size={64} radius={8} />
-            <View style={{ flex: 1, gap: 3 }}>
-              <T weight="medium" size={18} numberOfLines={1}>{track.title}</T>
-              <T muted size={14}>{t('frequencyLabel')}</T>
+            <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
+              <Cover uri={track.cover} ratio={track.coverRatio} size={64} radius={8} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <T weight="medium" size={18} numberOfLines={1}>{track.title}</T>
+                <T muted size={14}>{t('frequencyLabel')}</T>
+              </View>
+              <Press haptic onPress={() => (account.listener ? account.toggleLike(track.id) : needAccount())} hitSlop={10} scaleTo={0.8} style={{ paddingHorizontal: 8 }}>
+                <Icon name={liked ? 'checkmark-circle' : 'add-circle-outline'} size={30} color={liked ? colors.text : colors.muted} />
+              </Press>
             </View>
-            <Press haptic onPress={() => (account.listener ? account.toggleLike(track.id) : needAccount())} hitSlop={10} scaleTo={0.8} style={{ paddingHorizontal: 8 }}>
-              <Icon name={liked ? 'checkmark-circle' : 'add-circle-outline'} size={30} color={liked ? colors.text : colors.muted} />
-            </Press>
-          </View>
-        </Glass>
-      </Animated.View>
+            </View>
+          </Animated.View>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
