@@ -333,6 +333,36 @@ export async function handleAppApi(request, env, url) {
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map(publicListener) });
     }
+    // Listeners found by name in the app's search (name, picture and badge only, never the email).
+    if (path === '/api/app/people' && method === 'GET') {
+      const fold = (v) => String(v || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+      const q = fold(url.searchParams.get('q')).slice(0, 40);
+      if (q.length < 2) return reply({ people: [] });
+      const rows = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&order=verified.desc,id.asc&limit=2000')) || [];
+      const words = q.split(' ');
+      const people = rows
+        .map((r) => ({ r, n: fold(r.name) }))
+        .filter(({ n }) => n && words.every((w) => n.includes(w)))
+        .sort((a, b) => Number(!a.n.startsWith(q)) - Number(!b.n.startsWith(q)) || Number(b.r.verified) - Number(a.r.verified) || a.n.length - b.n.length)
+        .slice(0, 8)
+        .map(({ r }) => ({ id: r.id, name: r.name, avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) }));
+      return reply({ people });
+    }
+    // A listener's public profile: name, picture, badge and the playlists they show on their profile.
+    const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
+    if (personMatch && method === 'GET') {
+      const id = Number(personMatch[1]);
+      const person = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&id=eq.' + id + '&limit=1'))?.[0];
+      if (!person) return fail('Not found.', 404);
+      const lists = (await db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50')) || [];
+      const ids = lists.map((l) => l.id);
+      const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
+      return reply({
+        person: { id: person.id, name: person.name, avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)) },
+        playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
+      });
+    }
+
     if (path.startsWith('/api/app/device/accounts/') && method === 'DELETE') {
       if (!deviceHash) return fail('Missing device.', 400);
       await db.remove('app_devices', 'device_hash=eq.' + encodeURIComponent(deviceHash) + '&listener_id=eq.' + Number(path.split('/').pop()), { returning: false });
