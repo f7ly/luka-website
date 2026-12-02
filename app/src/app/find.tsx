@@ -119,11 +119,11 @@ export default function Find() {
   // Listeners by name, from the server (a short pause after typing, the newest answer wins).
   const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => {
-    if (q.length < 2) { setPeople([]); return; }
+    if (!q) { setPeople([]); return; }
     let live = true;
     const timer = setTimeout(() => {
-      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(q)).then((data) => { if (live) setPeople((data.people || []).filter((p) => p.id !== account.listener?.id)); }).catch(() => {});
-    }, 280);
+      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(q)).then((data) => { if (live) setPeople(data.people || []); }).catch(() => {});
+    }, 200);
     return () => { live = false; clearTimeout(timer); };
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const tracks = useMemo(() => {
@@ -255,7 +255,7 @@ export default function Find() {
             ))}
             {suggestions.length ? <View style={{ height: 8 }} /> : null}
             {artists.map((a) => artistRow(a))}
-            {people.slice(0, 3).map((p) => (
+            {people.slice(0, 5).map((p) => (
               <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
                 <Avatar name={p.name} uri={p.avatar} size={52} />
                 <View style={{ flex: 1, gap: 2 }}>
