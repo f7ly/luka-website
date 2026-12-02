@@ -193,15 +193,18 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Catalog>(() => {
     const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
-    const artists = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
+    const everyone = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
     // Only frequencies that have their own audio file: they play with the iPhone's player, one at a time,
     // in the background and on the lock screen. The rest show up once their audio is pulled.
     const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
-    const main = artists[0] ?? FALLBACK_ARTIST;
+    // An artist shows up once at least one of their frequencies can play; no empty pages.
+    const playing = new Set(tracks.map((x: Track) => x.artistId));
+    const artists = everyone.filter((a: Artist) => playing.has(a.id));
+    const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
     return {
       tracks, videos, all, artists, artist: main,
-      artistOf: (track) => artists.find((a: Artist) => a.id === track?.artistId) ?? main,
+      artistOf: (track) => everyone.find((a: Artist) => a.id === track?.artistId) ?? main,
       config: toConfig(data.app_config), loading, error, refresh,
       byId: (id) => all.find((item: Track) => item.id === id),
     };

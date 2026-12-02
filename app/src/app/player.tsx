@@ -139,7 +139,7 @@ export default function PlayerScreen() {
         <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
             <Animated.View key={track.id} entering={FadeIn.duration(220)}>
-              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} radius={10} natural maxHeight={cover} />
+              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} radius={10} />
             </Animated.View>
           </Animated.View>
         </View>
