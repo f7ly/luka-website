@@ -115,25 +115,22 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
     if (maxHeight && width / real > maxHeight) width = maxHeight * real;
     return <View style={[{ width, aspectRatio: real, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised }, style]}>{image}</View>;
   }
-  // Square frame. A square picture fills it. Any other shape (upright Shorts, wide videos) is shown
-  // whole at its real size, never zoomed in, and the space around it is the same picture blurred.
-  // The inner frame has the picture's real shape, which drops YouTube's black bars exactly.
+  // A square picture fills the square. A YouTube-size picture (16:9, like 1920x1080) or an upright
+  // one keeps its own shape: the frame becomes that shape, the whole picture shows, never zoomed or cut.
+  // The frame has the video's real shape, which drops YouTube's black bars exactly.
   const fits = real > 0.9 && real < 1.12;
   const fill = real >= 1 ? { height: size, width: size * real } : { width: size, height: size / real };
-  const whole = real >= 1 ? { width: size, height: size / real } : { height: size, width: size * real };
-  return (
-    <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
-      {fits ? (
+  const whole = real >= 1 ? { width: size, height: Math.round(size / real) } : { height: size, width: Math.round(size * real) };
+  if (fits) {
+    return (
+      <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
         <View style={[fill, { overflow: 'hidden' }]}>{image}</View>
-      ) : (
-        <>
-          <View style={[fill, { position: 'absolute', overflow: 'hidden' }]}>
-            <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={Math.max(8, Math.round(size / 10))} cachePolicy="memory-disk" />
-          </View>
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.28)' }]} />
-          <View style={[whole, { overflow: 'hidden' }]}>{image}</View>
-        </>
-      )}
+      </View>
+    );
+  }
+  return (
+    <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <View style={[whole, { borderRadius: radius, overflow: 'hidden', backgroundColor: colors.raised }]}>{image}</View>
     </View>
   );
 }
