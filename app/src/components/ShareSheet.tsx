@@ -9,6 +9,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { shareToInstagramStories } from '../../modules/luka-device';
+import { shareToSnapchat } from '../../modules/luka-snap';
 import { API_BASE } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -111,14 +112,24 @@ export function ShareSheetHost() {
       if (!ok) Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {});
     });
   };
+  // Snapchat's camera with the card as a sticker and the song's link attached.
+  const toSnapchat = async () => {
+    let file = '';
+    try { file = await captureRef(stickerRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* no picture */ }
+    closeThen(async () => {
+      const ok = file ? await shareToSnapchat(file, link) : false;
+      if (!ok) Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {});
+    });
+  };
   const copy = async () => {
     await Clipboard.setStringAsync(link).catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setCopied(true);
   };
-  const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void; keepOpen?: boolean }[] = [
+  const targets: { key: string; label: string; icon: IconName; bg: string; fg?: string; onPress: () => void; keepOpen?: boolean }[] = [
     { key: 'copy', label: copied ? t('copied') : t('copyLink'), icon: copied ? 'checkmark' : 'link', bg: '#3a3b40', onPress: copy, keepOpen: true },
     { key: 'instagram', label: t('instagramStories'), icon: 'logo-instagram', bg: '#d62976', onPress: toInstagram, keepOpen: true },
+    { key: 'snapchat', label: 'Snapchat', icon: 'logo-snapchat', bg: '#fffc00', fg: '#000000', onPress: toSnapchat, keepOpen: true },
     { key: 'stories', label: t('asPicture'), icon: 'image-outline', bg: '#5b5c63', onPress: shareCard, keepOpen: true },
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
@@ -151,7 +162,7 @@ export function ShareSheetHost() {
           {targets.map((x) => (
             <Press key={x.key} haptic onPress={() => (x.keepOpen ? x.onPress() : closeThen(x.onPress))} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
               <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: x.bg, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={x.icon} size={28} color="#fff" />
+                <Icon name={x.icon} size={28} color={x.fg || "#fff"} />
               </View>
               <T size={12} numberOfLines={1}>{x.label}</T>
             </Press>
