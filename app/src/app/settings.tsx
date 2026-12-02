@@ -1,6 +1,7 @@
 // Settings, laid out like Spotify's: your profile on top, then Account, Content and display,
 // Playback, Notifications, Storage, About, and signing out at the bottom.
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Alert, Linking, ScrollView, Switch, View } from 'react-native';
@@ -103,7 +104,7 @@ export default function SettingsScreen() {
       {section(t('aboutApp'))}
       {item({ icon: 'globe-outline', label: t('website'), hint: 'lukahere.com', onPress: () => Linking.openURL('https://lukahere.com') })}
       {item({ icon: 'help-circle-outline', label: t('supportLabel'), onPress: () => Linking.openURL('https://lukahere.com/#contact') })}
-      {item({ icon: 'information-circle-outline', label: 'LuKaMusic', hint: t('version', { v: Constants.expoConfig?.version || '1.0.0' }) })}
+      {item({ icon: 'information-circle-outline', label: 'LuKaMusic', hint: t('version', { v: Constants.expoConfig?.version || '1.0.0' }) + (Updates.createdAt && !Updates.isEmbeddedLaunch ? ' · ' + t('updatedOn', { d: Updates.createdAt.toLocaleString() }) : '') })}
 
       <View style={{ marginTop: 30, gap: 4 }}>
         {me ? (

@@ -146,6 +146,31 @@ export async function handleAppApi(request, env, url) {
       return reply({ ok: true });
     }
 
+    // Over-the-air updates (Expo Updates protocol v1): the app asks on launch and gets the newest
+    // code for its runtime. Files are published to /app-updates by the "Publish app update" workflow.
+    if (path === '/api/app/updates/manifest' && method === 'GET') {
+      const runtime = (request.headers.get('expo-runtime-version') || url.searchParams.get('runtime-version') || '').replace(/[^\w.-]/g, '');
+      const platform = request.headers.get('expo-platform') || url.searchParams.get('platform') || 'ios';
+      const none = () => new Response(null, { status: 204, headers: { 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' } });
+      if (!runtime || platform !== 'ios' || !env.ASSETS) return none();
+      const file = await env.ASSETS.fetch(new Request(new URL(`/app-updates/${runtime}/manifest.json`, url.origin).toString()));
+      if (!file.ok) return none();
+      const manifest = await file.json();
+      const full = (asset) => ({ ...asset, url: new URL(asset.url, url.origin).toString() });
+      manifest.launchAsset = full(manifest.launchAsset);
+      manifest.assets = (manifest.assets || []).map(full);
+      const boundary = 'luka-' + crypto.randomUUID();
+      const part = `--${boundary}\r\ncontent-type: application/json; charset=utf-8\r\ncontent-disposition: form-data; name="manifest"\r\n\r\n${JSON.stringify(manifest)}\r\n--${boundary}--\r\n`;
+      return new Response(part, {
+        headers: {
+          'content-type': `multipart/mixed; boundary=${boundary}`,
+          'expo-protocol-version': '1',
+          'expo-sfv-version': '0',
+          'cache-control': 'private, max-age=0',
+        },
+      });
+    }
+
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([

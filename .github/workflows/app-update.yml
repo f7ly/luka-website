@@ -1,0 +1,60 @@
+name: Publish app update (OTA)
+
+# Sends the app's latest code to every installed LuKaMusic, without a new IPA.
+# Run it from the Actions tab. Needs a new IPA only when runtimeVersion in app/app.json changes
+# (new native libraries, icon, name or permissions).
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: What changed (optional)
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install packages
+        working-directory: app
+        run: npm ci --legacy-peer-deps
+
+      - name: Build the update
+        working-directory: app
+        env:
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+        run: |
+          npx expo export --platform ios --output-dir ../build/ota
+          npx expo config --type public --json > ../build/app-config.json
+          node scripts/make-update.mjs ../build/ota ../build/app-config.json
+
+      - name: Publish it with the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          git config user.name "LuKa Studio"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/app-updates
+          if git diff --cached --quiet; then echo "Nothing new to publish."; exit 0; fi
+          git commit -m "App update${NOTE:+: $NOTE}"
+          # Straight to main when allowed; otherwise through a pull request that is merged right away.
+          if ! git push origin HEAD:main; then
+            BRANCH="app-update-${GITHUB_RUN_NUMBER}"
+            git push origin HEAD:"$BRANCH"
+            N=$(gh api repos/${GITHUB_REPOSITORY}/pulls -f title="App update${NOTE:+: $NOTE}" -f head="$BRANCH" -f base=main -f body="Over-the-air update for LuKaMusic." --jq .number)
+            gh api -X PUT repos/${GITHUB_REPOSITORY}/pulls/$N/merge -f merge_method=squash
+          fi

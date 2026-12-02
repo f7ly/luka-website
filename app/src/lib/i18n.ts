@@ -149,6 +149,7 @@ const words = {
   releases: ['Releases', 'الإصدارات'],
   seeMore: ['See more', 'عرض المزيد'],
   showLess: ['Show less', 'عرض أقل'],
+  updatedOn: ['updated {d}', 'آخر تحديث {d}'],
   somethingWrong: ['Something went wrong. Try again.', 'صار خطأ، جرّب مرة ثانية.'],
   verifiedArtist: ['Verified by LuKa', 'موثّق من LuKa'],
   welcomeLine1: ['Sounds better here.', 'صوتياتي احلى.'],
