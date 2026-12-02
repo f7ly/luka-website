@@ -6,30 +6,37 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { fonts } from '../lib/theme';
 
-const SCENE_ONE = 2600;
-const SCENE_TWO = 2400;
+const SCENE_ONE = 3600;
+const SCENE_TWO = 3200;
 
-export function Intro() {
+export function Intro({ onLeave }: { onLeave: () => void }) {
   const [gone, setGone] = useState(false);
   const all = useSharedValue(1);
   const first = useSharedValue(0);
   const second = useSharedValue(0);
   const float = useSharedValue(0);
 
-  const leave = () => { all.value = withTiming(0, { duration: 800, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(setGone)(true); }); };
+  // The app is put in place behind the intro only now, so it opens fresh as the intro fades away.
+  const leaving = useSharedValue(false);
+  const leave = () => {
+    if (leaving.value) return;
+    leaving.value = true;
+    onLeave();
+    all.value = withDelay(150, withTiming(0, { duration: 1300, easing: Easing.inOut(Easing.cubic) }, (done) => { if (done) runOnJS(setGone)(true); }));
+  };
 
   useEffect(() => {
     const ease = Easing.bezier(0.2, 0.75, 0.25, 1);
-    first.value = withSequence(withTiming(1, { duration: 700, easing: ease }), withDelay(SCENE_ONE - 1350, withTiming(0, { duration: 650 })));
-    second.value = withDelay(SCENE_ONE, withTiming(1, { duration: 800, easing: ease }));
-    float.value = withRepeat(withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) }), -1, true);
+    first.value = withSequence(withTiming(1, { duration: 1400, easing: ease }), withDelay(SCENE_ONE - 2500, withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.cubic) })));
+    second.value = withDelay(SCENE_ONE - 300, withTiming(1, { duration: 1400, easing: ease }));
+    float.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true);
     const id = setTimeout(leave, SCENE_ONE + SCENE_TWO);
     return () => clearTimeout(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wrap = useAnimatedStyle(() => ({ opacity: all.value }));
-  const one = useAnimatedStyle(() => ({ opacity: first.value, transform: [{ scale: 0.97 + first.value * 0.03 }] }));
-  const two = useAnimatedStyle(() => ({ opacity: second.value, transform: [{ translateY: (1 - second.value) * 14 }] }));
+  const one = useAnimatedStyle(() => ({ opacity: first.value, transform: [{ scale: 0.95 + first.value * 0.05 }] }));
+  const two = useAnimatedStyle(() => ({ opacity: second.value, transform: [{ translateY: (1 - second.value) * 18 }, { scale: 0.97 + second.value * 0.03 }] as const }));
   const disc = useAnimatedStyle(() => ({ transform: [{ translateY: -9 * float.value }, { rotate: `${-1.5 + 3 * float.value}deg` }] as const }));
 
   if (gone) return null;
