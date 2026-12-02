@@ -191,7 +191,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Catalog>(() => {
     const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
     const artists = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
-    const tracks = all.filter((item: Track) => item.kind !== 'video' && (item.audioUrl || item.youtubeId));
+    // Only frequencies that have their own audio file: they play with the iPhone's player, one at a time,
+    // in the background and on the lock screen. The rest show up once their audio is pulled.
+    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
     const main = artists[0] ?? FALLBACK_ARTIST;
     return {
@@ -213,7 +215,7 @@ export function useCatalog() {
 
 /** Songs that play inside the app are uploaded files; links open in their own app. */
 // Files play everywhere; YouTube tracks play through the hidden YouTube player while the app is open.
-export const playsInApp = (track: Track) => track.source === 'file' || Boolean(track.youtubeId);
+export const playsInApp = (track: Track) => track.source === 'file' && Boolean(track.audioUrl);
 
 export const sourceName: Record<Source, string> = {
   file: '', youtube: 'YouTube', spotify: 'Spotify', apple: 'Apple Music', soundcloud: 'SoundCloud', link: 'Safari', none: '',

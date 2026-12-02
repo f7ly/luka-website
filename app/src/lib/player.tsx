@@ -7,7 +7,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Linking } from 'react-native';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
-import { YouTubeEngine } from './youtube-engine';
 import type { YouTubeHandle } from './youtube-engine.types';
 
 export type Repeat = 'none' | 'all' | 'single';
@@ -348,18 +347,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <PlayerContext.Provider value={value}>
       {children}
-      <YouTubeEngine
-        ref={ytRef}
-        onState={({ playing, buffering }) => { if (modeRef.current === 'youtube') setStatus((s) => ({ ...s, playing, buffering })); }}
-        onTime={(position, duration) => { if (modeRef.current === 'youtube') setStatus((s) => ({ ...s, position, duration: duration || s.duration })); }}
-        onEnded={() => {
-          if (modeRef.current !== 'youtube') return;
-          if (finishedOne()) return;
-          if (repeatRef.current === 'single') { ytRef.current?.seek(0); ytRef.current?.play(); return; }
-          advance();
-        }}
-        onError={() => { if (modeRef.current === 'youtube') advance(); }}
-      />
+      {/* YouTube playback is off: every frequency in the app now has its own audio file. */}
     </PlayerContext.Provider>
   );
 }
