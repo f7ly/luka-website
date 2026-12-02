@@ -24,10 +24,25 @@ export default function EditProfile() {
   const pick = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
+    // The original file is kept (a GIF stays a GIF and keeps moving).
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'], allowsEditing: false, quality: 1,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+    });
     if (result.canceled || !result.assets?.[0]) return;
-    // A sharp square, small enough to send quickly.
-    const small = await ImageManipulator.manipulateAsync(result.assets[0].uri, [{ resize: { width: 640 } }], { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG });
+    const asset = result.assets[0];
+    const gif = asset.mimeType === 'image/gif' || /\.gif$/i.test(asset.fileName || asset.uri);
+    if (gif) {
+      if ((asset.fileSize || 0) > 10 * 1024 * 1024) { Alert.alert(t('gifTooBig')); return; }
+      setPhoto(asset.uri);
+      return;
+    }
+    // A photo: a sharp square from the middle, small enough to send quickly.
+    const side = Math.min(asset.width || 0, asset.height || 0);
+    const actions: ImageManipulator.Action[] = side
+      ? [{ crop: { originX: Math.round(((asset.width || 0) - side) / 2), originY: Math.round(((asset.height || 0) - side) / 2), width: side, height: side } }, { resize: { width: 640 } }]
+      : [{ resize: { width: 640 } }];
+    const small = await ImageManipulator.manipulateAsync(asset.uri, actions, { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG });
     setPhoto(small.uri);
   };
 
