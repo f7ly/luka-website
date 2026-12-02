@@ -2,18 +2,26 @@
 // to reply. Opened from "My tickets" or from the alert when LuKa replies. Read again every 15 seconds.
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
-import { api } from '../../lib/api';
+import { api, API_BASE } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
 
-type Message = { from: 'me' | 'luka'; message: string; image: string; at: string };
+type Message = { from: 'me' | 'luka'; message: string; image: string; video?: string; at: string };
 type Ticket = { id: number; status: 'open' | 'in_progress' | 'closed'; createdAt: string; messages: Message[] };
 
 const statusText = (t: (k: any) => string, status: string) => (status === 'closed' ? t('ticketClosed') : status === 'in_progress' ? t('ticketInProgress') : t('ticketOpen'));
+
+// A video sent in the conversation: plays in place with the iPhone's own controls (full screen too).
+function TicketVideo({ uri }: { uri: string }) {
+  const player = useVideoPlayer({ uri });
+  return <VideoView player={player} style={{ width: 220, height: 300, borderRadius: 12, backgroundColor: '#000' }} contentFit="contain" nativeControls fullscreenOptions={{ enable: true }} />;
+}
 
 export default function TicketPage() {
   const { t, colors, font, rtl } = useSettings();
@@ -38,7 +46,35 @@ export default function TicketPage() {
       setError(problem?.message || t('somethingWrong'));
     }
   }, [account.token, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); const timer = setInterval(load, 15000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { load(); const timer = setInterval(load, 3000); return () => clearInterval(timer); }, [load]);
+
+  // A photo or a video from the phone, sent straight into the conversation.
+  const [sending, setSending] = useState(false);
+  const attach = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsEditing: false, quality: 0.8, videoMaxDuration: 180 });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const video = asset.type === 'video';
+    const type = video ? (/\.mov$/i.test(asset.fileName || asset.uri) ? 'video/quicktime' : 'video/mp4') : asset.mimeType === 'image/gif' ? 'image/gif' : asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
+    if ((asset.fileSize || 0) > (video ? 60 : 12) * 1024 * 1024) { Alert.alert(t(video ? 'videoTooBig' : 'photoTooBig')); return; }
+    setSending(true);
+    try {
+      const blob = await (await fetch(asset.uri)).blob();
+      const res = await fetch(API_BASE + '/api/app/support/upload', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${account.token}` }, body: blob });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data?.error || t('somethingWrong'));
+      await api(`/api/app/support/${Number(id)}/reply`, { method: 'POST', body: { message: draft.trim(), file: data.url }, token: account.token });
+      setDraft('');
+      await load();
+      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 150);
+    } catch (problem: any) {
+      Alert.alert(problem?.message || t('somethingWrong'));
+    } finally {
+      setSending(false);
+    }
+  };
 
   const send = async () => {
     const message = draft.trim();
@@ -87,6 +123,7 @@ export default function TicketPage() {
               <View style={{ maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, backgroundColor: mine ? colors.raised : 'transparent', borderWidth: mine ? 0 : 1, borderColor: colors.faint }}>
                 {m.message ? <T size={15} style={{ lineHeight: 23 }}>{m.message}</T> : null}
                 {m.image ? <Image source={{ uri: m.image }} style={{ width: 220, height: 220, borderRadius: 12, marginTop: m.message ? 8 : 0 }} contentFit="cover" /> : null}
+                {m.video ? <View style={{ marginTop: m.message ? 8 : 0 }}><TicketVideo uri={m.video} /></View> : null}
               </View>
             </View>
           );
@@ -96,6 +133,10 @@ export default function TicketPage() {
 
       {ticket && !closed ? (
         <View style={[row, { alignItems: 'flex-end', gap: 10, paddingHorizontal: 14, paddingTop: 10, paddingBottom: insets.bottom + 10, borderTopWidth: 1, borderTopColor: colors.faint }]}>
+          <Press onPress={attach} disabled={sending} scaleTo={0.9} accessibilityLabel={t('attachMedia')}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+            {sending ? <ActivityIndicator color={colors.text} /> : <Icon name="image-outline" size={21} color={colors.text} />}
+          </Press>
           <TextInput value={draft} onChangeText={setDraft} placeholder={t('ticketReplyHere')} placeholderTextColor={colors.muted} multiline maxLength={5000}
             style={{ flex: 1, maxHeight: 120, minHeight: 44, fontFamily: font.regular, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left', backgroundColor: colors.raised, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }} />
           <Press onPress={send} disabled={busy || !draft.trim()} scaleTo={0.9}

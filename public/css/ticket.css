@@ -186,6 +186,8 @@ h1, h2, h3, p { margin: 0; }
 .ticket-badge { width: 17px; height: 17px; flex: none; }
 .message-time { direction: rtl; unicode-bidi: isolate; }
 .ticket-attachment { display: block; margin-top: 12px; }
+.ticket-video { display: block; margin-top: 10px; max-width: min(100%, 360px); max-height: 420px; border-radius: 16px; background: #000; }
+.bubble > .ticket-video:first-child { margin-top: 0; }
 .ticket-image { display: block; max-width: min(100%, 460px); max-height: 380px; object-fit: contain; border-radius: 16px; border: 1px solid var(--line); cursor: zoom-in; }
 
 .closed-note { margin-top: 22px; padding: 14px 18px; border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); font-size: 14px; text-align: center; }

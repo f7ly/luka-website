@@ -24,6 +24,7 @@
   const statusName = value => statusLabels[value]||'غير معروف';
   // Only images uploaded to this site are shown as attachments.
   const safeImage = value => /^\/media\/(?:tickets|uploads)\/[A-Za-z0-9-]+\.[a-z0-9]{1,8}$/.test(String(value||''))?String(value):'';
+  const safeVideo = value => /^\/media\/tickets\/[A-Za-z0-9-]+\.(mp4|mov)$/.test(String(value||''))?String(value):'';
   const validKey = value => /^[A-Za-z0-9_-]{32}$/.test(String(value||''));
   // Saved tickets are {id, key} pairs; older entries without a key can no longer be opened.
   function readSaved(){
@@ -59,6 +60,7 @@
       if(!data.ticket)throw new Error('التذكرة غير موجودة');
       if(!isAdmin)rememberTicket(id,key);
       renderTicket(data.ticket,isAdmin);
+      watchTicket(id,key);
     }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رابط التذكرة.');}
   }
   // A listener writing from the app: their round picture, name and blue badge beside the message.
@@ -68,10 +70,50 @@
     const pic=/^\/media\//.test(person.avatar||'')?'<img class="ticket-avatar" src="'+escapeHtml(person.avatar)+'" alt="" loading="lazy">':'<span class="ticket-avatar ticket-avatar-letter">'+escapeHtml((person.name||'?').slice(0,1).toUpperCase())+'</span>';
     return '<span class="ticket-person">'+pic+'<b>'+escapeHtml(person.name||name)+'</b>'+(person.verified?BADGE:'')+'<small>من التطبيق</small></span>';
   }
-  function buildMessage({name,time,message,image_url,type,person}){
-    image_url=safeImage(image_url);
-    return '<article class="message '+type+'"><div class="message-head">'+who(person,name)+'<time class="message-time">'+formatTime(time)+'</time></div><div class="bubble"><div class="message-body">'+escapeHtml(message||'')+'</div>'+
+  function buildMessage({name,time,message,image_url,video_url,type,person}){
+    image_url=safeImage(image_url);video_url=safeVideo(video_url);
+    return '<article class="message '+type+'"><div class="message-head">'+who(person,name)+'<time class="message-time">'+formatTime(time)+'</time></div><div class="bubble">'+(message?'<div class="message-body">'+escapeHtml(message)+'</div>':'')+
+      (video_url?'<video class="ticket-video" src="'+escapeHtml(video_url)+'" controls playsinline preload="metadata"></video>':'')+
       (image_url?'<a class="ticket-attachment" href="'+escapeHtml(image_url)+'" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل"><img src="'+escapeHtml(image_url)+'" alt="صورة مرسلة في المحادثة" class="ticket-image" loading="lazy"></a>':'')+'</div></article>';
+  }
+  // The whole conversation as HTML (also used to see whether anything new arrived).
+  let lastConversation='';
+  function conversationHtml(ticket){
+    let replies=[];
+    try{replies=JSON.parse(ticket.user_replies||'[]');if(!Array.isArray(replies))replies=[];}catch{}
+    const messages=[{name:ticket.name||'زائر',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user',person:ticket.listener}];
+    const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
+    if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
+    replies.forEach(reply=>{
+      const isAdminReply=reply.sender==='admin'||reply.type==='admin';
+      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,video_url:reply.video_url,type:isAdminReply?'admin':'user',person:isAdminReply?null:ticket.listener});
+    });
+    messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
+    return messages.map(buildMessage).join('');
+  }
+  // Live: the conversation is read again every half second while the page is open, and only the
+  // messages are redrawn when something changed (what you are typing is never touched).
+  let watching=null,busyWatch=false;
+  function watchTicket(id,key){
+    if(watching)return;
+    watching=setInterval(async()=>{
+      if(document.hidden||busyWatch)return;
+      busyWatch=true;
+      try{
+        const data=await request(ticketUrl(id,key));
+        const ticket=data.ticket;if(!ticket)return;
+        const html=conversationHtml(ticket);
+        if(html!==lastConversation){
+          const box=$('#conversation');
+          const nearBottom=window.innerHeight+window.scrollY>=document.body.scrollHeight-260;
+          lastConversation=html;box.innerHTML=html;
+          box.querySelectorAll('.message').forEach(m=>m.style.animation='none');
+          if(nearBottom)box.lastElementChild?.scrollIntoView({block:'nearest'});
+        }
+        const badge=$('#ticketStatus');
+        if(badge&&!badge.classList.contains(ticket.status)){badge.textContent=statusName(ticket.status);badge.className='status-badge '+ticket.status;setStatusDot(ticket.status);}
+      }catch{}finally{busyWatch=false;}
+    },500);
   }
   function renderTicket(ticket,isAdmin){
     errorView?.classList.add('hidden');
@@ -84,17 +126,7 @@
     status.className='status-badge '+ticket.status;
     setStatusDot(ticket.status);
 
-    let replies=[];
-    try{replies=JSON.parse(ticket.user_replies||'[]');if(!Array.isArray(replies))replies=[];}catch{}
-    const messages=[{name:ticket.name||'زائر',time:ticket.created_at,message:ticket.message,image_url:ticket.image_url,type:'user',person:ticket.listener}];
-    const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
-    if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
-    replies.forEach(reply=>{
-      const isAdminReply=reply.sender==='admin'||reply.type==='admin';
-      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,type:isAdminReply?'admin':'user',person:isAdminReply?null:ticket.listener});
-    });
-    messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
-    $('#conversation').innerHTML=messages.map(buildMessage).join('');
+    const html=conversationHtml(ticket);lastConversation=html;$('#conversation').innerHTML=html;
     const replyBox=$('#replyBox'),adminControls=$('#adminControls'),closedNote=$('#closedNote');
     closedNote.classList.toggle('hidden',isAdmin||ticket.status!=='closed');
     if(isAdmin){replyBox.classList.add('hidden');adminControls.classList.remove('hidden');renderAdminControls(ticket,adminControls);}
