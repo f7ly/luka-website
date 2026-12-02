@@ -137,7 +137,7 @@ function openListenerForm(person) {
       <div class="form-grid">
         ${input(t('Name'), 'name', person.name || '', { wide: true })}
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
-        ${fileInput(t('Photo'), 'avatar_file', 'image/*,.gif', { compact: true, hint: (person.avatar_url ? t('Leave empty to keep the current photo.') + ' ' : '') + t('A GIF moves in the app.') })}
+        ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
         ${toggle('verified', t('Verified listener'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
       </div>
