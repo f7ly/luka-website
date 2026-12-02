@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
@@ -13,7 +13,7 @@ import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 
-type Chip = 'all' | 'audio' | 'frequency';
+type Chip = 'all' | 'artists' | 'frequency';
 
 function todaysMix(list: Track[]) {
   const day = Math.floor(Date.now() / 86400000);
@@ -27,6 +27,8 @@ export default function Home() {
   const player = usePlayer();
   const row = useRow();
   const [chip, setChip] = useState<Chip>('all');
+  const { width } = useWindowDimensions();
+  const artistSize = Math.floor((width - 32 - 28) / 3);
   const config = catalog.config;
 
   const pool = useMemo(() => (chip === 'all' ? catalog.tracks : catalog.tracks.filter((item) => item.kind === chip)), [chip, catalog.tracks]);
@@ -85,7 +87,7 @@ export default function Home() {
       }
       case 'frequency': {
         const list = catalog.tracks.filter((x) => x.kind === 'frequency');
-        return chip !== 'audio' && list.length ? (
+        return list.length ? (
           <Shelf key={id} title={t('frequencies')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'frequency' } })}>
             {list.map((item) => <Card key={item.id} track={item} onPress={() => play(list, item.id)} />)}
           </Shelf>
@@ -113,7 +115,7 @@ export default function Home() {
     }
   };
 
-  const chips: [Chip, string][] = [['all', t('all')], ['audio', t('songs')], ['frequency', t('frequencies')]];
+  const chips: [Chip, string][] = [['all', t('all')], ['artists', t('artistsChip')], ['frequency', t('frequencies')]];
 
   return (
     <Page bar={(
@@ -142,6 +144,22 @@ export default function Home() {
 
       {catalog.error && !catalog.tracks.length ? <T muted style={{ padding: 24, textAlign: 'center' }}>{t('offline')}</T> : null}
 
+      {chip === 'artists' ? (
+        // Every artist, three to a row, round photos like Spotify's artist list.
+        <Animated.View key="artists" entering={FadeIn.duration(600)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
+          {catalog.artists.map((a) => (
+            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: artistSize, alignItems: 'center', gap: 8 }}>
+              <Image source={{ uri: a.avatar || a.cover }} style={{ width: artistSize, height: artistSize, borderRadius: artistSize / 2, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: artistSize }}>
+                <T weight="bold" size={13} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
+                {a.verified || a.owner ? <VerifiedBadge size={12} owner={a.owner} /> : null}
+              </View>
+            </Press>
+          ))}
+        </Animated.View>
+      ) : null}
+
+      {chip === 'artists' ? null : <>
       <Animated.View entering={FadeIn.duration(700)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
         {quick.map((item) => {
           const current = player.current?.id === item.id;
@@ -159,6 +177,7 @@ export default function Home() {
       {config.sections.filter((s) => s.on).map((s, i) => (
         <Animated.View key={s.id} entering={FadeIn.delay(150 + i * 140).duration(900)}>{section(s.id)}</Animated.View>
       ))}
+      </>}
     </Page>
   );
 }
