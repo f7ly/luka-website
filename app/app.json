@@ -36,9 +36,12 @@
           "whatsapp",
           "tg",
           "twitter",
-          "barcelona"
+          "barcelona",
+          "bitmoji-sdk",
+          "itms-apps"
         ],
-        "FacebookAppID": "133279779256753"
+        "FacebookAppID": "133279779256753",
+        "SCSDKClientId": "03b0474c-da49-4f45-810d-8d55d3b3e307"
       },
       "associatedDomains": [
         "applinks:app.lukahere.com",
