@@ -157,6 +157,23 @@ export async function handleAppApi(request, env, url) {
         return { id: tk.id, status: tk.status, preview: String((lastOne?.message) || tk.message || '').slice(0, 120), lastFrom: lastOne && (lastOne.sender === 'admin' || lastOne.type === 'admin') ? 'luka' : 'me', createdAt: tk.created_at, updatedAt: tk.updated_at };
       }) });
     }
+    // A photo or a video for a support conversation, sent as the raw file. Returns where it is kept.
+    if (path === '/api/app/support/upload' && method === 'POST') {
+      const listener = await listenerFrom(request, db);
+      if (!listener) return fail('Sign in first.', 401);
+      const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const kinds = { 'image/jpeg': ['jpg', 'image'], 'image/png': ['png', 'image'], 'image/webp': ['webp', 'image'], 'image/gif': ['gif', 'image'], 'image/heic': ['heic', 'image'], 'video/mp4': ['mp4', 'video'], 'video/quicktime': ['mov', 'video'] };
+      const kind = kinds[type];
+      if (!kind) return fail('Send a photo or a video.', 415);
+      const size = Number(request.headers.get('content-length') || 0);
+      const max = (kind[1] === 'video' ? 60 : 12) * 1024 * 1024;
+      if (size > max) return fail(kind[1] === 'video' ? 'The video is too big (60 MB at most).' : 'The photo is too big.', 413);
+      const bytes = await request.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > max) return fail('The file is too big.', 413);
+      const key = `tickets/${crypto.randomUUID()}.${kind[0]}`;
+      await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+      return reply({ url: `/media/${key}`, kind: kind[1] });
+    }
     const ticketMatch = path.match(/^\/api\/app\/support\/(\d+)(\/reply)?$/);
     if (ticketMatch) {
       const listener = await listenerFrom(request, db);
@@ -169,16 +186,19 @@ export async function handleAppApi(request, env, url) {
       if (!ticketMatch[2] && method === 'GET') {
         const messages = [{ from: 'me', message: tk.message, image: tk.image_url || '', at: tk.created_at }];
         if (tk.admin_reply && !list.some((r) => r.sender === 'admin' && String(r.message || '') === String(tk.admin_reply))) messages.push({ from: 'luka', message: tk.admin_reply, image: tk.admin_image_url || '', at: tk.admin_reply_at || tk.updated_at });
-        for (const r of list) messages.push({ from: r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', at: r.at });
+        for (const r of list) messages.push({ from: r.sender === 'admin' || r.type === 'admin' ? 'luka' : 'me', message: r.message || '', image: r.image_url || '', video: r.video_url || '', at: r.at });
         messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image) })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+        return new Response(JSON.stringify({ ticket: { id: tk.id, status: tk.status, createdAt: tk.created_at, messages: messages.map((m) => ({ ...m, image: mediaUrl(env, url, m.image), video: mediaUrl(env, url, m.video || '') })) } }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (ticketMatch[2] && method === 'POST') {
         if (tk.status === 'closed') return fail('This ticket is closed.', 400);
-        const message = text((await body(request)).message, 5000);
-        if (!message) return fail('Write your message.', 400);
+        const data = await body(request);
+        const message = text(data.message, 5000);
+        const file = /^\/media\/tickets\/[A-Za-z0-9-]+\.(jpg|png|webp|gif|heic|mp4|mov)$/.test(String(data.file || '')) ? String(data.file) : '';
+        const isVideo = /\.(mp4|mov)$/.test(file);
+        if (!message && !file) return fail('Write your message.', 400);
         if (list.filter((r) => r.sender === 'visitor' && Date.now() - new Date(r.at).getTime() < 600000).length >= 10) return fail('Too many messages, try again in a few minutes.', 429);
-        list.push({ sender: 'visitor', message, image_url: '', at: new Date().toISOString() });
+        list.push({ sender: 'visitor', message, image_url: file && !isVideo ? file : '', video_url: isVideo ? file : '', at: new Date().toISOString() });
         await db.update('tickets', 'id=eq.' + id, { user_replies: JSON.stringify(list), status: 'open', updated_at: new Date().toISOString() }, { returning: false });
         return reply({ ok: true });
       }
