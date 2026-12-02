@@ -176,8 +176,8 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
-    async download(key) {
-      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers });
+    async download(key, range = '') {
+      return fetch(baseUrl + '/storage/v1/object/' + STORAGE_BUCKET + '/' + storagePath(key), { headers: range ? { ...headers, range } : headers });
     },
     async list(prefix = '', { limit = 100, offset = 0 } = {}) {
       const response = await request('/object/list/' + STORAGE_BUCKET, {

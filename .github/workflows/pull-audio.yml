@@ -1,0 +1,57 @@
+# Gives every YouTube frequency in the app its own audio file, so the iPhone plays it natively
+# (keeps going in the background, shows on the lock screen). Only for the owner's channel and
+# artists who agreed to be in the app.
+name: Pull audio for app frequencies
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */3 * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: pull-audio
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg jq > /dev/null
+          python3 -m pip install -q -U "yt-dlp[default]"
+          yt-dlp --version
+
+      - name: Pull and upload
+        shell: bash
+        run: |
+          set -u
+          token() {
+            curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value
+          }
+          list=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/pending)
+          echo "$list" | jq -r '.tracks | length' | xargs echo "Waiting for audio:"
+          ok=0; bad=0
+          mkdir -p work
+          while read -r id yid; do
+            [ -z "$id" ] && continue
+            rm -f work/*
+            if ! yt-dlp -q --no-playlist --no-warnings -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
+                 --extractor-args "youtube:player_client=default,tv_simply,mweb" \
+                 -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid"; then
+              echo "✗ $id ($yid) could not be pulled"; bad=$((bad+1)); continue
+            fi
+            f=$(ls work/a.* 2>/dev/null | head -1)
+            [ -z "$f" ] && { echo "✗ $id no file"; bad=$((bad+1)); continue; }
+            code=$(curl -s -o work/r.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token)" \
+              -H 'content-type: audio/mp4' --data-binary "@$f" "https://lukahere.com/api/app/audio/$id")
+            if [ "$code" = "200" ]; then echo "✓ $id ($(du -h "$f" | cut -f1))"; ok=$((ok+1)); else echo "✗ $id upload $code $(cat work/r.json)"; bad=$((bad+1)); fi
+            sleep 3
+          done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
+          echo "Done: $ok uploaded, $bad failed"
+          echo "### Audio: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
