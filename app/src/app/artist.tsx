@@ -58,21 +58,15 @@ export default function Artist() {
         ) : null}
       </View>
 
-      <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 10 }]}>
+      {/* Nothing to count or play until their first file is ready. */}
+      {songs.length ? <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 10 }]}>
         <T muted size={14}>{t('tracks', { n: songs.length })}</T>
         <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
           style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={26} color={colors.accentText} />
         </Press>
-      </View>
+      </View> : null}
 
-      {!songs.length ? (
-        // Their audio files are still being prepared; they show up here by themselves.
-        <View style={{ marginHorizontal: 16, marginTop: 18, padding: 18, borderRadius: 14, backgroundColor: colors.raised, gap: 6 }}>
-          <T weight="bold" size={16}>{t('preparingTitle')}</T>
-          <T muted size={14} style={{ lineHeight: 20 }}>{t('preparingHint')}</T>
-        </View>
-      ) : null}
       {songs.length ? <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T> : null}
       {popular.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
       {popular.length > 5 ? (
