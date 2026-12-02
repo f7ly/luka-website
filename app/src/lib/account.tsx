@@ -24,6 +24,10 @@ type Account = {
   likes: number[];
   playlists: Playlist[];
   isLiked: (id: number) => boolean;
+  /** Artists followed (by id). */
+  follows: number[];
+  isFollowing: (artistId: number) => boolean;
+  toggleFollow: (artistId: number) => Promise<void>;
   toggleLike: (id: number) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
@@ -57,6 +61,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [listener, setListener] = useState<Listener | null>(null);
   const [likes, setLikes] = useState<number[]>([]);
+  const [follows, setFollows] = useState<number[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [ready, setReady] = useState(false);
@@ -86,6 +91,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
       setLikes((old) => (same(old, liked.likes || []) ? old : liked.likes || []));
       setPlaylists((old) => (same(old, lists.playlists || []) ? old : lists.playlists || []));
+      api('/api/app/follows', { token: current }).then((f) => setFollows((old) => (same(old, f.follows || []) ? old : f.follows || []))).catch(() => {});
     } catch (error: any) {
       if (error?.status === 401) { await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null); }
       // Offline: keep the saved name so the app still opens.
@@ -171,6 +177,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       listener, token, likes, playlists, reload: () => reload(),
       isLiked: (id) => likes.includes(id),
+      follows,
+      isFollowing: (artistId) => follows.includes(artistId),
+      toggleFollow: async (artistId) => {
+        const on = !follows.includes(artistId);
+        const next = on ? [artistId, ...follows] : follows.filter((x) => x !== artistId);
+        setFollows(next);
+        if (!token) return;
+        try { await call(`/api/app/follows/${artistId}`, { method: on ? 'PUT' : 'DELETE' }); }
+        catch { setFollows(follows); }
+      },
       toggleLike: async (id) => {
         const on = !likes.includes(id);
         const next = on ? [id, ...likes] : likes.filter((x) => x !== id);
@@ -210,13 +226,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // (long-press it there to remove it and end its session).
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         if (listener && token && !saved.some((entry) => entry.token === token)) await storeSaved([{ token, listener }, ...saved]);
-        setToken(null); setListener(null); setLikes([]); setPlaylists([]);
+        setToken(null); setListener(null); setLikes([]); setFollows([]); setPlaylists([]);
       },
       deleteAccount: async () => {
         await call('/api/app/account', { method: 'DELETE' });
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         await storeSaved(saved.filter((entry) => entry.token !== token));
-        setToken(null); setListener(null); setLikes([]); setPlaylists([]);
+        setToken(null); setListener(null); setLikes([]); setFollows([]); setPlaylists([]);
       },
       createPlaylist: async (name) => {
         const { playlist } = await call('/api/app/playlists', { method: 'POST', body: { name, on_profile: newOnProfile } });
@@ -244,7 +260,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, items: list.items.filter((x) => x !== itemId) } : list)));
       },
     };
-  }, [listener, token, likes, playlists, reload, begin, ready, saved, storeSaved, newOnProfile]);
+  }, [listener, token, likes, follows, playlists, reload, begin, ready, saved, storeSaved, newOnProfile]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

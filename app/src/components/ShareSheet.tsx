@@ -4,8 +4,8 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { shareToInstagramStories } from '../../modules/luka-device';
@@ -14,7 +14,7 @@ import { API_BASE } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
-import { Cover, Icon, Press, T } from './ui';
+import { Cover, Glass, Icon, liquid, Press, T } from './ui';
 
 // Pictures of the song card (its own type files don't build with this project's checks).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,7 +60,7 @@ export function ShareSheetHost() {
   const p = useSharedValue(0);
 
   useEffect(() => {
-    const openSheet = (next: Track) => { setTrack(next); setCopied(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    const openSheet = (next: Track) => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } setTrack(next); setCopied(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
     sheets.push(openSheet);
     return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -68,23 +68,25 @@ export function ShareSheetHost() {
   // Something to do once the sheet is fully gone (the iPhone's share box or another app).
   // Opening them while the sheet is still closing left an invisible layer on top: the app
   // looked frozen when coming back from sharing.
-  const afterClose = useRef<(() => void) | null>(null);
-  const runAfterClose = () => {
-    const next = afterClose.current;
-    afterClose.current = null;
-    if (next) setTimeout(next, 60);
+  // The sheet is a layer of the app itself, not a separate iPhone window: nothing can stay stuck on
+  // top after going to another app and coming back. It closes on a plain timer (animations pause
+  // in the background), then the next step (another app, the share box) starts.
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const close = (next?: () => void) => {
+    p.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) });
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      setShown(false);
+      if (next) setTimeout(next, 30);
+    }, 250);
   };
-  const close = () => { p.value = withTiming(0, { duration: 260, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); }); };
-  const closeThen = (next: () => void) => {
-    afterClose.current = next;
-    close();
-    // In case the closing callback never comes (the app went to the background mid-way).
-    setTimeout(() => { if (afterClose.current) { setShown(false); runAfterClose(); } }, 900);
-  };
+  const closeThen = (next: () => void) => close(next);
+
   const dim = useAnimatedStyle(() => ({ opacity: p.value }));
   const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 520 }] }));
 
-  if (!track) return null;
+  if (!track || !shown) return null;
   const who = catalog.artistOf(track);
   const link = shareLink(track);
   const text = `${track.title} — ${who.name}`;
@@ -140,11 +142,13 @@ export function ShareSheetHost() {
   ];
 
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={close} onDismiss={runAfterClose}>
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, elevation: 1000 }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }, dim]}>
-        <Pressable style={{ flex: 1 }} onPress={close} />
+        <Pressable style={{ flex: 1 }} onPress={() => close()} />
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.dark ? '#242528' : '#f1f1f3', paddingBottom: insets.bottom + 14 }, up]}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden', backgroundColor: liquid ? 'transparent' : colors.dark ? '#242528' : '#f1f1f3', paddingBottom: insets.bottom + 14 }, up]}>
+        {/* Apple's Liquid Glass behind the sheet on iOS 26. */}
+        {liquid ? <Glass radius={26} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
         <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />
 
         {/* The song card on its cover's colour. */}
@@ -169,6 +173,6 @@ export function ShareSheetHost() {
           ))}
         </ScrollView>
       </Animated.View>
-    </Modal>
+    </View>
   );
 }

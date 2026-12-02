@@ -468,6 +468,21 @@ export async function handleAppApi(request, env, url) {
       return reply({ ok: true });
     }
 
+    // Artists the listener follows.
+    if (path === '/api/app/follows' && method === 'GET') {
+      const rows = await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc');
+      return reply({ follows: (rows || []).map((r) => Number(r.artist_id)) });
+    }
+    const followMatch = path.match(/^\/api\/app\/follows\/(\d+)$/);
+    if (followMatch && method === 'PUT') {
+      await db.upsert('app_follows', { listener_id: me, artist_id: Number(followMatch[1]) }, { onConflict: 'listener_id,artist_id', returning: false });
+      return reply({ ok: true });
+    }
+    if (followMatch && method === 'DELETE') {
+      await db.remove('app_follows', 'listener_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]), { returning: false });
+      return reply({ ok: true });
+    }
+
     // Playlists.
     if (path === '/api/app/playlists' && method === 'GET') {
       const lists = await db.select('app_playlists', 'select=id,name,on_profile,created_at&listener_id=eq.' + me + '&order=created_at.desc');
