@@ -36,9 +36,10 @@ export default function Artist() {
 
   return (
     <Page inTabs={false} top={false}>
-      <View style={{ height: 380, justifyContent: 'flex-end', padding: 16 }}>
-        {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" /> : null}
-        <LinearGradient colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.5)', colors.bg]} locations={[0, 0.35, 0.78, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
+      <View style={{ width: '100%', aspectRatio: 1, maxHeight: 520, justifyContent: 'flex-end', padding: 16 }}>
+        {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" contentPosition="top" transition={250} /> : null}
+        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.55)', colors.bg]} locations={[0, 0.22, 0.55, 0.85, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
           <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
         </Press>

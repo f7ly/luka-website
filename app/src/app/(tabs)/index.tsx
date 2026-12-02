@@ -40,9 +40,9 @@ export default function Home() {
       case 'artist': return (
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
           {catalog.artists.map((a) => (
-            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 130, alignItems: 'center', gap: 10 }}>
-              <Image source={{ uri: a.avatar || a.cover }} style={{ width: 130, height: 130, borderRadius: 65, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 130 }}>
+            <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 140, alignItems: 'center', gap: 8 }}>
+              <Image source={{ uri: a.avatar || a.cover }} style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 140 }}>
                 <T weight="bold" size={14} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
                 {a.verified || a.owner ? <VerifiedBadge size={13} owner={a.owner} /> : null}
               </View>
