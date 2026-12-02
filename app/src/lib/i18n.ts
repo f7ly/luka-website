@@ -124,6 +124,8 @@ const words = {
   fromOthers: ['Or something from other artists?', 'ولا تبي تسمع من الفنانين الثانين؟'],
   artistLabel: ['Artist', 'فنان'],
   followArtist: ['Follow', 'متابعة'],
+  subscribersCount: ['{n} subscribers on YouTube', '{n} مشترك على يوتيوب'],
+  monthlyListeners: ['{n} monthly listeners', '{n} مستمع شهرياً'],
   following: ['Following', 'تتابعه'],
   listenerLabel: ['Profile', 'مستمع'],
   publicPlaylists: ['Playlists', 'القوائم'],

@@ -120,7 +120,8 @@ export function ShareSheetHost() {
     try { file = await captureRef(stickerRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* no picture */ }
     closeThen(async () => {
       const ok = file ? await shareToSnapchat(file, link) : false;
-      if (!ok) Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {});
+      // Snap's own kit didn't open it: Snapchat's share link opens the camera with the song's link.
+      if (!ok) Linking.openURL('https://www.snapchat.com/share?link=' + enc(link)).catch(() => Share.share({ message: text, url: link }).catch(() => {}));
     });
   };
   const copy = async () => {

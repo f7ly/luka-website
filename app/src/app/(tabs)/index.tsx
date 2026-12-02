@@ -28,6 +28,8 @@ export default function Home() {
   const player = usePlayer();
   const row = useRow();
   const [chip, setChip] = useState<Chip>('all');
+  // Like Spotify: picking "Artists" slides in a second chip, "Following".
+  const [onlyFollowing, setOnlyFollowing] = useState(false);
   const [menu, setMenu] = useState(false);
   const { width } = useWindowDimensions();
   const artistSize = Math.floor((width - 32 - 28) / 3);
@@ -46,7 +48,7 @@ export default function Home() {
     switch (id) {
       case 'artist': return (
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
-          {catalog.artists.map((a) => (
+          {(onlyFollowing ? catalog.artists.filter((a) => account.isFollowing(a.id)) : catalog.artists).map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 140, alignItems: 'center', gap: 8 }}>
               <Avatar name={a.name} uri={a.avatar || a.cover} size={140} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 140 }}>
@@ -133,8 +135,8 @@ export default function Home() {
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
-          {chips.map(([key, label]) => (
-            <Press key={key} onPress={() => setChip(key)} scaleTo={0.92}>
+          {chips.map(([key, label]) => (<View key={key} style={[row, { gap: 8 }]}>
+            <Press onPress={() => { setChip(chip === key && key !== 'all' ? 'all' : key); setOnlyFollowing(false); }} scaleTo={0.92}>
               {/* Apple's glass for the chips, like Spotify on iOS 26; the chosen one is filled. */}
               {liquid ? (
                 <Glass radius={16} interactive tint={chip === key ? colors.accent : undefined} style={{ paddingHorizontal: 14, height: 32, justifyContent: 'center' }}>
@@ -146,7 +148,16 @@ export default function Home() {
                 </View>
               )}
             </Press>
-          ))}
+            {key === 'artists' && chip === 'artists' && account.follows.length ? (
+              <Animated.View entering={FadeIn.duration(260)}>
+                <Press onPress={() => setOnlyFollowing(!onlyFollowing)} scaleTo={0.92}>
+                  <View style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: onlyFollowing ? colors.accent : colors.raised }}>
+                    <T weight="medium" size={13} style={{ color: onlyFollowing ? colors.accentText : colors.text }}>{t('following')}</T>
+                  </View>
+                </Press>
+              </Animated.View>
+            ) : null}
+          </View>))}
         </ScrollView>
       </View>
     )}>
