@@ -105,7 +105,7 @@ export async function handleAppApi(request, env, url) {
     // (no pause in the background, lock-screen controls).
     if (path === '/api/app/audio/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=60');
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=300');
       return reply({ tracks: rows || [] });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
