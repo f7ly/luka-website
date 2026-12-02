@@ -543,12 +543,12 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
       const row = artistRow(data);
-      if (!row.name && !row.channel_url) return json({ error: 'Write the artist name or add a channel link.' }, 400);
+      if (!row.name && !row.channel_url && !row.topic_url) return json({ error: 'Add a YouTube channel or a YouTube Music (Topic) link.' }, 400);
       if (!row.name) row.name = '…'; // filled from the channel right after
       const created = await db.insert('app_artists', row);
       const artist = created[0];
       let added = 0;
-      if (artist.channel_url) added = await syncArtist(env, artist).catch(() => 0);
+      if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist).catch(() => 0);
       const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
       return json({ artist: fresh, added });
     }
@@ -716,7 +716,8 @@ async function channelInfo(env, link, channelId) {
       const ch = res.items?.[0];
       if (ch) {
         const th = ch.snippet?.thumbnails || {};
-        info.name = ch.snippet?.title || '';
+        // YouTube Music artist channels are called "Name - Topic"; the app shows just the name.
+        info.name = (ch.snippet?.title || '').replace(/\s*-\s*Topic$/i, '');
         info.bio = ch.snippet?.description || '';
         info.avatar = (th.high || th.medium || th.default || {}).url || '';
         info.banner = ch.brandingSettings?.image?.bannerExternalUrl ? ch.brandingSettings.image.bannerExternalUrl + '=w2120-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj' : '';

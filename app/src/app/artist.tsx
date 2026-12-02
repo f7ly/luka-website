@@ -66,7 +66,14 @@ export default function Artist() {
         </Press>
       </View>
 
-      <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T>
+      {!songs.length ? (
+        // Their audio files are still being prepared; they show up here by themselves.
+        <View style={{ marginHorizontal: 16, marginTop: 18, padding: 18, borderRadius: 14, backgroundColor: colors.raised, gap: 6 }}>
+          <T weight="bold" size={16}>{t('preparingTitle')}</T>
+          <T muted size={14} style={{ lineHeight: 20 }}>{t('preparingHint')}</T>
+        </View>
+      ) : null}
+      {songs.length ? <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T> : null}
       {popular.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
       {popular.length > 5 ? (
         <Press onPress={() => setShown(shown >= popular.length ? 5 : shown + 20)} scaleTo={0.95} style={{ alignSelf: 'flex-start', marginStart: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: colors.faint }}>

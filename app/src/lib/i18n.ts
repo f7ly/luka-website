@@ -202,6 +202,8 @@ const words = {
   messagesApp: ['Messages', 'الرسائل'],
   back: ['Back', 'رجوع'],
   topResult: ['Top result', 'أفضل نتيجة'],
+  preparingTitle: ['Getting the frequencies ready', 'الترددات تتجهز'],
+  preparingHint: ['They show up here one by one as they are ready, by themselves.', 'تنزل هنا وحدة ورا الثانية أول ما تجهز، من نفسها.'],
   searchPrompt: ['What do you want to listen to?', 'وش تبي تسمع؟'],
   recentSearches: ['Recent searches', 'آخر عمليات البحث'],
   clearRecentSearches: ['Clear recent searches', 'امسح آخر عمليات البحث'],
