@@ -152,10 +152,12 @@ function PlayerScreenScreen() {
           <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
         </View>
 
-        <View style={{ alignItems: 'center', marginTop: 34, marginBottom: 40 }}>
+        {/* The card takes the picture's own shape (square, or 16:9 for YouTube-size pictures), centred in a
+            fixed space so the controls never move between songs. */}
+        <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 34, marginBottom: 40 }}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
             <Animated.View key={track.id} entering={FadeIn.duration(220)}>
-              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} radius={10} />
+              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} maxHeight={cover} natural radius={10} />
             </Animated.View>
           </Animated.View>
         </View>
