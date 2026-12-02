@@ -74,15 +74,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         api('/api/app/likes', { token: current }),
         api('/api/app/playlists', { token: current }),
       ]);
-      setListener(me.listener);
+      setListener((old) => (old && JSON.stringify(old) === JSON.stringify(me.listener) ? old : me.listener));
       // Keep the copy on "Who's listening?" fresh (name, photo, blue badge).
       setSaved((list) => {
+        if (list.every((entry) => entry.token !== current || JSON.stringify(entry.listener) === JSON.stringify(me.listener))) return list;
         const next = list.map((entry) => (entry.token === current ? { ...entry, listener: me.listener } : entry));
         SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {});
         return next;
       });
-      setLikes(liked.likes || []);
-      setPlaylists(lists.playlists || []);
+      // Only when something changed: a fresh copy of the same lists redrew every screen on return.
+      const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+      setLikes((old) => (same(old, liked.likes || []) ? old : liked.likes || []));
+      setPlaylists((old) => (same(old, lists.playlists || []) ? old : lists.playlists || []));
     } catch (error: any) {
       if (error?.status === 401) { await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null); }
       // Offline: keep the saved name so the app still opens.

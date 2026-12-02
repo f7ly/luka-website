@@ -59,7 +59,22 @@ export function ShareSheetHost() {
     return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = () => { p.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); }); };
+  // Something to do once the sheet is fully gone (the iPhone's share box or another app).
+  // Opening them while the sheet is still closing left an invisible layer on top: the app
+  // looked frozen when coming back from sharing.
+  const afterClose = useRef<(() => void) | null>(null);
+  const runAfterClose = () => {
+    const next = afterClose.current;
+    afterClose.current = null;
+    if (next) setTimeout(next, 60);
+  };
+  const close = () => { p.value = withTiming(0, { duration: 260, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); }); };
+  const closeThen = (next: () => void) => {
+    afterClose.current = next;
+    close();
+    // In case the closing callback never comes (the app went to the background mid-way).
+    setTimeout(() => { if (afterClose.current) { setShown(false); runAfterClose(); } }, 900);
+  };
   const dim = useAnimatedStyle(() => ({ opacity: p.value }));
   const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 520 }] }));
 
@@ -76,10 +91,10 @@ export function ShareSheetHost() {
   };
   // The song card as a picture, for Instagram / Snapchat stories (chosen from the iPhone's share sheet).
   const shareCard = async () => {
-    try {
-      const file = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
-      await Share.share({ url: file, message: text + '\n' + link });
-    } catch { Share.share({ message: text + '\n' + link, url: link }).catch(() => {}); }
+    // The picture is taken while the card is on screen, then the sheet closes, then the share box opens.
+    let file = '';
+    try { file = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* share the link only */ }
+    closeThen(() => { Share.share(file ? { url: file, message: text + '\n' + link } : { message: text, url: link }).catch(() => {}); });
   };
   const copy = async () => {
     await Clipboard.setStringAsync(link).catch(() => {});
@@ -88,17 +103,17 @@ export function ShareSheetHost() {
   };
   const targets: { key: string; label: string; icon: IconName; bg: string; onPress: () => void; keepOpen?: boolean }[] = [
     { key: 'copy', label: copied ? t('copied') : t('copyLink'), icon: copied ? 'checkmark' : 'link', bg: '#3a3b40', onPress: copy, keepOpen: true },
-    { key: 'stories', label: t('stories'), icon: 'logo-instagram', bg: '#d62976', onPress: shareCard },
+    { key: 'stories', label: t('stories'), icon: 'logo-instagram', bg: '#d62976', onPress: shareCard, keepOpen: true },
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
     { key: 'threads', label: 'Threads', icon: 'logo-threads', bg: '#000000', onPress: () => open('barcelona://create?text=' + enc(text + '\n' + link), 'https://www.threads.net/intent/post?text=' + enc(text + '\n' + link)) },
     { key: 'x', label: 'X', icon: 'logo-x', bg: '#000000', onPress: () => open('https://x.com/intent/post?text=' + enc(text) + '&url=' + enc(link)) },
     { key: 'telegram', label: 'Telegram', icon: 'paper-plane', bg: '#2aabee', onPress: () => open('https://t.me/share/url?url=' + enc(link) + '&text=' + enc(text)) },
-    { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => Share.share(Platform.OS === 'ios' ? { message: text, url: link } : { message: text + '\n' + link }) },
+    { key: 'more', label: t('moreShare'), icon: 'ellipsis-horizontal', bg: '#3a3b40', onPress: () => closeThen(() => { Share.share(Platform.OS === 'ios' ? { message: text, url: link } : { message: text + '\n' + link }).catch(() => {}); }), keepOpen: true },
   ];
 
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={close} onDismiss={runAfterClose}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={close} />
       </Animated.View>
@@ -118,7 +133,7 @@ export function ShareSheetHost() {
         <View style={{ height: 1, backgroundColor: colors.faint, opacity: 0.5, marginTop: 20 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, gap: 16 }}>
           {targets.map((x) => (
-            <Press key={x.key} haptic onPress={() => { x.onPress(); if (!x.keepOpen) close(); }} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
+            <Press key={x.key} haptic onPress={() => (x.keepOpen ? x.onPress() : closeThen(x.onPress))} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>
               <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: x.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={x.icon} size={28} color="#fff" />
               </View>
