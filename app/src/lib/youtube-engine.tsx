@@ -10,10 +10,10 @@ const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=de
 <style>html,body{margin:0;background:#000}#p{width:200px;height:200px}</style></head><body><div id="p"></div>
 <script>
 var player=null,ready=false,pending=null,timer=null,wantPlay=false,retry=null;
-// iOS pauses web media while the app changes state. Ask again a few times, a little later each time:
-// the first tries can be refused during the switch, a later one goes through.
+// iOS pauses web media while the app changes state. Ask again straight away, then quickly a few more
+// times: the first tries can be refused during the switch, a later one goes through.
 function resume(){
-  clearTimeout(retry);var waits=[250,500,900,1500,2500,4000],i=0;
+  clearTimeout(retry);var waits=[60,120,200,350,600,1000,1600,2500,4000],i=0;
   (function go(){
     if(!wantPlay||!player)return;
     if(player.getPlayerState&&player.getPlayerState()===1)return;
@@ -32,7 +32,7 @@ window.onYouTubeIframeAPIReady=function(){
         var s=e.data;
         if(s===0){wantPlay=false;send({t:'ended'})}
         // iOS pauses web media when the app goes to the background; if the listener did not pause, carry on.
-        if(s===2&&wantPlay){clearTimeout(retry);retry=setTimeout(resume,250);return}
+        if(s===2&&wantPlay){resume();return}
         if(s===1)clearTimeout(retry);
         send({t:'state',playing:s===1,buffering:s===3});
         clearInterval(timer);if(s===1){timer=setInterval(tick,500)}tick();

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LookSwitch } from '../components/LookSwitch';
 import { Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 
@@ -12,9 +13,12 @@ export default function Welcome() {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 120 }}>
+      <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, alignItems: 'center' }}>
+        <LookSwitch />
+      </Animated.View>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 40 }}>
         <Animated.View entering={FadeIn.duration(600)}>
-          <Image source={require('../../assets/luka-mark.jpg')} style={{ width: 120, height: 120, borderRadius: 60, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }} contentFit="cover" />
+          <Image source={require('../../assets/luka-mark.jpg')} style={{ width: 120, height: 120, borderRadius: 60, borderWidth: 1, borderColor: colors.faint }} contentFit="cover" />
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(150).duration(500)}>
           <T weight="bold" size={32} style={{ textAlign: 'center', lineHeight: 42 }}>{t('welcomeLine1')}</T>
