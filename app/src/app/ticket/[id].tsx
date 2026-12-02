@@ -78,10 +78,10 @@ export default function TicketPage() {
             <View key={i} style={{ alignItems: mine !== rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
               <View style={[row, { alignItems: 'center', gap: 7 }]}>
                 {mine
-                  ? <Avatar name={me?.name || ''} uri={me?.avatar} size={22} />
-                  : <Image source={require('../../../assets/icon.png')} style={{ width: 22, height: 22, borderRadius: 11 }} />}
-                <T weight="bold" size={13}>{mine ? me?.name : 'LuKa Studio'}</T>
-                {mine && me?.verified ? <VerifiedBadge size={12} /> : null}
+                  ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
+                  : <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />}
+                <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
+                {mine && me?.verified ? <VerifiedBadge size={14} /> : null}
                 <T muted size={11}>{time(m.at)}</T>
               </View>
               <View style={{ maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, backgroundColor: mine ? colors.raised : 'transparent', borderWidth: mine ? 0 : 1, borderColor: colors.faint }}>
