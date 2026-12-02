@@ -13,7 +13,7 @@ import { ShareSheetHost } from '../components/ShareSheet';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
-import { onAlertOpened, registerForAlerts } from '../lib/notifications';
+import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
@@ -35,7 +35,8 @@ function Shell() {
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
-  useEffect(() => { registerForAlerts(token).catch(() => {}); }, [token]);
+  // New frequencies and LuKa's messages, shown by the app itself.
+  useEffect(() => startAlerts(), []);
   // After the notifications question is answered, the other device permissions, once.
   useEffect(() => { const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, []);
   useEffect(() => onAlertOpened((id) => {

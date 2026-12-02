@@ -160,21 +160,139 @@ async function saveListener(form) {
 }
 
 // Audio files: each YouTube frequency gets its own sound file so the iPhone plays it natively.
+// Artist by artist: what is done, waiting or failed, and buttons to act on one artist.
+let audioArtists = [];
+const pct = (a) => (a.total ? Math.round((a.done / a.total) * 100) : 0);
+const media = (url) => (String(url || '').startsWith('/media/') ? url : '');
+
+function audioState(a) {
+  if (!Number(a.audio_ok)) return html`<span class="badge">${t('Pulling off')}</span>`;
+  if (a.total && a.done === a.total) return html`<span class="badge good">${t('Complete')}</span>`;
+  if (a.failed) return html`<span class="badge bad">${t('{n} failed', { n: a.failed })}</span>`;
+  if (a.audio_priority) return html`<span class="badge live">${t('Pulled first')}</span>`;
+  if (a.waiting) return html`<span class="badge warn">${t('{n} waiting', { n: a.waiting })}</span>`;
+  return html`<span class="badge">${t('Nothing to pull')}</span>`;
+}
+
 async function audioTab() {
   if (missingTables) return setupNotice();
-  const { done = 0, total = 0, cookiesAt = null } = await api('/api/admin/app/audio');
+  const data = await api('/api/admin/app/audio');
+  audioArtists = data.artists || [];
   const owner = role() === 'owner';
+  const rows = audioArtists.map((a) => html`
+    <li class="media-row">
+      ${thumb(a.avatar_url, (a.name || '?').slice(0, 1))}
+      <div class="media-info grow">
+        <b>${a.name || t('Untitled')}</b>
+        <div class="progress" style="margin:8px 0 6px;max-width:420px"><i style="width:${pct(a)}%"></i></div>
+        <small>${t('{done} of {total} ready', { done: a.done, total: a.total })} · ${pct(a)}%${a.hidden ? html` · ${t('{n} hidden', { n: a.hidden })}` : ''}</small>
+      </div>
+      ${audioState(a)}
+      ${Number(a.published) ? '' : html`<span class="badge">${t('Hidden from the app')}</span>`}
+      <div class="media-actions">${button(t('Manage'), { action: 'audio-artist', id: a.id })}</div>
+    </li>`);
   return html`
-    ${kpis([kpi(t('With their own audio'), done + ' / ' + total), kpi(t('Still from YouTube'), String(Math.max(0, total - done)))])}
+    ${kpis([
+      kpi(t('With their own audio'), data.done + ' / ' + data.total),
+      kpi(t('Waiting'), String(data.waiting || 0)),
+      kpi(t('Failed'), String(data.failed || 0)),
+      kpi(t('Artists complete'), String(audioArtists.filter((a) => a.total && a.done === a.total).length) + ' / ' + audioArtists.length),
+    ])}
+    ${panel(t('Artists'), rows.length ? html`<ul class="media-list">${rows}</ul>` : empty(t('No artists yet.')), {
+      note: t('The puller runs every hour, one artist at a time: whoever has the fewest songs left goes first. Finished artists are never touched again.'),
+      aside: button(t('Refresh'), { action: 'audio-refresh' }),
+    })}
     ${panel(t('YouTube sign-in for pulling audio'), owner ? html`
       <form id="appCookiesForm">
-        <p><span class="badge ${cookiesAt ? 'good' : 'warn'}">${cookiesAt ? t('Saved {d}', { d: new Date(cookiesAt).toLocaleString() }) : t('Not added yet')}</span></p>
+        <p><span class="badge ${data.cookiesAt ? 'good' : 'warn'}">${data.cookiesAt ? t('Saved {d}', { d: new Date(data.cookiesAt).toLocaleString() }) : t('Not added yet')}</span></p>
         <div class="form-grid">
           ${textarea(t('cookies.txt from YouTube'), 'cookies', '', { rows: 6, placeholder: '# Netscape HTTP Cookie File', wide: true })}
         </div>
         ${formActions(button(t('Save'), { type: 'submit', kind: 'primary' }))}
-      </form>` : notice(t('Only the owner can do this.')), { note: t('Use a second YouTube account, not your main one. The file is kept on the server and is never shown again. The puller runs every 3 hours.') })}`;
+      </form>` : notice(t('Only the owner can do this.')), { note: t('Use a second YouTube account, not your main one. The file is kept on the server and is never shown again.') })}`;
 }
+
+let audioOpen = null;
+let audioTracks = [];
+let audioFilter = 'all';
+
+function trackState(x) {
+  if (media(x.media_url)) return html`<span class="badge good">${t('Ready')}</span>`;
+  if (!Number(x.published)) return html`<span class="badge">${t('Hidden')}</span>`;
+  if (Number(x.audio_tries) >= 3) return html`<span class="badge bad">${t('Failed')}</span>`;
+  if (Number(x.audio_tries) > 0) return html`<span class="badge warn">${t('Tried {n} times', { n: x.audio_tries })}</span>`;
+  return html`<span class="badge warn">${t('Waiting')}</span>`;
+}
+
+function audioModalBody() {
+  const a = audioArtists.find((x) => String(x.id) === String(audioOpen)) || {};
+  const manager = can('managers');
+  const shown = audioTracks.filter((x) => audioFilter === 'all' ? true
+    : audioFilter === 'ready' ? media(x.media_url)
+    : audioFilter === 'failed' ? !media(x.media_url) && Number(x.audio_tries) >= 3
+    : !media(x.media_url) && Number(x.audio_tries) < 3);
+  const count = (f) => audioTracks.filter((x) => f === 'ready' ? media(x.media_url) : f === 'failed' ? !media(x.media_url) && Number(x.audio_tries) >= 3 : !media(x.media_url) && Number(x.audio_tries) < 3).length;
+  return html`
+    <div class="audio-manage">
+      <div class="progress" style="margin:0 0 8px"><i style="width:${pct(a)}%"></i></div>
+      <p class="muted">${t('{done} of {total} ready', { done: a.done, total: a.total })} · ${pct(a)}% ${audioState(a)}</p>
+      ${manager ? html`
+        <div class="form-actions" style="justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:12px 0 18px">
+          ${button(a.audio_priority ? t('Stop pulling first') : t('Pull this artist first'), { action: 'audio-priority', id: a.id, kind: a.audio_priority ? '' : 'primary' })}
+          ${button(t('Check the files'), { action: 'audio-verify', id: a.id })}
+          ${button(t('Get new songs from YouTube'), { action: 'audio-sync', id: a.id })}
+          ${a.failed ? button(t('Try the failed ones again'), { action: 'audio-retry', id: a.id }) : ''}
+          ${button(Number(a.published) ? t('Hide from the app') : t('Show in the app'), { action: 'audio-publish', id: a.id })}
+          ${button(Number(a.audio_ok) ? t('Turn pulling off') : t('Turn pulling on'), { action: 'audio-toggle', id: a.id })}
+          ${a.done ? button(t('Delete the audio files'), { action: 'audio-delete-files', id: a.id, kind: 'danger' }) : ''}
+        </div>` : ''}
+      <div class="segmented" role="tablist" style="margin-bottom:10px">
+        ${[['all', t('All') + ` (${audioTracks.length})`], ['ready', t('Ready') + ` (${count('ready')})`], ['waiting', t('Waiting') + ` (${count('waiting')})`], ['failed', t('Failed') + ` (${count('failed')})`]].map(([key, label]) => html`
+          <button class="seg" type="button" aria-selected="${key === audioFilter}" data-action="audio-filter" data-id="${key}">${label}</button>`)}
+      </div>
+      ${shown.length ? html`<ul class="media-list" style="max-height:52vh;overflow:auto">
+        ${shown.slice(0, 300).map((x) => html`
+          <li class="media-row" style="flex-wrap:wrap">
+            ${thumb(x.artwork_url, '♫')}
+            <div class="media-info grow">
+              <b>${x.title || t('Untitled')}</b>
+              <small>${x.released_at ? new Date(x.released_at).toLocaleDateString('ar-u-nu-latn') : ''}${x.audio_error && !media(x.media_url) ? html` · <span dir="auto">${x.audio_error}</span>` : ''}</small>
+              ${media(x.media_url) ? html`<audio controls preload="none" src="${x.media_url}" style="width:100%;max-width:320px;height:32px;margin-top:6px"></audio>` : ''}
+            </div>
+            ${trackState(x)}
+            ${manager ? html`<div class="media-actions">
+              ${!media(x.media_url) && Number(x.audio_tries) > 0 ? button(t('Try again'), { action: 'audio-track-retry', id: x.id }) : ''}
+              ${String(x.media_url || '').startsWith('/media/audio/') ? button(t('Delete the file'), { action: 'audio-track-delete', id: x.id, kind: 'danger' }) : ''}
+            </div>` : ''}
+          </li>`)}
+      </ul>${shown.length > 300 ? html`<p class="muted">${t('Showing the first 300.')}</p>` : ''}` : empty(t('Nothing here.'))}
+    </div>`;
+}
+
+async function openAudioArtist(id) {
+  audioOpen = id;
+  audioFilter = 'all';
+  const a = audioArtists.find((x) => String(x.id) === String(id));
+  openModal(a?.name || t('Artist'), html`<div id="audioModalBody"><p class="muted">${t('Loading…')}</p></div>`);
+  ({ tracks: audioTracks = [] } = await api(`/api/admin/app/audio/artists/${id}`));
+  paintAudioModal();
+}
+
+function paintAudioModal() {
+  const box = document.getElementById('audioModalBody');
+  if (box) render(box, audioModalBody());
+}
+
+// After an action: fresh numbers for the list and the open artist.
+async function refreshAudio() {
+  const data = await api('/api/admin/app/audio');
+  audioArtists = data.artists || [];
+  if (audioOpen) ({ tracks: audioTracks = [] } = await api(`/api/admin/app/audio/artists/${audioOpen}`));
+  paintAudioModal();
+  const tab = document.querySelector('.app-tab');
+  if (tab && currentTabName() === 'audio') render(tab, await audioTab());
+}
+const currentTabName = () => document.querySelector('.segmented-tabs .seg[aria-selected="true"]')?.dataset.id || '';
 
 async function alertsTab() {
   const songs = tracks.filter((item) => Number(item.published) && item.kind !== 'video');
@@ -422,6 +540,66 @@ export default {
     'add-artist': () => openArtistForm(),
     'open-artist': (id) => go('app', { tab: 'artists', artist: id }),
     'artists-back': () => go('app', { tab: 'artists' }),
+    // Audio files, one artist at a time.
+    'audio-refresh': () => refreshAudio().then(() => toast(t('Updated'))),
+    'audio-artist': (id) => openAudioArtist(id),
+    'audio-filter': (key) => { audioFilter = key; paintAudioModal(); },
+    'audio-priority': async (id) => {
+      const a = audioArtists.find((x) => String(x.id) === String(id));
+      await api(`/api/admin/app/audio/artists/${id}/priority`, { method: 'POST', body: { on: !a?.audio_priority } });
+      toast(a?.audio_priority ? t('Back to the normal order') : t('This artist is pulled first in the next run (within the hour).'));
+      await refreshAudio();
+    },
+    'audio-verify': async (id) => {
+      let offset = 0; let missing = 0; let checked = 0;
+      toast(t('Checking the files…'));
+      for (let i = 0; i < 200 && offset !== null; i++) {
+        const answer = await api(`/api/admin/app/audio/artists/${id}/verify?offset=${offset}`, { method: 'POST' });
+        missing += answer.missing; checked += answer.checked; offset = answer.next;
+      }
+      toast(missing ? t('{n} files were missing. They go back in the queue.', { n: missing }) : t('All {n} files are there.', { n: checked }));
+      await refreshAudio();
+    },
+    'audio-sync': async (id) => {
+      toast(t('Checking the channel…'));
+      const { added } = await api(`/api/admin/app/artists/${id}/sync`, { method: 'POST' });
+      toast(added ? t('{n} new videos came in.', { n: added }) : t('No new videos.'));
+      await refreshAudio();
+    },
+    'audio-retry': async (id) => {
+      await api(`/api/admin/app/audio/artists/${id}/retry`, { method: 'POST' });
+      toast(t('They get three new tries in the next run.'));
+      await refreshAudio();
+    },
+    'audio-publish': async (id) => {
+      const a = audioArtists.find((x) => String(x.id) === String(id));
+      await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { published: !Number(a?.published) } });
+      toast(Number(a?.published) ? t('Hidden from the app') : t('Shown in the app'));
+      await refreshAudio();
+    },
+    'audio-toggle': async (id) => {
+      const a = audioArtists.find((x) => String(x.id) === String(id));
+      if (!Number(a?.audio_ok) && !(await confirmAction(t('Pull audio for this artist? Only for your own channel or artists who agreed.'), { label: t('Turn pulling on') }))) return;
+      await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { audio_ok: !Number(a?.audio_ok) } });
+      await refreshAudio();
+    },
+    'audio-delete-files': async (id) => {
+      if (!(await confirmAction(t('Delete every audio file of this artist? Their songs stop playing until they are pulled again.'), { danger: true }))) return;
+      const { removed } = await api(`/api/admin/app/audio/artists/${id}/files`, { method: 'DELETE' });
+      toast(t('{n} files deleted', { n: removed }));
+      await refreshAudio();
+    },
+    'audio-track-retry': async (id) => {
+      await api(`/api/admin/app/audio/tracks/${id}/retry`, { method: 'POST' });
+      toast(t('It gets three new tries in the next run.'));
+      await refreshAudio();
+    },
+    'audio-track-delete': async (id) => {
+      if (!(await confirmAction(t('Delete this audio file? It is pulled again in the next run.'), { danger: true }))) return;
+      await api(`/api/admin/app/audio/tracks/${id}`, { method: 'DELETE' });
+      toast(t('Deleted'));
+      await refreshAudio();
+    },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
     'publish-all': async (id) => {
@@ -484,8 +662,8 @@ export default {
       const values = formValues(form);
       if (!String(values.body || '').trim()) throw new Error(t('Write the message.'));
       if (!(await confirmAction(t('Send this alert to everyone who has the app?'), { label: t('Send') }))) return;
-      const { sent } = await api('/api/admin/app/notify', { method: 'POST', body: values });
-      toast(t('Sent to {n} phones', { n: sent }));
+      await api('/api/admin/app/notify', { method: 'POST', body: values });
+      toast(t('Sent. Phones with the app show it as a notification.'));
       form.reset();
     },
   },

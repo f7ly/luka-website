@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -77,7 +77,8 @@
           "userTrackingPermission": "Lets LuKaMusic suggest frequencies that fit what you like."
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": false,
@@ -94,7 +95,7 @@
       "bundler": "metro",
       "output": "single"
     },
-    "runtimeVersion": "3",
+    "runtimeVersion": "4",
     "updates": {
       "url": "https://app.lukahere.com/api/app/updates/manifest",
       "enabled": true,

@@ -30,6 +30,8 @@ export const DEFAULT_FLAGS = {
   createButton: true,
   newOnProfile: true,
   dataSaver: false,
+  // Notifications for new frequencies and messages from LuKa Studio.
+  releaseAlerts: true,
 };
 export type Flags = typeof DEFAULT_FLAGS;
 export type FlagKey = keyof Flags;
