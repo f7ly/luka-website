@@ -1,4 +1,5 @@
-// LuKa AI: Grok (xAI) answers support tickets from the app before the developer does. When the
+// LuKa AI: Claude (Anthropic) answers support tickets from the app before the developer does
+// (Grok from xAI works too, when only its key is set). When the
 // listener asks for a person (or the question needs one) it hands the ticket over and stays quiet.
 // It also stops for good on a ticket as soon as the developer replies there.
 import { createSupabase } from './supabase-db.js';
@@ -40,6 +41,40 @@ function conversation(ticket) {
   return turns.slice(-24);
 }
 
+// Claude wants turns that alternate, starting with the listener: back-to-back messages from the
+// same side are joined into one.
+function alternate(turns) {
+  const out = [];
+  for (const turn of turns) {
+    if (out.length && out[out.length - 1].role === turn.role) out[out.length - 1].content += '\n\n' + turn.content;
+    else out.push({ ...turn });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out;
+}
+
+/** One reply from the AI that has a key: Claude first, otherwise Grok. Returns the text or ''. */
+async function ask(env, system, turns) {
+  if (env.ANTHROPIC_API_KEY) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 500, system, messages: alternate(turns) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { console.error('LuKa AI (Claude) failed:', res.status, JSON.stringify(data).slice(0, 300)); return ''; }
+    return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  }
+  const res = await fetch(XAI_URL + '/chat/completions', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + env.XAI_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: await chooseModel(env), temperature: 0.7, max_tokens: 400, messages: [{ role: 'system', content: system }, ...turns] }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { console.error('LuKa AI (Grok) failed:', res.status, JSON.stringify(data).slice(0, 300)); return ''; }
+  return String(data?.choices?.[0]?.message?.content || '').trim();
+}
+
 async function chooseModel(env) {
   if (env.XAI_MODEL) return env.XAI_MODEL;
   // The newest Grok text model this key can use.
@@ -55,7 +90,7 @@ async function chooseModel(env) {
 
 /** Is LuKa AI switched on for the whole support inbox (dashboard › Messages)? */
 export async function supportAiOn(env, db = createSupabase(env)) {
-  if (!env.XAI_API_KEY) return false;
+  if (!env.ANTHROPIC_API_KEY && !env.XAI_API_KEY) return false;
   const row = (await db.select('app_private', 'select=value&key=eq.support_ai&limit=1').catch(() => []))?.[0];
   return String(row?.value || 'on') !== 'off';
 }
@@ -68,20 +103,8 @@ export async function aiReply(env, ticketId) {
   await db.update('tickets', 'id=eq.' + ticket.id, { ai_thinking: true }, { returning: false }).catch(() => {});
   try {
     const listener = ticket.listener_id ? (await db.select('app_listeners', 'select=name&id=eq.' + Number(ticket.listener_id) + '&limit=1').catch(() => []))?.[0] : null;
-    const model = await chooseModel(env);
-    const res = await fetch(XAI_URL + '/chat/completions', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + env.XAI_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        max_tokens: 400,
-        messages: [{ role: 'system', content: SYSTEM + (listener?.name ? `\n\nاسم المستخدم: ${listener.name}` : '') }, ...conversation(ticket)],
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    let text = String(data?.choices?.[0]?.message?.content || '').trim();
-    if (!res.ok || !text) { console.error('LuKa AI failed:', res.status, JSON.stringify(data).slice(0, 300)); return; }
+    let text = await ask(env, SYSTEM + (listener?.name ? `\n\nاسم المستخدم: ${listener.name}` : ''), conversation(ticket));
+    if (!text) return;
 
     // The developer may have answered meanwhile: then LuKa AI says nothing.
     const now = (await db.select('tickets', 'select=user_replies,ai_mode,status&id=eq.' + ticket.id + '&limit=1'))?.[0];

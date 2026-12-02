@@ -111,10 +111,10 @@ async function load(view) {
       <div class="ticket-list-heading"><span id="ticketResultCount"></span></div>
       <div id="ticketCards" class="ticket-cards"></div>`,
       { note: t('Closed tickets are deleted automatically one day after they close.') })}
-    ${panel(t('LuKa AI (Grok)'), html`
+    ${panel(t('LuKa AI') + (ai.engine ? ` (${ai.engine})` : ''), html`
       <div class="list-row">
         <div class="grow">
-          <b>${!ai.ready ? t('Waiting for the xAI key') : ai.on ? t('On: Grok answers new tickets from the app first') : t('Off: tickets wait for you')}</b>
+          <b>${!ai.ready ? t('Waiting for the AI key') : ai.on ? t('On: LuKa AI answers new tickets from the app first') : t('Off: tickets wait for you')}</b>
           <small>${t('It hands the ticket to you when the listener asks for a person, and stops on a ticket as soon as you reply.')}</small>
         </div>
         ${ai.ready ? button(ai.on ? t('Turn off') : t('Turn on'), { action: 'toggle-ai', id: ai.on ? 'off' : 'on', kind: ai.on ? '' : 'primary' }) : ''}
