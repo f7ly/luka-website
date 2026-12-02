@@ -142,7 +142,7 @@ export default function Home() {
 
       {catalog.error && !catalog.tracks.length ? <T muted style={{ padding: 24, textAlign: 'center' }}>{t('offline')}</T> : null}
 
-      <Animated.View entering={FadeIn.duration(300)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
+      <Animated.View entering={FadeIn.duration(700)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
         {quick.map((item) => {
           const current = player.current?.id === item.id;
           return (
@@ -157,7 +157,7 @@ export default function Home() {
       </Animated.View>
 
       {config.sections.filter((s) => s.on).map((s, i) => (
-        <Animated.View key={s.id} entering={FadeIn.delay(80 + i * 60).duration(350)}>{section(s.id)}</Animated.View>
+        <Animated.View key={s.id} entering={FadeIn.delay(150 + i * 140).duration(900)}>{section(s.id)}</Animated.View>
       ))}
     </Page>
   );

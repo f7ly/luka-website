@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
 import { Page } from '../../components/Page';
-import { askName } from '../../components/TrackMenu';
 import { Cover, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog } from '../../lib/catalog';
@@ -17,7 +16,7 @@ export default function Library() {
 
   const newList = () => {
     if (!account.listener) { router.push('/account'); return; }
-    askName(t('newPlaylist'), '', (name) => account.createPlaylist(name), t);
+    router.push('/new-playlist');
   };
 
   return (

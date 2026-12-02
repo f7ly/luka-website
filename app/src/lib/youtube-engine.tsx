@@ -20,7 +20,7 @@ window.onYouTubeIframeAPIReady=function(){
         var s=e.data;
         if(s===0){wantPlay=false;send({t:'ended'})}
         // iOS pauses web media when the app goes to the background; if the listener did not pause, carry on.
-        if(s===2&&wantPlay){setTimeout(function(){if(wantPlay)player.playVideo()},250);return}
+        if(s===2&&wantPlay){player.playVideo();return}
         send({t:'state',playing:s===1,buffering:s===3});
         clearInterval(timer);if(s===1){timer=setInterval(tick,500)}tick();
       },
@@ -47,6 +47,19 @@ const KEEP_VISIBLE = `(function(){
     Object.defineProperty(document,'webkitHidden',{configurable:true,get:function(){return false}});
     var stop=function(e){e.stopImmediatePropagation()};
     ['visibilitychange','webkitvisibilitychange','pagehide','blur','freeze'].forEach(function(n){window.addEventListener(n,stop,true);document.addEventListener(n,stop,true)});
+  }catch(e){}
+  // iOS pauses the <video> itself when the app leaves the screen. Pauses asked for by the player go
+  // through pause(), so mark those; any other pause gets play() straight away, in the same tick,
+  // before the sound has time to drop.
+  try{
+    var P=HTMLMediaElement.prototype,orig=P.pause;
+    P.pause=function(){this.__asked=Date.now();return orig.apply(this,arguments)};
+    document.addEventListener('pause',function(e){
+      var v=e.target;
+      if(!v||!v.play||v.ended||v.seeking||v.readyState<2||!(v.currentTime>0))return;
+      if(v.__asked&&Date.now()-v.__asked<1500)return;
+      var p=v.play();if(p&&p.catch)p.catch(function(){});
+    },true);
   }catch(e){}
 })();true;`;
 
