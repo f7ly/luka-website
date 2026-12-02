@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, FadeIn, FadeInDown } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
+import { shade } from '../components/ShareSheet';
 import { shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Cover, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -48,7 +50,7 @@ export default function PlayerScreen() {
   const catalog = useCatalog();
   const menu = useTrackMenu();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const row = useRow();
   const [showQueue, setShowQueue] = useState(false);
   const track = player.current;
@@ -67,6 +69,24 @@ export default function PlayerScreen() {
   const rest = 1;
   const coverScale = useSharedValue(player.playing ? 1 : rest);
   const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
+  // Like Spotify: the background takes the cover's colour and eases into the next one.
+  const baseTint = colors.dark ? '#1c1d21' : '#e9e9ec';
+  const tintOf = (c?: string) => (c ? (colors.dark ? shade(c, 0.38) : shade(c, 0.5, '#ffffff')) : baseTint);
+  const tint = useSharedValue(tintOf(track?.color));
+  useEffect(() => { tint.value = withTiming(tintOf(track?.color), { duration: 900, easing: Easing.inOut(Easing.cubic) }); }, [track?.color, colors.dark]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tintStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
+  // Pull the top of the player down to close it, like Spotify.
+  const drag = useSharedValue(0);
+  const close = () => router.back();
+  const pull = Gesture.Pan()
+    .activeOffsetY(12)
+    .failOffsetX([-20, 20])
+    .onUpdate((e) => { drag.value = Math.max(0, e.translationY); })
+    .onEnd((e) => {
+      if (drag.value > 140 || e.velocityY > 900) drag.value = withTiming(height, { duration: 220 }, () => runOnJS(close)());
+      else drag.value = withSpring(0, spring);
+    });
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
@@ -102,12 +122,14 @@ export default function PlayerScreen() {
   const dim = colors.dark ? 'rgba(255,255,255,0.55)' : 'rgba(17,17,17,0.5)';
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {/* The cover's colours wash over the background. */}
-      {track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%' }} blurRadius={60} contentFit="cover" /> : null}
-      <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.35)' : 'rgba(246,246,247,0.45)', colors.bg]} locations={[0, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+    <Animated.View style={[{ flex: 1, backgroundColor: colors.bg, overflow: 'hidden' }, dragStyle]}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: '75%' }, tintStyle]} />
+      {!track.color && track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
+      <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} locations={[0.35, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
 
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
+        <GestureDetector gesture={pull}>
+        <View>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
           <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('cancel')}><Icon name="chevron-down" size={28} /></Press>
           <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>
@@ -121,13 +143,15 @@ export default function PlayerScreen() {
             </Animated.View>
           </Animated.View>
         </View>
+        </View>
+        </GestureDetector>
 
         <View style={[row, { gap: 12 }]}>
           <View style={{ flex: 1 }}>
             <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
             <T muted size={15}>{who.name}</T>
           </View>
-          <Press onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
+          <Press haptic onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
             <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
           </Press>
         </View>
@@ -141,17 +165,17 @@ export default function PlayerScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, direction: 'ltr' }}>
-          <Press onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')}>
+          <Press haptic onPress={() => player.setShuffle(!player.shuffle)} hitSlop={10} accessibilityLabel={t('shuffle')}>
             <Icon name="shuffle" size={26} color={player.shuffle ? colors.text : dim} />
             {player.shuffle && <View style={{ alignSelf: 'center', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text, marginTop: 3 }} />}
           </Press>
-          <Press onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
-          <Press onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
+          <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
+          <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
             style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={player.playing ? 'pause' : 'play'} size={32} color={colors.accentText} />
           </Press>
-          <Press onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="play-skip-forward" size={34} /></Press>
-          <Press onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')}>
+          <Press haptic onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="play-skip-forward" size={34} /></Press>
+          <Press haptic onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')}>
             <View>
               <Icon name="repeat" size={26} color={player.repeat === 'none' ? dim : colors.text} />
               {player.repeat === 'single' && <T weight="bold" size={9} style={{ position: 'absolute', right: -4, top: -4, textAlign: 'center' }}>1</T>}
@@ -161,12 +185,12 @@ export default function PlayerScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, direction: 'ltr' }}>
-          <Press onPress={chooseSleep} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('sleepTimer')}>
+          <Press haptic onPress={chooseSleep} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('sleepTimer')}>
             <Icon name="timer-outline" size={22} color={sleepLabel ? colors.text : dim} />
             {sleepLabel ? <T size={12}>{sleepLabel}</T> : null}
           </Press>
           <View style={{ flexDirection: 'row', gap: 26 }}>
-            <Press onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
+            <Press haptic onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
             <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
           </View>
         </View>
@@ -201,6 +225,6 @@ export default function PlayerScreen() {
           </View>
         </Press>
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }

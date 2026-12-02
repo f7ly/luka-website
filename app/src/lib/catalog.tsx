@@ -24,6 +24,8 @@ export type Track = {
   coverRatio: number | null;
   /** Came from a release list (YouTube Music / Topic): albums, singles, music videos. */
   fromRelease: boolean;
+  /** The cover's main colour (#rrggbb), for the player's background. Empty until worked out. */
+  color: string;
 };
 
 export type Artist = {
@@ -81,6 +83,7 @@ function toTrack(row: any): Track {
     youtubeId: yt,
     coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
     fromRelease: Boolean(Number(row.from_release)),
+    color: /^#[0-9a-f]{6}$/i.test(row.color || '') ? String(row.color) : '',
   };
 }
 

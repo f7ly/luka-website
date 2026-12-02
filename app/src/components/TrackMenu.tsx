@@ -1,9 +1,8 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import { API_BASE } from '../lib/api';
 import type { Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { Cover, Glass, Icon, Press, T, useRow } from './ui';
@@ -11,8 +10,9 @@ import { Cover, Glass, Icon, Press, T, useRow } from './ui';
 type Menu = { open: (track: Track, options?: { playlistId?: number }) => void };
 const MenuContext = createContext<Menu>({ open: () => {} });
 
-export const shareTrack = (track: Track) =>
-  Share.share({ message: `${track.title} — LuKa\n${API_BASE}/track/${track.id}`, url: `${API_BASE}/track/${track.id}` });
+import { shareTrack } from './ShareSheet';
+
+export { shareTrack };
 
 export function askName(title: string, initial: string, onDone: (name: string) => void, t: (k: any) => string) {
   // The text box in an alert only exists on iPhone; the web preview uses the browser's own.
@@ -69,7 +69,7 @@ export function TrackMenuProvider({ children }: { children: ReactNode }) {
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
-                {action('share-outline', t('share'), () => { shareTrack(track); close(); })}
+                {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
               </ScrollView>
             ) : (
               <ScrollView>

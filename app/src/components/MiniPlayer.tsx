@@ -31,10 +31,10 @@ export function MiniPlayer() {
             <T weight="bold" size={13} numberOfLines={1} style={{ color: '#fff' }}>{track.title}</T>
             <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist.name}</T>
           </View>
-          <Press onPress={() => account.toggleLike(track.id)} hitSlop={8} scaleTo={0.8} accessibilityLabel={t('like')} style={{ padding: 6 }}>
+          <Press haptic onPress={() => account.toggleLike(track.id)} hitSlop={8} scaleTo={0.8} accessibilityLabel={t('like')} style={{ padding: 6 }}>
             <Icon name={liked ? 'checkmark-circle' : 'add-circle-outline'} size={26} color="#fff" />
           </Press>
-          <Press onPress={player.toggle} hitSlop={8} scaleTo={0.85} accessibilityLabel={player.playing ? t('pause') : t('play')} style={{ padding: 6 }}>
+          <Press haptic onPress={player.toggle} hitSlop={8} scaleTo={0.85} accessibilityLabel={player.playing ? t('pause') : t('play')} style={{ padding: 6 }}>
             <Icon name={player.playing ? 'pause' : 'play'} size={26} color="#fff" />
           </Press>
         </View>
