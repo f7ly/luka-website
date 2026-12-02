@@ -67,6 +67,7 @@ function Shell() {
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="password" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
     </>
