@@ -1,6 +1,7 @@
 // Sharing a frequency, like Spotify: a sheet with a card of the song (cover, name, artist) on its
 // cover's colour, and a row of apps to send it to. The link opens lukahere.com/f/<id>, which shows the
 // song, plays it, and has a button into the app.
+import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
@@ -39,6 +40,9 @@ export function shareArtist(artist: { id: number; name: string }) {
   const link = artistLink(artist);
   Share.share(Platform.OS === 'ios' ? { message: artist.name, url: link } : { message: `${artist.name}\n${link}` }).catch(() => {});
 }
+
+/** Arabic text reads from the right. */
+const ar = (text: string) => /[\u0600-\u06ff]/.test(text || '');
 
 /** Mixes a #rrggbb colour with black (amount 0..1). */
 export function shade(hex: string, amount: number, toward = '#000000') {
@@ -154,11 +158,16 @@ export function ShareSheetHost() {
 
         {/* The song card on its cover's colour. */}
         <View ref={cardRef} collapsable={false} style={{ alignSelf: 'center', marginTop: 18, padding: 22, borderRadius: 20, backgroundColor: shade(tint, 0.15, '#ffffff') }}>
-          <View ref={stickerRef} collapsable={false} style={{ width: card, borderRadius: 12, padding: 14, backgroundColor: shade(tint, 0.55) }}>
-            <Cover uri={track.cover} ratio={track.coverRatio} size={card - 28} radius={6} />
-            <T weight="bold" size={17} numberOfLines={2} style={{ color: '#fff', marginTop: 12 }}>{track.title}</T>
-            <T size={14} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)', marginTop: 2 }}>{who.name}</T>
-            <T weight="bold" size={12} style={{ color: '#fff', marginTop: 12, alignSelf: 'flex-end' }}>LuKaMusic</T>
+          {/* Like Spotify's card: the cover in its own shape (square, or 16:9 for YouTube pictures),
+              the title, the artist, and the app's round logo with its name. */}
+          <View ref={stickerRef} collapsable={false} style={{ width: card, borderRadius: 14, padding: 14, backgroundColor: shade(tint, 0.62) }}>
+            <Cover uri={track.cover} ratio={track.coverRatio} size={card - 28} maxHeight={card - 28} natural radius={8} style={{ alignSelf: 'center' }} />
+            <T weight="bold" size={18} numberOfLines={2} style={{ color: '#fff', marginTop: 14, textAlign: ar(track.title) ? 'right' : 'left' }}>{track.title}</T>
+            <T size={14} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.72)', marginTop: 3, textAlign: ar(track.title) ? 'right' : 'left' }}>{who.name}</T>
+            <View style={{ flexDirection: ar(track.title) ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, marginTop: 16 }}>
+              <Image source={require('../../assets/icon.png')} style={{ width: 22, height: 22, borderRadius: 11 }} />
+              <T weight="bold" size={13} style={{ color: '#fff' }}>LuKaMusic</T>
+            </View>
           </View>
         </View>
 
