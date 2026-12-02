@@ -7,6 +7,7 @@ import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { LookSwitch } from '../components/LookSwitch';
 import { useSettings } from '../lib/settings';
 
 type Step = 'email' | 'code' | 'password';
@@ -79,8 +80,7 @@ export default function LogIn() {
           <Press onPress={back} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="chevron-back" size={22} flip />
           </Press>
-          <T weight="bold" size={15}>{t('logIn')}</T>
-          <View style={{ width: 40 }} />
+          <LookSwitch />
         </View>
 
         {step === 'email' && (
