@@ -108,8 +108,17 @@ export async function handleAppApi(request, env, url) {
       // Only artists who agreed (their own channel or a written OK) get their sound copied.
       const okArtists = ((await db.select('app_artists', 'select=id&audio_ok=eq.1')) || []).map((a) => a.id);
       if (!okArtists.length) return reply({ tracks: [] });
-      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&artist_id=in.(' + okArtists.join(',') + ')&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=300');
-      return reply({ tracks: rows || [] });
+      const rows = await db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=in.(' + okArtists.join(',') + ')&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=1000');
+      // Take turns between artists (newest first for each), so every new artist shows up in the app
+      // after the first run instead of waiting behind one artist's 500 songs.
+      const byArtist = new Map();
+      for (const row of rows || []) { if (!byArtist.has(row.artist_id)) byArtist.set(row.artist_id, []); byArtist.get(row.artist_id).push(row); }
+      const queues = [...byArtist.values()];
+      const turns = [];
+      for (let round = 0; turns.length < 300 && queues.some((q) => q.length > round); round++) {
+        for (const q of queues) if (q[round] && turns.length < 300) turns.push(q[round]);
+      }
+      return reply({ tracks: turns });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
