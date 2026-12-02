@@ -173,6 +173,8 @@ const words = {
   copyLink: ['Copy link', 'نسخ الرابط'],
   copied: ['Copied', 'انسخ'],
   stories: ['Stories', 'ستوري'],
+  instagramStories: ['Stories', 'ستوري انستا'],
+  asPicture: ['Picture', 'كصورة'],
   removeAccount: ['Remove from this phone', 'احذفه من الجوال'],
   removeAccountAsk: ['It will no longer show here. You can log in again any time.', 'ما راح يطلع هنا بعدين، وتقدر تسجّل دخول فيه وقت ما تبي.'],
   displayPrefs: ['Display preferences', 'تفضيلات العرض'],
