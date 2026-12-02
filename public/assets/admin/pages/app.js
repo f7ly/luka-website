@@ -166,12 +166,13 @@ const pct = (a) => (a.total ? Math.round((a.done / a.total) * 100) : 0);
 const media = (url) => (String(url || '').startsWith('/media/') ? url : '');
 
 function audioState(a) {
+  // Nothing left to pull (live streams and blocked videos are removed, not waiting): complete.
+  if (a.total && !a.waiting && !a.failed) return html`<span class="badge good">${t('Complete')}</span>`;
   if (!Number(a.audio_ok)) return html`<span class="badge">${t('Pulling off')}</span>`;
-  if (a.total && a.done === a.total) return html`<span class="badge good">${t('Complete')}</span>`;
   if (a.failed) return html`<span class="badge bad">${t('{n} failed', { n: a.failed })}</span>`;
   if (a.audio_priority) return html`<span class="badge live">${t('Pulled first')}</span>`;
   if (a.waiting) return html`<span class="badge warn">${t('{n} waiting', { n: a.waiting })}</span>`;
-  return html`<span class="badge">${t('Nothing to pull')}</span>`;
+  return html`<span class="badge">${t('No songs yet')}</span>`;
 }
 
 async function audioTab() {
@@ -196,7 +197,7 @@ async function audioTab() {
       kpi(t('With their own audio'), data.done + ' / ' + data.total),
       kpi(t('Waiting'), String(data.waiting || 0)),
       kpi(t('Failed'), String(data.failed || 0)),
-      kpi(t('Artists complete'), String(audioArtists.filter((a) => a.total && a.done === a.total).length) + ' / ' + audioArtists.length),
+      kpi(t('Artists complete'), String(audioArtists.filter((a) => a.total && !a.waiting && !a.failed).length) + ' / ' + audioArtists.length),
     ])}
     ${panel(t('Artists'), rows.length ? html`<ul class="media-list">${rows}</ul>` : empty(t('No artists yet.')), {
       note: t('The puller runs every hour, one artist at a time: whoever has the fewest songs left goes first. Finished artists are never touched again.'),
