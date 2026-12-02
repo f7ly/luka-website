@@ -253,7 +253,7 @@ export async function handleAppApi(request, env, url) {
 
     // Playlists.
     if (path === '/api/app/playlists' && method === 'GET') {
-      const lists = await db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + me + '&order=created_at.desc');
+      const lists = await db.select('app_playlists', 'select=id,name,on_profile,created_at&listener_id=eq.' + me + '&order=created_at.desc');
       const ids = (lists || []).map((list) => list.id);
       const items = ids.length ? await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc') : [];
       return reply({ playlists: (lists || []).map((list) => ({ ...list, items: (items || []).filter((row) => row.playlist_id === list.id).map((row) => row.item_id) })) });
@@ -271,9 +271,17 @@ export async function handleAppApi(request, env, url) {
       if (!owned?.length) return fail('Playlist not found.', 404);
       const itemsPath = path.includes('/items');
       if (!itemsPath && method === 'PATCH') {
-        const name = text((await body(request)).name, 60);
-        if (!name) return fail('Give the playlist a name.');
-        await db.update('app_playlists', 'id=eq.' + listId, { name }, { returning: false });
+        const data = await body(request);
+        const patch = {};
+        if (data.name !== undefined) {
+          const name = text(data.name, 60);
+          if (!name) return fail('Give the playlist a name.');
+          patch.name = name;
+        }
+        // Shown on the listener's profile or not (Spotify's "Playlists on your profile").
+        if (data.on_profile !== undefined) patch.on_profile = data.on_profile ? 1 : 0;
+        if (!Object.keys(patch).length) return fail('Nothing to change.');
+        await db.update('app_playlists', 'id=eq.' + listId, patch, { returning: false });
         return reply({ ok: true });
       }
       if (!itemsPath && method === 'DELETE') {

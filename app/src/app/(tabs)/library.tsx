@@ -3,15 +3,14 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
 import { Page } from '../../components/Page';
-import { Cover, Icon, Press, T, useRow } from '../../components/ui';
+import { PlaylistArt } from '../../components/PlaylistArt';
+import { Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
-import { useCatalog } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
 
 export default function Library() {
   const { t, colors } = useSettings();
   const account = useAccount();
-  const catalog = useCatalog();
   const row = useRow();
 
   const newList = () => {
@@ -41,10 +40,9 @@ export default function Library() {
       </Press>
 
       {account.playlists.map((list) => {
-        const first = catalog.byId(list.items[0]);
         return (
           <Press key={list.id} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(list.id) } })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
-            <Cover uri={first?.cover} ratio={first?.coverRatio} size={64} radius={6} />
+            <PlaylistArt items={list.items} size={64} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={16} numberOfLines={1}>{list.name}</T>
               <T muted size={13}>{t('tracks', { n: list.items.length })}</T>
