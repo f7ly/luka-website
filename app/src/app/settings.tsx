@@ -154,6 +154,7 @@ export default function SettingsScreen() {
       case 'notifications': return (
         <>
           {group(t('notifications'), true)}
+          {switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on))}
           {linkRow(t('openSettings'), t('alertsSettings'), () => Linking.openSettings())}
           {note(t('alertsNote'))}
         </>

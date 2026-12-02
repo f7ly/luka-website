@@ -6,7 +6,7 @@ name: Pull audio for app frequencies
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 */3 * * *'
+    - cron: '23 * * * *'
 
 permissions:
   contents: read
@@ -55,8 +55,13 @@ jobs:
             [ -z "$id" ] && continue
             rm -f work/*
             if ! yt-dlp -q --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
-                 -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid"; then
-              echo "✗ $id ($yid) could not be pulled"; bad=$((bad+1)); continue
+                 -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid" 2> work/err.txt; then
+              reason=$(grep -m1 -i "error" work/err.txt | sed 's/^ERROR: //' | cut -c1-280)
+              echo "✗ $id ($yid) could not be pulled: $reason"; bad=$((bad+1))
+              # Counted on the server with the reason; after 3 tries it waits in the dashboard (App › Audio files).
+              jq -n --arg r "${reason:-Could not be pulled}" '{reason:$r}' | curl -s -o /dev/null -X POST -H "Authorization: Bearer $(token)" \
+                -H 'content-type: application/json' --data-binary @- "https://lukahere.com/api/app/audio/$id/failed"
+              continue
             fi
             f=$(ls work/a.* 2>/dev/null | head -1)
             [ -z "$f" ] && { echo "✗ $id no file"; bad=$((bad+1)); continue; }

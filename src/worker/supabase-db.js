@@ -186,6 +186,13 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
+    /** Deletes several files in one call. */
+    async removeMany(keys) {
+      const response = await request('/object/' + STORAGE_BUCKET, {
+        method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: keys.map((k) => String(k || '')).filter(Boolean) })
+      });
+      return response.json().catch(() => ([]));
+    },
     async remove(key) {
       const response = await request('/object/' + STORAGE_BUCKET, {
         method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: [String(key || '')] })

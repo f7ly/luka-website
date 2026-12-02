@@ -103,18 +103,35 @@ export async function handleAppApi(request, env, url) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
+    // ?after=<id> gives the newer ones; without it, just the newest id (nothing to show yet).
+    if (path === '/api/app/alerts' && method === 'GET') {
+      const after = Number(url.searchParams.get('after'));
+      if (!Number.isFinite(after) || after < 0 || !url.searchParams.has('after')) {
+        const last = (await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0;
+        return reply({ last: Number(last), alerts: [] });
+      }
+      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,created_at&id=gt.' + Math.floor(after) + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
+      const last = rows.length ? rows[rows.length - 1].id : after;
+      return new Response(JSON.stringify({ last: Number(last), alerts: rows }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     // Audio files for YouTube frequencies, filled in by the "Pull audio" workflow so they play natively
     // (no pause in the background, lock-screen controls).
     if (path === '/api/app/audio/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       // Only artists who agreed (their own channel or a written OK) get their sound copied.
-      const okArtists = ((await db.select('app_artists', 'select=id,sort_order&audio_ok=eq.1&order=sort_order.asc,id.asc')) || []).map((a) => a.id);
+      const okRows = (await db.select('app_artists', 'select=id,sort_order,audio_priority&audio_ok=eq.1&order=sort_order.asc,id.asc')) || [];
+      const okArtists = okRows.map((a) => a.id);
+      const priority = new Map(okRows.filter((a) => a.audio_priority).map((a) => [a.id, new Date(a.audio_priority).getTime()]));
       if (!okArtists.length) return reply({ tracks: [] });
       // In order, one artist at a time: the artist with the fewest songs left goes first, so each
       // artist is finished before the next starts. Artists already complete have nothing left and
       // are never touched (only songs with no file are listed).
-      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
-      const turns = lists.filter((list) => list.length).sort((a, b) => a.length - b.length).flat().slice(0, 300);
+      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
+      // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
+      const turns = lists.filter((list) => list.length)
+        .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || a.length - b.length)
+        .flat().slice(0, 300);
       return reply({ tracks: turns });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
@@ -160,8 +177,26 @@ export async function handleAppApi(request, env, url) {
       if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
       const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
       await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4' });
-      await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key }, { returning: false });
+      await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '' }, { returning: false });
+      // A new release (out in the last week) can be played now: tell the app's listeners.
+      const fresh = (await db.select('app_tracks', 'select=id,title,artist_id,released_at,created_at,published,kind&id=eq.' + id + '&limit=1'))?.[0];
+      const out = new Date(fresh?.released_at || fresh?.created_at || 0).getTime();
+      if (fresh && Number(fresh.published) && fresh.kind !== 'video' && Date.now() - out < 7 * 86400000) {
+        const who = (await db.select('app_artists', 'select=name&id=eq.' + Number(fresh.artist_id) + '&limit=1'))?.[0]?.name || '';
+        await announceRelease(env, { id: fresh.id, title: fresh.title, artist: who, app: true });
+      }
       return reply({ ok: true, media_url: '/media/' + key });
+    }
+    // The puller could not get a song: counted, with the reason; after 3 tries it waits in the dashboard.
+    const failMatch = path.match(/^\/api\/app\/audio\/(\d+)\/failed$/);
+    if (failMatch && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const id = Number(failMatch[1]);
+      const reason = String((await body(request)).reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Could not be pulled';
+      const row = (await db.select('app_tracks', 'select=audio_tries&id=eq.' + id + '&limit=1'))?.[0];
+      if (!row) return fail('Not found.', 404);
+      await db.update('app_tracks', 'id=eq.' + id, { audio_tries: Math.min(9, Number(row.audio_tries || 0) + 1), audio_error: reason }, { returning: false });
+      return reply({ ok: true });
     }
 
     // Sign up and sign in.
@@ -579,17 +614,112 @@ export async function handleAppAdmin(request, env, url, role) {
   const manager = ['owner', 'admin'].includes(role);
   try {
     // Audio files for YouTube frequencies: how many are done, and the YouTube sign-in the puller uses.
+    // Audio files, artist by artist: how many are done, waiting or failed, and what can be done.
     if (path === '/api/admin/app/audio' && request.method === 'GET') {
-      const [rows, secret] = await Promise.all([
-        db.select('app_tracks', 'select=id,media_url,youtube_id&published=eq.1&youtube_id=neq.'),
+      const pageOf = (offset) => db.select('app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc&limit=1000&offset=' + offset);
+      const [people, secret, ...pages] = await Promise.all([
+        db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
+        ...[0, 1000, 2000, 3000, 4000].map(pageOf),
       ]);
-      const list = rows || [];
-      return json({
-        done: list.filter((x) => String(x.media_url || '').startsWith('/media/')).length,
-        total: list.length,
-        cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null,
-      });
+      const stats = new Map();
+      for (const row of pages.flatMap((p) => p || [])) {
+        if (!row.youtube_id && !row.media_url) continue;
+        const s = stats.get(row.artist_id) || { total: 0, done: 0, failed: 0, waiting: 0, hidden: 0 };
+        s.total++;
+        if (String(row.media_url || '').startsWith('/media/')) s.done++;
+        else if (!Number(row.published)) s.hidden++;
+        else if (Number(row.audio_tries) >= 3) s.failed++;
+        else s.waiting++;
+        stats.set(row.artist_id, s);
+      }
+      const list = (people || []).map((a) => ({ ...a, ...(stats.get(a.id) || { total: 0, done: 0, failed: 0, waiting: 0, hidden: 0 }) }));
+      const sum = (k) => list.reduce((n, a) => n + a[k], 0);
+      return json({ artists: list, done: sum('done'), total: sum('total'), failed: sum('failed'), waiting: sum('waiting'), cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null });
+    }
+    // One artist's frequencies with the state of each file.
+    const audioArtist = path.match(/^\/api\/admin\/app\/audio\/artists\/(\d+)(?:\/(priority|verify|retry|files|settings))?$/);
+    if (audioArtist) {
+      const id = Number(audioArtist[1]);
+      const action = audioArtist[2] || '';
+      const rowsOf = async (query) => {
+        const out = [];
+        for (let offset = 0; offset < 5000; offset += 1000) {
+          const page = (await db.select('app_tracks', query + '&artist_id=eq.' + id + '&order=released_at.desc.nullslast,id.desc&limit=1000&offset=' + offset)) || [];
+          out.push(...page);
+          if (page.length < 1000) break;
+        }
+        return out;
+      };
+      if (!action && request.method === 'GET') {
+        const rows = await rowsOf('select=id,title,artwork_url,media_url,youtube_id,published,audio_tries,audio_error,released_at,kind');
+        return json({ tracks: rows.filter((r) => r.youtube_id || r.media_url) });
+      }
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      // Pull this artist first in the next run.
+      if (action === 'priority' && request.method === 'POST') {
+        const on = (await body(request)).on !== false;
+        await db.update('app_artists', 'id=eq.' + id, { audio_priority: on ? new Date().toISOString() : null }, { returning: false });
+        return json({ ok: true });
+      }
+      // Publish / hide the artist, turn audio pulling on or off.
+      if (action === 'settings' && request.method === 'PATCH') {
+        const data = await body(request);
+        const patch = {};
+        if (data.published !== undefined) patch.published = data.published ? 1 : 0;
+        if (data.audio_ok !== undefined) patch.audio_ok = data.audio_ok ? 1 : 0;
+        if (!Object.keys(patch).length) return json({ error: 'Nothing to change.' }, 400);
+        await db.update('app_artists', 'id=eq.' + id, patch, { returning: false });
+        return json({ ok: true });
+      }
+      // Failed songs get three new tries.
+      if (action === 'retry' && request.method === 'POST') {
+        await db.update('app_tracks', 'artist_id=eq.' + id + '&audio_tries=gt.0', { audio_tries: 0, audio_error: '' }, { returning: false });
+        return json({ ok: true });
+      }
+      // Checks that each file is really in storage (40 at a time); missing ones go back in the queue.
+      if (action === 'verify' && request.method === 'POST') {
+        const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+        const rows = await rowsOf('select=id,media_url&media_url=like./media/*');
+        const part = rows.slice(offset, offset + 40);
+        const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
+        const missing = [];
+        await Promise.all(part.map(async (r) => {
+          const answer = await fetch(base + r.media_url.slice(7), { method: 'HEAD' }).catch(() => null);
+          if (answer && answer.status === 404) missing.push(r.id);
+        }));
+        if (missing.length) await db.update('app_tracks', 'id=in.(' + missing.join(',') + ')', { media_url: '', audio_tries: 0, audio_error: 'The file was missing' }, { returning: false });
+        const next = offset + part.length;
+        return json({ checked: part.length, missing: missing.length, next: next < rows.length ? next - missing.length : null, total: rows.length });
+      }
+      // Deletes this artist's audio files (they are pulled again unless pulling is off).
+      if (action === 'files' && request.method === 'DELETE') {
+        const rows = await rowsOf('select=id,media_url&media_url=like./media/audio/*');
+        for (let i = 0; i < rows.length; i += 100) {
+          const part = rows.slice(i, i + 100);
+          await createSupabaseStorage(env).removeMany(part.map((r) => r.media_url.slice(7)));
+          await db.update('app_tracks', 'id=in.(' + part.map((r) => r.id).join(',') + ')', { media_url: '', audio_tries: 0, audio_error: '' }, { returning: false });
+        }
+        return json({ removed: rows.length });
+      }
+    }
+    // One frequency: try again, or delete its file.
+    const audioTrack = path.match(/^\/api\/admin\/app\/audio\/tracks\/(\d+)(\/retry)?$/);
+    if (audioTrack) {
+      if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      const id = Number(audioTrack[1]);
+      if (audioTrack[2] && request.method === 'POST') {
+        await db.update('app_tracks', 'id=eq.' + id, { audio_tries: 0, audio_error: '' }, { returning: false });
+        return json({ ok: true });
+      }
+      if (!audioTrack[2] && request.method === 'DELETE') {
+        const row = (await db.select('app_tracks', 'select=media_url&id=eq.' + id + '&limit=1'))?.[0];
+        // Only files the puller made (a file uploaded by hand stays).
+        if (!String(row?.media_url || '').startsWith('/media/audio/')) return json({ error: 'This file was uploaded by hand. Change it from Content.' }, 400);
+        await createSupabaseStorage(env).removeMany([row.media_url.slice(7)]);
+        await db.update('app_tracks', 'id=eq.' + id, { media_url: '', audio_tries: 0, audio_error: '' }, { returning: false });
+        return json({ ok: true });
+      }
     }
     if (path === '/api/admin/app/audio/cookies' && request.method === 'PUT') {
       if (role !== 'owner') return json({ error: 'Only the owner can do this.' }, 403);
@@ -701,7 +831,7 @@ export async function handleAppAdmin(request, env, url, role) {
       if (!row.title) return json({ error: 'Write a title.' }, 400);
       if (row.published && !row.media_url && !row.youtube_id) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
       const created = await db.insert('app_tracks', row);
-      if (row.published && row.kind !== 'video') await announceRelease(env, created[0]);
+      if (row.published && row.kind !== 'video') await announceRelease(env, { ...created[0], app: true, artist: (await db.select('app_artists', 'select=name&id=eq.' + Number(created[0].artist_id) + '&limit=1'))?.[0]?.name });
       return json({ track: created[0] });
     }
     const trackMatch = path.match(/^\/api\/admin\/app\/tracks\/(\d+)$/);
@@ -715,7 +845,7 @@ export async function handleAppAdmin(request, env, url, role) {
         if (row.published && !row.media_url && !(row.youtube_id || before?.youtube_id)) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
         await db.update('app_tracks', 'id=eq.' + id, row, { returning: false });
         // Publishing a draft counts as a new release.
-        if (row.published && before && !Number(before.published) && row.kind !== 'video') await announceRelease(env, { id, title: row.title });
+        if (row.published && before && !Number(before.published) && row.kind !== 'video') await announceRelease(env, { id, title: row.title, app: true });
         return json({ ok: true });
       }
       if (request.method === 'DELETE') {
@@ -1050,6 +1180,14 @@ export async function syncAllArtists(env) {
 
 async function sendAlert(env, { title, body: message, data }) {
   const db = createSupabase(env);
+  // Every alert also goes in the list the app reads, so it shows on phones without a push service.
+  // One alert per song (a second announcement of the same song is ignored).
+  const itemId = Number(data?.itemId) || null;
+  try {
+    const already = itemId ? (await db.select('app_alerts', 'select=id&item_id=eq.' + itemId + '&limit=1'))?.length : 0;
+    if (already) return 0;
+    await db.insert('app_alerts', { title: String(title || 'LuKaMusic').slice(0, 60), body: String(message).slice(0, 180), item_id: itemId }, { returning: false });
+  } catch (error) { console.error('Saving alert failed:', error); }
   const rows = await db.select('app_push_tokens', 'select=token');
   const tokens = (rows || []).map((row) => row.token);
   for (let i = 0; i < tokens.length; i += 100) {
@@ -1065,7 +1203,9 @@ async function sendAlert(env, { title, body: message, data }) {
 /** Tells every app install that a new song is out. Never throws. */
 export async function announceRelease(env, item) {
   try {
-    await sendAlert(env, { title: 'LuKaMusic', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80), data: { itemId: item.id } });
+    // Songs of the app open in the app; the website's own songs only announce themselves.
+    const who = item.artist ? ' — ' + String(item.artist).slice(0, 40) : '';
+    await sendAlert(env, { title: 'LuKaMusic', body: 'نزل جديد: ' + String(item.title || '').slice(0, 80) + who, data: item.app ? { itemId: item.id } : {} });
   } catch (error) {
     console.error('Release announcement failed:', error && error.stack ? error.stack : error);
   }

@@ -193,6 +193,8 @@ const words = {
   backgroundGroup: ['In the background', 'في الخلفية'],
   alwaysOn: ['Always on', 'شغّال دايم'],
   alertsNote: ['You get an alert when a new frequency comes out.', 'يجيك تنبيه أول ما ينزل تردد جديد.'],
+  releaseAlerts: ['New frequencies', 'الترددات الجديدة'],
+  releaseAlertsHint: ['A notification when a new frequency comes out, and messages from LuKa.', 'إشعار أول ما ينزل تردد جديد، ورسائل لوكا.'],
   deviceManagement: ['Device management', 'إدارة الأجهزة'],
   bluetoothHint: ['Play on your headphones and car.', 'شغّل على سماعاتك وسيارتك.'],
   speakersHint: ['Find speakers on the same Wi-Fi.', 'يلقى السماعات اللي على نفس الشبكة.'],

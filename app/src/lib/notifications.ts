@@ -1,25 +1,98 @@
-// New-release alerts. Asks once, sends the phone's push token to the server, opens a song when tapped.
-import Constants from 'expo-constants';
+// Notifications made by the app itself: it reads LuKa's list of alerts (new frequencies, messages
+// from LuKa Studio) and shows the new ones on the phone. No push service or Apple key needed.
+// It checks when the app opens, every minute while it is open or playing, and in the background
+// when iPhone lets it (BackgroundTask, usually a few times a day).
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as BackgroundTask from 'expo-background-task';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import * as TaskManager from 'expo-task-manager';
+import { AppState, Platform } from 'react-native';
 import { api } from './api';
+
+const LAST = 'luka.alerts.last';
+const TASK = 'luka-check-alerts';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-export async function registerForAlerts(token: string | null) {
-  if (!Device.isDevice) return;
-  // Ask first, so the switch shows under the app in the iPhone's Settings even before alerts are wired up.
-  let { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
-  if (status !== 'granted') return;
-  const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId;
-  if (!projectId) return; // The token needs the app linked to an Expo account (see app/README.md).
-  const push = await Notifications.getExpoPushTokenAsync({ projectId });
-  await api('/api/app/push-token', { method: 'POST', body: { token: push.data, platform: Platform.OS }, token });
+async function alertsOn() {
+  try { const flags = JSON.parse((await AsyncStorage.getItem('luka.flags')) || '{}'); return flags.releaseAlerts !== false; } catch { return true; }
 }
+
+let checking: Promise<number> | null = null;
+/** Shows alerts newer than the last one seen. The first check only remembers where the list is. */
+export function checkAlerts(): Promise<number> {
+  checking ||= (async () => {
+    try {
+      const saved = await AsyncStorage.getItem(LAST);
+      if (saved === null) {
+        const { last } = await api<{ last: number }>('/api/app/alerts');
+        await AsyncStorage.setItem(LAST, String(last || 0));
+        return 0;
+      }
+      const { last, alerts } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`);
+      await AsyncStorage.setItem(LAST, String(last || saved));
+      if (!alerts.length || !(await alertsOn())) return 0;
+      const { status } = await Notifications.getPermissionsAsync();
+      if (status !== 'granted') return 0;
+      // Many at once (a batch of new songs): the latest few, then one line for the rest.
+      const shown = alerts.slice(-3);
+      for (const alert of shown) {
+        await Notifications.scheduleNotificationAsync({
+          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.item_id ? { itemId: alert.item_id } : {} },
+          trigger: null,
+        });
+      }
+      if (alerts.length > shown.length) {
+        await Notifications.scheduleNotificationAsync({
+          content: { title: 'LuKaMusic', body: `+${alerts.length - shown.length} ترددات جديدة`, sound: undefined, data: {} },
+          trigger: null,
+        });
+      }
+      return alerts.length;
+    } catch {
+      return 0;
+    } finally {
+      checking = null;
+    }
+  })();
+  return checking;
+}
+
+// The background check iPhone runs from time to time, even with the app closed.
+TaskManager.defineTask(TASK, async () => {
+  try {
+    await checkAlerts();
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+});
+
+/** Asks for permission once, then keeps checking: on open, every minute, and in the background. */
+export function startAlerts() {
+  if (Platform.OS === 'web') return () => {};
+  (async () => {
+    if (Device.isDevice) {
+      let { status } = await Notifications.getPermissionsAsync();
+      if (status !== 'granted' && status !== 'denied') status = (await Notifications.requestPermissionsAsync()).status;
+    }
+    await checkAlerts();
+    try {
+      const registered = await TaskManager.isTaskRegisteredAsync(TASK);
+      if (!registered) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 15 });
+    } catch { /* background checks unavailable: the app still checks while open */ }
+  })().catch(() => {});
+  // Every minute while the app is open or playing in the background, and each time it comes back.
+  const timer = setInterval(() => { checkAlerts(); }, 60000);
+  const sub = AppState.addEventListener('change', (state) => { if (state === 'active') checkAlerts(); });
+  return () => { clearInterval(timer); sub.remove(); };
+}
+
+/** The old push sign-up is no longer needed; kept so older code keeps working. */
+export async function registerForAlerts(_token: string | null) { /* alerts come from the app itself now */ }
 
 export function onAlertOpened(handler: (itemId: number) => void) {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
