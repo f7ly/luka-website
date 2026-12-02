@@ -1,4 +1,5 @@
 // Every word in the app, in Arabic and English. Arabic follows the website's plain Gulf wording.
+import { getLocales } from 'expo-localization';
 export type Lang = 'ar' | 'en';
 
 const words = {
@@ -197,7 +198,9 @@ export function translate(lang: Lang, key: WordKey, vars: Record<string, string 
 
 export function deviceLang(): Lang {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+    // On iPhone this follows the language set for LuKaMusic itself in Settings.
+    const code = getLocales()[0]?.languageCode ?? Intl.DateTimeFormat().resolvedOptions().locale;
+    return code.toLowerCase().startsWith('ar') ? 'ar' : 'en';
   } catch {
     return 'ar';
   }

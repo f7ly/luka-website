@@ -12,6 +12,7 @@ import { TrackMenuProvider } from '../components/TrackMenu';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, registerForAlerts } from '../lib/notifications';
+import { askDeviceAccessOnce } from '../lib/permissions';
 import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { SettingsProvider, useSettings } from '../lib/settings';
@@ -33,6 +34,8 @@ function Shell() {
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
   useEffect(() => { registerForAlerts(token).catch(() => {}); }, [token]);
+  // After the notifications question is answered, the other device permissions, once.
+  useEffect(() => { const id = setTimeout(() => { askDeviceAccessOnce().catch(() => {}); }, 4000); return () => clearTimeout(id); }, []);
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
