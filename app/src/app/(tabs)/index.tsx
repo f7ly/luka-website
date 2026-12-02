@@ -43,7 +43,7 @@ export default function Home() {
         catalog.artists.length ? <Shelf key={id} title={t('favoriteArtists')}>
           {catalog.artists.map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: 140, alignItems: 'center', gap: 8 }}>
-              <Image source={{ uri: a.avatar || a.cover }} style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
+              <Avatar name={a.name} uri={a.avatar || a.cover} size={140} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: 140 }}>
                 <T weight="bold" size={14} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
                 {a.verified || a.owner ? <VerifiedBadge size={13} owner={a.owner} /> : null}
@@ -67,7 +67,7 @@ export default function Home() {
           <Shelf key={id} title={t('recents')} onShowAll={() => router.push({ pathname: '/collection', params: { kind: 'recent' } })}>
             {items.map((x) => x.kind === 'artist' ? (
               <Press key={'a' + x.artist.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(x.artist.id) } })} scaleTo={0.95} style={{ width: 140, gap: 6 }}>
-                <Image source={{ uri: x.artist.avatar || x.artist.cover }} style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: colors.raised }} contentFit="cover" transition={250} />
+                <Avatar name={x.artist.name} uri={x.artist.avatar || x.artist.cover} size={140} />
                 <View style={{ gap: 1 }}>
                   <T weight="bold" size={14} numberOfLines={1}>{x.artist.name}</T>
                   <T muted size={13} numberOfLines={1}>{t('artistLabel')}</T>
@@ -149,7 +149,7 @@ export default function Home() {
         <Animated.View key="artists" entering={FadeIn.duration(600)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
           {catalog.artists.map((a) => (
             <Press key={a.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a.id) } })} scaleTo={0.95} style={{ width: artistSize, alignItems: 'center', gap: 8 }}>
-              <Image source={{ uri: a.avatar || a.cover }} style={{ width: artistSize, height: artistSize, borderRadius: artistSize / 2, backgroundColor: colors.raised }} contentFit="cover" transition={200} />
+              <Avatar name={a.name} uri={a.avatar || a.cover} size={artistSize} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: artistSize }}>
                 <T weight="bold" size={13} numberOfLines={1} style={{ textAlign: 'center', flexShrink: 1 }}>{a.name}</T>
                 {a.verified || a.owner ? <VerifiedBadge size={12} owner={a.owner} /> : null}

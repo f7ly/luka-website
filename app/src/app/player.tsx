@@ -29,7 +29,7 @@ function Explore({ title, items, onPick, showArtist = false }: { title: string; 
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', marginLeft: -98, width: 196 }}>
               <Cover uri={item.cover} ratio={item.coverRatio} size={196} radius={0} />
             </View>
-            <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0.45, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+            <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
             <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10 }}>
               <T weight="bold" size={14} numberOfLines={2} style={{ color: '#fff' }}>{item.title}</T>
               {showArtist ? <T size={12} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)' }}>{catalog.artistOf(item).name}</T> : null}
@@ -104,8 +104,8 @@ export default function PlayerScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* The cover's colours wash over the background. */}
-      {track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', width: '100%', height: '70%' }} blurRadius={60} contentFit="cover" /> : null}
-      <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.35)' : 'rgba(246,246,247,0.45)', colors.bg]} locations={[0, 0.75]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      {track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%' }} blurRadius={60} contentFit="cover" /> : null}
+      <LinearGradient colors={[colors.dark ? 'rgba(0,0,0,0.35)' : 'rgba(246,246,247,0.45)', colors.bg]} locations={[0, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
 
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>

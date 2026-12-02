@@ -20,6 +20,7 @@ export function Page({ children, inTabs = true, top = true, header, bar }: { chi
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingTop: bar ? barHeight + 6 : top ? insets.top + 8 : 0, paddingBottom: bottom }}
         onScroll={bar ? (e) => setScrolled(e.nativeEvent.contentOffset.y > 4) : undefined}
         scrollEventThrottle={32}
