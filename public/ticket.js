@@ -66,7 +66,7 @@
   // A listener writing from the app: their round picture, name and blue badge beside the message.
   const BADGE='<svg class="ticket-badge" viewBox="0 0 24 24" aria-label="موثّق"><circle cx="12" cy="12" r="11" fill="#4cb3ff"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function who(person,name){
-    if(!person)return '<span class="ticket-person">'+(name==='LuKa Studio'?'<img class="ticket-avatar" src="/assets/IMG_4322.png" alt="">':'')+'<b>'+escapeHtml(name)+'</b></span>';
+    if(!person)return '<span class="ticket-person">'+(name==='LuKa Studio'||name==='LuKa AI'?'<img class="ticket-avatar" src="/assets/IMG_4322.png" alt="">':'')+'<b>'+escapeHtml(name)+'</b>'+(name==='LuKa AI'?'<small class="ai-tag">AI · Grok</small>':'')+'</span>';
     const pic=/^\/media\//.test(person.avatar||'')?'<img class="ticket-avatar" src="'+escapeHtml(person.avatar)+'" alt="" loading="lazy">':'<span class="ticket-avatar ticket-avatar-letter">'+escapeHtml((person.name||'?').slice(0,1).toUpperCase())+'</span>';
     return '<span class="ticket-person">'+pic+'<b>'+escapeHtml(person.name||name)+'</b>'+(person.verified?BADGE:'')+'<small>من التطبيق</small></span>';
   }
@@ -85,8 +85,9 @@
     const hasLegacyAdmin=!!ticket.admin_reply&&!replies.some(r=>r.sender==='admin'&&String(r.message||'')===String(ticket.admin_reply||''));
     if(hasLegacyAdmin)messages.push({name:'LuKa Studio',time:ticket.admin_reply_at||ticket.updated_at,message:ticket.admin_reply,image_url:ticket.admin_image_url,type:'admin'});
     replies.forEach(reply=>{
-      const isAdminReply=reply.sender==='admin'||reply.type==='admin';
-      messages.push({name:isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,video_url:reply.video_url,type:isAdminReply?'admin':'user',person:isAdminReply?null:ticket.listener});
+      const isAi=reply.sender==='ai';
+      const isAdminReply=isAi||reply.sender==='admin'||reply.type==='admin';
+      messages.push({name:isAi?'LuKa AI':isAdminReply?'LuKa Studio':(ticket.name||'زائر'),time:reply.at,message:reply.message,image_url:reply.image_url,video_url:reply.video_url,type:isAdminReply?'admin':'user',person:isAdminReply?null:ticket.listener});
     });
     messages.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
     return messages.map(buildMessage).join('');
@@ -153,11 +154,19 @@
     const statusOptions=Object.entries(statusLabels).map(([value,label])=>'<option value="'+value+'" '+(ticket.status===value?'selected':'')+'>'+label+'</option>').join('');
     const segments=Object.entries(statusLabels).map(([value,label])=>'<button type="button" data-status="'+value+'" aria-pressed="'+(ticket.status===value)+'">'+label+'</button>').join('');
     container.innerHTML='<div class="ticket-admin-heading"><div><h3>إدارة المحادثة</h3><p class="text-muted">اختر الحالة وتنحفظ لحالها، أو أرسل ردًا للزائر.</p></div><span id="adminTicketStatusBadge" class="status-badge '+escapeHtml(ticket.status)+'">'+statusName(ticket.status)+'</span></div>'+
+      (ticket.listener_id?'<div class="ticket-ai-control"><div><b>الرد الآلي (LuKa AI)</b><p class="text-muted" id="aiState">'+(ticket.ai_mode?'Grok يرد على هالتذكرة الحين. أول ما ترد أنت يوقف.':ticket.ai_handoff?'Grok حوّل التذكرة لك.':'موقف على هالتذكرة.')+'</p></div><button type="button" class="btn small" id="aiToggle">'+(ticket.ai_mode?'إيقاف':'تشغيل')+'</button></div>':'')+
       '<div class="ticket-status-control"><span class="ticket-field-label" id="adminStatusLabel">حالة التذكرة</span><div class="segments" role="group" aria-labelledby="adminStatusLabel">'+segments+'</div><select id="adminTicketStatus" name="status" tabindex="-1" aria-hidden="true">'+statusOptions+'</select><p id="adminStatusSaveState" role="status" aria-live="polite"></p></div>'+
       '<form id="adminTicketReplyForm"><div class="ticket-quick-replies" id="quickReplyWrap" hidden><label class="ticket-field-label" for="quickReplySelect">ردود جاهزة</label><select id="quickReplySelect"><option value="">اختر ردًا جاهزًا لإدراجه…</option></select></div><label class="ticket-field-label" for="adminReplyMessage">الرد</label><textarea id="adminReplyMessage" placeholder="اكتب ردك هنا…" rows="5"></textarea>'+
       '<div class="ticket-admin-attachment"><label for="adminReplyImage" class="btn">إرفاق صورة (اختياري)</label><input type="file" id="adminReplyImage" accept="image/*"><span id="adminImagePreviewName" class="text-muted"></span></div>'+
       '<div class="admin-actions"><button id="adminSaveTicket" class="btn btn-main btn-text" type="submit">إرسال الرد</button><a class="btn" href="/admin.html">العودة إلى لوحة التحكم</a></div><p id="adminActionStatus" role="status"></p></form>';
     loadQuickReplies();
+    const aiToggle=$('#aiToggle');
+    if(aiToggle)aiToggle.addEventListener('click',async()=>{
+      const on=!ticket.ai_mode;aiToggle.disabled=true;
+      try{await request('/api/admin/tickets/'+encodeURIComponent(ticket.id),{method:'PUT',body:JSON.stringify({ai_mode:on})});ticket.ai_mode=on;ticket.ai_handoff=false;aiToggle.textContent=on?'إيقاف':'تشغيل';$('#aiState').textContent=on?'Grok يرد على هالتذكرة الحين. أول ما ترد أنت يوقف.':'موقف على هالتذكرة.';}
+      catch(err){$('#aiState').textContent=err.message||'تعذر الحفظ';}
+      finally{aiToggle.disabled=false;}
+    });
     // While you type a reply, the listener sees "LuKa Studio is typing…" in the app.
     let lastPing=0;
     $('#adminReplyMessage').addEventListener('input',()=>{

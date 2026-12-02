@@ -313,3 +313,8 @@ footer { margin-top: 36px; padding: 22px 4px calc(22px + 70px); border-top: 1px 
 .typing-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .typing-dots i { animation: none; } }
+
+/* LuKa AI (Grok) replies and its switch. */
+.ai-tag { font-size: 10px !important; padding: 2px 7px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); }
+.ticket-ai-control { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 18px; }
+.ticket-ai-control p { margin: 4px 0 0; font-size: 13px; }

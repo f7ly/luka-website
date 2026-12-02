@@ -5,6 +5,7 @@ import { dateTime, num } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { reportTickets } from '../core/notifications.js';
 import { role } from '../core/session.js';
+import { reload } from '../core/router.js';
 import { isWaiting, lastSender, replies } from '../core/tickets.js';
 import { badge, button, empty, formActions, kpi, kpis, pageHeading, panel, toast } from '../core/ui.js';
 
@@ -27,7 +28,7 @@ function card(ticket) {
   return html`
     <article class="ticket-card ${waiting ? 'is-waiting' : ''}">
       <div class="ticket-card-main">
-        <div class="ticket-card-top"><span class="ticket-number">#${id}</span>${badge(waiting ? 'waiting' : ticket.status)}</div>
+        <div class="ticket-card-top"><span class="ticket-number">#${id}</span>${badge(waiting ? 'waiting' : ticket.status)}${ticket.ai_mode ? html`<span class="ticket-ai-chip">${t('LuKa AI is replying')}</span>` : ticket.ai_handoff ? html`<span class="ticket-ai-chip is-handoff">${t('Handed over by LuKa AI')}</span>` : ''}</div>
         <h3 class="ticket-card-who">${ticket.listener ? listenerHead(ticket.listener) : (ticket.name || t('Visitor'))}</h3>
         <p class="ticket-card-preview">${preview || t('No message text')}</p>
         <div class="ticket-card-foot">
@@ -80,9 +81,10 @@ function quickReplies(list) {
 }
 
 async function load(view) {
-  const [list, saved] = await Promise.all([
+  const [list, saved, ai] = await Promise.all([
     api('/api/admin/tickets'),
     api('/api/admin/tickets/quick-replies').catch(() => ({ quickReplies: [] })),
+    api('/api/admin/tickets/ai').catch(() => ({ on: false, ready: false })),
   ]);
   tickets = Array.isArray(list.tickets) ? list.tickets : [];
   const count = (status) => tickets.filter((tk) => tk.status === status).length;
@@ -109,6 +111,14 @@ async function load(view) {
       <div class="ticket-list-heading"><span id="ticketResultCount"></span></div>
       <div id="ticketCards" class="ticket-cards"></div>`,
       { note: t('Closed tickets are deleted automatically one day after they close.') })}
+    ${panel(t('LuKa AI (Grok)'), html`
+      <div class="list-row">
+        <div class="grow">
+          <b>${!ai.ready ? t('Waiting for the xAI key') : ai.on ? t('On: Grok answers new tickets from the app first') : t('Off: tickets wait for you')}</b>
+          <small>${t('It hands the ticket to you when the listener asks for a person, and stops on a ticket as soon as you reply.')}</small>
+        </div>
+        ${ai.ready ? button(ai.on ? t('Turn off') : t('Turn on'), { action: 'toggle-ai', id: ai.on ? 'off' : 'on', kind: ai.on ? '' : 'primary' }) : ''}
+      </div>`)}
     ${panel(t('Quick replies'), quickReplies(Array.isArray(saved.quickReplies) ? saved.quickReplies : []),
       { note: t('Saved answers you can insert while replying to a ticket.') })}`);
 
@@ -152,6 +162,11 @@ export default {
       $$('input', list).at(-1)?.focus();
     },
     'remove-reply': (_id, el) => el.closest('.quick-reply-item').remove(),
+    'toggle-ai': async (id) => {
+      await api('/api/admin/tickets/ai', { method: 'PUT', body: { on: id === 'on' } });
+      toast(id === 'on' ? t('LuKa AI is on') : t('LuKa AI is off'));
+      reload();
+    },
   },
   forms: {
     quickRepliesForm: async (form) => {

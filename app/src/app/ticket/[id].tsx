@@ -13,8 +13,8 @@ import { api, API_BASE } from '../../lib/api';
 import { setOpenTicket } from '../../lib/notifications';
 import { useSettings } from '../../lib/settings';
 
-type Message = { from: 'me' | 'luka'; message: string; image: string; video?: string; at: string };
-type Ticket = { id: number; status: 'open' | 'in_progress' | 'closed'; createdAt: string; lukaTyping?: boolean; messages: Message[] };
+type Message = { from: 'me' | 'luka' | 'ai'; message: string; image: string; video?: string; at: string };
+type Ticket = { id: number; status: 'open' | 'in_progress' | 'closed'; createdAt: string; lukaTyping?: boolean; aiTyping?: boolean; aiMode?: boolean; messages: Message[] };
 
 const statusText = (t: (k: any) => string, status: string) => (status === 'closed' ? t('ticketClosed') : status === 'in_progress' ? t('ticketInProgress') : t('ticketOpen'));
 
@@ -153,8 +153,9 @@ export default function TicketPage() {
                 {mine
                   ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
                   : <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />}
-                <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
+                <T weight="bold" size={15}>{mine ? me?.name : m.from === 'ai' ? 'LuKa AI' : 'LuKa Studio'}</T>
                 {mine && me?.verified ? <VerifiedBadge size={14} /> : null}
+                {m.from === 'ai' ? <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: colors.faint }}><T muted weight="bold" size={10}>AI</T></View> : null}
                 <T muted size={11}>{time(m.at)}</T>
               </View>
               <View style={{ maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, backgroundColor: mine ? colors.raised : 'transparent', borderWidth: mine ? 0 : 1, borderColor: colors.faint }}>
@@ -165,11 +166,11 @@ export default function TicketPage() {
             </View>
           );
         })}
-        {ticket?.lukaTyping && !closed ? (
+        {(ticket?.lukaTyping || ticket?.aiTyping) && !closed ? (
           <View style={{ alignItems: rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
             <View style={[row, { alignItems: 'center', gap: 7 }]}>
               <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />
-              <T muted size={13}>{t('lukaTyping')}</T>
+              <T muted size={13}>{ticket?.aiTyping && !ticket?.lukaTyping ? t('aiTyping') : t('lukaTyping')}</T>
             </View>
             <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
               <TypingDots color={colors.text} />

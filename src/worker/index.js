@@ -748,7 +748,7 @@ export default {
       // updates. Nothing of the website (pages, maintenance screen, dashboard) answers here.
       if (url.hostname === APP_HOST) {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
-        if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url);
+        if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
         const appShare = path.match(/^\/f\/(\d{1,12})\/?$/);
         if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
         const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
@@ -952,7 +952,7 @@ export default {
 
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
       // The iPhone app's own endpoints live in app-api.js.
-      if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url);
+      if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
       // A frequency shared from the app.
       const shareMatch = path.match(/^\/f\/(\d{1,12})\/?$/);
       if (shareMatch && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, shareMatch[1]);
@@ -1110,7 +1110,7 @@ export default {
           const ticket = rows?.[0];
           if (!ticket) return json({ error: 'التذكرة غير موجودة' }, 404);
           const typing = (at) => Boolean(at && Date.now() - new Date(at).getTime() < 4000);
-          const shown = { ...(await withListeners(supabase, [ticket]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) };
+          const shown = { ...(await withListeners(supabase, [ticket]))[0], user_typing: typing(ticket.user_typing_at), admin_typing: typing(ticket.admin_typing_at) || Boolean(ticket.ai_thinking) };
           delete shown.user_typing_at; delete shown.admin_typing_at;
           return json({ ticket: shown });
         } catch (err) {
@@ -1748,6 +1748,16 @@ export default {
         }
 
         // Tickets (Update / Delete)
+        // LuKa AI for the whole support inbox: on or off (and whether its key is set).
+        if (path === '/api/admin/tickets/ai' && request.method === 'GET') {
+          const row = (await createSupabase(env).select('app_private','select=value&key=eq.support_ai&limit=1').catch(() => []))?.[0];
+          return json({ on: String(row?.value || 'on') !== 'off', ready: Boolean(env.XAI_API_KEY) });
+        }
+        if (path === '/api/admin/tickets/ai' && request.method === 'PUT') {
+          const body = await request.json().catch(() => ({}));
+          await createSupabase(env).upsert('app_private',[{ key:'support_ai', value: body.on ? 'on' : 'off' }],{ onConflict:'key', returning:false });
+          return json({ ok: true, on: Boolean(body.on) });
+        }
         // LuKa Studio is typing a reply: the listener sees "typing…" in the app for a few seconds.
         const typingMatch = path.match(/^\/api\/admin\/tickets\/(\d+)\/typing$/);
         if (typingMatch && request.method === 'PUT') {
@@ -1765,6 +1775,8 @@ export default {
             if (!ticket) return json({ error:'التذكرة غير موجودة' },404);
 
             const values = { updated_at:new Date().toISOString() };
+            // LuKa AI on or off for this one ticket.
+            if (typeof body.ai_mode === 'boolean') { values.ai_mode = body.ai_mode; if (body.ai_mode) values.ai_handoff = false; }
             if (body.status !== undefined) {
               const allowedStatuses = ['open', 'in_progress', 'closed'];
               if (!allowedStatuses.includes(body.status)) return json({ error: 'حالة غير صالحة' }, 400);
@@ -1784,6 +1796,9 @@ export default {
                 values.admin_reply=reply;
                 values.admin_reply_at=at;
                 values.admin_typing_at=null;
+                // The developer took over: LuKa AI stays quiet on this ticket from now on.
+                values.ai_mode=false;
+                values.ai_handoff=false;
               }
             }
 
