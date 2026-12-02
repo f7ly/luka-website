@@ -44,7 +44,7 @@ export default function Artist() {
   const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n));
   const audience = artist.subscribers > 0 ? t('subscribersCount', { n: short(artist.subscribers) }) : artist.listeners > 0 ? t('monthlyListeners', { n: short(artist.listeners) }) : '';
   // Smaller type for longer names, so the whole name fits on one line.
-  const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length))));
+  const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length + (artist.verified || artist.owner ? 2 : 0)))));
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
 
   return (
@@ -57,12 +57,15 @@ export default function Artist() {
         {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
             badge with "Verified by LuKaMusic". */}
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
-          <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color: '#fff', lineHeight: Math.round(nameSize * 1.3), paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>{artist.name}</T>
+          {/* The badge right after the name, on the same line; "Verified by LuKaMusic" in plain text under it. */}
+          <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color: '#fff', lineHeight: Math.round(nameSize * 1.3), paddingTop: 6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
+            {artist.name}
+            {artist.verified || artist.owner ? (
+              <T size={nameSize}>{'\u00A0'}<View style={{ width: Math.round(nameSize * 0.6), height: Math.round(nameSize * 0.6), transform: [{ translateY: Math.round(nameSize * 0.05) }] }}><VerifiedBadge size={Math.round(nameSize * 0.58)} owner={artist.owner} /></View></T>
+            ) : null}
+          </T>
           {artist.verified || artist.owner ? (
-            <View style={[row, { gap: 7, alignItems: 'center' }]}>
-              <VerifiedBadge size={20} owner={artist.owner} />
-              <T weight="bold" size={14} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
-            </View>
+            <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
         </View>
         <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
