@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
@@ -21,29 +21,44 @@ function todaysMix(list: Track[]) {
   return [...list].sort((a, b) => ((a.id * 9301 + day * 49297) % 233280) - ((b.id * 9301 + day * 49297) % 233280)).slice(0, 10);
 }
 
-// "Following" slides out from behind "Artists" when it is picked, and slides back in (slowly) when it isn't.
-function FollowingChip({ open, on, onPress }: { open: boolean; on: boolean; onPress: () => void }) {
-  const { t, colors } = useSettings();
+// "Artists" and "Following" in one Apple glass capsule, like Spotify's Music | Following.
+// Picking "Artists" opens the capsule and "Following" slides out of it; the filled part slides
+// between the two; closing slides "Following" back into "Artists".
+function ArtistsToggle({ open, following, onArtists, onFollowing }: { open: boolean; following: boolean; onArtists: () => void; onFollowing: () => void }) {
+  const { t, colors, rtl } = useSettings();
+  const [aW, setAW] = useState(76);
+  const [fW, setFW] = useState(96);
   const p = useSharedValue(open ? 1 : 0);
-  const [shown, setShown] = useState(open);
-  useEffect(() => {
-    if (open) setShown(true);
-    p.value = withTiming(open ? 1 : 0, { duration: 520, easing: Easing.out(Easing.cubic) }, (done) => { if (done && !open) runOnJS(setShown)(false); });
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({
-    width: p.value * 104,
-    marginStart: p.value * 8 - 8,
-    opacity: p.value,
-    transform: [{ translateX: (1 - p.value) * -40 } as const, { scale: 0.85 + p.value * 0.15 } as const] as any,
-  }));
-  if (!shown) return null;
+  const q = useSharedValue(following ? 1 : 0);
+  useEffect(() => { p.value = withTiming(open ? 1 : 0, { duration: 560, easing: Easing.out(Easing.cubic) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { q.value = withSpring(following ? 1 : 0, { damping: 18, stiffness: 140 }); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = useAnimatedStyle(() => ({ width: aW + p.value * fW }));
+  const thumb = useAnimatedStyle(() => {
+    const x = q.value * aW;
+    const w = aW + q.value * (fW - aW);
+    return { width: w, opacity: Math.min(1, p.value * 1.6), ...(rtl ? { right: x } : { left: x }) };
+  });
+  const followLabel = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateX: (1 - p.value) * (rtl ? 24 : -24) }] }));
+  const on = (active: boolean) => (active ? colors.accentText : colors.text);
   return (
-    <Animated.View style={[{ overflow: 'hidden', height: 32 }, style]}>
-      <Press onPress={onPress} scaleTo={0.92}>
-        <View style={{ width: 104, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.accent : colors.raised }}>
-          <T weight="medium" size={13} numberOfLines={1} style={{ color: on ? colors.accentText : colors.text }}>{t('following')}</T>
+    <Animated.View style={[{ height: 32, borderRadius: 16, overflow: 'hidden' }, box]}>
+      <Glass radius={16} interactive style={{ flex: 1 }}>
+        <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, borderRadius: 16, backgroundColor: colors.accent }, thumb]} />
+        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', height: 32 }}>
+          <Press onPress={onArtists} scaleTo={0.94}>
+            <View onLayout={(e) => setAW(Math.ceil(e.nativeEvent.layout.width))} style={{ height: 32, paddingHorizontal: 14, justifyContent: 'center' }}>
+              <T weight="medium" size={13} numberOfLines={1} style={{ color: on(open && !following) }}>{t('artistsChip')}</T>
+            </View>
+          </Press>
+          <Animated.View style={followLabel}>
+            <Press onPress={onFollowing} scaleTo={0.94} disabled={!open}>
+              <View onLayout={(e) => setFW(Math.ceil(e.nativeEvent.layout.width))} style={{ height: 32, paddingHorizontal: 14, justifyContent: 'center' }}>
+                <T weight="medium" size={13} numberOfLines={1} style={{ color: on(open && following) }}>{t('following')}</T>
+              </View>
+            </Press>
+          </Animated.View>
         </View>
-      </Press>
+      </Glass>
     </Animated.View>
   );
 }
@@ -162,8 +177,12 @@ export default function Home() {
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
-          {chips.map(([key, label]) => (<View key={key} style={[row, { gap: 8 }]}>
-            <Press onPress={() => { setChip(chip === key && key !== 'all' ? 'all' : key); setOnlyFollowing(false); }} scaleTo={0.92}>
+          {chips.map(([key, label]) => key === 'artists' ? (
+            <ArtistsToggle key={key} open={chip === 'artists'} following={onlyFollowing}
+              onArtists={() => { if (chip !== 'artists') setChip('artists'); else if (onlyFollowing) setOnlyFollowing(false); else setChip('all'); }}
+              onFollowing={() => setOnlyFollowing(!onlyFollowing)} />
+          ) : (
+            <Press key={key} onPress={() => { setChip(chip === key && key !== 'all' ? 'all' : key); setOnlyFollowing(false); }} scaleTo={0.92}>
               {/* Apple's glass for the chips, like Spotify on iOS 26; the chosen one is filled. */}
               {liquid ? (
                 <Glass radius={16} interactive tint={chip === key ? colors.accent : undefined} style={{ paddingHorizontal: 14, height: 32, justifyContent: 'center' }}>
@@ -175,8 +194,7 @@ export default function Home() {
                 </View>
               )}
             </Press>
-            {key === 'artists' ? <FollowingChip open={chip === 'artists'} on={onlyFollowing} onPress={() => setOnlyFollowing(!onlyFollowing)} /> : null}
-          </View>))}
+          ))}
         </ScrollView>
       </View>
     )}>
