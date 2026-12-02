@@ -181,7 +181,7 @@ export default function SettingsScreen() {
           {valueRow(t('appUpdate'), Updates.createdAt && !Updates.isEmbeddedLaunch ? Updates.createdAt.toLocaleDateString() + ' · ' + String(Updates.updateId ?? '').slice(0, 8) : t('builtIn'))}
           <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginVertical: 8 }} />
           {linkRow(t('website'), 'lukahere.com', () => Linking.openURL('https://lukahere.com'))}
-          {linkRow(t('supportLabel'), undefined, () => Linking.openURL('https://lukahere.com/#contact'))}
+          {linkRow(t('supportLabel'), undefined, () => router.push('/support'))}
         </>
       );
       default: return null;

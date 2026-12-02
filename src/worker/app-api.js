@@ -139,6 +139,23 @@ export async function handleAppApi(request, env, url) {
       const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
       return new Response(rows?.[0]?.value || '', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // "Help and support" inside the app: a ticket in LuKa Studio, the same as the website's contact form.
+    if (path === '/api/app/support' && method === 'POST') {
+      const data = await body(request);
+      const name = text(data.name, 120);
+      const message = text(data.message, 5000);
+      if (!name || !message) return fail('Name and message are needed.', 400);
+      const device = String(request.headers.get('x-luka-device') || '');
+      if (!/^[\w-]{32,100}$/.test(device)) return fail('Not allowed.', 403);
+      // At most 5 messages from one phone in 10 minutes.
+      const hash = await sha256('device:' + device);
+      const since = new Date(Date.now() - 600000).toISOString();
+      const recent = await db.select('tickets', 'select=id&device_hash=eq.' + hash + '&created_at=gt.' + since).catch(() => []);
+      if ((recent || []).length >= 5) return fail('Too many messages, try again in a few minutes.', 429);
+      const now = new Date().toISOString();
+      const rows = await db.insert('tickets', { name, email: '', subject: 'inquiry', message: message + '\n\n— LuKaMusic app', image_url: '', status: 'open', device_hash: hash, created_at: now, updated_at: now });
+      return reply({ ok: true, ticketId: Number(rows?.[0]?.id) || 0 });
+    }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes
     // (channel link, or the YouTube Music / Topic link when there is no channel) and saves them here.
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
