@@ -1361,6 +1361,13 @@ export async function syncAllArtists(env) {
     // A few artists per run, the ones checked longest ago first, so every run stays within the Worker's limits.
     const artists = await db.select('app_artists', 'select=*&or=(channel_url.neq.,topic_url.neq.)&order=synced_at.asc.nullsfirst&limit=2');
     for (const artist of artists || []) await syncArtist(env, artist, 18).catch((error) => console.error('Channel sync failed for', artist.name, error?.message));
+    // Subscriber counts on artists' pages: a few more each run, the oldest first (one call each).
+    const stale = await db.select('app_artists', 'select=id,channel_id&channel_id=neq.&order=subscribers_at.asc.nullsfirst&limit=6');
+    for (const artist of stale || []) {
+      ytLeft = Math.max(ytLeft, 2);
+      const subs = await channelSubscribers(env, artist.channel_id).catch(() => 0);
+      await db.update('app_artists', 'id=eq.' + Number(artist.id), subs > 0 ? { subscribers: subs, subscribers_at: new Date().toISOString() } : { subscribers_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+    }
   } catch (error) {
     console.error('Channel sync failed:', error && error.stack ? error.stack : error);
   }
