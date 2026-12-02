@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
-import { usePlayer } from '../lib/player';
+import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 
@@ -18,7 +18,8 @@ export function MiniPlayer() {
   const track = player.current;
   if (!track) return null;
   const artist = artistOf(track);
-  const progress = player.duration ? Math.min(1, player.position / player.duration) : 0;
+  const { position, duration } = useProgress();
+  const progress = duration ? Math.min(1, position / duration) : 0;
   const liked = account.isLiked(track.id);
   return (
     <Animated.View entering={FadeInDown.duration(600)} exiting={FadeOutDown} style={{ paddingHorizontal: 8, marginBottom: 4 }}>

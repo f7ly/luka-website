@@ -17,8 +17,6 @@ type Player = {
   index: number;
   playing: boolean;
   buffering: boolean;
-  position: number;
-  duration: number;
   shuffle: boolean;
   repeat: Repeat;
   sleepAt: number | null;
@@ -42,6 +40,9 @@ type Player = {
 const HISTORY_KEY = 'luka.history';
 const RECENTS_KEY = 'luka.recents';
 const PlayerContext = createContext<Player | null>(null);
+const ProgressContext = createContext({ position: 0, duration: 0 });
+/** Where the song is (seconds) and how long it is. Only the progress bar and clock should use this. */
+export const useProgress = () => useContext(ProgressContext);
 
 function shuffled<T>(list: T[], keepFirst?: T) {
   const rest = list.filter((item) => item !== keepFirst);
@@ -70,7 +71,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [base, setBase] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
   const [index, setIndex] = useState(0);
-  const [status, setStatus] = useState({ playing: false, buffering: false, position: 0, duration: 0 });
+  // Playing / loading change rarely; the position changes 4 times a second. They are kept apart so
+  // that only the progress bar and clock redraw as a song plays, not every screen that knows about
+  // the player (that redraw, with long lists open, is what made the app stall).
+  const [status, setStatusRaw] = useState({ playing: false, buffering: false });
+  const setStatus = useCallback((next: { playing: boolean; buffering: boolean } | ((s: { playing: boolean; buffering: boolean }) => { playing: boolean; buffering: boolean })) => {
+    setStatusRaw((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      return value.playing === prev.playing && value.buffering === prev.buffering ? prev : { playing: value.playing, buffering: value.buffering };
+    });
+  }, []);
+  const [progress, setProgressRaw] = useState({ position: 0, duration: 0 });
+  const positionRef = useRef(0);
+  const setProgress = useCallback((position: number, duration?: number) => {
+    positionRef.current = position;
+    setProgressRaw((prev) => {
+      const d = duration ?? prev.duration;
+      return Math.abs(prev.position - position) < 0.2 && prev.duration === d ? prev : { position, duration: d };
+    });
+  }, []);
   const [shuffle, setShuffleState] = useState(false);
   const [repeat, setRepeat] = useState<Repeat>('none');
   const [sleepAt, setSleepAt] = useState<number | null>(null);
@@ -149,7 +168,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
       if (next.playing) startingUntil.current = 0;
       const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
-      setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting, position: next.currentTime ?? 0, duration: next.duration ?? 0 });
+      setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting });
+      setProgress(next.currentTime ?? 0, next.duration ?? 0);
       const run = runRef.current;
       if (next.didJustFinish && run) {
         if (live.current.finishedOne()) { playlist.pause(); return; }
@@ -213,7 +233,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     indexRef.current = i;
     setIndex(i);
     remember(track.id);
-    setStatus((s) => ({ ...s, position: 0, duration: 0, playing: autoplay, buffering: autoplay }));
+    setStatus({ playing: autoplay, buffering: autoplay });
+    setProgress(0, 0);
 
     if (!isFile(track)) {
       dropPlaylist();
@@ -298,7 +319,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [status.playing]);
 
   const seek = useCallback((seconds: number) => {
-    setStatus((s) => ({ ...s, position: seconds }));
+    setProgress(seconds);
     if (modeRef.current === 'file') playlistRef.current?.seekTo(seconds);
     else ytRef.current?.seek(seconds);
   }, []);
@@ -312,12 +333,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const previous = useCallback(() => {
     // Like music apps: a few seconds in, "previous" starts the song again.
-    if (status.position > 3 || indexRef.current === 0) { seek(0); return; }
+    if (positionRef.current > 3 || indexRef.current === 0) { seek(0); return; }
     const run = runRef.current;
     if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current > run.start) playlistRef.current.previous();
     else startAt(indexRef.current - 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status.position, seek]);
+  }, [seek]);
 
   const jumpTo = useCallback((i: number) => { startAt(i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -334,14 +355,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     indexRef.current = at;
     setIndex(at);
     if (modeRef.current === 'file') {
-      const position = status.position;
+      const position = positionRef.current;
       const wasPlaying = status.playing;
       dropPlaylist();
       startAt(at, wasPlaying);
       playlistRef.current?.seekTo(position);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, status.position, status.playing]);
+  }, [base, status.playing]);
 
   const cycleRepeat = useCallback(() => {
     const order: Repeat[] = ['none', 'all', 'single'];
@@ -375,15 +396,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     current, queue, index,
     playing: status.playing,
     buffering: status.buffering,
-    position: status.position,
-    duration: status.duration,
     shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
     playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
   }), [recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   return (
     <PlayerContext.Provider value={value}>
+      <ProgressContext.Provider value={progress}>
       {children}
+      </ProgressContext.Provider>
       {/* YouTube playback is off: every frequency in the app now has its own audio file. */}
     </PlayerContext.Provider>
   );

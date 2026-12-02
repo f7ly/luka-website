@@ -9,12 +9,12 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
-import { shade } from '../components/ShareSheet';
-import { shareTrack, useTrackMenu } from '../components/TrackMenu';
+import { ShareSheetHost, shade } from '../components/ShareSheet';
+import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Cover, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
-import { clock, usePlayer } from '../lib/player';
+import { clock, usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 
@@ -43,7 +43,21 @@ function Explore({ title, items, onPick, showArtist = false }: { title: string; 
   );
 }
 
-export default function PlayerScreen() {
+// The bar and the clocks: the only part of the player that redraws as the song plays.
+function Progress({ seek }: { seek: (s: number) => void }) {
+  const { position, duration } = useProgress();
+  return (
+    <>
+      <Slider value={position} max={duration} onSeek={seek} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' }}>
+        <T muted size={12} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(position)}</T>
+        <T muted size={12} style={{ textAlign: 'right', writingDirection: 'ltr' }}>-{clock(Math.max(0, duration - position))}</T>
+      </View>
+    </>
+  );
+}
+
+function PlayerScreenScreen() {
   const { t, colors, flags } = useSettings();
   const player = usePlayer();
   const account = useAccount();
@@ -157,11 +171,7 @@ export default function PlayerScreen() {
         </View>
 
         <View style={{ marginTop: 16 }}>
-          <Slider value={player.position} max={player.duration} onSeek={player.seek} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' }}>
-            <T muted size={12} style={{ textAlign: 'left', writingDirection: 'ltr' }}>{clock(player.position)}</T>
-            <T muted size={12} style={{ textAlign: 'right', writingDirection: 'ltr' }}>-{clock(Math.max(0, player.duration - player.position))}</T>
-          </View>
+          <Progress seek={player.seek} />
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, direction: 'ltr' }}>
@@ -226,5 +236,16 @@ export default function PlayerScreen() {
         </Press>
       </ScrollView>
     </Animated.View>
+  );
+}
+
+// The player is shown above the app on iPhone, so its song menu and share sheet live inside it
+// (the app's own ones can't appear on top of it).
+export default function PlayerScreen() {
+  return (
+    <TrackMenuProvider inPlayer>
+      <PlayerScreenScreen />
+      <ShareSheetHost />
+    </TrackMenuProvider>
   );
 }

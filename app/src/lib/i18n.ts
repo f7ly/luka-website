@@ -169,6 +169,7 @@ const words = {
   whoListening: ["Who's listening?", 'مين يسمع؟'],
   whoHint: ['Get personalized recommendations, playlists, and more.', 'كل واحد له إعجاباته وقوائمه وأشياءه.'],
   addAccount: ['Add account', 'إضافة حساب'],
+  goToArtist: ['Go to artist', 'روح لصفحة الفنان'],
   removeAccount: ['Remove from this phone', 'احذفه من الجوال'],
   removeAccountAsk: ['It will no longer show here. You can log in again any time.', 'ما راح يطلع هنا بعدين، وتقدر تسجّل دخول فيه وقت ما تبي.'],
   displayPrefs: ['Display preferences', 'تفضيلات العرض'],

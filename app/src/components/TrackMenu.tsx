@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import type { Track } from '../lib/catalog';
+import { useCatalog, type Track } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { Cover, Glass, Icon, Press, T, useRow } from './ui';
 
@@ -28,8 +28,9 @@ export function askName(title: string, initial: string, onDone: (name: string) =
   ], 'plain-text', initial);
 }
 
-export function TrackMenuProvider({ children }: { children: ReactNode }) {
+export function TrackMenuProvider({ children, inPlayer = false }: { children: ReactNode; inPlayer?: boolean }) {
   const { t, colors } = useSettings();
+  const catalog = useCatalog();
   const account = useAccount();
   const row = useRow();
   const [track, setTrack] = useState<Track | null>(null);
@@ -60,16 +61,23 @@ export function TrackMenuProvider({ children }: { children: ReactNode }) {
               <Cover uri={track.cover} ratio={track.coverRatio} size={52} />
               <View style={{ flex: 1 }}>
                 <T weight="bold" size={16} numberOfLines={1}>{track.title}</T>
-                <T muted size={13}>LuKa</T>
+                <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>
               </View>
             </View>
             <View style={{ height: 1, backgroundColor: colors.line }} />
             {!picking ? (
               <ScrollView>
+                {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
+                {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
-                {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
+                {action('person-outline', t('goToArtist'), () => {
+                  const id = String(catalog.artistOf(track).id);
+                  close();
+                  if (inPlayer) router.back();
+                  setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
+                })}
               </ScrollView>
             ) : (
               <ScrollView>
