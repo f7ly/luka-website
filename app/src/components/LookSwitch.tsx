@@ -1,5 +1,5 @@
 // Language and light/dark on the sign-in screens. Until someone picks, both follow the phone.
-import { View } from 'react-native';
+import { Appearance, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 
@@ -17,7 +17,7 @@ export function LookSwitch() {
           <T weight="bold" size={13} style={{ color: lang === 'en' ? colors.accentText : colors.text }}>English</T>
         </Press>
       </View>
-      <Press onPress={() => setAppearance(colors.dark ? 'light' : 'dark')} scaleTo={0.9}
+      <Press onPress={() => { const next = colors.dark ? 'light' : 'dark'; setAppearance(next === Appearance.getColorScheme() ? 'system' : next); }} scaleTo={0.9}
         style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={colors.dark ? 'sunny-outline' : 'moon-outline'} size={18} />
       </Press>
