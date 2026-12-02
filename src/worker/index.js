@@ -934,7 +934,9 @@ export default {
         try { key = decodeURIComponent(path.slice('/media/'.length)); } catch { return textResponse('Not found', 404); }
         // Never let a crafted path step outside the media bucket.
         if (!key || key.split('/').some(part => !part || part === '.' || part === '..') || key.includes('\\')) return textResponse('Not found', 404);
-        const object = await createSupabaseStorage(env).download(key);
+        // Pass byte ranges through: the iPhone's player asks for parts of a file to stream it.
+        const range = request.headers.get('range') || '';
+        const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '');
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(object.headers);
         headers.set('cache-control', 'public, max-age=31536000, immutable');
@@ -944,7 +946,8 @@ export default {
         headers.set('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
         const contentType = String(headers.get('content-type') || '').toLowerCase();
         if (!/^(image\/(png|jpe?g|gif|webp|avif)|audio\/|video\/)/.test(contentType)) headers.set('content-disposition', 'attachment');
-        return new Response(object.body, { status: 200, headers });
+        headers.set('accept-ranges', 'bytes');
+        return new Response(object.body, { status: object.status === 206 ? 206 : 200, headers });
       }
 
       // --- Anonymous aggregate page-view counter (no IP or personal data stored) ---

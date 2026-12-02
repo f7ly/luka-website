@@ -66,6 +66,34 @@ async function body(request) {
 }
 
 /** Answers /api/app/* requests, or returns null when the path is not one of them. */
+
+// GitHub's own sign-in for workflows (OIDC): the "Pull audio" workflow proves it is this repository's,
+// so no password has to be stored anywhere.
+const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
+let githubKeys = null;
+const b64url = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function fromOurWorkflow(request) {
+  const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const [head, payload, signature] = token.split('.');
+  if (!head || !payload || !signature) return false;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(b64url(head)));
+    const claims = JSON.parse(new TextDecoder().decode(b64url(payload)));
+    if (claims.iss !== GITHUB_ISSUER || claims.aud !== 'lukahere.com' || claims.repository !== 'f7ly/luka-website') return false;
+    if (!claims.exp || claims.exp * 1000 < Date.now()) return false;
+    if (!githubKeys || githubKeys.at < Date.now() - 3600000) {
+      const jwks = await (await fetch(GITHUB_ISSUER + '/.well-known/jwks')).json();
+      githubKeys = { at: Date.now(), keys: jwks.keys || [] };
+    }
+    const jwk = githubKeys.keys.find((k) => k.kid === header.kid);
+    if (!jwk || header.alg !== 'RS256') return false;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64url(signature), encoder.encode(head + '.' + payload));
+  } catch {
+    return false;
+  }
+}
+
 export async function handleAppApi(request, env, url) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -73,6 +101,28 @@ export async function handleAppApi(request, env, url) {
   const db = createSupabase(env);
 
   try {
+    // Audio files for YouTube frequencies, filled in by the "Pull audio" workflow so they play natively
+    // (no pause in the background, lock-screen controls).
+    if (path === '/api/app/audio/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,title&published=eq.1&youtube_id=neq.&or=(media_url.is.null,media_url.eq.)&order=id.asc&limit=60');
+      return reply({ tracks: rows || [] });
+    }
+    const audioMatch = path.match(/^\/api\/app\/audio\/(\d+)$/);
+    if (audioMatch && method === 'PUT') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const id = Number(audioMatch[1]);
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,media_url&id=eq.' + id + '&limit=1');
+      const track = rows?.[0];
+      if (!track?.youtube_id) return fail('Not found.', 404);
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
+      const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
+      await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4' });
+      await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key }, { returning: false });
+      return reply({ ok: true, media_url: '/media/' + key });
+    }
+
     // Sign up and sign in.
     if (path === '/api/app/signup' && method === 'POST') {
       const data = await body(request);
