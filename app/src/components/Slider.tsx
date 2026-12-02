@@ -1,9 +1,9 @@
-// Seek bar: drag or tap anywhere on it. Thickens while touched, like the website's sliders.
+// Song progress bar. With `locked` it only shows where the song is: touching it does nothing.
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, View, type LayoutChangeEvent } from 'react-native';
 import { useSettings } from '../lib/settings';
 
-export function Slider({ value, max, onSeek }: { value: number; max: number; onSeek: (value: number) => void }) {
+export function Slider({ value, max, onSeek, locked = false }: { value: number; max: number; onSeek: (value: number) => void; locked?: boolean }) {
   const { colors } = useSettings();
   const width = useRef(1);
   const [dragValue, setDragValue] = useState<number | null>(null);
@@ -30,7 +30,8 @@ export function Slider({ value, max, onSeek }: { value: number; max: number; onS
 
   return (
     <View
-      {...responder.panHandlers}
+      {...(locked ? {} : responder.panHandlers)}
+      pointerEvents={locked ? 'none' : 'auto'}
       onLayout={(e: LayoutChangeEvent) => { width.current = e.nativeEvent.layout.width || 1; }}
       style={{ height: 30, justifyContent: 'center', direction: 'ltr' }}
       hitSlop={{ top: 10, bottom: 10 }}
