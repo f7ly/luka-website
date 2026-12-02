@@ -1,12 +1,13 @@
 // The listener's own page: name, counts, edit and share, then their playlists.
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Share, View } from 'react-native';
+import { Platform, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { API_BASE } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 export default function Profile() {
@@ -42,7 +43,7 @@ export default function Profile() {
             style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
             <T weight="medium" size={13}>{t('edit')}</T>
           </Press>
-          <Press onPress={() => Share.share({ message: `${me.name} — LuKaMusic` })} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
+          <Press onPress={() => { const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaMusic`, url: link } : { message: `${me.name} — LuKaMusic\n${link}` }).catch(() => {}); }} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
           <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={22} /></Press>
         </View>
       </LinearGradient>
