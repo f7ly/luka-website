@@ -939,6 +939,23 @@ export default {
         if (!key || key.split('/').some(part => !part || part === '.' || part === '..') || key.includes('\\')) return textResponse('Not found', 404);
         // Pass byte ranges through: the iPhone's player asks for parts of a file to stream it.
         const range = request.headers.get('range') || '';
+        // Songs never change once uploaded: keep them at Cloudflare's edge near the listener, so a
+        // song starts at once instead of going to the storage server every time.
+        const audio = key.startsWith('audio/');
+        const edge = audio ? caches.default : null;
+        const edgeKey = new Request(url.origin + path, { method: 'GET' });
+        if (edge) {
+          const hit = await edge.match(new Request(edgeKey.url, { headers: range ? { range } : {} })).catch(() => null);
+          if (hit) return hit;
+          // Filled once, from the player's first request (the start of the file).
+          if (ctx?.waitUntil && (!range || /^bytes=0-/.test(range))) ctx.waitUntil((async () => {
+            const whole = await createSupabaseStorage(env).download(key, '');
+            if (!whole.ok) return;
+            const keep = new Headers({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000, immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
+            const length = whole.headers.get('content-length'); if (length) keep.set('content-length', length);
+            await edge.put(edgeKey, new Response(whole.body, { status: 200, headers: keep }));
+          })().catch(() => {}));
+        }
         const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '');
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
         const headers = applySecurityHeaders(object.headers);

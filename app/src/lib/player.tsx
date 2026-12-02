@@ -137,13 +137,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const live = useRef<{ advance: () => void; finishedOne: () => boolean; showOnLockScreen: (t?: Track, f?: boolean) => void; remember: (id: number) => void }>({ advance: () => {}, finishedOne: () => false, showOnLockScreen: (_t?: Track, _f?: boolean) => {}, remember: (_id: number) => {} });
   const quietUntil = useRef(0);
   const lockShown = useRef(false);
+  // While a song is starting, the button already shows "playing" and the engine's first
+  // "not playing yet" updates are ignored (they made the button flicker back to play).
+  const startingUntil = useRef(0);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The single audio player, made once and reused for every list.
   const ensurePlaylist = () => {
     if (playlistRef.current) return playlistRef.current;
     const playlist = createAudioPlaylist({ sources: [], updateInterval: 250, loop: 'none' });
     playlistRef.current = playlist;
     playlist.addListener('playlistStatusUpdate', (next: AudioPlaylistStatus) => {
-      setStatus({ playing: Boolean(next.playing), buffering: Boolean(next.isBuffering), position: next.currentTime ?? 0, duration: next.duration ?? 0 });
+      if (next.playing) startingUntil.current = 0;
+      const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
+      setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting, position: next.currentTime ?? 0, duration: next.duration ?? 0 });
       const run = runRef.current;
       if (next.didJustFinish && run) {
         if (live.current.finishedOne()) { playlist.pause(); return; }
@@ -220,6 +226,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     modeRef.current = 'file';
     const playlist = ensurePlaylist();
     const run = runRef.current;
+    startingUntil.current = autoplay ? Date.now() + 6000 : 0;
     if (run && i >= run.start && i <= run.end && loadedRef.current === list) {
       quietUntil.current = Date.now() + 400;
       playlist.skipTo(i - run.start);
@@ -231,21 +238,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // One player for the whole app: the old list is stopped and cleared before the new one goes in,
     // so two frequencies can never sound at the same time.
     quietUntil.current = Date.now() + 600;
+    if (restTimer.current) clearTimeout(restTimer.current);
     playlist.pause();
     playlist.clear();
-    // Load a window around the chosen song (a few before, up to 40 after), not a whole 500-song artist:
-    // loading everything at once is what made the app hang. Past the window the next window loads.
-    let start = i;
+    // The chosen song goes in alone and starts right away; the next ones (up to 40) are added a
+    // moment later, once it is playing, so they don't compete with it for the network.
     let end = i;
-    while (start > 0 && i - start < 10 && isFile(list[start - 1])) start--;
     while (end < list.length - 1 && end - i < 40 && isFile(list[end + 1])) end++;
-    const nextRun = { start, end };
-    list.slice(start, end + 1).forEach((item) => playlist.add({ uri: item.audioUrl }));
+    const nextRun = { start: i, end: i };
+    playlist.add({ uri: track.audioUrl });
     runRef.current = nextRun;
     loadedRef.current = list;
     playlist.loop = loopFor(nextRun);
-    if (i - nextRun.start > 0) playlist.skipTo(i - nextRun.start);
     if (autoplay) playlist.play();
+    if (end > i) {
+      restTimer.current = setTimeout(() => {
+        if (runRef.current !== nextRun || loadedRef.current !== list) return;
+        list.slice(i + 1, end + 1).forEach((item) => playlist.add({ uri: item.audioUrl }));
+        nextRun.end = end;
+        playlist.loop = loopFor(nextRun);
+      }, 1500);
+    }
     showOnLockScreen(track, !lockShown.current);
     lockShown.current = true;
   };
@@ -277,6 +290,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const pause = status.playing;
+    startingUntil.current = 0;
     // The button answers at once; the engine's own update follows.
     setStatus((s) => ({ ...s, playing: !pause }));
     if (modeRef.current === 'file') { if (pause) playlistRef.current?.pause(); else playlistRef.current?.play(); }
@@ -339,7 +353,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pauseAll = () => { playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
+  const pauseAll = () => { startingUntil.current = 0; playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
 
   const setSleep = useCallback((minutes: number | 'end' | null) => {
     if (sleepTimer.current) clearTimeout(sleepTimer.current);
