@@ -17,9 +17,9 @@ export default function LogIn() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const { mode, email: knownEmail } = useLocalSearchParams<{ mode?: string; email?: string }>();
   const [step, setStep] = useState<Step>(mode === 'signup' ? 'password' : 'email');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(knownEmail || '');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
