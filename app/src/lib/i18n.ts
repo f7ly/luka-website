@@ -123,6 +123,8 @@ const words = {
   moreFromMe: ['Want to hear more from me?', 'تبي باقي تسمع من عندي؟'],
   fromOthers: ['Or something from other artists?', 'ولا تبي تسمع من الفنانين الثانين؟'],
   artistLabel: ['Artist', 'فنان'],
+  followArtist: ['Follow', 'متابعة'],
+  following: ['Following', 'تتابعه'],
   listenerLabel: ['Profile', 'مستمع'],
   publicPlaylists: ['Playlists', 'القوائم'],
   noPublicPlaylists: ['No public playlists yet.', 'ما عنده قوائم ظاهرة للحين.'],

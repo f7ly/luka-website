@@ -11,9 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Cover, Icon, Press, T, useRow } from '../components/ui';
+import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { useCatalog, type Track } from '../lib/catalog';
+import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
@@ -116,6 +116,7 @@ function PlayerScreenScreen() {
   const side = 24;
   const cover = Math.min(width - side * 2, 420);
   const liked = account.isLiked(track.id);
+  const [artistSheet, setArtistSheet] = useState(false);
   const sleepLabel = player.sleepAtEnd ? t('endOfTrack') : player.sleepAt ? t('sleepSet', { n: Math.max(1, Math.round((player.sleepAt - Date.now()) / 60000)) }) : '';
 
   const chooseSleep = () => {
@@ -164,7 +165,10 @@ function PlayerScreenScreen() {
         <View style={[row, { gap: 12 }]}>
           <View style={{ flex: 1 }}>
             <T weight="bold" size={22} numberOfLines={1}>{track.title}</T>
-            <T muted size={15}>{who.name}</T>
+            {/* The artist's name opens the artist card (Follow, add the song). */}
+            <Press onPress={() => setArtistSheet(true)} hitSlop={8} scaleTo={0.97}>
+              <T muted size={15} numberOfLines={1}>{who.name}</T>
+            </Press>
           </View>
           <Press haptic onPress={() => { heart.value = withSequence(withSpring(1.35, spring), withSpring(1, spring)); account.toggleLike(track.id); }} hitSlop={12} scaleTo={0.8} accessibilityLabel={t('like')}>
             <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
@@ -236,7 +240,64 @@ function PlayerScreenScreen() {
           </View>
         </Press>
       </ScrollView>
+      {artistSheet ? <ArtistSheet artist={who} track={track} onClose={() => setArtistSheet(false)} /> : null}
     </Animated.View>
+  );
+}
+
+// Tapping the artist's name under the song, like Spotify: a glass card with the artist (Follow)
+// and the song (add to Liked). Apple's Liquid Glass on iOS 26, blurred glass before.
+function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track; onClose: () => void }) {
+  const { t, colors } = useSettings();
+  const account = useAccount();
+  const insets = useSafeAreaInsets();
+  const row = useRow();
+  const p = useSharedValue(0);
+  useEffect(() => { p.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = (next?: () => void) => {
+    p.value = withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) });
+    setTimeout(() => { onClose(); next?.(); }, 230);
+  };
+  const dimStyle = useAnimatedStyle(() => ({ opacity: p.value }));
+  const cardStyle = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 60 } as const, { scale: 0.96 + p.value * 0.04 } as const] as any }));
+  const following = account.isFollowing(artist.id);
+  const liked = account.isLiked(track.id);
+  const needAccount = () => close(() => { router.back(); setTimeout(() => router.push('/account'), 250); });
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 900 }}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, dimStyle]}>
+        <Press onPress={() => close()} scaleTo={1} style={{ flex: 1 }}><View style={{ flex: 1 }} /></Press>
+      </Animated.View>
+      <Animated.View style={[{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 8 }, cardStyle]}>
+        <Glass radius={34} intensity={70} style={{ paddingTop: 10, paddingBottom: 14 }}>
+          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', marginBottom: 6 }} />
+          <Press onPress={() => close(() => { router.back(); setTimeout(() => router.push({ pathname: '/artist', params: { id: String(artist.id) } }), 250); })} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 10 }]}>
+            <Avatar name={artist.name} uri={artist.avatar || artist.cover} size={64} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <View style={[row, { gap: 6 }]}>
+                <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{artist.name}</T>
+                {artist.verified || artist.owner ? <VerifiedBadge size={14} owner={artist.owner} /> : null}
+              </View>
+              <T muted size={14}>{t('artistLabel')}</T>
+            </View>
+            <Press haptic onPress={() => (account.listener ? account.toggleFollow(artist.id) : needAccount())} scaleTo={0.92}
+              style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: following ? 'transparent' : colors.muted, backgroundColor: following ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={14} style={{ color: following ? colors.bg : colors.text }}>{following ? t('following') : t('followArtist')}</T>
+            </Press>
+          </Press>
+          <View style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
+            <Cover uri={track.cover} ratio={track.coverRatio} size={64} radius={8} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <T weight="medium" size={18} numberOfLines={1}>{track.title}</T>
+              <T muted size={14}>{t('frequencyLabel')}</T>
+            </View>
+            <Press haptic onPress={() => (account.listener ? account.toggleLike(track.id) : needAccount())} hitSlop={10} scaleTo={0.8} style={{ paddingHorizontal: 8 }}>
+              <Icon name={liked ? 'checkmark-circle' : 'add-circle-outline'} size={30} color={liked ? colors.text : colors.muted} />
+            </Press>
+          </View>
+        </Glass>
+      </Animated.View>
+    </View>
   );
 }
 
