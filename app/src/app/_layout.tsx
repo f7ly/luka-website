@@ -42,7 +42,7 @@ function Shell() {
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
-  }), [catalog, player]);
+  }, (ticketId) => router.push(`/ticket/${ticketId}`)), [catalog, player]);
 
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
@@ -68,6 +68,7 @@ function Shell() {
         <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="password" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
     </>
