@@ -9,7 +9,7 @@ import type { YouTubeEvents, YouTubeHandle } from './youtube-engine.types';
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;background:#000}#p{width:200px;height:200px}</style></head><body><div id="p"></div>
 <script>
-var player=null,ready=false,pending=null,timer=null;
+var player=null,ready=false,pending=null,timer=null,wantPlay=false;
 function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m))}
 function tick(){if(!player||!player.getCurrentTime)return;send({t:'time',p:player.getCurrentTime()||0,d:player.getDuration()||0})}
 window.onYouTubeIframeAPIReady=function(){
@@ -18,7 +18,9 @@ window.onYouTubeIframeAPIReady=function(){
       onReady:function(){ready=true;if(pending){run(pending);pending=null}},
       onStateChange:function(e){
         var s=e.data;
-        if(s===0){send({t:'ended'})}
+        if(s===0){wantPlay=false;send({t:'ended'})}
+        // iOS pauses web media when the app goes to the background; if the listener did not pause, carry on.
+        if(s===2&&wantPlay){setTimeout(function(){if(wantPlay)player.playVideo()},250);return}
         send({t:'state',playing:s===1,buffering:s===3});
         clearInterval(timer);if(s===1){timer=setInterval(tick,500)}tick();
       },
@@ -27,14 +29,26 @@ window.onYouTubeIframeAPIReady=function(){
 };
 function run(c){
   if(!ready){pending=c;return}
-  if(c.a==='load'){c.auto?player.loadVideoById(c.id):player.cueVideoById(c.id)}
-  if(c.a==='play')player.playVideo();
-  if(c.a==='pause')player.pauseVideo();
+  if(c.a==='load'){wantPlay=!!c.auto;c.auto?player.loadVideoById(c.id):player.cueVideoById(c.id)}
+  if(c.a==='play'){wantPlay=true;player.playVideo()}
+  if(c.a==='pause'){wantPlay=false;player.pauseVideo()}
   if(c.a==='seek'){player.seekTo(c.s,true);tick()}
-  if(c.a==='stop')player.stopVideo();
+  if(c.a==='stop'){wantPlay=false;player.stopVideo()}
 }
 window.luka=run;
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>`;
+
+// Runs in the page and inside YouTube's frame before anything loads: the page always looks visible,
+// so the player does not stop itself when the app goes to the background or the screen locks.
+const KEEP_VISIBLE = `(function(){
+  try{
+    Object.defineProperty(document,'hidden',{configurable:true,get:function(){return false}});
+    Object.defineProperty(document,'visibilityState',{configurable:true,get:function(){return 'visible'}});
+    Object.defineProperty(document,'webkitHidden',{configurable:true,get:function(){return false}});
+    var stop=function(e){e.stopImmediatePropagation()};
+    ['visibilitychange','webkitvisibilitychange','pagehide','blur','freeze'].forEach(function(n){window.addEventListener(n,stop,true);document.addEventListener(n,stop,true)});
+  }catch(e){}
+})();true;`;
 
 export const YouTubeEngine = forwardRef<YouTubeHandle, YouTubeEvents>(function YouTubeEngine(events, ref) {
   const web = useRef<any>(null);
@@ -58,6 +72,11 @@ export const YouTubeEngine = forwardRef<YouTubeHandle, YouTubeEvents>(function Y
         originWhitelist={['*']}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
+        allowsPictureInPictureMediaPlayback={false}
+        allowsAirPlayForMediaPlayback
+        injectedJavaScriptBeforeContentLoaded={KEEP_VISIBLE}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
+        injectedJavaScriptForMainFrameOnly={false}
         javaScriptEnabled
         style={{ width: 200, height: 200, backgroundColor: 'transparent' }}
         onMessage={(event: any) => {

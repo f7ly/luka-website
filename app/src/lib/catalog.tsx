@@ -22,6 +22,8 @@ export type Track = {
   youtubeId: string;
   /** The picture's real width / height (from the video), when known. */
   coverRatio: number | null;
+  /** Came from a release list (YouTube Music / Topic): albums, singles, music videos. */
+  fromRelease: boolean;
 };
 
 export type Artist = {
@@ -78,6 +80,7 @@ function toTrack(row: any): Track {
     artistId: row.artist_id != null ? Number(row.artist_id) : null,
     youtubeId: yt,
     coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
+    fromRelease: Boolean(Number(row.from_release)),
   };
 }
 

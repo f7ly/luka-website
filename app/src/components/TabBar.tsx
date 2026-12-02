@@ -35,9 +35,10 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       <LinearGradient
-        colors={[colors.dark ? 'rgba(0,0,0,0)' : 'rgba(246,246,247,0)', colors.dark ? 'rgba(0,0,0,0.92)' : 'rgba(246,246,247,0.95)', colors.bg]}
-        locations={[0, 0.45, 1]}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0 }}
+        // Like Spotify: content fades out above the song bar and nothing shows through behind the tabs.
+        colors={[colors.dark ? 'rgba(0,0,0,0)' : 'rgba(246,246,247,0)', colors.dark ? 'rgba(0,0,0,0.85)' : 'rgba(246,246,247,0.9)', colors.bg, colors.bg]}
+        locations={[0, 0.28, 0.52, 1]}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
         pointerEvents="none"
       />
       <MiniPlayer />

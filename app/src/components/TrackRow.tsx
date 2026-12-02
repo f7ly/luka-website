@@ -1,7 +1,7 @@
 // One song in a list: number or playing bars, cover, title, and a menu button.
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { playsInApp, sourceName, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -33,7 +33,7 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
   const isCurrent = player.current?.id === track.id;
   const external = !playsInApp(track);
   return (
-    <Animated.View entering={number !== undefined && number <= 14 ? FadeInDown.delay(number * 28).duration(320) : undefined}>
+    <View>
     <Press onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
@@ -51,6 +51,6 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
         </Press>
       )}
     </Press>
-    </Animated.View>
+    </View>
   );
 }

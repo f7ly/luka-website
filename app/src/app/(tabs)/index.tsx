@@ -7,7 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { Shelf } from '../../components/Shelf';
-import { Cover, Glass, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, Cover, Glass, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer } from '../../lib/player';
@@ -119,9 +119,9 @@ export default function Home() {
     <Page bar={(
       <View style={[row, { gap: 8, paddingHorizontal: 16, }]}>
         <Press onPress={() => router.push(account.listener ? '/profile' : '/account')} hitSlop={8} scaleTo={0.88}
-          style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+          style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden' }}>
           {account.listener
-            ? <T weight="bold" size={14} style={{ color: colors.accentText, textAlign: 'center' }}>{account.listener.name.slice(0, 1).toUpperCase()}</T>
+            ? <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>

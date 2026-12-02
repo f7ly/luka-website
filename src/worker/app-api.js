@@ -1,6 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
-import { createSupabase } from './supabase-db.js';
+import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 
 const SESSION_DAYS = 90;
 const encoder = new TextEncoder();
@@ -54,11 +54,11 @@ async function listenerFrom(request, db) {
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + encodeURIComponent(await sha256(token)) + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
-  const people = await db.select('app_listeners', 'select=id,email,name&id=eq.' + Number(session.listener_id) + '&limit=1');
+  const people = await db.select('app_listeners', 'select=id,email,name,avatar_url&id=eq.' + Number(session.listener_id) + '&limit=1');
   return people?.[0] || null;
 }
 
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name });
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, avatar: listener.avatar_url || '' });
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
 async function body(request) {
@@ -90,7 +90,7 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
-      const rows = await db.select('app_listeners', 'select=id,email,name,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const rows = await db.select('app_listeners', 'select=id,email,name,avatar_url,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email or password.', 401);
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
@@ -111,7 +111,7 @@ export async function handleAppApi(request, env, url) {
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
       if (!checked.ok) return fail('That code is wrong or has expired.', 401);
-      const found = await db.select('app_listeners', 'select=id,email,name&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], password_hash: 'code$' });
@@ -126,7 +126,7 @@ export async function handleAppApi(request, env, url) {
       const claims = await verifyAppleToken(String(data.identityToken || ''), env);
       if (!claims) return fail('Apple sign-in could not be confirmed.', 401);
       const email = text(claims.email || `${claims.sub}@apple.lukahere`, 254).toLowerCase();
-      const found = await db.select('app_listeners', 'select=id,email,name&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const name = text(data.name, 60) || 'LuKa listener';
@@ -150,7 +150,7 @@ export async function handleAppApi(request, env, url) {
     if (path === '/api/app/catalog' && method === 'GET') {
       const [artists, tracks, settings] = await Promise.all([
         db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
+        db.select('app_tracks', 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at&published=eq.1&order=sort_order.asc,released_at.desc.nullslast,created_at.desc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
       ]);
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
@@ -165,10 +165,41 @@ export async function handleAppApi(request, env, url) {
 
     if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });
     if (path === '/api/app/me' && method === 'PATCH') {
-      const name = text((await body(request)).name, 60);
-      if (!name) return fail('Write a name.');
-      await db.update('app_listeners', 'id=eq.' + me, { name }, { returning: false });
-      return reply({ listener: { ...publicListener(listener), name } });
+      const data = await body(request);
+      const patch = {};
+      if (data.name !== undefined) {
+        const name = text(data.name, 60);
+        if (!name) return fail('Write a name.');
+        patch.name = name;
+      }
+      if (data.avatar === '') patch.avatar_url = '';
+      if (!Object.keys(patch).length) return fail('Nothing to change.');
+      await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
+      return reply({ listener: publicListener({ ...listener, ...patch }) });
+    }
+    // Profile picture: a small image sent straight from the phone.
+    if (path === '/api/app/me/avatar' && method === 'POST') {
+      const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' }[type];
+      if (!ext) return fail('Send a photo.', 415);
+      const bytes = await request.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 6 * 1024 * 1024) return fail('The photo is too big.', 413);
+      const key = `listeners/${me}-${crypto.randomUUID()}.${ext}`;
+      await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+      const avatar_url = `/media/${key}`;
+      await db.update('app_listeners', 'id=eq.' + me, { avatar_url }, { returning: false });
+      return reply({ listener: publicListener({ ...listener, avatar_url }) });
+    }
+    if (path === '/api/app/me/password' && method === 'POST') {
+      const data = await body(request);
+      const next = String(data.password || '');
+      if (next.length < 8) return fail('Use at least 8 characters.');
+      const row = (await db.select('app_listeners', 'select=password_hash&id=eq.' + me + '&limit=1'))?.[0];
+      // People who only ever logged in with a code or Apple have no password yet, so they set one freely.
+      const hasPassword = String(row?.password_hash || '').startsWith('pbkdf2$');
+      if (hasPassword && !(await passwordMatches(String(data.current || ''), row.password_hash))) return fail('Your current password is wrong.', 403);
+      await db.update('app_listeners', 'id=eq.' + me, { password_hash: await hashPassword(next) }, { returning: false });
+      return reply({ ok: true });
     }
     if (path === '/api/app/logout' && method === 'POST') {
       const header = request.headers.get('authorization') || '';
@@ -622,15 +653,16 @@ async function syncArtist(env, artist) {
   for (const link of links) {
     try {
       const list = playlistOf(link);
-      if (list) { videos.push(...await listVideos(env, list)); continue; }
+      // Playlists (albums, singles, music videos) count as releases.
+      if (list) { videos.push(...(await listVideos(env, list)).map((v) => ({ ...v, release: true }))); continue; }
       const id = await channelIdOf(env, link);
       if (!id) { problems.push(link); continue; }
       const isTopic = splitLinks(artist.topic_url).includes(link);
       if (!isTopic) channelId ||= id;
-      try { videos.push(...await channelVideos(env, id)); } catch { /* Topic channels often have no uploads list */ }
+      try { videos.push(...(await channelVideos(env, id)).map((v) => ({ ...v, release: isTopic }))); } catch { /* Topic channels often have no uploads list */ }
       // A Topic / YouTube Music artist keeps songs in release playlists (albums, singles, music videos).
       if (isTopic && env.YOUTUBE_API_KEY) {
-        for (const list of await channelPlaylists(env, id)) videos.push(...await listVideos(env, list).catch(() => []));
+        for (const list of await channelPlaylists(env, id)) videos.push(...(await listVideos(env, list).catch(() => [])).map((v) => ({ ...v, release: true })));
       }
     } catch { problems.push(link); }
   }
@@ -652,7 +684,7 @@ async function syncArtist(env, artist) {
   if (fresh.length) {
     await db.upsert('app_tracks', fresh.map((v) => ({
       artist_id: artist.id, kind: 'frequency', title: v.title.slice(0, 160), description: v.description.slice(0, 1000),
-      artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live,
+      artwork_url: v.thumb, youtube_id: v.id, released_at: v.published, published: live, from_release: v.release ? 1 : 0,
     })), { onConflict: 'youtube_id', returning: false });
   }
   await fillRatios(env, db, artist.id).catch(() => {});

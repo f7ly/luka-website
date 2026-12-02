@@ -3,9 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api } from './api';
+import { API_BASE, ApiError, api } from './api';
 
-export type Listener = { id: number; email: string; name: string };
+export type Listener = { id: number; email: string; name: string; avatar?: string };
 export type Playlist = { id: number; name: string; items: number[] };
 export type Saved = { token: string; listener: Listener };
 
@@ -25,6 +25,9 @@ type Account = {
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
   rename: (name: string) => Promise<void>;
+  /** Sends a photo from the phone (a local file address) as the profile picture; '' removes it. */
+  setPhoto: (uri: string) => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   createPlaylist: (name: string) => Promise<Playlist>;
@@ -129,6 +132,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       rename: async (name) => {
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });
         setListener(updated);
+      },
+      setPhoto: async (uri) => {
+        if (!uri) {
+          const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { avatar: '' } });
+          setListener(updated);
+          return;
+        }
+        const blob = await (await fetch(uri)).blob();
+        const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${token}` }, body: blob });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
+        setListener(data.listener);
+      },
+      changePassword: async (current, next) => {
+        await call('/api/app/me/password', { method: 'POST', body: { current, password: next } });
       },
       signOut: async () => {
         try { await call('/api/app/logout', { method: 'POST' }); } catch { /* signed out locally anyway */ }
