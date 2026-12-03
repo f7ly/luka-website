@@ -29,6 +29,11 @@ async function load(view) {
     ])}
     ${panel(t('Database tables'), rows.length ? table([t('Table'), t('Status'), t('Rows')], rows) : empty(t('No results returned')),
       { note: t('Each table is checked and counted'), aside: badge(report.ok ? 'ready' : 'error') })}
+    ${panel(t('Connected services'), html`<ul class="media-list">
+      ${[['audioPuller', t('Audio puller (GitHub key)'), t('Starts pulling audio every hour when songs are waiting.')], ['supportAi', t('LuKa AI (support replies)'), t('Answers app tickets first, if a key is added.')]].map(([key, name, note]) => {
+        const s = report.services?.[key] || {};
+        return html`<li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}${s.detail ? ' · ' + s.detail : ''}</small></div><span class="badge ${!s.set ? '' : s.ok ? 'good' : 'bad'}">${!s.set ? t('Not added') : s.ok ? t('Working') : t('Needs attention')}</span></li>`;
+      })}</ul>`)}
     ${panel(t('Technical details'), html`<pre>${JSON.stringify(details, null, 2)}</pre>`, { note: t('Share this if someone is helping you fix a problem') })}`);
 }
 
