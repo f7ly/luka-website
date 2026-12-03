@@ -175,3 +175,13 @@ html[dir="rtl"] .login-card.is-waiting .btn.primary::after { transform-origin: r
 
 .ticket-ai-chip { font-size: 11px; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.15)); color: var(--muted); }
 .ticket-ai-chip.is-handoff { color: var(--text, #fff); border-color: rgba(255,255,255,.4); }
+
+/* Audio files: on a phone the artist's name and progress get the full width; the state and the
+   Manage button go on the line below instead of squeezing the name. */
+@media (max-width: 640px) {
+  .audio-row { flex-wrap: wrap; row-gap: 10px; }
+  .audio-row .media-info { flex: 1 1 calc(100% - 70px); min-width: 0; }
+  .audio-row .media-info b { white-space: normal; }
+  .audio-row > .badge:first-of-type { margin-inline-start: 64px; }
+  .audio-row .media-actions { margin-inline-start: auto; flex-direction: row; }
+}
