@@ -88,7 +88,22 @@ export async function runAdminDiagnostics(env) {
     }
   }
 
+  // Outside services the server relies on: is each key set, and does it work?
+  const services = {};
+  if (env.GITHUB_DISPATCH_TOKEN) {
+    try {
+      const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml', {
+        headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio' },
+      });
+      services.audioPuller = { set: true, ok: res.ok, detail: res.ok ? '' : 'GitHub HTTP ' + res.status };
+    } catch (error) {
+      services.audioPuller = { set: true, ok: false, detail: String(error?.message || error).slice(0, 160) };
+    }
+  } else services.audioPuller = { set: false, ok: false, detail: '' };
+  services.supportAi = { set: Boolean(env.ANTHROPIC_API_KEY || env.XAI_API_KEY), ok: Boolean(env.ANTHROPIC_API_KEY || env.XAI_API_KEY), detail: env.ANTHROPIC_API_KEY ? 'Claude' : env.XAI_API_KEY ? 'Grok' : '' };
+
   return {
+    services,
     ok: Object.values(checks).every(Boolean) && writeProbe && !probeError && storageProbe && !storageError,
     provider: 'supabase',
     activeDatabase: 'Supabase',
