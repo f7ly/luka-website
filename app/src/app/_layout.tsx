@@ -17,6 +17,7 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
+import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 
 // If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
@@ -46,6 +47,8 @@ function Shell() {
   const catalog = useCatalog();
   const player = usePlayer();
 
+  // LuKaMusic on the car screen (CarPlay).
+  useCarPlay();
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
   // New frequencies and LuKa's messages, shown by the app itself.
