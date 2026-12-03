@@ -181,7 +181,7 @@ async function audioTab() {
   audioArtists = data.artists || [];
   const owner = role() === 'owner';
   const rows = audioArtists.map((a) => html`
-    <li class="media-row">
+    <li class="media-row audio-row">
       ${thumb(a.avatar_url, (a.name || '?').slice(0, 1))}
       <div class="media-info grow">
         <b>${a.name || t('Untitled')}</b>
@@ -513,6 +513,8 @@ async function load(view, params = {}) {
     })}
     ${tabs(currentTab)}
     <div class="app-tab">${body}</div>`);
+  // On a phone the tabs scroll sideways: keep the chosen one in sight.
+  view.querySelector('.segmented-tabs [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
 function move(from, to) {
@@ -549,7 +551,8 @@ export default {
     'audio-priority': async (id) => {
       const a = audioArtists.find((x) => String(x.id) === String(id));
       await api(`/api/admin/app/audio/artists/${id}/priority`, { method: 'POST', body: { on: !a?.audio_priority } });
-      toast(a?.audio_priority ? t('Back to the normal order') : t('This artist is pulled first in the next run (within the hour).'));
+      // "Pull first" does nothing while pulling is switched off for the artist: say so.
+      toast(a?.audio_priority ? t('Back to the normal order') : !Number(a?.audio_ok) ? t('Pulling is off for this artist: turn it on so it can go first.') : t('This artist is pulled first in the next run (within the hour).'));
       await refreshAudio();
     },
     // Checks every file of the artist, then: all there → Complete; something missing or still

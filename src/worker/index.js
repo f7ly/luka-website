@@ -729,6 +729,26 @@ async function previewPlatformLink(rawValue) {
 // Main Worker
 // ==========================================
 
+// GitHub's own hourly timer for the audio puller does not fire on this repository, so the server
+// starts it after each hourly sync when songs are waiting. Needs GITHUB_DISPATCH_TOKEN (a GitHub
+// token allowed to run workflows on this repository); without it nothing happens.
+async function startAudioPuller(env) {
+  if (!env.GITHUB_DISPATCH_TOKEN) return;
+  try {
+    const db = createSupabase(env);
+    const waiting = await db.select('app_tracks', 'select=id,app_artists!inner(audio_ok)&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&app_artists.audio_ok=eq.1&limit=1').catch(() => []);
+    if (!waiting?.length) return;
+    const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml/dispatches', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
+      body: JSON.stringify({ ref: 'main' }),
+    });
+    if (!res.ok) console.error('Audio puller start failed:', res.status, (await res.text()).slice(0, 200));
+  } catch (error) {
+    console.error('Audio puller start failed:', error?.message || error);
+  }
+}
+
 // Tickets sent from the app carry the listener's account: their picture, name and badge.
 async function withListeners(supabase, tickets) {
   const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
@@ -1863,6 +1883,6 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
-    else ctx.waitUntil(syncAllArtists(env));
+    else ctx.waitUntil(syncAllArtists(env).finally(() => startAudioPuller(env)));
   }
 };

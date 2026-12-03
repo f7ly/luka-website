@@ -543,7 +543,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   box-shadow: 0 6px 16px -6px rgba(0,0,0,.6), inset 0 1px 0 #fff;
 }
 .segmented label input:focus-visible + span, .segmented .seg:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.segmented-tabs { margin-bottom: 14px; max-width: 480px; }
+.segmented-tabs {
+  margin-bottom: 14px; width: max-content; max-width: 100%;
+  grid-auto-columns: max-content; overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.segmented-tabs::-webkit-scrollbar { display: none; }
+.segmented-tabs .seg { white-space: nowrap; }
 .list-note { margin: 0 4px 16px; font-size: 14px; }
 
 /* ---------- Player list ---------- */

@@ -165,6 +165,7 @@ export default {
   "Messages waiting": "تذاكر تنتظرك",
   "Visitors are waiting for your reply": "ناس ينتظرون ردك",
   "From the app": "من التطبيق",
+  "Pulling is off for this artist: turn it on so it can go first.": "السحب موقف عند هالفنان، شغّله عشان يصير أول.",
   "LuKa AI": "الرد الآلي LuKa AI",
   "LuKa AI is replying": "LuKa AI يرد",
   "Handed over by LuKa AI": "حوّلها لك LuKa AI",
