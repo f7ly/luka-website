@@ -50,14 +50,14 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           <View style={{ marginHorizontal: 10, borderRadius: 14, backgroundColor: card, overflow: 'hidden' }}>
             {/* Who is using the app now: the listener, or the artist page linked to this account. */}
             {account.asArtist && me.artist ? (
-              <Press onPress={() => go(() => router.push('/studio'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
+              <Press onPress={() => go(() => router.push({ pathname: '/artist', params: { id: String(me.artist?.id) } }))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
                 <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={52} />
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 6 }]}>
                     <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.artist.name}</T>
                     {me.artist.verified ? <VerifiedBadge size={15} owner={me.artist.owner} /> : null}
                   </View>
-                  <T muted size={14}>{t('artistAccount')}</T>
+                  <T muted size={14}>{t('viewProfile')}</T>
                 </View>
               </Press>
             ) : (
@@ -84,10 +84,14 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
               </Press>
             ) : null}
             {others.map((x) => (
-              <Press key={x.listener.id} onPress={() => go(async () => { await account.switchTo(x.token); router.replace('/'); })} scaleTo={0.98}
+              <Press key={x.listener.id} onPress={() => go(async () => { await account.switchTo(x.token, Boolean(x.listener.artist)); router.replace('/'); })} scaleTo={0.98}
                 style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
-                <Avatar name={x.listener.name} uri={x.listener.avatar} size={40} />
-                <T weight="medium" size={16} numberOfLines={1} style={{ flex: 1 }}>{x.listener.name}</T>
+                {/* An artist account shows as the artist. */}
+                <Avatar name={x.listener.artist?.name || x.listener.name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
+                <View style={{ flex: 1 }}>
+                  <T weight="medium" size={16} numberOfLines={1}>{x.listener.artist?.name || x.listener.name}</T>
+                  {x.listener.artist ? <T muted size={12}>{t('artistAccount')}</T> : null}
+                </View>
               </Press>
             ))}
             <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.98}

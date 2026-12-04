@@ -521,8 +521,10 @@ export async function handleAppApi(request, env, url, ctx) {
       const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email, username or password.', 401);
+      // An account that runs an artist page opens as the artist (unless the listener @username was typed).
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
-      const asArtist = !typed.includes('@') && typed !== String(listener.username || '').toLowerCase();
+      const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
+      const asArtist = Boolean(runs) && typed !== String(listener.username || '').toLowerCase();
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
     }
 
@@ -549,7 +551,8 @@ export async function handleAppApi(request, env, url, ctx) {
         listener = created[0];
       }
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
-      const asArtist = !typed.includes('@') && typed !== String(listener.username || '').toLowerCase();
+      const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
+      const asArtist = Boolean(runs) && typed !== String(listener.username || '').toLowerCase();
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
     }
 
@@ -797,6 +800,9 @@ export async function handleAppApi(request, env, url, ctx) {
       const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       const artist = code.length >= 6 ? (await db.select('app_artists', 'select=id&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
+      // One artist page per account: each artist signs in with an account of its own.
+      const has = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&limit=1').catch(() => []))?.[0];
+      if (has && Number(has.id) !== Number(artist.id)) return fail('This account already runs an artist page. Use a new account for this artist.', 409);
       await db.update('app_artists', 'id=eq.' + Number(artist.id), { account_id: me, invite_code: null }, { returning: false });
       return reply({ artistId: Number(artist.id) });
     }
