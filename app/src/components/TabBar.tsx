@@ -24,6 +24,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const insets = useSafeAreaInsets();
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
+  const artistMode = account.asArtist && Boolean(account.listener?.artist);
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
@@ -93,6 +94,13 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
             </Press>
           );
         })}
+        {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
+        {artistMode ? (
+          <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
+            <Icon name="stats-chart-outline" size={24} color={colors.muted} />
+            <T size={10} weight="regular" style={{ textAlign: 'center', color: colors.muted }}>{t('studioTab')}</T>
+          </Press>
+        ) : null}
           </View>
         </Glass>
       ) : (
@@ -117,6 +125,13 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
             </Press>
           );
         })}
+        {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
+        {artistMode ? (
+          <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
+            <Icon name="stats-chart-outline" size={24} color={colors.muted} />
+            <T size={10} weight="regular" style={{ textAlign: 'center', color: colors.muted }}>{t('studioTab')}</T>
+          </Press>
+        ) : null}
       </View>
       )}
     </View>

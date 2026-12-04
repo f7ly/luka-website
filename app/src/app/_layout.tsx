@@ -35,7 +35,7 @@ export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<vo
 
 function Shell() {
   const { colors, ready } = useSettings();
-  const { token, ready: accountReady, saved, asArtist, listener } = useAccount();
+  const { token, ready: accountReady, saved } = useAccount();
   const segments = useSegments();
   // Nobody uses the app without an account: the welcome screen, or "Who's listening?" first.
   useEffect(() => {
@@ -44,11 +44,6 @@ function Shell() {
     const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists';
     if (!token && !outside) router.replace(saved.length ? '/who' : '/welcome');
   }, [accountReady, token, saved.length, segments]);
-  // Signed in as an artist: the app opens on the artist studio (like YouTube Studio), not Home.
-  useEffect(() => {
-    if (!accountReady || !token || !asArtist || !listener?.artist) return;
-    if ((segments[0] as string | undefined) === '(tabs)') router.replace('/studio');
-  }, [accountReady, token, asArtist, listener?.artist, segments]);
   const catalog = useCatalog();
   const player = usePlayer();
 

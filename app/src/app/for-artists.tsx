@@ -39,7 +39,8 @@ export default function ForArtists() {
     if (entered.current) return;
     entered.current = true;
     if (router.canDismiss()) router.dismissAll();
-    router.replace('/studio');
+    router.replace('/');
+    setTimeout(() => router.push('/studio'), 300);
   };
   const claim = async (token: string) => {
     await api('/api/app/artist/claim', { method: 'POST', body: { code }, token });
