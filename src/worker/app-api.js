@@ -466,8 +466,10 @@ export async function handleAppApi(request, env, url, ctx) {
       await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '', audio_fast: false }, { returning: false });
       // A new release (out in the last week) can be played now: tell the app's listeners.
       const fresh = (await db.select('app_tracks', 'select=id,title,artist_id,released_at,created_at,published,kind&id=eq.' + id + '&limit=1'))?.[0];
-      const out = new Date(fresh?.released_at || fresh?.created_at || 0).getTime();
-      if (fresh && Number(fresh.published) && fresh.kind !== 'video' && Date.now() - out < 7 * 86400000) {
+      // Only songs with a real release date from the last week: old songs found later while reading a
+      // whole channel (no date, or years old) never send "new release" alerts.
+      const out = fresh?.released_at ? new Date(fresh.released_at).getTime() : 0;
+      if (fresh && out && Number(fresh.published) && fresh.kind !== 'video' && Date.now() - out < 7 * 86400000) {
         const who = (await db.select('app_artists', 'select=name&id=eq.' + Number(fresh.artist_id) + '&limit=1'))?.[0]?.name || '';
         await announceRelease(env, { id: fresh.id, title: fresh.title, artist: who, app: true });
       }
@@ -638,9 +640,14 @@ export async function handleAppApi(request, env, url, ctx) {
       const rows = await db.select('app_devices', 'select=listener_id,last_seen&device_hash=eq.' + encodeURIComponent(deviceHash) + '&order=last_seen.desc&limit=12');
       const ids = (rows || []).map((row) => Number(row.listener_id));
       if (!ids.length) return reply({ accounts: [] });
-      const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')');
+      const [people, runs] = await Promise.all([
+        db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')'),
+        db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&account_id=in.(' + ids.join(',') + ')').catch(() => []),
+      ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
-      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map(publicListener) });
+      // Accounts that run an artist page come back as that artist (name, picture, badge).
+      const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) }]));
+      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
     }
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
     if (path === '/api/app/plays' && method === 'POST') {

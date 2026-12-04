@@ -135,9 +135,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         ]) as { accounts: Listener[] };
         const merged = remote.accounts.map((person) => {
           const mine = local.find((x) => x.listener.id === person.id);
-          return { token: mine?.token || '', listener: mine ? { ...mine.listener, ...person, artist: mine.listener.artist } : person };
+          return { token: mine?.token || '', listener: mine ? { ...mine.listener, ...person, artist: person.artist !== undefined ? person.artist : mine.listener.artist } : person };
         });
-        for (const entry of local) if (!merged.some((x) => x.listener.id === entry.listener.id)) merged.push(entry);
+        // Kept from the phone's own list only when it can still sign in (a signed-out account the server
+        // no longer lists for this phone is dropped).
+        for (const entry of local) if (entry.token && !merged.some((x) => x.listener.id === entry.listener.id)) merged.push(entry);
         await storeSaved(merged);
       } catch { /* offline: the phone's own list */ }
       const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
@@ -193,7 +195,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Names, photos and blue badges come from the server's list for this phone.
         try {
           const { accounts } = await api('/api/app/device/accounts');
-          const fresh = saved.map((entry) => { const p = (accounts as Listener[]).find((x) => x.id === entry.listener.id); return { ...entry, listener: p ? { ...entry.listener, ...p, artist: entry.listener.artist } : entry.listener }; });
+          const fresh = saved
+            .filter((entry) => entry.token || (accounts as Listener[]).some((x) => x.id === entry.listener.id))
+            .map((entry) => { const p = (accounts as Listener[]).find((x) => x.id === entry.listener.id); return { ...entry, listener: p ? { ...entry.listener, ...p, artist: p.artist !== undefined ? p.artist : entry.listener.artist } : entry.listener }; });
           await storeSaved(fresh);
         } catch { /* offline */ }
       },
