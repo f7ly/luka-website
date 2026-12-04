@@ -25,7 +25,7 @@ def token():
 def call(path, data=None, raw=None, kind='application/json'):
     body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
     req = urllib.request.Request(SITE + path, data=body, method='POST' if body is not None else 'GET',
-                                 headers={'Authorization': 'Bearer ' + token(), 'content-type': kind})
+                                 headers={'Authorization': 'Bearer ' + token(), 'content-type': kind, 'User-Agent': 'Mozilla/5.0 (LuKa Studio workflow)'})
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 

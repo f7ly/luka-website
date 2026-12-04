@@ -25,7 +25,7 @@ def call(path, data=None):
     req = urllib.request.Request(
         SITE + path,
         data=json.dumps(data).encode() if data is not None else None,
-        headers={'Authorization': 'Bearer ' + token(), 'content-type': 'application/json'},
+        headers={'Authorization': 'Bearer ' + token(), 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0 (LuKa Studio workflow)'},
         method='POST' if data is not None else 'GET',
     )
     return json.load(urllib.request.urlopen(req, timeout=60))
