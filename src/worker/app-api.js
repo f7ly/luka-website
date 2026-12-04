@@ -133,13 +133,14 @@ export async function handleAppApi(request, env, url, ctx) {
       const okArtists = okRows.map((a) => a.id);
       const priority = new Map(okRows.filter((a) => a.audio_priority).map((a) => [a.id, new Date(a.audio_priority).getTime()]));
       if (!okArtists.length) return reply({ tracks: [] });
-      // In order, one artist at a time: the artist with the fewest songs left goes first, so each
-      // artist is finished before the next starts. Artists already complete have nothing left and
-      // are never touched (only songs with no file are listed).
+      // In order, one artist per puller: artists already complete have nothing left and are never
+      // touched (only songs with no file are listed).
       const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
+      // Same order as the dashboard's Audio files list (top to bottom); "pull first" artists go before it.
+      const place = new Map(okArtists.map((id, i) => [id, i]));
       const ordered = lists.filter((list) => list.length)
-        .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || a.length - b.length || a[0].artist_id - b[0].artist_id);
+        .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || place.get(a[0].artist_id) - place.get(b[0].artist_id));
       // Several pullers at once (?slot=0..slots-1): each takes one whole artist of its own, so two
       // pullers never work on the same artist or song.
       const slots = Math.min(12, Math.max(0, Number(url.searchParams.get('slots')) || 0));
