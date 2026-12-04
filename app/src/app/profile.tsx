@@ -7,7 +7,8 @@ import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { API_BASE } from '../lib/api';
+import { useEffect, useState } from 'react';
+import { api, API_BASE } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 export default function Profile() {
@@ -17,6 +18,12 @@ export default function Profile() {
   const row = useRow();
   const me = account.listener;
   const onProfile = account.playlists.filter((x) => x.on_profile !== 0);
+  // Followers and following, like Spotify (read again each time the page opens).
+  const [counts, setCounts] = useState<{ followers: number; following: number } | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    api<{ person: { followers: number; following: number } }>(`/api/app/people/${me.id}`).then((d) => setCounts({ followers: d.person.followers || 0, following: d.person.following || 0 })).catch(() => {});
+  }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
 
   return (
@@ -35,7 +42,16 @@ export default function Profile() {
               <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{me.name}</T>
               {me.verified ? <VerifiedBadge size={20} /> : null}
             </View>
-            <T muted size={13}>{t('followersLine', { a: onProfile.length, b: account.likes.length })}</T>
+            {me.username ? <T muted size={13}>@{me.username}</T> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(me.id), kind: 'followers' } })} hitSlop={6}>
+                <T muted size={13}><T weight="bold" size={13}>{counts?.followers ?? 0}</T> {t('followers')}</T>
+              </Press>
+              <T muted size={13}>•</T>
+              <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(me.id), kind: 'following' } })} hitSlop={6}>
+                <T muted size={13}><T weight="bold" size={13}>{counts?.following ?? 0}</T> {t('followingList')}</T>
+              </Press>
+            </View>
           </View>
         </View>
         <View style={[row, { gap: 14, marginTop: 18 }]}>

@@ -85,6 +85,8 @@ function Shell() {
         <Stack.Screen name="password" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="people-list" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
     </>

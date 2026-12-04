@@ -10,11 +10,12 @@ import { TrackRow } from '../components/TrackRow';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
+import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 
-type Person = { id: number; name: string; avatar: string; verified: boolean };
+type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean; followers?: number; following?: number; isFollowing?: boolean };
 type List = { id: number; name: string; items: number[] };
 
 export default function PersonScreen() {
@@ -29,9 +30,10 @@ export default function PersonScreen() {
   const [lists, setLists] = useState<List[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const account = useAccount();
 
   useEffect(() => {
-    api<{ person: Person; playlists: List[] }>(`/api/app/people/${Number(id)}`)
+    api<{ person: Person; playlists: List[] }>(`/api/app/people/${Number(id)}`, { token: account.token })
       .then((data) => { setPerson(data.person); setLists(data.playlists || []); })
       .catch(() => setFailed(true));
   }, [id]);
@@ -49,6 +51,28 @@ export default function PersonScreen() {
               {person.verified ? <VerifiedBadge size={20} /> : null}
             </View>
           ) : null}
+          {person?.username ? <T muted size={14}>@{person.username}</T> : null}
+          {person ? (
+            <View style={[row, { gap: 6, alignItems: 'center' }]}>
+              <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(person.id), kind: 'followers' } })} hitSlop={6}>
+                <T muted size={13}><T weight="bold" size={13}>{person.followers || 0}</T> {t('followers')}</T>
+              </Press>
+              <T muted size={13}>•</T>
+              <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(person.id), kind: 'following' } })} hitSlop={6}>
+                <T muted size={13}><T weight="bold" size={13}>{person.following || 0}</T> {t('followingList')}</T>
+              </Press>
+            </View>
+          ) : null}
+          {person && account.listener && account.listener.id !== person.id ? (
+            <Press haptic scaleTo={0.94} onPress={async () => {
+              const on = !person.isFollowing;
+              setPerson({ ...person, isFollowing: on, followers: Math.max(0, (person.followers || 0) + (on ? 1 : -1)) });
+              try { await api(`/api/app/people/${person.id}/follow`, { method: on ? 'PUT' : 'DELETE', token: account.token }); }
+              catch { setPerson((p) => (p ? { ...p, isFollowing: !on, followers: Math.max(0, (p.followers || 0) + (on ? -1 : 1)) } : p)); }
+            }} style={{ paddingHorizontal: 22, height: 34, borderRadius: 17, borderWidth: 1, borderColor: person.isFollowing ? colors.faint : colors.text, justifyContent: 'center' }}>
+              <T weight="bold" size={14}>{person.isFollowing ? t('following') : t('followArtist')}</T>
+            </Press>
+          ) : null}
         </LinearGradient>
 
         {!person && !failed ? <ActivityIndicator style={{ marginTop: 30 }} color={colors.muted} /> : null}
@@ -63,7 +87,7 @@ export default function PersonScreen() {
               const shown = open === list.id;
               return (
                 <View key={list.id}>
-                  <Press onPress={() => setOpen(shown ? null : list.id)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
+                  <Press onPress={() => router.push({ pathname: '/list/[id]', params: { id: String(list.id) } })} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
                     <PlaylistArt items={list.items} size={56} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <T weight="medium" size={16} numberOfLines={1}>{list.name}</T>

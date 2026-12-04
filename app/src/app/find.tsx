@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PlaylistArt } from '../components/PlaylistArt';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -67,7 +68,8 @@ function fit(text: string, tokens: string[], words: string[], sounds?: string[],
     // Written in the other alphabet, or spelled differently: compare how it sounds.
     if (!best && sounds && wordSounds) {
       const ws = wordSounds[words.indexOf(w)];
-      if (ws && ws.length >= 2 && sounds.some((sd) => sd.startsWith(ws))) best = 1;
+      // Only when the sound is long enough and covers most of the word (no "l" finding everything).
+      if (ws && ws.length >= 3 && sounds.some((sd) => sd.startsWith(ws) && ws.length >= sd.length * 0.75)) best = 1;
     }
     if (!best) return 0;
     total += best;
@@ -75,7 +77,7 @@ function fit(text: string, tokens: string[], words: string[], sounds?: string[],
   return total;
 }
 
-type Person = { id: number; name: string; avatar: string; verified: boolean };
+type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean };
 
 export default function Find() {
   const { t, colors, font, rtl } = useSettings();
@@ -110,7 +112,15 @@ export default function Find() {
   const wordSounds = useMemo(() => words.map(sound), [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const artistHits = useMemo(() => {
     if (!q) return [];
-    return index.artists.map((e) => ({ e, s: fit(e.name, e.tokens, words, e.sounds, wordSounds) + (e.name.startsWith(q) ? 3 : 0) + (e.a.verified ? 0.5 : 0) }))
+    // @username too: "@rashed" or "rashedalmajid" finds the artist.
+    const handle = query.trim().toLowerCase().replace(/^@/, '');
+    return index.artists.map((e) => {
+      const u = e.a.username.toLowerCase();
+      const byHandle = handle.length >= 2 && u.startsWith(handle) ? 6 + (u === handle ? 4 : 0) : 0;
+      const base = Math.max(fit(e.name, e.tokens, words, e.sounds, wordSounds) + (e.name.startsWith(q) ? 3 : 0), byHandle);
+      // The blue badge only orders matches; it never makes an artist match on its own.
+      return { e, s: base > 0 ? base + (e.a.verified ? 0.5 : 0) : 0 };
+    })
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || a.e.name.length - b.e.name.length)
       .map((x) => x.e.a);
@@ -119,13 +129,26 @@ export default function Find() {
   // Listeners by name, from the server (a short pause after typing, the newest answer wins).
   const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => {
-    if (!q) { setPeople([]); return; }
+    if (!q && !query.trim().startsWith('@')) { setPeople([]); return; }
     let live = true;
     const timer = setTimeout(() => {
-      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(q)).then((data) => { if (live) setPeople(data.people || []); }).catch(() => {});
+      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(query.trim().startsWith('@') ? query.trim() : q)).then((data) => { if (live) setPeople(data.people || []); }).catch(() => {});
     }, 200);
     return () => { live = false; clearTimeout(timer); };
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Playlists listeners show on their profile (from the server, like the listeners).
+  const [lists, setLists] = useState<{ id: number; name: string; owner: { id: number; name: string }; items: number[] }[]>([]);
+  useEffect(() => {
+    if (!q) { setLists([]); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      api<{ playlists: typeof lists }>('/api/app/playlists/search?q=' + encodeURIComponent(q)).then((data) => { if (live) setLists(data.playlists || []); }).catch(() => {});
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Typed a listener's exact name or @username (and no artist has exactly that name): they come first.
+  const typedHandle = query.trim().toLowerCase().replace(/^@/, '');
+  const personFirst = people.some((p) => normal(p.name) === q || (p.username || '').toLowerCase() === typedHandle) && !artists.some((a) => normal(a.name) === q || a.username.toLowerCase() === typedHandle);
   const tracks = useMemo(() => {
     if (!q) return [];
     // Ranking, like Spotify: the matching artist's own songs first (when you typed an artist's name),
@@ -167,7 +190,7 @@ export default function Find() {
           <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>
           {a.verified || a.owner ? <VerifiedBadge size={13} owner={a.owner} /> : null}
         </View>
-        <T muted size={13}>{t('artistLabel')}</T>
+        <T muted size={13} numberOfLines={1}>{a.username ? '@' + a.username + ' · ' : ''}{t('artistLabel')}</T>
       </View>
       {onRemove ? <Press onPress={onRemove} hitSlop={10}><Icon name="close" size={20} color={colors.muted} /></Press> : null}
     </Press>
@@ -254,7 +277,7 @@ export default function Find() {
               </Press>
             ))}
             {suggestions.length ? <View style={{ height: 8 }} /> : null}
-            {artists.map((a) => artistRow(a))}
+            {!personFirst ? artists.map((a) => artistRow(a)) : null}
             {people.slice(0, 5).map((p) => (
               <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
                 <Avatar name={p.name} uri={p.avatar} size={52} />
@@ -263,12 +286,22 @@ export default function Find() {
                     <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
                     {p.verified ? <VerifiedBadge size={13} /> : null}
                   </View>
-                  <T muted size={13}>{t('listenerLabel')}</T>
+                  <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{t('listenerLabel')}</T>
+                </View>
+              </Press>
+            ))}
+            {personFirst ? artists.map((a) => artistRow(a)) : null}
+            {lists.slice(0, 4).map((l) => (
+              <Press key={'l' + l.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+                <PlaylistArt items={l.items} size={52} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T weight="medium" size={16} numberOfLines={1}>{l.name}</T>
+                  <T muted size={13} numberOfLines={1}>{t('playlistBy', { name: l.owner.name })}</T>
                 </View>
               </Press>
             ))}
             {tracks.map((track) => trackRow(track, tracks))}
-            {!artists.length && !tracks.length && !people.length ? (
+            {!artists.length && !tracks.length && !people.length && !lists.length ? (
               <View style={{ alignItems: 'center', paddingTop: 60, paddingHorizontal: 30, gap: 8 }}>
                 <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
                 <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
