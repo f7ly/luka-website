@@ -176,7 +176,9 @@ export default function Home() {
         <Press onPress={() => (account.listener ? setMenu(true) : router.push('/account'))} hitSlop={8} scaleTo={0.88}
           style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden' }}>
           {account.listener
-            ? <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />
+            ? (account.asArtist && account.listener.artist
+              ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />
+              : <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />)
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>

@@ -8,7 +8,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, GlassText, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, GlassText, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -20,6 +20,8 @@ type Studio = {
 };
 
 let lastStudio: Studio | null = null;
+type StudioTrack = { id: number; title: string; release: boolean; published: boolean; artwork: string; ratio: number; released: string };
+let lastTracks: StudioTrack[] | null = null;
 const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n.toLocaleString('en-US'));
 
 export default function StudioPage() {
@@ -32,13 +34,19 @@ export default function StudioPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<'' | 'avatar' | 'cover'>('');
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'overview' | 'frequencies' | 'releases' | 'profile'>('overview');
+  const [tracks, setTracks] = useState<StudioTrack[] | null>(lastTracks);
+  const [handle, setHandle] = useState(lastStudio?.artist.username || '');
+  const [handleDirty, setHandleDirty] = useState(false);
 
   const load = useCallback(() => {
     api<Studio>('/api/app/artist/studio', { token: account.token }).then((d) => {
       lastStudio = d; setData(d); setError('');
       setBio((old) => (bioDirty ? old : d.artist.bio));
+      setHandle((old) => (handleDirty ? old : d.artist.username));
     }).catch((e: any) => setError(e?.message || t('tryAgain')));
-  }, [account.token, bioDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+    api<{ tracks: StudioTrack[] }>('/api/app/artist/studio/tracks', { token: account.token }).then((r) => { lastTracks = r.tracks; setTracks(r.tracks); }).catch(() => {});
+  }, [account.token, bioDirty, handleDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]));
 
   const saveBio = async () => {
@@ -47,6 +55,28 @@ export default function StudioPage() {
     catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setSaving(false); }
   };
+  const artistMode = account.asArtist && Boolean(account.listener?.artist);
+  const switchAccount = () => Alert.alert(account.listener?.artist?.name || '', undefined, [
+    { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); router.replace('/'); } },
+    { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
+    { text: t('cancel'), style: 'cancel' },
+  ]);
+  const saveHandle = async () => {
+    setSaving(true);
+    try { await api('/api/app/artist/studio', { method: 'PATCH', body: { username: handle }, token: account.token }); setHandleDirty(false); load(); account.reload().catch(() => {}); }
+    catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
+    finally { setSaving(false); }
+  };
+  const changeTrack = async (id: number, patch: { title?: string; published?: boolean }) => {
+    setTracks((list) => (list || []).map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    try { await api(`/api/app/artist/studio/tracks/${id}`, { method: 'PATCH', body: patch, token: account.token }); }
+    catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); load(); }
+  };
+  const trackMenu = (x: StudioTrack) => Alert.alert(x.title, undefined, [
+    { text: t('studioRename'), onPress: () => Alert.prompt(t('studioRename'), undefined, (v) => { if (v && v.trim()) changeTrack(x.id, { title: v.trim() }); }, 'plain-text', x.title) },
+    { text: x.published ? t('studioHide') : t('studioShow'), style: x.published ? 'destructive' : 'default', onPress: () => changeTrack(x.id, { published: !x.published }) },
+    { text: t('cancel'), style: 'cancel' },
+  ]);
   const setAudio = async (on: boolean) => {
     if (data) setData({ ...data, artist: { ...data.artist, audioOk: on } });
     try { await api('/api/app/artist/studio', { method: 'PATCH', body: { audioOk: on }, token: account.token }); }
@@ -93,7 +123,14 @@ export default function StudioPage() {
           {a?.cover ? <Image source={{ uri: a.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : null}
           <LinearGradient colors={['rgba(0,0,0,0.25)', colors.bg]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between' }}>
-            <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+            {artistMode ? (
+              // As the artist the studio is the home screen: the account picture switches back to listening.
+              <Press onPress={switchAccount} scaleTo={0.9} hitSlop={8}>
+                <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar} size={40} />
+              </Press>
+            ) : (
+              <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+            )}
             <GlassText label={uploading === 'cover' ? '…' : t('studioCover')} onPress={() => upload('cover')} busy={uploading === 'cover'} />
           </View>
           {a ? (
@@ -120,6 +157,17 @@ export default function StudioPage() {
           </View>
         ) : (
           <View style={{ paddingHorizontal: 16, gap: 22, marginTop: 18 }}>
+            {/* Like a profile with tabs: numbers, own frequencies and releases, and the page itself. */}
+            <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, padding: 3, borderRadius: 20, backgroundColor: colors.raised }}>
+              {([['overview', t('studioOverview')], ['frequencies', t('frequencies')], ['releases', t('studioReleases')], ['profile', t('studioProfile')]] as const).map(([key, label]) => (
+                <Press key={key} onPress={() => setTab(key)} scaleTo={0.95}
+                  style={{ flex: 1, height: 34, paddingHorizontal: 4, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === key ? colors.accent : 'transparent' }}>
+                  <T weight="bold" size={13} numberOfLines={1} adjustsFontSizeToFit style={{ color: tab === key ? colors.accentText : colors.text }}>{label}</T>
+                </Press>
+              ))}
+            </View>
+
+            {tab === 'overview' ? (<>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {stat(t('studioListenersMonth'), data.stats.monthly)}
               {stat(t('studioFollowers'), data.stats.followers)}
@@ -144,6 +192,41 @@ export default function StudioPage() {
               </View>
             </View>
 
+            </>) : null}
+
+            {tab === 'frequencies' || tab === 'releases' ? (() => {
+              const list = (tracks || []).filter((x) => (tab === 'releases' ? x.release : !x.release));
+              if (!tracks) return <ActivityIndicator color={colors.muted} />;
+              if (!list.length) return <T muted size={14} style={{ textAlign: 'center', marginTop: 20 }}>{t('studioNoItems')}</T>;
+              return (
+                <View style={{ gap: 4 }}>
+                  {list.map((x) => (
+                    <Press key={x.id} onPress={() => trackMenu(x)} scaleTo={0.98} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 12, paddingVertical: 8, opacity: x.published ? 1 : 0.5 }}>
+                      <Image source={{ uri: x.artwork }} style={{ width: x.ratio > 1.2 ? 80 : 52, height: 52, borderRadius: 6, backgroundColor: colors.raised }} contentFit="cover" />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <T weight="medium" size={15} numberOfLines={2}>{x.title}</T>
+                        {!x.published ? <T muted size={12}>{t('studioHidden')}</T> : x.released ? <T muted size={12}>{x.released.slice(0, 10)}</T> : null}
+                      </View>
+                      <Icon name="ellipsis-horizontal" size={20} color={colors.muted} />
+                    </Press>
+                  ))}
+                </View>
+              );
+            })() : null}
+
+            {tab === 'profile' ? (<>
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <T weight="bold" size={17}>{t('usernameLabel')}</T>
+                  {handleDirty ? <GlassText label={t('save')} onPress={saveHandle} busy={saving} /> : null}
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 50, borderRadius: 14, backgroundColor: colors.raised, direction: 'ltr' } as any}>
+                  <T muted size={16}>@</T>
+                  <TextInput value={handle} onChangeText={(v) => { setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24)); setHandleDirty(true); }}
+                    autoCapitalize="none" autoCorrect={false} maxLength={24}
+                    style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
+                </View>
+              </View>
             {/* About: what listeners read on the artist page. */}
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -167,6 +250,7 @@ export default function StudioPage() {
               style={{ alignSelf: 'center', height: 48, paddingHorizontal: 30, borderRadius: 24, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={15}>{t('studioViewPage')}</T>
             </Press>
+            </>) : null}
           </View>
         )}
       </ScrollView>

@@ -48,16 +48,41 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
       <View pointerEvents="box-none" style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         <Animated.View style={[{ width: panelWidth, backgroundColor: panel, paddingTop: insets.top + 16 }, slide]}>
           <View style={{ marginHorizontal: 10, borderRadius: 14, backgroundColor: card, overflow: 'hidden' }}>
-            <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
-              <Avatar name={me.name} uri={me.avatar} size={52} />
-              <View style={{ flex: 1 }}>
-                <View style={[row, { gap: 6 }]}>
-                  <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                  {me.verified ? <VerifiedBadge size={15} /> : null}
+            {/* Who is using the app now: the listener, or the artist page linked to this account. */}
+            {account.asArtist && me.artist ? (
+              <Press onPress={() => go(() => router.push('/studio'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
+                <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={52} />
+                <View style={{ flex: 1 }}>
+                  <View style={[row, { gap: 6 }]}>
+                    <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.artist.name}</T>
+                    {me.artist.verified ? <VerifiedBadge size={15} owner={me.artist.owner} /> : null}
+                  </View>
+                  <T muted size={14}>{t('artistAccount')}</T>
                 </View>
-                <T muted size={14}>{t('viewProfile')}</T>
-              </View>
-            </Press>
+              </Press>
+            ) : (
+              <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
+                <Avatar name={me.name} uri={me.avatar} size={52} />
+                <View style={{ flex: 1 }}>
+                  <View style={[row, { gap: 6 }]}>
+                    <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
+                    {me.verified ? <VerifiedBadge size={15} /> : null}
+                  </View>
+                  <T muted size={14}>{t('viewProfile')}</T>
+                </View>
+              </Press>
+            )}
+            {/* The other side of the same account, one tap away. */}
+            {me.artist ? (
+              <Press onPress={() => go(() => { account.setAsArtist(!account.asArtist); router.replace('/'); })} scaleTo={0.98}
+                style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
+                {account.asArtist ? <Avatar name={me.name} uri={me.avatar} size={40} /> : <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={40} />}
+                <View style={{ flex: 1 }}>
+                  <T weight="medium" size={16} numberOfLines={1}>{account.asArtist ? me.name : me.artist.name}</T>
+                  <T muted size={12}>{account.asArtist ? t('listenerAccount') : t('artistAccount')}</T>
+                </View>
+              </Press>
+            ) : null}
             {others.map((x) => (
               <Press key={x.listener.id} onPress={() => go(async () => { await account.switchTo(x.token); router.replace('/'); })} scaleTo={0.98}
                 style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
@@ -76,7 +101,6 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           <View style={{ marginTop: 14 }}>
             {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
             {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
-            {item('mic-outline', t('forArtistsMenu'), () => router.push(me.artistId ? '/studio' : '/for-artists'))}
             {item('settings-outline', t('settingsPrivacy'), () => router.push('/settings'))}
           </View>
         </Animated.View>

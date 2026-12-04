@@ -7,7 +7,8 @@ import { API_BASE, ApiError, api } from './api';
 import { preloadProfileCounts } from './profileCounts';
 import { useSettings } from './settings';
 
-export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number };
+export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean };
+export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
 export type Saved = { token: string; listener: Listener };
 
@@ -15,7 +16,10 @@ type Account = {
   ready: boolean;
   saved: Saved[];
   /** Opens a saved account; false when its session ended (log in again). */
-  switchTo: (token: string) => Promise<boolean>;
+  switchTo: (token: string, asArtist?: boolean) => Promise<boolean>;
+  /** Using the app as the linked artist (like a separate account) instead of as a listener. */
+  asArtist: boolean;
+  setAsArtist: (on: boolean) => void;
   /** Takes an account off "Who's listening?" and ends its session. */
   forget: (listenerId: number) => Promise<void>;
   /** Brings the saved accounts' names, photos and blue badges up to date. */
@@ -55,6 +59,7 @@ type Account = {
 const TOKEN_KEY = 'luka.session';
 const LOCAL_LIKES = 'luka.likes';
 const SAVED_KEY = 'luka.accounts';
+const ARTIST_MODE_KEY = 'luka.asArtist';
 const AccountContext = createContext<Account | null>(null);
 
 export function AccountProvider({ children }: { children: ReactNode }) {
@@ -68,6 +73,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [ready, setReady] = useState(false);
+  const [asArtist, setAsArtistState] = useState(false);
+  const setAsArtist = useCallback((on: boolean) => {
+    setAsArtistState(on);
+    AsyncStorage.setItem(ARTIST_MODE_KEY, on ? '1' : '0').catch(() => {});
+  }, []);
+  useEffect(() => { AsyncStorage.getItem(ARTIST_MODE_KEY).then((v) => setAsArtistState(v === '1')).catch(() => {}); }, []);
+  // An account without an artist page is always a listener.
+  useEffect(() => { if (listener && !listener.artist && asArtist) setAsArtist(false); }, [listener, asArtist, setAsArtist]);
 
   const storeSaved = useCallback(async (list: Saved[]) => {
     setSaved(list);
@@ -122,7 +135,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         ]) as { accounts: Listener[] };
         const merged = remote.accounts.map((person) => {
           const mine = local.find((x) => x.listener.id === person.id);
-          return { token: mine?.token || '', listener: person };
+          return { token: mine?.token || '', listener: mine ? { ...mine.listener, ...person, artist: mine.listener.artist } : person };
         });
         for (const entry of local) if (!merged.some((x) => x.listener.id === entry.listener.id)) merged.push(entry);
         await storeSaved(merged);
@@ -134,31 +147,34 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const begin = useCallback(async (session: { token: string; listener: Listener }) => {
+  const begin = useCallback(async (session: { token: string; listener: Listener; asArtist?: boolean }) => {
+    setAsArtist(Boolean(session.asArtist));
     await SecureStore.setItemAsync(TOKEN_KEY, session.token);
     setToken(session.token);
     setListener(session.listener);
     // Remember the account on this phone for "Who's listening?".
     const others = saved.filter((entry) => entry.listener.id !== session.listener.id);
-    await storeSaved([session, ...others]);
+    await storeSaved([{ token: session.token, listener: session.listener }, ...others]);
     // Likes made before signing in move into the account.
     const local = JSON.parse((await AsyncStorage.getItem(LOCAL_LIKES)) || '[]');
     await Promise.all(local.map((id: number) => api(`/api/app/likes/${id}`, { method: 'PUT', token: session.token }).catch(() => {})));
     await AsyncStorage.removeItem(LOCAL_LIKES);
     await reload(session.token);
-  }, [reload, saved, storeSaved]);
+  }, [reload, saved, storeSaved, setAsArtist]);
 
   const value = useMemo<Account>(() => {
     const call = (path: string, options: { method?: string; body?: unknown } = {}) => api(path, { ...options, token });
     return {
       ready, saved,
-      switchTo: async (next) => {
+      asArtist, setAsArtist,
+      switchTo: async (next, artistMode = false) => {
         if (!next) return false;
         try { await api('/api/app/me', { token: next }); }
         catch (error: any) {
           if (error?.status === 401) { await storeSaved(saved.map((x) => (x.token === next ? { ...x, token: '' } : x))); return false; }
           // Offline: open it anyway with the saved name.
         }
+        setAsArtist(artistMode);
         await SecureStore.setItemAsync(TOKEN_KEY, next);
         setToken(next);
         const entry = saved.find((x) => x.token === next);
@@ -176,7 +192,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Names, photos and blue badges come from the server's list for this phone.
         try {
           const { accounts } = await api('/api/app/device/accounts');
-          const fresh = saved.map((entry) => ({ ...entry, listener: (accounts as Listener[]).find((p) => p.id === entry.listener.id) || entry.listener }));
+          const fresh = saved.map((entry) => { const p = (accounts as Listener[]).find((x) => x.id === entry.listener.id); return { ...entry, listener: p ? { ...entry.listener, ...p, artist: entry.listener.artist } : entry.listener }; });
           await storeSaved(fresh);
         } catch { /* offline */ }
       },
@@ -269,7 +285,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, items: list.items.filter((x) => x !== itemId) } : list)));
       },
     };
-  }, [listener, token, likes, follows, playlists, reload, begin, ready, saved, storeSaved, newOnProfile]);
+  }, [listener, token, likes, follows, playlists, reload, begin, ready, saved, storeSaved, newOnProfile, asArtist, setAsArtist]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
