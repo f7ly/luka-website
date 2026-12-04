@@ -589,7 +589,11 @@ export async function handleAppApi(request, env, url, ctx) {
       const trackId = Number((await body(request)).track_id);
       const row = trackId ? (await db.select('app_tracks', 'select=artist_id&id=eq.' + trackId + '&limit=1'))?.[0] : null;
       if (row?.artist_id) {
-        await db.upsert('app_plays', { device_hash: deviceHash, artist_id: Number(row.artist_id), day: new Date().toISOString().slice(0, 10) }, { onConflict: 'device_hash,artist_id,day', returning: false }).catch(() => {});
+        const day = new Date().toISOString().slice(0, 10);
+        await Promise.all([
+          db.upsert('app_plays', { device_hash: deviceHash, artist_id: Number(row.artist_id), day }, { onConflict: 'device_hash,artist_id,day', returning: false }).catch(() => {}),
+          db.upsert('app_track_listens', { device_hash: deviceHash, track_id: trackId, day }, { onConflict: 'device_hash,track_id,day', returning: false }).catch(() => {}),
+        ]);
       }
       return reply({ ok: true });
     }
@@ -742,27 +746,80 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks)(?:\/(\d+))?)?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks)(?:\/(\d+)(?:\/(cover|audio))?)?)?$/);
     if (studioMatch) {
       const artist = (await db.select('app_artists', 'select=*&account_id=eq.' + me + '&order=id.asc&limit=1'))?.[0];
       if (!artist) return fail('This account is not linked to an artist page.', 403);
       const aid = Number(artist.id);
       // The artist's own frequencies and releases: rename, show or hide.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
-        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,youtube_id&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
-        return reply({ tracks: rows.map((r) => ({ id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)), artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || '' })) });
+        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        const ids = rows.map((r) => r.id);
+        const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
+        const [listens, likes] = ids.length ? await Promise.all([
+          db.select('app_track_listens', 'select=track_id,day&track_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
+          db.select('app_likes', 'select=item_id&item_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
+        ]) : [[], []];
+        const count = (list, key, id, test = () => true) => list.reduce((n, x) => n + (Number(x[key]) === id && test(x) ? 1 : 0), 0);
+        return reply({ tracks: rows.map((r) => ({
+          id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
+          artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
+          hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
+          listens: count(listens, 'track_id', r.id), listens28: count(listens, 'track_id', r.id, (x) => x.day >= since), likes: count(likes, 'item_id', r.id),
+        })) });
       }
-      if (studioMatch[1] === 'tracks' && studioMatch[2] && method === 'PATCH') {
-        const tid = Number(studioMatch[2]);
-        const own = (await db.select('app_tracks', 'select=id&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
-        if (!own) return fail('Not found.', 404);
+      // A new frequency or release from the artist's phone: title first, then cover and sound file.
+      if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'POST') {
         const data = await body(request);
-        const patch = {};
-        if (data.title !== undefined) { const title = text(data.title, 200); if (!title) return fail('Write a title.'); patch.title = title; }
-        if (data.published !== undefined) patch.published = data.published ? 1 : 0;
-        if (!Object.keys(patch).length) return fail('Nothing to change.');
-        await db.update('app_tracks', 'id=eq.' + tid, patch, { returning: false });
-        return reply({ ok: true });
+        const title = text(data.title, 200);
+        if (!title) return fail('Write a title.');
+        const created = await db.insert('app_tracks', { artist_id: aid, kind: 'frequency', title, from_release: data.release ? 1 : 0, published: 0, released_at: new Date().toISOString(), cover_checked: true, short_checked: true });
+        return reply({ id: Number(created?.[0]?.id) });
+      }
+      if (studioMatch[1] === 'tracks' && studioMatch[2]) {
+        const tid = Number(studioMatch[2]);
+        const own = (await db.select('app_tracks', 'select=id,youtube_id,media_url&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
+        if (!own) return fail('Not found.', 404);
+        if (!studioMatch[3] && method === 'PATCH') {
+          const data = await body(request);
+          const patch = {};
+          if (data.title !== undefined) { const title = text(data.title, 200); if (!title) return fail('Write a title.'); patch.title = title; }
+          if (data.published !== undefined) {
+            if (data.published && !own.media_url && !own.youtube_id) return fail('Add the sound file first.', 400);
+            patch.published = data.published ? 1 : 0;
+          }
+          if (data.release !== undefined) patch.from_release = data.release ? 1 : 0;
+          if (!Object.keys(patch).length) return fail('Nothing to change.');
+          await db.update('app_tracks', 'id=eq.' + tid, patch, { returning: false });
+          return reply({ ok: true });
+        }
+        // Only what the artist uploaded can be deleted (YouTube ones can be hidden).
+        if (!studioMatch[3] && method === 'DELETE') {
+          if (own.youtube_id) return fail('Frequencies from YouTube can be hidden, not deleted.', 400);
+          await db.remove('app_tracks', 'id=eq.' + tid, { returning: false });
+          return reply({ ok: true });
+        }
+        if (studioMatch[3] && method === 'POST') {
+          const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+          const bytes = await request.arrayBuffer();
+          if (studioMatch[3] === 'cover') {
+            const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type];
+            if (!ext) return fail('Send a photo.', 415);
+            if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) return fail('The photo is too big.', 413);
+            const key = `covers/track-${tid}-a-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+            await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+            const ratio = Math.min(3, Math.max(0.3, Number(url.searchParams.get('ratio')) || 1));
+            await db.update('app_tracks', 'id=eq.' + tid, { artwork_url: '/media/' + key, artwork_ratio: ratio, color: '', cover_checked: true }, { returning: false });
+            return reply({ artwork: mediaUrl(env, url, '/media/' + key) });
+          }
+          const ext = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'video/mp4': 'mp4', 'video/quicktime': 'mov' }[type];
+          if (!ext) return fail('Send an audio file (mp3, m4a, wav).', 415);
+          if (!bytes.byteLength || bytes.byteLength > 95 * 1024 * 1024) return fail('The file is too big (95 MB at most).', 413);
+          const key = `audio/artist-${aid}-${tid}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+          await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+          await db.update('app_tracks', 'id=eq.' + tid, { media_url: '/media/' + key, audio_error: '', audio_fast: false }, { returning: false });
+          return reply({ ok: true });
+        }
       }
       if (!studioMatch[1] && method === 'GET') {
         const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
