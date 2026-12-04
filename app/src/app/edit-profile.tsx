@@ -137,7 +137,6 @@ export default function EditProfile() {
             style={{ flex: 1, fontFamily: font.medium, fontSize: 18, color: colors.text, paddingVertical: 10, paddingHorizontal: 4, textAlign: 'left' }}
           />
           {check === 'checking' ? <ActivityIndicator size="small" color={colors.muted} /> : null}
-          <T muted size={12}>{wantedHandle.length}/10</T>
         </View>
         {check === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T> : null}
         {check === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T> : null}

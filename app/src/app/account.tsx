@@ -154,7 +154,6 @@ export default function LogIn() {
                   <TextInput value={handle} onChangeText={(v) => setHandle(cleanUsername(v))} maxLength={10} autoCapitalize="none" autoCorrect={false} textContentType="username"
                     style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
                   {handleState === 'checking' ? <ActivityIndicator size="small" color={colors.faint} /> : null}
-                  <T muted size={12}>{handle.length}/10</T>
                 </View>
                 {usernameNote}
               </View>
