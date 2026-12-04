@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -48,7 +48,7 @@ export default function Support() {
   if (!me) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingHorizontal: 22 }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start', marginBottom: 26 }}><Icon name="chevron-back" size={26} flip /></Press>
+        <View style={{ alignSelf: 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
         <T weight="bold" size={28}>{t('supportOpen')}</T>
         <T muted size={15} style={{ marginTop: 10 }}>{t('supportSignIn')}</T>
         <Press onPress={() => router.push('/account')} scaleTo={0.97} style={{ marginTop: 26, height: 52, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
@@ -63,7 +63,7 @@ export default function Support() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 40 }}>
-        <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start', marginBottom: 26 }}><Icon name="chevron-back" size={26} flip /></Press>
+        <View style={{ alignSelf: 'flex-start', marginBottom: 26 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
 
         <T weight="bold" size={36} style={{ lineHeight: 50 }}>
           {t('supportTitleA')} <T size={36} style={{ color: colors.muted, lineHeight: 50 }}>{t('supportTitleB')}</T>

@@ -86,7 +86,7 @@ export default function PersonScreen() {
       </ScrollView>
 
       <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10} accessibilityLabel={t('back')}>
-        <Glass radius={19} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} flip /></Glass>
+        <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} flip /></Glass>
       </Press>
     </View>
   );

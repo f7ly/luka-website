@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T, useRow } from '../components/ui';
+import { GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -46,7 +46,7 @@ export default function Password() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: insets.bottom + 40, gap: 20 }}>
       <View style={[row, { gap: 14 }]}>
-        <Press onPress={() => router.back()} hitSlop={10}><Icon name="chevron-back" size={26} flip /></Press>
+        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={22}>{t('changePassword')}</T>
       </View>
       {field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}

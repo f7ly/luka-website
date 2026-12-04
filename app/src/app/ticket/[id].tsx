@@ -7,7 +7,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, StatusBar, useWindowDimensions, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { api, API_BASE } from '../../lib/api';
 import { setOpenTicket } from '../../lib/notifications';
@@ -135,7 +135,7 @@ export default function TicketPage() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[row, { alignItems: 'center', gap: 14, paddingTop: insets.top + 8, paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.faint }]}>
-        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/support'))} hitSlop={10}><Icon name="chevron-back" size={26} flip /></Press>
+        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/support'))} label={t('back')} />
         <View style={{ flex: 1 }}>
           <T weight="bold" size={18}>{t('ticketNumber', { n: id })}</T>
           {ticket ? <T muted size={13}>{statusText(t, ticket.status)}</T> : null}
@@ -203,9 +203,7 @@ export default function TicketPage() {
             contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
             {viewing ? <Image source={{ uri: viewing }} style={{ width: screen.width, height: screen.height }} contentFit="contain" /> : null}
           </ScrollView>
-          <Press onPress={() => setViewing('')} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="close" size={22} color="#fff" />
-          </Press>
+          <View style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><GlassIcon icon="close" color="#fff" onPress={() => setViewing('')} /></View>
         </View>
       </Modal>
     </KeyboardAvoidingView>

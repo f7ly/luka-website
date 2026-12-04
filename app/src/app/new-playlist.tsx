@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T } from '../components/ui';
+import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -30,9 +30,7 @@ export default function NewPlaylist() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <LinearGradient colors={[colors.dark ? '#5a5d66' : '#d9dbe0', colors.bg]} locations={[0, 0.9]} style={{ flex: 1, paddingTop: insets.top + 8 }}>
-        <Press onPress={() => router.back()} hitSlop={12} style={{ alignSelf: 'flex-end', marginEnd: 18, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="close" size={22} />
-        </Press>
+        <View style={{ alignSelf: 'flex-end', marginEnd: 18 }}><GlassIcon icon="close" onPress={() => router.back()} /></View>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, gap: 26, paddingBottom: 80 }}>
           <Animated.View entering={FadeIn.duration(500)}>
             <T weight="bold" size={16}>{t('nameYourPlaylist')}</T>

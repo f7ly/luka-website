@@ -4,11 +4,11 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { absolute as absoluteUrl } from '../lib/api';
 
 type Weight = 'regular' | 'medium' | 'bold';
@@ -72,6 +72,29 @@ export function Glass({ children, style, radius = 22, intensity = 40, tint, inte
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
       {children}
     </View>
+  );
+}
+
+/** Apple's Liquid Glass round button (back, close…), the same everywhere in the app. */
+export function GlassIcon({ icon, onPress, size = 44, iconSize, flip, color, label, disabled }: { icon: IconName; onPress?: () => void; size?: number; iconSize?: number; flip?: boolean; color?: string; label?: string; disabled?: boolean }) {
+  return (
+    <Press onPress={onPress} hitSlop={8} scaleTo={0.9} disabled={disabled} accessibilityLabel={label}>
+      <Glass radius={size / 2} interactive style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={iconSize || Math.round(size * 0.5)} flip={flip} color={color} />
+      </Glass>
+    </Press>
+  );
+}
+
+/** Apple's Liquid Glass capsule with a word in it (Save, Done…). */
+export function GlassText({ label, onPress, color, busy, disabled }: { label: string; onPress?: () => void; color?: string; busy?: boolean; disabled?: boolean }) {
+  const { colors } = useSettings();
+  return (
+    <Press onPress={onPress} hitSlop={8} scaleTo={0.92} disabled={disabled || busy}>
+      <Glass radius={22} interactive style={{ height: 44, minWidth: 74, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' }}>
+        {busy ? <ActivityIndicator color={colors.text} /> : <T weight="bold" size={16} style={{ color: color || colors.text, opacity: disabled ? 0.45 : 1 }}>{label}</T>}
+      </Glass>
+    </Press>
   );
 }
 

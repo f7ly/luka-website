@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
 
 export function ListHeader({ title, subtitle, cover, list, art, actions }: { title: string; subtitle?: string; cover?: string; list: Track[]; art?: ReactNode; actions?: ReactNode }) {
   const { colors } = useSettings();
@@ -17,7 +17,7 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
   return (
     <LinearGradient colors={[colors.dark ? '#2a2c31' : '#dcdde1', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }}>
-      <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start' }}><Icon name="chevron-back" size={26} flip /></Press>
+      <View style={{ alignSelf: 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} /></View>
       <View style={{ alignItems: 'center', marginVertical: 18 }}>
         {art ?? <Cover uri={cover} size={220} radius={8} />}
       </View>

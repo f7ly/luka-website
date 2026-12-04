@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LookSwitch } from '../components/LookSwitch';
-import { Icon, Press, T } from '../components/ui';
+import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -20,13 +20,10 @@ export default function Welcome() {
       <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'center' }}>
         {/* Adding another account while signed in: a way back to the app. */}
         {signedIn ? (
-          <Press haptic onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} hitSlop={10} accessibilityLabel={t('back')}
-            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="chevron-back" size={22} flip />
-          </Press>
+          <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} label={t('back')} />
         ) : null}
         <LookSwitch />
-        {signedIn ? <View style={{ width: 40 }} /> : null}
+        {signedIn ? <View style={{ width: 44 }} /> : null}
       </Animated.View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 40 }}>
         <Animated.View entering={FadeIn.duration(600)}>

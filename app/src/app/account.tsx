@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T, useRow } from '../components/ui';
+import { GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { LookSwitch } from '../components/LookSwitch';
 import { useSettings } from '../lib/settings';
@@ -77,9 +77,7 @@ export default function LogIn() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 22, paddingBottom: insets.bottom + 30, gap: 18, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
-          <Press onPress={back} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="chevron-back" size={22} flip />
-          </Press>
+          <GlassIcon icon="chevron-back" flip onPress={back} label={t('back')} />
           <LookSwitch />
         </View>
 
