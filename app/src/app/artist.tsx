@@ -66,7 +66,7 @@ export default function Artist() {
   return (
     <Page inTabs={false} top={false}>
       {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
-      <View style={{ width: screen.width, height: Math.min(screen.width, 520), overflow: 'hidden', backgroundColor: '#1c1d21' }}>
+      <View style={{ width: '100%', aspectRatio: 1, maxHeight: 520, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
         {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
