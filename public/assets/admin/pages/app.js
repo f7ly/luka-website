@@ -461,9 +461,24 @@ function openArtistForm(artist = {}) {
         ${toggle('audio_ok', t('The artist agreed to audio files'), t('Their sound is copied into the app so it keeps playing in the background. Only for your own channel or an artist who said yes.'), Number(artist.audio_ok))}
         ${toggle('auto_publish', t('Publish new videos on their own'), t('New videos from the links go live in the app right away. Turn off to get them as drafts.'), Number(artist.auto_publish ?? 1))}
       </div>
+      ${artist.id ? artistAccessHtml(artist) : ''}
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
     </form>`);
+}
+
+// LuKa for Artists: who manages this page from the app, or a one-time code to send them.
+function artistAccessHtml(artist) {
+  const linked = artist.account_id;
+  const who = artist.account ? `${artist.account.name}${artist.account.username ? ' (@' + artist.account.username + ')' : ''}` : '#' + linked;
+  return html`<div class="artist-access" data-artist-access="${artist.id}" style="margin-top:18px;padding:14px;border:1px solid var(--line, #333);border-radius:12px">
+    <strong>${t('LuKa for Artists')}</strong>
+    <p class="muted" style="margin:6px 0 10px">${linked ? t('Managed from the app by {who}.', { who }) : artist.invite_code ? t('Send this code to the artist. They open the app, tap For Artists and enter it.') : t('Give the artist their own page in the app: stats, picture and about.')}</p>
+    ${!linked && artist.invite_code ? html`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><code style="font-size:20px;letter-spacing:3px">${artist.invite_code}</code>${button(t('Copy'), { action: 'artist-invite-copy', id: artist.invite_code })}</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${linked ? button(t('Unlink account'), { action: 'artist-unlink', id: artist.id, kind: 'danger' }) : button(artist.invite_code ? t('New code') : t('Create invite code'), { action: 'artist-invite', id: artist.id })}
+    </div>
+  </div>`;
 }
 
 async function saveArtist(form) {
@@ -620,6 +635,24 @@ export default {
     },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
+    'artist-invite': async (id) => {
+      const { code } = await api(`/api/admin/app/artists/${id}/invite`, { method: 'POST' });
+      const a = artists.find((x) => String(x.id) === String(id));
+      if (a) { a.invite_code = code; a.account_id = null; }
+      const box = document.querySelector(`[data-artist-access="${id}"]`);
+      if (box && a) box.outerHTML = String(artistAccessHtml(a));
+      toast(t('Invite code ready'));
+    },
+    'artist-invite-copy': async (code) => { await navigator.clipboard.writeText(code).catch(() => {}); toast(t('Copied')); },
+    'artist-unlink': async (id) => {
+      if (!(await confirmAction(t('Remove this account from the artist page?'), { label: t('Unlink account') }))) return;
+      await api(`/api/admin/app/artists/${id}/unlink`, { method: 'POST' });
+      const a = artists.find((x) => String(x.id) === String(id));
+      if (a) { a.account_id = null; a.invite_code = null; a.account = null; }
+      const box = document.querySelector(`[data-artist-access="${id}"]`);
+      if (box && a) box.outerHTML = String(artistAccessHtml(a));
+      toast(t('Unlinked'));
+    },
     'publish-all': async (id) => {
       if (!(await confirmAction(t('Publish every draft of this artist in the app?'), { label: t('Publish all') }))) return;
       const { published } = await api(`/api/admin/app/artists/${id}/publish`, { method: 'POST' });

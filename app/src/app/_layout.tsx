@@ -41,7 +41,7 @@ function Shell() {
   useEffect(() => {
     if (!accountReady) return;
     const place = segments[0] as string | undefined;
-    const outside = place === 'welcome' || place === 'who' || place === 'account';
+    const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists';
     if (!token && !outside) router.replace(saved.length ? '/who' : '/welcome');
   }, [accountReady, token, saved.length, segments]);
   const catalog = useCatalog();
@@ -87,6 +87,8 @@ function Shell() {
         <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="people-list" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="for-artists" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="studio" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
     </>
