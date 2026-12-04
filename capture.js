@@ -61,7 +61,8 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
     r.fulfill({ path: file, contentType: type });
   });
   await c.addInitScript(() => { try { localStorage.setItem('luka.session', 'stand-in'); localStorage.setItem('luka.lang', 'en'); } catch {} });
-  await p.clock.install({ time: new Date() });
+  // A stopped clock: time moves only by runFor, one frame at a time.
+  const T0 = Date.now(); await p.clock.install({ time: T0 }); await p.clock.pauseAt(T0 + 1000);
 
   let f = 0;
   const taps = [];
@@ -88,7 +89,7 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
 
   // Load: let it start while the clock creeps (fonts, first fetch), no frames yet.
   await p.goto(BASE + '/app-preview/', { waitUntil: 'domcontentloaded' });
-  for (let i = 0; i < 10; i++) { await p.clock.runFor(5); await p.waitForTimeout(300); }
+  for (let i = 0; i < 20; i++) { await p.clock.runFor(10); await p.waitForTimeout(250); }
   mark('intro');
   await film(320); // the intro: Music is Life ... / Made By who? LuKa, then it fades into Home
   // give the home shelves time to fill, frames running
@@ -131,10 +132,12 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
   }
   mark('top50');
   await p.goto(BASE + '/app-preview/', { waitUntil: 'domcontentloaded' }).catch(() => {});
-  for (let i = 0; i < 400; i++) { await p.clock.runFor(33); if (i % 20 === 0) await p.waitForTimeout(100); }
+  for (let i = 0; i < 400; i++) { await p.clock.runFor(33); if (i % 10 === 0) await p.waitForTimeout(100); }
   await p.screenshot({ path: OUT + '/home-later.jpg' });
-  await tap(p.getByText('Show all').first(), 'showall'); for (let i = 0; i < 60; i++) { await p.clock.runFor(33); await p.waitForTimeout(20); }
+  await tap(p.getByText('Show all').first(), 'showall'); for (let i = 0; i < 60; i++) { await step(); }
   await p.screenshot({ path: OUT + '/top50.jpg' });
+  mark('top50-film');
+  await film(30); await film(80, smooth(0, 900)); await film(20);
   mark('end');
   fs.writeFileSync(OUT + '/taps.json', JSON.stringify(taps, null, 1));
   fs.writeFileSync(OUT + '/log.txt', log.join('\n'));
