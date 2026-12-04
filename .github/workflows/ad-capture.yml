@@ -22,6 +22,6 @@ jobs:
         if: always()
         run: |
           [ -e out/frames/00001.jpg ] && ffmpeg -y -loglevel error -framerate 30 -i out/frames/%05d.jpg -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 14 -preset slow -pix_fmt yuv420p out/app.mp4 || true
-          mkdir -p out/peek; for k in 0001 0100 0200 0330 0400 0500 0540; do cp out/frames/0$k.jpg out/peek/ 2>/dev/null || true; done; rm -rf out/frames
+          mkdir -p out/peek; for k in 0001 0015 0030 0060 0100 0200 0330 0400 0500 0540 0600 0700 0800 0900; do cp out/frames/0$k.jpg out/peek/ 2>/dev/null || true; done; rm -rf out/frames
           git config user.name "ad-capture"; git config user.email "ad-capture@users.noreply.github.com"
           git add -f out; git commit -qm "Capture output"; git push -q origin HEAD:ad-capture

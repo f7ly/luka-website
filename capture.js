@@ -56,7 +56,7 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
     const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.webp': 'image/webp' }[ext] || 'application/octet-stream';
     r.fulfill({ path: file, contentType: type });
   });
-  await c.addInitScript(() => { try { localStorage.setItem('luka.session', JSON.stringify({ token: 'stand-in' })); localStorage.setItem('luka.lang', 'en'); } catch {} });
+  await c.addInitScript(() => { try { localStorage.setItem('luka.session', 'stand-in'); localStorage.setItem('luka.lang', 'en'); } catch {} });
   await p.clock.install({ time: new Date() });
 
   let f = 0;
