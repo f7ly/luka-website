@@ -62,6 +62,8 @@ def when(entry):
 def videos_of(entries, release):
     out = []
     for e in entries:
+        if not isinstance(e, dict):
+            continue
         vid = e.get('id') or ''
         if len(vid) == 11 and (e.get('ie_key') in (None, 'Youtube') or 'watch' in (e.get('url') or '') or e.get('_type') == 'url'):
             out.append({'id': vid, 'title': e.get('title') or '', 'published': when(e), 'release': release})
@@ -91,6 +93,8 @@ def read_link(link, release):
     releases = flat(base + '/releases', 300)
     print(f"  {base}: {len(releases)} releases")
     for pl in releases:
+        if not isinstance(pl, dict):
+            continue
         url = pl.get('url') or ''
         pid = pl.get('id', '')
         if 'list=' not in url:
@@ -105,28 +109,35 @@ def main():
     only = os.environ.get('ARTIST', '').strip()
     targets = call('/api/app/channels/targets' + (f'?artist={only}' if only else ''))['artists']
     for a in targets:
-        found = []
-        print(f"artist {a['id']}")
-        for link in a['channel']:
-            found += read_link(link, False)
-        for link in a['topic']:
-            found += read_link(link, True)
-        if not found:
-            print(f"artist {a['id']}: nothing read")
-            continue
-        # One entry per video; the first place it was found decides: a channel's Videos tab makes it
-        # a frequency, a Releases tab / Topic / playlist makes it a release.
-        unique, seen = [], set()
-        for v in found:
-            if v['id'] not in seen:
-                seen.add(v['id'])
-                unique.append(v)
-        added = moved = 0
-        for i in range(0, len(unique), 1500):  # in parts, so the server stays within its limits
-            r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[i:i + 1500], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
-            added += r.get('added') or 0
-            moved += r.get('moved') or 0
-        print(f"artist {a['id']}: {len(unique)} videos, {added} new, {moved} moved between frequencies and releases")
+        try:
+            read_artist(a)
+        except Exception as e:  # noqa: BLE001 - one artist failing must not stop the rest
+            print(f"artist {a['id']}: failed ({e})")
+
+
+def read_artist(a):
+    found = []
+    print(f"artist {a['id']}")
+    for link in a['channel']:
+        found += read_link(link, False)
+    for link in a['topic']:
+        found += read_link(link, True)
+    if not found:
+        print(f"artist {a['id']}: nothing read")
+        return
+    # One entry per video; the first place it was found decides: a channel's Videos tab makes it
+    # a frequency, a Releases tab / Topic / playlist makes it a release.
+    unique, seen = [], set()
+    for v in found:
+        if v['id'] not in seen:
+            seen.add(v['id'])
+            unique.append(v)
+    added = moved = 0
+    for i in range(0, len(unique), 1500):  # in parts, so the server stays within its limits
+        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[i:i + 1500], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
+        added += r.get('added') or 0
+        moved += r.get('moved') or 0
+    print(f"artist {a['id']}: {len(unique)} videos, {added} new, {moved} moved between frequencies and releases")
 
 
 if __name__ == '__main__':
