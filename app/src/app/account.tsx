@@ -7,6 +7,7 @@ import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { cleanUsername, useUsernameCheck } from '../lib/usernameCheck';
 import { LookSwitch } from '../components/LookSwitch';
 import { useSettings } from '../lib/settings';
 
@@ -23,6 +24,12 @@ export default function LogIn() {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [handle, setHandle] = useState('');
+  const handleState = useUsernameCheck(handle);
+  const [sentTo, setSentTo] = useState('');
+  // The first box takes an email or a @username.
+  const login = email.trim();
+  const loginOk = /\S+@\S+\.\S+/.test(login) || /^@?[a-z0-9._]{1,24}$/i.test(login);
   const [creating, setCreating] = useState(mode === 'signup');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,10 +46,17 @@ export default function LogIn() {
     try { await task(); } catch (problem: any) { setError(problem?.message || t('tryAgain')); } finally { setBusy(false); }
   };
 
-  const sendCode = () => run(async () => { await account.sendCode(email.trim()); setCode(''); setStep('code'); setTimeout(() => codeInput.current?.focus(), 300); });
+  const sendCode = () => run(async () => { setSentTo(await account.sendCode(login)); setCode(''); setStep('code'); setTimeout(() => codeInput.current?.focus(), 300); });
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const checkCode = (value = code) => run(() => account.verifyCode(email.trim(), value));
-  const withPassword = () => run(() => (creating ? account.signUp(name.trim(), email.trim(), password) : account.signIn(email.trim(), password)));
+  const checkCode = (value = code) => run(() => account.verifyCode(login, value));
+  const withPassword = () => run(async () => {
+    if (creating && handleState === 'taken') throw new Error(t('usernameTaken'));
+    if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));
+    await (creating ? account.signUp(name.trim(), login, password, handle.trim()) : account.signIn(login, password));
+  });
+  const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T>
+    : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T>
+    : handleState === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null;
   const withApple = async () => {
     try {
       const credential = await AppleAuthentication.signInAsync({ requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL] });
@@ -84,11 +98,11 @@ export default function LogIn() {
         {step === 'email' && (
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 30 }}>
             <View style={{ gap: 8 }}>
-              <T weight="bold" size={15}>{t('email')}</T>
-              {field(email, setEmail, { autoCapitalize: 'none', keyboardType: 'email-address', autoComplete: 'email', textContentType: 'emailAddress', autoFocus: true, onSubmitEditing: sendCode })}
+              <T weight="bold" size={15}>{t('emailOrUsername')}</T>
+              {field(email, setEmail, { autoCapitalize: 'none', autoCorrect: false, keyboardType: 'email-address', autoComplete: 'username', textContentType: 'username', autoFocus: true, onSubmitEditing: sendCode })}
             </View>
             {error ? <T size={14} style={{ color: colors.danger }}>{error}</T> : null}
-            {mainButton(t('continue'), sendCode, /\S+@\S+\.\S+/.test(email))}
+            {mainButton(t('continue'), sendCode, loginOk)}
             <T muted size={13} style={{ textAlign: 'center', marginTop: 8 }}>{t('orLogInWith')}</T>
             {apple && outline('logo-apple', t('continueApple'), withApple)}
             {outline('key-outline', t('withPassword'), () => { setError(''); setCreating(false); setStep('password'); })}
@@ -98,7 +112,7 @@ export default function LogIn() {
         {step === 'code' && (
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 20 }}>
             <T weight="bold" size={24}>{t('codeTitle')}</T>
-            <T muted size={14}>{t('codeSent', { email: email.trim() })}</T>
+            <T muted size={14}>{t('codeSent', { email: sentTo || login })}</T>
             <Press onPress={() => codeInput.current?.focus()} scaleTo={1} style={{ flexDirection: 'row', gap: 7, justifyContent: 'space-between', direction: 'ltr' }}>
               {Array.from({ length: 8 }).map((_, i) => (
                 <View key={i} style={{ flex: 1, height: 54, borderRadius: 6, borderWidth: 1.5, borderColor: i === code.length ? colors.text : colors.faint, alignItems: 'center', justifyContent: 'center' }}>
@@ -132,10 +146,23 @@ export default function LogIn() {
         {step === 'password' && (
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 16, marginTop: 20 }}>
             {creating && <View style={{ gap: 8 }}><T weight="bold" size={15}>{t('name')}</T>{field(name, setName, { autoComplete: 'name', textContentType: 'name' })}</View>}
-            <View style={{ gap: 8 }}><T weight="bold" size={15}>{t('email')}</T>{field(email, setEmail, { autoCapitalize: 'none', keyboardType: 'email-address', autoComplete: 'email', textContentType: 'emailAddress' })}</View>
+            {creating && (
+              <View style={{ gap: 8 }}>
+                <T weight="bold" size={15}>{t('usernameLabel')}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 4, paddingHorizontal: 14, borderWidth: 1, borderColor: handleState === 'taken' ? '#ff5a5f' : handleState === 'free' ? '#1ed760' : colors.faint, direction: 'ltr' }}>
+                  <T muted size={16}>@</T>
+                  <TextInput value={handle} onChangeText={(v) => setHandle(cleanUsername(v))} maxLength={10} autoCapitalize="none" autoCorrect={false} textContentType="username"
+                    style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
+                  {handleState === 'checking' ? <ActivityIndicator size="small" color={colors.faint} /> : null}
+                  <T muted size={12}>{handle.length}/10</T>
+                </View>
+                {usernameNote}
+              </View>
+            )}
+            <View style={{ gap: 8 }}><T weight="bold" size={15}>{creating ? t('email') : t('emailOrUsername')}</T>{field(email, setEmail, creating ? { autoCapitalize: 'none', keyboardType: 'email-address', autoComplete: 'email', textContentType: 'emailAddress' } : { autoCapitalize: 'none', autoCorrect: false, keyboardType: 'email-address', autoComplete: 'username', textContentType: 'username' })}</View>
             <View style={{ gap: 8 }}><T weight="bold" size={15}>{t('password')}</T>{field(password, setPassword, { secureTextEntry: true, textContentType: creating ? 'newPassword' : 'password' })}</View>
             {error ? <T size={14} style={{ color: colors.danger }}>{error}</T> : null}
-            {mainButton(creating ? t('signUpShort') : t('logIn'), withPassword, Boolean(email && password.length >= (creating ? 8 : 1)))}
+            {mainButton(creating ? t('signUpShort') : t('logIn'), withPassword, creating ? Boolean(/\S+@\S+\.\S+/.test(login) && password.length >= 8 && handleState !== 'taken' && handleState !== 'invalid' && handleState !== 'checking') : Boolean(loginOk && password.length >= 1))}
             <Press onPress={() => { setError(''); setStep('email'); }} style={{ alignSelf: 'center', padding: 8 }}><T weight="bold" size={14}>{t('withCode')}</T></Press>
           </Animated.View>
         )}

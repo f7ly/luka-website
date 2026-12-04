@@ -89,6 +89,16 @@ async function freeUsername(db, name, fallback = 'listener') {
   }
   return Date.now().toString(36).slice(-USERNAME_MAX);
 }
+// "Email or @username" on the log-in screen: finds the account's email for a username.
+async function emailFor(db, input) {
+  const value = String(input || '').trim().toLowerCase();
+  if (value.includes('@') && !value.startsWith('@')) return value;
+  const handle = value.replace(/^@/, '');
+  if (!handle || handle.length > 24) return '';
+  const rows = await db.select('app_listeners', 'select=email&username=eq.' + encodeURIComponent(handle) + '&limit=1').catch(() => []);
+  return String(rows?.[0]?.email || '').toLowerCase();
+}
+const maskEmail = (email) => String(email).replace(/^(.)(.*)(.@.*)$/, (_, a, mid, b) => a + '*'.repeat(Math.min(mid.length, 6)) + b);
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
 async function body(request) {
@@ -429,34 +439,41 @@ export async function handleAppApi(request, env, url, ctx) {
       const email = text(data.email, 254).toLowerCase();
       const name = text(data.name, 60);
       const password = String(data.password || '');
+      const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
       if (!validEmail(email)) return fail('Enter a valid email.');
+      if (handle && !USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
       if (password.length < 8) return fail('Use at least 8 characters for the password.');
-      const taken = await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const [taken, handleTaken] = await Promise.all([
+        db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'),
+        handle ? usernameTaken(db, handle) : Promise.resolve(false),
+      ]);
       if (taken?.length) return fail('This email already has an account.', 409);
-      const created = await db.insert('app_listeners', { email, name: name || email.split('@')[0], username: await freeUsername(db, name || email.split('@')[0]), password_hash: await hashPassword(password) });
+      if (handleTaken) return fail('That username is taken.', 409);
+      const created = await db.insert('app_listeners', { email, name: name || handle || email.split('@')[0], username: handle || (await freeUsername(db, name || email.split('@')[0])), password_hash: await hashPassword(password) });
       const listener = created[0];
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
-      const email = text(data.email, 254).toLowerCase();
-      const rows = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const email = await emailFor(db, text(data.email, 254));
+      const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
-      if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email or password.', 401);
+      if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email, username or password.', 401);
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
 
     // Sign in with a 6-digit code sent by email (Supabase Auth sends the email).
     if (path === '/api/app/code' && method === 'POST') {
-      const email = text((await body(request)).email, 254).toLowerCase();
-      if (!validEmail(email)) return fail('Enter a valid email.');
+      const typed = text((await body(request)).email, 254);
+      const email = await emailFor(db, typed);
+      if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
       const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
       if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
-      return reply({ ok: true });
+      return reply({ ok: true, sentTo: maskEmail(email) });
     }
     if (path === '/api/app/code/verify' && method === 'POST') {
       const data = await body(request);
-      const email = text(data.email, 254).toLowerCase();
+      const email = await emailFor(db, text(data.email, 254));
       const code = text(data.code, 10).replace(/\D/g, '');
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
@@ -675,6 +692,15 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
 
+    // Live check while typing a new @username: is it free for this account?
+    if (path === '/api/app/username/check' && method === 'GET') {
+      const handle = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
+      if (!USERNAME.test(handle)) return reply({ username: handle, available: false, reason: 'invalid' });
+      const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      if (viewer && handle === String(viewer.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
+      const taken = await usernameTaken(db, handle, viewer ? Number(viewer.id) : 0);
+      return reply({ username: handle, available: !taken, reason: taken ? 'taken' : '' });
+    }
     const listener = await listenerFrom(request, db);
     if (!listener) return fail('Sign in first.', 401);
     if (deviceHash && path === '/api/app/me' && method === 'GET') {
@@ -682,14 +708,6 @@ export async function handleAppApi(request, env, url, ctx) {
       await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
     }
     const me = Number(listener.id);
-    // Live check while typing a new @username: is it free for this account?
-    if (path === '/api/app/username/check' && method === 'GET') {
-      const handle = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
-      if (!USERNAME.test(handle)) return reply({ username: handle, available: false, reason: 'invalid' });
-      if (handle === String(listener.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
-      const taken = await usernameTaken(db, handle, me);
-      return reply({ username: handle, available: !taken, reason: taken ? 'taken' : '' });
-    }
 
     if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });
     if (path === '/api/app/me' && method === 'PATCH') {
