@@ -51,13 +51,6 @@ jobs:
         with:
           sparse-checkout: scripts
 
-      - name: Covers (bars cut off, exact shape) and their colours
-        if: matrix.slot == 0
-        run: |
-          python3 -m pip install -q pillow
-          python3 scripts/cover-fit.py || echo "Covers will be checked again next run."
-          python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
-
       - name: Pull and upload
         shell: bash
         run: |
@@ -101,6 +94,20 @@ jobs:
           done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
           echo "Done: $ok uploaded, $bad failed"
           echo "### Puller ${{ matrix.slot }}: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
+
+  # Covers next to the pullers (not before them, so the first artist starts straight away).
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Covers (bars cut off, exact shape) and their colours
+        run: |
+          python3 -m pip install -q pillow
+          python3 scripts/cover-fit.py || echo "Covers will be checked again next run."
+          python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
 
   # When all six are done: songs still waiting → start the next run straight away (GitHub's hourly
   # timer is often late), until every artist is done.
