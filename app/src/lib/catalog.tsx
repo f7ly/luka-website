@@ -26,6 +26,8 @@ export type Track = {
   fromRelease: boolean;
   /** The cover's main colour (#rrggbb), for the player's background. Empty until worked out. */
   color: string;
+  /** A GIF or short looping video shown behind the player (the artist's Canvas). */
+  canvas: string;
 };
 
 export type Artist = {
@@ -90,6 +92,7 @@ function toTrack(row: any): Track {
     coverRatio: Number(row.artwork_ratio) > 0 ? Number(row.artwork_ratio) : null,
     fromRelease: Boolean(Number(row.from_release)),
     color: /^#[0-9a-f]{6}$/i.test(row.color || '') ? String(row.color) : '',
+    canvas: absolute(row.canvas_url) || '',
   };
 }
 

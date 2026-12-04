@@ -614,7 +614,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/catalog' && method === 'GET') {
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
         db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
@@ -779,6 +779,36 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
 
+    // LuKa Top 50: the songs most phones played in the last 7 days (one phone counts once a day).
+    if (path === '/api/app/charts/top' && method === 'GET') {
+      if (topCache && topCache.at > Date.now() - 10 * 60000) return reply(topCache.data);
+      const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+      const rows = (await db.select('app_track_listens', 'select=track_id&day=gte.' + since + '&limit=200000').catch(() => [])) || [];
+      const count = new Map();
+      for (const r of rows) count.set(Number(r.track_id), (count.get(Number(r.track_id)) || 0) + 1);
+      const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id, listeners]) => ({ id, listeners }));
+      topCache = { at: Date.now(), data: { tracks: top, since } };
+      return reply(topCache.data);
+    }
+    // An artist's posts (Community), newest first.
+    if (path === '/api/app/posts' && method === 'GET') {
+      const artist = Number(url.searchParams.get('artist')) || 0;
+      if (!artist) return reply({ posts: [] });
+      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
+      return reply({ posts: rows.map((r) => postOut(env, url, r)) });
+    }
+    // Emoji reactions on a song: how many of each, and the viewer's own.
+    const reactionsMatch = path.match(/^\/api\/app\/tracks\/(\d+)\/reactions$/);
+    if (reactionsMatch && method === 'GET') {
+      const tid = Number(reactionsMatch[1]);
+      const [rows, viewer] = await Promise.all([
+        db.select('app_reactions', 'select=listener_id,emoji&track_id=eq.' + tid + '&limit=20000').then((r) => r || []).catch(() => []),
+        request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
+      ]);
+      const counts = {};
+      for (const r of rows) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+      return reply({ counts, mine: viewer ? rows.find((r) => Number(r.listener_id) === Number(viewer.id))?.emoji || '' : '' });
+    }
     // LuKa for Artists: the invite code from LuKa Studio shows which artist page it opens.
     if (path === '/api/app/artist/invite' && method === 'GET') {
       const code = String(url.searchParams.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -809,6 +839,28 @@ export async function handleAppApi(request, env, url, ctx) {
       const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)) } : null;
       return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist } });
     }
+    // Posts from the artists this listener follows (for Home).
+    if (path === '/api/app/posts/feed' && method === 'GET') {
+      const follows = (await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).catch(() => [])) || [];
+      const ids = follows.map((f) => Number(f.artist_id));
+      if (!ids.length) return reply({ posts: [] });
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=in.(' + ids.join(',') + ')&created_at=gte.' + since + '&order=created_at.desc&limit=20').catch(() => [])) || [];
+      return reply({ posts: rows.map((r) => postOut(env, url, r)) });
+    }
+    // React to a song with one emoji (tap again to take it back).
+    const reactMatch = path.match(/^\/api\/app\/tracks\/(\d+)\/reaction$/);
+    if (reactMatch && (method === 'PUT' || method === 'DELETE')) {
+      const tid = Number(reactMatch[1]);
+      if (method === 'DELETE') {
+        await db.remove('app_reactions', 'listener_id=eq.' + me + '&track_id=eq.' + tid, { returning: false });
+        return reply({ ok: true });
+      }
+      const emoji = String((await body(request)).emoji || '');
+      if (!REACTIONS.includes(emoji)) return fail('Pick one of the reactions.', 400);
+      await db.upsert('app_reactions', { listener_id: me, track_id: tid, emoji }, { onConflict: 'listener_id,track_id', returning: false });
+      return reply({ ok: true });
+    }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
       const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -823,26 +875,65 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks)(?:\/(\d+)(?:\/(cover|audio))?)?)?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts)(?:\/(\d+|image)(?:\/(cover|audio|canvas))?)?)?$/);
     if (studioMatch) {
       const artist = (await db.select('app_artists', 'select=*&account_id=eq.' + me + '&order=id.asc&limit=1'))?.[0];
       if (!artist) return fail('This account is not linked to an artist page.', 403);
       const aid = Number(artist.id);
+      // Community: the artist's posts. Each new one reaches every follower as an alert.
+      if (studioMatch[1] === 'posts') {
+        if (!studioMatch[2] && method === 'GET') {
+          const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=eq.' + aid + '&order=created_at.desc&limit=50')) || [];
+          return reply({ posts: rows.map((r) => postOut(env, url, r)) });
+        }
+        if (studioMatch[2] === 'image' && method === 'POST') {
+          const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+          const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type];
+          if (!ext) return fail('Send a photo.', 415);
+          const bytes = await request.arrayBuffer();
+          if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) return fail('The photo is too big.', 413);
+          const key = `posts/${aid}-${crypto.randomUUID()}.${ext}`;
+          await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+          return reply({ path: '/media/' + key, url: mediaUrl(env, url, '/media/' + key) });
+        }
+        if (!studioMatch[2] && method === 'POST') {
+          const data = await body(request);
+          const text1 = text(data.body, 1000);
+          const image = /^\/media\/posts\//.test(String(data.image || '')) ? String(data.image) : '';
+          if (!text1 && !image) return fail('Write something or add a photo.');
+          const trackId = Number(data.track_id) || null;
+          const created = await db.insert('app_posts', { artist_id: aid, body: text1, image_url: image, track_id: trackId });
+          // Alert every follower (one row each, read by the app like its other alerts).
+          const followers = (await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).catch(() => [])) || [];
+          const note = (text1 || '📷').slice(0, 140);
+          for (let i = 0; i < followers.length; i += 500) {
+            await db.insert('app_alerts', followers.slice(i, i + 500).map((f) => ({ title: artist.name, body: note, listener_id: Number(f.listener_id) })), { returning: false }).catch(() => {});
+          }
+          return reply({ post: postOut(env, url, created?.[0] || {}) });
+        }
+        if (/^\d+$/.test(studioMatch[2] || '') && method === 'DELETE') {
+          await db.remove('app_posts', 'id=eq.' + Number(studioMatch[2]) + '&artist_id=eq.' + aid, { returning: false });
+          return reply({ ok: true });
+        }
+      }
       // The artist's own frequencies and releases: rename, show or hide.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
-        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
         const ids = rows.map((r) => r.id);
         const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
-        const [listens, likes] = ids.length ? await Promise.all([
+        const [listens, likes, reactions] = ids.length ? await Promise.all([
           db.select('app_track_listens', 'select=track_id,day&track_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
           db.select('app_likes', 'select=item_id&item_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
-        ]) : [[], []];
+          db.select('app_reactions', 'select=track_id,emoji&track_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
+        ]) : [[], [], []];
+        const reactionsOf = (id) => { const c = {}; for (const r of reactions) if (Number(r.track_id) === Number(id)) c[r.emoji] = (c[r.emoji] || 0) + 1; return c; };
         const count = (list, key, id, test = () => true) => list.reduce((n, x) => n + (Number(x[key]) === id && test(x) ? 1 : 0), 0);
         return reply({ tracks: rows.map((r) => ({
           id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
           artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
           hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
           listens: count(listens, 'track_id', r.id), listens28: count(listens, 'track_id', r.id, (x) => x.day >= since), likes: count(likes, 'item_id', r.id),
+          reactions: reactionsOf(r.id), canvas: mediaUrl(env, url, r.canvas_url || ''),
         })) });
       }
       // Add from a YouTube / YouTube Music link (a song, a playlist or an album).
@@ -884,6 +975,22 @@ export async function handleAppApi(request, env, url, ctx) {
           if (own.youtube_id) return fail('Frequencies from YouTube can be hidden, not deleted.', 400);
           await db.remove('app_tracks', 'id=eq.' + tid, { returning: false });
           return reply({ ok: true });
+        }
+        // Canvas: a GIF or a short looping video shown behind the player while the song plays.
+        if (studioMatch[3] === 'canvas' && method === 'DELETE') {
+          await db.update('app_tracks', 'id=eq.' + tid, { canvas_url: '' }, { returning: false });
+          return reply({ ok: true });
+        }
+        if (studioMatch[3] === 'canvas' && method === 'POST') {
+          const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+          const ext = { 'image/gif': 'gif', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov' }[type];
+          if (!ext) return fail('Send a GIF or a short video.', 415);
+          const bytes = await request.arrayBuffer();
+          if (!bytes.byteLength || bytes.byteLength > 25 * 1024 * 1024) return fail('The Canvas is too big (25 MB at most).', 413);
+          const key = `canvas/track-${tid}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+          await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+          await db.update('app_tracks', 'id=eq.' + tid, { canvas_url: '/media/' + key }, { returning: false });
+          return reply({ canvas: mediaUrl(env, url, '/media/' + key) });
         }
         if (studioMatch[3] && method === 'POST') {
           const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -1663,6 +1770,13 @@ function artistRow(data) {
     published: Number(data.published ?? 1) ? 1 : 0,
     audio_ok: Number(data.audio_ok) ? 1 : 0,
   };
+}
+
+const REACTIONS = ['🔥', '❤️', '💔', '😮‍💨', '🎧'];
+let topCache = null;
+/** A post as the app shows it. */
+function postOut(env, url, r) {
+  return { id: Number(r.id), artistId: Number(r.artist_id), body: r.body || '', image: r.image_url ? mediaUrl(env, url, r.image_url) : '', trackId: r.track_id ? Number(r.track_id) : null, at: r.created_at || '' };
 }
 
 /**

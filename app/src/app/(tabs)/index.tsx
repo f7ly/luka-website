@@ -8,6 +8,8 @@ import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
+import { PostCard, type Post } from '../../components/Social';
+import { api } from '../../lib/api';
 import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
@@ -88,6 +90,18 @@ export default function Home() {
   const newestFrequencies = useMemo(() => catalog.tracks.filter((x) => x.kind === 'frequency').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20), [catalog.tracks]);
   const quick = [...recent, ...newest.filter((x) => !recent.includes(x))].slice(0, 6);
   const play = (list: Track[], id: number) => player.playList(list, id);
+
+  // Posts from the artists you follow, and LuKa Top 50 (most played this week in the app).
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [top, setTop] = useState<{ id: number; listeners: number }[]>([]);
+  useEffect(() => {
+    api<{ tracks: { id: number; listeners: number }[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!account.token) { setPosts([]); return; }
+    api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
+  }, [account.token, account.follows.length]);
+  const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)), [top, catalog.tracks]);
 
   const section = (id: SectionId) => {
     switch (id) {
@@ -243,6 +257,17 @@ export default function Home() {
           );
         })}
       </Animated.View>
+
+      {posts.length ? (
+        <Shelf title={t('fromYourArtists')}>
+          {posts.map((p) => <PostCard key={p.id} post={p} width={Math.min(320, width - 48)} />)}
+        </Shelf>
+      ) : null}
+      {topTracks.length >= 5 ? (
+        <Shelf title={t('top50')} onShowAll={() => router.push('/top')}>
+          {topTracks.slice(0, 20).map((item) => <Card key={item.id} track={item} onPress={() => play(topTracks, item.id)} />)}
+        </Shelf>
+      ) : null}
 
       {config.sections.filter((s) => s.on).map((s, i) => (
         <Animated.View key={s.id} entering={FadeIn.delay(150 + i * 140).duration(900)}>{section(s.id)}</Animated.View>

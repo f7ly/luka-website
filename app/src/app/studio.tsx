@@ -12,6 +12,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
+import { PostCard, type Post } from '../components/Social';
 
 type Studio = {
   artist: { id: number; name: string; username: string; bio: string; avatar: string; cover: string; verified: boolean; owner: boolean; audioOk: boolean };
@@ -21,8 +22,9 @@ type Studio = {
 export type StudioTrack = {
   id: number; title: string; release: boolean; published: boolean; artwork: string; ratio: number; released: string;
   hasFile: boolean; fromYoutube: boolean; listens: number; listens28: number; likes: number;
+  reactions?: Record<string, number>; canvas?: string;
 };
-type Tab = 'dashboard' | 'content' | 'analytics' | 'customize';
+type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'customize';
 
 let lastStudio: Studio | null = null;
 let lastTracks: StudioTrack[] | null = null;
@@ -54,6 +56,12 @@ export default function StudioPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<'' | 'avatar' | 'cover'>('');
   const [open, setOpen] = useState<number | null>(null);
+  // Community: a new post (text, an optional photo/GIF, an optional song) and the artist's posts.
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [draft, setDraft] = useState('');
+  const [draftImage, setDraftImage] = useState<{ uri: string; type: string } | null>(null);
+  const [draftTrack, setDraftTrack] = useState<number | null>(null);
+  const [posting, setPosting] = useState(false);
   const [error, setError] = useState('');
   const ar = lang === 'ar';
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
@@ -65,6 +73,7 @@ export default function StudioPage() {
       setHandle((old) => (handleDirty ? old : d.artist.username));
     }).catch((e: any) => setError(e?.message || t('tryAgain')));
     api<{ tracks: StudioTrack[] }>('/api/app/artist/studio/tracks', { token: account.token }).then((r) => { lastTracks = r.tracks; setTracks(r.tracks); }).catch(() => {});
+    api<{ posts: Post[] }>('/api/app/artist/studio/posts', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
   }, [account.token, bioDirty, handleDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]));
 
@@ -110,6 +119,39 @@ export default function StudioPage() {
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setUploading(''); }
   };
+  const pickPostImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    if (asset.mimeType === 'image/gif' || /\.gif$/i.test(asset.fileName || asset.uri)) { setDraftImage({ uri: asset.uri, type: 'image/gif' }); return; }
+    const small = await ImageManipulator.manipulateAsync(asset.uri, [{ resize: { width: 1600 } }], { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG });
+    setDraftImage({ uri: small.uri, type: 'image/jpeg' });
+  };
+  const publishPost = async () => {
+    if (!draft.trim() && !draftImage) return;
+    setPosting(true);
+    try {
+      let image = '';
+      if (draftImage) {
+        const blob = await (await fetch(draftImage.uri)).blob();
+        const sent = await fetch(`${API_BASE}/api/app/artist/studio/posts/image`, { method: 'POST', headers: { 'content-type': draftImage.type, authorization: `Bearer ${account.token}` }, body: blob });
+        const answer = await sent.json().catch(() => ({}));
+        if (!sent.ok) throw new ApiError(answer?.error || 'Upload failed', sent.status);
+        image = answer.path;
+      }
+      await api('/api/app/artist/studio/posts', { method: 'POST', body: { body: draft.trim(), image, track_id: draftTrack }, token: account.token });
+      setDraft(''); setDraftImage(null); setDraftTrack(null);
+      load();
+    } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
+    finally { setPosting(false); }
+  };
+  const deletePost = (id: number) => Alert.alert(t('deletePostAsk'), undefined, [
+    { text: t('cancel'), style: 'cancel' },
+    { text: t('delete'), style: 'destructive', onPress: async () => { await api(`/api/app/artist/studio/posts/${id}`, { method: 'DELETE', token: account.token }).catch(() => {}); load(); } },
+  ]);
+
   const switchAccount = () => Alert.alert(account.listener?.artist?.name || '', undefined, [
     { text: t('switchToListener', { name: account.listener?.name || '' }), onPress: () => { account.setAsArtist(false); router.replace('/'); } },
     { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
@@ -160,6 +202,9 @@ export default function StudioPage() {
       <Press onPress={() => expandable && setOpen(open === x.id ? null : x.id)} scaleTo={1} style={{ flexDirection: dir, alignItems: 'center', gap: 22 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="stats-chart" size={17} /><T size={14}>{short(x.listens)}</T></View>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="heart-outline" size={18} /><T size={14}>{short(x.likes)}</T></View>
+        {Object.entries(x.reactions || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e, n]) => (
+          <View key={e} style={{ flexDirection: dir, alignItems: 'center', gap: 3 }}><T size={14}>{e}</T><T size={13}>{short(n)}</T></View>
+        ))}
         <View style={{ flex: 1 }} />
         {expandable ? <Icon name={open === x.id ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} /> : null}
       </Press>
@@ -275,6 +320,41 @@ export default function StudioPage() {
       );
     }
 
+    if (tab === 'community') return (
+      <View style={{ gap: 14 }}>
+        {/* Write a post: it shows on the artist page and in followers' Home, and alerts every follower. */}
+        <View style={[card, { padding: 14, gap: 12 }]}>
+          <TextInput value={draft} onChangeText={setDraft} multiline maxLength={1000} placeholder={t('postPlaceholder')} placeholderTextColor={colors.faint}
+            style={{ minHeight: 90, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' as any }} />
+          {draftImage ? (
+            <View>
+              <Image source={{ uri: draftImage.uri }} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" autoplay />
+              <Press onPress={() => setDraftImage(null)} style={{ position: 'absolute', top: 8, right: 8 }} hitSlop={8}><Icon name="close-circle" size={26} color="#fff" /></Press>
+            </View>
+          ) : null}
+          {tracks?.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {tracks.filter((x) => x.published).slice(0, 15).map((x) => (
+                <Press key={x.id} onPress={() => setDraftTrack(draftTrack === x.id ? null : x.id)} scaleTo={0.95}
+                  style={{ width: 72, gap: 4, opacity: draftTrack && draftTrack !== x.id ? 0.45 : 1 }}>
+                  <Image source={{ uri: x.artwork }} style={{ width: 72, height: 72, borderRadius: 8, borderWidth: draftTrack === x.id ? 2 : 0, borderColor: colors.text }} contentFit="cover" />
+                  <T size={11} numberOfLines={1}>{x.title}</T>
+                </Press>
+              ))}
+            </ScrollView>
+          ) : null}
+          <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+            <Press onPress={pickPostImage} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
+              <Icon name="image-outline" size={22} /><T weight="bold" size={14}>{t('addPhoto')}</T>
+            </Press>
+            <GlassText label={t('postIt')} onPress={publishPost} busy={posting} disabled={!draft.trim() && !draftImage} />
+          </View>
+        </View>
+        <T muted size={12}>{t('postHint')}</T>
+        {posts === null ? <ActivityIndicator color={colors.muted} /> : posts.map((p) => <PostCard key={p.id} post={p} onDelete={() => deletePost(p.id)} />)}
+      </View>
+    );
+
     // Customize: how the artist page looks.
     return (
       <View style={{ gap: 22 }}>
@@ -334,6 +414,7 @@ export default function StudioPage() {
     ['dashboard', t('studioDashboard'), 'grid'],
     ['content', t('studioContent'), 'albums-outline'],
     ['analytics', t('studioAnalyticsTab'), 'bar-chart-outline'],
+    ['community', t('studioCommunity'), 'people-outline'],
     ['customize', t('studioCustomize'), 'brush-outline'],
   ];
 

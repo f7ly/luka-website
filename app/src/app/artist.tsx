@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { Image } from 'expo-image';
+import { PostCard, type Post } from '../components/Social';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,6 +42,8 @@ export default function Artist() {
   const ownCover = /\/media\/artists\//.test(artist.cover || '') ? artist.cover : '';
   const picture = ownCover || artist.avatar || artist.cover;
   const [coverShape, setCoverShape] = useState(1);
+  const [posts, setPosts] = useState<Post[]>([]);
+  useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id]);
   const headerShape = ownCover ? Math.min(2.4, Math.max(0.75, coverShape)) : 1;
   const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,6 +156,13 @@ export default function Artist() {
               <T muted size={13} numberOfLines={1}>{[item.createdAt ? new Date(item.createdAt).getFullYear() : '', t('single')].filter(Boolean).join(' • ')}</T>
             </Press>
           ))}
+        </Shelf>
+      ) : null}
+
+      {/* The artist's posts (Community). */}
+      {posts.length ? (
+        <Shelf title={t('posts')}>
+          {posts.map((p) => <PostCard key={p.id} post={p} width={Math.min(320, screen.width - 48)} />)}
         </Shelf>
       ) : null}
 

@@ -89,6 +89,7 @@ function Shell() {
         <Stack.Screen name="people-list" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="for-artists" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="studio" options={{ animation: 'fade' }} />
+        <Stack.Screen name="top" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="studio-track" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
