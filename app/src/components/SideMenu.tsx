@@ -5,6 +5,7 @@ import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
+import { preloadProfileCounts } from '../lib/profileCounts';
 import { useSettings } from '../lib/settings';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from './ui';
 
@@ -20,6 +21,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   const [shown, setShown] = useState(false);
   const p = useSharedValue(0);
   useEffect(() => {
+    if (open && me) preloadProfileCounts(me.id);
     if (open) { setShown(true); p.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }); }
     else p.value = withTiming(0, { duration: 380, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

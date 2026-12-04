@@ -80,6 +80,9 @@ export default function Artist() {
             </T>
             {artist.verified || artist.owner ? <VerifiedBadge size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
           </View>
+          {artist.username ? (
+            <T weight="medium" size={14} style={{ color: 'rgba(255,255,255,0.8)', textAlign: 'left', writingDirection: 'ltr', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>@{artist.username}</T>
+          ) : null}
           {artist.verified || artist.owner ? (
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
