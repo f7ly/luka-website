@@ -17,7 +17,7 @@ const publicScript=readdirSync(new URL('../public/js/',import.meta.url)).filter(
 const ticketScript=read('public/ticket.js');
 const profileCss=read('public/css/profile.css');
 const inviteHtml=read('public/accept-invite.html');
-const migration=read('supabase/migrations/20261107000200_studio_team_access.sql');
+const migration=read('supabase/migrations/20261107121151_studio_team_access.sql');
 const pkg=JSON.parse(read('package.json'));
 
 assert.ok(!publicHtml.includes('id="email"')&&worker.includes("const email = ''; // Public tickets no longer collect email."),'Public ticket submission must not collect email while preserving legacy DB compatibility.');

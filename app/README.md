@@ -9,7 +9,7 @@ alerts use `/api/app/*` on the same server (see `src/worker/app-api.js`).
 
 ## One-time server setup
 
-Run `supabase/migrations/20261201000100_listener_app.sql` in the Supabase SQL editor.
+Run `supabase/migrations/20261201204428_listener_app.sql` in the Supabase SQL editor.
 Until then the app works without accounts (likes stay on the phone).
 
 ## Building
