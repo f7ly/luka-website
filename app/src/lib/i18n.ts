@@ -142,6 +142,8 @@ const words = {
   studioFromLinkHint: ['A song, a playlist or an album from YouTube or YouTube Music.', 'أغنية أو قائمة أو ألبوم من يوتيوب أو يوتيوب ميوزك.'],
   studioUploadNew: ['Upload a file', 'ارفع ملف'],
   studioLinkAdded: ['{n} added.', 'انضاف {n}.'],
+  studioLinkReadyOne: ['“{title}” is already in LuKa with its sound.', '«{title}» موجودة في LuKa وصوتها جاهز.'],
+  studioLinkReady: ['{n} already in LuKa with their sound.', '{n} موجودة وصوتها جاهز.'],
   studioLinkAlready: ['{n} were already there.', '{n} موجودة من قبل.'],
   studioLinkOther: ['{n} belong to another artist.', '{n} تابعة لفنان ثاني.'],
   studioLinkPulling: ['The sound is being pulled now; it is ready in a few minutes.', 'الصوت ينسحب الحين، يجهز خلال دقايق.'],

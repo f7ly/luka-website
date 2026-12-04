@@ -850,7 +850,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const data = await body(request);
         try {
           const result = await addFromLink(env, db, aid, data.url, { release: Boolean(data.release) });
-          if (Number(artist.audio_ok) && (result.added || result.already)) later(ctx, kickPuller(env));
+          if (Number(artist.audio_ok) && result.waiting) later(ctx, kickPuller(env));
           return reply({ ...result, audioOk: Boolean(Number(artist.audio_ok)) });
         } catch (e) { return fail(e.message || 'Could not read that link.', 400); }
       }
@@ -1516,7 +1516,7 @@ export async function handleAppAdmin(request, env, url, role) {
       if (!artist) return json({ error: 'Not found.' }, 404);
       try {
         const result = await addFromLink(env, db, id, data.url, { release: Boolean(data.release) });
-        if (Number(artist.audio_ok) && (result.added || result.already)) await kickPuller(env);
+        if (Number(artist.audio_ok) && result.waiting) await kickPuller(env);
         return json({ ...result, audioOk: Boolean(Number(artist.audio_ok)) });
       } catch (e) { return json({ error: e.message || 'Could not read that link.' }, 400); }
     }
@@ -1900,7 +1900,7 @@ async function addFromLink(env, db, artistId, link, { release = false } = {}) {
   videos = videos.filter((v) => !unwantedTitle(v.title)).slice(0, 200);
   if (!videos.length) throw new Error('Nothing to add: Shorts, live streams and festival or play recordings are left out.');
   const ids = videos.map((v) => v.id);
-  const existing = (await db.select('app_tracks', 'select=id,artist_id,youtube_id&youtube_id=in.(' + ids.map((id) => '"' + id + '"').join(',') + ')')) || [];
+  const existing = (await db.select('app_tracks', 'select=id,artist_id,youtube_id,title,media_url,published&youtube_id=in.(' + ids.map((id) => '"' + id + '"').join(',') + ')')) || [];
   const fresh = videos.filter((v) => !existing.some((e) => e.youtube_id === v.id));
   // Titles and the sharpest covers for single links (playlists already carry them).
   const details = env.YOUTUBE_API_KEY && fresh.length ? await videoDetails(env, fresh.map((v) => v.id)).catch(() => ({})) : {};
@@ -1928,7 +1928,11 @@ async function addFromLink(env, db, artistId, link, { release = false } = {}) {
   const mine = existing.filter((e) => Number(e.artist_id) === Number(artistId)).map((e) => e.id);
   if (mine.length) await db.update('app_tracks', 'id=in.(' + mine.join(',') + ')&or=(media_url.is.null,media_url.eq.)', { audio_tries: 0, audio_error: '' }, { returning: false }).catch(() => {});
   await db.update('app_artists', 'id=eq.' + Number(artistId), { audio_priority: new Date().toISOString() }, { returning: false }).catch(() => {});
-  return { added: created.length, already: mine.length, other: existing.length - mine.length, ids: created.map((r) => r.id) };
+  const mineRows = existing.filter((e) => Number(e.artist_id) === Number(artistId));
+  const ready = mineRows.filter((e) => e.media_url).length;
+  // Already there with its sound and showing: nothing to pull, say so plainly (with the title when it is one song).
+  if (mineRows.some((e) => !Number(e.published))) await db.update('app_tracks', 'id=in.(' + mineRows.map((e) => e.id).join(',') + ')', { published: 1 }, { returning: false }).catch(() => {});
+  return { added: created.length, already: mineRows.length, ready, waiting: mineRows.length - ready + created.length, other: existing.length - mineRows.length, title: mineRows.length === 1 && !created.length ? mineRows[0].title : '', ids: created.map((r) => r.id) };
 }
 
 /** Links saved for an artist: channels (main, Topic) and playlists (albums, releases), one per line. */
