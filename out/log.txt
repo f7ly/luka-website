@@ -1,0 +1,19 @@
+artists 27 tracks 4000 chart 49
+mark intro frame 1 sec 0.00
+mark home frame 321 sec 10.67
+mark play frame 541 sec 18.00
+tap top1 ok
+mark player frame 581 sec 19.33
+tap mini ok
+mark fire frame 711 sec 23.67
+tap fire ok
+mark close frame 766 sec 25.50
+mark artists frame 801 sec 26.67
+tap artists-chip ok
+mark artist Rashed AlMajid | راشد الماجد frame 916 sec 30.50
+tap artist ok
+tap follow FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark top50 frame 1066 sec 35.50
+tap showall ok
+mark top50-film frame 1066 sec 35.50
+mark end frame 1196 sec 39.83
