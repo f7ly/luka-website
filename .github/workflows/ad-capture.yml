@@ -1,0 +1,23 @@
+name: ad-capture
+on:
+  push:
+    branches: [ad-capture]
+    paths: ['capture.js', '.github/workflows/ad-capture.yml']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i playwright@1 && npx playwright install --with-deps chromium
+      - run: node capture.js
+      - name: Encode and save
+        run: |
+          ffmpeg -y -loglevel error -framerate 30 -i out/frames/%05d.jpg -c:v libx264 -crf 14 -preset slow -pix_fmt yuv420p out/app.mp4
+          rm -rf out/frames
+          git config user.name "ad-capture"; git config user.email "ad-capture@users.noreply.github.com"
+          git add -f out; git commit -qm "Capture output"; git push -q origin HEAD:ad-capture
