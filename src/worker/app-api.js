@@ -241,8 +241,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/shorts' && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const items = ((await body(request)).items || []).slice(0, 500).map((x) => ({ id: Number(x.id), youtubeId: String(x.youtubeId || ''), short: x.short === true ? true : x.short === false ? false : null })).filter((x) => x.id && x.youtubeId);
-      await markShorts(db, items);
-      return reply({ saved: items.filter((x) => x.short !== null).length, shorts: items.filter((x) => x.short).length });
+      return reply(await markShorts(db, items));
     }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes
     // (channel link, or the YouTube Music / Topic link when there is no channel) and saves them here.
@@ -1500,11 +1499,19 @@ async function youtubeShort(id) {
 
 /** Saves what was found out about upright videos: real Shorts leave the app and are remembered. */
 async function markShorts(db, results) {
-  for (const { id, youtubeId, short } of results) {
-    if (short === null || short === undefined) continue;
-    await db.update('app_tracks', 'id=eq.' + Number(id), short ? { short_checked: true, published: 0 } : { short_checked: true }, { returning: false }).catch(() => {});
-    if (short) await db.upsert('app_skipped_videos', [{ youtube_id: youtubeId, reason: 'short' }], { onConflict: 'youtube_id', returning: false }).catch(() => {});
+  // In three requests whatever the number (the Worker may only make a limited number of requests).
+  const known = results.filter((x) => x.short === true || x.short === false);
+  const shorts = known.filter((x) => x.short);
+  const kept = known.filter((x) => !x.short);
+  for (let i = 0; i < shorts.length; i += 150) {
+    const part = shorts.slice(i, i + 150);
+    await db.update('app_tracks', 'id=in.(' + part.map((x) => Number(x.id)).join(',') + ')', { short_checked: true, published: 0 }, { returning: false });
+    await db.upsert('app_skipped_videos', part.map((x) => ({ youtube_id: x.youtubeId, reason: 'short' })), { onConflict: 'youtube_id', returning: false });
   }
+  for (let i = 0; i < kept.length; i += 150) {
+    await db.update('app_tracks', 'id=in.(' + kept.slice(i, i + 150).map((x) => Number(x.id)).join(',') + ')', { short_checked: true }, { returning: false });
+  }
+  return { shorts: shorts.length, kept: kept.length };
 }
 
 export async function syncAllArtists(env) {
