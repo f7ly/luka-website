@@ -61,31 +61,33 @@ async function listenerFrom(request, db) {
 
 const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)) });
 
-// @usernames: letters, numbers, dot and underscore; one name for one listener or artist.
-const USERNAME = /^[a-z0-9](?:[a-z0-9._]{1,22})[a-z0-9]$/;
+// @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
+const USERNAME_MAX = 10;
+const USERNAME = /^(?=.{1,10}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
 function usernameBase(name) {
   const low = String(name || '').toLowerCase();
   const latin = low.replace(/[^a-z0-9 ._]+/g, ' ');
   const AR = { 'ا': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'th', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'h', 'أ': 'a', 'إ': 'e', 'آ': 'a' };
   const raw = /[a-z]{2}/.test(latin) ? latin : [...low].map((c) => AR[c] ?? c).join('');
-  return raw.replace(/[^a-z0-9._]+/g, '').replace(/^[._]+|[._]+$/g, '').slice(0, 20);
+  return raw.replace(/[^a-z0-9._]+/g, '').slice(0, USERNAME_MAX).replace(/^[._]+|[._]+$/g, '');
 }
 async function usernameTaken(db, name, exceptListener = 0) {
   const n = encodeURIComponent(name);
   const [a, b] = await Promise.all([
-    db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
-    db.select('app_artists', 'select=id&username=ilike.' + n + '&limit=1').catch(() => []),
+    db.select('app_listeners', 'select=id&username=eq.' + n + '&limit=2').catch(() => []),
+    db.select('app_artists', 'select=id&username=eq.' + n + '&limit=1').catch(() => []),
   ]);
   return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).length > 0;
 }
 async function freeUsername(db, name, fallback = 'listener') {
   let base = usernameBase(name);
-  if (base.length < 3) base = fallback;
+  if (!base) base = fallback;
   for (let i = 0; i < 50; i++) {
-    const candidate = i ? base + i : base;
+    const tail = i ? String(i) : '';
+    const candidate = base.slice(0, USERNAME_MAX - tail.length).replace(/[._]+$/, '') + tail;
     if (!(await usernameTaken(db, candidate))) return candidate;
   }
-  return base + Date.now().toString(36);
+  return Date.now().toString(36).slice(-USERNAME_MAX);
 }
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
@@ -677,6 +679,14 @@ export async function handleAppApi(request, env, url, ctx) {
       await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
     }
     const me = Number(listener.id);
+    // Live check while typing a new @username: is it free for this account?
+    if (path === '/api/app/username/check' && method === 'GET') {
+      const handle = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
+      if (!USERNAME.test(handle)) return reply({ username: handle, available: false, reason: 'invalid' });
+      if (handle === String(listener.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
+      const taken = await usernameTaken(db, handle, me);
+      return reply({ username: handle, available: !taken, reason: taken ? 'taken' : '' });
+    }
 
     if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });
     if (path === '/api/app/me' && method === 'PATCH') {
@@ -690,7 +700,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (data.avatar === '') patch.avatar_url = '';
       if (data.username !== undefined) {
         const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
-        if (!USERNAME.test(handle)) return fail('Usernames are 3 to 24 letters or numbers (dots and _ allowed inside).', 400);
+        if (!USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).', 400);
         if (handle !== String(listener.username || '').toLowerCase() && (await usernameTaken(db, handle, me))) return fail('That username is taken.', 409);
         patch.username = handle;
       }
