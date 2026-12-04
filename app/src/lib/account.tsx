@@ -166,7 +166,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const call = (path: string, options: { method?: string; body?: unknown } = {}) => api(path, { ...options, token });
     return {
       ready, saved,
-      asArtist, setAsArtist,
+      // An account that runs an artist page is always that artist.
+      asArtist: Boolean(listener?.artist), setAsArtist,
       switchTo: async (next, artistMode = false) => {
         if (!next) return false;
         try { await api('/api/app/me', { token: next }); }
