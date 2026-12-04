@@ -1,0 +1,15 @@
+artists 27 tracks 4000 chart 49
+mark intro frame 1 sec 0.00
+mark home frame 321 sec 10.67
+mark play frame 541 sec 18.00
+tap top1 FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark player frame 541 sec 18.00
+tap mini FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark fire frame 541 sec 18.00
+tap fire FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark close frame 541 sec 18.00
+mark artists frame 576 sec 19.17
+tap artists-chip FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark artist Rashed AlMajid | راشد الماجد frame 576 sec 19.17
+tap artist FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark end frame 576 sec 19.17
