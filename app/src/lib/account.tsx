@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { API_BASE, ApiError, api } from './api';
+import { preloadProfileCounts } from './profileCounts';
 import { useSettings } from './settings';
 
 export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean };
@@ -82,6 +83,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         api('/api/app/playlists', { token: current }),
       ]);
       setListener((old) => (old && JSON.stringify(old) === JSON.stringify(me.listener) ? old : me.listener));
+      // Follower numbers ready before the profile is opened.
+      if (me.listener?.id) preloadProfileCounts(me.listener.id);
       // Keep the copy on "Who's listening?" fresh (name, photo, blue badge).
       setSaved((list) => {
         if (list.every((entry) => entry.token !== current || JSON.stringify(entry.listener) === JSON.stringify(me.listener))) return list;
