@@ -692,6 +692,14 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
 
+    // LuKa for Artists: the invite code from LuKa Studio shows which artist page it opens.
+    if (path === '/api/app/artist/invite' && method === 'GET') {
+      const code = String(url.searchParams.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      if (code.length < 6) return fail('Enter the invite code.', 400);
+      const artist = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&invite_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
+      if (!artist) return fail('That invite code is wrong or was already used.', 404);
+      return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: Boolean(Number(artist.verified) || Number(artist.owner)), owner: Boolean(Number(artist.owner)) } });
+    }
     // Live check while typing a new @username: is it free for this account?
     if (path === '/api/app/username/check' && method === 'GET') {
       const handle = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
@@ -709,7 +717,66 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     const me = Number(listener.id);
 
-    if (path === '/api/app/me' && method === 'GET') return reply({ listener: publicListener(listener) });
+    if (path === '/api/app/me' && method === 'GET') {
+      const mine = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&order=id.asc&limit=1').catch(() => []))?.[0];
+      return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0 } });
+    }
+    // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
+    if (path === '/api/app/artist/claim' && method === 'POST') {
+      const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      const artist = code.length >= 6 ? (await db.select('app_artists', 'select=id&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
+      if (!artist) return fail('That invite code is wrong or was already used.', 404);
+      await db.update('app_artists', 'id=eq.' + Number(artist.id), { account_id: me, invite_code: null }, { returning: false });
+      return reply({ artistId: Number(artist.id) });
+    }
+    // The artist's own page in the app: numbers, about, picture and audio permission.
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover))?$/);
+    if (studioMatch) {
+      const artist = (await db.select('app_artists', 'select=*&account_id=eq.' + me + '&order=id.asc&limit=1'))?.[0];
+      if (!artist) return fail('This account is not linked to an artist page.', 403);
+      const aid = Number(artist.id);
+      if (!studioMatch[1] && method === 'GET') {
+        const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
+        const [followers, monthly, plays, tracks] = await Promise.all([
+          db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).then((r) => (r || []).length).catch(() => 0),
+          db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + aid + '&limit=1').then((r) => Number(r?.[0]?.listeners) || 0).catch(() => 0),
+          db.select('app_plays', 'select=day,device_hash&artist_id=eq.' + aid + '&day=gte.' + since + '&limit=50000').then((r) => r || []).catch(() => []),
+          db.select('app_tracks', 'select=id,kind&artist_id=eq.' + aid + '&published=eq.1').then((r) => r || []).catch(() => []),
+        ]);
+        // Listeners per day over the last 4 weeks (one phone counts once a day).
+        const days = [];
+        for (let i = 27; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+        const perDay = Object.fromEntries(days.map((d) => [d, new Set()]));
+        const everyone = new Set();
+        for (const p of plays) { perDay[p.day]?.add(p.device_hash); everyone.add(p.device_hash); }
+        return reply({
+          artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: Boolean(Number(artist.verified)), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
+          stats: { followers, monthly: Math.max(monthly, everyone.size), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: perDay[days[27]].size },
+          daily: days.map((d) => ({ day: d, listeners: perDay[d].size })),
+        });
+      }
+      if (!studioMatch[1] && method === 'PATCH') {
+        const data = await body(request);
+        const patch = {};
+        if (data.bio !== undefined) patch.bio = text(data.bio, 1500);
+        if (data.audioOk !== undefined) patch.audio_ok = data.audioOk ? 1 : 0;
+        if (!Object.keys(patch).length) return fail('Nothing to change.');
+        await db.update('app_artists', 'id=eq.' + aid, patch, { returning: false });
+        return reply({ ok: true });
+      }
+      if (studioMatch[1] && method === 'POST') {
+        const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }[type];
+        if (!ext) return fail('Send a photo.', 415);
+        const bytes = await request.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) return fail('The photo is too big.', 413);
+        const key = `artists/${aid}-${studioMatch[1]}-${crypto.randomUUID()}.${ext}`;
+        await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
+        const field = studioMatch[1] === 'cover' ? 'cover_url' : 'avatar_url';
+        await db.update('app_artists', 'id=eq.' + aid, { [field]: `/media/${key}` }, { returning: false });
+        return reply({ url: mediaUrl(env, url, `/media/${key}`) });
+      }
+    }
     if (path === '/api/app/me' && method === 'PATCH') {
       const data = await body(request);
       const patch = {};
@@ -1236,7 +1303,9 @@ export async function handleAppAdmin(request, env, url, role) {
         db.select('app_artists', 'select=*&order=sort_order.asc,created_at.asc'),
         db.select('app_tracks', 'select=artist_id,published'),
       ]);
-      return json({ artists: (artists || []).map((a) => ({ ...a, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
+      const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
+      const accounts = accountIds.length ? (await db.select('app_listeners', 'select=id,name,username&id=in.(' + accountIds.join(',') + ')').catch(() => [])) || [] : [];
+      return json({ artists: (artists || []).map((a) => ({ ...a, account: accounts.find((x) => Number(x.id) === Number(a.account_id)) || null, tracks: (tracks || []).filter((t) => t.artist_id === a.id).length, live: (tracks || []).filter((t) => t.artist_id === a.id && Number(t.published)).length })) });
     }
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
@@ -1257,6 +1326,19 @@ export async function handleAppAdmin(request, env, url, role) {
       const drafts = (await db.select('app_tracks', `select=id&artist_id=eq.${id}&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)`)) || [];
       if (drafts.length) await db.update('app_tracks', `artist_id=eq.${id}&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)`, { published: 1 }, { returning: false });
       return json({ published: drafts.length });
+    }
+    // LuKa for Artists: a one-time invite code that links an artist's own account to their page.
+    const inviteMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/(invite|unlink)$/);
+    if (inviteMatch && request.method === 'POST') {
+      const id = Number(inviteMatch[1]);
+      if (inviteMatch[2] === 'unlink') {
+        await db.update('app_artists', 'id=eq.' + id, { account_id: null, invite_code: null }, { returning: false });
+        return json({ ok: true });
+      }
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => letters[b % letters.length]).join('');
+      await db.update('app_artists', 'id=eq.' + id, { invite_code: code }, { returning: false });
+      return json({ code });
     }
     const artistMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)(\/sync)?$/);
     if (artistMatch) {

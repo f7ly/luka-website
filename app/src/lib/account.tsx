@@ -7,7 +7,7 @@ import { API_BASE, ApiError, api } from './api';
 import { preloadProfileCounts } from './profileCounts';
 import { useSettings } from './settings';
 
-export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean };
+export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
 export type Saved = { token: string; listener: Listener };
 

@@ -76,6 +76,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           <View style={{ marginTop: 14 }}>
             {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
             {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
+            {item('mic-outline', t('forArtistsMenu'), () => router.push(me.artistId ? '/studio' : '/for-artists'))}
             {item('settings-outline', t('settingsPrivacy'), () => router.push('/settings'))}
           </View>
         </Animated.View>

@@ -17,13 +17,12 @@ export default function Welcome() {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
-      <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'center' }}>
-        {/* Adding another account while signed in: a way back to the app. */}
+      {/* Back on one side, language and light/dark on the other (like the log-in screen). */}
+      <Animated.View entering={FadeIn.duration(700)} style={{ paddingTop: insets.top + 10, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: signedIn ? 'space-between' : 'flex-end', height: insets.top + 54 }}>
         {signedIn ? (
           <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace(account.listener ? '/' : '/who'))} label={t('back')} />
         ) : null}
         <LookSwitch />
-        {signedIn ? <View style={{ width: 44 }} /> : null}
       </Animated.View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 40 }}>
         <Animated.View entering={FadeIn.duration(600)}>
@@ -42,6 +41,10 @@ export default function Welcome() {
         <Press onPress={() => router.push('/account')} scaleTo={0.96}
           style={{ height: 54, borderRadius: 27, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={16} style={{ textAlign: 'center' }}>{t('logIn')}</T>
+        </Press>
+        {/* LuKa for Artists: artists open their own page with the code from LuKa Studio. */}
+        <Press onPress={() => router.push('/for-artists')} scaleTo={0.96} hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16, marginTop: 4 }}>
+          <T weight="bold" size={14} muted style={{ textAlign: 'center' }}>{t('forArtists')}</T>
         </Press>
       </Animated.View>
     </View>
