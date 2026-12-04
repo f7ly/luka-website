@@ -190,12 +190,13 @@ export async function handleAppApi(request, env, url, ctx) {
       const place = new Map(okArtists.map((id, i) => [id, i]));
       const ordered = lists.filter((list) => list.length)
         .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || place.get(a[0].artist_id) - place.get(b[0].artist_id));
-      // Several pullers at once (?slot=0..slots-1): each takes one whole artist of its own, so two
-      // pullers never work on the same artist or song.
-      const slots = Math.min(12, Math.max(0, Number(url.searchParams.get('slots')) || 0));
+      // Several pullers at once (?slot=0..slots-1): they share the one ordered list song by song
+      // (puller k takes songs k, k+N, k+2N…), so all of them work on the first artists in order,
+      // none sits idle while one artist has hundreds left, and no song is taken twice.
+      const slots = Math.min(20, Math.max(0, Number(url.searchParams.get('slots')) || 0));
       if (slots) {
         const slot = Math.max(0, Number(url.searchParams.get('slot')) || 0);
-        const mine = ordered[slot] || [];
+        const mine = ordered.flat().filter((_, k) => k % slots === slot);
         return reply({ tracks: mine, artistId: mine[0]?.artist_id || null, artists: ordered.length });
       }
       // total: every song still waiting (the list itself stops at 300), so a run can tell it got somewhere.

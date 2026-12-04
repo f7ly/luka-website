@@ -15,6 +15,9 @@ on:
         type: boolean
         required: false
         default: false
+  schedule:
+    # Backup timer: the server starts it every hour too.
+    - cron: '41 * * * *'
 
 permissions:
   contents: read
