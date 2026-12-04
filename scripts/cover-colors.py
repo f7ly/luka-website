@@ -75,10 +75,6 @@ def upright_covers():
 
 
 def run():
-    try:
-        upright_covers()
-    except Exception as error:
-        print('upright covers skipped:', error)
     todo = call('/api/app/colors/pending')['tracks']
     print('Covers without a colour:', len(todo))
     done = []

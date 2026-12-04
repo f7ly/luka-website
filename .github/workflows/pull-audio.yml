@@ -51,10 +51,11 @@ jobs:
         with:
           sparse-checkout: scripts
 
-      - name: Cover colours for the player
+      - name: Covers (bars cut off, exact shape) and their colours
         if: matrix.slot == 0
         run: |
           python3 -m pip install -q pillow
+          python3 scripts/cover-fit.py || echo "Covers will be checked again next run."
           python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
 
       - name: Pull and upload

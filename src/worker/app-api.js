@@ -287,6 +287,32 @@ export async function handleAppApi(request, env, url, ctx) {
       for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { artwork_url: item.artwork_url, color: '' }, { returning: false });
       return reply({ saved: items.length });
     }
+    // Cover checker (workflow): each YouTube cover is looked at once. Black bars are cut off and the
+    // clean picture is kept in storage with its exact shape, so the app shows it without guessing.
+    if (path === '/api/app/covers/fit/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,artwork_url&youtube_id=neq.&cover_checked=eq.false&published=eq.1&order=id.desc&limit=400');
+      return reply({ tracks: rows || [] });
+    }
+    const fitMatch = path.match(/^\/api\/app\/covers\/fit\/(\d+)(\/ok)?$/);
+    if (fitMatch && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const id = Number(fitMatch[1]);
+      const ratio = Math.round(Number(url.searchParams.get('ratio')) * 1000) / 1000;
+      if (!(ratio > 0.2 && ratio < 5)) return fail('Bad shape.', 400);
+      if (fitMatch[2]) {
+        // Nothing to cut: only the exact shape is saved.
+        await db.update('app_tracks', 'id=eq.' + id, { artwork_ratio: ratio, cover_checked: true }, { returning: false });
+        return reply({ ok: true });
+      }
+      if (!/^image\/jpeg/.test(request.headers.get('content-type') || '')) return fail('JPEG only.', 415);
+      const bytes = await request.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 3 * 1024 * 1024) return fail('Too big.', 413);
+      const key = `covers/track-${id}-${crypto.randomUUID().slice(0, 8)}.jpg`;
+      await createSupabaseStorage(env).upload(key, bytes, { contentType: 'image/jpeg' });
+      await db.update('app_tracks', 'id=eq.' + id, { artwork_url: '/media/' + key, artwork_ratio: ratio, color: '', cover_checked: true }, { returning: false });
+      return reply({ ok: true, url: '/media/' + key });
+    }
     // Cover colours for the player background, worked out by the same workflow.
     if (path === '/api/app/colors/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
