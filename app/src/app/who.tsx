@@ -17,8 +17,8 @@ export default function Who() {
   // Names, photos and the blue badge may have changed in LuKa Studio since.
   useEffect(() => { account.refreshSaved().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = async (token: string, email: string) => {
-    const ok = await account.switchTo(token);
+  const open = async (token: string, email: string, asArtist = false) => {
+    const ok = await account.switchTo(token, asArtist);
     if (ok) router.replace('/');
     else router.push({ pathname: '/account', params: { email } });
   };
@@ -42,6 +42,19 @@ export default function Who() {
               {entry.listener.verified ? <VerifiedBadge size={15} /> : null}
             </View>
           </Press>
+          {/* The artist page linked to this account shows as its own account, like a listener. */}
+          {entry.listener.artist ? (
+            <Press haptic onPress={() => open(entry.token, entry.listener.email, true)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center', marginTop: 22 }]}>
+              <Avatar name={entry.listener.artist.name} uri={entry.listener.artist.avatar || undefined} size={64} />
+              <View style={{ flexShrink: 1, gap: 2 }}>
+                <View style={[row, { gap: 6, alignItems: 'center' }]}>
+                  <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.artist.name}</T>
+                  {entry.listener.artist.verified ? <VerifiedBadge size={15} owner={entry.listener.artist.owner} /> : null}
+                </View>
+                <T muted size={13}>{t('artistAccount')}</T>
+              </View>
+            </Press>
+          ) : null}
         </Animated.View>
       ))}
       <Press haptic onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>

@@ -71,14 +71,16 @@ function usernameBase(name) {
   const raw = /[a-z]{2}/.test(latin) ? latin : [...low].map((c) => AR[c] ?? c).join('');
   return raw.replace(/[^a-z0-9._]+/g, '').slice(0, USERNAME_MAX).replace(/^[._]+|[._]+$/g, '');
 }
-async function usernameTaken(db, name, exceptListener = 0) {
+async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
   const n = encodeURIComponent(name);
   const [a, b] = await Promise.all([
     db.select('app_listeners', 'select=id&username=eq.' + n + '&limit=2').catch(() => []),
-    db.select('app_artists', 'select=id&username=eq.' + n + '&limit=1').catch(() => []),
+    db.select('app_artists', 'select=id&username=eq.' + n + '&limit=2').catch(() => []),
   ]);
-  return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).length > 0;
+  return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist));
 }
+// Artists (verified pages) may keep longer @usernames, up to 24.
+const ARTIST_USERNAME = /^(?=.{1,24}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
 async function freeUsername(db, name, fallback = 'listener') {
   let base = usernameBase(name);
   if (!base) base = fallback;
@@ -96,7 +98,12 @@ async function emailFor(db, input) {
   const handle = value.replace(/^@/, '');
   if (!handle || handle.length > 24) return '';
   const rows = await db.select('app_listeners', 'select=email&username=eq.' + encodeURIComponent(handle) + '&limit=1').catch(() => []);
-  return String(rows?.[0]?.email || '').toLowerCase();
+  if (rows?.[0]?.email) return String(rows[0].email).toLowerCase();
+  // An artist's @username opens the account linked to the artist page.
+  const artist = (await db.select('app_artists', 'select=account_id&username=eq.' + encodeURIComponent(handle) + '&account_id=not.is.null&limit=1').catch(() => []))?.[0];
+  if (!artist) return '';
+  const owner = (await db.select('app_listeners', 'select=email&id=eq.' + Number(artist.account_id) + '&limit=1').catch(() => []))?.[0];
+  return String(owner?.email || '').toLowerCase();
 }
 const maskEmail = (email) => String(email).replace(/^(.)(.*)(.@.*)$/, (_, a, mid, b) => a + '*'.repeat(Math.min(mid.length, 6)) + b);
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
@@ -459,7 +466,9 @@ export async function handleAppApi(request, env, url, ctx) {
       const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email, username or password.', 401);
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+      const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
+      const asArtist = !typed.includes('@') && typed !== String(listener.username || '').toLowerCase();
+      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
     }
 
     // Sign in with a 6-digit code sent by email (Supabase Auth sends the email).
@@ -484,7 +493,9 @@ export async function handleAppApi(request, env, url, ctx) {
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
         listener = created[0];
       }
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+      const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
+      const asArtist = !typed.includes('@') && typed !== String(listener.username || '').toLowerCase();
+      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
     }
 
     // Sign in with Apple: the app sends Apple's signed token; we check it against Apple's keys.
@@ -718,8 +729,9 @@ export async function handleAppApi(request, env, url, ctx) {
     const me = Number(listener.id);
 
     if (path === '/api/app/me' && method === 'GET') {
-      const mine = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&order=id.asc&limit=1').catch(() => []))?.[0];
-      return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0 } });
+      const mine = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&account_id=eq.' + me + '&order=id.asc&limit=1').catch(() => []))?.[0];
+      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)) } : null;
+      return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist } });
     }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
@@ -730,11 +742,28 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover))?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks)(?:\/(\d+))?)?$/);
     if (studioMatch) {
       const artist = (await db.select('app_artists', 'select=*&account_id=eq.' + me + '&order=id.asc&limit=1'))?.[0];
       if (!artist) return fail('This account is not linked to an artist page.', 403);
       const aid = Number(artist.id);
+      // The artist's own frequencies and releases: rename, show or hide.
+      if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
+        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,youtube_id&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        return reply({ tracks: rows.map((r) => ({ id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)), artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || '' })) });
+      }
+      if (studioMatch[1] === 'tracks' && studioMatch[2] && method === 'PATCH') {
+        const tid = Number(studioMatch[2]);
+        const own = (await db.select('app_tracks', 'select=id&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
+        if (!own) return fail('Not found.', 404);
+        const data = await body(request);
+        const patch = {};
+        if (data.title !== undefined) { const title = text(data.title, 200); if (!title) return fail('Write a title.'); patch.title = title; }
+        if (data.published !== undefined) patch.published = data.published ? 1 : 0;
+        if (!Object.keys(patch).length) return fail('Nothing to change.');
+        await db.update('app_tracks', 'id=eq.' + tid, patch, { returning: false });
+        return reply({ ok: true });
+      }
       if (!studioMatch[1] && method === 'GET') {
         const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
         const [followers, monthly, plays, tracks] = await Promise.all([
@@ -760,11 +789,17 @@ export async function handleAppApi(request, env, url, ctx) {
         const patch = {};
         if (data.bio !== undefined) patch.bio = text(data.bio, 1500);
         if (data.audioOk !== undefined) patch.audio_ok = data.audioOk ? 1 : 0;
+        if (data.username !== undefined) {
+          const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
+          if (!ARTIST_USERNAME.test(handle)) return fail('Usernames are letters or numbers (dots and _ allowed inside).', 400);
+          if (handle !== String(artist.username || '') && (await usernameTaken(db, handle, me, aid))) return fail('That username is taken.', 409);
+          patch.username = handle;
+        }
         if (!Object.keys(patch).length) return fail('Nothing to change.');
         await db.update('app_artists', 'id=eq.' + aid, patch, { returning: false });
         return reply({ ok: true });
       }
-      if (studioMatch[1] && method === 'POST') {
+      if ((studioMatch[1] === 'avatar' || studioMatch[1] === 'cover') && method === 'POST') {
         const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
         const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }[type];
         if (!ext) return fail('Send a photo.', 415);

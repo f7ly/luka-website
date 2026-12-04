@@ -27,6 +27,8 @@ export default function Profile() {
     preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); });
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
+  // As the artist, "profile" is the artist's own page.
+  if (account.asArtist && me.artist) { router.replace('/studio'); return null; }
 
   return (
     <Page inTabs={false} top={false}>
