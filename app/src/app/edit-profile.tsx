@@ -21,12 +21,15 @@ export default function EditProfile() {
   // A picture picked on the phone waits here until Save; '' means "remove".
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The saved @username fills the box as soon as it arrives.
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { if (!touched && me?.username) setHandle(me.username); }, [me?.username, touched]);
   // Live @username check while typing: '' | checking | free | taken | invalid | mine.
   const [check, setCheck] = useState<'' | 'checking' | 'free' | 'taken' | 'invalid' | 'mine'>('');
   const wantedHandle = handle.trim().replace(/^@/, '').toLowerCase();
   useEffect(() => {
     if (!me) return;
-    if (!wantedHandle) { setCheck('invalid'); return; }
+    if (!wantedHandle) { setCheck(me.username ? 'invalid' : ''); return; }
     if (wantedHandle === (me.username || '')) { setCheck('mine'); return; }
     if (!/^(?=.{1,10}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/.test(wantedHandle)) { setCheck('invalid'); return; }
     setCheck('checking');
@@ -125,7 +128,7 @@ export default function EditProfile() {
           <T muted size={18}>@</T>
           <TextInput
             value={handle}
-            onChangeText={(v) => setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 10))}
+            onChangeText={(v) => { setTouched(true); setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 10)); }}
             maxLength={10}
             autoCapitalize="none"
             autoCorrect={false}

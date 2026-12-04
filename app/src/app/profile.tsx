@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { countsCache } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
 import { useEffect, useState } from 'react';
 import { api, API_BASE } from '../lib/api';
@@ -19,10 +20,15 @@ export default function Profile() {
   const me = account.listener;
   const onProfile = account.playlists.filter((x) => x.on_profile !== 0);
   // Followers and following, like Spotify (read again each time the page opens).
-  const [counts, setCounts] = useState<{ followers: number; following: number } | null>(null);
+  // The last numbers show straight away; fresh ones replace them a moment later.
+  const [counts, setCounts] = useState<{ followers: number; following: number } | null>(me ? countsCache.get(me.id) || null : null);
   useEffect(() => {
     if (!me) return;
-    api<{ person: { followers: number; following: number } }>(`/api/app/people/${me.id}`).then((d) => setCounts({ followers: d.person.followers || 0, following: d.person.following || 0 })).catch(() => {});
+    api<{ person: { followers: number; following: number } }>(`/api/app/people/${me.id}`).then((d) => {
+      const next = { followers: d.person.followers || 0, following: d.person.following || 0 };
+      countsCache.set(me.id, next);
+      setCounts(next);
+    }).catch(() => {});
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
 

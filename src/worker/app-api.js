@@ -55,7 +55,7 @@ async function listenerFrom(request, db) {
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + encodeURIComponent(await sha256(token)) + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
-  const people = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
+  const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
   return people?.[0] || null;
 }
 
@@ -440,7 +440,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
-      const rows = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const rows = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1');
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email or password.', 401);
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
@@ -461,7 +461,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
       if (!checked.ok) return fail('That code is wrong or has expired.', 401);
-      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
@@ -476,7 +476,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const claims = await verifyAppleToken(String(data.identityToken || ''), env);
       if (!claims) return fail('Apple sign-in could not be confirmed.', 401);
       const email = text(claims.email || `${claims.sub}@apple.lukahere`, 254).toLowerCase();
-      const found = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
+      const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
         const name = text(data.name, 60) || 'LuKa listener';
@@ -551,7 +551,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const rows = await db.select('app_devices', 'select=listener_id,last_seen&device_hash=eq.' + encodeURIComponent(deviceHash) + '&order=last_seen.desc&limit=12');
       const ids = (rows || []).map((row) => Number(row.listener_id));
       if (!ids.length) return reply({ accounts: [] });
-      const people = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&id=in.(' + ids.join(',') + ')');
+      const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')');
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map(publicListener) });
     }
@@ -606,9 +606,12 @@ export async function handleAppApi(request, env, url, ctx) {
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
-      const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + id + '&limit=1'))?.[0];
+      // Everything in one go so the profile opens fast.
+      const [person, viewer] = await Promise.all([
+        db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + id + '&limit=1').then((r) => r?.[0]),
+        request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
+      ]);
       if (!person) return fail('Not found.', 404);
-      const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const [lists, followers, followingPeople, followingArtists, mine] = await Promise.all([
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
@@ -944,7 +947,7 @@ export async function artistSharePage(env, url, id) {
 /** A listener's profile shared from the app: app.lukahere.com/u/<id>. */
 export async function personSharePage(env, url, id) {
   const db = createSupabase(env);
-  const person = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
+  const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(id) + '&limit=1'))?.[0];
   const lists = person ? (await db.select('app_playlists', 'select=id,name&listener_id=eq.' + Number(id) + '&on_profile=eq.1&order=created_at.desc&limit=30')) || [] : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
@@ -1179,7 +1182,7 @@ export async function handleAppAdmin(request, env, url, role) {
     }
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
       const [listeners, tokens, likes, lists] = await Promise.all([
-        db.select('app_listeners', 'select=id,email,name,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
+        db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&order=created_at.desc&limit=500'),
         db.select('app_push_tokens', 'select=token'),
         db.select('app_likes', 'select=item_id'),
         db.select('app_playlists', 'select=id'),
