@@ -101,7 +101,7 @@ export default function Home() {
     if (!account.token) { setPosts([]); return; }
     api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
   }, [account.token, account.follows.length]);
-  const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)), [top, catalog.tracks]);
+  const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 50), [top, catalog.tracks]);
 
   const section = (id: SectionId) => {
     switch (id) {

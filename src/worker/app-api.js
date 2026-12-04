@@ -787,6 +787,26 @@ export async function handleAppApi(request, env, url, ctx) {
       const count = new Map();
       for (const r of rows) count.set(Number(r.track_id), (count.get(Number(r.track_id)) || 0) + 1);
       const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([id, listeners]) => ({ id, listeners }));
+      // Always a full 50 (a few spare, since the app shows only songs it has): when the week is quiet, fill with the most played of all time, then
+      // the newest playable songs, taking turns between artists so one name doesn't fill it.
+      if (top.length < 70) {
+        const have = new Set(top.map((x) => x.id));
+        const all = (await db.select('app_track_listens', 'select=track_id&limit=300000').catch(() => [])) || [];
+        const ever = new Map();
+        for (const r of all) ever.set(Number(r.track_id), (ever.get(Number(r.track_id)) || 0) + 1);
+        const live = (await db.select('app_tracks', 'select=id,artist_id&published=eq.1&media_url=neq.&order=released_at.desc.nullslast,id.desc&limit=3000').catch(() => [])) || [];
+        const playable = new Set(live.map((r) => Number(r.id)));
+        for (const [id] of [...ever.entries()].sort((a, b) => b[1] - a[1])) {
+          if (top.length >= 70) break;
+          if (!have.has(id) && playable.has(id)) { have.add(id); top.push({ id, listeners: count.get(id) || 0 }); }
+        }
+        const byArtist = new Map();
+        for (const r of live) { if (have.has(Number(r.id))) continue; const k = Number(r.artist_id); if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(Number(r.id)); }
+        const queues = [...byArtist.values()];
+        for (let round = 0; top.length < 70 && queues.some((q) => q.length); round++) {
+          for (const q of queues) { if (top.length >= 70) break; const id = q.shift(); if (id) { have.add(id); top.push({ id, listeners: 0 }); } }
+        }
+      }
       topCache = { at: Date.now(), data: { tracks: top, since } };
       return reply(topCache.data);
     }
