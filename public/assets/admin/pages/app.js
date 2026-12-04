@@ -504,10 +504,18 @@ async function saveLink(form) {
   const id = form.dataset.id;
   const r = await api(`/api/admin/app/artists/${id}/link`, { method: 'POST', body: { url: String(values.url).trim(), release: values.release === '1' } });
   closeModal();
-  const parts = [t('{n} added', { n: r.added })];
-  if (r.already) parts.push(t('{n} were already there', { n: r.already }));
-  if (r.other) parts.push(t('{n} belong to another artist', { n: r.other }));
-  toast(parts.join(' · ') + (r.audioOk ? ' · ' + t('Pulling the sound now') : ' · ' + t('Pulling is off for this artist')));
+  // Plain answer: what was added, what was already there (and whether its sound is ready), and pulling.
+  if (r.title && !r.added) {
+    toast(r.ready ? t('“{title}” is already in the app with its sound.', { title: r.title }) : t('“{title}” is already in the app; its sound is being pulled.', { title: r.title }));
+  } else {
+    const parts = [];
+    if (r.added) parts.push(t('{n} added', { n: r.added }));
+    if (r.ready) parts.push(t('{n} already in the app with their sound', { n: r.ready }));
+    if (r.already - r.ready > 0) parts.push(t('{n} were already there', { n: r.already - r.ready }));
+    if (r.other) parts.push(t('{n} belong to another artist', { n: r.other }));
+    if (r.waiting) parts.push(r.audioOk ? t('Pulling the sound now') : t('Pulling is off for this artist'));
+    toast(parts.join(' · ') || t('Nothing new in that link.'));
+  }
   reload();
 }
 

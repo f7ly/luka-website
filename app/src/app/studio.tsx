@@ -110,11 +110,16 @@ export default function StudioPage() {
   const fromLink = () => Alert.prompt(t('studioFromLink'), t('studioFromLinkHint'), async (link) => {
     if (!link?.trim()) return;
     try {
-      const r = await api<{ added: number; already: number; other: number; audioOk: boolean }>('/api/app/artist/studio/tracks?from=link', { method: 'POST', body: { url: link.trim(), release: asRelease }, token: account.token });
-      const lines = [t('studioLinkAdded', { n: r.added })];
-      if (r.already) lines.push(t('studioLinkAlready', { n: r.already }));
+      const r = await api<{ added: number; already: number; ready: number; waiting: number; other: number; title: string; audioOk: boolean }>('/api/app/artist/studio/tracks?from=link', { method: 'POST', body: { url: link.trim(), release: asRelease }, token: account.token });
+      const lines: string[] = [];
+      if (r.title && !r.added) lines.push(r.ready ? t('studioLinkReadyOne', { title: r.title }) : t('studioLinkAlready', { n: 1 }));
+      else {
+        if (r.added) lines.push(t('studioLinkAdded', { n: r.added }));
+        if (r.ready) lines.push(t('studioLinkReady', { n: r.ready }));
+        if (r.already - r.ready > 0) lines.push(t('studioLinkAlready', { n: r.already - r.ready }));
+      }
       if (r.other) lines.push(t('studioLinkOther', { n: r.other }));
-      lines.push(r.audioOk ? t('studioLinkPulling') : t('studioLinkAudioOff'));
+      if (r.waiting) lines.push(r.audioOk ? t('studioLinkPulling') : t('studioLinkAudioOff'));
       Alert.alert(t('studioFromLink'), lines.join('\n'));
       load();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
