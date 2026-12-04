@@ -2,8 +2,8 @@
 """Reads every video of the artists' YouTube / YouTube Music links with yt-dlp (no YouTube API
 quota) and sends them to the server, which adds only the new ones.
 
-Channel links: the Videos tab (frequencies) and the Releases tab (albums and singles).
-Topic / YouTube Music links: their videos and releases count as releases.
+The rule: a YouTube channel link is videos -> frequencies (its whole Videos tab).
+A Topic / YouTube Music link is releases -> its videos and its Releases tab (albums, singles).
 Playlist links (?list=): every song in them, as releases.
 """
 import json, os, subprocess, sys, urllib.parse, urllib.request, datetime
@@ -40,7 +40,7 @@ def flat(url, limit=1000):
         return []
 
 
-def flat_info(url, limit=1000):
+def flat_info(url, limit=5000):
     try:
         out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
                              capture_output=True, text=True, timeout=300)
@@ -80,20 +80,24 @@ def base_of(link):
 def read_link(link, release):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
     if q.get('list'):
-        return videos_of(flat(link), True)
+        return videos_of(flat(link, 3000), True)
     base = base_of(link)
-    info = flat_info(base + '/videos')
+    info = flat_info(base + '/videos', 5000)
     found = videos_of(info.get('entries') or [], release)
     print(f"  {base}: channel '{info.get('channel') or info.get('uploader') or '?'}' ({info.get('channel_id') or '?'}), {len(found)} videos")
-    # Releases tab: albums and singles (each one a playlist).
-    releases = flat(base + '/releases', 120)
+    if not release:
+        return found  # a YouTube channel: its videos only (frequencies)
+    # Topic / YouTube Music: the Releases tab, albums and singles (each one a playlist).
+    releases = flat(base + '/releases', 300)
     print(f"  {base}: {len(releases)} releases")
     for pl in releases:
-        url = pl.get('url') or ('https://www.youtube.com/playlist?list=' + pl.get('id', ''))
-        if 'list=' in url or pl.get('id', '').startswith(('OLAK', 'PL')):
-            if 'list=' not in url:
-                url = 'https://www.youtube.com/playlist?list=' + pl['id']
-            found += videos_of(flat(url, 300), True)
+        url = pl.get('url') or ''
+        pid = pl.get('id', '')
+        if 'list=' not in url:
+            if not pid.startswith(('OLAK', 'PL', 'RDCLAK', 'VL')):
+                continue
+            url = 'https://www.youtube.com/playlist?list=' + pid
+        found += videos_of(flat(url, 500), True)
     return found
 
 
@@ -117,8 +121,12 @@ def main():
             if v['id'] not in seen:
                 seen.add(v['id'])
                 unique.append(v)
-        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[:3000], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
-        print(f"artist {a['id']}: {len(unique)} videos, {r.get('added')} new, {r.get('moved', 0)} moved between frequencies and releases")
+        added = moved = 0
+        for i in range(0, len(unique), 1500):  # in parts, so the server stays within its limits
+            r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[i:i + 1500], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
+            added += r.get('added') or 0
+            moved += r.get('moved') or 0
+        print(f"artist {a['id']}: {len(unique)} videos, {added} new, {moved} moved between frequencies and releases")
 
 
 if __name__ == '__main__':

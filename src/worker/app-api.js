@@ -319,18 +319,18 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!artist) return fail('Not found.', 404);
       const isStream = (title) => /^\s*(بث مباشر|بث حي)|live\s?stream|\blive now\b|\bstreaming live\b/i.test(title || '');
       const seen = new Set();
-      const videos = (Array.isArray(data.videos) ? data.videos : []).filter((v) => /^[\w-]{11}$/.test(String(v.id || '')) && !isStream(v.title) && !seen.has(v.id) && seen.add(v.id)).slice(0, 3000);
+      const videos = (Array.isArray(data.videos) ? data.videos : []).filter((v) => /^[\w-]{11}$/.test(String(v.id || '')) && !isStream(v.title) && !seen.has(v.id) && seen.add(v.id)).slice(0, 1500);
       const known = new Set();
-      for (let i = 0; i < videos.length; i += 150) {
-        const chunk = videos.slice(i, i + 150).map((v) => '"' + v.id + '"').join(',');
+      for (let i = 0; i < videos.length; i += 500) {
+        const chunk = videos.slice(i, i + 500).map((v) => '"' + v.id + '"').join(',');
         for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
         for (const row of (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=in.(' + chunk + ')').catch(() => [])) || []) known.add(row.youtube_id);
       }
       // Oldest first, so the newest gets the highest number and shows on top.
       const fresh = videos.filter((v) => !known.has(v.id)).reverse();
       const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
-      for (let i = 0; i < fresh.length; i += 200) {
-        await db.upsert('app_tracks', fresh.slice(i, i + 200).map((v) => ({
+      for (let i = 0; i < fresh.length; i += 1000) {
+        await db.upsert('app_tracks', fresh.slice(i, i + 1000).map((v) => ({
           artist_id: artist.id, kind: 'frequency', title: String(v.title || 'Untitled').slice(0, 160), description: '',
           artwork_url: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, youtube_id: v.id,
           released_at: /^\d{4}-\d{2}-\d{2}/.test(String(v.published || '')) ? v.published : null,
@@ -342,8 +342,8 @@ export async function handleAppApi(request, env, url, ctx) {
       if (data.reclassify) {
         const want = new Map(videos.filter((v) => known.has(v.id)).map((v) => [v.id, v.release ? 1 : 0]));
         const ids = [...want.keys()];
-        for (let i = 0; i < ids.length; i += 150) {
-          const rows = (await db.select('app_tracks', 'select=id,youtube_id,from_release&artist_id=eq.' + Number(artist.id) + '&youtube_id=in.(' + ids.slice(i, i + 150).map((x) => '"' + x + '"').join(',') + ')')) || [];
+        for (let i = 0; i < ids.length; i += 500) {
+          const rows = (await db.select('app_tracks', 'select=id,youtube_id,from_release&artist_id=eq.' + Number(artist.id) + '&youtube_id=in.(' + ids.slice(i, i + 500).map((x) => '"' + x + '"').join(',') + ')')) || [];
           for (const flag of [0, 1]) {
             const change = rows.filter((r) => want.get(r.youtube_id) === flag && Number(r.from_release) !== flag).map((r) => r.id);
             if (change.length) { await db.update('app_tracks', 'id=in.(' + change.join(',') + ')', { from_release: flag }, { returning: false }); moved += change.length; }
