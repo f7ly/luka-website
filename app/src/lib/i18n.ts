@@ -211,7 +211,7 @@ const words = {
   emailOrUsername: ['Email or username', 'الإيميل أو اسم المستخدم'],
   usernameFree: ['Available', 'متاح'],
   usernameTaken: ['Not available', 'غير متاح'],
-  usernameRules: ['1 to 10 letters or numbers. Dots and _ allowed in the middle.', 'من حرف إلى ١٠ أحرف أو أرقام. النقطة و _ مسموحة بالنص.'],
+  usernameRules: ['1 to 10 letters or numbers. Only the first letter can be a capital. Dots and _ allowed in the middle.', 'من حرف إلى ١٠ أحرف أو أرقام. الحرف الأول بس يقدر يكون كبتل. النقطة و _ مسموحة بالنص.'],
   playlistBy: ['Playlist · {name}', 'قائمة · {name}'],
   playlistLabel: ['Playlist', 'قائمة تشغيل'],
   seeAllPlaylists: ['See all playlists', 'كل القوائم'],

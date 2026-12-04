@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
+import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
 import { useSettings } from '../lib/settings';
 
 export default function EditProfile() {
@@ -26,12 +27,12 @@ export default function EditProfile() {
   useEffect(() => { if (!touched && me?.username) setHandle(me.username); }, [me?.username, touched]);
   // Live @username check while typing: '' | checking | free | taken | invalid | mine.
   const [check, setCheck] = useState<'' | 'checking' | 'free' | 'taken' | 'invalid' | 'mine'>('');
-  const wantedHandle = handle.trim().replace(/^@/, '').toLowerCase();
+  const wantedHandle = cleanUsername(handle.trim());
   useEffect(() => {
     if (!me) return;
     if (!wantedHandle) { setCheck(me.username ? 'invalid' : ''); return; }
-    if (wantedHandle === (me.username || '')) { setCheck('mine'); return; }
-    if (!/^(?=.{1,10}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/.test(wantedHandle)) { setCheck('invalid'); return; }
+    if (wantedHandle.toLowerCase() === (me.username || '').toLowerCase()) { setCheck('mine'); return; }
+    if (!USERNAME_RULE.test(wantedHandle)) { setCheck('invalid'); return; }
     setCheck('checking');
     let live = true;
     const timer = setTimeout(() => {
@@ -128,7 +129,7 @@ export default function EditProfile() {
           <T muted size={18}>@</T>
           <TextInput
             value={handle}
-            onChangeText={(v) => { setTouched(true); setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 10)); }}
+            onChangeText={(v) => { setTouched(true); setHandle(cleanUsername(v)); }}
             maxLength={10}
             autoCapitalize="none"
             autoCorrect={false}
