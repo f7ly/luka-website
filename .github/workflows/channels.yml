@@ -1,0 +1,38 @@
+# Reads every video of the artists' YouTube / YouTube Music links with yt-dlp (no YouTube API
+# quota, so it never runs out) and adds the new ones to the app. Started by the server every hour,
+# and for one artist when its links are added or changed in the dashboard.
+name: Read artist channels
+
+on:
+  workflow_dispatch:
+    inputs:
+      artist:
+        description: 'One artist id (empty = all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: channels-${{ inputs.artist || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          python3 -m pip install -q -U "yt-dlp[default]"
+          curl -fsSL https://deno.land/install.sh | sh -s -- -y > /dev/null 2>&1 && echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+      - name: Read and add
+        env:
+          ARTIST: ${{ inputs.artist }}
+        run: |
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
+          curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/cookies > cookies.txt || true
+          python3 scripts/read-channels.py

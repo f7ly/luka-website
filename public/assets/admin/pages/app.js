@@ -417,7 +417,7 @@ function artistsTab(artistId) {
             : t('No YouTube channel')}</small>
         </div>
         <div class="media-actions">
-          ${artist.channel_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
+          ${artist.channel_url || artist.topic_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
           ${drafts.length ? button(t('Publish all'), { action: 'publish-all', id: artist.id, kind: 'primary' }) : ''}
           ${button(t('Add from a link'), { action: 'add-link', id: artist.id, kind: 'primary' })}
           ${button(t('Edit artist'), { action: 'edit-artist', id: artist.id })}
@@ -693,7 +693,8 @@ export default {
     sync: async (id) => {
       toast(t('Checking the channel…'));
       const { added } = await api(`/api/admin/app/artists/${id}/sync`, { method: 'POST' });
-      toast(added ? t('{n} new videos came in.', { n: added }) : t('No new videos.'));
+      // The full read of every video runs on GitHub and takes a few minutes.
+      toast((added ? t('{n} new videos came in.', { n: added }) + ' ' : '') + t('Reading every video of the links now; they show here within minutes.'));
       reload();
     },
     edit: (id) => {

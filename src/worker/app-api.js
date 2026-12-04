@@ -304,6 +304,43 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes
     // (channel link, or the YouTube Music / Topic link when there is no channel) and saves them here.
+    // Channel reader (GitHub workflow with yt-dlp, no YouTube API quota): which links to read, and
+    // the videos it found. Only new videos are added; nothing already in the app is touched.
+    if (path === '/api/app/channels/targets' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const only = Number(url.searchParams.get('artist')) || 0;
+      const rows = await db.select('app_artists', 'select=id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.)' + (only ? '&id=eq.' + only : '') + '&order=id.asc');
+      return reply({ artists: (rows || []).map((a) => ({ id: a.id, channel: splitLinks(a.channel_url), topic: splitLinks(a.topic_url) })) });
+    }
+    if (path === '/api/app/channels' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const data = await body(request);
+      const artist = (await db.select('app_artists', 'select=id,auto_publish&id=eq.' + Number(data.artist_id) + '&limit=1'))?.[0];
+      if (!artist) return fail('Not found.', 404);
+      const isStream = (title) => /^\s*(بث مباشر|بث حي)|live\s?stream|\blive now\b|\bstreaming live\b/i.test(title || '');
+      const seen = new Set();
+      const videos = (Array.isArray(data.videos) ? data.videos : []).filter((v) => /^[\w-]{11}$/.test(String(v.id || '')) && !isStream(v.title) && !seen.has(v.id) && seen.add(v.id)).slice(0, 3000);
+      const known = new Set();
+      for (let i = 0; i < videos.length; i += 150) {
+        const chunk = videos.slice(i, i + 150).map((v) => '"' + v.id + '"').join(',');
+        for (const row of (await db.select('app_tracks', 'select=youtube_id&youtube_id=in.(' + chunk + ')')) || []) known.add(row.youtube_id);
+        for (const row of (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=in.(' + chunk + ')').catch(() => [])) || []) known.add(row.youtube_id);
+      }
+      // Oldest first, so the newest gets the highest number and shows on top.
+      const fresh = videos.filter((v) => !known.has(v.id)).reverse();
+      const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
+      for (let i = 0; i < fresh.length; i += 200) {
+        await db.upsert('app_tracks', fresh.slice(i, i + 200).map((v) => ({
+          artist_id: artist.id, kind: 'frequency', title: String(v.title || 'Untitled').slice(0, 160), description: '',
+          artwork_url: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, youtube_id: v.id,
+          released_at: /^\d{4}-\d{2}-\d{2}/.test(String(v.published || '')) ? v.published : null,
+          published: live, from_release: v.release ? 1 : 0,
+        })), { onConflict: 'youtube_id', returning: false });
+      }
+      await db.update('app_artists', 'id=eq.' + Number(artist.id), { synced_at: new Date().toISOString() }, { returning: false });
+      if (fresh.length) later(ctx, kickPuller(env));
+      return reply({ added: fresh.length });
+    }
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const rows = await db.select('app_artists', 'select=id,channel_id,channel_url,topic_url&or=(channel_url.neq.,topic_url.neq.,channel_id.neq.)&order=id.asc');
@@ -1423,6 +1460,8 @@ export async function handleAppAdmin(request, env, url, role) {
       const artist = created[0];
       let added = 0;
       if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist).catch(() => 0);
+      // The full read (every video, without the YouTube API limit) runs on GitHub right after.
+      await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
       const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
       return json({ artist: fresh, added });
     }
@@ -1465,8 +1504,9 @@ export async function handleAppAdmin(request, env, url, role) {
       if (artistMatch[2] && request.method === 'POST') {
         const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
         if (!artist) return json({ error: 'Not found.' }, 404);
-        try { return json({ added: await syncArtist(env, artist) }); }
-        catch (error) { return json({ error: error.message || 'Could not read the channel.' }, 502); }
+        await kickWorkflow(env, 'channels.yml', { artist: String(id) });
+        try { return json({ added: await syncArtist(env, artist), deep: true }); }
+        catch { return json({ added: 0, deep: true }); }
       }
       if (request.method === 'PUT') {
         const row = artistRow(await body(request));
@@ -1481,6 +1521,7 @@ export async function handleAppAdmin(request, env, url, role) {
           await db.update('app_artists', 'id=eq.' + id, { channel_id: '' }, { returning: false });
           const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
           if (artist) added = await syncArtist(env, artist).catch(() => 0);
+          await kickWorkflow(env, 'channels.yml', { artist: String(id) });
         }
         return json({ ok: true, added });
       }
@@ -1761,12 +1802,14 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
 }
 
 /** Starts the audio pullers on GitHub now (a run already going finishes first; then this one follows). */
-async function kickPuller(env) {
+async function kickPuller(env) { return kickWorkflow(env, 'pull-audio.yml'); }
+/** Starts one of the repository's workflows on GitHub (needs GITHUB_DISPATCH_TOKEN). */
+export async function kickWorkflow(env, file, inputs) {
   if (!env.GITHUB_DISPATCH_TOKEN) return;
-  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml/dispatches', {
+  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/' + file + '/dispatches', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
-    body: JSON.stringify({ ref: 'main' }),
+    body: JSON.stringify({ ref: 'main', ...(inputs ? { inputs } : {}) }),
   }).catch(() => {});
 }
 

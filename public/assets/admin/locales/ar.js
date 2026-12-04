@@ -836,6 +836,7 @@ export default {
   'Show in the app': 'أظهره في التطبيق',
   'Turn pulling off': 'وقّف السحب',
   'Turn pulling on': 'شغّل السحب',
+  'Reading every video of the links now; they show here within minutes.': 'يقرأ كل مقاطع الروابط الحين، وتظهر هنا خلال دقايق.',
   'Add from a link': 'أضف من رابط',
   'YouTube or YouTube Music link': 'رابط يوتيوب أو يوتيوب ميوزك',
   'A song, a playlist or an album. It is added to {name}.': 'أغنية أو قائمة أو ألبوم. ينضاف لـ{name}.',

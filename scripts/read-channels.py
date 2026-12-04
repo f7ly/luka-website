@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Reads every video of the artists' YouTube / YouTube Music links with yt-dlp (no YouTube API
+quota) and sends them to the server, which adds only the new ones.
+
+Channel links: the Videos tab (frequencies) and the Releases tab (albums and singles).
+Topic / YouTube Music links: their videos and releases count as releases.
+Playlist links (?list=): every song in them, as releases.
+"""
+import json, os, subprocess, sys, urllib.parse, urllib.request, datetime
+
+API = 'https://lukahere.com'
+UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+
+
+def token():
+    req = urllib.request.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] + '&audience=lukahere.com',
+                                 headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+    return json.load(urllib.request.urlopen(req))['value']
+
+
+def call(path, data=None):
+    req = urllib.request.Request(API + path, data=json.dumps(data).encode() if data is not None else None,
+                                 headers={'Authorization': 'Bearer ' + token(), 'content-type': 'application/json', 'user-agent': UA},
+                                 method='POST' if data is not None else 'GET')
+    return json.load(urllib.request.urlopen(req, timeout=120))
+
+
+COOKIES = []
+if os.path.exists('cookies.txt') and 'youtube' in open('cookies.txt', errors='ignore').read():
+    COOKIES = ['--cookies', 'cookies.txt']
+
+
+def flat(url, limit=1000):
+    try:
+        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
+                             capture_output=True, text=True, timeout=300)
+        return json.loads(out.stdout or '{}').get('entries') or []
+    except Exception as e:  # noqa: BLE001
+        print('  could not read', url, e)
+        return []
+
+
+def when(entry):
+    if entry.get('timestamp'):
+        return datetime.datetime.utcfromtimestamp(entry['timestamp']).strftime('%Y-%m-%dT%H:%M:%SZ')
+    d = entry.get('upload_date') or ''
+    return f'{d[:4]}-{d[4:6]}-{d[6:8]}T00:00:00Z' if len(d) == 8 else None
+
+
+def videos_of(entries, release):
+    out = []
+    for e in entries:
+        vid = e.get('id') or ''
+        if len(vid) == 11 and (e.get('ie_key') in (None, 'Youtube') or 'watch' in (e.get('url') or '') or e.get('_type') == 'url'):
+            out.append({'id': vid, 'title': e.get('title') or '', 'published': when(e), 'release': release})
+    return out
+
+
+def base_of(link):
+    u = urllib.parse.urlparse(link.strip())
+    path = u.path.rstrip('/')
+    for tab in ('/videos', '/releases', '/featured', '/shorts', '/streams', '/playlists'):
+        if path.endswith(tab):
+            path = path[: -len(tab)]
+    return 'https://www.youtube.com' + path
+
+
+def read_link(link, release):
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
+    if q.get('list'):
+        return videos_of(flat(link), True)
+    base = base_of(link)
+    found = videos_of(flat(base + '/videos'), release)
+    # Releases tab: albums and singles (each one a playlist).
+    for pl in flat(base + '/releases', 120):
+        url = pl.get('url') or ('https://www.youtube.com/playlist?list=' + pl.get('id', ''))
+        if 'list=' in url or pl.get('id', '').startswith(('OLAK', 'PL')):
+            if 'list=' not in url:
+                url = 'https://www.youtube.com/playlist?list=' + pl['id']
+            found += videos_of(flat(url, 300), True)
+    return found
+
+
+def main():
+    only = os.environ.get('ARTIST', '').strip()
+    targets = call('/api/app/channels/targets' + (f'?artist={only}' if only else ''))['artists']
+    for a in targets:
+        found = []
+        for link in a['channel']:
+            found += read_link(link, False)
+        for link in a['topic']:
+            found += read_link(link, True)
+        if not found:
+            print(f"artist {a['id']}: nothing read")
+            continue
+        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': found[:3000]})
+        print(f"artist {a['id']}: {len(found)} read, {r.get('added')} new")
+
+
+if __name__ == '__main__':
+    sys.exit(main())
