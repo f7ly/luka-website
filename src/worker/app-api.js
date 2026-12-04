@@ -337,9 +337,22 @@ export async function handleAppApi(request, env, url, ctx) {
           published: live, from_release: v.release ? 1 : 0,
         })), { onConflict: 'youtube_id', returning: false });
       }
+      // On request: songs of this artist already in the app go to the section their link says.
+      let moved = 0;
+      if (data.reclassify) {
+        const want = new Map(videos.filter((v) => known.has(v.id)).map((v) => [v.id, v.release ? 1 : 0]));
+        const ids = [...want.keys()];
+        for (let i = 0; i < ids.length; i += 150) {
+          const rows = (await db.select('app_tracks', 'select=id,youtube_id,from_release&artist_id=eq.' + Number(artist.id) + '&youtube_id=in.(' + ids.slice(i, i + 150).map((x) => '"' + x + '"').join(',') + ')')) || [];
+          for (const flag of [0, 1]) {
+            const change = rows.filter((r) => want.get(r.youtube_id) === flag && Number(r.from_release) !== flag).map((r) => r.id);
+            if (change.length) { await db.update('app_tracks', 'id=in.(' + change.join(',') + ')', { from_release: flag }, { returning: false }); moved += change.length; }
+          }
+        }
+      }
       await db.update('app_artists', 'id=eq.' + Number(artist.id), { synced_at: new Date().toISOString() }, { returning: false });
       if (fresh.length) later(ctx, kickPuller(env));
-      return reply({ added: fresh.length });
+      return reply({ added: fresh.length, moved });
     }
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
