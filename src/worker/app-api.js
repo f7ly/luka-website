@@ -184,7 +184,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!okArtists.length) return reply({ tracks: [] });
       // In order, one artist per puller: artists already complete have nothing left and are never
       // touched (only songs with no file are listed).
-      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
+      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
       // Same order as the dashboard's Audio files list (top to bottom); "pull first" artists go before it.
       const place = new Map(okArtists.map((id, i) => [id, i]));
@@ -198,7 +198,9 @@ export async function handleAppApi(request, env, url, ctx) {
         const mine = ordered[slot] || [];
         return reply({ tracks: mine, artistId: mine[0]?.artist_id || null, artists: ordered.length });
       }
-      return reply({ tracks: ordered.flat().slice(0, 300) });
+      // total: every song still waiting (the list itself stops at 300), so a run can tell it got somewhere.
+      const all = ordered.flat();
+      return reply({ tracks: all.slice(0, 300), total: all.length });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -770,6 +772,15 @@ export async function handleAppApi(request, env, url, ctx) {
           hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
           listens: count(listens, 'track_id', r.id), listens28: count(listens, 'track_id', r.id, (x) => x.day >= since), likes: count(likes, 'item_id', r.id),
         })) });
+      }
+      // Add from a YouTube / YouTube Music link (a song, a playlist or an album).
+      if (path === '/api/app/artist/studio/tracks' && method === 'POST' && url.searchParams.get('from') === 'link') {
+        const data = await body(request);
+        try {
+          const result = await addFromLink(env, db, aid, data.url, { release: Boolean(data.release) });
+          if (Number(artist.audio_ok) && (result.added || result.already)) later(ctx, kickPuller(env));
+          return reply({ ...result, audioOk: Boolean(Number(artist.audio_ok)) });
+        } catch (e) { return fail(e.message || 'Could not read that link.', 400); }
       }
       // A new frequency or release from the artist's phone: title first, then cover and sound file.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'POST') {
@@ -1422,6 +1433,19 @@ export async function handleAppAdmin(request, env, url, role) {
       if (drafts.length) await db.update('app_tracks', `artist_id=eq.${id}&published=eq.0&or=(media_url.neq.,youtube_id.not.is.null)`, { published: 1 }, { returning: false });
       return json({ published: drafts.length });
     }
+    // Add songs to an artist from any YouTube / YouTube Music link; their sound is pulled first.
+    const linkMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/link$/);
+    if (linkMatch && request.method === 'POST') {
+      const id = Number(linkMatch[1]);
+      const data = await body(request);
+      const artist = (await db.select('app_artists', 'select=id,audio_ok&id=eq.' + id + '&limit=1'))?.[0];
+      if (!artist) return json({ error: 'Not found.' }, 404);
+      try {
+        const result = await addFromLink(env, db, id, data.url, { release: Boolean(data.release) });
+        if (Number(artist.audio_ok) && (result.added || result.already)) await kickPuller(env);
+        return json({ ...result, audioOk: Boolean(Number(artist.audio_ok)) });
+      } catch (e) { return json({ error: e.message || 'Could not read that link.' }, 400); }
+    }
     // LuKa for Artists: a one-time invite code that links an artist's own account to their page.
     const inviteMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/(invite|unlink)$/);
     if (inviteMatch && request.method === 'POST') {
@@ -1734,6 +1758,64 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
       description: decode(entry.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || '').slice(0, 1000),
     };
   }).filter((v) => v.id);
+}
+
+/** Starts the audio pullers on GitHub now (a run already going finishes first; then this one follows). */
+async function kickPuller(env) {
+  if (!env.GITHUB_DISPATCH_TOKEN) return;
+  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml/dispatches', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  }).catch(() => {});
+}
+
+/**
+ * Adds songs to an artist from any YouTube or YouTube Music (Topic) link: one video, or a whole
+ * playlist / album. They go live in the app and the artist is pulled first, so the sound files
+ * follow within minutes. Returns { added, already, other } counts and the new track ids.
+ */
+async function addFromLink(env, db, artistId, link, { release = false } = {}) {
+  ytLeft = Math.max(ytLeft, 12);
+  const raw = String(link || '').trim();
+  let list = '';
+  try { list = new URL(raw).searchParams.get('list') || ''; } catch { /* not a link */ }
+  const single = youtubeIdOf(raw);
+  let videos = [];
+  if (list && !/^RD/.test(list)) videos = await listVideos(env, list).catch(() => []);
+  if (!videos.length && single) videos = [{ id: single, title: '', published: null, thumb: `https://i.ytimg.com/vi/${single}/hqdefault.jpg` }];
+  if (!videos.length) throw new Error('Paste a YouTube or YouTube Music link (a song, a playlist or an album).');
+  videos = videos.slice(0, 200);
+  const ids = videos.map((v) => v.id);
+  const existing = (await db.select('app_tracks', 'select=id,artist_id,youtube_id&youtube_id=in.(' + ids.map((id) => '"' + id + '"').join(',') + ')')) || [];
+  const fresh = videos.filter((v) => !existing.some((e) => e.youtube_id === v.id));
+  // Titles and the sharpest covers for single links (playlists already carry them).
+  const details = env.YOUTUBE_API_KEY && fresh.length ? await videoDetails(env, fresh.map((v) => v.id)).catch(() => ({})) : {};
+  let titles = {};
+  if (fresh.some((v) => !v.title) && env.YOUTUBE_API_KEY) {
+    const res = await (await ytFetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({ part: 'snippet', id: fresh.filter((v) => !v.title).map((v) => v.id).join(','), key: env.YOUTUBE_API_KEY }))).json().catch(() => ({}));
+    titles = Object.fromEntries((res.items || []).map((it) => [it.id, { title: it.snippet?.title || '', published: it.snippet?.publishedAt || null }]));
+  }
+  if (fresh.some((v) => !v.title && !titles[v.id])) {
+    for (const v of fresh.filter((x) => !x.title && !titles[x.id])) {
+      const o = await (await ytFetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v.id))).json().catch(() => null);
+      if (o?.title) titles[v.id] = { title: o.title, published: null };
+    }
+  }
+  const rows = fresh.map((v) => ({
+    artist_id: artistId, kind: 'frequency', youtube_id: v.id,
+    title: (v.title || titles[v.id]?.title || 'Untitled').slice(0, 200),
+    artwork_url: details[v.id]?.art || v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
+    artwork_ratio: details[v.id]?.ratio || null,
+    released_at: v.published || titles[v.id]?.published || new Date().toISOString(),
+    published: 1, from_release: release ? 1 : 0,
+  }));
+  const created = rows.length ? (await db.insert('app_tracks', rows)) || [] : [];
+  // Already in the app for this artist but without sound: try again.
+  const mine = existing.filter((e) => Number(e.artist_id) === Number(artistId)).map((e) => e.id);
+  if (mine.length) await db.update('app_tracks', 'id=in.(' + mine.join(',') + ')&or=(media_url.is.null,media_url.eq.)', { audio_tries: 0, audio_error: '' }, { returning: false }).catch(() => {});
+  await db.update('app_artists', 'id=eq.' + Number(artistId), { audio_priority: new Date().toISOString() }, { returning: false }).catch(() => {});
+  return { added: created.length, already: mine.length, other: existing.length - mine.length, ids: created.map((r) => r.id) };
 }
 
 /** Links saved for an artist: channels (main, Topic) and playlists (albums, releases), one per line. */
