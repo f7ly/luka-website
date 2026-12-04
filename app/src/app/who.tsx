@@ -35,16 +35,9 @@ export default function Who() {
       </View>
       {account.saved.map((entry, i) => (
         <Animated.View key={entry.listener.id} entering={FadeInDown.delay(i * 70).duration(420)}>
-          <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.listener.id, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
-            <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
-            <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
-              <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
-              {entry.listener.verified ? <VerifiedBadge size={15} /> : null}
-            </View>
-          </Press>
-          {/* The artist page linked to this account shows as its own account, like a listener. */}
+          {/* An account that runs an artist page is that artist: it shows (and opens) as the artist only. */}
           {entry.listener.artist ? (
-            <Press haptic onPress={() => open(entry.token, entry.listener.email, true)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center', marginTop: 22 }]}>
+            <Press haptic onPress={() => open(entry.token, entry.listener.email, true)} onLongPress={() => remove(entry.listener.id, entry.listener.artist?.name || entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
               <Avatar name={entry.listener.artist.name} uri={entry.listener.artist.avatar || undefined} size={64} />
               <View style={{ flexShrink: 1, gap: 2 }}>
                 <View style={[row, { gap: 6, alignItems: 'center' }]}>
@@ -54,7 +47,15 @@ export default function Who() {
                 <T muted size={13}>{t('artistAccount')}</T>
               </View>
             </Press>
-          ) : null}
+          ) : (
+            <Press haptic onPress={() => open(entry.token, entry.listener.email)} onLongPress={() => remove(entry.listener.id, entry.listener.name)} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>
+              <Avatar name={entry.listener.name} uri={entry.listener.avatar} size={64} />
+              <View style={[row, { gap: 6, alignItems: 'center', flexShrink: 1 }]}>
+                <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{entry.listener.name}</T>
+                {entry.listener.verified ? <VerifiedBadge size={15} /> : null}
+              </View>
+            </Press>
+          )}
         </Animated.View>
       ))}
       <Press haptic onPress={() => router.push('/welcome')} scaleTo={0.97} style={[row, { gap: 18, alignItems: 'center' }]}>

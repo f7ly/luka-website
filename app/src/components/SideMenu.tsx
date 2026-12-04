@@ -72,17 +72,6 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 </View>
               </Press>
             )}
-            {/* The other side of the same account, one tap away. */}
-            {me.artist ? (
-              <Press onPress={() => go(() => { account.setAsArtist(!account.asArtist); router.replace('/'); })} scaleTo={0.98}
-                style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
-                {account.asArtist ? <Avatar name={me.name} uri={me.avatar} size={40} /> : <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={40} />}
-                <View style={{ flex: 1 }}>
-                  <T weight="medium" size={16} numberOfLines={1}>{account.asArtist ? me.name : me.artist.name}</T>
-                  <T muted size={12}>{account.asArtist ? t('listenerAccount') : t('artistAccount')}</T>
-                </View>
-              </Press>
-            ) : null}
             {others.map((x) => (
               <Press key={x.listener.id} onPress={() => go(async () => { await account.switchTo(x.token, Boolean(x.listener.artist)); router.replace('/'); })} scaleTo={0.98}
                 style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>

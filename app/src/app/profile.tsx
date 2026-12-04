@@ -28,7 +28,7 @@ export default function Profile() {
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
   // As the artist, "profile" is the artist's own page.
-  if (account.asArtist && me.artist) { router.replace('/studio'); return null; }
+  if (me.artist) { router.replace({ pathname: '/artist', params: { id: String(me.artist.id) } }); return null; }
 
   return (
     <Page inTabs={false} top={false}>

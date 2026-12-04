@@ -668,7 +668,13 @@ export async function handleAppApi(request, env, url, ctx) {
         if (/[a-z]/.test(out)) out = out.replace(/[235679]/g, (d) => ({ 2: '', 3: '', 5: 'kh', 6: 't', 7: 'h', 9: 's' })[d] ?? d);
         return out.replace(/^al(?=.{3})/, '').replace(/[qg]/g, 'k').replace(/ph/g, 'f').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
       };
-      const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&order=verified.desc,id.asc&limit=5000')) || [];
+      const [allRows, runners] = await Promise.all([
+        db.select('app_listeners', 'select=id,name,username,avatar_url,verified&order=verified.desc,id.asc&limit=5000').then((r) => r || []),
+        db.select('app_artists', 'select=account_id&account_id=not.is.null').then((r) => r || []).catch(() => []),
+      ]);
+      // Accounts that run an artist page are that artist: they show under artists, not as people.
+      const artistAccounts = new Set(runners.map((r) => Number(r.account_id)));
+      const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)));
       const handle = q.replace(/^@/, '');
       const words = q.split(' ');
       const wordSounds = words.map(sound);
@@ -804,6 +810,8 @@ export async function handleAppApi(request, env, url, ctx) {
       const has = (await db.select('app_artists', 'select=id&account_id=eq.' + me + '&limit=1').catch(() => []))?.[0];
       if (has && Number(has.id) !== Number(artist.id)) return fail('This account already runs an artist page. Use a new account for this artist.', 409);
       await db.update('app_artists', 'id=eq.' + Number(artist.id), { account_id: me, invite_code: null }, { returning: false });
+      // The account is the artist now: its own listener @username (like luka1) is dropped.
+      await db.update('app_listeners', 'id=eq.' + me, { username: null }, { returning: false }).catch(() => {});
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
