@@ -12,6 +12,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, studioTracks } from './studio';
+import { CanvasView } from '../components/Social';
 
 type Picked = { uri: string; type: string; name: string };
 
@@ -28,6 +29,20 @@ export default function StudioTrack() {
   const [cover, setCover] = useState<{ uri: string; ratio: number; gif?: boolean } | null>(null);
   const [file, setFile] = useState<Picked | null>(null);
   const [busy, setBusy] = useState('');
+  // Canvas: a GIF/picture or a short video looping behind the player.
+  const [canvas, setCanvas] = useState<{ uri: string; type: string } | null>(null);
+  const [canvasGone, setCanvasGone] = useState(false);
+  const shownCanvas = canvas?.uri || (canvasGone ? '' : track?.canvas || '');
+  const pickCanvas = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 1, videoMaxDuration: 30, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
+    if (result.canceled || !result.assets?.[0]) return;
+    const a = result.assets[0];
+    const type = a.type === 'video' ? (a.mimeType || (/\.mov$/i.test(a.uri) ? 'video/quicktime' : 'video/mp4')) : (a.mimeType || 'image/jpeg');
+    setCanvas({ uri: a.uri, type });
+    setCanvasGone(false);
+  };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const card = { borderRadius: 16, backgroundColor: colors.raised };
 
@@ -85,6 +100,8 @@ export default function StudioTrack() {
       if (!id) id = (await api<{ id: number }>('/api/app/artist/studio/tracks', { method: 'POST', body: { title: title.trim(), release }, token: account.token })).id;
       if (cover) { setBusy('cover'); await send(`/api/app/artist/studio/tracks/${id}/cover?ratio=${cover.ratio.toFixed(3)}`, cover.uri, cover.gif ? 'image/gif' : 'image/jpeg'); }
       if (file) { setBusy('file'); await send(`/api/app/artist/studio/tracks/${id}/audio`, file.uri, file.type); }
+      if (canvas) { setBusy('canvas'); await send(`/api/app/artist/studio/tracks/${id}/canvas`, canvas.uri, canvas.type); }
+      else if (canvasGone && track?.canvas) await api(`/api/app/artist/studio/tracks/${id}/canvas`, { method: 'DELETE', token: account.token });
       setBusy('save');
       const hasSound = Boolean(file || track?.hasFile || track?.fromYoutube);
       await api(`/api/app/artist/studio/tracks/${id}`, { method: 'PATCH', body: { title: title.trim(), release, published: visible && hasSound }, token: account.token });
@@ -104,7 +121,7 @@ export default function StudioTrack() {
   const shownCover = cover?.uri || track?.artwork || '';
   const ratio = cover?.ratio || track?.ratio || 1;
   const boxW = ratio > 1.2 ? 300 : ratio < 0.9 ? 160 : 220;
-  const busyLabel = busy === 'cover' ? t('studioUploadingCover') : busy === 'file' ? t('studioUploadingFile') : '';
+  const busyLabel = busy === 'cover' ? t('studioUploadingCover') : busy === 'file' ? t('studioUploadingFile') : busy === 'canvas' ? t('studioUploadingCanvas') : '';
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -148,6 +165,20 @@ export default function StudioTrack() {
           <T weight="bold" size={14}>{file || track?.hasFile ? t('studioReplace') : t('studioUpload')}</T>
         </Press>
 
+        {/* Canvas: what plays behind the player while this song is on. */}
+        <View style={[card, { padding: 16, gap: 12 }]}>
+          <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <T weight="bold" size={15}>Canvas</T>
+              <T muted size={13}>{t('canvasHint')}</T>
+            </View>
+            {shownCanvas ? <Press onPress={() => { setCanvas(null); setCanvasGone(true); }} hitSlop={8}><T muted size={13}>{t('delete')}</T></Press> : null}
+          </View>
+          <Press onPress={pickCanvas} scaleTo={0.97} style={{ alignSelf: 'center', width: 150, aspectRatio: 9 / 16, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+            {shownCanvas ? <CanvasView uri={shownCanvas} /> : <><Icon name="film-outline" size={30} color={colors.muted} /><T muted size={12} style={{ marginTop: 6 }}>{t('canvasAdd')}</T></>}
+          </Press>
+        </View>
+
         <View style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
           <View style={{ flex: 1, gap: 3 }}>
             <T weight="bold" size={15}>{t('studioVisible')}</T>
@@ -161,6 +192,11 @@ export default function StudioTrack() {
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListens28')}</T><T size={13} weight="bold">{short(track.listens28)}</T></View>
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListensAll')}</T><T size={13} weight="bold">{short(track.listens)}</T></View>
             <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioLikes')}</T><T size={13} weight="bold">{short(track.likes)}</T></View>
+            {Object.keys(track.reactions || {}).length ? (
+              <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
+                {Object.entries(track.reactions || {}).sort((a, b) => b[1] - a[1]).map(([e, n]) => <T key={e} size={14}>{e} {short(n)}</T>)}
+              </View>
+            ) : null}
           </View>
         ) : null}
 

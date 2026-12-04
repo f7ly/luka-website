@@ -10,6 +10,7 @@ import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
+import { CanvasView, Reactions } from '../components/Social';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -140,8 +141,16 @@ function PlayerScreenScreen() {
   return (
     <Animated.View style={[{ flex: 1, backgroundColor: colors.bg, overflow: 'hidden' }, dragStyle]}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: '75%' }, tintStyle]} />
-      {!track.color && track.cover ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
-      <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} locations={[0.35, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {!track.color && track.cover && !track.canvas ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
+      {/* The artist's Canvas fills the screen behind the controls (like Spotify), instead of the cover. */}
+      {track.canvas ? (
+        <View key={'canvas' + track.id} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: height * 0.82 }}>
+          <CanvasView uri={track.canvas} />
+          <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', colors.bg]} locations={[0, 0.35, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        </View>
+      ) : (
+        <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} locations={[0.35, 0.75]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      )}
 
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
         <GestureDetector gesture={pull}>
@@ -156,9 +165,11 @@ function PlayerScreenScreen() {
             fixed space so the controls never move between songs. */}
         <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 34, marginBottom: 40 }}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
-            <Animated.View key={track.id} entering={FadeIn.duration(220)}>
-              <Cover uri={track.cover} ratio={track.coverRatio} size={cover} maxHeight={cover} natural radius={10} />
-            </Animated.View>
+            {track.canvas ? null : (
+              <Animated.View key={track.id} entering={FadeIn.duration(220)}>
+                <Cover uri={track.cover} ratio={track.coverRatio} size={cover} maxHeight={cover} natural radius={10} />
+              </Animated.View>
+            )}
           </Animated.View>
         </View>
         </View>
@@ -176,6 +187,8 @@ function PlayerScreenScreen() {
             <Animated.View style={heartStyle}><Icon name={liked ? 'heart' : 'heart-outline'} size={28} /></Animated.View>
           </Press>
         </View>
+
+        <Reactions trackId={track.id} />
 
         <View style={{ marginTop: 16 }}>
           <Progress seek={player.seek} />
