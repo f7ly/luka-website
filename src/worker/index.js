@@ -736,7 +736,7 @@ async function startAudioPuller(env) {
   if (!env.GITHUB_DISPATCH_TOKEN) return;
   try {
     const db = createSupabase(env);
-    const waiting = await db.select('app_tracks', 'select=id,app_artists!inner(audio_ok)&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&app_artists.audio_ok=eq.1&limit=1').catch(() => []);
+    const waiting = await db.select('app_tracks', 'select=id,app_artists!inner(audio_ok)&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&app_artists.audio_ok=eq.1&limit=1').catch(() => []);
     if (!waiting?.length) return;
     const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml/dispatches', {
       method: 'POST',
