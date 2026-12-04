@@ -11,6 +11,7 @@ import { Avatar, GlassIcon, GlassText, Icon, Press, T, VerifiedBadge } from '../
 import { useAccount } from '../lib/account';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { cleanUsername } from '../lib/usernameCheck';
 
 type Studio = {
   artist: { id: number; name: string; username: string; bio: string; avatar: string; cover: string; verified: boolean; owner: boolean; audioOk: boolean };
@@ -265,7 +266,7 @@ export default function StudioPage() {
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 50, borderRadius: 14, backgroundColor: colors.raised, direction: 'ltr' } as any}>
             <T muted size={16}>@</T>
-            <TextInput value={handle} onChangeText={(v) => { setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24)); setHandleDirty(true); }}
+            <TextInput value={handle} onChangeText={(v) => { setHandle(cleanUsername(v, 24)); setHandleDirty(true); }}
               autoCapitalize="none" autoCorrect={false} maxLength={24}
               style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 16, paddingHorizontal: 4, textAlign: 'left' }} />
           </View>

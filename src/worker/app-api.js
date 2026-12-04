@@ -63,7 +63,10 @@ const publicListener = (listener) => ({ id: listener.id, email: listener.email, 
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
 const USERNAME_MAX = 10;
-const USERNAME = /^(?=.{1,10}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
+// The first letter may be a capital (Luka); the rest is small. Taken or not ignores case.
+const cleanHandle = (v) => { const h = String(v || '').trim().replace(/^@/, ''); return h.charAt(0) + h.slice(1).toLowerCase(); };
+const likeHandle = (v) => encodeURIComponent(String(v).replace(/[\\%_*]/g, '\\$&'));
+const USERNAME = /^(?=.{1,10}$)[A-Za-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
 function usernameBase(name) {
   const low = String(name || '').toLowerCase();
   const latin = low.replace(/[^a-z0-9 ._]+/g, ' ');
@@ -72,15 +75,15 @@ function usernameBase(name) {
   return raw.replace(/[^a-z0-9._]+/g, '').slice(0, USERNAME_MAX).replace(/^[._]+|[._]+$/g, '');
 }
 async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
-  const n = encodeURIComponent(name);
+  const n = likeHandle(name);
   const [a, b] = await Promise.all([
-    db.select('app_listeners', 'select=id&username=eq.' + n + '&limit=2').catch(() => []),
-    db.select('app_artists', 'select=id&username=eq.' + n + '&limit=2').catch(() => []),
+    db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
+    db.select('app_artists', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
   ]);
   return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist));
 }
 // Artists (verified pages) may keep longer @usernames, up to 24.
-const ARTIST_USERNAME = /^(?=.{1,24}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
+const ARTIST_USERNAME = /^(?=.{1,24}$)[A-Za-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
 async function freeUsername(db, name, fallback = 'listener') {
   let base = usernameBase(name);
   if (!base) base = fallback;
@@ -97,10 +100,10 @@ async function emailFor(db, input) {
   if (value.includes('@') && !value.startsWith('@')) return value;
   const handle = value.replace(/^@/, '');
   if (!handle || handle.length > 24) return '';
-  const rows = await db.select('app_listeners', 'select=email&username=eq.' + encodeURIComponent(handle) + '&limit=1').catch(() => []);
+  const rows = await db.select('app_listeners', 'select=email&username=ilike.' + likeHandle(handle) + '&limit=1').catch(() => []);
   if (rows?.[0]?.email) return String(rows[0].email).toLowerCase();
   // An artist's @username opens the account linked to the artist page.
-  const artist = (await db.select('app_artists', 'select=account_id&username=eq.' + encodeURIComponent(handle) + '&account_id=not.is.null&limit=1').catch(() => []))?.[0];
+  const artist = (await db.select('app_artists', 'select=account_id&username=ilike.' + likeHandle(handle) + '&account_id=not.is.null&limit=1').catch(() => []))?.[0];
   if (!artist) return '';
   const owner = (await db.select('app_listeners', 'select=email&id=eq.' + Number(artist.account_id) + '&limit=1').catch(() => []))?.[0];
   return String(owner?.email || '').toLowerCase();
@@ -446,7 +449,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const email = text(data.email, 254).toLowerCase();
       const name = text(data.name, 60);
       const password = String(data.password || '');
-      const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
+      const handle = cleanHandle(data.username);
       if (!validEmail(email)) return fail('Enter a valid email.');
       if (handle && !USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
       if (password.length < 8) return fail('Use at least 8 characters for the password.');
@@ -717,10 +720,10 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     // Live check while typing a new @username: is it free for this account?
     if (path === '/api/app/username/check' && method === 'GET') {
-      const handle = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
+      const handle = cleanHandle(url.searchParams.get('u'));
       if (!USERNAME.test(handle)) return reply({ username: handle, available: false, reason: 'invalid' });
       const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
-      if (viewer && handle === String(viewer.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
+      if (viewer && handle.toLowerCase() === String(viewer.username || '').toLowerCase()) return reply({ username: handle, available: true, mine: true });
       const taken = await usernameTaken(db, handle, viewer ? Number(viewer.id) : 0);
       return reply({ username: handle, available: !taken, reason: taken ? 'taken' : '' });
     }
@@ -847,9 +850,9 @@ export async function handleAppApi(request, env, url, ctx) {
         if (data.bio !== undefined) patch.bio = text(data.bio, 1500);
         if (data.audioOk !== undefined) patch.audio_ok = data.audioOk ? 1 : 0;
         if (data.username !== undefined) {
-          const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
+          const handle = cleanHandle(data.username);
           if (!ARTIST_USERNAME.test(handle)) return fail('Usernames are letters or numbers (dots and _ allowed inside).', 400);
-          if (handle !== String(artist.username || '') && (await usernameTaken(db, handle, me, aid))) return fail('That username is taken.', 409);
+          if (handle.toLowerCase() !== String(artist.username || '').toLowerCase() && (await usernameTaken(db, handle, me, aid))) return fail('That username is taken.', 409);
           patch.username = handle;
         }
         if (!Object.keys(patch).length) return fail('Nothing to change.');
@@ -879,9 +882,9 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       if (data.avatar === '') patch.avatar_url = '';
       if (data.username !== undefined) {
-        const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
+        const handle = cleanHandle(data.username);
         if (!USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).', 400);
-        if (handle !== String(listener.username || '').toLowerCase() && (await usernameTaken(db, handle, me))) return fail('That username is taken.', 409);
+        if (handle.toLowerCase() !== String(listener.username || '').toLowerCase() && (await usernameTaken(db, handle, me))) return fail('That username is taken.', 409);
         patch.username = handle;
       }
       if (!Object.keys(patch).length) return fail('Nothing to change.');
