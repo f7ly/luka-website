@@ -34,7 +34,7 @@ def flat(url, limit=1000):
     try:
         out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
                              capture_output=True, text=True, timeout=300)
-        return json.loads(out.stdout or '{}').get('entries') or []
+        return (json.loads(out.stdout or '{}') or {}).get('entries') or []
     except Exception as e:  # noqa: BLE001
         print('  could not read', url, e)
         return []
@@ -46,7 +46,7 @@ def flat_info(url, limit=5000):
                              capture_output=True, text=True, timeout=300)
         if out.returncode and not out.stdout:
             print('  yt-dlp:', (out.stderr or '').strip()[-300:])
-        return json.loads(out.stdout or '{}')
+        return json.loads(out.stdout or '{}') or {}
     except Exception as e:  # noqa: BLE001
         print('  could not read', url, e)
         return {}
@@ -117,6 +117,8 @@ def main():
         try:
             read_artist(a)
         except Exception as e:  # noqa: BLE001 - one artist failing must not stop the rest
+            import traceback
+            traceback.print_exc()
             print(f"artist {a['id']}: failed ({e})")
 
 
