@@ -82,11 +82,21 @@ export default function StudioPage() {
   const upload = async (which: 'avatar' | 'cover') => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
+    // "Current" keeps a GIF as the GIF (otherwise iOS hands back a still JPEG).
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     setUploading(which);
     try {
+      // A moving GIF goes up as it is, so it keeps moving on the artist page.
+      if (asset.mimeType === 'image/gif' || /\.gif$/i.test(asset.fileName || asset.uri)) {
+        const gif = await (await fetch(asset.uri)).blob();
+        const sent = await fetch(`${API_BASE}/api/app/artist/studio/${which}`, { method: 'POST', headers: { 'content-type': 'image/gif', authorization: `Bearer ${account.token}` }, body: gif });
+        const answer = await sent.json().catch(() => ({}));
+        if (!sent.ok) throw new ApiError(answer?.error || 'Upload failed', sent.status);
+        load(); account.reload().catch(() => {});
+        return;
+      }
       const side = Math.min(asset.width || 0, asset.height || 0);
       const actions: ImageManipulator.Action[] = which === 'avatar' && side
         ? [{ crop: { originX: Math.round(((asset.width || 0) - side) / 2), originY: Math.round(((asset.height || 0) - side) / 2), width: side, height: side } }, { resize: { width: 1000 } }]
