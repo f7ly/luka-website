@@ -137,6 +137,7 @@ const words = {
   noFollowersYet: ['No followers yet', 'ما فيه متابِعين للحين'],
   noFollowingYet: ['Not following anyone yet', 'ما يتابع أحد للحين'],
   usernameLabel: ['Username', 'اسم المستخدم'],
+  studioTab: ['Studio', 'الاستوديو'],
   studioDashboard: ['Dashboard', 'الرئيسية'],
   studioContent: ['Content', 'المحتوى'],
   studioAnalyticsTab: ['Analytics', 'الإحصائيات'],

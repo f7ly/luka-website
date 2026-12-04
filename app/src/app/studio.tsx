@@ -307,7 +307,7 @@ export default function StudioPage() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Header: LuKa Studio, add, and the account picture (or back, when opened as a listener). */}
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12 }}>
-        {!artistMode ? <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} /> : null}
+        {<GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, direction: 'ltr' } as any}>
           <Image source={require('../../assets/icon.png')} style={{ width: 30, height: 30, borderRadius: 15 }} />
           <T weight="bold" size={24}>Studio</T>
