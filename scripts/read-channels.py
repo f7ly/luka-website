@@ -40,6 +40,18 @@ def flat(url, limit=1000):
         return []
 
 
+def flat_info(url, limit=1000):
+    try:
+        out = subprocess.run(['yt-dlp', *COOKIES, '--no-warnings', '--flat-playlist', '-I', f'1:{limit}', '-J', url],
+                             capture_output=True, text=True, timeout=300)
+        if out.returncode and not out.stdout:
+            print('  yt-dlp:', (out.stderr or '').strip()[-300:])
+        return json.loads(out.stdout or '{}')
+    except Exception as e:  # noqa: BLE001
+        print('  could not read', url, e)
+        return {}
+
+
 def when(entry):
     if entry.get('timestamp'):
         return datetime.datetime.utcfromtimestamp(entry['timestamp']).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -70,9 +82,13 @@ def read_link(link, release):
     if q.get('list'):
         return videos_of(flat(link), True)
     base = base_of(link)
-    found = videos_of(flat(base + '/videos'), release)
+    info = flat_info(base + '/videos')
+    found = videos_of(info.get('entries') or [], release)
+    print(f"  {base}: channel '{info.get('channel') or info.get('uploader') or '?'}' ({info.get('channel_id') or '?'}), {len(found)} videos")
     # Releases tab: albums and singles (each one a playlist).
-    for pl in flat(base + '/releases', 120):
+    releases = flat(base + '/releases', 120)
+    print(f"  {base}: {len(releases)} releases")
+    for pl in releases:
         url = pl.get('url') or ('https://www.youtube.com/playlist?list=' + pl.get('id', ''))
         if 'list=' in url or pl.get('id', '').startswith(('OLAK', 'PL')):
             if 'list=' not in url:
@@ -86,6 +102,7 @@ def main():
     targets = call('/api/app/channels/targets' + (f'?artist={only}' if only else ''))['artists']
     for a in targets:
         found = []
+        print(f"artist {a['id']}")
         for link in a['channel']:
             found += read_link(link, False)
         for link in a['topic']:
@@ -94,7 +111,7 @@ def main():
             print(f"artist {a['id']}: nothing read")
             continue
         r = call('/api/app/channels', {'artist_id': a['id'], 'videos': found[:3000]})
-        print(f"artist {a['id']}: {len(found)} read, {r.get('added')} new")
+        print(f"artist {a['id']}: {len(found)} read ({len({v['id'] for v in found})} different), {r.get('added')} new")
 
 
 if __name__ == '__main__':
