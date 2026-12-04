@@ -34,7 +34,7 @@ export default function ProfilePlaylists() {
       <Page inTabs={false} top={false}>
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16 }}>
           <Press onPress={() => router.back()} hitSlop={10} style={{ alignSelf: 'flex-start' }}>
-            <Glass radius={21} style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
+            <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
           </Press>
           <T weight="bold" size={26} style={{ marginTop: 22 }}>{t('playlistsOnProfile')}</T>
           <T muted size={14} style={{ marginTop: 6, lineHeight: 20 }}>{t('playlistsOnProfileHint')}</T>

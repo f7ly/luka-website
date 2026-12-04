@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
@@ -147,7 +147,7 @@ function PlayerScreenScreen() {
         <GestureDetector gesture={pull}>
         <View>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
-          <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('cancel')}><Icon name="chevron-down" size={28} /></Press>
+          <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => router.back()} label={t('cancel')} />
           <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>
           <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
         </View>

@@ -200,7 +200,7 @@ export default function SettingsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={[row, { justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }]}>
         <Press onPress={() => router.back()} hitSlop={10}>
-          <Glass radius={21} style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
+          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
         </Press>
         <T weight="bold" size={17}>{current ? current.label : t('settings')}</T>
         <View style={{ width: 42 }} />

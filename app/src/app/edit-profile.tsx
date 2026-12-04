@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Press, T, useRow } from '../components/ui';
+import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 
@@ -71,11 +71,9 @@ export default function EditProfile() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }]}>
-        <Press onPress={() => router.back()} hitSlop={10}><T size={16}>{t('cancel')}</T></Press>
+        <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <T weight="bold" size={16}>{t('editProfile')}</T>
-        <Press onPress={save} hitSlop={10} disabled={busy}>
-          {busy ? <ActivityIndicator color={colors.text} /> : <T weight="bold" size={16}>{t('save')}</T>}
-        </Press>
+        <GlassText label={t('save')} onPress={save} busy={busy} color={colors.accent === '#ffffff' || colors.accent === '#fff' ? colors.text : colors.accent} />
       </View>
 
       <View style={{ alignItems: 'center', marginTop: 28, gap: 14 }}>
