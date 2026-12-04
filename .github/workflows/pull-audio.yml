@@ -29,7 +29,7 @@ jobs:
           token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
           echo "before=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')" >> "$GITHUB_OUTPUT"
 
-  # Six pullers at the same time, each on a different artist (the server hands each one its own
+  # Ten pullers at the same time, each on a different artist (the server hands each one its own
   # artist), so they never touch the same songs.
   pull:
     needs: count
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slot: [0, 1, 2, 3, 4, 5]
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - name: Tools
         run: |
@@ -61,7 +61,7 @@ jobs:
           # YouTube asks servers to sign in: use the account saved in the dashboard (App › Audio files).
           curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/cookies > cookies.txt || true
           if ! grep -q youtube cookies.txt; then echo "No YouTube sign-in saved yet (App › Audio files)."; exit 0; fi
-          list=$(curl -sf -H "Authorization: Bearer $(token)" "https://lukahere.com/api/app/audio/pending?slots=6&slot=${{ matrix.slot }}")
+          list=$(curl -sf -H "Authorization: Bearer $(token)" "https://lukahere.com/api/app/audio/pending?slots=10&slot=${{ matrix.slot }}")
           echo "Puller ${{ matrix.slot }}: artist $(echo "$list" | jq -r '.artistId') with $(echo "$list" | jq -r '.tracks | length') songs waiting"
           ok=0; bad=0
           mkdir -p work
@@ -87,10 +87,13 @@ jobs:
               continue
             fi
             [ -z "$f" ] && { echo "✗ $id no file"; bad=$((bad+1)); continue; }
+            # Index at the front of the file ("fast start"): the iPhone can start playing after the
+            # first few kilobytes instead of fetching the end of the file first.
+            if ffmpeg -nostdin -loglevel error -y -i "$f" -map 0:a -c copy -movflags +faststart work/fast.m4a; then f=work/fast.m4a; fi
             code=$(curl -s -o work/r.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $(token)" \
               -H 'content-type: audio/mp4' --data-binary "@$f" "https://lukahere.com/api/app/audio/$id")
             if [ "$code" = "200" ]; then echo "✓ $id ($(du -h "$f" | cut -f1))"; ok=$((ok+1)); else echo "✗ $id upload $code $(cat work/r.json)"; bad=$((bad+1)); fi
-            sleep 8
+            sleep 4
           done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
           echo "Done: $ok uploaded, $bad failed"
           echo "### Puller ${{ matrix.slot }}: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
@@ -109,7 +112,7 @@ jobs:
           python3 scripts/cover-fit.py || echo "Covers will be checked again next run."
           python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
 
-  # When all six are done: songs still waiting → start the next run straight away (GitHub's hourly
+  # When all ten are done: songs still waiting → start the next run straight away (GitHub's hourly
   # timer is often late), until every artist is done.
   next:
     needs: [count, pull]

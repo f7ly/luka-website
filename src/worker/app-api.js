@@ -326,6 +326,28 @@ export async function handleAppApi(request, env, url, ctx) {
       for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { color: item.color.toLowerCase() }, { returning: false });
       return reply({ saved: items.length });
     }
+    // Fast start (workflow): audio files whose index is at the end are rewritten with it at the front,
+    // so the iPhone starts playing after the first few kilobytes.
+    if (path === '/api/app/audio/fast/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', 'select=id,media_url&audio_fast=eq.false&media_url=like.%2Fmedia%2Faudio%2F*&order=id.asc&limit=1000');
+      return reply({ tracks: (rows || []).map((r) => ({ id: r.id, url: mediaUrl(env, url, r.media_url) })) });
+    }
+    const fastMatch = path.match(/^\/api\/app\/audio\/fast\/(\d+)$/);
+    if (fastMatch && (method === 'POST' || method === 'PUT')) {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const id = Number(fastMatch[1]);
+      if (method === 'PUT') {
+        const track = (await db.select('app_tracks', 'select=media_url&id=eq.' + id + '&limit=1'))?.[0];
+        const key = String(track?.media_url || '').replace(/^\/media\//, '');
+        if (!/^audio\/[\w.-]+\.m4a$/.test(key)) return fail('Not found.', 404);
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
+        await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4', upsert: true });
+      }
+      await db.update('app_tracks', 'id=eq.' + id, { audio_fast: true }, { returning: false });
+      return reply({ ok: true });
+    }
     const audioMatch = path.match(/^\/api\/app\/audio\/(\d+)$/);
     if (audioMatch && method === 'PUT') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
@@ -339,7 +361,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (bytes.byteLength < 10000 || bytes.byteLength > 60 * 1024 * 1024) return fail('That file does not look right.');
       const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
       await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4' });
-      await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '' }, { returning: false });
+      await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '', audio_fast: false }, { returning: false });
       // A new release (out in the last week) can be played now: tell the app's listeners.
       const fresh = (await db.select('app_tracks', 'select=id,title,artist_id,released_at,created_at,published,kind&id=eq.' + id + '&limit=1'))?.[0];
       const out = new Date(fresh?.released_at || fresh?.created_at || 0).getTime();
