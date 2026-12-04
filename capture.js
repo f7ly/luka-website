@@ -44,6 +44,18 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
   await c.route('**/api/app/posts/feed', (r) => r.fulfill(J({ posts: [] })));
   await c.route('**/api/app/likes**', (r) => r.fulfill(J({ likes: [] })));
 
+  // The live preview needs a LuKa Studio sign-in, so the same app build is served from the repo
+  // at the same address; everything it asks the server for still comes from lukahere.com.
+  const path = require('path');
+  const ROOT = path.resolve('main/public');
+  await c.route(/^https:\/\/lukahere\.com\/app-preview(\/.*)?$/, (r) => {
+    const u = new URL(r.request().url());
+    let file = path.join(ROOT, decodeURIComponent(u.pathname));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(ROOT, 'app-preview/index.html');
+    const ext = path.extname(file);
+    const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.webp': 'image/webp' }[ext] || 'application/octet-stream';
+    r.fulfill({ path: file, contentType: type });
+  });
   await c.addInitScript(() => { try { localStorage.setItem('luka.session', JSON.stringify({ token: 'stand-in' })); localStorage.setItem('luka.lang', 'en'); } catch {} });
   await p.clock.install({ time: new Date() });
 
@@ -113,6 +125,12 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
     await film(70, smooth(0, 520));
     await film(20);
   }
+  mark('top50');
+  await p.goto(BASE + '/app-preview/', { waitUntil: 'domcontentloaded' }).catch(() => {});
+  for (let i = 0; i < 400; i++) { await p.clock.runFor(33); if (i % 20 === 0) await p.waitForTimeout(100); }
+  await p.screenshot({ path: OUT + '/home-later.jpg' });
+  await tap(p.getByText('Show all').first(), 'showall'); for (let i = 0; i < 60; i++) { await p.clock.runFor(33); await p.waitForTimeout(20); }
+  await p.screenshot({ path: OUT + '/top50.jpg' });
   mark('end');
   fs.writeFileSync(OUT + '/taps.json', JSON.stringify(taps, null, 1));
   fs.writeFileSync(OUT + '/log.txt', log.join('\n'));
