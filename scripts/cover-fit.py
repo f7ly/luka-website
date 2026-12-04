@@ -9,6 +9,8 @@ import io
 import json
 import os
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 
 from PIL import Image, ImageFilter
@@ -79,40 +81,49 @@ def content_box(img):
     return left, top, right, bottom
 
 
+def check(item):
+    """One cover: 'cut', 'kept' or 'failed'."""
+    try:
+        img = best_picture(item['youtube_id'], item.get('artwork_url') or '')
+        if img is None:
+            return 'failed'
+        w, h = img.size
+        left, top, right, bottom = content_box(img)
+        cw, ch = right - left, bottom - top
+        # A picture that is almost all black (a dark night photo) is left as it is.
+        if cw < w * 0.2 or ch < h * 0.2:
+            left, top, right, bottom, cw, ch = 0, 0, w, h, w, h
+        if cw < w * 0.98 or ch < h * 0.98:
+            # A pixel more off each cut edge, so no thin dark line stays.
+            box = (left + (1 if left else 0), top + (1 if top else 0), right - (1 if right < w else 0), bottom - (1 if bottom < h else 0))
+            clean = img.crop(box)
+            clean.thumbnail((1280, 1280))
+            out = io.BytesIO()
+            clean.save(out, 'JPEG', quality=88, optimize=True, progressive=True)
+            call('/api/app/covers/fit/%d?ratio=%.4f' % (item['id'], clean.width / clean.height), raw=out.getvalue(), kind='image/jpeg')
+            return 'cut'
+        call('/api/app/covers/fit/%d/ok?ratio=%.4f' % (item['id'], cw / ch), data={})
+        return 'kept'
+    except Exception as error:  # one bad picture should not stop the rest
+        print('skip', item['id'], error)
+        return 'failed'
+
+
 def run():
-    todo = call('/api/app/covers/fit/pending')['tracks']
-    print('Covers to check:', len(todo))
-    cut = kept = failed = 0
-    for item in todo:
-        try:
-            img = best_picture(item['youtube_id'], item.get('artwork_url') or '')
-            if img is None:
-                failed += 1
-                continue
-            w, h = img.size
-            left, top, right, bottom = content_box(img)
-            cw, ch = right - left, bottom - top
-            # A picture that is almost all black (a dark night photo) is left as it is.
-            if cw < w * 0.2 or ch < h * 0.2:
-                left, top, right, bottom, cw, ch = 0, 0, w, h, w, h
-            ratio = cw / ch
-            if cw < w * 0.98 or ch < h * 0.98:
-                # A pixel more off each cut edge, so no thin dark line stays.
-                box = (left + (1 if left else 0), top + (1 if top else 0), right - (1 if right < w else 0), bottom - (1 if bottom < h else 0))
-                clean = img.crop(box)
-                clean.thumbnail((1280, 1280))
-                out = io.BytesIO()
-                clean.save(out, 'JPEG', quality=88, optimize=True, progressive=True)
-                call('/api/app/covers/fit/%d?ratio=%.4f' % (item['id'], clean.width / clean.height), raw=out.getvalue(), kind='image/jpeg')
-                cut += 1
-                print('cut', item['id'], '%dx%d -> %dx%d' % (w, h, clean.width, clean.height))
-            else:
-                call('/api/app/covers/fit/%d/ok?ratio=%.4f' % (item['id'], ratio), data={})
-                kept += 1
-        except Exception as error:  # one bad picture should not stop the rest
-            failed += 1
-            print('skip', item['id'], error)
-    print('Covers: %d cut, %d already clean, %d skipped' % (cut, kept, failed))
+    """Upright-looking covers first, then the rest; batches until none is left (or ~45 minutes)."""
+    start = time.time()
+    totals = {'cut': 0, 'kept': 0, 'failed': 0}
+    seen = set()
+    while time.time() - start < 45 * 60:
+        todo = [t for t in call('/api/app/covers/fit/pending')['tracks'] if t['id'] not in seen]
+        if not todo:
+            break
+        seen.update(t['id'] for t in todo)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for result in pool.map(check, todo):
+                totals[result] += 1
+        print('Covers so far: %(cut)d cut, %(kept)d already clean, %(failed)d skipped' % totals, flush=True)
+    print('Covers: %(cut)d cut, %(kept)d already clean, %(failed)d skipped' % totals)
 
 
 if __name__ == '__main__':
