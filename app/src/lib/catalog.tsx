@@ -31,6 +31,8 @@ export type Track = {
 export type Artist = {
   id: number;
   name: string;
+  /** @username, found by search. */
+  username: string;
   bio: string;
   avatar: string;
   cover: string;
@@ -98,6 +100,7 @@ function toArtist(row: any): Artist {
   return {
     id: Number(row.id),
     name: String(row.name || 'LuKa'),
+    username: String(row.username || ''),
     bio: String(row.bio || ''),
     avatar: absolute(row.avatar_url),
     cover: absolute(row.cover_url),
@@ -110,7 +113,7 @@ function toArtist(row: any): Artist {
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0 };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0 };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {

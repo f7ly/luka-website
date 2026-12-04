@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { API_BASE, ApiError, api } from './api';
 import { useSettings } from './settings';
 
-export type Listener = { id: number; email: string; name: string; avatar?: string; verified?: boolean };
+export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
 export type Saved = { token: string; listener: Listener };
 
@@ -35,6 +35,8 @@ type Account = {
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
   rename: (name: string) => Promise<void>;
+  /** Changes the @username; throws with the reason when it is taken or not allowed. */
+  setUsername: (username: string) => Promise<void>;
   /** Sends a photo from the phone (a local file address) as the profile picture; '' removes it. */
   setPhoto: (uri: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
@@ -202,6 +204,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });
+        setListener(updated);
+      },
+      setUsername: async (username) => {
+        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { username } });
         setListener(updated);
       },
       setPhoto: async (uri) => {

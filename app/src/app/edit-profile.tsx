@@ -16,6 +16,7 @@ export default function EditProfile() {
   const row = useRow();
   const me = account.listener;
   const [name, setName] = useState(me?.name || '');
+  const [handle, setHandle] = useState(me?.username || '');
   // A picture picked on the phone waits here until Save; '' means "remove".
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,6 +60,8 @@ export default function EditProfile() {
     try {
       if (photo !== null) await account.setPhoto(photo);
       if (name.trim() && name.trim() !== me.name) await account.rename(name.trim());
+      const wanted = handle.trim().replace(/^@/, '').toLowerCase();
+      if (wanted && wanted !== (me.username || '')) await account.setUsername(wanted);
       router.back();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));
@@ -94,6 +97,21 @@ export default function EditProfile() {
           onSubmitEditing={save}
           style={{ fontFamily: font.bold, fontSize: 22, color: colors.text, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 10, writingDirection: 'auto' as any }}
         />
+        {/* @username: how people find you in search. */}
+        <T muted size={13} style={{ marginTop: 18 }}>{t('usernameLabel')}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.line }}>
+          <T muted size={18}>@</T>
+          <TextInput
+            value={handle}
+            onChangeText={(v) => setHandle(v.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24))}
+            maxLength={24}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={save}
+            style={{ flex: 1, fontFamily: font.medium, fontSize: 18, color: colors.text, paddingVertical: 10, paddingHorizontal: 4, textAlign: 'left' }}
+          />
+        </View>
       </View>
     </KeyboardAvoidingView>
   );

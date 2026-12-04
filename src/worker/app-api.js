@@ -59,7 +59,34 @@ async function listenerFrom(request, db) {
   return people?.[0] || null;
 }
 
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)) });
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)) });
+
+// @usernames: letters, numbers, dot and underscore; one name for one listener or artist.
+const USERNAME = /^[a-z0-9](?:[a-z0-9._]{1,22})[a-z0-9]$/;
+function usernameBase(name) {
+  const low = String(name || '').toLowerCase();
+  const latin = low.replace(/[^a-z0-9 ._]+/g, ' ');
+  const AR = { 'ا': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'th', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'h', 'أ': 'a', 'إ': 'e', 'آ': 'a' };
+  const raw = /[a-z]{2}/.test(latin) ? latin : [...low].map((c) => AR[c] ?? c).join('');
+  return raw.replace(/[^a-z0-9._]+/g, '').replace(/^[._]+|[._]+$/g, '').slice(0, 20);
+}
+async function usernameTaken(db, name, exceptListener = 0) {
+  const n = encodeURIComponent(name);
+  const [a, b] = await Promise.all([
+    db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
+    db.select('app_artists', 'select=id&username=ilike.' + n + '&limit=1').catch(() => []),
+  ]);
+  return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).length > 0;
+}
+async function freeUsername(db, name, fallback = 'listener') {
+  let base = usernameBase(name);
+  if (base.length < 3) base = fallback;
+  for (let i = 0; i < 50; i++) {
+    const candidate = i ? base + i : base;
+    if (!(await usernameTaken(db, candidate))) return candidate;
+  }
+  return base + Date.now().toString(36);
+}
 const validEmail = (value) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(value);
 
 async function body(request) {
@@ -404,7 +431,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (password.length < 8) return fail('Use at least 8 characters for the password.');
       const taken = await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1');
       if (taken?.length) return fail('This email already has an account.', 409);
-      const created = await db.insert('app_listeners', { email, name: name || email.split('@')[0], password_hash: await hashPassword(password) });
+      const created = await db.insert('app_listeners', { email, name: name || email.split('@')[0], username: await freeUsername(db, name || email.split('@')[0]), password_hash: await hashPassword(password) });
       const listener = created[0];
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
@@ -435,7 +462,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const found = await db.select('app_listeners', 'select=id,email,name,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
-        const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], password_hash: 'code$' });
+        const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
         listener = created[0];
       }
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
@@ -451,7 +478,7 @@ export async function handleAppApi(request, env, url, ctx) {
       let listener = found?.[0];
       if (!listener) {
         const name = text(data.name, 60) || 'LuKa listener';
-        const created = await db.insert('app_listeners', { email, name, password_hash: 'apple$' + claims.sub });
+        const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub });
         listener = created[0];
       }
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
@@ -498,7 +525,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
       const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
-        db.select('app_artists', 'select=id,name,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
+        db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
         db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
         ...[0, 1000, 2000, 3000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
@@ -549,7 +576,8 @@ export async function handleAppApi(request, env, url, ctx) {
         if (/[a-z]/.test(out)) out = out.replace(/[235679]/g, (d) => ({ 2: '', 3: '', 5: 'kh', 6: 't', 7: 'h', 9: 's' })[d] ?? d);
         return out.replace(/^al(?=.{3})/, '').replace(/[qg]/g, 'k').replace(/ph/g, 'f').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
       };
-      const rows = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&order=verified.desc,id.asc&limit=2000')) || [];
+      const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&order=verified.desc,id.asc&limit=5000')) || [];
+      const handle = q.replace(/^@/, '');
       const words = q.split(' ');
       const wordSounds = words.map(sound);
       const score = (n) => {
@@ -558,7 +586,7 @@ export async function handleAppApi(request, env, url, ctx) {
         let total = 0;
         for (let i = 0; i < words.length; i++) {
           const w = words[i];
-          const s = tokens.some((t) => t.startsWith(w)) ? 3 : n.includes(w) ? 2 : (wordSounds[i].length >= 2 && sounds.some((sd) => sd.startsWith(wordSounds[i]))) ? 1 : 0;
+          const s = tokens.some((t) => t.startsWith(w)) ? 3 : n.includes(w) ? 2 : (wordSounds[i].length >= 3 && sounds.some((sd) => sd.startsWith(wordSounds[i]) && wordSounds[i].length >= sd.length * 0.75)) ? 1 : 0;
           if (!s) return 0;
           total += s;
         }
@@ -568,23 +596,72 @@ export async function handleAppApi(request, env, url, ctx) {
         .map((r) => { const n = fold(r.name); return { r, n, s: n ? score(n) : 0 }; })
         .filter(({ s }) => s > 0)
         .sort((a, b) => b.s - a.s || Number(b.r.verified) - Number(a.r.verified) || a.n.length - b.n.length)
-        .slice(0, 8)
-        .map(({ r }) => ({ id: r.id, name: r.name, avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) }));
+        .slice(0, 12)
+        .map(({ r }) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) }));
       return reply({ people });
     }
     // A listener's public profile: name, picture, badge and the playlists they show on their profile.
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
-      const person = (await db.select('app_listeners', 'select=id,name,avatar_url,verified&id=eq.' + id + '&limit=1'))?.[0];
+      const person = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + id + '&limit=1'))?.[0];
       if (!person) return fail('Not found.', 404);
-      const lists = (await db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50')) || [];
+      const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const [lists, followers, followingPeople, followingArtists, mine] = await Promise.all([
+        db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
+        db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
+        db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
+        db.select('app_follows', 'select=artist_id&listener_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
+        viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
+      ]);
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
-        person: { id: person.id, name: person.name, avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)) },
+        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers, following: followingPeople + followingArtists, isFollowing: mine },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
       });
+    }
+    // Playlists listeners show on their profile: found by search and open to everyone (like Spotify).
+    if (path === '/api/app/playlists/search' && method === 'GET') {
+      const fold = (v) => String(v || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+      const q = fold(url.searchParams.get('q')).slice(0, 40);
+      if (!q) return reply({ playlists: [] });
+      const rows = (await db.select('app_playlists', 'select=id,name,listener_id,created_at&on_profile=eq.1&order=created_at.desc&limit=3000')) || [];
+      const words = q.split(' ');
+      const hits = rows.map((r) => { const n = fold(r.name); const s = words.every((w) => n.includes(w)) ? (n.startsWith(q) ? 3 : 1) + (n === q ? 2 : 0) : 0; return { r, s }; })
+        .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 10).map((x) => x.r);
+      if (!hits.length) return reply({ playlists: [] });
+      const owners = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + [...new Set(hits.map((h) => h.listener_id))].join(',') + ')')) || [];
+      const items = (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + hits.map((h) => h.id).join(',') + ')&order=position.asc')) || [];
+      const ownerOf = new Map(owners.map((o) => [Number(o.id), o]));
+      return reply({ playlists: hits.map((h) => { const o = ownerOf.get(Number(h.listener_id)) || {}; return { id: h.id, name: h.name, owner: { id: h.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: Boolean(Number(o.verified)) }, items: items.filter((x) => x.playlist_id === h.id).map((x) => x.item_id) }; }) });
+    }
+    const publicList = path.match(/^\/api\/app\/playlists\/public\/(\d+)$/);
+    if (publicList && method === 'GET') {
+      const id = Number(publicList[1]);
+      const list = (await db.select('app_playlists', 'select=id,name,listener_id,on_profile,created_at&id=eq.' + id + '&limit=1'))?.[0];
+      const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      if (!list || (!Number(list.on_profile) && Number(viewer?.id) !== Number(list.listener_id))) return fail('Not found.', 404);
+      const [o, items] = await Promise.all([
+        db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
+        db.select('app_playlist_items', 'select=item_id,position&playlist_id=eq.' + id + '&order=position.asc').then((r) => r || []),
+      ]);
+      return reply({ playlist: { id: list.id, name: list.name, owner: { id: list.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: Boolean(Number(o.verified)) }, items: items.map((x) => x.item_id) } });
+    }
+    // Who follows a listener, and who (listeners and artists) they follow.
+    const linksMatch = path.match(/^\/api\/app\/people\/(\d+)\/(followers|following)$/);
+    if (linksMatch && method === 'GET') {
+      const id = Number(linksMatch[1]);
+      const pick = async (ids) => ids.length ? ((await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || []).map((r) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) })) : [];
+      if (linksMatch[2] === 'followers') {
+        const rows = (await db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id + '&order=created_at.desc&limit=500')) || [];
+        return reply({ people: await pick(rows.map((r) => Number(r.follower_id))), artists: [] });
+      }
+      const [people, artists] = await Promise.all([
+        db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []),
+        db.select('app_follows', 'select=artist_id&listener_id=eq.' + id + '&limit=500').then((r) => r || []).catch(() => []),
+      ]);
+      return reply({ people: await pick(people.map((r) => Number(r.followee_id))), artists: artists.map((r) => Number(r.artist_id)) });
     }
 
     if (path.startsWith('/api/app/device/accounts/') && method === 'DELETE') {
@@ -611,6 +688,12 @@ export async function handleAppApi(request, env, url, ctx) {
         patch.name = name;
       }
       if (data.avatar === '') patch.avatar_url = '';
+      if (data.username !== undefined) {
+        const handle = String(data.username || '').trim().replace(/^@/, '').toLowerCase();
+        if (!USERNAME.test(handle)) return fail('Usernames are 3 to 24 letters or numbers (dots and _ allowed inside).', 400);
+        if (handle !== String(listener.username || '').toLowerCase() && (await usernameTaken(db, handle, me))) return fail('That username is taken.', 409);
+        patch.username = handle;
+      }
       if (!Object.keys(patch).length) return fail('Nothing to change.');
       await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
       return reply({ listener: publicListener({ ...listener, ...patch }) });
@@ -667,6 +750,15 @@ export async function handleAppApi(request, env, url, ctx) {
     }
 
     // Artists the listener follows.
+    // Following another listener (like Spotify).
+    const followPerson = path.match(/^\/api\/app\/people\/(\d+)\/follow$/);
+    if (followPerson && (method === 'PUT' || method === 'DELETE')) {
+      const other = Number(followPerson[1]);
+      if (other === me) return fail('That is you.', 400);
+      if (method === 'PUT') await db.upsert('app_people_follows', [{ follower_id: me, followee_id: other }], { onConflict: 'follower_id,followee_id', returning: false });
+      else await db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + other, { returning: false });
+      return reply({ ok: true });
+    }
     if (path === '/api/app/follows' && method === 'GET') {
       const rows = await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc');
       return reply({ follows: (rows || []).map((r) => Number(r.artist_id)) });
@@ -1120,6 +1212,7 @@ export async function handleAppAdmin(request, env, url, role) {
       const row = artistRow(data);
       if (!row.name && !row.channel_url && !row.topic_url) return json({ error: 'Add a YouTube channel or a YouTube Music (Topic) link.' }, 400);
       if (!row.name) row.name = '…'; // filled from the channel right after
+      if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
       const created = await db.insert('app_artists', row);
       const artist = created[0];
       let added = 0;
