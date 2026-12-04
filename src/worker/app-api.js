@@ -232,6 +232,18 @@ export async function handleAppApi(request, env, url, ctx) {
       if (ai && rows?.[0]?.id) later(ctx, aiReply(env, rows[0].id));
       return reply({ ok: true, ticketId: Number(rows?.[0]?.id) || 0 });
     }
+    // Upright videos to check for Shorts (a workflow checks them from GitHub, where YouTube answers reliably).
+    if (path === '/api/app/shorts/targets' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = await db.select('app_tracks', 'select=id,youtube_id&youtube_id=neq.&artwork_ratio=lt.0.9&short_checked=eq.false&order=id.desc&limit=500');
+      return reply({ tracks: (rows || []).map((r) => ({ id: r.id, youtubeId: r.youtube_id })) });
+    }
+    if (path === '/api/app/shorts' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).slice(0, 500).map((x) => ({ id: Number(x.id), youtubeId: String(x.youtubeId || ''), short: x.short === true ? true : x.short === false ? false : null })).filter((x) => x.id && x.youtubeId);
+      await markShorts(db, items);
+      return reply({ saved: items.filter((x) => x.short !== null).length, shorts: items.filter((x) => x.short).length });
+    }
     // YouTube subscribers for each artist's page. A workflow reads them with yt-dlp every 15 minutes
     // (channel link, or the YouTube Music / Topic link when there is no channel) and saves them here.
     if (path === '/api/app/subscribers/targets' && method === 'GET') {
@@ -1472,6 +1484,29 @@ async function syncArtist(env, artist, budget = 26) {
 }
 
 /** Checks every artist's channel for new videos. Used by the scheduled run. */
+/**
+ * Is this YouTube video a real Short? Only what YouTube itself serves as a Short counts: an upright
+ * music video is still a frequency. /shorts/<id> answers 200 for a Short and redirects to /watch
+ * for anything else; any other answer (a consent page, a block) means "don't know" and changes nothing.
+ */
+async function youtubeShort(id) {
+  try {
+    const res = await fetch('https://www.youtube.com/shorts/' + encodeURIComponent(id), { redirect: 'manual', headers: { 'accept-language': 'en-US,en', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' } });
+    if (res.status === 200) return true;
+    if (res.status >= 300 && res.status < 400 && /\/watch/.test(res.headers.get('location') || '')) return false;
+  } catch { /* don't know */ }
+  return null;
+}
+
+/** Saves what was found out about upright videos: real Shorts leave the app and are remembered. */
+async function markShorts(db, results) {
+  for (const { id, youtubeId, short } of results) {
+    if (short === null || short === undefined) continue;
+    await db.update('app_tracks', 'id=eq.' + Number(id), short ? { short_checked: true, published: 0 } : { short_checked: true }, { returning: false }).catch(() => {});
+    if (short) await db.upsert('app_skipped_videos', [{ youtube_id: youtubeId, reason: 'short' }], { onConflict: 'youtube_id', returning: false }).catch(() => {});
+  }
+}
+
 export async function syncAllArtists(env) {
   try {
     const db = createSupabase(env);
@@ -1485,6 +1520,11 @@ export async function syncAllArtists(env) {
       const subs = await channelSubscribers(env, artist.channel_id).catch(() => 0);
       await db.update('app_artists', 'id=eq.' + Number(artist.id), subs > 0 ? { subscribers: subs, subscribers_at: new Date().toISOString() } : { subscribers_at: new Date().toISOString() }, { returning: false }).catch(() => {});
     }
+    // Upright videos not checked yet: only real Shorts leave the app (a few each run).
+    const upright = await db.select('app_tracks', 'select=id,youtube_id&youtube_id=neq.&artwork_ratio=lt.0.9&short_checked=eq.false&order=id.desc&limit=10').catch(() => []);
+    const results = [];
+    for (const track of upright || []) results.push({ id: track.id, youtubeId: track.youtube_id, short: await youtubeShort(track.youtube_id) });
+    await markShorts(db, results);
   } catch (error) {
     console.error('Channel sync failed:', error && error.stack ? error.stack : error);
   }

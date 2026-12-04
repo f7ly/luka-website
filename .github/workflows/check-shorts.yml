@@ -1,0 +1,42 @@
+# Which upright videos are real YouTube Shorts? Only those leave the app; an upright music video stays
+# a frequency. /shorts/<id> answers 200 for a Short and redirects to /watch for anything else.
+name: Check Shorts
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 */6 * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: check-shorts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check and save
+        shell: bash
+        run: |
+          set -u
+          token() {
+            curl -sf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value
+          }
+          list=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/shorts/targets)
+          echo '[]' > out.json
+          while read -r id yt; do
+            [ -z "$id" ] && continue
+            res=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'accept-language: en-US,en' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' "https://www.youtube.com/shorts/$yt")
+            code=${res%% *}; loc=${res#* }
+            short=null
+            if [ "$code" = "200" ]; then short=true; elif [[ "$code" =~ ^30 ]] && [[ "$loc" == *"/watch"* ]]; then short=false; fi
+            echo "$id $yt $code $short"
+            jq --argjson id "$id" --arg yt "$yt" --argjson s "$short" '. + [{id:$id, youtubeId:$yt, short:$s}]' out.json > o2.json && mv o2.json out.json
+            sleep 0.3
+          done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtubeId)"')
+          jq '{items: .}' out.json | curl -s -X POST -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary @- https://lukahere.com/api/app/shorts
