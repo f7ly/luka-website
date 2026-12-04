@@ -30,7 +30,9 @@ export default function Artist() {
   // Like Spotify: popular songs from the channel, and the artist's releases (YouTube Music / Topic) in their own row.
   const releases = songs.filter((item) => item.fromRelease);
   const channelSongs = songs.filter((item) => !item.fromRelease);
-  const popular = channelSongs.length ? channelSongs : songs;
+  // The list under Popular: the channel's songs first, then every release, so adding a few
+  // frequencies to an artist who only had releases never hides the rest.
+  const popular = channelSongs.length ? [...channelSongs, ...releases] : songs;
   // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
   const [shown, setShown] = useState(5);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
