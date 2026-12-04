@@ -138,10 +138,17 @@ export async function handleAppApi(request, env, url, ctx) {
       // are never touched (only songs with no file are listed).
       const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=300').then((rows) => rows || []).catch(() => [])));
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
-      const turns = lists.filter((list) => list.length)
-        .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || a.length - b.length)
-        .flat().slice(0, 300);
-      return reply({ tracks: turns });
+      const ordered = lists.filter((list) => list.length)
+        .sort((a, b) => (priority.get(b[0].artist_id) || 0) - (priority.get(a[0].artist_id) || 0) || a.length - b.length || a[0].artist_id - b[0].artist_id);
+      // Several pullers at once (?slot=0..slots-1): each takes one whole artist of its own, so two
+      // pullers never work on the same artist or song.
+      const slots = Math.min(12, Math.max(0, Number(url.searchParams.get('slots')) || 0));
+      if (slots) {
+        const slot = Math.max(0, Number(url.searchParams.get('slot')) || 0);
+        const mine = ordered[slot] || [];
+        return reply({ tracks: mine, artistId: mine[0]?.artist_id || null, artists: ordered.length });
+      }
+      return reply({ tracks: ordered.flat().slice(0, 300) });
     }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);

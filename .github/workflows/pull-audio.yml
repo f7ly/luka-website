@@ -18,9 +18,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # How many songs wait before this run (to tell afterwards whether the run got anywhere).
+  count:
+    runs-on: ubuntu-latest
+    outputs:
+      before: ${{ steps.c.outputs.before }}
+    steps:
+      - id: c
+        run: |
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
+          echo "before=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')" >> "$GITHUB_OUTPUT"
+
+  # Six pullers at the same time, each on a different artist (the server hands each one its own
+  # artist), so they never touch the same songs.
   pull:
+    needs: count
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5]
     steps:
       - name: Tools
         run: |
@@ -34,6 +52,7 @@ jobs:
           sparse-checkout: scripts
 
       - name: Cover colours for the player
+        if: matrix.slot == 0
         run: |
           python3 -m pip install -q pillow
           python3 scripts/cover-colors.py || echo "Colours will be tried again next run."
@@ -48,8 +67,8 @@ jobs:
           # YouTube asks servers to sign in: use the account saved in the dashboard (App › Audio files).
           curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/cookies > cookies.txt || true
           if ! grep -q youtube cookies.txt; then echo "No YouTube sign-in saved yet (App › Audio files)."; exit 0; fi
-          list=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/pending)
-          echo "$list" | jq -r '.tracks | length' | xargs echo "Waiting for audio:"
+          list=$(curl -sf -H "Authorization: Bearer $(token)" "https://lukahere.com/api/app/audio/pending?slots=6&slot=${{ matrix.slot }}")
+          echo "Puller ${{ matrix.slot }}: artist $(echo "$list" | jq -r '.artistId') with $(echo "$list" | jq -r '.tracks | length') songs waiting"
           ok=0; bad=0
           mkdir -p work
           while read -r id yid; do
@@ -80,11 +99,22 @@ jobs:
             sleep 8
           done < <(echo "$list" | jq -r '.tracks[] | "\(.id) \(.youtube_id)"')
           echo "Done: $ok uploaded, $bad failed"
-          echo "### Audio: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
-          # More songs still waiting and this run got some: start the next run straight away
-          # (GitHub's hourly timer is often late), until every artist is done.
-          left=$(curl -sf -H "Authorization: Bearer $(token)" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')
+          echo "### Puller ${{ matrix.slot }}: $ok uploaded, $bad failed" >> "$GITHUB_STEP_SUMMARY"
+
+  # When all six are done: songs still waiting → start the next run straight away (GitHub's hourly
+  # timer is often late), until every artist is done.
+  next:
+    needs: [count, pull]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Next run
+        run: |
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
+          left=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')
           echo "Still waiting: ${left:-?}"
-          if [ "${left:-0}" -gt 0 ] && [ "$ok" -gt 0 ]; then
+          before=${{ needs.count.outputs.before }}
+          # Only when this run got somewhere (a run that pulled nothing would just repeat itself).
+          if [ "${left:-0}" -gt 0 ] && [ "${left:-0}" -lt "${before:-0}" ]; then
             GH_TOKEN=${{ github.token }} gh workflow run pull-audio.yml --repo "$GITHUB_REPOSITORY" --ref main || true
           fi
