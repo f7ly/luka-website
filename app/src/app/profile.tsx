@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
-import { countsCache } from '../lib/profileCounts';
+import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
 import { useEffect, useState } from 'react';
 import { api, API_BASE } from '../lib/api';
@@ -24,11 +24,7 @@ export default function Profile() {
   const [counts, setCounts] = useState<{ followers: number; following: number } | null>(me ? countsCache.get(me.id) || null : null);
   useEffect(() => {
     if (!me) return;
-    api<{ person: { followers: number; following: number } }>(`/api/app/people/${me.id}`).then((d) => {
-      const next = { followers: d.person.followers || 0, following: d.person.following || 0 };
-      countsCache.set(me.id, next);
-      setCounts(next);
-    }).catch(() => {});
+    preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); });
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
 
