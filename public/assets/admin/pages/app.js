@@ -419,6 +419,7 @@ function artistsTab(artistId) {
         <div class="media-actions">
           ${artist.channel_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
           ${drafts.length ? button(t('Publish all'), { action: 'publish-all', id: artist.id, kind: 'primary' }) : ''}
+          ${button(t('Add from a link'), { action: 'add-link', id: artist.id, kind: 'primary' })}
           ${button(t('Edit artist'), { action: 'edit-artist', id: artist.id })}
           ${button(t('Back'), { action: 'artists-back' })}
         </div>
@@ -479,6 +480,35 @@ function artistAccessHtml(artist) {
       ${linked ? button(t('Unlink account'), { action: 'artist-unlink', id: artist.id, kind: 'danger' }) : button(artist.invite_code ? t('New code') : t('Create invite code'), { action: 'artist-invite', id: artist.id })}
     </div>
   </div>`;
+}
+
+// Any YouTube / YouTube Music (Topic) link: one song, a playlist or an album. The songs go live
+// under this artist and their sound is pulled first.
+function openLinkForm(artist) {
+  openModal(t('Add from a link'), html`
+    <form id="appLinkForm" data-id="${artist.id}" novalidate>
+      <div class="form-grid">
+        ${input(t('YouTube or YouTube Music link'), 'url', '', { wide: true, placeholder: 'https://youtu.be/… · https://music.youtube.com/playlist?list=…', hint: t('A song, a playlist or an album. It is added to {name}.', { name: artist.name }) })}
+        ${segmented(t('Add as'), 'release', '0', [['0', t('Frequencies')], ['1', t('Releases')]])}
+      </div>
+      ${statusLine()}
+      ${formActions(cancelButton(), button(t('Add'), { type: 'submit', kind: 'primary' }))}
+    </form>`);
+}
+
+async function saveLink(form) {
+  const status = form.querySelector('[data-status]');
+  const values = formValues(form);
+  if (!String(values.url || '').trim()) throw new Error(t('Paste a link first.'));
+  status.textContent = t('Reading the link…');
+  const id = form.dataset.id;
+  const r = await api(`/api/admin/app/artists/${id}/link`, { method: 'POST', body: { url: String(values.url).trim(), release: values.release === '1' } });
+  closeModal();
+  const parts = [t('{n} added', { n: r.added })];
+  if (r.already) parts.push(t('{n} were already there', { n: r.already }));
+  if (r.other) parts.push(t('{n} belong to another artist', { n: r.other }));
+  toast(parts.join(' · ') + (r.audioOk ? ' · ' + t('Pulling the sound now') : ' · ' + t('Pulling is off for this artist')));
+  reload();
 }
 
 async function saveArtist(form) {
@@ -635,6 +665,7 @@ export default {
     },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
+    'add-link': (id) => openLinkForm(artists.find((a) => String(a.id) === String(id)) || { id, name: '' }),
     'artist-invite': async (id) => {
       const { code } = await api(`/api/admin/app/artists/${id}/invite`, { method: 'POST' });
       const a = artists.find((x) => String(x.id) === String(id));
@@ -687,6 +718,7 @@ export default {
   forms: {
     appTrackForm: saveTrack,
     appArtistForm: saveArtist,
+    appLinkForm: saveLink,
     appListenerForm: saveListener,
     appHomeForm: async (form) => {
       const values = formValues(form);

@@ -27,7 +27,7 @@ jobs:
       - id: c
         run: |
           token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
-          echo "before=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')" >> "$GITHUB_OUTPUT"
+          echo "before=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.total // (.tracks | length)')" >> "$GITHUB_OUTPUT"
 
   # Ten pullers at the same time, each on a different artist (the server hands each one its own
   # artist), so they never touch the same songs.
@@ -122,7 +122,7 @@ jobs:
       - name: Next run
         run: |
           token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lukahere.com" | jq -r .value)
-          left=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.tracks | length')
+          left=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.total // (.tracks | length)')
           echo "Still waiting: ${left:-?}"
           before=${{ needs.count.outputs.before }}
           # Only when this run got somewhere (a run that pulled nothing would just repeat itself).

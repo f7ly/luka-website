@@ -105,7 +105,25 @@ export default function StudioPage() {
     { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
     { text: t('cancel'), style: 'cancel' },
   ]);
-  const addNew = () => router.push({ pathname: '/studio-track', params: { id: 'new', release: kind === 'releases' && tab === 'content' ? '1' : '0' } });
+  const asRelease = kind === 'releases' && tab === 'content';
+  // "+": a song from a YouTube / YouTube Music link (a song, playlist or album), or upload one.
+  const fromLink = () => Alert.prompt(t('studioFromLink'), t('studioFromLinkHint'), async (link) => {
+    if (!link?.trim()) return;
+    try {
+      const r = await api<{ added: number; already: number; other: number; audioOk: boolean }>('/api/app/artist/studio/tracks?from=link', { method: 'POST', body: { url: link.trim(), release: asRelease }, token: account.token });
+      const lines = [t('studioLinkAdded', { n: r.added })];
+      if (r.already) lines.push(t('studioLinkAlready', { n: r.already }));
+      if (r.other) lines.push(t('studioLinkOther', { n: r.other }));
+      lines.push(r.audioOk ? t('studioLinkPulling') : t('studioLinkAudioOff'));
+      Alert.alert(t('studioFromLink'), lines.join('\n'));
+      load();
+    } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
+  }, 'plain-text', '', 'url');
+  const addNew = () => Alert.alert(t('studioAdd'), undefined, [
+    { text: t('studioFromLink'), onPress: fromLink },
+    { text: t('studioUploadNew'), onPress: () => router.push({ pathname: '/studio-track', params: { id: 'new', release: asRelease ? '1' : '0' } }) },
+    { text: t('cancel'), style: 'cancel' },
+  ]);
 
   const a = data?.artist;
   const card = { borderRadius: 16, backgroundColor: colors.raised };
