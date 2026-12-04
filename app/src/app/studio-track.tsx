@@ -25,7 +25,7 @@ export default function StudioTrack() {
   const [title, setTitle] = useState(track?.title || '');
   const [release, setRelease] = useState(track ? track.release : params.release === '1');
   const [visible, setVisible] = useState(track ? track.published : true);
-  const [cover, setCover] = useState<{ uri: string; ratio: number } | null>(null);
+  const [cover, setCover] = useState<{ uri: string; ratio: number; gif?: boolean } | null>(null);
   const [file, setFile] = useState<Picked | null>(null);
   const [busy, setBusy] = useState('');
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
@@ -42,9 +42,14 @@ export default function StudioTrack() {
   const pickCover = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('photoAccess')); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
+    // A moving GIF cover stays a GIF.
+    if (asset.mimeType === 'image/gif' || /\.gif$/i.test(asset.fileName || asset.uri)) {
+      setCover({ uri: asset.uri, ratio: (asset.width || 1) / (asset.height || 1), gif: true });
+      return;
+    }
     // Kept in its own shape (square stays square, 16:9 stays 16:9), just made lighter.
     const small = await ImageManipulator.manipulateAsync(asset.uri, [{ resize: { width: 1600 } }], { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG });
     setCover({ uri: small.uri, ratio: (asset.width || 1) / (asset.height || 1) });
@@ -78,7 +83,7 @@ export default function StudioTrack() {
     try {
       let id = track?.id;
       if (!id) id = (await api<{ id: number }>('/api/app/artist/studio/tracks', { method: 'POST', body: { title: title.trim(), release }, token: account.token })).id;
-      if (cover) { setBusy('cover'); await send(`/api/app/artist/studio/tracks/${id}/cover?ratio=${cover.ratio.toFixed(3)}`, cover.uri, 'image/jpeg'); }
+      if (cover) { setBusy('cover'); await send(`/api/app/artist/studio/tracks/${id}/cover?ratio=${cover.ratio.toFixed(3)}`, cover.uri, cover.gif ? 'image/gif' : 'image/jpeg'); }
       if (file) { setBusy('file'); await send(`/api/app/artist/studio/tracks/${id}/audio`, file.uri, file.type); }
       setBusy('save');
       const hasSound = Boolean(file || track?.hasFile || track?.fromYoutube);
