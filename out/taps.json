@@ -1,0 +1,38 @@
+[
+ {
+  "frame": 541,
+  "x": 91,
+  "y": 498,
+  "label": "top1"
+ },
+ {
+  "frame": 581,
+  "x": 172,
+  "y": 733,
+  "label": "mini"
+ },
+ {
+  "frame": 711,
+  "x": 44,
+  "y": 544,
+  "label": "fire"
+ },
+ {
+  "frame": 801,
+  "x": 142,
+  "y": 23,
+  "label": "artists-chip"
+ },
+ {
+  "frame": 916,
+  "x": 309,
+  "y": 89,
+  "label": "artist"
+ },
+ {
+  "frame": 1066,
+  "x": 348.5,
+  "y": 288,
+  "label": "showall"
+ }
+]
