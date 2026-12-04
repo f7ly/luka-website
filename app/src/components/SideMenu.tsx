@@ -73,7 +73,11 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
               </Press>
             )}
             {others.map((x) => (
-              <Press key={x.listener.id} onPress={() => go(async () => { await account.switchTo(x.token, Boolean(x.listener.artist)); router.replace('/'); })} scaleTo={0.98}
+              <Press key={x.listener.id} onPress={() => go(async () => {
+                // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
+                if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/');
+                else router.push('/account');
+              })} scaleTo={0.98}
                 style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
                 {/* An artist account shows as the artist. */}
                 <Avatar name={x.listener.artist?.name || x.listener.name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
