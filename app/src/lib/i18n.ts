@@ -137,6 +137,7 @@ const words = {
   noFollowersYet: ['No followers yet', 'ما فيه متابِعين للحين'],
   noFollowingYet: ['Not following anyone yet', 'ما يتابع أحد للحين'],
   usernameLabel: ['Username', 'اسم المستخدم'],
+  emailOrUsername: ['Email or username', 'الإيميل أو اسم المستخدم'],
   usernameFree: ['Available', 'متاح'],
   usernameTaken: ['Not available', 'غير متاح'],
   usernameRules: ['1 to 10 letters or numbers. Dots and _ allowed in the middle.', 'من حرف إلى ١٠ أحرف أو أرقام. النقطة و _ مسموحة بالنص.'],

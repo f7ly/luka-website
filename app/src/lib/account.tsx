@@ -30,9 +30,9 @@ type Account = {
   toggleFollow: (artistId: number) => Promise<void>;
   toggleLike: (id: number) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string, username?: string) => Promise<void>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
-  sendCode: (email: string) => Promise<void>;
+  sendCode: (email: string) => Promise<string>;
   verifyCode: (email: string, code: string) => Promise<void>;
   rename: (name: string) => Promise<void>;
   /** Changes the @username; throws with the reason when it is taken or not allowed. */
@@ -198,8 +198,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         catch { setLikes(likes); }
       },
       signIn: async (email, password) => begin(await api('/api/app/login', { method: 'POST', body: { email, password } })),
-      signUp: async (name, email, password) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password } })),
-      sendCode: async (email) => { await api('/api/app/code', { method: 'POST', body: { email } }); },
+      signUp: async (name, email, password, username) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password, username } })),
+      sendCode: async (email) => { const r = await api<any>('/api/app/code', { method: 'POST', body: { email } }); return String(r?.sentTo || ''); },
       verifyCode: async (email, code) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code } })),
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
