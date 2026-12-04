@@ -110,8 +110,15 @@ def main():
         if not found:
             print(f"artist {a['id']}: nothing read")
             continue
-        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': found[:3000]})
-        print(f"artist {a['id']}: {len(found)} read ({len({v['id'] for v in found})} different), {r.get('added')} new")
+        # One entry per video; the first place it was found decides: a channel's Videos tab makes it
+        # a frequency, a Releases tab / Topic / playlist makes it a release.
+        unique, seen = [], set()
+        for v in found:
+            if v['id'] not in seen:
+                seen.add(v['id'])
+                unique.append(v)
+        r = call('/api/app/channels', {'artist_id': a['id'], 'videos': unique[:3000], 'reclassify': os.environ.get('RECLASSIFY') == 'true'})
+        print(f"artist {a['id']}: {len(unique)} videos, {r.get('added')} new, {r.get('moved', 0)} moved between frequencies and releases")
 
 
 if __name__ == '__main__':
