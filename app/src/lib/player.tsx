@@ -232,6 +232,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   live.current = { advance, finishedOne, showOnLockScreen, remember };
 
+  // The next two frequencies: their first bytes are asked for once this one is playing, so the
+  // network and the media server already have them ready when "next" is pressed.
+  const warmed = useRef(new Set<string>());
+  const warmNext = (list: Track[], i: number) => {
+    setTimeout(() => {
+      list.slice(i + 1, i + 3).filter(isFile).forEach((item) => {
+        if (warmed.current.has(item.audioUrl)) return;
+        warmed.current.add(item.audioUrl);
+        fetch(item.audioUrl, { headers: { Range: 'bytes=0-131071' } }).then((r) => r.arrayBuffer()).catch(() => warmed.current.delete(item.audioUrl));
+      });
+    }, 2500);
+  };
+
   startAt = (i: number, autoplay = true) => {
     const list = queueRef.current;
     const track = list[i];
@@ -259,6 +272,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playlist.skipTo(i - run.start);
       if (autoplay) playlist.play();
       showOnLockScreen(track);
+      warmNext(list, i);
       return;
     }
 
@@ -288,6 +302,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     showOnLockScreen(track, !lockShown.current);
     lockShown.current = true;
+    warmNext(list, i);
   };
 
   const playList = useCallback((tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => {
