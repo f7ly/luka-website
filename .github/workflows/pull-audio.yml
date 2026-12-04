@@ -86,7 +86,7 @@ jobs:
                 -H 'content-type: application/json' --data-binary @- "https://lukahere.com/api/app/audio/$id/failed"
               continue
             fi
-            f=$(ls work/a.* 2>/dev/null | head -1)
+            f=$(ls work/a.* 2>/dev/null | head -1 || true)
             if [ -z "$f" ] && grep -qi "does not pass filter" work/out.txt work/err.txt; then
               echo "– $id ($yid) is a live stream or too long: taken out of the app"
               curl -s -o /dev/null -X POST -H "Authorization: Bearer $(token)" -H 'content-type: application/json' \
