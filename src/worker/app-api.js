@@ -394,7 +394,7 @@ export async function handleAppApi(request, env, url, ctx) {
     // clean picture is kept in storage with its exact shape, so the app shows it without guessing.
     if (path === '/api/app/covers/fit/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
-      const rows = await db.select('app_tracks', 'select=id,youtube_id,artwork_url&youtube_id=neq.&cover_checked=eq.false&published=eq.1&order=from_release.desc,artwork_ratio.desc.nullsfirst,id.desc&limit=300');
+      const rows = await db.select('app_tracks', 'select=id,youtube_id,artwork_url,from_release&youtube_id=neq.&cover_checked=eq.false&published=eq.1&order=from_release.desc,artwork_ratio.desc.nullsfirst,id.desc&limit=300');
       return reply({ tracks: rows || [] });
     }
     const fitMatch = path.match(/^\/api\/app\/covers\/fit\/(\d+)(\/ok)?$/);
