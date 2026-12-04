@@ -65,6 +65,11 @@ def videos_of(entries, release):
         if not isinstance(e, dict):
             continue
         vid = e.get('id') or ''
+        # Left out: Shorts, live streams (and their recordings), and anything over an hour.
+        if '/shorts/' in (e.get('url') or '') or e.get('live_status') in ('is_live', 'was_live', 'post_live', 'is_upcoming'):
+            continue
+        if (e.get('duration') or 0) > 3600:
+            continue
         if len(vid) == 11 and (e.get('ie_key') in (None, 'Youtube') or 'watch' in (e.get('url') or '') or e.get('_type') == 'url'):
             out.append({'id': vid, 'title': e.get('title') or '', 'published': when(e), 'release': release})
     return out
