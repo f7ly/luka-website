@@ -184,7 +184,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!okArtists.length) return reply({ tracks: [] });
       // In order, one artist per puller: artists already complete have nothing left and are never
       // touched (only songs with no file are listed).
-      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&published=eq.1&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
+      const lists = await Promise.all(okArtists.map((id) => db.select('app_tracks', 'select=id,artist_id,youtube_id,title&artist_id=eq.' + id + '&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&order=released_at.desc.nullslast,id.desc&limit=2000').then((rows) => rows || []).catch(() => [])));
       // Artists marked "pull first" in the dashboard go before everyone (the most recent mark first).
       // Same order as the dashboard's Audio files list (top to bottom); "pull first" artists go before it.
       const place = new Map(okArtists.map((id, i) => [id, i]));
@@ -1570,8 +1570,25 @@ export async function handleAppAdmin(request, env, url, role) {
       const row = trackRow(await body(request));
       if (!row.title) return json({ error: 'Write a title.' }, 400);
       if (row.published && !row.media_url && !row.youtube_id) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
+      // A YouTube link that is already in the app: update that one instead of failing on the duplicate.
+      if (row.youtube_id) {
+        const existing = (await db.select('app_tracks', 'select=id,artist_id,media_url&youtube_id=eq.' + encodeURIComponent(row.youtube_id) + '&limit=1'))?.[0];
+        if (existing) {
+          if (row.artist_id && existing.artist_id && Number(existing.artist_id) !== Number(row.artist_id)) {
+            const owner = (await db.select('app_artists', 'select=name&id=eq.' + Number(existing.artist_id) + '&limit=1'))?.[0]?.name || '';
+            return json({ error: 'This YouTube video is already in the app under ' + owner + '.' }, 409);
+          }
+          const patch = { ...row };
+          if (!patch.media_url) delete patch.media_url;
+          await db.update('app_tracks', 'id=eq.' + Number(existing.id), patch, { returning: false });
+          if (!existing.media_url && !row.media_url) await pullSoon(env, db, existing.id, row.artist_id || existing.artist_id);
+          return json({ track: { id: existing.id, ...patch }, updated: true });
+        }
+      }
       const created = await db.insert('app_tracks', row);
       if (row.published && row.kind !== 'video') await announceRelease(env, { ...created[0], app: true, artist: (await db.select('app_artists', 'select=name&id=eq.' + Number(created[0].artist_id) + '&limit=1'))?.[0]?.name });
+      // From a YouTube link without a file: its sound is pulled right away.
+      if (row.youtube_id && !row.media_url) await pullSoon(env, db, created[0].id, row.artist_id);
       return json({ track: created[0] });
     }
     const trackMatch = path.match(/^\/api\/admin\/app\/tracks\/(\d+)$/);
@@ -1584,6 +1601,7 @@ export async function handleAppAdmin(request, env, url, role) {
         if (!row.title) return json({ error: 'Write a title.' }, 400);
         if (row.published && !row.media_url && !(row.youtube_id || before?.youtube_id)) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
         await db.update('app_tracks', 'id=eq.' + id, row, { returning: false });
+        if ((row.youtube_id || before?.youtube_id) && !row.media_url) await pullSoon(env, db, id, row.artist_id);
         // Publishing a draft counts as a new release.
         if (row.published && before && !Number(before.published) && row.kind !== 'video') await announceRelease(env, { id, title: row.title, app: true });
         return json({ ok: true });
@@ -1827,6 +1845,13 @@ async function listVideos(env, playlistId, feed = 'playlist_id=' + playlistId) {
       description: decode(entry.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || '').slice(0, 1000),
     };
   }).filter((v) => v.id);
+}
+
+/** A song from a YouTube link without a file: tries reset, its artist first in line, pullers started. */
+async function pullSoon(env, db, trackId, artistId) {
+  await db.update('app_tracks', 'id=eq.' + Number(trackId) + '&or=(media_url.is.null,media_url.eq.)', { audio_tries: 0, audio_error: '' }, { returning: false }).catch(() => {});
+  if (artistId) await db.update('app_artists', 'id=eq.' + Number(artistId), { audio_priority: new Date().toISOString() }, { returning: false }).catch(() => {});
+  await kickPuller(env);
 }
 
 /** Starts the audio pullers on GitHub now (a run already going finishes first; then this one follows). */
