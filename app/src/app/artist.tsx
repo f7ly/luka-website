@@ -36,7 +36,12 @@ export default function Artist() {
   // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
   const [shown, setShown] = useState(5);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
-  const picture = artist.avatar || artist.cover;
+  // A cover the artist put up in their Studio (any size, GIF too) leads the page in its own shape;
+  // otherwise the square photo (YouTube channel banners stay out of it).
+  const ownCover = /\/media\/artists\//.test(artist.cover || '') ? artist.cover : '';
+  const picture = ownCover || artist.avatar || artist.cover;
+  const [coverShape, setCoverShape] = useState(1);
+  const headerShape = ownCover ? Math.min(2.4, Math.max(0.75, coverShape)) : 1;
   const screen = useWindowDimensions();
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
@@ -68,8 +73,11 @@ export default function Artist() {
   return (
     <Page inTabs={false} top={false}>
       {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
-      <View style={{ width: '100%', aspectRatio: 1, maxHeight: 520, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
-        {picture ? <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250} /> : null}
+      <View style={{ width: '100%', aspectRatio: headerShape, maxHeight: 560, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
+        {picture ? (
+          <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250}
+            onLoad={(e) => { if (ownCover && e.source?.width && e.source?.height) setCoverShape(e.source.width / e.source.height); }} />
+        ) : null}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
         {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
