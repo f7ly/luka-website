@@ -12,4 +12,6 @@ mark artists frame 576 sec 19.17
 tap artists-chip FAILED locator.waitFor: Timeout 8000ms exceeded.
 mark artist Rashed AlMajid | راشد الماجد frame 576 sec 19.17
 tap artist FAILED locator.waitFor: Timeout 8000ms exceeded.
+mark top50 frame 576 sec 19.17
+tap showall FAILED locator.waitFor: Timeout 8000ms exceeded.
 mark end frame 576 sec 19.17
