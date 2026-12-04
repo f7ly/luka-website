@@ -16,7 +16,7 @@ export default function Top() {
   const insets = useSafeAreaInsets();
   const [rows, setRows] = useState<{ id: number; listeners: number }[] | null>(null);
   useEffect(() => { api<{ tracks: { id: number; listeners: number }[] }>('/api/app/charts/top').then((r) => setRows(r.tracks || [])).catch(() => setRows([])); }, []);
-  const list = useMemo(() => (rows || []).map((x) => ({ track: catalog.byId(x.id), listeners: x.listeners })).filter((x): x is { track: Track; listeners: number } => Boolean(x.track)), [rows, catalog.tracks]);
+  const list = useMemo(() => (rows || []).map((x) => ({ track: catalog.byId(x.id), listeners: x.listeners })).filter((x): x is { track: Track; listeners: number } => Boolean(x.track)).slice(0, 50), [rows, catalog.tracks]);
   const tracks = list.map((x) => x.track);
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
@@ -41,7 +41,7 @@ export default function Top() {
               <T weight="medium" size={15} numberOfLines={1} style={{ color: player.current?.id === track.id ? colors.text : undefined }}>{track.title}</T>
               <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>
             </View>
-            <T muted size={12}>{listeners}</T>
+            {listeners > 0 ? <T muted size={12}>{listeners}</T> : null}
           </Press>
         ))}
       </ScrollView>
