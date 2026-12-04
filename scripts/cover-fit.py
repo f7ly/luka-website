@@ -51,29 +51,37 @@ def best_picture(youtube_id, current):
 
 
 def content_box(img):
-    """The picture inside the black bars: edges are cut while a whole row or column stays near black."""
-    grey = img.convert('L').filter(ImageFilter.MedianFilter(3))
-    w, h = grey.size
-    px = grey.load()
+    """The picture inside the bars YouTube adds around it. A bar is a whole row or column of one flat
+    colour: black, or the solid colour behind a square release cover (red, grey, white…)."""
+    rgb = img.convert('RGB').filter(ImageFilter.MedianFilter(3))
+    w, h = rgb.size
+    px = rgb.load()
 
-    # A bar is flat black: almost no pixel above 22. Dark photos still have light and grain in them.
-    def dark_row(y):
-        return sum(1 for x in range(0, w, 2) if px[x, y] > 22) < (w // 2) * 0.005
+    def close(a, b):
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2])) <= 26
 
-    def dark_col(x, top, bottom):
-        return sum(1 for y in range(top, bottom, 2) if px[x, y] > 22) < ((bottom - top) // 2) * 0.005
+    def flat_row(y, ref):
+        return sum(1 for x in range(0, w, 2) if not close(px[x, y], ref)) < (w // 2) * 0.005
+
+    def flat_col(x, top, bottom, ref):
+        return sum(1 for y in range(top, bottom, 2) if not close(px[x, y], ref)) < ((bottom - top) // 2) * 0.005
 
     top, bottom = 0, h
-    while top < h // 2 and dark_row(top):
+    ref = px[w // 2, 0]
+    while top < h // 2 and flat_row(top, ref):
         top += 1
-    while bottom > h // 2 and dark_row(bottom - 1):
+    ref = px[w // 2, h - 1]
+    while bottom > h // 2 and flat_row(bottom - 1, ref):
         bottom -= 1
     left, right = 0, w
-    while left < w // 2 and dark_col(left, top, bottom):
+    mid = (top + bottom) // 2
+    ref = px[0, mid]
+    while left < w // 2 and flat_col(left, top, bottom, ref):
         left += 1
-    while right > w // 2 and dark_col(right - 1, top, bottom):
+    ref = px[w - 1, mid]
+    while right > w // 2 and flat_col(right - 1, top, bottom, ref):
         right -= 1
-    # YouTube's bars are the same on both sides; a dark edge on one side only is part of the photo.
+    # YouTube's bars are the same on both sides; a flat edge on one side only is part of the photo.
     if abs(top - (h - bottom)) > h * 0.03:
         top, bottom = 0, h
     if abs(left - (w - right)) > w * 0.03:
