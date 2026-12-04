@@ -35,6 +35,10 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
   // Stand-in sign-in only.
   const J = (o) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
   const me = { id: 900001, name: 'LuKa', username: 'Luka', email: 'demo@lukahere.com', avatar: abs(artists[0]?.avatar_url) };
+  // Anything that would need the real sign-in answers empty instead of "signed out".
+  await c.route(/\/api\/app\//, async (r) => {
+    try { const res = await r.fetch(); if (res.status() === 401) return r.fulfill(J({ playlists: [], likes: [], follows, posts: [], alerts: [], accounts: [] })); return r.fulfill({ response: res }); } catch { return r.fallback(); }
+  });
   await c.route('**/api/app/me', (r) => r.fulfill(J({ listener: me })));
   await c.route(/\/api\/app\/follow/, (r) => r.fulfill(J(r.request().method() === 'GET' ? { follows } : { ok: true })));
   await c.route('**/api/app/tracks/*/reaction', (r) => r.fulfill(J({ ok: true })));
@@ -84,7 +88,7 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
 
   // Load: let it start while the clock creeps (fonts, first fetch), no frames yet.
   await p.goto(BASE + '/app-preview/', { waitUntil: 'domcontentloaded' });
-  for (let i = 0; i < 8; i++) { await p.clock.runFor(20); await p.waitForTimeout(300); }
+  for (let i = 0; i < 10; i++) { await p.clock.runFor(5); await p.waitForTimeout(300); }
   mark('intro');
   await film(320); // the intro: Music is Life ... / Made By who? LuKa, then it fades into Home
   // give the home shelves time to fill, frames running
