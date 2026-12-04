@@ -19,7 +19,8 @@ export default function ForArtists() {
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState('');
   const [artist, setArtist] = useState<Invite | null>(null);
-  const [haveAccount, setHaveAccount] = useState(true);
+  // An artist account is its own account (like adding another account), so a new one is the default.
+  const [haveAccount, setHaveAccount] = useState(false);
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,14 +34,13 @@ export default function ForArtists() {
     setBusy(false);
   };
 
-  // Linked: straight into the app (Home), with the artist's own page opened on top.
+  // Done: into the app as the artist (Studio is in the tab bar).
   const entered = useRef(false);
   const enter = () => {
     if (entered.current) return;
     entered.current = true;
     if (router.canDismiss()) router.dismissAll();
     router.replace('/');
-    setTimeout(() => router.push('/studio'), 300);
   };
   const claim = async (token: string) => {
     await api('/api/app/artist/claim', { method: 'POST', body: { code }, token });
@@ -48,8 +48,6 @@ export default function ForArtists() {
     account.reload().catch(() => {});
     enter();
   };
-  // Already linked (opened again from the menu): go to the artist page.
-  useEffect(() => { if (account.listener?.artistId) { account.setAsArtist(true); enter(); } }, [account.listener?.artistId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (pending.current && account.token) {
@@ -64,7 +62,6 @@ export default function ForArtists() {
     setArtist(r.artist);
   });
 
-  const linkSignedIn = () => run(() => claim(account.token as string));
   const linkNew = () => run(async () => {
     pending.current = code;
     if (haveAccount) await account.signIn(login.trim(), password);
@@ -122,13 +119,7 @@ export default function ForArtists() {
               {artist.username ? <T muted size={14}>@{artist.username}</T> : null}
             </View>
 
-            {account.listener ? (
-              <View style={{ gap: 16, marginTop: 10 }}>
-                <T muted size={14} style={{ textAlign: 'center' }}>{t('linkAs', { name: account.listener.name + (account.listener.username ? ' (@' + account.listener.username + ')' : '') })}</T>
-                {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
-                {mainButton(t('linkMyAccount'), linkSignedIn)}
-              </View>
-            ) : (
+            {(
               <View style={{ gap: 14, marginTop: 6 }}>
                 <View style={{ flexDirection: 'row', padding: 3, borderRadius: 21, backgroundColor: colors.raised }}>
                   {seg(haveAccount, t('artistHaveAccount'), () => setHaveAccount(true))}
