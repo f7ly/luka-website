@@ -33,11 +33,22 @@ export default function ForArtists() {
     setBusy(false);
   };
 
+  // Linked: straight into the app (Home), with the artist's own page opened on top.
+  const entered = useRef(false);
+  const enter = () => {
+    if (entered.current) return;
+    entered.current = true;
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/');
+    setTimeout(() => router.push('/studio'), 350);
+  };
   const claim = async (token: string) => {
     await api('/api/app/artist/claim', { method: 'POST', body: { code }, token });
-    await account.reload();
-    router.replace('/studio');
+    account.reload().catch(() => {});
+    enter();
   };
+  // Already linked (opened again from the menu): go to the artist page.
+  useEffect(() => { if (account.listener?.artistId) enter(); }, [account.listener?.artistId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (pending.current && account.token) {
