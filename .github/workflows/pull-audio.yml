@@ -71,7 +71,7 @@ jobs:
             rm -f work/*
             # Live streams and their recordings (or anything over an hour) are skipped: they are not songs.
             if ! yt-dlp --no-progress --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
-                 --match-filter "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live & duration<?3600" \
+                 --match-filter "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live & duration<?3600 & original_url!*=/shorts/ & title!~='(?i)(مهرجان|مسرح|festival|theat(er|re)|#shorts)'" \
                  -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid" > work/out.txt 2> work/err.txt; then
               reason=$(grep -m1 -i "error" work/err.txt | sed 's/^ERROR: //' | cut -c1-280)
               echo "✗ $id ($yid) could not be pulled: $reason"; bad=$((bad+1))

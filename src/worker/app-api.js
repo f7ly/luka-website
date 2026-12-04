@@ -318,7 +318,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const data = await body(request);
       const artist = (await db.select('app_artists', 'select=id,auto_publish&id=eq.' + Number(data.artist_id) + '&limit=1'))?.[0];
       if (!artist) return fail('Not found.', 404);
-      const isStream = (title) => /^\s*(بث مباشر|بث حي)|live\s?stream|\blive now\b|\bstreaming live\b/i.test(title || '');
+      const isStream = (title) => unwantedTitle(title);
       const seen = new Set();
       const videos = (Array.isArray(data.videos) ? data.videos : []).filter((v) => /^[\w-]{11}$/.test(String(v.id || '')) && !isStream(v.title) && !seen.has(v.id) && seen.add(v.id)).slice(0, 1500);
       const known = new Set();
@@ -1570,6 +1570,7 @@ export async function handleAppAdmin(request, env, url, role) {
       const row = trackRow(await body(request));
       if (!row.title) return json({ error: 'Write a title.' }, 400);
       if (row.published && !row.media_url && !row.youtube_id) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
+      if (row.youtube_id && unwantedTitle(row.title)) return json({ error: 'Shorts, live streams and festival or play recordings are not added to the app.' }, 400);
       // A YouTube link that is already in the app: update that one instead of failing on the duplicate.
       if (row.youtube_id) {
         const existing = (await db.select('app_tracks', 'select=id,artist_id,media_url&youtube_id=eq.' + encodeURIComponent(row.youtube_id) + '&limit=1'))?.[0];
@@ -1655,6 +1656,14 @@ function artistRow(data) {
     published: Number(data.published ?? 1) ? 1 : 0,
     audio_ok: Number(data.audio_ok) ? 1 : 0,
   };
+}
+
+/**
+ * Never added to the app: Shorts, live streams, and festival / play / theatre recordings
+ * (مهرجان، مسرحية، مسرح) — from any channel.
+ */
+export function unwantedTitle(title) {
+  return /(مهرجان|مسرح|festival|theat(er|re)|بث مباشر|بث حي|live\s?stream|\blive now\b|\bstreaming live\b|#shorts|\bshorts\b)/i.test(String(title || ''));
 }
 
 function youtubeIdOf(value) {
@@ -1881,7 +1890,8 @@ async function addFromLink(env, db, artistId, link, { release = false } = {}) {
   if (list && !/^RD/.test(list)) videos = await listVideos(env, list).catch(() => []);
   if (!videos.length && single) videos = [{ id: single, title: '', published: null, thumb: `https://i.ytimg.com/vi/${single}/hqdefault.jpg` }];
   if (!videos.length) throw new Error('Paste a YouTube or YouTube Music link (a song, a playlist or an album).');
-  videos = videos.slice(0, 200);
+  videos = videos.filter((v) => !unwantedTitle(v.title)).slice(0, 200);
+  if (!videos.length) throw new Error('Nothing to add: Shorts, live streams and festival or play recordings are left out.');
   const ids = videos.map((v) => v.id);
   const existing = (await db.select('app_tracks', 'select=id,artist_id,youtube_id&youtube_id=in.(' + ids.map((id) => '"' + id + '"').join(',') + ')')) || [];
   const fresh = videos.filter((v) => !existing.some((e) => e.youtube_id === v.id));
@@ -1898,7 +1908,7 @@ async function addFromLink(env, db, artistId, link, { release = false } = {}) {
       if (o?.title) titles[v.id] = { title: o.title, published: null };
     }
   }
-  const rows = fresh.map((v) => ({
+  const rows = fresh.filter((v) => !unwantedTitle(v.title || titles[v.id]?.title)).map((v) => ({
     artist_id: artistId, kind: 'frequency', youtube_id: v.id,
     title: (v.title || titles[v.id]?.title || 'Untitled').slice(0, 200),
     artwork_url: details[v.id]?.art || v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
@@ -1983,7 +1993,7 @@ async function syncArtist(env, artist, budget = 26) {
   }
   const seen = new Set();
   // Live streams (and their long recordings) are not songs: never added.
-  const isStream = (v) => /^\s*(بث مباشر|بث حي)|live\s?stream|\blive now\b|\bstreaming live\b/i.test(v.title || '');
+  const isStream = (v) => unwantedTitle(v.title);
   const fresh = videos.filter((v) => !isStream(v) && !known.has(v.id) && !seen.has(v.id) && seen.add(v.id));
   const live = Number(artist.auto_publish ?? 1) ? 1 : 0;
   if (fresh.length) {
