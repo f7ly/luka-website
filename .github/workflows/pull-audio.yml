@@ -126,7 +126,8 @@ jobs:
           left=$(curl -sf -H "Authorization: Bearer $token" https://lukahere.com/api/app/audio/pending | jq -r '.total // (.tracks | length)')
           echo "Still waiting: ${left:-?}"
           before=${{ needs.count.outputs.before }}
-          # Only when this run got somewhere (a run that pulled nothing would just repeat itself).
-          if [ "${left:-0}" -gt 0 ] && [ "${left:-0}" -lt "${before:-0}" ]; then
+          # Again while songs are waiting and something changed (pulled, or new songs came in);
+          # a run where nothing moved stops here (the 30-minute timer tries again later).
+          if [ "${left:-0}" -gt 0 ] && [ "${left:-0}" != "${before:-0}" ]; then
             GH_TOKEN=${{ github.token }} gh workflow run pull-audio.yml --repo "$GITHUB_REPOSITORY" --ref main || true
           fi
