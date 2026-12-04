@@ -1,4 +1,5 @@
 name = "luka-website"
+# Deployed by Cloudflare Workers Builds on every push to main (wrangler comes from package.json).
 main = "worker.js"
 compatibility_date = "2026-11-06"
 keep_vars = true
