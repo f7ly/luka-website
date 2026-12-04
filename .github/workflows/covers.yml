@@ -1,0 +1,26 @@
+# Cover checker on its own (it also runs with every audio pull): black bars cut off, exact shapes saved.
+name: Check covers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: covers
+  cancel-in-progress: false
+
+jobs:
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - run: |
+          python3 -m pip install -q pillow
+          python3 scripts/cover-fit.py
+          python3 scripts/cover-colors.py || true
