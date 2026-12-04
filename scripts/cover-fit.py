@@ -89,6 +89,34 @@ def content_box(img):
     return left, top, right, bottom
 
 
+def blurred_sides(img):
+    """A square cover on a wide picture whose sides are the same cover blurred (how YouTube shows
+    release art): the side strips have almost no fine detail next to the centre."""
+    w, h = img.size
+    if w < h * 1.25:
+        return None
+    grey = img.convert('L').resize((w // 2, h // 2))
+    gw, gh = grey.size
+    edges = grey.filter(ImageFilter.FIND_EDGES).load()
+    side = (gw - gh) // 2
+
+    def detail(x0, x1):
+        total = n = 0
+        for x in range(x0 + 2, x1 - 2, 2):
+            for y in range(2, gh - 2, 2):
+                total += edges[x, y]
+                n += 1
+        return total / max(1, n)
+
+    centre = detail(side, side + gh)
+    if centre < 6:
+        return None
+    if detail(0, side) < centre * 0.22 and detail(gw - side, gw) < centre * 0.22:
+        x = (w - h) // 2
+        return (x, 0, x + h, h)
+    return None
+
+
 def check(item):
     """One cover: 'cut', 'kept' or 'failed'."""
     try:
@@ -97,6 +125,11 @@ def check(item):
             return 'failed'
         w, h = img.size
         left, top, right, bottom = content_box(img)
+        # Releases only: their wide YouTube picture is the square cover on its own blurred copy.
+        if (left, top, right, bottom) == (0, 0, w, h) and int(item.get('from_release') or 0):
+            square = blurred_sides(img)
+            if square:
+                left, top, right, bottom = square
         cw, ch = right - left, bottom - top
         # A picture that is almost all black (a dark night photo) is left as it is.
         if cw < w * 0.2 or ch < h * 0.2:
