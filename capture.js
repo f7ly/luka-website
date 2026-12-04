@@ -67,7 +67,7 @@ const say = (...a) => { const s = a.join(' '); console.log(s); log.push(s); };
       await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
       say('tap', label, 'ok');
       return true;
-    } catch (e) { say('tap', label, 'FAILED', e.message.split('\n')[0]); return false; }
+    } catch (e) { say('tap', label, 'FAILED', e.message.split('\n')[0]); await p.screenshot({ path: OUT + '/fail-' + label + '.jpg' }).catch(() => {}); return false; }
   };
 
   // Load: let it start while the clock creeps (fonts, first fetch), no frames yet.
