@@ -10,6 +10,7 @@ import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
 import { RadioCard } from '../../components/RadioCard';
 import { MixCard } from '../../components/MixCard';
+import { HomeExtras } from '../../components/HomeExtras';
 import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
 import { api } from '../../lib/api';
@@ -271,6 +272,8 @@ export default function Home() {
           );
         })}
       </Animated.View>
+
+      <HomeExtras />
 
       {posts.length ? (
         <Shelf title={t('fromYourArtists')}>

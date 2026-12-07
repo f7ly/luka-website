@@ -1,10 +1,12 @@
 // Spotify's side menu from the avatar on Home: your account card, other accounts, then shortcuts.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Alert, Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
+import { askName } from './TrackMenu';
 import { preloadProfileCounts } from '../lib/profileCounts';
 import { useSettings } from '../lib/settings';
 import { Avatar, Icon, Press, T, useRow, VerifiedBadge } from './ui';
@@ -100,6 +102,10 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
             {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
             {account.listener ? item('gift-outline', t('gifts'), () => router.push('/gifts')) : null}
+            {account.listener && !account.listener.artist ? item('people-circle-outline', t('joinTeam'), () => askName(t('teamCode'), '', async (code) => {
+              try { const r = await api<{ artist: { name: string } }>('/api/app/x/team/join', { method: 'POST', body: { code }, token: account.token }); await account.reload(); Alert.alert(t('joined'), r.artist.name); }
+              catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
+            }, t)) : null}
             {item('settings-outline', t('settingsPrivacy'), () => router.push('/settings'))}
           </View>
         </Animated.View>

@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -769,7 +769,7 @@ export default {
       if (url.hostname === APP_HOST) {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
         if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
-        const appShare = path.match(/^\/f\/(\d{1,12})\/?$/);
+        const appShare = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
         if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
         const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
         if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
@@ -976,7 +976,7 @@ export default {
       // The iPhone app's own endpoints live in app-api.js.
       if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
       // A frequency shared from the app.
-      const shareMatch = path.match(/^\/f\/(\d{1,12})\/?$/);
+      const shareMatch = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
       if (shareMatch && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, shareMatch[1]);
       if (path === '/tracks' && ['GET', 'HEAD'].includes(request.method)) return await tracksPage(request, env, url);
       const trackMatch = path.match(/^\/track\/(\d{1,12})\/?$/);
@@ -1885,6 +1885,6 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
-    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {})])));
+    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));
   }
 };

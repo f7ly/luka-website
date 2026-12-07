@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { absolute, api } from './api';
+import { useLists } from './extras';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -28,6 +29,8 @@ export type Track = {
   color: string;
   /** A GIF or short looping video shown behind the player (the artist's Canvas). */
   canvas: string;
+  /** The mood the artist picked (calm, happy, sad…), or empty. */
+  mood: string;
 };
 
 export type Artist = {
@@ -72,7 +75,7 @@ function sourceOf(media: string, link: string): Source {
   return 'link';
 }
 
-function toTrack(row: any): Track {
+export function toTrack(row: any): Track {
   const audioUrl = absolute(row.media_url);
   const externalUrl = row.external_url || (row.youtube_id ? `https://www.youtube.com/watch?v=${row.youtube_id}` : '');
   const yt = row.youtube_id || youtubeId(externalUrl);
@@ -93,6 +96,7 @@ function toTrack(row: any): Track {
     fromRelease: Boolean(Number(row.from_release)),
     color: /^#[0-9a-f]{6}$/i.test(row.color || '') ? String(row.color) : '',
     canvas: absolute(row.canvas_url) || '',
+    mood: String(row.mood || ''),
   };
 }
 
@@ -203,12 +207,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(CACHE_KEY).then((saved) => { if (saved) { try { setData(JSON.parse(saved)); } catch { /* ignore */ } } }).finally(refresh);
   }, [refresh]);
 
+  // Songs this account hid never show in lists (they can still be found from the artist page).
+  const { hidden } = useLists();
   const value = useMemo<Catalog>(() => {
     const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
     const everyone = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
     // Only frequencies that have their own audio file: they play with the iPhone's player, one at a time,
     // in the background and on the lock screen. The rest show up once their audio is pulled.
-    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl);
+    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl && !hidden.includes(item.id));
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
     // Every artist shows; their frequencies appear as their audio files are ready.
     const artists = everyone;
@@ -219,7 +225,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       config: toConfig(data.app_config), loading, error, refresh,
       byId: (id) => all.find((item: Track) => item.id === id),
     };
-  }, [data, loading, error, refresh]);
+  }, [data, loading, error, refresh, hidden]);
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }

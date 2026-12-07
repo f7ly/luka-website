@@ -2,6 +2,8 @@
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { aiReply, supportAiOn } from './support-ai.js';
+import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
+export { extrasRound };
 
 const SESSION_DAYS = 90;
 const encoder = new TextEncoder();
@@ -165,6 +167,9 @@ export async function handleAppApi(request, env, url, ctx) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
+    const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    if (extra) return extra;
     // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
     // ?after=<id> gives the newer ones; without it, just the newest id (nothing to show yet).
     if (path === '/api/app/alerts' && method === 'GET') {
@@ -666,7 +671,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/catalog' && method === 'GET') {
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood&published=eq.1&media_url=neq.&or=(early_until.is.null,early_until.lt.' + new Date().toISOString() + ')&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
         db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
@@ -717,6 +722,8 @@ export async function handleAppApi(request, env, url, ctx) {
             const who = await listenerFrom(request, db).catch(() => null);
             if (who) await db.rpc('app_count_play', { p_listener: Number(who.id), p_track: trackId, p_artist: Number(row.artist_id) }).catch(() => {});
           })(),
+          // The city it was played in (Cloudflare's guess from the address; the address itself isn't kept).
+          request.cf?.city ? db.rpc('app_count_city', { p_artist: Number(row.artist_id), p_city: String(request.cf.city).slice(0, 80), p_country: String(request.cf.country || '').slice(0, 4) }).catch(() => {}) : Promise.resolve(),
         ]);
       }
       return reply({ ok: true });
@@ -872,7 +879,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/posts' && method === 'GET') {
       const artist = Number(url.searchParams.get('artist')) || 0;
       if (!artist) return reply({ posts: [] });
-      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
+      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=eq.' + artist + '&order=created_at.desc&limit=30').catch(() => [])) || [];
       return reply({ posts: rows.map((r) => postOut(env, url, r)) });
     }
     // Emoji reactions on a song: how many of each, and the viewer's own.
@@ -937,8 +944,9 @@ export async function handleAppApi(request, env, url, ctx) {
     const me = Number(listener.id);
 
     if (path === '/api/app/me' && method === 'GET') {
-      const mine = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&account_id=eq.' + me + '&order=id.asc&limit=1').catch(() => []))?.[0];
-      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)) } : null;
+      // The account's own artist page, or one whose team it joined (that opens LuKa Studio too).
+      const mine = await studioArtistOf(db, me);
+      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member) } : null;
       return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist } });
     }
     // Posts from the artists this listener follows (for Home).
@@ -947,7 +955,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const ids = follows.map((f) => Number(f.artist_id));
       if (!ids.length) return reply({ posts: [] });
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
-      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=in.(' + ids.join(',') + ')&created_at=gte.' + since + '&order=created_at.desc&limit=20').catch(() => [])) || [];
+      const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=in.(' + ids.join(',') + ')&created_at=gte.' + since + '&order=created_at.desc&limit=20').catch(() => [])) || [];
       return reply({ posts: rows.map((r) => postOut(env, url, r)) });
     }
     // React to a song with one emoji (tap again to take it back).
@@ -979,13 +987,13 @@ export async function handleAppApi(request, env, url, ctx) {
     // The artist's own page in the app: numbers, about, picture and audio permission.
     const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts)(?:\/(\d+|image)(?:\/(cover|audio|canvas))?)?)?$/);
     if (studioMatch) {
-      const artist = (await db.select('app_artists', 'select=*&account_id=eq.' + me + '&order=id.asc&limit=1'))?.[0];
+      const artist = await studioArtistOf(db, me);
       if (!artist) return fail('This account is not linked to an artist page.', 403);
       const aid = Number(artist.id);
       // Community: the artist's posts. Each new one reaches every follower as an alert.
       if (studioMatch[1] === 'posts') {
         if (!studioMatch[2] && method === 'GET') {
-          const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at&artist_id=eq.' + aid + '&order=created_at.desc&limit=50')) || [];
+          const rows = (await db.select('app_posts', 'select=id,artist_id,body,image_url,track_id,created_at,poll&artist_id=eq.' + aid + '&order=created_at.desc&limit=50')) || [];
           return reply({ posts: rows.map((r) => postOut(env, url, r)) });
         }
         if (studioMatch[2] === 'image' && method === 'POST') {
@@ -1004,7 +1012,9 @@ export async function handleAppApi(request, env, url, ctx) {
           const image = /^\/media\/posts\//.test(String(data.image || '')) ? String(data.image) : '';
           if (!text1 && !image) return fail('Write something or add a photo.');
           const trackId = Number(data.track_id) || null;
-          const created = await db.insert('app_posts', { artist_id: aid, body: text1, image_url: image, track_id: trackId });
+          // A poll: 2 to 4 answers.
+          const options = (Array.isArray(data.poll) ? data.poll : []).map((o) => text(o, 60)).filter(Boolean).slice(0, 4);
+          const created = await db.insert('app_posts', { artist_id: aid, body: text1, image_url: image, track_id: trackId, poll: options.length >= 2 ? { options } : null });
           // Alert every follower (one row each, read by the app like its other alerts).
           const followers = (await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).catch(() => [])) || [];
           const note = (text1 || '📷').slice(0, 140);
@@ -1577,6 +1587,7 @@ img.round{width:62%;aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow
 h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,255,255,.65);font-size:15px}
 a.open{display:block;margin-top:22px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
 small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
+nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{display:block;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600}
 ul.list{list-style:none;padding:0;margin:26px 0 0;text-align:start}ul.list li{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 ul.list a{color:#fff;text-decoration:none}ul.list span{display:block;color:rgba(255,255,255,.55);font-size:13px;margin-top:2px}
 h2{font-size:17px;margin:28px 0 0;text-align:start}
@@ -1727,12 +1738,14 @@ h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,2
 audio{width:100%;margin:22px 0 8px}
 a.open{display:block;margin-top:14px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
 small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
+nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{display:block;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600}
 </style></head><body><main>
 <img class="cover" src="${esc(cover)}" alt="">
 <h1>${esc(title)}</h1><p>${esc(who)}</p>
 ${at ? `<p style="margin-top:10px">من ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}</p>` : ''}
 ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}${at ? '#t=' + at : ''}"></audio>` : ''}
 ${track ? `<a class="open" href="luka://track/${Number(track.id)}${at ? '?t=' + at : ''}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
+${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtube.com/watch?v=${esc(track.youtube_id)}">YouTube Music</a>` : ''}<a href="https://open.spotify.com/search/${encodeURIComponent(title + ' ' + who)}">Spotify</a><a href="https://music.apple.com/search?term=${encodeURIComponent(title + ' ' + who)}">Apple Music</a></nav>` : ''}
 <small>LuKaMusic</small>
 </main>${track ? openAppScript('luka://track/' + Number(track.id) + (at ? '?t=' + at : '')) : ''}</body></html>`;
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
@@ -2120,7 +2133,7 @@ const REACTIONS = ['🔥', '❤️', '💔', '😮‍💨', '🎧'];
 let topCache = null;
 /** A post as the app shows it. */
 function postOut(env, url, r) {
-  return { id: Number(r.id), artistId: Number(r.artist_id), body: r.body || '', image: r.image_url ? mediaUrl(env, url, r.image_url) : '', trackId: r.track_id ? Number(r.track_id) : null, at: r.created_at || '' };
+  return { id: Number(r.id), artistId: Number(r.artist_id), body: r.body || '', image: r.image_url ? mediaUrl(env, url, r.image_url) : '', trackId: r.track_id ? Number(r.track_id) : null, at: r.created_at || '', poll: Array.isArray(r.poll?.options) ? r.poll.options : null };
 }
 
 /**

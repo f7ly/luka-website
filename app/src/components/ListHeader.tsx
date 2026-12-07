@@ -4,14 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Track } from '../lib/catalog';
+import { useCatalog, type Track } from '../lib/catalog';
+import { smartMix } from '../lib/extras';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
 
 export function ListHeader({ title, subtitle, cover, list, art, actions }: { title: string; subtitle?: string; cover?: string; list: Track[]; art?: ReactNode; actions?: ReactNode }) {
-  const { colors } = useSettings();
+  const { colors, t } = useSettings();
   const player = usePlayer();
+  const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const row = useRow();
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
@@ -28,6 +30,10 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
           {actions}
           {list.length > 1 && (
             <Press onPress={() => player.playList(list, undefined, { shuffle: true })} hitSlop={10}><Icon name="shuffle" size={26} color={player.shuffle ? colors.text : colors.muted} /></Press>
+          )}
+          {/* Smart shuffle: the list mixed with a song you might like after every third. */}
+          {list.length > 1 && (
+            <Press onPress={() => player.playList(smartMix(list, catalog.tracks), undefined, { shuffle: false })} hitSlop={10} accessibilityLabel={t('smartShuffle')}><Icon name="sparkles-outline" size={24} color={colors.muted} /></Press>
           )}
         </View>
         {list.length > 0 && (

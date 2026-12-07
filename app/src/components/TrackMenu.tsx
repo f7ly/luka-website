@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
+import { toggleHidden, toggleLater, useLists } from '../lib/extras';
 import { useSettings } from '../lib/settings';
 import { Cover, Glass, Icon, Press, T, useRow } from './ui';
 
@@ -36,6 +37,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const [track, setTrack] = useState<Track | null>(null);
   const [inPlaylist, setInPlaylist] = useState<number | undefined>();
   const [picking, setPicking] = useState(false);
+  const lists = useLists();
 
   const open = useCallback((next: Track, options?: { playlistId?: number }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(false); }, []);
   const close = () => { setTrack(null); setPicking(false); };
@@ -72,12 +74,19 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                 {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
+                {track.kind !== 'video' && action(lists.later.includes(track.id) ? 'time' : 'time-outline', lists.later.includes(track.id) ? t('removeListenLater') : t('listenLater'), () => { if (!account.listener) { needAccount(); return; } toggleLater(track.id); close(); })}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
                 {action('radio-outline', t('songRadio'), () => {
                   const id = String(track.id);
                   close();
                   if (inPlayer) router.back();
                   setTimeout(() => router.push({ pathname: '/radio', params: { track: id } }), inPlayer ? 250 : 0);
+                })}
+                {track.kind !== 'video' && action(lists.hidden.includes(track.id) ? 'eye-outline' : 'eye-off-outline', lists.hidden.includes(track.id) ? t('unhideSong') : t('hideSong'), () => {
+                  if (!account.listener) { needAccount(); return; }
+                  const id = track.id;
+                  close();
+                  toggleHidden(id).then((on) => { if (on) Alert.alert(t('songHidden')); });
                 })}
                 {action('person-outline', t('goToArtist'), () => {
                   const id = String(catalog.artistOf(track).id);

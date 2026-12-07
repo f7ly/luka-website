@@ -13,6 +13,7 @@ import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, studioTracks } from './studio';
 import { CanvasView } from '../components/Social';
+import { TrackExtras } from '../components/TrackExtras';
 
 type Picked = { uri: string; type: string; name: string };
 
@@ -199,6 +200,8 @@ export default function StudioTrack() {
             ) : null}
           </View>
         ) : null}
+
+        {track ? <TrackExtras id={track.id} /> : null}
 
         {track && !track.fromYoutube ? (
           <Press onPress={remove} scaleTo={0.96} style={{ alignSelf: 'center', padding: 10 }}>
