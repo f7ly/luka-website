@@ -416,6 +416,8 @@ const words = {
   gifts: ['Gifts', 'الإهداءات'],
   giftsEmpty: ['Songs people send you show up here.', 'الأغاني اللي يهدونها لك تطلع هنا.'],
   radio: ['Radio', 'راديو'],
+  stationsForYou: ['Recommended stations', 'محطات مقترحة لك'],
+  popularRadio: ['Popular radio', 'راديو مشهور'],
   shareFrom: ['Share from {time}', 'شاركها من {time}'],
   jam: ['Jam', 'جام'],
   jamStart: ['Start a Jam', 'ابدأ جام'],

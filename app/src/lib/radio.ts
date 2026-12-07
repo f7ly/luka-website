@@ -1,0 +1,29 @@
+// An artist's radio: their songs mixed with songs of the artists their followers also follow
+// (two of theirs, then one from someone close), so it keeps going like a station.
+import { api } from './api';
+import type { Track } from './catalog';
+
+const near = new Map<number, Promise<number[]>>();
+/** The artists closest to this one (asked once per artist while the app is open). */
+export function relatedArtists(id: number): Promise<number[]> {
+  if (!near.has(id)) near.set(id, api<{ artists: number[] }>(`/api/app/artists/${id}/related`).then((r) => r.artists || []).catch(() => { near.delete(id); return []; }));
+  return near.get(id)!;
+}
+
+export async function radioQueue(artistId: number, tracks: Track[]): Promise<Track[]> {
+  const mix = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const close = await relatedArtists(artistId);
+  const own = mix(tracks.filter((x) => x.artistId === artistId));
+  const others = mix(tracks.filter((x) => close.includes(x.artistId)));
+  const queue: Track[] = [];
+  for (let i = 0, j = 0; queue.length < 80 && (i < own.length || j < others.length);) {
+    if (i < own.length) queue.push(own[i++]);
+    if (i < own.length && queue.length < 80) queue.push(own[i++]);
+    if (j < others.length && queue.length < 80) queue.push(others[j++]);
+  }
+  return queue;
+}
+
+/** Soft colours for radio cards, one per artist. */
+const TINTS = ['#8fd3c1', '#a39be2', '#c8a2e8', '#e4d46c', '#f1a7a7', '#9ec9f2', '#b4e0a0', '#f2b97f'];
+export const radioTint = (id: number) => TINTS[Math.abs(id) % TINTS.length];
