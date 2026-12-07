@@ -1748,12 +1748,14 @@ export async function handleAppAdmin(request, env, url, role) {
     // Audio files for YouTube frequencies: how many are done, and the YouTube sign-in the puller uses.
     // Audio files, artist by artist: how many are done, waiting or failed, and what can be done.
     if (path === '/api/admin/app/audio' && request.method === 'GET') {
-      const pageOf = (offset) => db.select('app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc&limit=1000&offset=' + offset);
-      const [people, secret, ...pages] = await Promise.all([
+      // Every song, page by page (the database gives 1000 at a time): newer songs were left out
+      // once there were more than 5000.
+      const [people, secret, all] = await Promise.all([
         db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
-        ...[0, 1000, 2000, 3000, 4000].map(pageOf),
+        allRows(db, 'app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc'),
       ]);
+      const pages = [all];
       const stats = new Map();
       for (const row of pages.flatMap((p) => p || [])) {
         if (!row.youtube_id && !row.media_url) continue;
@@ -1897,7 +1899,7 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/artists' && request.method === 'GET') {
       const [artists, tracks] = await Promise.all([
         db.select('app_artists', 'select=*&order=sort_order.asc,created_at.asc'),
-        db.select('app_tracks', 'select=artist_id,published'),
+        allRows(db, 'app_tracks', 'select=artist_id,published&order=id.asc'),
       ]);
       const accountIds = [...new Set((artists || []).map((a) => Number(a.account_id)).filter(Boolean))];
       const accounts = accountIds.length ? (await db.select('app_listeners', 'select=id,name,username&id=in.(' + accountIds.join(',') + ')').catch(() => [])) || [] : [];
@@ -2329,6 +2331,17 @@ async function pullSoon(env, db, trackId, artistId) {
 /** Starts the audio pullers on GitHub now (a run already going finishes first; then this one follows). */
 async function kickPuller(env) { return kickWorkflow(env, 'pull-audio.yml'); }
 /** Starts one of the repository's workflows on GitHub (needs GITHUB_DISPATCH_TOKEN). */
+/** All rows of a query, 1000 at a time, read side by side (up to 30,000). */
+async function allRows(db, table, query) {
+  const out = [];
+  for (let start = 0; start < 30000; start += 5000) {
+    const pages = await Promise.all([0, 1000, 2000, 3000, 4000].map((o) => db.select(table, query + '&limit=1000&offset=' + (start + o)).then((r) => r || []).catch(() => [])));
+    for (const p of pages) out.push(...p);
+    if (pages.some((p) => p.length < 1000)) break;
+  }
+  return out;
+}
+
 export async function kickWorkflow(env, file, inputs) {
   if (!env.GITHUB_DISPATCH_TOKEN) return;
   const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/' + file + '/dispatches', {
