@@ -18,7 +18,7 @@ def token():
 
 def call(path, data=None):
     req = urllib.request.Request(API + path, data=json.dumps(data).encode() if data is not None else None,
-                                 headers={'Authorization': 'Bearer ' + token(), 'content-type': 'application/json'})
+                                 headers={'Authorization': 'Bearer ' + token(), 'content-type': 'application/json', 'user-agent': 'curl/8.5.0'})
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 
