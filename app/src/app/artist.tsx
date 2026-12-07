@@ -11,6 +11,7 @@ import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
+import { ArtistBottom, ArtistTop, useArtistExtras } from '../components/ArtistExtras';
 import { Shelf } from '../components/Shelf';
 import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -45,6 +46,7 @@ export default function Artist() {
   const picture = ownCover || artist.avatar || artist.cover;
   const [coverShape, setCoverShape] = useState(1);
   const [posts, setPosts] = useState<Post[]>([]);
+  const extras = useArtistExtras(artist.id);
   useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id]);
   const headerShape = ownCover ? Math.min(2.4, Math.max(0.75, coverShape)) : 1;
   const screen = useWindowDimensions();
@@ -143,6 +145,7 @@ export default function Artist() {
         ) : null}
       </View>
 
+      <ArtistTop artistId={artist.id} extras={extras} />
       {songs.length ? <T weight="bold" size={21} style={{ paddingHorizontal: 16, marginTop: 16, marginBottom: 8 }}>{t('popular')}</T> : null}
       {popular.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={popular} number={i + 1} onMenu={menu.open} />)}
       {popular.length > 5 ? (
@@ -169,6 +172,7 @@ export default function Artist() {
           {posts.map((p) => <PostCard key={p.id} post={p} width={Math.min(320, screen.width - 48)} />)}
         </Shelf>
       ) : null}
+      <ArtistBottom artistId={artist.id} extras={extras} />
 
       {artist.bio ? (
         <View style={{ margin: 16, marginTop: 28, padding: 18, borderRadius: 18, backgroundColor: colors.raised, gap: 8 }}>

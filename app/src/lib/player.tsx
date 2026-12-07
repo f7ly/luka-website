@@ -88,8 +88,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
   const [progress, setProgressRaw] = useState({ position: 0, duration: 0 });
   const positionRef = useRef(0);
+  // How far the song got before it changed (for the artist's "where listeners stop" chart).
+  const heardRef = useRef({ id: 0, position: 0, duration: 0 });
   const setProgress = useCallback((position: number, duration?: number) => {
     positionRef.current = position;
+    const playingId = queueRef.current?.[indexRef.current]?.id || 0;
+    if (playingId) heardRef.current = { id: playingId, position, duration: duration || heardRef.current.duration };
     lastPosition = position;
     setProgressRaw((prev) => {
       const d = duration ?? prev.duration;
@@ -125,6 +129,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const current = queue[index] ?? null;
   // Each song that starts counts the artist's monthly listeners (not in a private session).
   useEffect(() => {
+    const heard = heardRef.current;
+    if (heard.id && heard.id !== current?.id && heard.duration > 20 && !prefs.current.privateSession) {
+      const part = heard.position / heard.duration;
+      api('/api/app/x/drop', { method: 'POST', body: { track_id: heard.id, bucket: part >= 0.95 ? 10 : Math.floor(part * 10) } }).catch(() => {});
+      heardRef.current = { id: 0, position: 0, duration: 0 };
+    }
     if (!current?.id || prefs.current.privateSession) return;
     // With the account's key, so its taste (its mixes) follows it to any phone.
     api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});

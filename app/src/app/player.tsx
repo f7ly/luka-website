@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
 import { CanvasView, Reactions } from '../components/Social';
+import { SongWords } from '../components/TrackExtras';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -246,6 +247,8 @@ function PlayerScreenScreen() {
             )) : <T muted size={14} style={{ paddingHorizontal: 14, paddingBottom: 8 }}>{t('nothingYet')}</T>}
           </View>
         )}
+
+        <SongWords id={track.id} />
 
         {fromArtist.length ? (
           <Explore title={t('moreFromMe')} items={fromArtist} onPick={(item) => player.playList(fromArtist, item.id)} />

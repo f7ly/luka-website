@@ -67,7 +67,42 @@ export function Reactions({ trackId }: { trackId: number }) {
   );
 }
 
-export type Post = { id: number; artistId: number; body: string; image: string; trackId: number | null; at: string };
+export type Post = { id: number; artistId: number; body: string; image: string; trackId: number | null; at: string; poll?: string[] | null };
+
+// An artist's poll: one vote per account; the bars show after voting.
+function Poll({ postId, options }: { postId: number; options: string[] }) {
+  const { t, colors } = useSettings();
+  const account = useAccount();
+  const [result, setResult] = useState<{ counts: number[]; mine: number | null; total: number } | null>(null);
+  useEffect(() => { if (account.token) api(`/api/app/x/polls/${postId}`, { token: account.token }).then(setResult).catch(() => {}); }, [postId, account.token]);
+  const vote = async (choice: number) => {
+    if (!account.listener) { router.push('/account'); return; }
+    const before = result;
+    const counts = [...(result?.counts || [0, 0, 0, 0])];
+    if (result?.mine != null) counts[result.mine] -= 1;
+    counts[choice] += 1;
+    setResult({ counts, mine: choice, total: (result?.total || 0) + (result?.mine == null ? 1 : 0) });
+    try { setResult(await api(`/api/app/x/polls/${postId}`, { method: 'POST', body: { choice }, token: account.token })); } catch { setResult(before); }
+  };
+  const shown = result?.mine != null;
+  return (
+    <View style={{ gap: 8 }}>
+      {options.map((o, i) => {
+        const share = shown && result?.total ? Math.round(100 * (result.counts[i] || 0) / result.total) : 0;
+        return (
+          <Press key={i} onPress={() => vote(i)} scaleTo={0.98} style={{ height: 40, borderRadius: 10, borderWidth: 1, borderColor: result?.mine === i ? colors.text : colors.line, overflow: 'hidden', justifyContent: 'center', paddingHorizontal: 12 }}>
+            {shown ? <View style={{ position: 'absolute', top: 0, bottom: 0, start: 0, width: `${share}%`, backgroundColor: colors.line }} /> : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <T weight={result?.mine === i ? 'bold' : 'medium'} size={14} numberOfLines={1} style={{ flex: 1 }}>{o}</T>
+              {shown ? <T weight="bold" size={13}>{share}%</T> : null}
+            </View>
+          </Press>
+        );
+      })}
+      {shown ? <T muted size={12}>{t('votes', { n: result?.total || 0 })}</T> : null}
+    </View>
+  );
+}
 
 const ago = (iso: string, ar: boolean) => {
   const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
@@ -103,6 +138,7 @@ export function PostCard({ post, onDelete, width }: { post: Post; onDelete?: () 
         {onDelete ? <Press onPress={onDelete} hitSlop={10}><T muted size={13}>{t('delete')}</T></Press> : null}
       </View>
       {post.body ? <T size={15} style={{ writingDirection: 'auto' as any }}>{post.body}</T> : null}
+      {post.poll?.length ? <Poll postId={post.id} options={post.poll} /> : null}
       {post.image ? (
         <Image source={{ uri: post.image }} style={{ width: '100%', aspectRatio: Math.min(2, Math.max(0.6, ratio)), borderRadius: 12, backgroundColor: colors.bg }} contentFit="cover" autoplay
           onLoad={(e) => { if (e.source?.width && e.source?.height) setRatio(e.source.width / e.source.height); }} />

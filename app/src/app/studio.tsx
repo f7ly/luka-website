@@ -12,6 +12,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
+import { StudioTools } from '../components/StudioTools';
 import { PostCard, type Post } from '../components/Social';
 
 type Studio = {
@@ -24,7 +25,7 @@ export type StudioTrack = {
   hasFile: boolean; fromYoutube: boolean; listens: number; listens28: number; likes: number;
   reactions?: Record<string, number>; canvas?: string;
 };
-type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'customize';
+type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'tools' | 'customize';
 
 let lastStudio: Studio | null = null;
 let lastTracks: StudioTrack[] | null = null;
@@ -62,6 +63,7 @@ export default function StudioPage() {
   const [draftImage, setDraftImage] = useState<{ uri: string; type: string } | null>(null);
   const [draftTrack, setDraftTrack] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
+  const [poll, setPoll] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const ar = lang === 'ar';
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
@@ -141,8 +143,8 @@ export default function StudioPage() {
         if (!sent.ok) throw new ApiError(answer?.error || 'Upload failed', sent.status);
         image = answer.path;
       }
-      await api('/api/app/artist/studio/posts', { method: 'POST', body: { body: draft.trim(), image, track_id: draftTrack }, token: account.token });
-      setDraft(''); setDraftImage(null); setDraftTrack(null);
+      await api('/api/app/artist/studio/posts', { method: 'POST', body: { body: draft.trim(), image, track_id: draftTrack, poll: poll?.filter((o) => o.trim()) }, token: account.token });
+      setDraft(''); setDraftImage(null); setDraftTrack(null); setPoll(null);
       load();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setPosting(false); }
@@ -332,6 +334,15 @@ export default function StudioPage() {
               <Press onPress={() => setDraftImage(null)} style={{ position: 'absolute', top: 8, right: 8 }} hitSlop={8}><Icon name="close-circle" size={26} color="#fff" /></Press>
             </View>
           ) : null}
+          {poll ? (
+            <View style={{ gap: 6 }}>
+              {poll.map((o, i) => (
+                <TextInput key={i} value={o} onChangeText={(v) => setPoll(poll.map((x, j) => (j === i ? v : x)))} maxLength={60} placeholder={t('pollOption', { n: i + 1 })} placeholderTextColor={colors.faint}
+                  style={{ height: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
+              ))}
+              {poll.length < 4 ? <Press onPress={() => setPoll([...poll, ''])} hitSlop={6}><T muted size={13}>+ {t('pollOption', { n: poll.length + 1 })}</T></Press> : null}
+            </View>
+          ) : null}
           {tracks?.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {tracks.filter((x) => x.published).slice(0, 15).map((x) => (
@@ -347,6 +358,9 @@ export default function StudioPage() {
             <Press onPress={pickPostImage} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <Icon name="image-outline" size={22} /><T weight="bold" size={14}>{t('addPhoto')}</T>
             </Press>
+            <Press onPress={() => setPoll(poll ? null : ['', ''])} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
+              <Icon name="stats-chart-outline" size={20} color={poll ? colors.text : colors.muted} /><T weight="bold" size={14} style={{ color: poll ? colors.text : colors.muted }}>{t('addPoll')}</T>
+            </Press>
             <GlassText label={t('postIt')} onPress={publishPost} busy={posting} disabled={!draft.trim() && !draftImage} />
           </View>
         </View>
@@ -354,6 +368,8 @@ export default function StudioPage() {
         {posts === null ? <ActivityIndicator color={colors.muted} /> : posts.map((p) => <PostCard key={p.id} post={p} onDelete={() => deletePost(p.id)} />)}
       </View>
     );
+
+    if (tab === 'tools') return <StudioTools tracks={tracks} />;
 
     // Customize: how the artist page looks.
     return (
@@ -415,6 +431,7 @@ export default function StudioPage() {
     ['content', t('studioContent'), 'albums-outline'],
     ['analytics', t('studioAnalyticsTab'), 'bar-chart-outline'],
     ['community', t('studioCommunity'), 'people-outline'],
+    ['tools', t('studioTools'), 'construct-outline'],
     ['customize', t('studioCustomize'), 'brush-outline'],
   ];
 
