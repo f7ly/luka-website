@@ -5,6 +5,7 @@ import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
 import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
@@ -33,6 +34,7 @@ export default function SettingsScreen() {
   const { t, colors } = settings;
   const account = useAccount();
   const player = usePlayer();
+  const lockSetting = useAppLockSetting();
   const insets = useSafeAreaInsets();
   const row = useRow();
   const me = account.listener;
@@ -130,6 +132,7 @@ export default function SettingsScreen() {
         <>
           {group(t('listeningVisibility'), true)}
           {switchRow(t('privateSession'), t('privateSessionHint'), settings.privateSession, settings.setPrivateSession)}
+          {lockAvailable() ? switchRow(t('appLock'), t('appLockHint'), lockSetting[0], (on: boolean) => { lockSetting[1](on); }) : null}
           {group(t('playlistVisibility'))}
           {switchRow(t('newOnProfile'), t('newOnProfileHint'), settings.flags.newOnProfile, (on) => settings.setFlag('newOnProfile', on))}
           {note(t('newOnProfileNote'))}

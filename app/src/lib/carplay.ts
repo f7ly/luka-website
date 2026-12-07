@@ -1,4 +1,4 @@
-// What the car shows on CarPlay (Home, Artists, Your library), sent whenever the catalog, the likes
+// What the car shows on CarPlay (Home with recents, listen later, downloads and moods; Artists; Your library), sent whenever the catalog, the likes
 // or the playlists change, and playing what is picked on the car screen with the app's own player.
 import { useEffect } from 'react';
 import { carPlayAvailable, onCarPlayPlay, setCarPlayData } from '../../modules/luka-carplay';
@@ -6,6 +6,8 @@ import { useAccount } from './account';
 import type { Track } from './catalog';
 import { useCatalog } from './catalog';
 import { usePlayer } from './player';
+import { MOODS, useLists } from './extras';
+import { isDownloaded } from './songCache';
 import { useSettings } from './settings';
 
 const playable = (track?: Track) => Boolean(track && track.source === 'file' && track.audioUrl);
@@ -15,6 +17,7 @@ export function useCarPlay() {
   const account = useAccount();
   const player = usePlayer();
   const { t } = useSettings();
+  const lists = useLists();
 
   useEffect(() => {
     if (!carPlayAvailable || !catalog.tracks.length) return;
@@ -39,13 +42,22 @@ export function useCarPlay() {
           home: t('home'), artists: t('artistsChip'), library: t('library'), ok: t('done'),
           empty: t('carPlayEmpty'), emptyLibrary: t('carPlayEmptyLibrary'), openPhone: t('carPlayOpenPhone'),
         },
-        home: [{ title: t('carPlayNewest'), items: newest.map(item) }],
+        // Home: newest, recently played, listen later, downloads, then each mood.
+        home: [
+          { title: t('carPlayNewest'), items: newest.map(item) },
+          ...[
+            [t('recents'), player.history.map((id: number) => catalog.byId(id)).filter(playable) as Track[]],
+            [t('listenLater'), lists.later.map((id) => catalog.byId(id)).filter(playable) as Track[]],
+            [t('downloads'), songs.filter((x) => isDownloaded(x.audioUrl))],
+            ...MOODS.map((m) => [t(('mood_' + m) as any), songs.filter((x) => x.mood === m)] as const),
+          ].filter(([, l]) => (l as Track[]).length >= 1).map(([title, l]) => ({ title: title as string, items: (l as Track[]).slice(0, 40).map(item) })),
+        ],
         artists,
         library,
       });
     }, 800);
     return () => clearTimeout(timer);
-  }, [catalog.tracks, catalog.artists, account.likes, account.playlists, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalog.tracks, catalog.artists, account.likes, account.playlists, lists, player.history, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Picked on the car screen: play it with the rest of that list after it.
   useEffect(() => onCarPlayPlay(({ id, queue }) => {

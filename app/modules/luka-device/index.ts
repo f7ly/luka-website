@@ -7,6 +7,9 @@ type LukaDevice = {
   askLocalNetwork(): void;
   shareToInstagramStories?(path: string, top: string, bottom: string, appId: string): Promise<boolean>;
   canOpen?(scheme: string): boolean;
+  canLock?(): boolean;
+  unlock?(reason: string): Promise<boolean>;
+  donate?(title: string, subtitle: string, link: string): void;
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<LukaDevice>('LukaDevice') : null;
 
@@ -19,3 +22,16 @@ export async function shareToInstagramStories(path: string, top: string, bottom:
 }
 /** Whether an app (by its link scheme) is installed. Unknown in older builds: treated as installed. */
 export const canOpen = (scheme: string) => { try { return native?.canOpen ? native.canOpen(scheme) : true; } catch { return true; } };
+
+/** Face ID / Touch ID / passcode is set up on this phone and this build can ask for it. */
+export const canLock = () => { try { return Boolean(native?.canLock?.()); } catch { return false; } };
+/** Asks for Face ID (or the passcode). True when unlocked; true too in builds that can't ask. */
+export async function unlock(reason: string) { try { return native?.unlock ? Boolean(await native.unlock(reason)) : true; } catch { return false; } }
+/** Offers what was just played to Siri Suggestions, Shortcuts and Spotlight. */
+export const donate = (title: string, subtitle: string, link: string) => { try { native?.donate?.(title, subtitle, link); } catch { /* not in this build */ } };
+
+/** The system's AirPlay picker (speakers, TV); nothing in builds without it. */
+let RoutePicker: any = null;
+// Only builds that have Face ID support also have the picker (both came in 1.4.0).
+try { if (Platform.OS === 'ios' && native?.canLock) RoutePicker = require('expo-modules-core').requireNativeViewManager('LukaDevice'); } catch { RoutePicker = null; }
+export const AirPlayButton = RoutePicker as null | ((props: { tint?: string; style?: any }) => any);

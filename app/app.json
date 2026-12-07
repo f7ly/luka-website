@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -20,6 +20,10 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSBluetoothAlwaysUsageDescription": "LuKaMusic uses Bluetooth to play on your headphones and speakers.",
         "NSLocalNetworkUsageDescription": "LuKaMusic looks for speakers on your Wi-Fi to play on them.",
+        "NSFaceIDUsageDescription": "LuKaMusic uses Face ID to unlock the app when you turn on the lock.",
+        "NSUserActivityTypes": [
+          "com.lukahere.app.play"
+        ],
         "NSBonjourServices": [
           "_lukamusic._tcp"
         ],

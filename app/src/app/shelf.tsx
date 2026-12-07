@@ -1,7 +1,8 @@
 // Song lists that aren't playlists: Listen later, Listening history, and a mood (?kind=mood&m=calm).
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { downloadsVersion, isDownloaded, subscribeDownloads } from '../lib/songCache';
 import { Alert, View } from 'react-native';
 import { ListHeader } from '../components/ListHeader';
 import { Page } from '../components/Page';
@@ -15,12 +16,13 @@ import { moodEmoji, useLists, type Mood } from '../lib/extras';
 import { useSettings } from '../lib/settings';
 
 export default function ShelfScreen() {
-  const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood'; m?: string }>();
+  const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood' | 'downloads'; m?: string }>();
   const { t, colors } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const menu = useTrackMenu();
   const lists = useLists();
+  useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
   const [history, setHistory] = useState<{ trackId: number; plays: number }[] | null>(null);
 
   useEffect(() => {
@@ -31,9 +33,10 @@ export default function ShelfScreen() {
   const pick = (ids: number[]) => ids.map((x) => catalog.byId(x)).filter((item): item is Track => Boolean(item && item.audioUrl));
   const list: Track[] = kind === 'later' ? pick(lists.later)
     : kind === 'history' ? pick((history || []).map((h) => h.trackId))
+    : kind === 'downloads' ? catalog.tracks.filter((x) => isDownloaded(x.audioUrl))
     : catalog.tracks.filter((x) => x.mood === m);
-  const title = kind === 'later' ? t('listenLater') : kind === 'history' ? t('history') : t(('mood_' + m) as any);
-  const icon = kind === 'later' ? 'time' : 'albums';
+  const title = kind === 'later' ? t('listenLater') : kind === 'downloads' ? t('downloads') : kind === 'history' ? t('history') : t(('mood_' + m) as any);
+  const icon = kind === 'later' ? 'time' : kind === 'downloads' ? 'arrow-down-circle' : 'albums';
 
   const clear = () => Alert.alert(t('clearHistory'), undefined, [
     { text: t('cancel'), style: 'cancel' },
@@ -53,7 +56,7 @@ export default function ShelfScreen() {
         )}
         actions={kind === 'history' && list.length ? <Press onPress={clear} hitSlop={10}><Icon name="trash-outline" size={22} color={colors.muted} /></Press> : null}
       />
-      {!account.listener && kind !== 'mood' ? (
+      {!account.listener && kind !== 'mood' && kind !== 'downloads' ? (
         <Press onPress={() => router.push('/account')} style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></Press>
       ) : list.length ? list.map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={menu.open} />)
         : <View style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('nothingYet')}</T></View>}

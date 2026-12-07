@@ -172,6 +172,20 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     return reply({ ok: true });
   }
 
+  // The year on LuKa (like Wrapped): plays, about how many minutes, top artists and songs.
+  if (path === '/api/app/x/wrapped' && method === 'GET') {
+    const year = new Date().getUTCFullYear();
+    const rows = (await db.select('app_listener_plays', 'select=track_id,artist_id,plays&listener_id=eq.' + me + '&last_at=gte.' + year + '-01-01&order=plays.desc&limit=2000').catch(() => [])) || [];
+    const plays = rows.reduce((n, r) => n + Number(r.plays), 0);
+    const byArtist = new Map();
+    for (const r of rows) if (r.artist_id) byArtist.set(Number(r.artist_id), (byArtist.get(Number(r.artist_id)) || 0) + Number(r.plays));
+    return reply({
+      year, plays, minutes: Math.round(plays * 3.5), songs: rows.length, artists: byArtist.size,
+      topArtists: [...byArtist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ id, plays: n })),
+      topSongs: rows.slice(0, 5).map((r) => ({ id: Number(r.track_id), plays: Number(r.plays) })),
+    });
+  }
+
   // Joining an artist's team with the code they shared.
   if (path === '/api/app/x/team/join' && method === 'POST') {
     const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
