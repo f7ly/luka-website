@@ -2,26 +2,15 @@ name: ad-capture
 on:
   push:
     branches: [ad-capture]
-    paths: ['capture.js', '.github/workflows/ad-capture.yml']
-permissions:
-  contents: write
+    paths: ['.github/workflows/ad-capture.yml']
 jobs:
-  capture:
+  speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { ref: main, path: main, sparse-checkout: public/app-preview }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm i playwright@1 && npx playwright install --with-deps chromium
-      - run: sudo apt-get install -y -qq ffmpeg >/dev/null
-      - run: node capture.js
-      - name: Encode and save
-        if: always()
-        run: |
-          [ -e out/frames/00001.jpg ] && ffmpeg -y -loglevel error -framerate 30 -i out/frames/%05d.jpg -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 14 -preset slow -pix_fmt yuv420p out/app.mp4 || true
-          mkdir -p out/peek; for k in 0001 0015 0030 0060 0100 0200 0330 0400 0500 0540 0600 0700 0800 0900; do cp out/frames/0$k.jpg out/peek/ 2>/dev/null || true; done; rm -rf out/frames
-          git config user.name "ad-capture"; git config user.email "ad-capture@users.noreply.github.com"
-          git add -f out; git commit -qm "Capture output"; git push -q origin HEAD:ad-capture
+      - run: |
+          sleep 60
+          for f in yt-3ZdNlA40s2U yt-dZvyYPXA0Do; do
+            for u in "https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/audio/$f.m4a" "https://app.lukahere.com/media/audio/$f.m4a" "https://app.lukahere.com/media/audio/$f.m4a"; do
+              curl -s -o /dev/null -H 'Range: bytes=0-262143' -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total} cf=%header{cf-cache-status} $u\n" "$u"; sleep 3
+            done
+          done
