@@ -4,6 +4,11 @@ name: Check Shorts
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Check every song (YouTube Short page and sound length), not only upright pictures'
+        type: boolean
+        default: false
   schedule:
     - cron: '40 */6 * * *'
 
@@ -18,9 +23,16 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
+      - uses: actions/checkout@v4
+      - name: Full check
+        if: inputs.full
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 scripts/check-shorts.py
       - name: Check and save
+        if: ${{ !inputs.full }}
         shell: bash
         run: |
           set -u

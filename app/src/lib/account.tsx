@@ -191,18 +191,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Straight away, like Instagram: the saved name and photo, and this account's likes and
         // playlists from the copy on the phone. The server is asked afterwards, in the background.
         const entry = saved.find((x) => x.token === next);
+        // First the dots over the account being left (its picture and song stay until the screen
+        // goes dark), then everything changes underneath.
+        setSwitching(true);
+        const started = Date.now();
         let cached: { likes?: number[]; playlists?: Playlist[]; follows?: number[] } = {};
         if (entry) { try { cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}'); } catch { /* none */ } }
+        await new Promise((r) => setTimeout(r, Math.max(0, 550 - (Date.now() - started))));
         setAsArtist(artistMode);
         setToken(next);
         if (entry) setListener(entry.listener);
         setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
         SecureStore.setItemAsync(TOKEN_KEY, next).catch(() => {});
-        // The dots show for a moment while the account's own data arrives (never more than 2.5 s).
-        setSwitching(true);
-        const started = Date.now();
+        // The dots stay while the account's own data arrives (never more than 2.5 s).
         await Promise.race([reload(next), new Promise((r) => setTimeout(r, 2500))]);
-        const left = 900 - (Date.now() - started);
+        const left = 1300 - (Date.now() - started);
         if (left > 0) await new Promise((r) => setTimeout(r, left));
         setTimeout(() => setSwitching(false), 250);
         return true;

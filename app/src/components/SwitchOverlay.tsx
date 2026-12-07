@@ -30,13 +30,13 @@ export function SwitchOverlay() {
   const toast = useSharedValue(0);
   const was = useState({ on: false })[0];
   useEffect(() => {
-    if (switching) { was.on = true; setShown(true); dots.value = 1; a.value = withTiming(0.62, { duration: 180 }); return; }
+    if (switching) { was.on = true; setShown(true); dots.value = 1; a.value = withSequence(withTiming(0.62, { duration: 180 }), withDelay(230, withTiming(0.95, { duration: 140 }))); return; }
     if (!was.on) return;
     was.on = false;
     // Like Spotify: the dots go, the screen goes dark for a breath, then the other account's Home,
     // and a note at the bottom says whose account it is now.
     dots.value = withTiming(0, { duration: 160 });
-    a.value = withSequence(withTiming(0.9, { duration: 200 }), withDelay(220, withTiming(0, { duration: 320 }, (done) => { if (done) runOnJS(setShown)(false); })));
+    a.value = withSequence(withTiming(0.95, { duration: 120 }), withDelay(200, withTiming(0, { duration: 340 }, (done) => { if (done) runOnJS(setShown)(false); })));
     const me = account.listener;
     const name = (account.asArtist && me?.artist?.name) || me?.name || '';
     if (name) {

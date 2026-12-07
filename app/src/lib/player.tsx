@@ -5,6 +5,7 @@ import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioP
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
+import { useAccount } from './account';
 import { api } from './api';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
@@ -398,6 +399,49 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const pauseAll = () => { startingUntil.current = 0; playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
+
+  // Each account keeps its own player, like other apps: the song that was on, the list, where it
+  // was, and what it played lately. Switching accounts puts this one away and brings the other back
+  // (paused, at the same second).
+  const { listener, ready } = useAccount();
+  const owner = useRef<number | undefined>(undefined);
+  const mine = useRef({ history, recents });
+  mine.current = { history, recents };
+  useEffect(() => {
+    if (!ready) return;
+    const id = listener?.id ?? 0;
+    if (owner.current === undefined) { owner.current = id; return; }
+    if (owner.current === id) return;
+    const before = owner.current;
+    owner.current = id;
+    AsyncStorage.setItem('luka.play.' + before, JSON.stringify({
+      ids: queueRef.current.map((x) => x.id), index: indexRef.current, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
+    })).catch(() => {});
+    // Silence and empty the player before the other account's comes in.
+    startingUntil.current = 0;
+    playlistRef.current?.pause();
+    playlistRef.current?.clear();
+    ytRef.current?.stop();
+    dropPlaylist();
+    modeRef.current = null;
+    queueRef.current = []; setQueue([]); setBase([]); indexRef.current = 0; setIndex(0);
+    setStatus({ playing: false, buffering: false }); setProgress(0, 0);
+    AsyncStorage.getItem('luka.play.' + id).then((raw) => {
+      if (owner.current !== id) return;
+      let saved: { ids?: number[]; index?: number; at?: number; history?: number[]; recents?: { type: 'track' | 'artist'; id: number }[] } = {};
+      try { saved = JSON.parse(raw || '{}'); } catch { /* nothing saved */ }
+      setHistory(saved.history || []); setRecents(saved.recents || []);
+      AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(saved.history || [])).catch(() => {});
+      AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(saved.recents || [])).catch(() => {});
+      const byId = new Map(prefs.current.allTracks.map((x) => [x.id, x]));
+      const list = (saved.ids || []).map((x) => byId.get(x)).filter((x): x is Track => Boolean(x));
+      const at = Math.min(Math.max(0, saved.index || 0), list.length - 1);
+      if (!list.length || at < 0) return;
+      queueRef.current = list; setQueue(list); setBase(list);
+      startAt(at, false);
+      if ((saved.at || 0) > 1) pendingSeek(list[at].id, saved.at || 0);
+    }).catch(() => {});
+  }, [ready, listener?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setSleep = useCallback((minutes: number | 'end' | null) => {
     if (sleepTimer.current) clearTimeout(sleepTimer.current);
