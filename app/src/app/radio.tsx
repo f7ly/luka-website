@@ -14,6 +14,7 @@ import { TrackRow } from '../components/TrackRow';
 import { Cover, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { relatedArtists } from '../lib/radio';
+import { forYou } from '../lib/forYou';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -21,7 +22,7 @@ import { useSettings } from '../lib/settings';
 const mixUp = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 export default function Radio() {
-  const { artist: artistParam, track: trackParam } = useLocalSearchParams<{ artist?: string; track?: string }>();
+  const { artist: artistParam, track: trackParam, mix: mixParam } = useLocalSearchParams<{ artist?: string; track?: string; mix?: string }>();
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -31,19 +32,26 @@ export default function Radio() {
   const { width } = useWindowDimensions();
   const row = useRow();
   const seedTrack = trackParam ? catalog.byId(Number(trackParam)) : undefined;
-  const artistId = Number(artistParam) || seedTrack?.artistId || 0;
+  const artistId = Number(artistParam) || Number(mixParam) || seedTrack?.artistId || 0;
+  const [mixIds, setMixIds] = useState<number[] | null>(null);
   const artist = catalog.artists.find((a) => a.id === artistId);
   const [near, setNear] = useState<number[] | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!artistId) { setNear([]); return; }
+    if (mixParam) {
+      // The account's own mix: its order comes from the server (most played first).
+      forYou(account.token).then((r) => { const m = r.mixes.find((x) => x.artist_id === artistId); setMixIds(m?.tracks || []); setNear(m?.close || []); });
+      return;
+    }
     relatedArtists(artistId).then(setNear);
   }, [artistId]);
 
   // Built once when the related artists arrive: two of theirs, then one from someone close.
   const list = useMemo(() => {
     if (near === null) return [];
+    if (mixParam) return (mixIds || []).map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
     const own = mixUp(catalog.tracks.filter((x) => x.artistId === artistId && x.id !== seedTrack?.id));
     const others = mixUp(catalog.tracks.filter((x) => near.includes(x.artistId ?? -1)));
     const out: Track[] = seedTrack ? [seedTrack] : [];
@@ -53,11 +61,11 @@ export default function Radio() {
       if (j < others.length && out.length < 80) out.push(others[j++]);
     }
     return out;
-  }, [near, catalog.tracks.length, artistId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [near, mixIds, catalog.tracks.length, artistId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The English half of names like "LuKa | لوكا", so the title stays short.
   const name = seedTrack?.title || (artist?.name || '').split('|')[0].trim() || artist?.name || '';
-  const title = t('radioTitle', { name });
+  const title = mixParam ? t('mixTitle', { name }) : t('radioTitle', { name });
   const nearArtists = (near || []).map((id) => catalog.artists.find((a) => a.id === id)).filter(Boolean) as typeof catalog.artists;
   const inIt = [artist, ...nearArtists].filter(Boolean).slice(0, 3).map((a) => a!.name);
   const tint = seedTrack?.color || list.find((x) => x.color)?.color || '#9a6a52';
