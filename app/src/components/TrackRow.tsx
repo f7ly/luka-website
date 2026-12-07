@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { playsInApp, sourceName, type Track } from '../lib/catalog';
-import { usePlayer } from '../lib/player';
+import { usePlayer, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 
@@ -34,7 +34,7 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
   const external = !playsInApp(track);
   return (
     <View>
-    <Press onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
+    <Press onPressIn={() => warmTrack(track)} onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
           {isCurrent ? <PlayingBars active={player.playing} /> : <T muted size={15}>{number}</T>}

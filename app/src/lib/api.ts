@@ -72,6 +72,9 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
 /** Links saved on the server can be site-relative (/media/...). */
 export function absolute(url?: string | null) {
   if (!url) return '';
+  // Songs come through LuKa's own address: Cloudflare keeps each one at the edge near the listener
+  // (the storage server itself is in Sydney, far from the Gulf), so a song starts at once.
+  if (url.startsWith('/media/audio/') && !preview) return API_BASE + url;
   if (url.startsWith('/media/') && !preview) return MEDIA_BASE + url.slice('/media/'.length);
   try { return new URL(url, API_BASE).href; } catch { return ''; }
 }
