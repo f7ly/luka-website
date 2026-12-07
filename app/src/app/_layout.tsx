@@ -96,6 +96,7 @@ function Shell() {
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="gift" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="gifts" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="radio" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="jam/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="jam/[code]" options={{ animation: 'none' }} />
         <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />

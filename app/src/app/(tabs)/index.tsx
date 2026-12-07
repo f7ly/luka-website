@@ -9,7 +9,6 @@ import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
 import { RadioCard } from '../../components/RadioCard';
-import { radioQueue } from '../../lib/radio';
 import { PostCard, type Post } from '../../components/Social';
 import { api } from '../../lib/api';
 import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
@@ -107,7 +106,8 @@ export default function Home() {
   const withSongs = useMemo(() => { const has = new Set(catalog.tracks.map((x) => x.artistId)); return catalog.artists.filter((a) => has.has(a.id) && (a.avatar || a.cover)); }, [catalog.artists, catalog.tracks]);
   const stations = useMemo(() => withSongs.filter((a) => account.follows.includes(a.id)).slice(0, 10), [withSongs, account.follows]);
   const popular = useMemo(() => withSongs.filter((a) => !stations.includes(a)).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0)).slice(0, 10), [withSongs, stations]);
-  const startRadio = async (id: number) => { const queue = await radioQueue(id, catalog.tracks); if (queue.length) { player.playList(queue); router.push('/player'); } };
+  // A station opens its page (the songs, play, shuffle, save), like Spotify.
+  const startRadio = (id: number) => router.push({ pathname: '/radio', params: { artist: String(id) } });
   const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 50), [top, catalog.tracks]);
 
   const section = (id: SectionId) => {

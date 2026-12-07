@@ -16,7 +16,6 @@ import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../componen
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
-import { radioQueue } from '../lib/radio';
 import { useSettings } from '../lib/settings';
 
 export default function Artist() {
@@ -73,10 +72,7 @@ export default function Artist() {
   // Smaller type for longer names, so the whole name fits on one line.
   const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length + (artist.verified || artist.owner ? 2 : 0)))));
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
-  const startRadio = async () => {
-    const queue = await radioQueue(artist.id, catalog.tracks);
-    if (queue.length) { player.playList(queue); router.push('/player'); }
-  };
+  const startRadio = () => router.push({ pathname: '/radio', params: { artist: String(artist.id) } });
 
   return (
     <Page inTabs={false} top={false}>
