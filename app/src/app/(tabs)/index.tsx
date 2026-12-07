@@ -115,7 +115,7 @@ export default function Home() {
   const startRadio = (id: number) => router.push({ pathname: '/radio', params: { artist: String(id) } });
   const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 50), [top, catalog.tracks]);
   // The songs most likely to be tapped get ready in the background (the nearest edge keeps them).
-  useEffect(() => { const id = setTimeout(() => topTracks.slice(0, 4).forEach(warmTrack), 2500); return () => clearTimeout(id); }, [topTracks]);
+  useEffect(() => { const id = setTimeout(() => { topTracks.slice(0, 6).forEach(warmTrack); player.history.slice(0, 6).map((x) => catalog.byId(x)).forEach(warmTrack); }, 1500); return () => clearTimeout(id); }, [topTracks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const section = (id: SectionId) => {
     switch (id) {
