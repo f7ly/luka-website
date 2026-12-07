@@ -2591,10 +2591,33 @@ async function spotifySongs(env, sid, done) {
   }
   return { songs, releases: albums.length, left: Math.max(0, albums.filter((a) => !done.has(a.id)).length - todo.length) };
 }
-async function appleFind(name) {
+/** The artist's popular songs as Spotify's own embed player lists them (public): used to be sure
+ *  the artist found on Apple Music or Deezer under the same name is the same person. */
+async function spotifyTopTitles(id) {
+  try {
+    const res = await fetch('https://open.spotify.com/embed/artist/' + id, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'accept-language': 'en' } });
+    const html = await res.text();
+    const block = html.match(/"trackList":\[(.*?)\]/s)?.[1] || '';
+    return [...block.matchAll(/"title":"((?:[^"\\]|\\.)*)"/g)].map((m) => { try { return JSON.parse('"' + m[1] + '"'); } catch { return m[1]; } }).filter(Boolean).slice(0, 10);
+  } catch { return []; }
+}
+/** Of several artists with the same name, the one whose songs match the Spotify artist's songs. */
+function pickByTitles(candidates, titles) {
+  if (!candidates.length) return null;
+  const want = titles.map(foldTitle).filter(Boolean);
+  if (!want.length) return candidates.length === 1 ? candidates[0] : null;
+  let best = null, top = 0;
+  for (const c of candidates) {
+    const have = new Set(c.songs.map((x) => foldTitle(x.title)));
+    const hits = want.filter((w) => have.has(w) || [...have].some((h) => h.includes(w) || w.includes(h))).length;
+    if (hits > top) { top = hits; best = c; }
+  }
+  return best;
+}
+async function appleCandidates(name) {
   const want = foldTitle(name);
   const r = await jsonOf('https://itunes.apple.com/search?entity=musicArtist&country=sa&limit=15&term=' + encodeURIComponent(name)).catch(() => ({ results: [] }));
-  return (r.results || []).find((a) => foldTitle(a.artistName) === want)?.artistId || null;
+  return (r.results || []).filter((a) => foldTitle(a.artistName) === want).slice(0, 4).map((a) => a.artistId);
 }
 async function appleSongs(id) {
   const r = await jsonOf('https://itunes.apple.com/lookup?entity=song&limit=200&country=sa&id=' + id);
@@ -2605,11 +2628,14 @@ async function appleSongs(id) {
   const albums = new Set(songs.map((x) => x.album));
   return { songs, releases: albums.size, left: 0 };
 }
-async function deezerFind(name) {
+async function deezerCandidates(name) {
   const want = foldTitle(name);
   const r = await jsonOf('https://api.deezer.com/search/artist?limit=15&q=' + encodeURIComponent(name)).catch(() => ({ data: [] }));
-  const same = (r.data || []).filter((a) => foldTitle(a.name) === want).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0));
-  return same[0]?.id || null;
+  return (r.data || []).filter((a) => foldTitle(a.name) === want).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0)).slice(0, 4).map((a) => ({ id: a.id, picture: a.picture_xl || '' }));
+}
+async function deezerTop(id) {
+  const r = await jsonOf('https://api.deezer.com/artist/' + id + '/top?limit=50').catch(() => ({ data: [] }));
+  return (r.data || []).map((x) => ({ title: x.title }));
 }
 async function deezerSongs(id, done) {
   const list = await jsonOf('https://api.deezer.com/artist/' + id + '/albums?limit=200');
@@ -2645,10 +2671,23 @@ export async function syncSpotify(env, db, artist) {
     catch (problem) {
       const card = await spotifyCard(sid);
       const name = card?.name || String(artist.name || '').split('|')[0].trim();
-      const am = name ? await appleFind(name) : null;
-      if (am) { got = await appleSongs(am).catch(() => null); source = 'Apple Music'; }
-      if (!got?.songs?.length) { const dz = name ? await deezerFind(name) : null; if (dz) { got = await deezerSongs(dz, done).catch(() => null); source = 'Deezer'; } }
-      if (!got) throw new Error((problem?.message || 'Spotify did not answer.') + ' "' + name + '" was not found on Apple Music or Deezer either; paste their link instead.');
+      // The page's empty name and picture come from Spotify's public card.
+      if (card?.name && (!artist.name || artist.name === '…')) {
+        await db.update('app_artists', 'id=eq.' + Number(artist.id), { name: card.name.slice(0, 80), ...(!artist.avatar_url && card.picture ? { avatar_url: card.picture } : {}) }, { returning: false }).catch(() => {});
+      }
+      // Same name is not enough (many artists share one): the songs must match Spotify's too.
+      const titles = await spotifyTopTitles(sid);
+      const apple = [];
+      for (const id of name ? await appleCandidates(name) : []) { const r = await appleSongs(id).catch(() => null); if (r?.songs?.length) apple.push(r); }
+      const a = pickByTitles(apple, titles);
+      if (a) { got = a; source = 'Apple Music'; }
+      if (!got) {
+        const dz = [];
+        for (const c of name ? await deezerCandidates(name) : []) dz.push({ id: c.id, songs: await deezerTop(c.id) });
+        const d = pickByTitles(dz, titles);
+        if (d) { got = await deezerSongs(d.id, done).catch(() => null); source = 'Deezer'; }
+      }
+      if (!got) throw new Error('"' + (name || '?') + '" could not be found for sure on Apple Music or Deezer (Spotify itself needs Premium). Paste the artist\'s Apple Music or Deezer link instead.');
     }
   }
   // Songs already in the app: by their id, then by the same title (a release read from YouTube Music).
