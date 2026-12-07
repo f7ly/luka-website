@@ -176,6 +176,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
       setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting });
       setProgress(next.currentTime ?? 0, next.duration ?? 0);
+      if (wantSeek && (next.duration ?? 0) > 0 && queueRef.current[indexRef.current]?.id === wantSeek.id) { const to = wantSeek.at; wantSeek = null; playlistRef.current?.seekTo(to); }
       const run = runRef.current;
       if (next.didJustFinish && run) {
         if (live.current.finishedOne()) { playlist.pause(); return; }
@@ -430,6 +431,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     </PlayerContext.Provider>
   );
 }
+
+/** Asks the player to jump to a second of a song as soon as that song has loaded (shared moments, Jam). */
+let wantSeek: { id: number; at: number } | null = null;
+export function pendingSeek(id: number, at: number) { wantSeek = at > 0 ? { id, at } : null; }
 
 export function usePlayer() {
   const value = useContext(PlayerContext);

@@ -16,6 +16,7 @@ import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge 
 import { useAccount } from '../lib/account';
 import { useCatalog, type Artist, type Track } from '../lib/catalog';
 import { clock, usePlayer, useProgress } from '../lib/player';
+import { useJam } from '../lib/jam';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 
@@ -62,6 +63,7 @@ function Progress({ seek }: { seek: (s: number) => void }) {
 function PlayerScreenScreen() {
   const { t, colors, flags } = useSettings();
   const player = usePlayer();
+  const jam = useJam();
   const account = useAccount();
   const catalog = useCatalog();
   const menu = useTrackMenu();
@@ -157,7 +159,14 @@ function PlayerScreenScreen() {
         <View>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
           <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => router.back()} label={t('cancel')} />
-          <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>
+          {jam.jam ? (
+            <Press onPress={() => router.push('/jam')} scaleTo={0.96} style={{ flex: 1, alignItems: 'center' }}>
+              <View style={[row, { gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.14)' }]}>
+                <Icon name="people" size={14} />
+                <T weight="bold" size={12} numberOfLines={1}>{jam.jam.mine ? t('jamHosting') : t('jamWith', { name: jam.jam.host.name || '@' + jam.jam.host.username })}</T>
+              </View>
+            </Press>
+          ) : <T weight="bold" size={14} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{who.name}</T>}
           <Press onPress={() => menu.open(track)} hitSlop={12}><Icon name="ellipsis-horizontal" size={24} /></Press>
         </View>
 
@@ -220,6 +229,7 @@ function PlayerScreenScreen() {
             {sleepLabel ? <T size={12}>{sleepLabel}</T> : null}
           </Press>
           <View style={{ flexDirection: 'row', gap: 26 }}>
+            <Press haptic onPress={() => router.push('/jam')} hitSlop={10} accessibilityLabel={t('jam')}><Icon name={jam.jam ? 'people' : 'people-outline'} size={23} color={jam.jam ? colors.text : dim} /></Press>
             <Press haptic onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
             <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
           </View>

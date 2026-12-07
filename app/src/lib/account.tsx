@@ -9,7 +9,7 @@ import { useSettings } from './settings';
 
 export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean };
 export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null };
-export type Playlist = { id: number; name: string; items: number[]; on_profile?: number };
+export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };
 
 type Account = {
@@ -48,6 +48,10 @@ type Account = {
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   createPlaylist: (name: string) => Promise<Playlist>;
+  /** Collaborative on/off: friends with the invite link add songs. Gives the invite code. */
+  setCollab: (id: number, on: boolean) => Promise<string>;
+  /** Joins a friend's collaborative playlist from its invite code; gives the playlist id. */
+  joinPlaylist: (code: string) => Promise<number>;
   renamePlaylist: (id: number, name: string) => Promise<void>;
   showOnProfile: (ids: number[], on: boolean) => Promise<void>;
   deletePlaylist: (id: number) => Promise<void>;
@@ -284,6 +288,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       addToPlaylist: async (id, itemId) => {
         await call(`/api/app/playlists/${id}/items`, { method: 'POST', body: { item_id: itemId } });
         setPlaylists((lists) => lists.map((list) => (list.id === id && !list.items.includes(itemId) ? { ...list, items: [...list.items, itemId] } : list)));
+      },
+      setCollab: async (id, on) => {
+        const res = await call(`/api/app/playlists/${id}`, { method: 'PATCH', body: { collab: on } });
+        const invite = on ? String(res.invite || '') : '';
+        setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, collab: on ? 1 : 0, invite } : list)));
+        return invite;
+      },
+      joinPlaylist: async (code) => {
+        const res = await call('/api/app/playlists/join', { method: 'POST', body: { code } });
+        await reload();
+        return Number(res.id);
       },
       removeFromPlaylist: async (id, itemId) => {
         await call(`/api/app/playlists/${id}/items/${itemId}`, { method: 'DELETE' });

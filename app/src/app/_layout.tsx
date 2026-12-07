@@ -17,6 +17,7 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
+import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 
@@ -92,6 +93,11 @@ function Shell() {
         <Stack.Screen name="top" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="studio-track" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="new-playlist" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="gift" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="gifts" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="jam/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="jam/[code]" options={{ animation: 'none' }} />
+        <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
     </>
   );
@@ -110,11 +116,13 @@ export default function RootLayout() {
           <CatalogProvider>
             <AccountProvider>
               <PlayerProvider>
-                <TrackMenuProvider>
-                  {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
-                  <ShareSheetHost />
-                  <Intro onLeave={() => setOpened(true)} />
-                </TrackMenuProvider>
+                <JamProvider>
+                  <TrackMenuProvider>
+                    {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                    <ShareSheetHost />
+                    <Intro onLeave={() => setOpened(true)} />
+                  </TrackMenuProvider>
+                </JamProvider>
               </PlayerProvider>
             </AccountProvider>
           </CatalogProvider>

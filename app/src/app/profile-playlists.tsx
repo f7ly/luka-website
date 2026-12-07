@@ -16,8 +16,9 @@ export default function ProfilePlaylists() {
   const row = useRow();
   const [picked, setPicked] = useState<number[]>([]);
   const me = account.listener;
-  const shown = account.playlists.filter((x) => x.on_profile !== 0);
-  const hidden = account.playlists.filter((x) => x.on_profile === 0);
+  const own = account.playlists.filter((x) => x.mine !== false);
+  const shown = own.filter((x) => x.on_profile !== 0);
+  const hidden = own.filter((x) => x.on_profile === 0);
   const allPicked = shown.length > 0 && picked.length === shown.length;
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const remove = async () => { const ids = picked; setPicked([]); await account.showOnProfile(ids, false); };
