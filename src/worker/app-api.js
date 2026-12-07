@@ -1909,8 +1909,12 @@ export async function handleAppAdmin(request, env, url, role) {
       if (!row.name && !row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
       if (!row.name && row.spotify_id && !row.channel_url && !row.topic_url) {
         // Only a Spotify link: the name and picture come from Spotify.
-        const sp = await spotifyGet(env, '/artists/' + row.spotify_id).catch(() => null);
-        if (sp?.name) { row.name = String(sp.name).slice(0, 80); if (!row.avatar_url && sp.images?.[0]?.url) row.avatar_url = sp.images[0].url; }
+        const sid = row.spotify_id;
+        let card = null;
+        if (sid.startsWith('am:')) { const r = await jsonOf('https://itunes.apple.com/lookup?id=' + sid.slice(3)).catch(() => null); if (r?.results?.[0]) card = { name: r.results[0].artistName, picture: '' }; }
+        else if (sid.startsWith('dz:')) { const r = await jsonOf('https://api.deezer.com/artist/' + sid.slice(3)).catch(() => null); if (r?.name) card = { name: r.name, picture: r.picture_xl || '' }; }
+        else { const sp = await spotifyGet(env, '/artists/' + sid).catch(() => null); card = sp?.name ? { name: sp.name, picture: sp.images?.[0]?.url || '' } : await spotifyCard(sid); }
+        if (card?.name) { row.name = String(card.name).slice(0, 80); if (!row.avatar_url && card.picture) row.avatar_url = card.picture; }
       }
       if (!row.name) row.name = '…'; // filled from the channel right after
       if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
@@ -1930,7 +1934,7 @@ export async function handleAppAdmin(request, env, url, role) {
     if (spotifyMatch && request.method === 'POST') {
       const artist = (await db.select('app_artists', 'select=*&id=eq.' + Number(spotifyMatch[1]) + '&limit=1'))?.[0];
       if (!artist) return json({ error: 'Not found.' }, 404);
-      if (!artist.spotify_id) return json({ error: 'Add the artist\'s Spotify link first.' }, 400);
+      if (!artist.spotify_id) return json({ error: 'Add the artist\'s Spotify, Apple Music or Deezer link first.' }, 400);
       try {
         const result = await syncSpotify(env, db, artist);
         await kickWorkflow(env, 'spotify-match.yml');
@@ -2097,8 +2101,8 @@ function artistRow(data) {
     bio: clean(data.bio, 1500),
     avatar_url: safeLink(data.avatar_url),
     cover_url: safeLink(data.cover_url),
-    spotify_url: spotifyArtistId(data.spotify_url) ? 'https://open.spotify.com/artist/' + spotifyArtistId(data.spotify_url) : '',
-    spotify_id: spotifyArtistId(data.spotify_url),
+    spotify_url: musicLink(data.spotify_url)?.url || '',
+    spotify_id: musicLink(data.spotify_url)?.id || '',
     topic_url: String(data.topic_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l) && all.indexOf(l) === i).slice(0, 8).join('\n'),
     channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => all.indexOf(l) === i).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
     verified: Number(data.verified) ? 1 : 0,
@@ -2550,61 +2554,129 @@ async function spotifyGet(env, pathOrUrl) {
   return res.json();
 }
 export const spotifyArtistId = (link) => (String(link || '').match(/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?artist\/([A-Za-z0-9]{22})/) || [])[1] || '';
+/** An artist's page on Spotify, Apple Music or Deezer: { id, url } (Apple ids start "am:", Deezer "dz:"). */
+export function musicLink(link) {
+  const s = String(link || '');
+  let m = s.match(/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?artist\/([A-Za-z0-9]{22})/);
+  if (m) return { id: m[1], url: 'https://open.spotify.com/artist/' + m[1] };
+  m = s.match(/music\.apple\.com\/(?:[a-z]{2}\/)?artist\/(?:[^/?#]+\/)?(\d{4,})/);
+  if (m) return { id: 'am:' + m[1], url: 'https://music.apple.com/artist/' + m[1] };
+  m = s.match(/deezer\.com\/(?:[a-z]{2}\/)?artist\/(\d+)/);
+  if (m) return { id: 'dz:' + m[1], url: 'https://www.deezer.com/artist/' + m[1] };
+  return null;
+}
 const foldTitle = (v) => String(v || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const jsonOf = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'LuKaMusic/1.0 (lukahere.com)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const dayOf = (v) => { const d = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : /^\d{4}-\d{2}$/.test(d) ? d + '-01' : /^\d{4}$/.test(d) ? d + '-01-01' : null; };
 
-/** Reads the artist's albums and singles on Spotify and adds the songs not in the app yet. */
-export async function syncSpotify(env, db, artist) {
-  const sid = artist.spotify_id || spotifyArtistId(artist.spotify_url);
-  if (!sid) return { added: 0, linked: 0 };
+/** Spotify's public card for a link (no keys, no Premium): the artist's name and picture. */
+async function spotifyCard(id) {
+  try { const r = await jsonOf('https://open.spotify.com/oembed?url=' + encodeURIComponent('https://open.spotify.com/artist/' + id)); return { name: String(r.title || ''), picture: String(r.thumbnail_url || '') }; } catch { return null; }
+}
+
+// Each source gives songs as { id, album, title, duration_ms, cover, date, albumName }.
+async function spotifySongs(env, sid, done) {
   const albums = [];
   let next = '/artists/' + sid + '/albums?include_groups=album,single&limit=50';
-  for (let page = 0; next && page < 6; page++) {
-    const data = await spotifyGet(env, next);
-    albums.push(...(data.items || []));
-    next = data.next || '';
-  }
-  // Spotify now gives albums one at a time: only the ones not read before, 40 per run (the rest next run).
-  const doneAlbums = new Set(((await db.select('app_tracks', 'select=spotify_album&artist_id=eq.' + Number(artist.id) + '&spotify_album=not.is.null&limit=5000').catch(() => [])) || []).map((r) => r.spotify_album));
-  const todo = albums.filter((a) => !doneAlbums.has(a.id)).slice(0, 40);
+  for (let page = 0; next && page < 6; page++) { const data = await spotifyGet(env, next); albums.push(...(data.items || [])); next = data.next || ''; }
+  const todo = albums.filter((a) => !done.has(a.id)).slice(0, 40);
   const songs = [];
   for (const one of todo) {
     const album = await spotifyGet(env, '/albums/' + one.id).catch(() => null);
-    {
-      if (!album) continue;
-      const cover = album.images?.[0]?.url || '';
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(album.release_date || '') ? album.release_date : /^\d{4}-\d{2}$/.test(album.release_date || '') ? album.release_date + '-01' : /^\d{4}$/.test(album.release_date || '') ? album.release_date + '-01-01' : null;
-      for (const tr of album.tracks?.items || []) {
-        if (!(tr.artists || []).some((a) => a.id === sid)) continue;
-        songs.push({ spotify_id: tr.id, spotify_album: album.id, title: String(tr.name || '').slice(0, 200), duration_ms: Number(tr.duration_ms) || null, cover, date, album: String(album.name || '').slice(0, 200) });
-      }
+    if (!album) continue;
+    for (const tr of album.tracks?.items || []) {
+      if (!(tr.artists || []).some((a) => a.id === sid)) continue;
+      songs.push({ id: tr.id, album: album.id, title: tr.name, duration_ms: tr.duration_ms, cover: album.images?.[0]?.url || '', date: dayOf(album.release_date), albumName: album.name });
     }
   }
-  // Songs already in the app: by Spotify id, then by the same title (a release read from YouTube Music).
-  const have = (await db.select('app_tracks', 'select=id,title,spotify_id,from_release&artist_id=eq.' + Number(artist.id) + '&limit=5000')) || [];
+  return { songs, releases: albums.length, left: Math.max(0, albums.filter((a) => !done.has(a.id)).length - todo.length) };
+}
+async function appleFind(name) {
+  const want = foldTitle(name);
+  const r = await jsonOf('https://itunes.apple.com/search?entity=musicArtist&country=sa&limit=15&term=' + encodeURIComponent(name)).catch(() => ({ results: [] }));
+  return (r.results || []).find((a) => foldTitle(a.artistName) === want)?.artistId || null;
+}
+async function appleSongs(id) {
+  const r = await jsonOf('https://itunes.apple.com/lookup?entity=song&limit=200&country=sa&id=' + id);
+  const songs = (r.results || []).filter((x) => x.wrapperType === 'track' && String(x.artistId) === String(id)).map((x) => ({
+    id: 'am:' + x.trackId, album: 'am:' + x.collectionId, title: x.trackName, duration_ms: x.trackTimeMillis,
+    cover: String(x.artworkUrl100 || '').replace(/\/\d+x\d+bb\./, '/1000x1000bb.'), date: dayOf(x.releaseDate), albumName: x.collectionName,
+  }));
+  const albums = new Set(songs.map((x) => x.album));
+  return { songs, releases: albums.size, left: 0 };
+}
+async function deezerFind(name) {
+  const want = foldTitle(name);
+  const r = await jsonOf('https://api.deezer.com/search/artist?limit=15&q=' + encodeURIComponent(name)).catch(() => ({ data: [] }));
+  const same = (r.data || []).filter((a) => foldTitle(a.name) === want).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0));
+  return same[0]?.id || null;
+}
+async function deezerSongs(id, done) {
+  const list = await jsonOf('https://api.deezer.com/artist/' + id + '/albums?limit=200');
+  const albums = (list.data || []).filter((a) => a.record_type !== 'compile');
+  const todo = albums.filter((a) => !done.has('dz:' + a.id)).slice(0, 40);
+  const songs = [];
+  for (const one of todo) {
+    const album = await jsonOf('https://api.deezer.com/album/' + one.id).catch(() => null);
+    if (!album) continue;
+    for (const tr of album.tracks?.data || []) {
+      if (String(tr.artist?.id) !== String(id) && !(album.contributors || []).some((c) => String(c.id) === String(id))) continue;
+      songs.push({ id: 'dz:' + tr.id, album: 'dz:' + album.id, title: tr.title, duration_ms: (Number(tr.duration) || 0) * 1000, cover: album.cover_xl || album.cover_big || '', date: dayOf(album.release_date), albumName: album.title });
+    }
+  }
+  return { songs, releases: albums.length, left: Math.max(0, albums.filter((a) => !done.has('dz:' + a.id)).length - todo.length) };
+}
+
+/**
+ * Reads the artist's releases and adds the songs not in the app yet. With a Spotify link, Spotify's
+ * own API is used when it answers; otherwise (Spotify now needs Premium for new developer apps) the
+ * artist's name is taken from Spotify's public card and the same artist is read from Apple Music,
+ * then Deezer. Apple Music and Deezer links are read directly.
+ */
+export async function syncSpotify(env, db, artist) {
+  const sid = artist.spotify_id || musicLink(artist.spotify_url)?.id || '';
+  if (!sid) return { added: 0, linked: 0 };
+  const done = new Set(((await db.select('app_tracks', 'select=spotify_album&artist_id=eq.' + Number(artist.id) + '&spotify_album=not.is.null&limit=5000').catch(() => [])) || []).map((r) => r.spotify_album));
+  let got = null, source = '';
+  if (sid.startsWith('am:')) { got = await appleSongs(sid.slice(3)); source = 'Apple Music'; }
+  else if (sid.startsWith('dz:')) { got = await deezerSongs(sid.slice(3), done); source = 'Deezer'; }
+  else {
+    try { got = await spotifySongs(env, sid, done); source = 'Spotify'; }
+    catch (problem) {
+      const card = await spotifyCard(sid);
+      const name = card?.name || String(artist.name || '').split('|')[0].trim();
+      const am = name ? await appleFind(name) : null;
+      if (am) { got = await appleSongs(am).catch(() => null); source = 'Apple Music'; }
+      if (!got?.songs?.length) { const dz = name ? await deezerFind(name) : null; if (dz) { got = await deezerSongs(dz, done).catch(() => null); source = 'Deezer'; } }
+      if (!got) throw new Error((problem?.message || 'Spotify did not answer.') + ' "' + name + '" was not found on Apple Music or Deezer either; paste their link instead.');
+    }
+  }
+  // Songs already in the app: by their id, then by the same title (a release read from YouTube Music).
+  const have = (await db.select('app_tracks', 'select=id,title,spotify_id&artist_id=eq.' + Number(artist.id) + '&limit=5000')) || [];
   const known = new Set(have.map((r) => r.spotify_id).filter(Boolean));
   const byTitle = new Map(have.filter((r) => !r.spotify_id).map((r) => [foldTitle(r.title), r]));
-  const seen = new Set();
+  const seen = new Set(have.filter((r) => r.spotify_id).map((r) => foldTitle(r.title)));
   let added = 0, linked = 0;
   const fresh = [];
-  for (const song of songs) {
+  for (const song of got.songs) {
     const key = foldTitle(song.title);
-    if (known.has(song.spotify_id) || seen.has(key)) continue;
+    if (!key || known.has(song.id) || seen.has(key)) continue;
     seen.add(key);
     const same = byTitle.get(key);
     if (same) {
-      // The same song read from YouTube: it gets Spotify's name, cover and real date.
-      await db.update('app_tracks', 'id=eq.' + Number(same.id), { spotify_id: song.spotify_id, spotify_album: song.spotify_album, duration_ms: song.duration_ms, ...(song.date ? { released_at: song.date } : {}), ...(song.cover ? { artwork_url: song.cover, artwork_ratio: 1 } : {}), from_release: 1 }, { returning: false }).catch(() => {});
+      // The same song read from YouTube: it gets the real name, cover and date.
+      await db.update('app_tracks', 'id=eq.' + Number(same.id), { spotify_id: song.id, spotify_album: song.album, duration_ms: Number(song.duration_ms) || null, ...(song.date ? { released_at: song.date } : {}), ...(song.cover ? { artwork_url: song.cover, artwork_ratio: 1 } : {}), from_release: 1 }, { returning: false }).catch(() => {});
       linked++;
       continue;
     }
-    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: song.title, description: song.album, artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.spotify_id, spotify_album: song.spotify_album, duration_ms: song.duration_ms, youtube_id: '', cover_checked: true, short_checked: true });
+    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.id, spotify_album: song.album, duration_ms: Number(song.duration_ms) || null, youtube_id: '', cover_checked: true, short_checked: true });
   }
   for (let i = 0; i < fresh.length; i += 200) {
-    await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).catch((e) => console.error('Spotify insert failed', e?.message));
+    await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).catch((e) => console.error('Release insert failed', e?.message));
     added += Math.min(200, fresh.length - i);
   }
   await db.update('app_artists', 'id=eq.' + Number(artist.id), { spotify_id: sid, spotify_synced_at: new Date().toISOString() }, { returning: false }).catch(() => {});
-  return { added, linked, releases: albums.length, left: Math.max(0, albums.filter((a) => !doneAlbums.has(a.id)).length - todo.length) };
+  return { added, linked, releases: got.releases, left: got.left, source };
 }
 
 /** Scheduled: a couple of artists' Spotify pages per run (the oldest read first). */
