@@ -80,7 +80,8 @@ export default function EditProfile() {
     if (busy) return;
     setBusy(true);
     try {
-      if (photo !== null) await account.setPhoto(photo);
+      // The photo goes up behind (it already shows everywhere); only a failure says something.
+      if (photo !== null) account.setPhoto(photo).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
       if (name.trim() && name.trim() !== me.name) await account.rename(name.trim());
       const wanted = wantedHandle;
       if (wanted !== (me.username || '')) {

@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { API_BASE, ApiError, api } from './api';
+import { Image as ExpoImage } from 'expo-image';
+import { API_BASE, ApiError, absolute, api } from './api';
 import { preloadProfileCounts } from './profileCounts';
 import { useSettings } from './settings';
 
@@ -253,11 +254,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });
-        setListener(updated);
+        // Keep a picture still going up (a phone file) instead of the server's older one.
+        setListener((old) => ({ ...updated, avatar: old?.avatar?.startsWith('file:') ? old.avatar : updated.avatar }));
       },
       setUsername: async (username) => {
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { username } });
-        setListener(updated);
+        setListener((old) => ({ ...updated, avatar: old?.avatar?.startsWith('file:') ? old.avatar : updated.avatar }));
       },
       setPhoto: async (uri) => {
         if (!uri) {
@@ -265,13 +267,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           setListener(updated);
           return;
         }
-        const blob = await (await fetch(uri)).blob();
-        // GIFs are sent as they are, so they keep moving.
-        const type = /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
-        const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
-        setListener(data.listener);
+        // The new picture shows at once from the phone; it goes up to the server behind.
+        const before = listener;
+        setListener((old) => (old ? { ...old, avatar: uri } : old));
+        try {
+          const blob = await (await fetch(uri)).blob();
+          // GIFs are sent as they are, so they keep moving.
+          const type = /\.gif($|\?)/i.test(uri) || blob.type === 'image/gif' ? 'image/gif' : 'image/jpeg';
+          const response = await fetch(API_BASE + '/api/app/me/avatar', { method: 'POST', headers: { 'content-type': type, authorization: `Bearer ${token}` }, body: blob });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status);
+          // Swap to the server's copy only once it is loaded, so the old picture never flashes back.
+          const remote = absolute(data.listener?.avatar || '');
+          if (remote) await ExpoImage.prefetch(remote).catch(() => false);
+          setListener(data.listener);
+        } catch (problem) {
+          setListener(before);
+          throw problem;
+        }
       },
       changePassword: async (current, next) => {
         await call('/api/app/me/password', { method: 'POST', body: { current, password: next } });
