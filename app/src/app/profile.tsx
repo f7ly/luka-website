@@ -5,7 +5,7 @@ import { Platform, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
-import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
 import { useEffect, useState } from 'react';
@@ -33,6 +33,7 @@ export default function Profile() {
   return (
     <Page inTabs={false} top={false}>
       <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
+        <PictureGlow uri={me.avatar} />
         <View style={[row, { justifyContent: 'space-between' }]}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         </View>

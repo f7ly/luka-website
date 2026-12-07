@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -44,6 +44,7 @@ export default function PersonScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         <LinearGradient colors={[colors.dark ? '#3a3b40' : '#d9d9de', colors.bg]} style={{ paddingTop: insets.top + 56, paddingBottom: 22, alignItems: 'center', gap: 14 }}>
+          <PictureGlow uri={person?.avatar} />
           {person ? <Avatar name={person.name} uri={person.avatar} size={150} /> : <View style={{ width: 150, height: 150 }} />}
           {person ? (
             <View style={[row, { gap: 8, paddingHorizontal: 24 }]}>
