@@ -16,7 +16,7 @@ import { api } from '../../lib/api';
 import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
-import { usePlayer } from '../../lib/player';
+import { usePlayer, warmTrack } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 
 type Chip = 'all' | 'artists' | 'frequency';
@@ -114,6 +114,8 @@ export default function Home() {
   // A station opens its page (the songs, play, shuffle, save), like Spotify.
   const startRadio = (id: number) => router.push({ pathname: '/radio', params: { artist: String(id) } });
   const topTracks = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 50), [top, catalog.tracks]);
+  // The songs most likely to be tapped get ready in the background (the nearest edge keeps them).
+  useEffect(() => { const id = setTimeout(() => topTracks.slice(0, 4).forEach(warmTrack), 2500); return () => clearTimeout(id); }, [topTracks]);
 
   const section = (id: SectionId) => {
     switch (id) {

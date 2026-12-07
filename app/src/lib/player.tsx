@@ -480,6 +480,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Gets a song ready before it is played (a finger on it, or a list on screen): its first bytes,
+ *  which also makes the nearest Cloudflare edge keep the whole file. */
+const warmed = new Set<string>();
+export function warmTrack(track?: Track | null) {
+  const url = track?.source === 'file' ? track.audioUrl : '';
+  if (!url || warmed.has(url)) return;
+  warmed.add(url);
+  fetch(url, { headers: { Range: 'bytes=0-262143' } }).then((r) => r.arrayBuffer()).catch(() => warmed.delete(url));
+}
+
 /** Asks the player to jump to a second of a song as soon as that song has loaded (shared moments, Jam). */
 let wantSeek: { id: number; at: number } | null = null;
 /** Where the song is right now, without redrawing anything every quarter second. */
