@@ -1640,7 +1640,7 @@ export async function artistSharePage(env, url, id) {
     description: artist ? `اسمع ${artist.name} على LuKaMusic${songs.length ? ': ' + songs.slice(0, 5).map((x) => x.title).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
     image, pageUrl: url.origin + '/a/' + Number(id), tint: '#2a2b30', deep,
     ld: artist ? { '@context': 'https://schema.org', '@type': 'MusicGroup', name: artist.name, url: url.origin + '/a/' + Number(id), image: image || undefined, track: songs.slice(0, 20).map((x) => ({ '@type': 'MusicRecording', name: x.title, url: url.origin + '/f/' + x.id })) } : null,
-    body: artist ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(artist.name)}">` : ''}<h1>${esc(artist.name)}</h1><p>فنان على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${songs.length ? `<h2>الترددات</h2><ul class="list">${songs.map((x) => `<li><a href="/f/${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالفنان مو موجود.</p>',
+    body: artist ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(artist.name)}">` : ''}<h1>${esc(artist.name)}</h1><p>فنان على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a><a href="/artist?id=${Number(id)}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>${songs.length ? `<h2>الترددات</h2><ul class="list">${songs.map((x) => `<li><a href="/f/${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالفنان مو موجود.</p>',
   });
   return new Response(html, { status: artist ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
@@ -1670,11 +1670,11 @@ export function appRobots(url) {
 }
 export async function appSitemap(env, url) {
   const db = createSupabase(env);
-  const trackPage = (o) => db.select('app_tracks', 'select=id,released_at,created_at&published=eq.1&media_url=like./media/*&order=id.asc&limit=1000&offset=' + o).catch(() => []);
+  const trackPage = (o) => db.select('app_tracks', 'select=id,released_at,created_at&published=eq.1&media_url=like./media/*&early_until=is.null&order=id.asc&limit=1000&offset=' + o).catch(() => []);
   const [artists, people, ...trackPages] = await Promise.all([
     db.select('app_artists', 'select=id,synced_at&published=eq.1&order=id.asc&limit=1000').catch(() => []),
     db.select('app_listeners', 'select=id&name=neq.&order=id.asc&limit=5000').catch(() => []),
-    ...[0, 1000, 2000, 3000, 4000].map(trackPage),
+    ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map(trackPage),
   ]);
   const day = (v) => { const d = new Date(v || Date.now()); return Number.isNaN(d.getTime()) ? '' : `<lastmod>${d.toISOString().slice(0, 10)}</lastmod>`; };
   const rows = [
@@ -1684,6 +1684,35 @@ export async function appSitemap(env, url) {
     ...(people || []).map((p) => `<url><loc>${url.origin}/u/${p.id}</loc></url>`),
   ];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join('\n')}\n</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
+/**
+ * The web app's page (public/web/index.html) with what search engines and link previews read:
+ * Arabic title and description, Open Graph, structured data with site search, and plain links
+ * to every artist for crawlers and browsers without JavaScript.
+ */
+export async function appWebPage(env, url, page) {
+  let artists = [];
+  try { artists = (await createSupabase(env).select('app_artists', 'select=id,name&published=eq.1&order=sort_order.asc,id.asc&limit=500')) || []; } catch { /* the app still opens */ }
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const names = artists.slice(0, 10).map((a) => a.name).join('، ');
+  const title = 'LuKaMusic | اسمع الترددات والأغاني';
+  const description = 'LuKaMusic: اسمع الترددات والأغاني العربية من المتصفح أو الآيفون. ' + names;
+  const image = url.origin + '/assets/IMG_4316.png';
+  const ld = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebSite', name: 'LuKaMusic', url: url.origin + '/', inLanguage: 'ar', potentialAction: { '@type': 'SearchAction', target: url.origin + '/find?q={q}', 'query-input': 'required name=q' } },
+    { '@type': 'WebApplication', name: 'LuKaMusic', url: url.origin + '/', applicationCategory: 'MusicApplication', operatingSystem: 'iOS, Web', offers: { '@type': 'Offer', price: '0', priceCurrency: 'SAR' } },
+  ] };
+  const head = `<meta name="description" content="${esc(description)}"><link rel="canonical" href="${esc(url.origin + (url.pathname === '/' ? '/' : url.pathname))}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="LuKaMusic"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${esc(image)}"><meta property="og:url" content="${esc(url.origin + url.pathname)}"><meta property="og:locale" content="ar_SA">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LuKaMusic"><link rel="apple-touch-icon" href="/assets/IMG_4316.png">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+  const links = `<h1>LuKaMusic</h1><p>${esc(description)}</p>${artists.length ? '<h2>الفنانين</h2><ul>' + artists.map((a) => `<li><a href="/a/${a.id}">${esc(a.name)}</a></li>`).join('') + '</ul>' : ''}`;
+  const html = (await page.text())
+    .replace('<html lang="en">', '<html lang="ar" dir="rtl">')
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>${head}`)
+    .replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${links}</noscript>`);
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
 }
 
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
@@ -1756,7 +1785,7 @@ nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{d
 <h1>${esc(title)}</h1><p>${esc(who)}</p>
 ${at ? `<p style="margin-top:10px">من ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}</p>` : ''}
 ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}${at ? '#t=' + at : ''}"></audio>` : ''}
-${track ? `<a class="open" href="luka://track/${Number(track.id)}${at ? '?t=' + at : ''}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
+${track ? `<a class="open" href="luka://track/${Number(track.id)}${at ? '?t=' + at : ''}">افتح في LuKaMusic</a><a href="/track/${Number(track.id)}${at ? '?t=' + at : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
 ${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtube.com/watch?v=${esc(track.youtube_id)}">YouTube Music</a>` : ''}<a href="https://open.spotify.com/search/${encodeURIComponent(title + ' ' + who)}">Spotify</a><a href="https://music.apple.com/search?term=${encodeURIComponent(title + ' ' + who)}">Apple Music</a></nav>` : ''}
 <small>LuKaMusic</small>
 </main>${track ? openAppScript('luka://track/' + Number(track.id) + (at ? '?t=' + at : '')) : ''}</body></html>`;

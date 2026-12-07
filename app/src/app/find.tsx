@@ -1,7 +1,7 @@
 // Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
 // then word suggestions and results (artists first, then frequencies) as you type.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -88,7 +88,9 @@ export default function Find() {
   const insets = useSafeAreaInsets();
   const row = useRow();
   const input = useRef<any>(null);
-  const [query, setQuery] = useState('');
+  // ?q= opens with a search already typed (links from search engines: app.lukahere.com/find?q=…).
+  const { q: typed } = useLocalSearchParams<{ q?: string }>();
+  const [query, setQuery] = useState(String(typed || '').slice(0, 80));
   const [recent, setRecent] = useState<Recent[]>([]);
 
   useEffect(() => {
