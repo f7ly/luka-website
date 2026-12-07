@@ -23,6 +23,9 @@ export function RadioCard({ artist, onPress, size = 176 }: { artist: Artist; onP
     return () => { on = false; };
   }, [artist.id, catalog.artists]);
   const pic = size * 0.5;
+  // The station's name: the artist alone, "Nawal | LuKa" with one other, "LuKa | Others" with more.
+  const short = (n: string) => (n || '').split('|')[0].trim() || n;
+  const title = near.length === 0 ? short(artist.name) : near.length === 1 ? `${short(artist.name)} | ${short(near[0].name)}` : `${short(artist.name)} | ${t('others')}`;
   const mini = 26;
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
@@ -39,7 +42,7 @@ export function RadioCard({ artist, onPress, size = 176 }: { artist: Artist; onP
         </View>
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
-          <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{artist.name}</T>
+          <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{title}</T>
           {near.length ? (
             <View style={{ flexDirection: dir }}>
               {near.map((a, i) => (
@@ -49,7 +52,7 @@ export function RadioCard({ artist, onPress, size = 176 }: { artist: Artist; onP
           ) : null}
         </View>
       </LinearGradient>
-      <T muted size={13} numberOfLines={2} style={{ marginTop: 8, textAlign: rtl ? 'right' : 'left' }}>{[artist.name, ...near.map((a) => a.name)].join(rtl ? '، ' : ', ')}</T>
+      <T muted size={13} numberOfLines={2} style={{ marginTop: 8, textAlign: rtl ? 'right' : 'left' }}>{[artist, ...near].map((a) => short(a.name)).join(rtl ? '، ' : ', ')}</T>
     </Press>
   );
 }
