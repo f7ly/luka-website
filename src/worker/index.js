@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, kickWorkflow, sharePage, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -1885,6 +1885,6 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
-    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')])));
+    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {})])));
   }
 };

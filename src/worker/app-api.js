@@ -212,6 +212,41 @@ export async function handleAppApi(request, env, url, ctx) {
       const all = ordered.flat();
       return reply({ tracks: all.slice(0, 300), total: all.length });
     }
+    // Spotify songs still without their YouTube video: the matcher on GitHub finds them.
+    if (path === '/api/app/spotify/unmatched' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const rows = (await db.select('app_tracks', 'select=id,artist_id,title,duration_ms&spotify_id=not.is.null&youtube_id=eq.&match_tries=lt.3&order=released_at.desc.nullslast&limit=400')) || [];
+      const ids = [...new Set(rows.map((r) => Number(r.artist_id)))];
+      const artists = ids.length ? (await db.select('app_artists', 'select=id,name,channel_url,topic_url&id=in.(' + ids.join(',') + ')')) || [] : [];
+      const by = new Map(artists.map((a) => [Number(a.id), a]));
+      return reply({ tracks: rows.map((r) => { const a = by.get(Number(r.artist_id)) || {}; return { id: r.id, title: r.title, seconds: Math.round((Number(r.duration_ms) || 0) / 1000), artist: String(a.name || '').split('|')[0].trim(), artistFull: a.name || '', links: [...splitLinks(a.channel_url), ...splitLinks(a.topic_url)] }; }) });
+    }
+    if (path === '/api/app/spotify/matched' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).slice(0, 500);
+      let found = 0, merged = 0, missed = 0;
+      for (const it of items) {
+        const id = Number(it.id);
+        const yt = String(it.youtubeId || '').replace(/[^\w-]/g, '').slice(0, 11);
+        const row = (await db.select('app_tracks', 'select=id,artist_id,spotify_id,title,artwork_url,released_at,duration_ms,match_tries&id=eq.' + id + '&limit=1'))?.[0];
+        if (!row) continue;
+        if (yt.length !== 11) { await db.update('app_tracks', 'id=eq.' + id, { match_tries: Number(row.match_tries || 0) + 1 }, { returning: false }); missed++; continue; }
+        const skipped = (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=eq.' + yt + '&limit=1').catch(() => []))?.length;
+        if (skipped) { await db.update('app_tracks', 'id=eq.' + id, { match_tries: 3 }, { returning: false }); missed++; continue; }
+        const twin = (await db.select('app_tracks', 'select=id,artist_id&youtube_id=eq.' + yt + '&limit=1'))?.[0];
+        if (twin) {
+          // The video is already in the app: it takes Spotify's details and the empty copy goes.
+          await db.remove('app_tracks', 'id=eq.' + id, { returning: false });
+          if (Number(twin.artist_id) === Number(row.artist_id)) await db.update('app_tracks', 'id=eq.' + Number(twin.id), { spotify_id: row.spotify_id, duration_ms: row.duration_ms, title: row.title, from_release: 1, ...(row.released_at ? { released_at: row.released_at } : {}), ...(row.artwork_url ? { artwork_url: row.artwork_url, artwork_ratio: 1 } : {}) }, { returning: false }).catch(() => {});
+          merged++;
+          continue;
+        }
+        await db.update('app_tracks', 'id=eq.' + id, { youtube_id: yt }, { returning: false });
+        found++;
+      }
+      if (found) await kickPuller(env).catch(() => {});
+      return reply({ found, merged, missed });
+    }
     if (path === '/api/app/audio/cookies' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const rows = await db.select('app_private', 'select=value&key=eq.youtube_cookies&limit=1');
@@ -636,7 +671,7 @@ export async function handleAppApi(request, env, url, ctx) {
         db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
         db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
-        ...[0, 1000, 2000, 3000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
+        ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
       ]);
       const tracks = pages.flatMap((page) => page || []);
       // Monthly listeners in the app (phones that played the artist in the last 28 days).
@@ -1871,7 +1906,12 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/artists' && request.method === 'POST') {
       const data = await body(request);
       const row = artistRow(data);
-      if (!row.name && !row.channel_url && !row.topic_url) return json({ error: 'Add a YouTube channel or a YouTube Music (Topic) link.' }, 400);
+      if (!row.name && !row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
+      if (!row.name && row.spotify_id && !row.channel_url && !row.topic_url) {
+        // Only a Spotify link: the name and picture come from Spotify.
+        const sp = await spotifyGet(env, '/artists/' + row.spotify_id).catch(() => null);
+        if (sp?.name) { row.name = String(sp.name).slice(0, 80); if (!row.avatar_url && sp.images?.[0]?.url) row.avatar_url = sp.images[0].url; }
+      }
       if (!row.name) row.name = '…'; // filled from the channel right after
       if (!row.username) row.username = await freeUsername(db, row.name, 'artist');
       const created = await db.insert('app_artists', row);
@@ -1879,9 +1919,23 @@ export async function handleAppAdmin(request, env, url, role) {
       let added = 0;
       if (artist.channel_url || artist.topic_url) added = await syncArtist(env, artist).catch(() => 0);
       // The full read (every video, without the YouTube API limit) runs on GitHub right after.
-      await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
+      if (artist.channel_url || artist.topic_url) await kickWorkflow(env, 'channels.yml', { artist: String(artist.id) });
+      let spotify = null;
+      if (artist.spotify_id) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
       const fresh = (await db.select('app_artists', 'select=*&id=eq.' + artist.id + '&limit=1'))?.[0] || artist;
-      return json({ artist: fresh, added });
+      return json({ artist: fresh, added, spotify });
+    }
+    // Read the artist's Spotify page now: new releases come in, then their sound is looked for on YouTube.
+    const spotifyMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/spotify$/);
+    if (spotifyMatch && request.method === 'POST') {
+      const artist = (await db.select('app_artists', 'select=*&id=eq.' + Number(spotifyMatch[1]) + '&limit=1'))?.[0];
+      if (!artist) return json({ error: 'Not found.' }, 404);
+      if (!artist.spotify_id) return json({ error: 'Add the artist\'s Spotify link first.' }, 400);
+      try {
+        const result = await syncSpotify(env, db, artist);
+        await kickWorkflow(env, 'spotify-match.yml');
+        return json(result);
+      } catch (e) { return json({ error: e.message || 'Spotify could not be read.' }, 400); }
     }
     const publishAll = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/publish$/);
     if (publishAll && request.method === 'POST') {
@@ -1930,8 +1984,8 @@ export async function handleAppAdmin(request, env, url, role) {
         const row = artistRow(await body(request));
         // The name comes from the links now; an empty one keeps what is there (or is read again below).
         if (!row.name) delete row.name;
-        if (!row.channel_url && !row.topic_url) return json({ error: 'Add a YouTube channel or a YouTube Music (Topic) link.' }, 400);
-        const before = (await db.select('app_artists', 'select=channel_url,topic_url&id=eq.' + id + '&limit=1'))?.[0];
+        if (!row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
+        const before = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id&id=eq.' + id + '&limit=1'))?.[0];
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
         // A new or changed channel link: read it straight away.
         let added = 0;
@@ -1941,7 +1995,13 @@ export async function handleAppAdmin(request, env, url, role) {
           if (artist) added = await syncArtist(env, artist).catch(() => 0);
           await kickWorkflow(env, 'channels.yml', { artist: String(id) });
         }
-        return json({ ok: true, added });
+        // A new Spotify link: its releases come in now.
+        let spotify = null;
+        if (row.spotify_id && row.spotify_id !== before?.spotify_id) {
+          const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
+          if (artist) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
+        }
+        return json({ ok: true, added, spotify });
       }
       if (request.method === 'DELETE') {
         if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
@@ -2037,6 +2097,8 @@ function artistRow(data) {
     bio: clean(data.bio, 1500),
     avatar_url: safeLink(data.avatar_url),
     cover_url: safeLink(data.cover_url),
+    spotify_url: spotifyArtistId(data.spotify_url) ? 'https://open.spotify.com/artist/' + spotifyArtistId(data.spotify_url) : '',
+    spotify_id: spotifyArtistId(data.spotify_url),
     topic_url: String(data.topic_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l) && all.indexOf(l) === i).slice(0, 8).join('\n'),
     channel_url: String(data.channel_url || '').split(/\s+/).map(tidyLink).filter((l, i, all) => all.indexOf(l) === i).filter((l) => /^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l)).slice(0, 8).join('\n').slice(0, 2000),
     verified: Number(data.verified) ? 1 : 0,
@@ -2458,6 +2520,93 @@ async function markShorts(db, results) {
     await db.update('app_tracks', 'id=in.(' + kept.slice(i, i + 150).map((x) => Number(x.id)).join(',') + ')', { short_checked: true }, { returning: false });
   }
   return { shorts: shorts.length, kept: kept.length };
+}
+
+// ---------- Spotify: the full list of an artist's releases (names, covers, dates). ----------
+// Only facts about the music come from Spotify (its official Web API, app keys in Cloudflare
+// secrets); the sound is found on YouTube and pulled like everything else, for artists who agreed.
+let spotifyKey = { token: '', until: 0 };
+async function spotifyToken(env) {
+  if (spotifyKey.token && Date.now() < spotifyKey.until) return spotifyKey.token;
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) throw new Error('Spotify keys are not set in Cloudflare yet.');
+  const res = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + btoa(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET) },
+    body: 'grant_type=client_credentials',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) throw new Error('Spotify refused the keys (check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET).');
+  spotifyKey = { token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 120) * 1000 };
+  return spotifyKey.token;
+}
+async function spotifyGet(env, pathOrUrl) {
+  const res = await fetch(pathOrUrl.startsWith('http') ? pathOrUrl : 'https://api.spotify.com/v1' + pathOrUrl, { headers: { authorization: 'Bearer ' + (await spotifyToken(env)) } });
+  if (res.status === 429) throw new Error('Spotify asked to slow down. Try again in a minute.');
+  if (!res.ok) throw new Error('Spotify answered ' + res.status + '.');
+  return res.json();
+}
+export const spotifyArtistId = (link) => (String(link || '').match(/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?artist\/([A-Za-z0-9]{22})/) || [])[1] || '';
+const foldTitle = (v) => String(v || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Reads the artist's albums and singles on Spotify and adds the songs not in the app yet. */
+export async function syncSpotify(env, db, artist) {
+  const sid = artist.spotify_id || spotifyArtistId(artist.spotify_url);
+  if (!sid) return { added: 0, linked: 0 };
+  const albums = [];
+  let next = '/artists/' + sid + '/albums?include_groups=album,single&limit=50&market=SA';
+  for (let page = 0; next && page < 6; page++) {
+    const data = await spotifyGet(env, next);
+    albums.push(...(data.items || []));
+    next = data.next || '';
+  }
+  const songs = [];
+  for (let i = 0; i < albums.length; i += 20) {
+    const data = await spotifyGet(env, '/albums?market=SA&ids=' + albums.slice(i, i + 20).map((a) => a.id).join(','));
+    for (const album of data.albums || []) {
+      if (!album) continue;
+      const cover = album.images?.[0]?.url || '';
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(album.release_date || '') ? album.release_date : /^\d{4}-\d{2}$/.test(album.release_date || '') ? album.release_date + '-01' : /^\d{4}$/.test(album.release_date || '') ? album.release_date + '-01-01' : null;
+      for (const tr of album.tracks?.items || []) {
+        if (!(tr.artists || []).some((a) => a.id === sid)) continue;
+        songs.push({ spotify_id: tr.id, title: String(tr.name || '').slice(0, 200), duration_ms: Number(tr.duration_ms) || null, cover, date, album: String(album.name || '').slice(0, 200) });
+      }
+    }
+  }
+  // Songs already in the app: by Spotify id, then by the same title (a release read from YouTube Music).
+  const have = (await db.select('app_tracks', 'select=id,title,spotify_id,from_release&artist_id=eq.' + Number(artist.id) + '&limit=5000')) || [];
+  const known = new Set(have.map((r) => r.spotify_id).filter(Boolean));
+  const byTitle = new Map(have.filter((r) => !r.spotify_id).map((r) => [foldTitle(r.title), r]));
+  const seen = new Set();
+  let added = 0, linked = 0;
+  const fresh = [];
+  for (const song of songs) {
+    const key = foldTitle(song.title);
+    if (known.has(song.spotify_id) || seen.has(key)) continue;
+    seen.add(key);
+    const same = byTitle.get(key);
+    if (same) {
+      // The same song read from YouTube: it gets Spotify's name, cover and real date.
+      await db.update('app_tracks', 'id=eq.' + Number(same.id), { spotify_id: song.spotify_id, duration_ms: song.duration_ms, ...(song.date ? { released_at: song.date } : {}), ...(song.cover ? { artwork_url: song.cover, artwork_ratio: 1 } : {}), from_release: 1 }, { returning: false }).catch(() => {});
+      linked++;
+      continue;
+    }
+    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: song.title, description: song.album, artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.spotify_id, duration_ms: song.duration_ms, youtube_id: '', cover_checked: true, short_checked: true });
+  }
+  for (let i = 0; i < fresh.length; i += 200) {
+    await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).catch((e) => console.error('Spotify insert failed', e?.message));
+    added += Math.min(200, fresh.length - i);
+  }
+  await db.update('app_artists', 'id=eq.' + Number(artist.id), { spotify_id: sid, spotify_synced_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+  return { added, linked, releases: albums.length };
+}
+
+/** Scheduled: a couple of artists' Spotify pages per run (the oldest read first). */
+export async function spotifyRound(env) {
+  const db = createSupabase(env);
+  const rows = (await db.select('app_artists', 'select=*&spotify_id=neq.&order=spotify_synced_at.asc.nullsfirst&limit=2').catch(() => [])) || [];
+  let added = 0;
+  for (const artist of rows) added += (await syncSpotify(env, db, artist).catch((e) => { console.error('Spotify sync failed', artist.name, e?.message); return { added: 0 }; })).added;
+  if (added) await kickWorkflow(env, 'spotify-match.yml');
 }
 
 export async function syncAllArtists(env) {

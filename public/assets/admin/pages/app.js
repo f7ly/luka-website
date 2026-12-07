@@ -418,6 +418,7 @@ function artistsTab(artistId) {
         </div>
         <div class="media-actions">
           ${artist.channel_url || artist.topic_url ? button(t('Check the channel now'), { action: 'sync', id: artist.id }) : ''}
+          ${artist.spotify_url ? button(t('Read Spotify now'), { action: 'spotify', id: artist.id }) : ''}
           ${drafts.length ? button(t('Publish all'), { action: 'publish-all', id: artist.id, kind: 'primary' }) : ''}
           ${button(t('Add from a link'), { action: 'add-link', id: artist.id, kind: 'primary' })}
           ${button(t('Edit artist'), { action: 'edit-artist', id: artist.id })}
@@ -451,6 +452,7 @@ function openArtistForm(artist = {}) {
         <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
         ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
         ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
+        ${input(t('Spotify (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…', hint: t('The artist page on Spotify: every album and single comes in with its real name, cover and date. The sound is then found on the artist\'s YouTube and pulled for artists who agreed.') })}
         ${textarea(t('About'), 'bio', artist.bio || '', { rows: 4, hint: t('The name, photo, cover and about come from the links by themselves.') })}
         <input type="hidden" name="avatar_url" value="${artist.avatar_url || ''}">
         <input type="hidden" name="cover_url" value="${artist.cover_url || ''}">
@@ -522,8 +524,9 @@ async function saveLink(form) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
-  if (!record.channel_url && !record.topic_url) throw new Error(t('Add a YouTube channel or a YouTube Music (Topic) link.'));
+  const record = { audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  if (!record.channel_url && !record.topic_url && !record.spotify_url) throw new Error(t('Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.'));
+  if (record.spotify_url && !/open\.spotify\.com\/(intl-[a-z]{2}\/)?artist\/[A-Za-z0-9]{22}/.test(record.spotify_url)) throw new Error(t('Use the artist\'s Spotify link (open.spotify.com/artist/…).'));
   const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
   if (badLink(record.channel_url) || badLink(record.topic_url)) throw new Error(t('Use youtube.com links, one per line.'));
   const photo = fileOf(form, 'avatar_file');
@@ -534,7 +537,8 @@ async function saveArtist(form) {
   const id = form.dataset.id;
   const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
   closeModal();
-  toast(result.added ? t('Saved. {n} videos came from the channel.', { n: result.added }) : t('Saved'));
+  const sp = result.spotify;
+  toast((result.added ? t('Saved. {n} videos came from the channel.', { n: result.added }) : t('Saved')) + (sp?.error ? ' · ' + sp.error : sp ? ' · ' + t('Spotify: {n} new songs, {m} matched.', { n: sp.added || 0, m: sp.linked || 0 }) : ''));
   if (!id && result.artist) go('app', { tab: 'artists', artist: result.artist.id });
   else reload();
 }
@@ -696,6 +700,14 @@ export default {
       if (!(await confirmAction(t('Publish every draft of this artist in the app?'), { label: t('Publish all') }))) return;
       const { published } = await api(`/api/admin/app/artists/${id}/publish`, { method: 'POST' });
       toast(t('{n} published', { n: published }));
+      reload();
+    },
+    spotify: async (id) => {
+      toast(t('Reading Spotify…'));
+      try {
+        const r = await api(`/api/admin/app/artists/${id}/spotify`, { method: 'POST' });
+        toast(t('Spotify: {n} new songs, {m} matched.', { n: r.added || 0, m: r.linked || 0 }) + ' ' + t('Their sound is being looked for on YouTube now.'));
+      } catch (e) { toast(e.message || t('Spotify could not be read.')); }
       reload();
     },
     sync: async (id) => {
