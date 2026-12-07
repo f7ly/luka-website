@@ -2343,16 +2343,76 @@ export async function kickWorkflow(env, file, inputs) {
  * playlist / album. They go live in the app and the artist is pulled first, so the sound files
  * follow within minutes. Returns { added, already, other } counts and the new track ids.
  */
+/** Songs in a Spotify, Apple Music or Deezer link (a song, an album or a playlist): names, covers,
+ *  dates and lengths only. Spotify's own API needs Premium now, so its public embed player is read. */
+async function musicLinkSongs(env, raw) {
+  let m = raw.match(/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?(track|album|playlist)\/([A-Za-z0-9]{22})/);
+  if (m) {
+    const [, kind, id] = m;
+    const html = await (await fetch('https://open.spotify.com/embed/' + kind + '/' + id, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'accept-language': 'en' } })).text();
+    const json = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
+    let data = null;
+    try { data = JSON.parse(json || 'null'); } catch { data = null; }
+    const find = (o, ok, depth = 0) => { if (!o || typeof o !== 'object' || depth > 12) return null; if (ok(o)) return o; for (const v of Object.values(o)) { const r = find(v, ok, depth + 1); if (r) return r; } return null; };
+    const entity = find(data, (o) => typeof o.uri === 'string' && o.uri.includes(':' + kind + ':') && (o.name || o.title));
+    if (!entity) throw new Error('Spotify did not show that link. Check it opens in the browser.');
+    const cover = (entity.coverArt?.sources || entity.visualIdentity?.image || []).sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || '';
+    const date = dayOf(entity.releaseDate?.isoString || entity.releaseDate || '');
+    const title = entity.name || entity.title || '';
+    if (kind === 'track') {
+      return { title, songs: [{ id: id, album: '', title, duration_ms: Number(entity.duration) || null, cover, date, albumName: '' }] };
+    }
+    const list = entity.trackList || [];
+    return { title, songs: list.map((t) => ({ id: String(t.uri || '').split(':').pop(), album: kind === 'album' ? id : '', title: t.title, duration_ms: Number(t.duration) || null, cover, date, albumName: kind === 'album' ? title : '' })).filter((t) => t.id && t.title) };
+  }
+  m = raw.match(/music\.apple\.com\/.*\/(album|song|playlist)\/[^/?#]*\/?(?:[^/?#]*\/)?((?:pl\.)?[\w.-]+)/);
+  if (m) {
+    const trackId = (raw.match(/[?&]i=(\d+)/) || [])[1];
+    const id = trackId || m[2];
+    const r = await jsonOf('https://itunes.apple.com/lookup?entity=song&limit=200&country=sa&id=' + encodeURIComponent(id));
+    const songs = (r.results || []).filter((x) => x.wrapperType === 'track' && (!trackId || String(x.trackId) === trackId)).map((x) => ({ id: 'am:' + x.trackId, album: 'am:' + x.collectionId, title: x.trackName, duration_ms: x.trackTimeMillis, cover: String(x.artworkUrl100 || '').replace(/\/\d+x\d+bb\./, '/1000x1000bb.'), date: dayOf(x.releaseDate), albumName: x.collectionName }));
+    return { title: songs.length === 1 ? songs[0].title : (r.results?.[0]?.collectionName || ''), songs };
+  }
+  m = raw.match(/deezer\.com\/(?:[a-z]{2}\/)?(track|album|playlist)\/(\d+)/);
+  if (m) {
+    const [, kind, id] = m;
+    const r = await jsonOf('https://api.deezer.com/' + kind + '/' + id);
+    if (kind === 'track') return { title: r.title, songs: [{ id: 'dz:' + r.id, album: 'dz:' + (r.album?.id || ''), title: r.title, duration_ms: (Number(r.duration) || 0) * 1000, cover: r.album?.cover_xl || '', date: dayOf(r.release_date || r.album?.release_date), albumName: r.album?.title || '' }] };
+    return { title: r.title, songs: (r.tracks?.data || []).map((t) => ({ id: 'dz:' + t.id, album: kind === 'album' ? 'dz:' + id : '', title: t.title, duration_ms: (Number(t.duration) || 0) * 1000, cover: r.cover_xl || t.album?.cover_xl || '', date: dayOf(r.release_date), albumName: kind === 'album' ? r.title : '' })) };
+  }
+  return null;
+}
+
 async function addFromLink(env, db, artistId, link, { release = false } = {}) {
   ytLeft = Math.max(ytLeft, 12);
   const raw = String(link || '').trim();
+  // Spotify, Apple Music or Deezer: the songs come in with their real details, and their sound is
+  // found on YouTube by the matcher (then pulled for artists who agreed).
+  const music = /open\.spotify\.com|music\.apple\.com|deezer\.com/.test(raw) ? await musicLinkSongs(env, raw) : null;
+  if (music) {
+    if (!music.songs.length) throw new Error('No songs found in that link.');
+    const have = (await db.select('app_tracks', 'select=id,title,spotify_id,media_url&artist_id=eq.' + Number(artistId) + '&limit=5000')) || [];
+    const known = new Map(have.filter((r) => r.spotify_id).map((r) => [r.spotify_id, r]));
+    const byTitle = new Map(have.map((r) => [foldTitle(r.title), r]));
+    let already = 0, ready = 0;
+    const rows = [];
+    for (const song of music.songs.slice(0, 200)) {
+      const twin = known.get(song.id) || byTitle.get(foldTitle(song.title));
+      if (twin) { already++; if (twin.media_url) ready++; continue; }
+      byTitle.set(foldTitle(song.title), { id: 0 });
+      rows.push({ artist_id: Number(artistId), kind: 'frequency', title: String(song.title).slice(0, 200), description: String(song.albumName || '').slice(0, 200), artwork_url: song.cover || '', artwork_ratio: song.cover ? 1 : null, from_release: release || song.album ? 1 : 0, released_at: song.date || new Date().toISOString(), published: 1, spotify_id: song.id, spotify_album: song.album || null, duration_ms: Number(song.duration_ms) || null, youtube_id: '', cover_checked: true, short_checked: true });
+    }
+    if (rows.length) await db.insert('app_tracks', rows, { returning: false });
+    if (rows.length) await kickWorkflow(env, 'spotify-match.yml').catch(() => {});
+    return { added: rows.length, already, ready, waiting: rows.length, other: 0, title: music.songs.length === 1 ? music.songs[0].title : music.title, ids: [] };
+  }
   let list = '';
   try { list = new URL(raw).searchParams.get('list') || ''; } catch { /* not a link */ }
   const single = youtubeIdOf(raw);
   let videos = [];
   if (list && !/^RD/.test(list)) videos = await listVideos(env, list).catch(() => []);
   if (!videos.length && single) videos = [{ id: single, title: '', published: null, thumb: `https://i.ytimg.com/vi/${single}/hqdefault.jpg` }];
-  if (!videos.length) throw new Error('Paste a YouTube or YouTube Music link (a song, a playlist or an album).');
+  if (!videos.length) throw new Error('Paste a link from YouTube, YouTube Music, Spotify, Apple Music or Deezer (a song, a playlist or an album).');
   videos = videos.filter((v) => !unwantedTitle(v.title)).slice(0, 200);
   if (!videos.length) throw new Error('Nothing to add: Shorts, live streams and festival or play recordings are left out.');
   const ids = videos.map((v) => v.id);
