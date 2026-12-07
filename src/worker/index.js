@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -790,6 +790,7 @@ export default {
           if (page?.status === 404 && isFile) page = await asset(path);
           if (!page || (page.status === 404 && !isFile)) page = await asset('/web/');
           if (page.status === 404 && !isFile) return await appHome(url, env);
+          if (!isFile && page.ok && request.method === 'GET') return await appWebPage(env, url, page);
           const shown = new Response(page.body, page);
           shown.headers.set('cache-control', isFile && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
           return shown;
