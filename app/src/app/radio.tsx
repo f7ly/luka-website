@@ -55,13 +55,16 @@ export default function Radio() {
     return out;
   }, [near, catalog.tracks.length, artistId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const name = seedTrack?.title || artist?.name || '';
+  // The English half of names like "LuKa | لوكا", so the title stays short.
+  const name = seedTrack?.title || (artist?.name || '').split('|')[0].trim() || artist?.name || '';
   const title = t('radioTitle', { name });
   const nearArtists = (near || []).map((id) => catalog.artists.find((a) => a.id === id)).filter(Boolean) as typeof catalog.artists;
   const inIt = [artist, ...nearArtists].filter(Boolean).slice(0, 3).map((a) => a!.name);
   const tint = seedTrack?.color || list.find((x) => x.color)?.color || '#9a6a52';
-  const mid = Math.min(width * 0.58, 300);
-  const side = mid * 0.7;
+  // Whole circles inside the screen: the middle one in front, the two close artists half behind it.
+  const mid = Math.min(width * 0.5, 260);
+  const side = mid * 0.62;
+  const sideX = width / 2 - mid / 2 - side * 0.15 - side / 2;
   const playingHere = list.some((x) => x.id === player.current?.id);
 
   const save = async () => {
@@ -81,9 +84,9 @@ export default function Radio() {
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         </View>
         {/* Three round pictures: the song (or the artist) in the middle, artists close to it on the sides. */}
-        <View style={{ height: mid + 10, marginTop: 30, alignItems: 'center', justifyContent: 'center' }}>
-          {nearArtists[0] ? <Image source={{ uri: nearArtists[0].avatar || nearArtists[0].cover }} style={{ position: 'absolute', left: -side * 0.35, width: side, height: side, borderRadius: side / 2 }} contentFit="cover" /> : null}
-          {nearArtists[1] ? <Image source={{ uri: nearArtists[1].avatar || nearArtists[1].cover }} style={{ position: 'absolute', right: -side * 0.35, width: side, height: side, borderRadius: side / 2 }} contentFit="cover" /> : null}
+        <View style={{ height: mid + 12, marginTop: 56, alignItems: 'center', justifyContent: 'center' }}>
+          {nearArtists[0] ? <Image source={{ uri: nearArtists[0].avatar || nearArtists[0].cover }} style={{ position: 'absolute', left: sideX, width: side, height: side, borderRadius: side / 2, opacity: 0.9 }} contentFit="cover" /> : null}
+          {nearArtists[1] ? <Image source={{ uri: nearArtists[1].avatar || nearArtists[1].cover }} style={{ position: 'absolute', right: sideX, width: side, height: side, borderRadius: side / 2, opacity: 0.9 }} contentFit="cover" /> : null}
           <View style={{ width: mid, height: mid, borderRadius: mid / 2, overflow: 'hidden', borderWidth: 6, borderColor: shade(tint, 0.05, '#ffffff') }}>
             <Image source={{ uri: seedTrack?.cover || artist?.avatar || artist?.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
           </View>
