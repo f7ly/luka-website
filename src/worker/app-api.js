@@ -671,14 +671,16 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/catalog' && method === 'GET') {
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood&published=eq.1&media_url=neq.&or=(early_until.is.null,early_until.lt.' + new Date().toISOString() + ')&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
         db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
         db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
         ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
       ]);
-      const tracks = pages.flatMap((page) => page || []);
+      // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
+      const nowIso = new Date().toISOString();
+      const tracks = pages.flatMap((page) => page || []).filter((t) => !t.early_until || t.early_until < nowIso);
       // Monthly listeners in the app (phones that played the artist in the last 28 days).
       const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
       const artists = (artistRows || []).map((a) => ({ ...a, listeners: heard.get(Number(a.id)) || 0 }));
