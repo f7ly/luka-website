@@ -416,6 +416,7 @@ const words = {
   gifts: ['Gifts', 'الإهداءات'],
   giftsEmpty: ['Songs people send you show up here.', 'الأغاني اللي يهدونها لك تطلع هنا.'],
   radio: ['Radio', 'راديو'],
+  nowLoggedInAs: ["You're now logged in as {name}", 'صرت داخل بحساب {name}'],
   radioTitle: ['{name} Radio', 'راديو {name}'],
   radioWith: ['With {names} and more', 'مع {names} وغيرهم'],
   madeForYou: ['Made for you', 'مسوّاة لك'],
