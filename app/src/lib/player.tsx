@@ -68,6 +68,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // The run of back-to-back file tracks loaded into the audio playlist, as queue positions.
   const runRef = useRef<{ start: number; end: number } | null>(null);
   const queueRef = useRef<Track[]>([]);
+  const tokenRef = useRef<string | null>(null);
   const indexRef = useRef(0);
   const repeatRef = useRef<Repeat>('none');
   const [base, setBase] = useState<Track[]>([]);
@@ -123,7 +124,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Each song that starts counts the artist's monthly listeners (not in a private session).
   useEffect(() => {
     if (!current?.id || prefs.current.privateSession) return;
-    api('/api/app/plays', { method: 'POST', body: { track_id: current.id } }).catch(() => {});
+    // With the account's key, so its taste (its mixes) follows it to any phone.
+    api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
   }, [current?.id]);
 
   const remember = useCallback((id: number) => {
@@ -403,7 +405,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Each account keeps its own player, like other apps: the song that was on, the list, where it
   // was, and what it played lately. Switching accounts puts this one away and brings the other back
   // (paused, at the same second).
-  const { listener, ready } = useAccount();
+  const { listener, ready, token } = useAccount();
+  tokenRef.current = token;
   const owner = useRef<number | undefined>(undefined);
   const mine = useRef({ history, recents });
   mine.current = { history, recents };

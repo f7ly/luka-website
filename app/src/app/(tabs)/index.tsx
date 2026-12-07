@@ -9,6 +9,8 @@ import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
 import { Shelf } from '../../components/Shelf';
 import { RadioCard } from '../../components/RadioCard';
+import { MixCard } from '../../components/MixCard';
+import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
 import { api } from '../../lib/api';
 import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
@@ -102,6 +104,9 @@ export default function Home() {
     if (!account.token) { setPosts([]); return; }
     api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
   }, [account.token, account.follows.length]);
+  // Mixes made for this account from what it plays (learned with the account, on any phone).
+  const [mixes, setMixes] = useState<Mix[]>([]);
+  useEffect(() => { forYou(account.token).then((r) => setMixes(r.mixes || [])); }, [account.token]);
   // Radio stations: the artists this listener follows first, then the most followed on YouTube.
   const withSongs = useMemo(() => { const has = new Set(catalog.tracks.map((x) => x.artistId)); return catalog.artists.filter((a) => has.has(a.id) && (a.avatar || a.cover)); }, [catalog.artists, catalog.tracks]);
   const stations = useMemo(() => withSongs.filter((a) => account.follows.includes(a.id)).slice(0, 10), [withSongs, account.follows]);
@@ -268,6 +273,11 @@ export default function Home() {
       {posts.length ? (
         <Shelf title={t('fromYourArtists')}>
           {posts.map((p) => <PostCard key={p.id} post={p} width={Math.min(320, width - 48)} />)}
+        </Shelf>
+      ) : null}
+      {mixes.length ? (
+        <Shelf title={t('yourMixes')}>
+          {mixes.map((m) => { const a = catalog.artists.find((x) => x.id === m.artist_id); return a ? <MixCard key={m.artist_id} artist={a} close={m.close} onPress={() => router.push({ pathname: '/radio', params: { mix: String(m.artist_id) } })} /> : null; })}
         </Shelf>
       ) : null}
       {stations.length ? (

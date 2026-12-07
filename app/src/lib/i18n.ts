@@ -418,6 +418,8 @@ const words = {
   radio: ['Radio', 'راديو'],
   nowLoggedInAs: ["You're now logged in as {name}", 'صرت داخل بحساب {name}'],
   others: ['Others', 'وغيرهم'],
+  mixTitle: ['{name} Mix', 'مكس {name}'],
+  yourMixes: ['Your mixes', 'مكساتك'],
   radioTitle: ['{name} Radio', 'راديو {name}'],
   radioWith: ['With {names} and more', 'مع {names} وغيرهم'],
   madeForYou: ['Made for you', 'مسوّاة لك'],
