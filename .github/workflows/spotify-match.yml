@@ -1,0 +1,25 @@
+# Songs that came from an artist's Spotify page: find each one's video on YouTube (same title, same
+# length, the artist's own or Topic channel first), so the pullers get its sound.
+name: Spotify match
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */2 * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: spotify-match
+  cancel-in-progress: false
+
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q -U yt-dlp
+      - run: python3 scripts/spotify-match.py
