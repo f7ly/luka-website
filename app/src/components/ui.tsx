@@ -1,4 +1,5 @@
 // Shared building blocks with the website's look: glass panels, springy buttons, covers, text.
+import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
@@ -167,6 +168,20 @@ export function Avatar({ name, uri, size }: { name: string; uri?: string; size: 
       {src
         ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
         : <Text style={{ fontFamily: font.bold, fontSize: size * 0.42, color: colors.accentText }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
+    </View>
+  );
+}
+
+/** Behind a profile's top, like Spotify: the colours of the person's picture, very blurred and
+ *  fading into the page. Fill its parent (put it first inside the header). */
+export function PictureGlow({ uri }: { uri?: string }) {
+  const { colors } = useSettings();
+  const src = uri ? absoluteUrl(uri) : '';
+  if (!src) return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      <Image source={{ uri: src }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 2.2 }] }]} contentFit="cover" blurRadius={70} cachePolicy="memory-disk" />
+      <LinearGradient colors={['rgba(0,0,0,0.28)', 'rgba(0,0,0,0.38)', colors.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
