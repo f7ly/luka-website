@@ -779,9 +779,21 @@ export default {
         if (appInvite && ['GET', 'HEAD'].includes(request.method)) return await invitePage(env, url, appInvite[1], appInvite[2]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);
-        if (path === '/' || path === '') return await appHome(url, env);
         if (path === '/robots.txt') return appRobots(url);
         if (path === '/sitemap.xml') return await appSitemap(env, url);
+        // Everything else is the app itself, running in the browser (public/web). Screens are app
+        // routes, not files, so they get the app's page; the old landing page shows until the web build exists.
+        if (!path.startsWith('/media/') && env.ASSETS && ['GET', 'HEAD'].includes(request.method)) {
+          const asset = (p) => env.ASSETS.fetch(new Request(new URL(p, url.origin).toString(), { method: request.method, headers: request.headers }));
+          const isFile = /\.[a-z0-9]{2,6}$/i.test(path);
+          let page = path === '/' ? null : await asset('/web' + path);
+          if (page?.status === 404 && isFile) page = await asset(path);
+          if (!page || (page.status === 404 && !isFile)) page = await asset('/web/');
+          if (page.status === 404 && !isFile) return await appHome(url, env);
+          const shown = new Response(page.body, page);
+          shown.headers.set('cache-control', isFile && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+          return shown;
+        }
         if (!path.startsWith('/media/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
       }
 
