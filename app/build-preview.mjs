@@ -1,5 +1,4 @@
-// Builds the web copies of the app: the preview shown in LuKa Studio (public/app-preview) and the
-// public web app at app.lukahere.com (public/web). Static hosts skip folders named node_modules,
+// Builds the app for the browser: app.lukahere.com (public/web), also shown in LuKa Studio. Static hosts skip folders named node_modules,
 // so the fonts and icons move to assets/m.
 import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -10,7 +9,7 @@ const walk = (dir) => readdirSync(dir).flatMap((name) => {
   return statSync(path).isDirectory() ? walk(path) : [path];
 });
 
-for (const [folder, base] of [['app-preview', '/app-preview'], ['web', '']]) {
+for (const [folder, base] of [['web', '']]) {
   const out = new URL(`../public/${folder}/`, import.meta.url).pathname;
   rmSync(out, { recursive: true, force: true });
   execSync(`npx expo export --platform web --output-dir ${out}`, { stdio: 'inherit', env: { ...process.env, LUKA_BASE_URL: base } });
