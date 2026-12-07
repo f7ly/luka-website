@@ -2331,11 +2331,16 @@ async function kickPuller(env) { return kickWorkflow(env, 'pull-audio.yml'); }
 /** Starts one of the repository's workflows on GitHub (needs GITHUB_DISPATCH_TOKEN). */
 export async function kickWorkflow(env, file, inputs) {
   if (!env.GITHUB_DISPATCH_TOKEN) return;
-  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/' + file + '/dispatches', {
+  const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/' + file + '/dispatches', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
     body: JSON.stringify({ ref: 'main', ...(inputs ? { inputs } : {}) }),
-  }).catch(() => {});
+  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message || e) }));
+  // The last answer is kept, so a refused key (expired token) shows up instead of failing quietly.
+  try {
+    const note = { file, ok: res.ok, status: res.status, at: new Date().toISOString(), error: res.ok ? '' : String(await res.text()).slice(0, 300) };
+    await createSupabase(env).upsert('settings', { key: 'github_dispatch', value: JSON.stringify(note) }, { onConflict: 'key', returning: false });
+  } catch { /* nothing */ }
 }
 
 /**
