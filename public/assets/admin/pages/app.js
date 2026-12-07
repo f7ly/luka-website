@@ -12,7 +12,8 @@ import { can, role } from '../core/session.js';
 import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
 
-const SRC = '/app-preview/';
+// The app as it runs in any browser (the same build the phones get).
+const SRC = 'https://app.lukahere.com/';
 const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['audio', 'Audio files'], ['alerts', 'Alerts']];
 const KINDS = [['frequency', 'Frequency'], ['audio', 'Song'], ['video', 'Video']];
 const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.aiff,.aif';

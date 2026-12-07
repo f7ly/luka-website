@@ -21,6 +21,8 @@ export default function ForArtists() {
   const [artist, setArtist] = useState<Invite | null>(null);
   // An artist account is its own account (like adding another account), so a new one is the default.
   const [haveAccount, setHaveAccount] = useState(false);
+  // Already signed in: the artist page is linked to this same account (no second account).
+  const [useCurrent, setUseCurrent] = useState(Boolean(account.listener));
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -119,7 +121,14 @@ export default function ForArtists() {
               {artist.username ? <T muted size={14}>@{artist.username}</T> : null}
             </View>
 
-            {(
+            {account.listener && useCurrent ? (
+              <View style={{ gap: 14, marginTop: 6, alignItems: 'center' }}>
+                <T muted size={14} style={{ textAlign: 'center' }}>{t('linkToAccountHint', { name: account.listener.name + (account.listener.username ? ' (@' + account.listener.username + ')' : '') })}</T>
+                {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
+                {mainButton(t('linkThisAccount'), () => run(() => claim(account.token as string)))}
+                <Press onPress={() => setUseCurrent(false)} hitSlop={8}><T muted size={14}>{t('useOtherAccount')}</T></Press>
+              </View>
+            ) : (
               <View style={{ gap: 14, marginTop: 6 }}>
                 <View style={{ flexDirection: 'row', padding: 3, borderRadius: 21, backgroundColor: colors.raised }}>
                   {seg(haveAccount, t('artistHaveAccount'), () => setHaveAccount(true))}

@@ -97,7 +97,7 @@
     ],
     "experiments": {
       "typedRoutes": false,
-      "baseUrl": "/app-preview"
+      "baseUrl": ""
     },
     "extra": {
       "apiBase": "https://app.lukahere.com",

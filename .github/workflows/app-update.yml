@@ -50,7 +50,7 @@ jobs:
         run: |
           git config user.name "LuKa Studio"
           git config user.email "actions@users.noreply.github.com"
-          git add public/app-updates public/app-preview public/web
+          git add -A public/app-updates public/web
           if git diff --cached --quiet; then echo "Nothing new to publish."; exit 0; fi
           git commit -m "App update${NOTE:+: $NOTE}"
           # Straight to main when allowed; otherwise through a pull request that is merged right away.
