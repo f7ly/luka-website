@@ -73,6 +73,12 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
+                {action('radio-outline', t('songRadio'), () => {
+                  const id = String(track.id);
+                  close();
+                  if (inPlayer) router.back();
+                  setTimeout(() => router.push({ pathname: '/radio', params: { track: id } }), inPlayer ? 250 : 0);
+                })}
                 {action('person-outline', t('goToArtist'), () => {
                   const id = String(catalog.artistOf(track).id);
                   close();

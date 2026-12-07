@@ -1,0 +1,116 @@
+// Radio, like Spotify's: from an artist or a song, a long mix of theirs and of the artists their
+// followers also follow. Three round pictures on the cover's colour, the title, who is in it,
+// then the songs.
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Page } from '../components/Page';
+import { shade } from '../components/ShareSheet';
+import { useTrackMenu } from '../components/TrackMenu';
+import { TrackRow } from '../components/TrackRow';
+import { Cover, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
+import { useAccount } from '../lib/account';
+import { relatedArtists } from '../lib/radio';
+import { useCatalog, type Track } from '../lib/catalog';
+import { usePlayer } from '../lib/player';
+import { useSettings } from '../lib/settings';
+
+const mixUp = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+
+export default function Radio() {
+  const { artist: artistParam, track: trackParam } = useLocalSearchParams<{ artist?: string; track?: string }>();
+  const { t, colors, rtl } = useSettings();
+  const catalog = useCatalog();
+  const player = usePlayer();
+  const account = useAccount();
+  const menu = useTrackMenu();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const row = useRow();
+  const seedTrack = trackParam ? catalog.byId(Number(trackParam)) : undefined;
+  const artistId = Number(artistParam) || seedTrack?.artistId || 0;
+  const artist = catalog.artists.find((a) => a.id === artistId);
+  const [near, setNear] = useState<number[] | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!artistId) { setNear([]); return; }
+    relatedArtists(artistId).then(setNear);
+  }, [artistId]);
+
+  // Built once when the related artists arrive: two of theirs, then one from someone close.
+  const list = useMemo(() => {
+    if (near === null) return [];
+    const own = mixUp(catalog.tracks.filter((x) => x.artistId === artistId && x.id !== seedTrack?.id));
+    const others = mixUp(catalog.tracks.filter((x) => near.includes(x.artistId ?? -1)));
+    const out: Track[] = seedTrack ? [seedTrack] : [];
+    for (let i = 0, j = 0; out.length < 80 && (i < own.length || j < others.length);) {
+      if (i < own.length) out.push(own[i++]);
+      if (i < own.length && out.length < 80) out.push(own[i++]);
+      if (j < others.length && out.length < 80) out.push(others[j++]);
+    }
+    return out;
+  }, [near, catalog.tracks.length, artistId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const name = seedTrack?.title || artist?.name || '';
+  const title = t('radioTitle', { name });
+  const nearArtists = (near || []).map((id) => catalog.artists.find((a) => a.id === id)).filter(Boolean) as typeof catalog.artists;
+  const inIt = [artist, ...nearArtists].filter(Boolean).slice(0, 3).map((a) => a!.name);
+  const tint = seedTrack?.color || list.find((x) => x.color)?.color || '#9a6a52';
+  const mid = Math.min(width * 0.58, 300);
+  const side = mid * 0.7;
+  const playingHere = list.some((x) => x.id === player.current?.id);
+
+  const save = async () => {
+    if (!account.listener) { router.push('/account'); return; }
+    setSaving(true);
+    try {
+      const made = await account.createPlaylist(title);
+      for (const x of list.slice(0, 50)) await account.addToPlaylist(made.id, x.id);
+      Alert.alert(title, t('savedRadio'));
+    } catch { /* offline */ } finally { setSaving(false); }
+  };
+
+  return (
+    <Page inTabs={false} top={false}>
+      <LinearGradient colors={[shade(tint, 0.05, '#ffffff'), shade(tint, 0.35), colors.bg]} locations={[0, 0.7, 1]} style={{ paddingTop: insets.top + 8, paddingBottom: 18 }}>
+        <View style={{ paddingHorizontal: 16, position: 'absolute', top: insets.top + 8, zIndex: 2, [rtl ? 'right' : 'left']: 0 }}>
+          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        </View>
+        {/* Three round pictures: the song (or the artist) in the middle, artists close to it on the sides. */}
+        <View style={{ height: mid + 10, marginTop: 30, alignItems: 'center', justifyContent: 'center' }}>
+          {nearArtists[0] ? <Image source={{ uri: nearArtists[0].avatar || nearArtists[0].cover }} style={{ position: 'absolute', left: -side * 0.35, width: side, height: side, borderRadius: side / 2 }} contentFit="cover" /> : null}
+          {nearArtists[1] ? <Image source={{ uri: nearArtists[1].avatar || nearArtists[1].cover }} style={{ position: 'absolute', right: -side * 0.35, width: side, height: side, borderRadius: side / 2 }} contentFit="cover" /> : null}
+          <View style={{ width: mid, height: mid, borderRadius: mid / 2, overflow: 'hidden', borderWidth: 6, borderColor: shade(tint, 0.05, '#ffffff') }}>
+            <Image source={{ uri: seedTrack?.cover || artist?.avatar || artist?.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          </View>
+        </View>
+        <T weight="bold" size={Math.max(30, Math.min(54, Math.floor((width * 1.6) / Math.max(8, title.length))))} numberOfLines={2} style={{ color: '#fff', paddingHorizontal: 16, marginTop: 18, letterSpacing: -1 }}>{title}</T>
+      </LinearGradient>
+
+      <View style={{ paddingHorizontal: 16, gap: 12 }}>
+        {inIt.length ? <T muted size={15}>{t('radioWith', { names: inIt.join(rtl ? '، ' : ', ') })}</T> : null}
+        <View style={[row, { gap: 10 }]}>
+          <Image source={require('../../assets/icon.png')} style={{ width: 26, height: 26, borderRadius: 13 }} />
+          <T muted size={14}>{t('madeForYou')}</T>
+        </View>
+        <View style={[row, { gap: 22, marginTop: 4 }]}>
+          {list[0] ? <Cover uri={list[0].cover} ratio={list[0].coverRatio} size={38} radius={6} /> : null}
+          <Press haptic onPress={save} disabled={saving} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('addToPlaylist')}><Icon name={saving ? 'hourglass-outline' : 'add-circle-outline'} size={30} color={colors.muted} /></Press>
+          <View style={{ flex: 1 }} />
+          <Press haptic onPress={() => list.length && player.playList(mixUp(list))} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={28} color={colors.muted} /></Press>
+          <Press haptic onPress={() => (playingHere ? player.toggle() : list.length && player.playList(list))} scaleTo={0.9}
+            style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={28} color={colors.accentText} />
+          </Press>
+        </View>
+      </View>
+      <View style={{ marginTop: 10 }}>
+        {list.map((x) => <TrackRow key={x.id} track={x} list={list} onMenu={(item) => menu.open(item)} />)}
+      </View>
+    </Page>
+  );
+}
