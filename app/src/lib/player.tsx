@@ -8,6 +8,7 @@ import { Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver } from './songCache';
 import { api } from './api';
+import { donate } from '../../modules/luka-device';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -136,6 +137,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       heardRef.current = { id: 0, position: 0, duration: 0 };
     }
     if (!current?.id || prefs.current.privateSession) return;
+    // Siri Suggestions, Shortcuts and Spotlight offer it again ("play … on LuKaMusic").
+    donate(current.title, 'LuKaMusic', `https://app.lukahere.com/track/${current.id}`);
     // With the account's key, so its taste (its mixes) follows it to any phone.
     api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
   }, [current?.id]);

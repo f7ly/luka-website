@@ -1,11 +1,13 @@
 // LuKa Studio › a song: its words, the story behind it, its mood, early access for followers,
 // where listeners stop it, and its smart link.
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { MOODS, moodEmoji } from '../lib/extras';
+import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { GlassText, Press, T } from './ui';
 
@@ -104,31 +106,81 @@ export function TrackExtras({ id }: { id: number }) {
 }
 
 const wordsCache = new Map<number, { lyrics: string; story: string }>();
+const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: any, options: any) => Promise<string> };
 
-/** In the player: the song's words and the story behind it, when the artist added them. */
-export function SongWords({ id }: { id: number }) {
+/** "[01:23.45] words" lines (synced lyrics); null when the words have no times. */
+export function syncedLines(text: string) {
+  const out: { at: number; line: string }[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const times = [...raw.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    if (!times.length) continue;
+    const line = raw.replace(/\[[^\]]*\]/g, '').trim();
+    for (const m of times) out.push({ at: Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number('0.' + m[3]) : 0), line });
+  }
+  return out.length >= 3 ? out.sort((a, b) => a.at - b.at) : null;
+}
+
+/** In the player: the song's words (moving with the song when they have times) and the story behind it. */
+export function SongWords({ track, artist }: { track: { id: number; title: string; cover: string; color?: string }; artist: string }) {
+  const id = track.id;
   const { t, colors } = useSettings();
+  const player = usePlayer();
+  const { position } = useProgress();
   const [words, setWords] = useState(wordsCache.get(id) || null);
   const [open, setOpen] = useState(false);
+  const [sharing, setSharing] = useState('');
+  const cardRef = useRef<any>(null);
   useEffect(() => {
     setOpen(false);
     setWords(wordsCache.get(id) || null);
     api<{ lyrics: string; story: string }>(`/api/app/x/track/${id}`).then((d) => { wordsCache.set(id, d); setWords(d); }).catch(() => {});
   }, [id]);
+  const synced = useMemo(() => (words?.lyrics ? syncedLines(words.lyrics) : null), [words?.lyrics]);
+  useEffect(() => {
+    if (!sharing) return;
+    const go = setTimeout(async () => {
+      try { const file = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' }); await Share.share({ url: file, message: sharing + ' — ' + track.title }); } catch { /* nothing to share */ }
+      setSharing('');
+    }, 150);
+    return () => clearTimeout(go);
+  }, [sharing]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!words || (!words.lyrics && !words.story)) return null;
+  const now = synced ? Math.max(0, synced.findIndex((l, i) => position >= l.at && (i === synced.length - 1 || position < synced[i + 1].at))) : -1;
+  const shown = synced ? synced.slice(Math.max(0, now - 1), open ? undefined : now + 5) : null;
   return (
     <View style={{ gap: 12, marginTop: 26 }}>
       {words.lyrics ? (
         <Press onPress={() => setOpen(!open)} scaleTo={0.99} style={{ borderRadius: 16, backgroundColor: colors.raised, padding: 16, gap: 10 }}>
           <T weight="bold" size={16}>{t('lyrics')}</T>
-          <T size={17} weight="medium" numberOfLines={open ? undefined : 6} style={{ lineHeight: 28, writingDirection: 'auto' as any }}>{words.lyrics}</T>
+          {shown ? shown.map((l) => {
+            const i = synced!.indexOf(l);
+            return (
+              <Press key={i} onPress={() => player.seek(l.at)} onLongPress={() => l.line && setSharing(l.line)} scaleTo={0.99}>
+                <T size={20} weight="bold" style={{ lineHeight: 30, opacity: i === now ? 1 : 0.4, writingDirection: 'auto' as any }}>{l.line || '♪'}</T>
+              </Press>
+            );
+          }) : <T size={17} weight="medium" numberOfLines={open ? undefined : 6} style={{ lineHeight: 28, writingDirection: 'auto' as any }}>{words.lyrics}</T>}
           {!open ? <T muted size={13}>{t('seeMore')}</T> : null}
+          {synced ? <T muted size={12}>{t('shareLyric')}: {t('holdLine')}</T> : null}
         </Press>
       ) : null}
       {words.story ? (
         <View style={{ borderRadius: 16, backgroundColor: colors.raised, padding: 16, gap: 8 }}>
           <T weight="bold" size={16}>{t('storyBehind')}</T>
           <T size={15} style={{ lineHeight: 24, writingDirection: 'auto' as any }}>{words.story}</T>
+        </View>
+      ) : null}
+      {/* The card that is shared: the line on the cover's colour (drawn off screen). */}
+      {sharing ? (
+        <View style={{ position: 'absolute', left: -2000, top: 0 }}>
+          <View ref={cardRef} collapsable={false} style={{ width: 360, padding: 28, gap: 22, borderRadius: 24, backgroundColor: track.color || '#2a2b30' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Image source={{ uri: track.cover }} style={{ width: 48, height: 48, borderRadius: 6 }} />
+              <View style={{ flex: 1 }}><T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={1}>{track.title}</T><T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{artist}</T></View>
+            </View>
+            <T weight="bold" size={26} style={{ color: '#fff', lineHeight: 38, writingDirection: 'auto' as any }}>{sharing}</T>
+            <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>LuKaMusic</T>
+          </View>
         </View>
       ) : null}
     </View>

@@ -12,6 +12,7 @@ import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
 import { CanvasView, Reactions } from '../components/Social';
 import { SongWords } from '../components/TrackExtras';
+import { AirPlayButton } from '../../modules/luka-device';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -231,6 +232,7 @@ function PlayerScreenScreen() {
           </Press>
           <View style={{ flexDirection: 'row', gap: 26 }}>
             <Press haptic onPress={() => router.push('/jam')} hitSlop={10} accessibilityLabel={t('jam')}><Icon name={jam.jam ? 'people' : 'people-outline'} size={23} color={jam.jam ? colors.text : dim} /></Press>
+            {AirPlayButton ? <AirPlayButton tint={colors.text} style={{ width: 24, height: 24 }} /> : null}
             <Press haptic onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
             <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
           </View>
@@ -248,7 +250,7 @@ function PlayerScreenScreen() {
           </View>
         )}
 
-        <SongWords id={track.id} />
+        <SongWords track={track} artist={who.name} />
 
         {fromArtist.length ? (
           <Explore title={t('moreFromMe')} items={fromArtist} onPick={(item) => player.playList(fromArtist, item.id)} />

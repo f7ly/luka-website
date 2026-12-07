@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks     = 'CoreBluetooth', 'Network'
+  s.frameworks     = 'CoreBluetooth', 'Network', 'LocalAuthentication', 'AVKit', 'Intents', 'CoreSpotlight', 'UniformTypeIdentifiers'
   s.source_files   = '**/*.swift'
 end

@@ -12,6 +12,7 @@ import { Intro } from '../components/Intro';
 import { ShareSheetHost } from '../components/ShareSheet';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
+import { AppLock } from '../components/AppLock';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
@@ -98,6 +99,7 @@ function Shell() {
         <Stack.Screen name="gifts" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="radio" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="shelf" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="wrapped" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="jam/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="jam/[code]" options={{ animation: 'none' }} />
         <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
@@ -124,6 +126,7 @@ export default function RootLayout() {
                     {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
                     <ShareSheetHost />
                     <SwitchOverlay />
+                    <AppLock />
                     <Intro onLeave={() => setOpened(true)} />
                   </TrackMenuProvider>
                 </JamProvider>

@@ -1,13 +1,19 @@
 // Asks iOS for Bluetooth and local network access, so both show up under the app in the iPhone's Settings
 // (headphones and speakers on the same Wi-Fi, like Spotify).
+import AVKit
 import CoreBluetooth
+import CoreSpotlight
 import ExpoModulesCore
+import Intents
+import LocalAuthentication
+import UniformTypeIdentifiers
 import Network
 import UIKit
 
 public class LukaDeviceModule: Module {
   private var bluetooth: CBCentralManager?
   private var browser: NWBrowser?
+  private var activity: NSUserActivity?
 
   public func definition() -> ModuleDefinition {
     Name("LukaDevice")
@@ -38,6 +44,44 @@ public class LukaDeviceModule: Module {
       }
     }
 
+    // Face ID / Touch ID (or the phone's passcode) before LuKaMusic opens, when the listener turned it on.
+    Function("canLock") { () -> Bool in
+      LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+    AsyncFunction("unlock") { (reason: String, promise: Promise) in
+      let context = LAContext()
+      context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in promise.resolve(ok) }
+    }
+
+    // Siri and Shortcuts: what was just played is offered again (Siri Suggestions, the Shortcuts app,
+    // Spotlight). Opening it opens its app.lukahere.com address, which LuKaMusic plays.
+    Function("donate") { (title: String, subtitle: String, link: String) -> Void in
+      DispatchQueue.main.async {
+        guard let url = URL(string: link) else { return }
+        let activity = NSUserActivity(activityType: "com.lukahere.app.play")
+        activity.title = title
+        activity.webpageURL = url
+        activity.isEligibleForSearch = true
+        activity.isEligibleForPrediction = true
+        activity.persistentIdentifier = link
+        activity.suggestedInvocationPhrase = title
+        let attributes = CSSearchableItemAttributeSet(contentType: .audio)
+        attributes.title = title
+        attributes.contentDescription = subtitle
+        activity.contentAttributeSet = attributes
+        activity.becomeCurrent()
+        self.activity = activity
+      }
+    }
+
+    // AirPlay: the system's speaker and TV picker.
+    View(LukaRoutePickerView.self) {
+      Prop("tint") { (view: LukaRoutePickerView, color: UIColor?) in
+        view.picker.tintColor = color ?? .white
+        view.picker.activeTintColor = color ?? .white
+      }
+    }
+
     Function("canOpen") { (scheme: String) -> Bool in
       guard let url = URL(string: scheme + "://") else { return false }
       return UIApplication.shared.canOpenURL(url)
@@ -59,5 +103,31 @@ public class LukaDeviceModule: Module {
         }
       }
     }
+  }
+}
+
+public class LukaRoutePickerView: ExpoView {
+  let picker = AVRoutePickerView()
+  public required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    picker.prioritizesVideoDevices = false
+    picker.backgroundColor = .clear
+    addSubview(picker)
+  }
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    picker.frame = bounds
+  }
+}
+
+/// A Siri suggestion or Shortcut that was tapped: opens luka://<same path> (luka://track/123),
+/// which the app already knows how to play.
+public class LukaActivitySubscriber: ExpoAppDelegateSubscriber {
+  public func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    guard userActivity.activityType == "com.lukahere.app.play",
+          let link = userActivity.webpageURL,
+          let deep = URL(string: "luka://" + String(link.path.drop(while: { $0 == "/" })) + (link.query.map { "?" + $0 } ?? "")) else { return false }
+    DispatchQueue.main.async { UIApplication.shared.open(deep, options: [:], completionHandler: nil) }
+    return true
   }
 }

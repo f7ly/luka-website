@@ -1,11 +1,12 @@
 // Top of a list page: cover, title, count, and the big play / shuffle buttons.
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog, type Track } from '../lib/catalog';
 import { smartMix } from '../lib/extras';
+import { downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
@@ -14,6 +15,17 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
   const { colors, t } = useSettings();
   const player = usePlayer();
   const catalog = useCatalog();
+  useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
+  const [saving, setSaving] = useState<string>('');
+  const urls = list.map((x) => x.audioUrl).filter(Boolean);
+  const allSaved = urls.length > 0 && urls.every(isDownloaded);
+  const toggleDownload = async () => {
+    if (saving) return;
+    if (allSaved) { await removeDownloads(urls); return; }
+    setSaving('0/' + urls.length);
+    await downloadSongs(urls, (done, total) => setSaving(done + '/' + total));
+    setSaving('');
+  };
   const insets = useSafeAreaInsets();
   const row = useRow();
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
@@ -30,6 +42,13 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
           {actions}
           {list.length > 1 && (
             <Press onPress={() => player.playList(list, undefined, { shuffle: true })} hitSlop={10}><Icon name="shuffle" size={26} color={player.shuffle ? colors.text : colors.muted} /></Press>
+          )}
+          {/* Download: the whole list plays with no network. */}
+          {downloadsSupported && list.length > 0 && (
+            <Press onPress={toggleDownload} hitSlop={10} accessibilityLabel={t('download')} style={[row, { gap: 4, alignItems: 'center' }]}>
+              <Icon name={allSaved ? 'arrow-down-circle' : 'arrow-down-circle-outline'} size={26} color={allSaved ? colors.text : colors.muted} />
+              {saving ? <T muted size={11}>{saving}</T> : null}
+            </Press>
           )}
           {/* Smart shuffle: the list mixed with a song you might like after every third. */}
           {list.length > 1 && (
