@@ -13,6 +13,8 @@ import { shareToInstagramStories } from '../../modules/luka-device';
 import { shareToSnapchat } from '../../modules/luka-snap';
 import { API_BASE } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
+import { clock, usePlayer, useProgress } from '../lib/player';
+import { router } from 'expo-router';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { Cover, Glass, Icon, liquid, Press, T } from './ui';
@@ -60,11 +62,18 @@ export function ShareSheetHost() {
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<any>(null);
+  // Sharing the song that is playing can start the link at this moment of it (?t=seconds).
+  const player = usePlayer();
+  const { position } = useProgress();
+  const live = useRef({ id: 0, at: 0 });
+  live.current = { id: player.current?.id ?? 0, at: Math.floor(position) };
+  const [at, setAt] = useState(0);
+  const [fromAt, setFromAt] = useState(false);
   const stickerRef = useRef<any>(null);
   const p = useSharedValue(0);
 
   useEffect(() => {
-    const openSheet = (next: Track) => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } setTrack(next); setCopied(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    const openSheet = (next: Track) => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } setTrack(next); setCopied(false); setAt(live.current.id === next.id && live.current.at >= 5 ? live.current.at : 0); setFromAt(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
     sheets.push(openSheet);
     return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,7 +101,7 @@ export function ShareSheetHost() {
 
   if (!track || !shown) return null;
   const who = catalog.artistOf(track);
-  const link = shareLink(track);
+  const link = shareLink(track) + (fromAt && at ? `?t=${at}` : '');
   const text = `${track.title} — ${who.name}`;
   const enc = encodeURIComponent;
   const tint = track.color || '#3a3b40';
@@ -138,6 +147,7 @@ export function ShareSheetHost() {
     { key: 'instagram', label: t('instagramStories'), icon: 'logo-instagram', bg: '#d62976', onPress: toInstagram, keepOpen: true },
     { key: 'snapchat', label: 'Snapchat', icon: 'logo-snapchat', bg: '#fffc00', fg: '#000000', onPress: toSnapchat, keepOpen: true },
     { key: 'stories', label: t('asPicture'), icon: 'image-outline', bg: '#5b5c63', onPress: shareCard, keepOpen: true },
+    { key: 'gift', label: t('gift'), icon: 'gift-outline', bg: '#3a3b40', onPress: () => closeThen(() => router.push({ pathname: '/gift', params: { id: String(track.id) } })), keepOpen: true },
     { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25d366', onPress: () => open('whatsapp://send?text=' + enc(text + '\n' + link), 'https://wa.me/?text=' + enc(text + '\n' + link)) },
     { key: 'messages', label: t('messagesApp'), icon: 'chatbubble', bg: '#34c759', onPress: () => open((Platform.OS === 'ios' ? 'sms:&body=' : 'sms:?body=') + enc(text + '\n' + link)) },
     { key: 'threads', label: 'Threads', icon: 'logo-threads', bg: '#000000', onPress: () => open('barcelona://create?text=' + enc(text + '\n' + link), 'https://www.threads.net/intent/post?text=' + enc(text + '\n' + link)) },
@@ -171,6 +181,12 @@ export function ShareSheetHost() {
           </View>
         </View>
 
+        {at ? (
+          <Press onPress={() => { setFromAt((on) => !on); setCopied(false); }} scaleTo={0.96} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: fromAt ? colors.text : colors.faint }}>
+            <Icon name={fromAt ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={fromAt ? colors.text : colors.muted} />
+            <T weight="medium" size={14}>{t('shareFrom', { time: clock(at) })}</T>
+          </Press>
+        ) : null}
         <View style={{ height: 1, backgroundColor: colors.faint, opacity: 0.5, marginTop: 20 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, gap: 16 }}>
           {targets.map((x) => (

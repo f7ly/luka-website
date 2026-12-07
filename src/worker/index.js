@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, personSharePage, handleAppAdmin, handleAppApi, kickWorkflow, sharePage, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, kickWorkflow, sharePage, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -775,6 +775,8 @@ export default {
         if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
         const appPerson = path.match(/^\/u\/(\d{1,12})\/?$/);
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
+        const appInvite = path.match(/^\/(j|p)\/([A-Za-z0-9]{4,16})\/?$/);
+        if (appInvite && ['GET', 'HEAD'].includes(request.method)) return await invitePage(env, url, appInvite[1], appInvite[2]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/' || path === '') return await appHome(url, env);

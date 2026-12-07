@@ -2,13 +2,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, Share, View } from 'react-native';
 import { ListHeader } from '../../components/ListHeader';
 import { Page } from '../../components/Page';
 import { askName, useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
 import { Cover, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
+import { API_BASE } from '../../lib/api';
 import { useCatalog, type Track } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
 
@@ -37,22 +38,41 @@ export default function PlaylistScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playlist?.id, round, catalog.tracks, ids.length]);
 
+  // Collaborative: an invite link lets friends add their songs (app.lukahere.com/p/<code>).
+  const shareInvite = (code: string) => {
+    if (!playlist || !code) return;
+    const link = `${API_BASE}/p/${code}`;
+    const message = t('collabInviteText', { name: playlist.name });
+    Share.share(Platform.OS === 'ios' ? { message, url: link } : { message: `${message}\n${link}` }).catch(() => {});
+  };
+  const sheet = (title: string, entries: { label: string; run: () => void; danger?: boolean }[]) => {
+    const options = [...entries.map((e) => e.label), t('cancel')];
+    const danger = entries.findIndex((e) => e.danger);
+    if (Platform.OS === 'ios') ActionSheetIOS.showActionSheetWithOptions({ title, options, destructiveButtonIndex: danger >= 0 ? danger : undefined, cancelButtonIndex: options.length - 1 }, (i) => entries[i]?.run());
+    else Alert.alert(title, undefined, [...entries.map((e) => ({ text: e.label, onPress: e.run })), { text: t('cancel'), style: 'cancel' as const }]);
+  };
   const manage = () => {
     if (!playlist) return;
-    const options = [t('rename'), t('delete'), t('cancel')];
-    const pick = (i: number) => {
-      if (i === 0) askName(t('rename'), playlist.name, (name) => account.renamePlaylist(playlist.id, name), t);
-      if (i === 1) Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]);
-    };
-    if (Platform.OS === 'ios') ActionSheetIOS.showActionSheetWithOptions({ options, destructiveButtonIndex: 1, cancelButtonIndex: 2 }, pick);
-    else Alert.alert(playlist.name, undefined, [{ text: options[0], onPress: () => pick(0) }, { text: options[1], onPress: () => pick(1) }]);
+    // A friend's playlist: they can only leave it.
+    if (playlist.mine === false) {
+      sheet(playlist.name, [{ label: t('collabLeave'), danger: true, run: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]);
+      return;
+    }
+    sheet(playlist.name, [
+      { label: t('rename'), run: () => askName(t('rename'), playlist.name, (name) => account.renamePlaylist(playlist.id, name), t) },
+      playlist.collab
+        ? { label: t('collabShare'), run: () => shareInvite(playlist.invite || '') }
+        : { label: t('collabOn'), run: async () => { const code = await account.setCollab(playlist.id, true).catch(() => ''); shareInvite(code); } },
+      ...(playlist.collab ? [{ label: t('collabOff'), run: () => { account.setCollab(playlist.id, false).catch(() => {}); } }] : []),
+      { label: t('delete'), danger: true, run: () => Alert.alert(t('delete'), playlist.name, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await account.deletePlaylist(playlist.id); router.back(); } }]) },
+    ]);
   };
 
   return (
     <Page inTabs={false} top={false}>
       <ListHeader
         title={liked ? t('liked') : playlist?.name ?? ''}
-        subtitle={t('tracks', { n: list.length })}
+        subtitle={[playlist?.mine === false && playlist.owner ? t('collabBy', { name: playlist.owner.name || '@' + playlist.owner.username }) : '', playlist?.collab ? t('collabPeople', { n: playlist.people || 1 }) : '', t('tracks', { n: list.length })].filter(Boolean).join(' · ')}
         cover={list[0]?.cover}
         list={list}
         art={liked ? (

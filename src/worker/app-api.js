@@ -699,7 +699,7 @@ export async function handleAppApi(request, env, url, ctx) {
         return total + (n.startsWith(q) ? 2 : 0);
       };
       const people = rows
-        .map((r) => { const n = fold(r.name); return { r, n, s: n ? score(n) : 0 }; })
+        .map((r) => { const n = fold(r.name); const u = String(r.username || '').toLowerCase(); return { r, n, s: (n ? score(n) : 0) || (handle && u.startsWith(handle) ? (u === handle ? 6 : 4) : 0) }; })
         .filter(({ s }) => s > 0)
         .sort((a, b) => b.s - a.s || Number(b.r.verified) - Number(a.r.verified) || a.n.length - b.n.length)
         .slice(0, 12)
@@ -836,6 +836,30 @@ export async function handleAppApi(request, env, url, ctx) {
       const artist = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&invite_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
       return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: Boolean(Number(artist.verified) || Number(artist.owner)), owner: Boolean(Number(artist.owner)) } });
+    }
+    // Artists whose followers also follow this one: the mix for an artist's radio.
+    const related = path.match(/^\/api\/app\/artists\/(\d+)\/related$/);
+    if (related && method === 'GET') {
+      const aid = Number(related[1]);
+      const fans = ((await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid + '&limit=3000').catch(() => [])) || []).map((r) => Number(r.listener_id));
+      const count = new Map();
+      for (let i = 0; i < fans.length; i += 300) {
+        const rows = (await db.select('app_follows', 'select=artist_id&listener_id=in.(' + fans.slice(i, i + 300).join(',') + ')&limit=30000').catch(() => [])) || [];
+        for (const r of rows) { const a = Number(r.artist_id); if (a !== aid) count.set(a, (count.get(a) || 0) + 1); }
+      }
+      const ids = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+      return new Response(JSON.stringify({ artists: ids }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+    // What a playlist invite link shows before joining: its name, who made it and how many songs.
+    if (path === '/api/app/playlists/invite' && method === 'GET') {
+      const code = String(url.searchParams.get('code') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+      const list = code ? (await db.select('app_playlists', 'select=id,name,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
+      if (!list) return fail('This invite link has expired.', 404);
+      const [owner, items] = await Promise.all([
+        db.select('app_listeners', 'select=id,name,username,avatar_url&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
+        db.select('app_playlist_items', 'select=item_id&playlist_id=eq.' + Number(list.id) + '&order=position.asc&limit=500').then((r) => r || []),
+      ]);
+      return reply({ playlist: { id: Number(list.id), name: list.name, items: items.map((x) => Number(x.item_id)), owner: { id: Number(owner.id), name: owner.name || '', username: owner.username || '', avatar: mediaUrl(env, url, owner.avatar_url) } } });
     }
     // Live check while typing a new @username: is it free for this account?
     if (path === '/api/app/username/check' && method === 'GET') {
@@ -1176,12 +1200,128 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
 
-    // Playlists.
+    // A song sent to someone with a note: it reaches them as a notification and stays in their gifts.
+    if (path === '/api/app/gifts' && method === 'POST') {
+      const data = await body(request);
+      const itemId = Number(data.item_id);
+      const note = text(data.note, 140);
+      const track = itemId ? (await db.select('app_tracks', 'select=id,title&published=eq.1&id=eq.' + itemId + '&limit=1'))?.[0] : null;
+      if (!track) return fail('Pick a song.');
+      const toId = Number(data.to_id) || 0;
+      const to = toId ? (await db.select('app_listeners', 'select=id,name&id=eq.' + toId + '&limit=1'))?.[0] : null;
+      if (!to) return fail('Pick someone to send it to.');
+      if (Number(to.id) === me) return fail("You can't send a song to yourself.");
+      const since = new Date(Date.now() - 864e5).toISOString();
+      const sent = (await db.select('app_gifts', 'select=id&from_id=eq.' + me + '&created_at=gte.' + since + '&limit=40').catch(() => [])) || [];
+      if (sent.length >= 30) return fail('That is a lot of gifts for one day. Try again tomorrow.', 429);
+      await db.insert('app_gifts', { from_id: me, to_id: Number(to.id), item_id: itemId, note }, { returning: false });
+      const from = listener.name || (listener.username ? '@' + listener.username : 'LuKa');
+      await db.insert('app_alerts', { title: String(from + ' 🎁').slice(0, 60), body: String(note ? `${note} · ${track.title}` : track.title).slice(0, 180), item_id: itemId, listener_id: Number(to.id) }, { returning: false }).catch(() => {});
+      return reply({ ok: true });
+    }
+    if (path === '/api/app/gifts' && method === 'GET') {
+      const rows = (await db.select('app_gifts', 'select=id,from_id,item_id,note,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=100')) || [];
+      const ids = [...new Set(rows.map((r) => Number(r.from_id)))];
+      const people = ids.length ? (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || [] : [];
+      const by = new Map(people.map((p) => [Number(p.id), p]));
+      return reply({ gifts: rows.map((r) => { const p = by.get(Number(r.from_id)) || {}; return { id: Number(r.id), item_id: Number(r.item_id), note: r.note || '', created_at: r.created_at, from: { id: Number(r.from_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url), verified: Boolean(Number(p.verified)) } }; }) });
+    }
+
+    // Jam: listening together. The host's phone says what plays and where; guests follow it.
+    const jamOut = async (jam) => {
+      const members = (await db.select('app_jam_members', 'select=listener_id,seen_at&jam_id=eq.' + Number(jam.id) + '&seen_at=gte.' + new Date(Date.now() - 60000).toISOString()).catch(() => [])) || [];
+      const ids = [Number(jam.host_id), ...members.map((m) => Number(m.listener_id))];
+      const people = (await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + [...new Set(ids)].join(',') + ')').catch(() => [])) || [];
+      const card = (p) => ({ id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url) });
+      const host = people.find((p) => Number(p.id) === Number(jam.host_id));
+      return {
+        code: jam.code, host: host ? card(host) : { id: Number(jam.host_id), name: '', username: '', avatar: '' }, mine: Number(jam.host_id) === me,
+        track_id: jam.track_id ? Number(jam.track_id) : null, position: Number(jam.position) || 0, playing: Boolean(Number(jam.playing)),
+        queue: Array.isArray(jam.queue) ? jam.queue.map(Number).filter(Boolean).slice(0, 200) : [],
+        updated_at: new Date(jam.updated_at).getTime(), now: Date.now(), ended: Boolean(Number(jam.ended)),
+        members: people.filter((p) => Number(p.id) !== Number(jam.host_id)).map(card),
+      };
+    };
+    const jamState = (data) => ({
+      track_id: Number(data.track_id) || null, position: Math.max(0, Number(data.position) || 0), playing: data.playing ? 1 : 0,
+      queue: Array.isArray(data.queue) ? data.queue.map(Number).filter(Boolean).slice(0, 200) : [], updated_at: new Date().toISOString(),
+    });
+    if (path === '/api/app/jam' && method === 'POST') {
+      // One Jam per host: starting again ends the old one.
+      await db.update('app_jams', 'host_id=eq.' + me + '&ended=eq.0', { ended: 1 }, { returning: false }).catch(() => {});
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const start = jamState(await body(request).catch(() => ({})));
+      let created = null;
+      for (let i = 0; i < 5 && !created; i++) {
+        const bytes = crypto.getRandomValues(new Uint8Array(6));
+        const code = [...bytes].map((b) => letters[b % letters.length]).join('');
+        created = (await db.insert('app_jams', { code, host_id: me, ...start }).catch(() => null))?.[0] || null;
+      }
+      if (!created) return fail('Could not start a Jam. Try again.', 500);
+      return reply({ jam: await jamOut(created) });
+    }
+    if (path === '/api/app/jam/mine' && method === 'GET') {
+      const fresh = new Date(Date.now() - 6 * 3600e3).toISOString();
+      let jam = (await db.select('app_jams', 'select=*&host_id=eq.' + me + '&ended=eq.0&updated_at=gte.' + fresh + '&order=id.desc&limit=1'))?.[0];
+      if (!jam) {
+        const in_ = (await db.select('app_jam_members', 'select=jam_id&listener_id=eq.' + me + '&order=seen_at.desc&limit=1'))?.[0];
+        if (in_) jam = (await db.select('app_jams', 'select=*&id=eq.' + Number(in_.jam_id) + '&ended=eq.0&updated_at=gte.' + fresh + '&limit=1'))?.[0];
+      }
+      return reply({ jam: jam ? await jamOut(jam) : null });
+    }
+    const jamMatch = path.match(/^\/api\/app\/jam\/([A-Za-z0-9]{4,10})$/);
+    if (jamMatch) {
+      const jam = (await db.select('app_jams', 'select=*&code=eq.' + jamMatch[1].toUpperCase() + '&limit=1'))?.[0];
+      if (!jam) return fail('This Jam has ended.', 404);
+      const host = Number(jam.host_id) === me;
+      if (method === 'GET') {
+        if (!host && !Number(jam.ended)) await db.upsert('app_jam_members', { jam_id: Number(jam.id), listener_id: me, seen_at: new Date().toISOString() }, { onConflict: 'jam_id,listener_id', returning: false }).catch(() => {});
+        return reply({ jam: await jamOut(jam) });
+      }
+      if (method === 'PUT') {
+        if (!host) return fail('Only the host controls the Jam.', 403);
+        const row = (await db.update('app_jams', 'id=eq.' + Number(jam.id), jamState(await body(request))))?.[0] || jam;
+        return reply({ jam: await jamOut(row) });
+      }
+      if (method === 'DELETE') {
+        if (host) await db.update('app_jams', 'id=eq.' + Number(jam.id), { ended: 1 }, { returning: false });
+        else await db.remove('app_jam_members', 'jam_id=eq.' + Number(jam.id) + '&listener_id=eq.' + me, { returning: false }).catch(() => {});
+        return reply({ ok: true });
+      }
+    }
+
+    // Collaborative playlists: joining with an invite code.
+    if (path === '/api/app/playlists/join' && method === 'POST') {
+      const code = String((await body(request)).code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+      const list = code ? (await db.select('app_playlists', 'select=id,listener_id&collab=eq.1&invite_code=eq.' + code + '&limit=1'))?.[0] : null;
+      if (!list) return fail('This invite link has expired.', 404);
+      if (Number(list.listener_id) !== me) await db.upsert('app_playlist_members', { playlist_id: Number(list.id), listener_id: me }, { onConflict: 'playlist_id,listener_id', returning: false });
+      return reply({ id: Number(list.id) });
+    }
+
+    // Playlists: the listener's own, then the collaborative ones they joined.
     if (path === '/api/app/playlists' && method === 'GET') {
-      const lists = await db.select('app_playlists', 'select=id,name,on_profile,created_at&listener_id=eq.' + me + '&order=created_at.desc');
-      const ids = (lists || []).map((list) => list.id);
+      const own = (await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&listener_id=eq.' + me + '&order=created_at.desc')) || [];
+      const joinedIds = ((await db.select('app_playlist_members', 'select=playlist_id&listener_id=eq.' + me).catch(() => [])) || []).map((r) => Number(r.playlist_id));
+      const joined = joinedIds.length ? ((await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&collab=eq.1&id=in.(' + joinedIds.join(',') + ')').catch(() => [])) || []) : [];
+      const lists = [...own, ...joined];
+      const ids = lists.map((list) => list.id);
       const items = ids.length ? await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc') : [];
-      return reply({ playlists: (lists || []).map((list) => ({ ...list, items: (items || []).filter((row) => row.playlist_id === list.id).map((row) => row.item_id) })) });
+      const members = ids.length ? ((await db.select('app_playlist_members', 'select=playlist_id,listener_id&playlist_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+      const ownerIds = [...new Set(joined.map((l) => Number(l.listener_id)))];
+      const owners = ownerIds.length ? ((await db.select('app_listeners', 'select=id,name,username&id=in.(' + ownerIds.join(',') + ')').catch(() => [])) || []) : [];
+      const ownerOf = new Map(owners.map((o) => [Number(o.id), o]));
+      return reply({ playlists: lists.map((list) => {
+        const mine = Number(list.listener_id) === me;
+        const o = ownerOf.get(Number(list.listener_id));
+        return {
+          id: list.id, name: list.name, on_profile: list.on_profile, created_at: list.created_at,
+          collab: Number(list.collab) ? 1 : 0, invite: mine && Number(list.collab) ? list.invite_code || '' : '', mine,
+          owner: mine ? undefined : { id: Number(list.listener_id), name: o?.name || '', username: o?.username || '' },
+          people: members.filter((m) => m.playlist_id === list.id).length + 1,
+          items: (items || []).filter((row) => row.playlist_id === list.id).map((row) => row.item_id),
+        };
+      }) });
     }
     if (path === '/api/app/playlists' && method === 'POST') {
       const data = await body(request);
@@ -1194,8 +1334,17 @@ export async function handleAppApi(request, env, url, ctx) {
     if (listMatch) {
       const listId = Number(listMatch[1]);
       const owned = await db.select('app_playlists', 'select=id&id=eq.' + listId + '&listener_id=eq.' + me + '&limit=1');
-      if (!owned?.length) return fail('Playlist not found.', 404);
       const itemsPath = path.includes('/items');
+      if (!owned?.length) {
+        // Someone who joined a collaborative playlist can add and remove songs, or leave it.
+        const member = (await db.select('app_playlist_members', 'select=playlist_id&playlist_id=eq.' + listId + '&listener_id=eq.' + me + '&limit=1').catch(() => []))?.length;
+        const open = member ? (await db.select('app_playlists', 'select=id&id=eq.' + listId + '&collab=eq.1&limit=1'))?.length : 0;
+        if (!open) return fail('Playlist not found.', 404);
+        if (!itemsPath) {
+          if (method === 'DELETE') { await db.remove('app_playlist_members', 'playlist_id=eq.' + listId + '&listener_id=eq.' + me, { returning: false }); return reply({ ok: true }); }
+          return fail('Only the person who made this playlist can change it.', 403);
+        }
+      }
       if (!itemsPath && method === 'PATCH') {
         const data = await body(request);
         const patch = {};
@@ -1206,9 +1355,21 @@ export async function handleAppApi(request, env, url, ctx) {
         }
         // Shown on the listener's profile or not (Spotify's "Playlists on your profile").
         if (data.on_profile !== undefined) patch.on_profile = data.on_profile ? 1 : 0;
+        // Collaborative: friends with the invite link can add songs. Turning it off removes them.
+        let invite = '';
+        if (data.collab !== undefined) {
+          patch.collab = data.collab ? 1 : 0;
+          if (data.collab) {
+            const cur = (await db.select('app_playlists', 'select=invite_code&id=eq.' + listId + '&limit=1'))?.[0]?.invite_code;
+            invite = cur || [...crypto.getRandomValues(new Uint8Array(9))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+            patch.invite_code = invite;
+          } else {
+            await db.remove('app_playlist_members', 'playlist_id=eq.' + listId, { returning: false }).catch(() => {});
+          }
+        }
         if (!Object.keys(patch).length) return fail('Nothing to change.');
         await db.update('app_playlists', 'id=eq.' + listId, patch, { returning: false });
-        return reply({ ok: true });
+        return reply({ ok: true, invite });
       }
       if (!itemsPath && method === 'DELETE') {
         await db.remove('app_playlists', 'id=eq.' + listId, { returning: false });
@@ -1218,7 +1379,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const itemId = Number((await body(request)).item_id);
         if (!itemId) return fail('Pick a song.');
         const last = await db.select('app_playlist_items', 'select=position&playlist_id=eq.' + listId + '&order=position.desc&limit=1');
-        await db.upsert('app_playlist_items', [{ playlist_id: listId, item_id: itemId, position: (last?.[0]?.position ?? -1) + 1 }], { onConflict: 'playlist_id,item_id', returning: false });
+        await db.upsert('app_playlist_items', [{ playlist_id: listId, item_id: itemId, position: (last?.[0]?.position ?? -1) + 1, added_by: me }], { onConflict: 'playlist_id,item_id', returning: false });
         return reply({ ok: true });
       }
       if (itemsPath && listMatch[2] && method === 'DELETE') {
@@ -1316,6 +1477,27 @@ h2{font-size:17px;margin:28px 0 0;text-align:start}
 </style></head><body><main>${body}<small><a href="/" style="color:inherit;text-decoration:none">LuKaMusic</a></small></main>${deep ? openAppScript(deep) : ''}</body></html>`;
 };
 
+/** A Jam invite (app.lukahere.com/j/<code>) or a collaborative playlist invite (/p/<code>): opens the app. */
+export async function invitePage(env, url, kind, code) {
+  const db = createSupabase(env);
+  const clean = String(code).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+  let title = 'LuKaMusic', line = '', ok = false;
+  if (kind === 'j') {
+    const jam = (await db.select('app_jams', 'select=host_id,ended&code=eq.' + clean.toUpperCase() + '&limit=1').catch(() => []))?.[0];
+    if (jam && !Number(jam.ended)) {
+      const host = (await db.select('app_listeners', 'select=name&id=eq.' + Number(jam.host_id) + '&limit=1').catch(() => []))?.[0];
+      title = 'Jam مع ' + (host?.name || 'LuKa'); line = 'اسمعوا نفس الأغنية بنفس اللحظة.'; ok = true;
+    } else line = 'هالجام خلص.';
+  } else {
+    const list = (await db.select('app_playlists', 'select=name,listener_id&collab=eq.1&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];
+    if (list) { title = list.name; line = 'قائمة مشتركة: انضم وضيف أغانيك.'; ok = true; } else line = 'رابط الدعوة انتهى.';
+  }
+  const deep = ok ? `luka://${kind === 'j' ? 'jam' : 'join'}/${clean}` : '';
+  const body = `<img class="cover" src="${url.origin}/assets/IMG_4316.png" alt="" style="width:46%;border-radius:22%"><h1>${title.replace(/[&<>"']/g, '')}</h1><p>${line}</p>${ok ? `<a class="open" href="${deep}">افتح في LuKaMusic</a>` : ''}`;
+  const html = pageShell({ title, description: line, image: url.origin + '/assets/IMG_4316.png', pageUrl: url.origin + url.pathname, tint: '#2a2b30', body, deep });
+  return new Response(html.replace('index,follow,max-image-preview:large', 'noindex'), { status: ok ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 /** An artist shared from the app: app.lukahere.com/a/<id>. */
 export async function artistSharePage(env, url, id) {
   const db = createSupabase(env);
@@ -1406,6 +1588,8 @@ export function appleAppSiteAssociation(env) {
 }
 
 export async function sharePage(env, url, id) {
+  // ?t=83: start from that second (a moment of the song shared from the player).
+  const at = Math.max(0, Math.min(36000, Math.floor(Number(url.searchParams.get('t')) || 0)));
   const db = createSupabase(env);
   const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id&published=eq.1&id=eq.' + Number(id) + '&limit=1');
   const track = rows?.[0];
@@ -1440,10 +1624,11 @@ small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
 </style></head><body><main>
 <img class="cover" src="${esc(cover)}" alt="">
 <h1>${esc(title)}</h1><p>${esc(who)}</p>
-${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}"></audio>` : ''}
-${track ? `<a class="open" href="luka://track/${Number(track.id)}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
+${at ? `<p style="margin-top:10px">من ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}</p>` : ''}
+${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}${at ? '#t=' + at : ''}"></audio>` : ''}
+${track ? `<a class="open" href="luka://track/${Number(track.id)}${at ? '?t=' + at : ''}">افتح في LuKaMusic</a>` : '<p>هالتردد مو موجود.</p>'}
 <small>LuKaMusic</small>
-</main>${track ? openAppScript('luka://track/' + Number(track.id)) : ''}</body></html>`;
+</main>${track ? openAppScript('luka://track/' + Number(track.id) + (at ? '?t=' + at : '')) : ''}</body></html>`;
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 

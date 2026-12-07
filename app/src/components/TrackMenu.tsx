@@ -69,6 +69,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
               <ScrollView>
                 {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
                 {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
+                {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}

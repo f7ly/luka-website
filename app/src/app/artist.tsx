@@ -72,6 +72,22 @@ export default function Artist() {
   // Smaller type for longer names, so the whole name fits on one line.
   const nameSize = Math.max(22, Math.min(42, Math.floor(((screen.width - 32) * 1.75) / Math.max(8, artist.name.length + (artist.verified || artist.owner ? 2 : 0)))));
   const shuffleAll = () => { const mixed = [...songs].sort(() => Math.random() - 0.5); player.playList(mixed); };
+  // The artist's radio: their songs mixed with songs of the artists their followers also follow
+  // (two of theirs, then one from someone close), so it keeps going like a station.
+  const startRadio = async () => {
+    const mix = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    let near: number[] = [];
+    try { near = (await api<{ artists: number[] }>(`/api/app/artists/${artist.id}/related`)).artists || []; } catch { /* their songs only */ }
+    const own = mix(songs);
+    const others = mix(catalog.tracks.filter((x) => near.includes(x.artistId)));
+    const queue = [];
+    for (let i = 0, j = 0; queue.length < 80 && (i < own.length || j < others.length);) {
+      if (i < own.length) queue.push(own[i++]);
+      if (i < own.length && queue.length < 80) queue.push(own[i++]);
+      if (j < others.length && queue.length < 80) queue.push(others[j++]);
+    }
+    if (queue.length) { player.playList(queue); router.push('/player'); }
+  };
 
   return (
     <Page inTabs={false} top={false}>
@@ -130,6 +146,7 @@ export default function Artist() {
         <View style={{ flex: 1 }} />
         {songs.length ? (
           <>
+            <Press haptic onPress={startRadio} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('radio')}><Icon name="radio-outline" size={26} color={colors.muted} /></Press>
             <Press haptic onPress={shuffleAll} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
             <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
               style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
