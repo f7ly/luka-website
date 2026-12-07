@@ -72,28 +72,29 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 </View>
               </Press>
             )}
-            {others.map((x) => (
-              <Press key={x.listener.id} onPress={() => go(async () => {
-                // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
-                if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/');
-                else router.push('/account');
-              })} scaleTo={0.98}
-                style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 0.5, borderColor: colors.faint }]}>
-                {/* An artist account shows as the artist. */}
-                <Avatar name={x.listener.artist?.name || x.listener.name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
-                <View style={{ flex: 1 }}>
-                  <T weight="medium" size={16} numberOfLines={1}>{x.listener.artist?.name || x.listener.name}</T>
-                  {x.listener.artist ? <T muted size={12}>{t('artistAccount')}</T> : null}
+            {/* The other accounts as small round pictures, then "Add account", like Spotify. */}
+            <View style={[row, { gap: 18, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, flexWrap: 'wrap' }]}>
+              {others.map((x) => {
+                const name = x.listener.artist?.name || x.listener.name;
+                return (
+                  <Press key={x.listener.id} onPress={() => go(async () => {
+                    // Signed out on this phone (or the session ended): log in to it instead of doing nothing.
+                    if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/');
+                    else router.push('/account');
+                  })} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
+                    {/* An artist account shows as the artist. */}
+                    <Avatar name={name} uri={x.listener.artist ? x.listener.artist.avatar || undefined : x.listener.avatar} size={40} />
+                    <T size={11} numberOfLines={1} muted>{(name || '').split(' ')[0]}</T>
+                  </Press>
+                );
+              })}
+              <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.92} style={{ alignItems: 'center', gap: 6, width: 58 }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.dark ? '#3a3a3f' : '#e6e6ea', alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="add" size={24} color={colors.muted} />
                 </View>
+                <T size={11} numberOfLines={1} muted>{t('addAccount')}</T>
               </Press>
-            ))}
-            <Press onPress={() => go(() => router.push('/welcome'))} scaleTo={0.98}
-              style={[row, { gap: 14, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: 0.5, borderColor: colors.faint }]}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.dark ? '#3a3a3f' : '#e6e6ea', alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="add" size={24} color={colors.muted} />
-              </View>
-              <T size={16}>{t('addAccount')}</T>
-            </Press>
+            </View>
           </View>
           <View style={{ marginTop: 14 }}>
             {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}

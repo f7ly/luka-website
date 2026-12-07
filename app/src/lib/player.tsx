@@ -86,6 +86,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const positionRef = useRef(0);
   const setProgress = useCallback((position: number, duration?: number) => {
     positionRef.current = position;
+    lastPosition = position;
     setProgressRaw((prev) => {
       const d = duration ?? prev.duration;
       return Math.abs(prev.position - position) < 0.2 && prev.duration === d ? prev : { position, duration: d };
@@ -434,6 +435,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
 /** Asks the player to jump to a second of a song as soon as that song has loaded (shared moments, Jam). */
 let wantSeek: { id: number; at: number } | null = null;
+/** Where the song is right now, without redrawing anything every quarter second. */
+let lastPosition = 0;
+export const livePosition = () => lastPosition;
 export function pendingSeek(id: number, at: number) { wantSeek = at > 0 ? { id, at } : null; }
 
 export function usePlayer() {

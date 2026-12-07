@@ -13,7 +13,7 @@ import { shareToInstagramStories } from '../../modules/luka-device';
 import { shareToSnapchat } from '../../modules/luka-snap';
 import { API_BASE } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
-import { clock, usePlayer, useProgress } from '../lib/player';
+import { clock, livePosition, usePlayer } from '../lib/player';
 import { router } from 'expo-router';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
@@ -64,16 +64,15 @@ export function ShareSheetHost() {
   const cardRef = useRef<any>(null);
   // Sharing the song that is playing can start the link at this moment of it (?t=seconds).
   const player = usePlayer();
-  const { position } = useProgress();
-  const live = useRef({ id: 0, at: 0 });
-  live.current = { id: player.current?.id ?? 0, at: Math.floor(position) };
+  const live = useRef({ id: 0 });
+  live.current = { id: player.current?.id ?? 0 };
   const [at, setAt] = useState(0);
   const [fromAt, setFromAt] = useState(false);
   const stickerRef = useRef<any>(null);
   const p = useSharedValue(0);
 
   useEffect(() => {
-    const openSheet = (next: Track) => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } setTrack(next); setCopied(false); setAt(live.current.id === next.id && live.current.at >= 5 ? live.current.at : 0); setFromAt(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
+    const openSheet = (next: Track) => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } setTrack(next); setCopied(false); setAt(live.current.id === next.id && livePosition() >= 5 ? Math.floor(livePosition()) : 0); setFromAt(false); setShown(true); p.value = 0; p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); };
     sheets.push(openSheet);
     return () => { const at = sheets.indexOf(openSheet); if (at >= 0) sheets.splice(at, 1); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
