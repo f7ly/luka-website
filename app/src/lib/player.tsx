@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { useAccount } from './account';
+import { keepSong, localSong, setSongCacheSaver } from './songCache';
 import { api } from './api';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
@@ -60,6 +61,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const { flags, privateSession } = useSettings();
   // Read inside callbacks that were made earlier, so they always see the latest settings.
   const prefs = useRef({ autoplay: flags.autoplay, privateSession, allTracks });
+  useEffect(() => { setSongCacheSaver(Boolean(flags.dataSaver)); }, [flags.dataSaver]);
   prefs.current = { autoplay: flags.autoplay, privateSession, allTracks };
   const playlistRef = useRef<AudioPlaylist | null>(null);
   const ytRef = useRef<YouTubeHandle | null>(null);
@@ -245,7 +247,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       list.slice(i + 1, i + 4).filter(isFile).forEach((item) => {
         if (warmed.current.has(item.audioUrl)) return;
         warmed.current.add(item.audioUrl);
-        fetch(item.audioUrl, { headers: { Range: 'bytes=0-131071' } }).then((r) => r.arrayBuffer()).catch(() => warmed.current.delete(item.audioUrl));
+        keepSong(item.audioUrl);
       });
     }, 800);
   };
@@ -292,7 +294,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let end = i;
     while (end < list.length - 1 && end - i < 40 && isFile(list[end + 1])) end++;
     const nextRun = { start: i, end: i };
-    playlist.add({ uri: track.audioUrl });
+    // The phone's own copy when there is one: it starts at once, with no network.
+    playlist.add({ uri: localSong(track.audioUrl) || track.audioUrl });
+    keepSong(track.audioUrl);
     runRef.current = nextRun;
     loadedRef.current = list;
     playlist.loop = loopFor(nextRun);
@@ -300,7 +304,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (end > i) {
       restTimer.current = setTimeout(() => {
         if (runRef.current !== nextRun || loadedRef.current !== list) return;
-        list.slice(i + 1, end + 1).forEach((item) => playlist.add({ uri: item.audioUrl }));
+        list.slice(i + 1, end + 1).forEach((item) => playlist.add({ uri: localSong(item.audioUrl) || item.audioUrl }));
         nextRun.end = end;
         playlist.loop = loopFor(nextRun);
       }, 1500);
@@ -487,7 +491,9 @@ export function warmTrack(track?: Track | null) {
   const url = track?.source === 'file' ? track.audioUrl : '';
   if (!url || warmed.has(url)) return;
   warmed.add(url);
+  if (localSong(url)) return;
   fetch(url, { headers: { Range: 'bytes=0-262143' } }).then((r) => r.arrayBuffer()).catch(() => warmed.delete(url));
+  keepSong(url);
 }
 
 /** Asks the player to jump to a second of a song as soon as that song has loaded (shared moments, Jam). */
