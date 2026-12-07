@@ -490,7 +490,7 @@ function openLinkForm(artist) {
   openModal(t('Add from a link'), html`
     <form id="appLinkForm" data-id="${artist.id}" novalidate>
       <div class="form-grid">
-        ${input(t('YouTube or YouTube Music link'), 'url', '', { wide: true, placeholder: 'https://youtu.be/… · https://music.youtube.com/playlist?list=…', hint: t('A song, a playlist or an album. It is added to {name}.', { name: artist.name }) })}
+        ${input(t('Song, album or playlist link'), 'url', '', { wide: true, placeholder: 'YouTube · YouTube Music · Spotify · Apple Music · Deezer', hint: t('A song, a playlist or an album. It is added to {name}.', { name: artist.name }) })}
         ${segmented(t('Add as'), 'release', '0', [['0', t('Frequencies')], ['1', t('Releases')]])}
       </div>
       ${statusLine()}
