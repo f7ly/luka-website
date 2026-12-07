@@ -2542,6 +2542,10 @@ async function spotifyToken(env) {
 async function spotifyGet(env, pathOrUrl) {
   const res = await fetch(pathOrUrl.startsWith('http') ? pathOrUrl : 'https://api.spotify.com/v1' + pathOrUrl, { headers: { authorization: 'Bearer ' + (await spotifyToken(env)) } });
   if (res.status === 429) throw new Error('Spotify asked to slow down. Try again in a minute.');
+  if (res.status === 403) {
+    const why = (await res.json().catch(() => ({})))?.error?.message || '';
+    throw new Error('Spotify refused (403)' + (why ? ': ' + why : '') + '. Its apps in Development Mode need the owner\'s account to have Spotify Premium.');
+  }
   if (!res.ok) throw new Error('Spotify answered ' + res.status + '.');
   return res.json();
 }
@@ -2553,22 +2557,25 @@ export async function syncSpotify(env, db, artist) {
   const sid = artist.spotify_id || spotifyArtistId(artist.spotify_url);
   if (!sid) return { added: 0, linked: 0 };
   const albums = [];
-  let next = '/artists/' + sid + '/albums?include_groups=album,single&limit=50&market=SA';
+  let next = '/artists/' + sid + '/albums?include_groups=album,single&limit=50';
   for (let page = 0; next && page < 6; page++) {
     const data = await spotifyGet(env, next);
     albums.push(...(data.items || []));
     next = data.next || '';
   }
+  // Spotify now gives albums one at a time: only the ones not read before, 40 per run (the rest next run).
+  const doneAlbums = new Set(((await db.select('app_tracks', 'select=spotify_album&artist_id=eq.' + Number(artist.id) + '&spotify_album=not.is.null&limit=5000').catch(() => [])) || []).map((r) => r.spotify_album));
+  const todo = albums.filter((a) => !doneAlbums.has(a.id)).slice(0, 40);
   const songs = [];
-  for (let i = 0; i < albums.length; i += 20) {
-    const data = await spotifyGet(env, '/albums?market=SA&ids=' + albums.slice(i, i + 20).map((a) => a.id).join(','));
-    for (const album of data.albums || []) {
+  for (const one of todo) {
+    const album = await spotifyGet(env, '/albums/' + one.id).catch(() => null);
+    {
       if (!album) continue;
       const cover = album.images?.[0]?.url || '';
       const date = /^\d{4}-\d{2}-\d{2}$/.test(album.release_date || '') ? album.release_date : /^\d{4}-\d{2}$/.test(album.release_date || '') ? album.release_date + '-01' : /^\d{4}$/.test(album.release_date || '') ? album.release_date + '-01-01' : null;
       for (const tr of album.tracks?.items || []) {
         if (!(tr.artists || []).some((a) => a.id === sid)) continue;
-        songs.push({ spotify_id: tr.id, title: String(tr.name || '').slice(0, 200), duration_ms: Number(tr.duration_ms) || null, cover, date, album: String(album.name || '').slice(0, 200) });
+        songs.push({ spotify_id: tr.id, spotify_album: album.id, title: String(tr.name || '').slice(0, 200), duration_ms: Number(tr.duration_ms) || null, cover, date, album: String(album.name || '').slice(0, 200) });
       }
     }
   }
@@ -2586,18 +2593,18 @@ export async function syncSpotify(env, db, artist) {
     const same = byTitle.get(key);
     if (same) {
       // The same song read from YouTube: it gets Spotify's name, cover and real date.
-      await db.update('app_tracks', 'id=eq.' + Number(same.id), { spotify_id: song.spotify_id, duration_ms: song.duration_ms, ...(song.date ? { released_at: song.date } : {}), ...(song.cover ? { artwork_url: song.cover, artwork_ratio: 1 } : {}), from_release: 1 }, { returning: false }).catch(() => {});
+      await db.update('app_tracks', 'id=eq.' + Number(same.id), { spotify_id: song.spotify_id, spotify_album: song.spotify_album, duration_ms: song.duration_ms, ...(song.date ? { released_at: song.date } : {}), ...(song.cover ? { artwork_url: song.cover, artwork_ratio: 1 } : {}), from_release: 1 }, { returning: false }).catch(() => {});
       linked++;
       continue;
     }
-    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: song.title, description: song.album, artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.spotify_id, duration_ms: song.duration_ms, youtube_id: '', cover_checked: true, short_checked: true });
+    fresh.push({ artist_id: Number(artist.id), kind: 'frequency', title: song.title, description: song.album, artwork_url: song.cover, artwork_ratio: 1, from_release: 1, released_at: song.date, published: Number(artist.auto_publish ?? 1) ? 1 : 0, spotify_id: song.spotify_id, spotify_album: song.spotify_album, duration_ms: song.duration_ms, youtube_id: '', cover_checked: true, short_checked: true });
   }
   for (let i = 0; i < fresh.length; i += 200) {
     await db.insert('app_tracks', fresh.slice(i, i + 200), { returning: false }).catch((e) => console.error('Spotify insert failed', e?.message));
     added += Math.min(200, fresh.length - i);
   }
   await db.update('app_artists', 'id=eq.' + Number(artist.id), { spotify_id: sid, spotify_synced_at: new Date().toISOString() }, { returning: false }).catch(() => {});
-  return { added, linked, releases: albums.length };
+  return { added, linked, releases: albums.length, left: Math.max(0, albums.filter((a) => !doneAlbums.has(a.id)).length - todo.length) };
 }
 
 /** Scheduled: a couple of artists' Spotify pages per run (the oldest read first). */
