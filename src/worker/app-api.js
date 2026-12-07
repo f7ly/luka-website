@@ -52,7 +52,16 @@ async function listenerFrom(request, db) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token || token.length > 200) return null;
-  const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + encodeURIComponent(await sha256(token)) + '&limit=1');
+  const hash = encodeURIComponent(await sha256(token));
+  // One trip: the session with its listener joined in (every signed-in request starts here).
+  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
+  if (joined) {
+    const session = joined[0];
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
+    const person = Array.isArray(session.app_listeners) ? session.app_listeners[0] : session.app_listeners;
+    if (person) return person;
+  }
+  const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + hash + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
   const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
@@ -1301,15 +1310,21 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Playlists: the listener's own, then the collaborative ones they joined.
     if (path === '/api/app/playlists' && method === 'GET') {
-      const own = (await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&listener_id=eq.' + me + '&order=created_at.desc')) || [];
-      const joinedIds = ((await db.select('app_playlist_members', 'select=playlist_id&listener_id=eq.' + me).catch(() => [])) || []).map((r) => Number(r.playlist_id));
+      // Asked side by side, not one after another, so the list arrives fast.
+      const [own, joinedRows] = await Promise.all([
+        db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&listener_id=eq.' + me + '&order=created_at.desc').then((r) => r || []),
+        db.select('app_playlist_members', 'select=playlist_id&listener_id=eq.' + me).then((r) => r || []).catch(() => []),
+      ]);
+      const joinedIds = joinedRows.map((r) => Number(r.playlist_id));
       const joined = joinedIds.length ? ((await db.select('app_playlists', 'select=id,name,on_profile,collab,invite_code,listener_id,created_at&collab=eq.1&id=in.(' + joinedIds.join(',') + ')').catch(() => [])) || []) : [];
       const lists = [...own, ...joined];
       const ids = lists.map((list) => list.id);
-      const items = ids.length ? await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc') : [];
-      const members = ids.length ? ((await db.select('app_playlist_members', 'select=playlist_id,listener_id&playlist_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
       const ownerIds = [...new Set(joined.map((l) => Number(l.listener_id)))];
-      const owners = ownerIds.length ? ((await db.select('app_listeners', 'select=id,name,username&id=in.(' + ownerIds.join(',') + ')').catch(() => [])) || []) : [];
+      const [items, members, owners] = await Promise.all([
+        ids.length ? db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc') : [],
+        ids.length ? db.select('app_playlist_members', 'select=playlist_id,listener_id&playlist_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+        ownerIds.length ? db.select('app_listeners', 'select=id,name,username&id=in.(' + ownerIds.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+      ]);
       const ownerOf = new Map(owners.map((o) => [Number(o.id), o]));
       return reply({ playlists: lists.map((list) => {
         const mine = Number(list.listener_id) === me;

@@ -17,6 +17,8 @@ type Account = {
   saved: Saved[];
   /** Opens a saved account; false when its session ended (log in again). */
   switchTo: (token: string, asArtist?: boolean) => Promise<boolean>;
+  /** True while moving to another account (the dimmed screen with three dots, like Spotify). */
+  switching: boolean;
   /** Using the app as the linked artist (like a separate account) instead of as a listener. */
   asArtist: boolean;
   setAsArtist: (on: boolean) => void;
@@ -64,6 +66,8 @@ const TOKEN_KEY = 'luka.session';
 const LOCAL_LIKES = 'luka.likes';
 const SAVED_KEY = 'luka.accounts';
 const ARTIST_MODE_KEY = 'luka.asArtist';
+/** Each account's likes, playlists and follows kept on the phone (luka.cache.<id>). */
+const CACHE_KEY = 'luka.cache.';
 const AccountContext = createContext<Account | null>(null);
 
 export function AccountProvider({ children }: { children: ReactNode }) {
@@ -75,6 +79,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [likes, setLikes] = useState<number[]>([]);
   const [follows, setFollows] = useState<number[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [switching, setSwitching] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [ready, setReady] = useState(false);
   const [asArtist, setAsArtistState] = useState(false);
@@ -113,9 +118,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
       setLikes((old) => (same(old, liked.likes || []) ? old : liked.likes || []));
       setPlaylists((old) => (same(old, lists.playlists || []) ? old : lists.playlists || []));
-      api('/api/app/follows', { token: current }).then((f) => setFollows((old) => (same(old, f.follows || []) ? old : f.follows || []))).catch(() => {});
+      const f = await api('/api/app/follows', { token: current }).catch(() => null);
+      if (f) setFollows((old) => (same(old, f.follows || []) ? old : f.follows || []));
+      // A copy on the phone, so switching back to this account shows everything at once.
+      if (me.listener?.id) AsyncStorage.setItem(CACHE_KEY + me.listener.id, JSON.stringify({ likes: liked.likes || [], playlists: lists.playlists || [], follows: f?.follows || [] })).catch(() => {});
     } catch (error: any) {
-      if (error?.status === 401) { await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null); }
+      if (error?.status === 401) {
+        // This account's session ended: forget its key and go to sign in.
+        await SecureStore.deleteItemAsync(TOKEN_KEY); setToken(null); setListener(null);
+        setSaved((list) => { const next = list.map((x) => (x.token === current ? { ...x, token: '' } : x)); SecureStore.setItemAsync(SAVED_KEY, JSON.stringify(next)).catch(() => {}); return next; });
+      }
       // Offline: keep the saved name so the app still opens.
     }
   }, [token]);
@@ -176,17 +188,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       asArtist: Boolean(listener?.artist), setAsArtist,
       switchTo: async (next, artistMode = false) => {
         if (!next) return false;
-        try { await api('/api/app/me', { token: next }); }
-        catch (error: any) {
-          if (error?.status === 401) { await storeSaved(saved.map((x) => (x.token === next ? { ...x, token: '' } : x))); return false; }
-          // Offline: open it anyway with the saved name.
-        }
-        setAsArtist(artistMode);
-        await SecureStore.setItemAsync(TOKEN_KEY, next);
-        setToken(next);
+        // Straight away, like Instagram: the saved name and photo, and this account's likes and
+        // playlists from the copy on the phone. The server is asked afterwards, in the background.
         const entry = saved.find((x) => x.token === next);
+        let cached: { likes?: number[]; playlists?: Playlist[]; follows?: number[] } = {};
+        if (entry) { try { cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}'); } catch { /* none */ } }
+        setAsArtist(artistMode);
+        setToken(next);
         if (entry) setListener(entry.listener);
-        await reload(next);
+        setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
+        SecureStore.setItemAsync(TOKEN_KEY, next).catch(() => {});
+        // The dots show for a moment while the account's own data arrives (never more than 2.5 s).
+        setSwitching(true);
+        const started = Date.now();
+        await Promise.race([reload(next), new Promise((r) => setTimeout(r, 2500))]);
+        const left = 900 - (Date.now() - started);
+        if (left > 0) await new Promise((r) => setTimeout(r, left));
+        setTimeout(() => setSwitching(false), 250);
         return true;
       },
       forget: async (id) => {
@@ -205,7 +223,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           await storeSaved(fresh);
         } catch { /* offline */ }
       },
-      listener, token, likes, playlists, reload: () => reload(),
+      listener, token, likes, playlists, switching, reload: () => reload(),
       isLiked: (id) => likes.includes(id),
       follows,
       isFollowing: (artistId) => follows.includes(artistId),
@@ -305,7 +323,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setPlaylists((lists) => lists.map((list) => (list.id === id ? { ...list, items: list.items.filter((x) => x !== itemId) } : list)));
       },
     };
-  }, [listener, token, likes, follows, playlists, reload, begin, ready, saved, storeSaved, newOnProfile, asArtist, setAsArtist]);
+  }, [listener, token, likes, follows, playlists, switching, reload, begin, ready, saved, storeSaved, newOnProfile, asArtist, setAsArtist]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

@@ -5,7 +5,7 @@ import { Alert } from 'react-native';
 import { useAccount } from './account';
 import { api, API_BASE } from './api';
 import { useCatalog, type Track } from './catalog';
-import { pendingSeek, usePlayer, useProgress } from './player';
+import { livePosition, pendingSeek, usePlayer } from './player';
 import { useSettings } from './settings';
 
 export type JamPerson = { id: number; name: string; username: string; avatar: string };
@@ -28,18 +28,18 @@ export function JamProvider({ children }: { children: ReactNode }) {
   const { t } = useSettings();
   const catalog = useCatalog();
   const player = usePlayer();
-  const { position } = useProgress();
   const [jam, setJam] = useState<Jam | null>(null);
   const jamRef = useRef<Jam | null>(null);
   jamRef.current = jam;
   // Fresh values for the timers below.
-  const now = useRef({ player, position, catalog });
-  now.current = { player, position, catalog };
+  const now = useRef({ player, catalog });
+  now.current = { player, catalog };
   const quietUntil = useRef(0);
 
   const call = useCallback(<R,>(path: string, options: { method?: string; body?: unknown } = {}) => api<R>(path, { ...options, token }), [token]);
   const state = () => {
-    const { player: p, position: pos } = now.current;
+    const { player: p } = now.current;
+    const pos = livePosition();
     return { track_id: p.current?.id ?? null, position: pos, playing: p.playing, queue: p.queue.slice(p.index, p.index + 100).map((x) => x.id) };
   };
 
@@ -75,7 +75,8 @@ export function JamProvider({ children }: { children: ReactNode }) {
       if (j.ended) { setJam(null); Alert.alert(t('jam'), t('jamEnded')); return; }
       setJam(j);
       if (Date.now() < quietUntil.current || !j.track_id) return;
-      const { player: p, position: pos, catalog: c } = now.current;
+      const { player: p, catalog: c } = now.current;
+      const pos = livePosition();
       const trip = (Date.now() - asked) / 1000;
       const want = j.position + (j.playing ? (j.now - j.updated_at) / 1000 + trip / 2 : 0);
       if (p.current?.id !== j.track_id) {
