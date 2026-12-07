@@ -91,13 +91,23 @@ async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
     db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
     db.select('app_artists', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
   ]);
-  return (a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist));
+  if ((a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist))) return true;
+  // An artist's @username with numbers after it (abusaud1) is never given to anyone else.
+  return artistLookalike(db, name, exceptArtist);
+}
+async function artistLookalike(db, name, exceptArtist = 0) {
+  const base = String(name || '').replace(/[._]*\d+$/, '');
+  if (!base || base === String(name)) return false;
+  const rows = await db.select('app_artists', 'select=id&username=ilike.' + likeHandle(base) + '&limit=2').catch(() => []);
+  return (rows || []).some((r) => Number(r.id) !== Number(exceptArtist));
 }
 // Artists (verified pages) may keep longer @usernames, up to 24.
 const ARTIST_USERNAME = /^(?=.{1,24}$)[A-Za-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
 async function freeUsername(db, name, fallback = 'listener') {
   let base = usernameBase(name);
   if (!base) base = fallback;
+  // The name belongs to an artist: a listener doesn't get it with a number after it.
+  if (fallback !== 'artist' && (await db.select('app_artists', 'select=id&username=ilike.' + likeHandle(base) + '&limit=1').catch(() => []))?.length) base = fallback;
   for (let i = 0; i < 50; i++) {
     const tail = i ? String(i) : '';
     const candidate = base.slice(0, USERNAME_MAX - tail.length).replace(/[._]+$/, '') + tail;
