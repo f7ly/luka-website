@@ -70,6 +70,9 @@ def videos_of(entries, release):
             continue
         if (e.get('duration') or 0) > 3600:
             continue
+        # Clips of a minute or less are Shorts in all but name: never songs.
+        if 0 < (e.get('duration') or 0) <= 60:
+            continue
         if len(vid) == 11 and (e.get('ie_key') in (None, 'Youtube') or 'watch' in (e.get('url') or '') or e.get('_type') == 'url'):
             out.append({'id': vid, 'title': e.get('title') or '', 'published': when(e), 'release': release})
     return out

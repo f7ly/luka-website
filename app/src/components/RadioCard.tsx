@@ -1,51 +1,55 @@
-// A radio station card, like Spotify: a soft colour, "RADIO" at the top, the artist's round
-// picture in the middle between two close artists, and the name large at the bottom.
+// A radio station card in LuKa's own black-and-white look: a dark card, the artist's round picture
+// with a thin white ring, the name, and the close artists as small overlapping pictures (only the
+// ones that have a picture; an artist with nobody close shows alone).
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useCatalog, type Artist } from '../lib/catalog';
-import { radioTint, relatedArtists } from '../lib/radio';
+import { relatedArtists } from '../lib/radio';
 import { useSettings } from '../lib/settings';
-import { Press, T } from './ui';
+import { Icon, Press, T } from './ui';
 
-export function RadioCard({ artist, onPress, size = 196 }: { artist: Artist; onPress: () => void; size?: number }) {
+export function RadioCard({ artist, onPress, size = 176 }: { artist: Artist; onPress: () => void; size?: number }) {
   const { t, rtl } = useSettings();
   const catalog = useCatalog();
   const [near, setNear] = useState<Artist[]>([]);
-  const [names, setNames] = useState<string[]>([]);
   useEffect(() => {
     let on = true;
     relatedArtists(artist.id).then((ids) => {
       if (!on) return;
-      const found = ids.map((id) => catalog.artists.find((a) => a.id === id)).filter((a): a is Artist => Boolean(a && (a.avatar || a.cover)));
-      setNear(found.slice(0, 2));
-      setNames(ids.map((id) => catalog.artists.find((a) => a.id === id)?.name).filter((n): n is string => Boolean(n)).slice(0, 4));
+      setNear(ids.map((id) => catalog.artists.find((a) => a.id === id)).filter((a): a is Artist => Boolean(a && (a.avatar || a.cover))).slice(0, 3));
     });
     return () => { on = false; };
   }, [artist.id, catalog.artists]);
-  const big = size * 0.52, small = size * 0.38;
-  const pic = (a: Artist | undefined, d: number, style: object) => (
-    <View style={[{ position: 'absolute', width: d, height: d, borderRadius: d / 2, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.15)' }, style]}>
-      {a ? <Image source={{ uri: a.avatar || a.cover }} style={{ width: d, height: d }} contentFit="cover" transition={200} /> : null}
-    </View>
-  );
-  const top = size * 0.2;
+  const pic = size * 0.5;
+  const mini = 26;
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
     <Press onPress={onPress} scaleTo={0.95} style={{ width: size }}>
-      <View style={{ width: size, height: size, borderRadius: 8, overflow: 'hidden', backgroundColor: radioTint(artist.id) }}>
-        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 9, paddingTop: 8 }}>
-          <Image source={require('../../assets/icon.png')} style={{ width: 16, height: 16, borderRadius: 8 }} />
-          <T weight="bold" size={11} style={{ color: '#111', letterSpacing: 1 }}>{t('radio').toUpperCase()}</T>
+      <LinearGradient colors={['#2b2b2f', '#0d0d0f']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ width: size, height: size, borderRadius: 14, overflow: 'hidden', padding: 12, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.12)' }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
+          <Icon name="radio-outline" size={14} color="rgba(255,255,255,0.75)" />
+          <T weight="bold" size={11} style={{ color: 'rgba(255,255,255,0.75)' }}>LuKa {t('radio')}</T>
         </View>
-        {/* Like Spotify: the two close artists cut by the card's edges, the artist big in the middle. */}
-        {pic(near[0], small, { top: top + (big - small) / 2, left: -small * 0.12 })}
-        {pic(near[1], small, { top: top + (big - small) / 2, right: -small * 0.12 })}
-        {pic(artist, big, { top: top - 2, left: (size - big) / 2 - 3, width: big + 6, height: big + 6, borderRadius: (big + 6) / 2, borderWidth: 3, borderColor: radioTint(artist.id) })}
-        <T weight="bold" size={Math.max(15, Math.min(22, size / Math.max(7, artist.name.length) * 1.6))} numberOfLines={2}
-          style={{ position: 'absolute', left: 10, right: 10, bottom: 8, color: '#111', textAlign: rtl ? 'right' : 'left', lineHeight: 24 }}>{artist.name}</T>
-      </View>
-      {/* Who plays on it, under the card. */}
-      <T muted size={13} numberOfLines={2} style={{ marginTop: 8, textAlign: rtl ? 'right' : 'left' }}>{[artist.name, ...names].join(rtl ? '، ' : ', ')}</T>
+        <View style={{ alignItems: 'center', marginTop: 8 }}>
+          <View style={{ width: pic + 6, height: pic + 6, borderRadius: (pic + 6) / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            <Image source={{ uri: artist.avatar || artist.cover }} style={{ width: pic, height: pic, borderRadius: pic / 2 }} contentFit="cover" transition={200} />
+          </View>
+        </View>
+        <View style={{ flex: 1 }} />
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
+          <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{artist.name}</T>
+          {near.length ? (
+            <View style={{ flexDirection: dir }}>
+              {near.map((a, i) => (
+                <Image key={a.id} source={{ uri: a.avatar || a.cover }} style={{ width: mini, height: mini, borderRadius: mini / 2, borderWidth: 1.5, borderColor: '#111', [rtl ? 'marginRight' : 'marginLeft']: i ? -9 : 0 }} contentFit="cover" />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </LinearGradient>
+      <T muted size={13} numberOfLines={2} style={{ marginTop: 8, textAlign: rtl ? 'right' : 'left' }}>{[artist.name, ...near.map((a) => a.name)].join(rtl ? '، ' : ', ')}</T>
     </Press>
   );
 }

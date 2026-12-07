@@ -307,6 +307,14 @@ export async function handleAppApi(request, env, url, ctx) {
       const rows = await db.select('app_tracks', 'select=id,youtube_id&youtube_id=neq.&artwork_ratio=lt.0.9&short_checked=eq.false&order=id.desc&limit=500');
       return reply({ tracks: (rows || []).map((r) => ({ id: r.id, youtubeId: r.youtube_id })) });
     }
+    // Every published YouTube song, page by page, for the full check (YouTube's own Short page and the
+    // length of the sound file).
+    if (path === '/api/app/shorts/all' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+      const rows = (await db.select('app_tracks', 'select=id,youtube_id,media_url&published=eq.1&youtube_id=neq.&order=id.asc&limit=1000&offset=' + offset)) || [];
+      return reply({ tracks: rows.map((r) => ({ id: r.id, youtubeId: r.youtube_id, media: mediaUrl(env, url, r.media_url) })) });
+    }
     if (path === '/api/app/shorts' && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const items = ((await body(request)).items || []).slice(0, 500).map((x) => ({ id: Number(x.id), youtubeId: String(x.youtubeId || ''), short: x.short === true ? true : x.short === false ? false : null })).filter((x) => x.id && x.youtubeId);
