@@ -19,6 +19,7 @@ export default function ForArtists() {
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState('');
   const [artist, setArtist] = useState<Invite | null>(null);
+  const [haveAccount, setHaveAccount] = useState<boolean | null>(null);
   // An artist account is its own account (like adding another account), so a new one is the default.
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -63,8 +64,9 @@ export default function ForArtists() {
 
   const linkNew = () => run(async () => {
     pending.current = code;
-    // The artist page is its own account: the code always makes a new one (nothing is linked).
-    await account.signUp(artist?.name || '', login.trim(), password);
+    // Log in: that account becomes the artist. Create: a new account that is the artist.
+    if (haveAccount) await account.signIn(login.trim(), password);
+    else await account.signUp(artist?.name || '', login.trim(), password);
   });
 
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (
@@ -78,7 +80,7 @@ export default function ForArtists() {
     </Press>
   );
 
-  const back = () => (artist ? (setArtist(null), setError('')) : router.canGoBack() ? router.back() : router.replace('/welcome'));
+  const back = () => (artist && haveAccount !== null ? (setHaveAccount(null), setError('')) : artist ? (setArtist(null), setError('')) : router.canGoBack() ? router.back() : router.replace('/welcome'));
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -113,18 +115,25 @@ export default function ForArtists() {
               {artist.username ? <T muted size={14}>@{artist.username}</T> : null}
             </View>
 
-            {(
+            {haveAccount === null ? (
+              <View style={{ gap: 12, marginTop: 10 }}>
+                {mainButton(t('logIn'), () => setHaveAccount(true))}
+                <Press onPress={() => setHaveAccount(false)} scaleTo={0.96} style={{ alignSelf: 'center', minWidth: 160, height: 50, paddingHorizontal: 34, borderRadius: 25, borderWidth: 1, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
+                  <T weight="bold" size={16}>{t('signUpShort')}</T>
+                </Press>
+              </View>
+            ) : (
               <View style={{ gap: 14, marginTop: 6 }}>
                 <View style={{ gap: 8 }}>
-                  <T weight="bold" size={15}>{t('email')}</T>
-                  {field(login, setLogin, { keyboardType: 'email-address', textContentType: 'emailAddress' })}
+                  <T weight="bold" size={15}>{haveAccount ? t('emailOrUsername') : t('email')}</T>
+                  {field(login, setLogin, { keyboardType: 'email-address', textContentType: haveAccount ? 'username' : 'emailAddress' })}
                 </View>
                 <View style={{ gap: 8 }}>
                   <T weight="bold" size={15}>{t('password')}</T>
-                  {field(password, setPassword, { secureTextEntry: true, textContentType: 'newPassword' })}
+                  {field(password, setPassword, { secureTextEntry: true, textContentType: haveAccount ? 'password' : 'newPassword' })}
                 </View>
                 {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
-                {mainButton(t('signUpShort'), linkNew, Boolean(login.trim() && password.length >= 8))}
+                {mainButton(haveAccount ? t('logIn') : t('signUpShort'), linkNew, Boolean(login.trim() && password.length >= (haveAccount ? 1 : 8)))}
               </View>
             )}
           </Animated.View>
