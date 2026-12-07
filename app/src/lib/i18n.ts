@@ -299,6 +299,8 @@ const words = {
   supportSentHint: ['We will reply soon.', 'بنرد عليك قريب.'],
   send: ['Send', 'إرسال'],
   done: ['Done', 'تم'],
+  fitPhoto: ['Fit your photo', 'ضبط الصورة'],
+  fitPhotoHint: ['Drag and pinch to fit it in the circle', 'اسحب وكبّر عشان تضبطها في الدائرة'],
   releases: ['Releases', 'الإصدارات'],
   seeMore: ['See more', 'عرض المزيد'],
   showLess: ['Show less', 'عرض أقل'],

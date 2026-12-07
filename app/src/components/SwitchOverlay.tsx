@@ -30,18 +30,17 @@ export function SwitchOverlay() {
   const toast = useSharedValue(0);
   const was = useState({ on: false })[0];
   useEffect(() => {
-    if (switching) { was.on = true; setShown(true); dots.value = 1; a.value = withSequence(withTiming(0.62, { duration: 180 }), withDelay(230, withTiming(0.95, { duration: 140 }))); return; }
+    if (switching) { was.on = true; setShown(true); dots.value = 1; a.value = withTiming(0.62, { duration: 180 }); return; }
     if (!was.on) return;
     was.on = false;
-    // Like Spotify: the dots go, the screen goes dark for a breath, then the other account's Home,
-    // and a note at the bottom says whose account it is now.
+    // The dots go and the other account's Home shows, with a note at the bottom saying whose it is.
     dots.value = withTiming(0, { duration: 160 });
-    a.value = withSequence(withTiming(0.95, { duration: 120 }), withDelay(200, withTiming(0, { duration: 340 }, (done) => { if (done) runOnJS(setShown)(false); })));
+    a.value = withTiming(0, { duration: 300 }, (done) => { if (done) runOnJS(setShown)(false); });
     const me = account.listener;
     const name = (account.asArtist && me?.artist?.name) || me?.name || '';
     if (name) {
       setNote(t('nowLoggedInAs', { name }));
-      toast.value = withDelay(650, withSequence(withTiming(1, { duration: 260 }), withDelay(2800, withTiming(0, { duration: 260 }))));
+      toast.value = withDelay(300, withSequence(withTiming(1, { duration: 260 }), withDelay(2800, withTiming(0, { duration: 260 }))));
     }
   }, [switching]); // eslint-disable-line react-hooks/exhaustive-deps
   const fade = useAnimatedStyle(() => ({ backgroundColor: `rgba(0,0,0,${a.value})` }));

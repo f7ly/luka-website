@@ -1,10 +1,10 @@
 // Edit profile, like Spotify's: the picture on top with "Change photo", the name under it, Save.
-import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PhotoCropper, type Picked } from '../components/PhotoCropper';
 import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -22,6 +22,7 @@ export default function EditProfile() {
   // A picture picked on the phone waits here until Save; '' means "remove".
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fitting, setFitting] = useState<Picked | null>(null);
   // The saved @username fills the box as soon as it arrives.
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (!touched && me?.username) setHandle(me.username); }, [me?.username, touched]);
@@ -60,13 +61,8 @@ export default function EditProfile() {
       setPhoto(asset.uri);
       return;
     }
-    // A photo: a sharp square from the middle, small enough to send quickly.
-    const side = Math.min(asset.width || 0, asset.height || 0);
-    const actions: ImageManipulator.Action[] = side
-      ? [{ crop: { originX: Math.round(((asset.width || 0) - side) / 2), originY: Math.round(((asset.height || 0) - side) / 2), width: side, height: side } }, { resize: { width: 640 } }]
-      : [{ resize: { width: 640 } }];
-    const small = await ImageManipulator.manipulateAsync(asset.uri, actions, { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG });
-    setPhoto(small.uri);
+    // A photo: fitted in the round window first (drag and pinch), like Instagram.
+    setFitting({ uri: asset.uri, width: asset.width || 1000, height: asset.height || 1000 });
   };
 
   const changePhoto = () => {
@@ -100,6 +96,7 @@ export default function EditProfile() {
   const shown = photo === null ? me.avatar : photo;
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+      <PhotoCropper photo={fitting} onCancel={() => setFitting(null)} onDone={(uri) => { setFitting(null); setPhoto(uri); }} />
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }]}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <T weight="bold" size={16}>{t('editProfile')}</T>
