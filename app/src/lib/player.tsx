@@ -242,12 +242,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const warmed = useRef(new Set<string>());
   const warmNext = (list: Track[], i: number) => {
     setTimeout(() => {
-      list.slice(i + 1, i + 3).filter(isFile).forEach((item) => {
+      list.slice(i + 1, i + 4).filter(isFile).forEach((item) => {
         if (warmed.current.has(item.audioUrl)) return;
         warmed.current.add(item.audioUrl);
         fetch(item.audioUrl, { headers: { Range: 'bytes=0-131071' } }).then((r) => r.arrayBuffer()).catch(() => warmed.current.delete(item.audioUrl));
       });
-    }, 2500);
+    }, 800);
   };
 
   startAt = (i: number, autoplay = true) => {

@@ -15,7 +15,7 @@ import { Shelf } from '../components/Shelf';
 import { Cover, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
-import { usePlayer } from '../lib/player';
+import { usePlayer, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 
 export default function Artist() {
@@ -34,6 +34,8 @@ export default function Artist() {
   // The list under Popular: the channel's songs first, then every release, so adding a few
   // frequencies to an artist who only had releases never hides the rest.
   const popular = channelSongs.length ? [...channelSongs, ...releases] : songs;
+  // The first songs on the page get ready at once, so a tap starts in a moment.
+  useEffect(() => { const id = setTimeout(() => popular.slice(0, 5).forEach(warmTrack), 600); return () => clearTimeout(id); }, [artist.id, popular.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shown a page at a time: artists with hundreds of songs would freeze the screen if drawn all at once.
   const [shown, setShown] = useState(5);
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
