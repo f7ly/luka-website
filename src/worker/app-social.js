@@ -250,6 +250,21 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&limit=1000').catch(() => [])) || [];
     return reply({ unread: rows.length });
   }
+  // Downloads belong to the account (like Spotify): the same list on every phone it signs into.
+  if (path === '/api/app/s/downloads') {
+    if (method === 'GET') {
+      const rows = (await db.select('app_downloads', 'select=track_id&listener_id=eq.' + me + '&order=created_at.asc&limit=5000').catch(() => [])) || [];
+      return reply({ ids: rows.map((r) => Number(r.track_id)) });
+    }
+    if (method === 'POST' || method === 'DELETE') {
+      const data = await body(request);
+      const ids = [...new Set((Array.isArray(data.ids) ? data.ids : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 2000);
+      if (!ids.length) return reply({ ok: true });
+      if (method === 'POST') await db.upsert('app_downloads', ids.map((track_id) => ({ listener_id: me, track_id })), { onConflict: 'listener_id,track_id', returning: false });
+      else await db.remove('app_downloads', 'listener_id=eq.' + me + '&track_id=in.(' + ids.join(',') + ')', { returning: false });
+      return reply({ ok: true });
+    }
+  }
   const actX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(block|archive|report)$/);
   if (actX && (method === 'POST' || method === 'DELETE')) {
     const other = Number(actX[1]);

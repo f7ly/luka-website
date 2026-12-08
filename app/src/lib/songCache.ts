@@ -115,15 +115,32 @@ export const downloadsReady: Promise<void> = (async () => {
   } catch { /* no downloads this time */ }
 })();
 
+// Downloads belong to the account, not the phone: `owned` is the signed-in account's list (null when
+// signed out: then the phone's files show as before). Files are shared on the phone, so switching
+// accounts never downloads a song twice.
+let owned: Set<string> | null = null;
+let hooks: { add?: (urls: string[]) => void; remove?: (urls: string[]) => void } = {};
+/** The account's list (file names), from the sync; null = no account. */
+export function setOwnedDownloads(names: string[] | null) { owned = names ? new Set(names) : null; changed(); }
+/** Called with what the listener adds or removes, so the account's list on the server follows. */
+export function onDownloadChange(next: typeof hooks) { hooks = next; }
+/** The signed-in account's downloads (file names). */
+export const ownedNames = () => (owned ? [...owned] : []);
+export const hasFile = (url: string) => Boolean(url && downloaded.has(nameOf(url)));
+
 export const downloadsSupported = Boolean(SAVED_DIR);
-export const isDownloaded = (url: string) => Boolean(url && downloaded.has(nameOf(url)));
+export const isDownloaded = (url: string) => Boolean(url && downloaded.has(nameOf(url)) && (!owned || owned.has(nameOf(url))));
 export const subscribeDownloads = (l: () => void) => { downloadListeners.add(l); return () => { downloadListeners.delete(l); }; };
 export const downloadsVersion = () => downloadVersion;
 
 /** Downloads songs for listening with no network (one after another, even with Data Saver). */
-export async function downloadSongs(urls: string[], onProgress?: (done: number, total: number) => void) {
+export async function downloadSongs(urls: string[], onProgress?: (done: number, total: number) => void, quiet = false) {
   if (!SAVED_DIR) return 0;
   await downloadsReady;
+  const wanted = urls.filter((u) => /^https?:/.test(u));
+  if (owned) wanted.forEach((u) => owned!.add(nameOf(u)));
+  if (!quiet && wanted.length) hooks.add?.(wanted);
+  changed();
   const todo = urls.filter((u) => /^https?:/.test(u) && !downloaded.has(nameOf(u)));
   let done = 0;
   for (const url of todo) {
@@ -147,8 +164,10 @@ export async function downloadSongs(urls: string[], onProgress?: (done: number, 
 }
 
 export async function removeDownloads(urls: string[]) {
+  if (urls.length) hooks.remove?.(urls);
   for (const url of urls) {
     const name = nameOf(url);
+    owned?.delete(name);
     if (!downloaded.has(name)) continue;
     downloaded.delete(name);
     await FS.deleteAsync(SAVED_DIR + name, { idempotent: true }).catch(() => {});
