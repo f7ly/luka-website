@@ -1715,6 +1715,29 @@ export async function appWebPage(env, url, page) {
   return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
 }
 
+/**
+ * Sets an artist's @username from the dashboard: any English letters, numbers, dot or underscore, up
+ * to 30, none of the app's other rules. If a listener or another artist has it: { taken } unless
+ * `take`, then they get a new one and this artist takes it.
+ */
+async function setArtistHandle(db, id, raw, take) {
+  const handle = String(raw || '').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
+  if (!handle) return { error: 'Write the username: English letters, numbers, dot or underscore.' };
+  const artist = (await db.select('app_artists', 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
+  if (!artist) return { error: 'Not found.' };
+  if (String(artist.username || '') === handle) return { ok: true, username: handle };
+  const [people, pages] = await Promise.all([
+    db.select('app_listeners', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&limit=5').catch(() => []),
+    db.select('app_artists', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&id=neq.' + id + '&limit=5').catch(() => []),
+  ]);
+  const holder = (people || [])[0] || (pages || [])[0];
+  if (holder && !take) return { taken: { name: holder.name, username: holder.username }, username: artist.username };
+  for (const p of people || []) await db.update('app_listeners', 'id=eq.' + Number(p.id), { username: await freeUsername(db, p.name + ' ' + Math.floor(Math.random() * 90 + 10)) }, { returning: false });
+  for (const a of pages || []) await db.update('app_artists', 'id=eq.' + Number(a.id), { username: await freeUsername(db, a.name + ' ' + Math.floor(Math.random() * 90 + 10), 'artist') }, { returning: false });
+  await db.update('app_artists', 'id=eq.' + id, { username: handle }, { returning: false });
+  return { ok: true, username: handle };
+}
+
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
 export async function appHome(url, env) {
   // The front page lists every artist and listener, so search engines find all their pages.
@@ -2031,26 +2054,11 @@ export async function handleAppAdmin(request, env, url, role) {
       return json({ code });
     }
     // The artist's @username, set from the dashboard with no app rules (length, look-alikes, waiting).
-    // If someone else has it, the dashboard asks first; then they get a new one and this artist takes it.
     const handleMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/username$/);
     if (handleMatch && request.method === 'POST') {
-      const id = Number(handleMatch[1]);
       const data = await body(request);
-      const handle = String(data.username || '').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
-      if (!handle) return json({ error: 'Write the username: English letters, numbers, dot or underscore.' }, 400);
-      const artist = (await db.select('app_artists', 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
-      if (!artist) return json({ error: 'Not found.' }, 404);
-      if (String(artist.username || '').toLowerCase() === handle) return json({ ok: true, username: handle });
-      const [people, pages] = await Promise.all([
-        db.select('app_listeners', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&limit=5').catch(() => []),
-        db.select('app_artists', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&id=neq.' + id + '&limit=5').catch(() => []),
-      ]);
-      const holder = (people || [])[0] ? { kind: 'listener', ...(people[0]) } : (pages || [])[0] ? { kind: 'artist', ...(pages[0]) } : null;
-      if (holder && !data.take) return json({ taken: { kind: holder.kind, name: holder.name, username: holder.username } });
-      for (const p of people || []) await db.update('app_listeners', 'id=eq.' + Number(p.id), { username: await freeUsername(db, p.name + ' ' + Math.floor(Math.random() * 90 + 10)) }, { returning: false });
-      for (const a of pages || []) await db.update('app_artists', 'id=eq.' + Number(a.id), { username: await freeUsername(db, a.name + ' ' + Math.floor(Math.random() * 90 + 10), 'artist') }, { returning: false });
-      await db.update('app_artists', 'id=eq.' + id, { username: handle }, { returning: false });
-      return json({ ok: true, username: handle, moved: (people || []).length + (pages || []).length });
+      const done = await setArtistHandle(db, Number(handleMatch[1]), data.username, Boolean(data.take));
+      return json(done, done.error ? 400 : 200);
     }
 
     const artistMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)(\/sync)?$/);
@@ -2064,7 +2072,11 @@ export async function handleAppAdmin(request, env, url, role) {
         catch { return json({ added: 0, deep: true }); }
       }
       if (request.method === 'PUT') {
-        const row = artistRow(await body(request));
+        const data = await body(request);
+        const row = artistRow(data);
+        // The @username typed in the editor (no app rules here); someone else holding it is asked about first.
+        const handle = String(data.username || '').trim() ? await setArtistHandle(db, id, data.username, false) : null;
+        if (handle?.error) return json({ error: handle.error }, 400);
         // The name comes from the links now; an empty one keeps what is there (or is read again below).
         if (!row.name) delete row.name;
         if (!row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
@@ -2084,7 +2096,7 @@ export async function handleAppAdmin(request, env, url, role) {
           const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
           if (artist) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
         }
-        return json({ ok: true, added, spotify });
+        return json({ ok: true, added, spotify, username: handle?.username, taken: handle?.taken });
       }
       if (request.method === 'DELETE') {
         if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
