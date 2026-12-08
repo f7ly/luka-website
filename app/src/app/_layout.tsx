@@ -105,6 +105,7 @@ function Shell() {
         <Stack.Screen name="edit-track" options={{ presentation: 'modal' }} />
         <Stack.Screen name="messages" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="chat" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
         <Stack.Screen name="insights" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="following" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="uploads" options={{ animation: 'slide_from_right' }} />

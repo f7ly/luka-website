@@ -1,11 +1,12 @@
 // Following: the artists and people you follow, with Following buttons; people who follow you back first.
+import { warmPerson } from '../lib/social';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import type { Person } from '../lib/social';
@@ -18,7 +19,7 @@ export default function Following() {
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [data, setData] = useState<{ artists: number[]; people: Who[] } | null>(null);
+  const [data, setData] = useState<{ artists: number[]; people: Who[] } | null>(peek('/api/app/s/following', account.token) || null);
   const [backOnly, setBackOnly] = useState(false);
   const [off, setOff] = useState<Set<string>>(new Set());
   useEffect(() => { api<{ artists: number[]; people: Who[] }>('/api/app/s/following', { token: account.token }).then(setData).catch(() => setData({ artists: [], people: [] })); }, [account.token]);
@@ -54,7 +55,7 @@ export default function Following() {
           </Press>
         ))}
         {people.map((p) => (
-          <Press key={'p' + p.id} onPress={() => router.push({ pathname: '/person', params: { id: String(p.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+          <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => router.push({ pathname: '/person', params: { id: String(p.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} /> : null}</View>

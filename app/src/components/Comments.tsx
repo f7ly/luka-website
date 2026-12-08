@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago, compact, toggleRepost, useTrackStats, type Person } from '../lib/social';
@@ -17,12 +17,12 @@ export function Comments({ trackId }: { trackId: number }) {
   const account = useAccount();
   const { position } = useProgress();
   const { stats, setStats } = useTrackStats(trackId, account.token);
-  const [comments, setComments] = useState<Comment[]>([]);
+  const [comments, setComments] = useState<Comment[]>(peek<{ comments: Comment[] }>(`/api/app/s/comments/${trackId}`, account.token)?.comments || []);
   const [draft, setDraft] = useState('');
   const [open, setOpen] = useState(false);
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const load = () => api<{ comments: Comment[] }>(`/api/app/s/comments/${trackId}`, { token: account.token }).then((r) => setComments(r.comments)).catch(() => {});
-  useEffect(() => { setComments([]); setOpen(false); load(); }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setComments(peek<{ comments: Comment[] }>(`/api/app/s/comments/${trackId}`, account.token)?.comments || []); setOpen(false); load(); }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const repost = async () => {
     if (!account.listener) { router.push('/account'); return; }

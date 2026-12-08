@@ -10,7 +10,7 @@ import { TrackRow } from '../components/TrackRow';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
@@ -27,11 +27,12 @@ export default function PersonScreen() {
   const menu = useTrackMenu();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const [person, setPerson] = useState<Person | null>(null);
-  const [lists, setLists] = useState<List[]>([]);
+  const account = useAccount();
+  const seen = peek<{ person: Person; playlists: List[] }>(`/api/app/people/${Number(id)}`, account.token);
+  const [person, setPerson] = useState<Person | null>(seen?.person || null);
+  const [lists, setLists] = useState<List[]>(seen?.playlists || []);
   const [open, setOpen] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
-  const account = useAccount();
 
   useEffect(() => {
     api<{ person: Person; playlists: List[] }>(`/api/app/people/${Number(id)}`, { token: account.token })

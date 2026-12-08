@@ -1,45 +1,61 @@
-// Messages (like SoundCloud): your conversations, newest first, with a search.
+// Messages (like SoundCloud): your conversations, newest first, a filter (all or unread), a search,
+// and a button to start a new message. The list shows at once from memory, then refreshes.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
-import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { Avatar, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useSettings } from '../lib/settings';
-import { ago, refreshUnread, type Person } from '../lib/social';
-
-type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number };
+import { ago, loadInbox, refreshUnread, useInbox, warmChat } from '../lib/social';
 
 export default function Messages() {
   const { t, colors, font, rtl } = useSettings();
-  const account = useAccount();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [threads, setThreads] = useState<Thread[] | null>(null);
+  const threads = useInbox();
   const [q, setQ] = useState('');
-  useFocusEffect(useCallback(() => {
-    api<{ threads: Thread[] }>('/api/app/s/inbox', { token: account.token }).then((r) => { setThreads(r.threads); refreshUnread(); }).catch(() => setThreads([]));
-  }, [account.token]));
-  const shown = (threads || []).filter((x) => !q.trim() || (x.person.name + ' ' + x.person.username + ' ' + x.body).toLowerCase().includes(q.trim().toLowerCase()));
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [menu, setMenu] = useState(false);
+  useFocusEffect(useCallback(() => { loadInbox().then(refreshUnread); }, []));
+  const needle = q.trim().toLowerCase();
+  const shown = (threads || [])
+    .filter((x) => !onlyUnread || x.unread > 0)
+    .filter((x) => !needle || (x.person.name + ' ' + x.person.username + ' ' + x.body).toLowerCase().includes(needle));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
-          <T weight="bold" size={22} style={{ flex: 1 }}>{t('messages')}</T>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
+          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+          <T weight="bold" size={22} style={{ flex: 1, textAlign: 'center' }}>{t('messages')}</T>
+          <GlassIcon icon="options-outline" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('allMessages')} />
+          <GlassIcon icon="create-outline" size={40} iconSize={19} onPress={() => router.push('/new-message')} label={t('newMessage')} />
         </View>
-        <TextInput value={q} onChangeText={setQ} placeholder={t('searchMessages')} placeholderTextColor={colors.faint}
-          style={{ height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised }}>
+          <Icon name="search" size={17} color={colors.muted} />
+          <TextInput value={q} onChangeText={setQ} placeholder={t('searchMessages')} placeholderTextColor={colors.faint}
+            style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+        </View>
+        {menu ? (
+          <View style={{ position: 'absolute', top: insets.top + 56, [rtl ? 'left' : 'right']: 60, zIndex: 5 }}>
+            <Glass radius={16} style={{ paddingVertical: 6, minWidth: 200 }}>
+              {[false, true].map((u) => (
+                <Press key={String(u)} onPress={() => { setOnlyUnread(u); setMenu(false); }} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 }}>
+                  <View style={{ width: 18 }}>{onlyUnread === u ? <Icon name="checkmark" size={18} /> : null}</View>
+                  <T weight="medium" size={15}>{u ? t('unreadOnly') : t('allMessages')}</T>
+                </Press>
+              ))}
+            </Glass>
+          </View>
+        ) : null}
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 120 }}>
         {!threads ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !shown.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : shown.map((x) => (
-          <Press key={x.person.id} onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+          <Press key={x.person.id} onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
             <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={52} />
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.person.name}</T>
-                {x.person.verified ? <VerifiedBadge size={13} /> : null}
+                {x.person.verified ? <VerifiedBadge size={13} owner={x.person.owner} /> : null}
               </View>
               <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{x.body || '🎵'} · {ago(x.at)}</T>
             </View>

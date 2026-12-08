@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TopListeners } from '../components/TopListeners';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 type Data = { days: number; labels: string[]; series: number[]; plays: number; before: number; likes: number; comments: number };
@@ -18,8 +18,8 @@ export default function Insights() {
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const [days, setDays] = useState(30);
-  const [data, setData] = useState<Data | null>(null);
-  useEffect(() => { setData(null); api<Data>(`/api/app/s/insights?days=${days}`, { token: account.token }).then(setData).catch(() => {}); }, [days, account.token]);
+  const [data, setData] = useState<Data | null>(peek(`/api/app/s/insights?days=${days}`, account.token) || null);
+  useEffect(() => { setData(peek(`/api/app/s/insights?days=${days}`, account.token) || null); api<Data>(`/api/app/s/insights?days=${days}`, { token: account.token }).then(setData).catch(() => {}); }, [days, account.token]);
   const change = data && data.before ? Math.round(((data.plays - data.before) / data.before) * 100) : null;
   const top = Math.max(1, ...(data?.series || [1]));
   const label = (d: string) => new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { month: 'short', day: 'numeric' });
