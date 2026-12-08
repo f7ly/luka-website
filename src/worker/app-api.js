@@ -1718,12 +1718,12 @@ export async function appWebPage(env, url, page) {
 }
 
 /**
- * Sets an artist's @username from the dashboard: any English letters, numbers, dot or underscore, up
+ * Sets an artist's @username from the dashboard: English letters (capitals kept), numbers, dot or underscore, up
  * to 30, none of the app's other rules. If a listener or another artist has it: { taken } unless
  * `take`, then they get a new one and this artist takes it.
  */
 async function setArtistHandle(db, id, raw, take) {
-  const handle = String(raw || '').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
+  const handle = String(raw || '').trim().replace(/^@+/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
   if (!handle) return { error: 'Write the username: English letters, numbers, dot or underscore.' };
   const artist = (await db.select('app_artists', 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
   if (!artist) return { error: 'Not found.' };
