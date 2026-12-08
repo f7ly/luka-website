@@ -98,6 +98,15 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     return reply(answer);
   }
 
+  // The home-screen widget: today's song (the same for everyone) with its cover and artist, ready to draw.
+  if (path === '/api/app/x/widget' && method === 'GET') {
+    const pick = await songOfDay(db, 0);
+    const row = pick.trackId ? (await db.select('app_tracks', 'select=id,title,artwork_url,artist_id&id=eq.' + pick.trackId + '&limit=1').catch(() => []))?.[0] : null;
+    const artist = row ? (await db.select('app_artists', 'select=name&id=eq.' + Number(row.artist_id) + '&limit=1').catch(() => []))?.[0] : null;
+    const short = (v) => String(v || '').split(/\s*[|｜]\s*/)[0].trim();
+    return reply({ id: row ? Number(row.id) : 0, title: row ? short(row.title) : '', artist: artist ? short(artist.name) : '', cover: row ? mediaUrl(row.artwork_url || '') : '', day: pick.day });
+  }
+
   // ---------- Signed in ----------
   if (!me) return need();
 

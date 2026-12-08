@@ -8,7 +8,7 @@ import { Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver } from './songCache';
 import { api } from './api';
-import { donate } from '../../modules/luka-device';
+import { donate, hidePlaying, showPlaying } from '../../modules/luka-device';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -129,6 +129,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const current = queue[index] ?? null;
   // Each song that starts counts the artist's monthly listeners (not in a private session).
+  // The Live Activity: what's playing on the lock screen and in the Dynamic Island.
+  useEffect(() => {
+    if (!current?.id) { hidePlaying(); return; }
+    showPlaying(current.id, current.title.split(/\s*[|｜]\s*/)[0], artistOf(current).name.split(/\s*[|｜]\s*/)[0], status.playing);
+  }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const heard = heardRef.current;
     if (heard.id && heard.id !== current?.id && heard.duration > 20 && !prefs.current.privateSession) {

@@ -10,6 +10,8 @@ type LukaDevice = {
   canLock?(): boolean;
   unlock?(reason: string): Promise<boolean>;
   donate?(title: string, subtitle: string, link: string): void;
+  showPlaying?(trackId: number, title: string, artist: string, playing: boolean): void;
+  hidePlaying?(): void;
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<LukaDevice>('LukaDevice') : null;
 
@@ -35,3 +37,7 @@ let RoutePicker: any = null;
 // Only builds that have Face ID support also have the picker (both came in 1.4.0).
 try { if (Platform.OS === 'ios' && native?.canLock) RoutePicker = require('expo-modules-core').requireNativeViewManager('LukaDevice'); } catch { RoutePicker = null; }
 export const AirPlayButton = RoutePicker as null | ((props: { tint?: string; style?: any }) => any);
+
+/** The Live Activity (lock screen and Dynamic Island) for what's playing; nothing in builds without it. */
+export const showPlaying = (trackId: number, title: string, artist: string, playing: boolean) => { try { native?.showPlaying?.(trackId, title, artist, playing); } catch { /* not in this build */ } };
+export const hidePlaying = () => { try { native?.hidePlaying?.(); } catch { /* not in this build */ } };
