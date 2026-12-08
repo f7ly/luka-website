@@ -7,6 +7,7 @@ import { PlaylistArt } from '../../components/PlaylistArt';
 import { Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useLists } from '../../lib/extras';
+import { startUpload } from '../../lib/upload';
 import { useSettings } from '../../lib/settings';
 
 export default function Library() {
@@ -50,6 +51,15 @@ export default function Library() {
           </View>
         </Press>
       ))}
+
+      {account.listener && !account.listener.artist ? (
+        <Press onPress={() => startUpload(account as any, t)} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 8 }]}>
+          <View style={{ width: 64, height: 64, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="cloud-upload-outline" size={26} />
+          </View>
+          <View style={{ flex: 1 }}><T weight="bold" size={16}>{t('uploadSong')}</T></View>
+        </Press>
+      ) : null}
 
       {account.playlists.map((list) => {
         return (

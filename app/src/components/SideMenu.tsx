@@ -6,6 +6,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
+import { startUpload } from '../lib/upload';
 import { askName } from './TrackMenu';
 import { preloadProfileCounts } from '../lib/profileCounts';
 import { useSettings } from '../lib/settings';
@@ -101,6 +102,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           <View style={{ marginTop: 14 }}>
             {item('time-outline', t('recentsMenu'), () => router.push({ pathname: '/collection', params: { kind: 'recent' } }))}
             {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
+            {account.listener && !account.listener.artist ? item('cloud-upload-outline', t('uploadSong'), () => startUpload(account as any, t)) : null}
             {account.listener ? item('gift-outline', t('gifts'), () => router.push('/gifts')) : null}
             {account.listener ? item('sparkles-outline', t('wrapped'), () => router.push('/wrapped')) : null}
             {account.listener && !account.listener.artist ? item('people-circle-outline', t('joinTeam'), () => askName(t('teamCode'), '', async (code) => {
