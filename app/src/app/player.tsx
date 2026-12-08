@@ -91,9 +91,11 @@ function PlayerScreenScreen() {
   const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.value }] }));
   // Like Spotify: the background takes the cover's colour and eases into the next one.
   const baseTint = colors.dark ? '#1c1d21' : '#e9e9ec';
-  const tintOf = (c?: string) => (c ? (colors.dark ? shade(c, 0.38) : shade(c, 0.5, '#ffffff')) : baseTint);
+  // Plain black player (Settings): no colour from the cover.
+  const plain = Boolean(flags.blackPlayer);
+  const tintOf = (c?: string) => (plain ? colors.bg : c ? (colors.dark ? shade(c, 0.38) : shade(c, 0.5, '#ffffff')) : baseTint);
   const tint = useSharedValue(tintOf(track?.color));
-  useEffect(() => { tint.value = withTiming(tintOf(track?.color), { duration: 900, easing: Easing.inOut(Easing.cubic) }); }, [track?.color, colors.dark]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { tint.value = withTiming(tintOf(track?.color), { duration: 900, easing: Easing.inOut(Easing.cubic) }); }, [track?.color, colors.dark, plain]); // eslint-disable-line react-hooks/exhaustive-deps
   const tintStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
   // Pull the top of the player down to close it, like Spotify.
   const drag = useSharedValue(0);
@@ -145,9 +147,9 @@ function PlayerScreenScreen() {
   return (
     <Animated.View style={[{ flex: 1, backgroundColor: colors.bg, overflow: 'hidden' }, dragStyle]}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: '75%' }, tintStyle]} />
-      {!track.color && track.cover && !track.canvas ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
+      {!plain && !track.color && track.cover && !track.canvas ? <Image source={{ uri: track.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '70%', opacity: 0.6 }} blurRadius={60} contentFit="cover" /> : null}
       {/* The artist's Canvas fills the screen behind the controls (like Spotify), instead of the cover. */}
-      {track.canvas ? (
+      {track.canvas && !plain && !flags.dataSaver ? (
         <View key={'canvas' + track.id} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: height * 0.82 }}>
           <CanvasView uri={track.canvas} />
           <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', colors.bg]} locations={[0, 0.35, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />

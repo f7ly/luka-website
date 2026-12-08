@@ -13,6 +13,7 @@ import { ShareSheetHost } from '../components/ShareSheet';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AppLock } from '../components/AppLock';
+import { WhatsNew } from '../components/WhatsNew';
 import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
@@ -128,6 +129,7 @@ export default function RootLayout() {
                     <ShareSheetHost />
                     <SwitchOverlay />
                     <AppLock />
+                    <WhatsNew />
                     <Intro onLeave={() => setOpened(true)} />
                   </TrackMenuProvider>
                 </JamProvider>

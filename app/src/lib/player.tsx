@@ -6,10 +6,11 @@ import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
 import { useAccount } from './account';
-import { keepSong, localSong, setSongCacheSaver } from './songCache';
+import { keepSong, localSong, setSongCacheSaver, songSaverOn } from './songCache';
 import { api } from './api';
 import { donate, hidePlaying, setEqualizer, showPlaying } from '../../modules/luka-device';
 import { useEqGains } from './equalizer';
+import { isOnline } from './online';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -341,6 +342,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playList = useCallback((tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => {
     const mix = options?.shuffle ?? shuffle;
     if (options?.shuffle !== undefined) setShuffleState(options.shuffle);
+    // No internet: only the songs downloaded on the phone can play, so the list keeps just those.
+    if (!isOnline()) {
+      const saved = tracks.filter((track) => track.audioUrl && localSong(track.audioUrl));
+      if (saved.length) tracks = saved;
+    }
     const pool = tracks.filter(playsInApp);
     const start = tracks.find((track) => track.id === startId) ?? (options?.shuffle ? pool[Math.floor(Math.random() * pool.length)] : pool[0]);
     if (!start) return;
@@ -513,7 +519,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 const warmed = new Set<string>();
 export function warmTrack(track?: Track | null) {
   const url = track?.source === 'file' ? track.audioUrl : '';
-  if (!url || warmed.has(url)) return;
+  // Data Saver: nothing is fetched before it's played.
+  if (!url || warmed.has(url) || songSaverOn() || !isOnline()) return;
   warmed.add(url);
   if (localSong(url)) return;
   fetch(url, { headers: { Range: 'bytes=0-262143' } }).then((r) => r.arrayBuffer()).catch(() => warmed.delete(url));

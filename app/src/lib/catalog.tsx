@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { absolute, api } from './api';
 import { useLists } from './extras';
+import { setOnline } from './online';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -181,7 +182,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         AsyncStorage.setItem(CACHE_KEY, text).catch(() => {});
       }
       setError('');
+      setOnline(true);
     } catch (problem: any) {
+      setOnline(false);
       if (!quiet) setError(problem?.message || 'offline');
     } finally {
       if (!quiet) setLoading(false);
