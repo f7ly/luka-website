@@ -4,6 +4,7 @@ import ActivityKit
 import AVKit
 import CoreBluetooth
 import CoreSpotlight
+import ExpoAudio
 import ExpoModulesCore
 import Intents
 import LocalAuthentication
@@ -81,6 +82,12 @@ public class LukaDeviceModule: Module {
     }
     Function("hidePlaying") { () -> Void in
       if #available(iOS 16.2, *) { LukaLiveActivity.hide() }
+    }
+
+    // The equalizer: seven bands on every song the app's player plays (all zero = off).
+    Function("setEqualizer") { (playlist: AudioPlaylist, gains: [Double]) -> Void in
+      LukaEqualizer.setGains(gains.map { NSNumber(value: $0) })
+      DispatchQueue.main.async { LukaEqWatcher.shared.watch(playlist.ref) }
     }
 
     // AirPlay: the system's speaker and TV picker.
@@ -169,5 +176,27 @@ enum LukaLiveActivity {
   }
   static func hide() {
     Task { for old in Activity<LukaPlayAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) } }
+  }
+}
+
+/// Adds the equalizer to every song the queue player gets (the one playing and the ones lined up).
+final class LukaEqWatcher {
+  static let shared = LukaEqWatcher()
+  private weak var player: AVQueuePlayer?
+  private var observation: NSKeyValueObservation?
+
+  func watch(_ player: AVQueuePlayer) {
+    if self.player !== player {
+      self.player = player
+      observation = player.observe(\.currentItem, options: [.initial, .new]) { player, _ in
+        DispatchQueue.main.async { LukaEqWatcher.attachAll(player) }
+      }
+    }
+    LukaEqWatcher.attachAll(player)
+  }
+
+  private static func attachAll(_ player: AVQueuePlayer) {
+    guard LukaEqualizer.isOn() else { return }
+    for item in player.items() { LukaEqualizer.attach(to: item) }
   }
 }

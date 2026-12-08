@@ -8,7 +8,8 @@ import { Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver } from './songCache';
 import { api } from './api';
-import { donate, hidePlaying, showPlaying } from '../../modules/luka-device';
+import { donate, hidePlaying, setEqualizer, showPlaying } from '../../modules/luka-device';
+import { useEqGains } from './equalizer';
 import { playsInApp, useCatalog, type Track } from './catalog';
 import { useSettings } from './settings';
 import type { YouTubeHandle } from './youtube-engine.types';
@@ -129,6 +130,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const current = queue[index] ?? null;
   // Each song that starts counts the artist's monthly listeners (not in a private session).
+  // The equalizer follows the saved bands (and every new song the player gets).
+  const eq = useEqGains();
+  useEffect(() => { setEqualizer(playlistRef.current, eq); }, [eq, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The Live Activity: what's playing on the lock screen and in the Dynamic Island.
   useEffect(() => {
     if (!current?.id) { hidePlaying(); return; }

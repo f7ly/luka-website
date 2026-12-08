@@ -12,6 +12,7 @@ type LukaDevice = {
   donate?(title: string, subtitle: string, link: string): void;
   showPlaying?(trackId: number, title: string, artist: string, playing: boolean): void;
   hidePlaying?(): void;
+  setEqualizer?(player: unknown, gains: number[]): void;
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<LukaDevice>('LukaDevice') : null;
 
@@ -41,3 +42,8 @@ export const AirPlayButton = RoutePicker as null | ((props: { tint?: string; sty
 /** The Live Activity (lock screen and Dynamic Island) for what's playing; nothing in builds without it. */
 export const showPlaying = (trackId: number, title: string, artist: string, playing: boolean) => { try { native?.showPlaying?.(trackId, title, artist, playing); } catch { /* not in this build */ } };
 export const hidePlaying = () => { try { native?.hidePlaying?.(); } catch { /* not in this build */ } };
+
+/** The equalizer exists in this build (1.6.0 and later). */
+export const hasEqualizer = () => Boolean(native?.setEqualizer);
+/** Sets the equalizer's seven bands (dB, -12…12) on the app's player; all zero turns it off. */
+export const setEqualizer = (player: unknown, gains: number[]) => { try { if (player) native?.setEqualizer?.(player, gains); } catch { /* not in this build */ } };
