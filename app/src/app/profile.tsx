@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { ProfileExtras } from '../components/ProfileExtras';
-import { Avatar, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Glass, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
 import { useEffect, useState } from 'react';
@@ -60,13 +60,14 @@ export default function Profile() {
             </View>
           </View>
         </View>
-        <View style={[row, { gap: 14, marginTop: 18 }]}>
-          <Press onPress={() => router.push('/edit-profile')} scaleTo={0.94}
-            style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
-            <T weight="medium" size={13}>{t('edit')}</T>
+        <View style={[row, { gap: 10, marginTop: 18, alignItems: 'center' }]}>
+          <Press onPress={() => router.push('/edit-profile')} hitSlop={6} scaleTo={0.92}>
+            <Glass radius={18} interactive style={{ height: 36, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={14}>{t('edit')}</T>
+            </Glass>
           </Press>
-          <Press onPress={() => { const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaMusic`, url: link } : { message: `${me.name} — LuKaMusic\n${link}` }).catch(() => {}); }} hitSlop={10}><Icon name="share-outline" size={22} /></Press>
-          <Press onPress={() => router.push('/settings')} hitSlop={10}><Icon name="settings-outline" size={22} /></Press>
+          <GlassIcon icon="share-outline" size={36} iconSize={17} label={t('share')} onPress={() => { const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaMusic`, url: link } : { message: `${me.name} — LuKaMusic\n${link}` }).catch(() => {}); }} />
+          <GlassIcon icon="settings-outline" size={36} iconSize={18} label={t('settings')} onPress={() => router.push('/settings')} />
         </View>
       </LinearGradient>
 
