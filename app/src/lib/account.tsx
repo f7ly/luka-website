@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image as ExpoImage } from 'expo-image';
 import { API_BASE, ApiError, absolute, api } from './api';
 import { preloadProfileCounts } from './profileCounts';
@@ -81,6 +81,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Listen later and hidden songs follow the account in use.
   useEffect(() => { syncLists(token); syncUnread(token); }, [token]);
   const [listener, setListener] = useState<Listener | null>(null);
+  const listenerRef = useRef<Listener | null>(null);
+  listenerRef.current = listener;
   const [likes, setLikes] = useState<number[]>([]);
   const [follows, setFollows] = useState<number[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -257,12 +259,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       verifyCode: async (email, code) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code } })),
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
-        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } });
+        const before = listenerRef.current;
+        setListener((old) => (old ? { ...old, name } : old));
+        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { name } }).catch((e) => { setListener((old) => (old && before ? { ...old, name: before.name } : old)); throw e; });
         // Keep a picture still going up (a phone file) instead of the server's older one.
         setListener((old) => ({ ...updated, avatar: old?.avatar?.startsWith('file:') ? old.avatar : updated.avatar }));
       },
       setUsername: async (username) => {
-        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { username } });
+        const before = listenerRef.current;
+        setListener((old) => (old ? { ...old, username } : old));
+        const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { username } }).catch((e) => { setListener((old) => (old && before ? { ...old, username: before.username } : old)); throw e; });
         setListener((old) => ({ ...updated, avatar: old?.avatar?.startsWith('file:') ? old.avatar : updated.avatar }));
       },
       setPhoto: async (uri) => {

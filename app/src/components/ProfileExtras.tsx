@@ -15,7 +15,16 @@ import { compact } from '../lib/social';
 
 type Extra = { bio: string; city: string; spotlight: number[]; likes: number[]; reposts: number[]; plays: Record<string, number> };
 const cache = new Map<number, Extra>();
+const watchers = new Set<() => void>();
 export const forgetProfile = (id: number) => cache.delete(id);
+/** What the profile already knows (Edit profile opens filled in, with no wait). */
+export const profileNow = (id: number) => cache.get(id);
+/** Show a change on the profile straight away, before the server answers. */
+export function patchProfile(id: number, patch: Partial<Extra>) {
+  const was = cache.get(id) || { bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} };
+  cache.set(id, { ...was, ...patch });
+  watchers.forEach((f) => f());
+}
 
 export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }: { personId: number; pageId: number; mine?: boolean; hasPhoto?: boolean; hasUsername?: boolean }) {
   const { t, colors } = useSettings();
@@ -27,6 +36,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   const [x, setX] = useState<Extra>(cache.get(personId) || { bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} });
   const [more, setMore] = useState(false);
   const [steps, setSteps] = useState(false);
+  useEffect(() => { const f = () => { const c = cache.get(personId); if (c) setX(c); }; watchers.add(f); return () => { watchers.delete(f); }; }, [personId]);
   useEffect(() => { api<Extra>(`/api/app/s/person/${personId}`, { token: account.token }).then((d) => { cache.set(personId, d); setX(d); }).catch(() => {}); }, [personId, account.token]);
   const pick = (ids: number[]) => ids.map((id) => catalog.byId(id)).filter((s): s is Track => Boolean(s && s.audioUrl));
   const uploads = pageId ? catalog.tracks.filter((s) => s.artistId === pageId) : [];

@@ -9,7 +9,7 @@ import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
-import { forgetProfile } from '../components/ProfileExtras';
+import { patchProfile, profileNow } from '../components/ProfileExtras';
 import { useSettings } from '../lib/settings';
 
 export default function EditProfile() {
@@ -21,8 +21,8 @@ export default function EditProfile() {
   const [name, setName] = useState(me?.name || '');
   const [handle, setHandle] = useState(me?.username || '');
   // Bio and city (like SoundCloud), loaded from the profile.
-  const [bio, setBio] = useState<string | null>(null);
-  const [city, setCity] = useState<string | null>(null);
+  const [bio, setBio] = useState<string | null>(me?.id ? profileNow(me.id)?.bio ?? null : null);
+  const [city, setCity] = useState<string | null>(me?.id ? profileNow(me.id)?.city ?? null : null);
   useEffect(() => { if (me?.id) api<{ bio: string; city: string }>(`/api/app/s/person/${me.id}`, { token: account.token }).then((d) => { setBio((b) => (b === null ? d.bio : b)); setCity((c) => (c === null ? d.city : c)); }).catch(() => {}); }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A picture picked on the phone waits here until Save; '' means "remove".
   const [photo, setPhoto] = useState<string | null>(null);
@@ -77,27 +77,24 @@ export default function EditProfile() {
     Alert.alert(t('changePhoto'), undefined, options);
   };
 
+  // Like other apps: the page closes at once and the profile shows the change straight away;
+  // the saving finishes behind, and only a failure says something.
   const save = async () => {
     if (busy) return;
-    setBusy(true);
-    try {
-      // The photo goes up behind (it already shows everywhere); only a failure says something.
-      if (photo !== null) account.setPhoto(photo).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
-      if (name.trim() && name.trim() !== me.name) await account.rename(name.trim());
-      if (bio !== null || city !== null) { await api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }); forgetProfile(me.id); }
-      const wanted = wantedHandle;
-      if (wanted !== (me.username || '')) {
-        if (check === 'taken') throw new Error(t('usernameTaken'));
-        if (check === 'invalid') throw new Error(t('usernameRules'));
-        await account.setUsername(wanted);
-      }
-      router.back();
-    } catch (problem: any) {
-      Alert.alert(problem?.message || t('somethingWrong'));
-    } finally {
-      setBusy(false);
+    const wanted = wantedHandle;
+    if (wanted !== (me.username || '')) {
+      if (check === 'taken') { Alert.alert(t('usernameTaken')); return; }
+      if (check === 'invalid') { Alert.alert(t('usernameRules')); return; }
     }
+    if (bio !== null || city !== null) patchProfile(me.id, { ...(bio !== null ? { bio } : {}), ...(city !== null ? { city } : {}) });
+    router.back();
+    const fail = (problem: any) => Alert.alert(problem?.message || t('somethingWrong'));
+    if (photo !== null) account.setPhoto(photo).catch(fail);
+    if (name.trim() && name.trim() !== me.name) account.rename(name.trim()).catch(fail);
+    if (bio !== null || city !== null) api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }).catch(fail);
+    if (wanted !== (me.username || '')) account.setUsername(wanted).catch(fail);
   };
+
 
   const shown = photo === null ? me.avatar : photo;
   return (
