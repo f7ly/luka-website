@@ -192,17 +192,31 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, []);
   const refresh = useCallback(() => load(false), [load]);
 
-  // Whatever changes in LuKa Studio shows up on its own: every 20 seconds while the app is open,
-  // and right away when the listener comes back to it.
+  // Whatever changes in the dashboard or LuKa Studio shows up at once: while the app is open it asks
+  // every two seconds for the catalog's change number (a tiny answer from the edge), and reloads the
+  // catalog only when that number moved. A full check still runs every minute and on coming back.
+  const version = useRef('');
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 60000);
+    const check = () => api<{ v: string }>('/api/app/version').then(({ v }) => {
+      if (version.current && v !== version.current) load(true);
+      version.current = v;
+      setOnline(true);
+    }).catch(() => setOnline(false));
+    let fast: ReturnType<typeof setInterval> | null = setInterval(check, 2000);
+    let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 60000);
+    check();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         load(true);
-        if (!timer) timer = setInterval(() => load(true), 60000);
-      } else if (timer) { clearInterval(timer); timer = null; }
+        check();
+        if (!fast) fast = setInterval(check, 2000);
+        if (!slow) slow = setInterval(() => load(true), 60000);
+      } else {
+        if (fast) { clearInterval(fast); fast = null; }
+        if (slow) { clearInterval(slow); slow = null; }
+      }
     });
-    return () => { if (timer) clearInterval(timer); sub.remove(); };
+    return () => { if (fast) clearInterval(fast); if (slow) clearInterval(slow); sub.remove(); };
   }, [load]);
 
   useEffect(() => {

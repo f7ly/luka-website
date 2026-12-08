@@ -177,6 +177,8 @@ export async function handleAppApi(request, env, url, ctx) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // The catalog's change number (see bumpCatalog).
+    if (path === '/api/app/version') return reply({ v: await catalogVersion(env) });
     // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (extra) return extra;
@@ -1736,6 +1738,26 @@ async function setArtistHandle(db, id, raw, take) {
   for (const a of pages || []) await db.update('app_artists', 'id=eq.' + Number(a.id), { username: await freeUsername(db, a.name + ' ' + Math.floor(Math.random() * 90 + 10), 'artist') }, { returning: false });
   await db.update('app_artists', 'id=eq.' + id, { username: handle }, { returning: false });
   return { ok: true, username: handle };
+}
+
+/**
+ * "Something changed": any write from the dashboard or LuKa Studio bumps this number, and the app
+ * (which asks every two seconds) reloads the catalog at once. The number is answered from the edge
+ * for a second, so the app's asking costs the database almost nothing.
+ */
+const VERSION_KEY = 'https://cache.lukahere.com/catalog-version';
+export async function bumpCatalog(env) {
+  const value = String(Date.now());
+  await createSupabase(env).upsert('settings', [{ key: 'catalog_version', value }], { onConflict: 'key', returning: false }).catch(() => {});
+  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
+}
+async function catalogVersion(env) {
+  const hit = await caches.default.match(VERSION_KEY).catch(() => null);
+  if (hit) return hit.text();
+  const row = (await createSupabase(env).select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => []))?.[0];
+  const value = String(row?.value || '0');
+  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
+  return value;
 }
 
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
