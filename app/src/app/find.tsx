@@ -1,5 +1,6 @@
 // Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
 // then word suggestions and results (artists first, then frequencies) as you type.
+import { warmPerson } from '../lib/social';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -310,7 +311,7 @@ export default function Find() {
             {suggestions.length ? <View style={{ height: 8 }} /> : null}
             {!personFirst ? artists.map((a) => artistRow(a)) : null}
             {people.slice(0, 5).map((p) => (
-              <Press key={'p' + p.id} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+              <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
                 <Avatar name={p.name} uri={p.avatar} size={52} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={[row, { gap: 5 }]}>

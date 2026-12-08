@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 
@@ -18,8 +18,9 @@ export default function PeopleList() {
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const [people, setPeople] = useState<Person[] | null>(null);
-  const [artistIds, setArtistIds] = useState<number[]>([]);
+  const seen = peek<{ people: Person[]; artists: number[] }>(`/api/app/people/${Number(id)}/${kind === 'following' ? 'following' : 'followers'}`);
+  const [people, setPeople] = useState<Person[] | null>(seen?.people || null);
+  const [artistIds, setArtistIds] = useState<number[]>(seen?.artists || []);
 
   useEffect(() => {
     api<{ people: Person[]; artists: number[] }>(`/api/app/people/${Number(id)}/${kind === 'following' ? 'following' : 'followers'}`)

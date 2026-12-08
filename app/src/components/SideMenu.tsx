@@ -53,7 +53,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           <View style={{ marginHorizontal: 10, borderRadius: 14, backgroundColor: card, overflow: 'hidden' }}>
             {/* Who is using the app now: the listener, or the artist page linked to this account. */}
             {account.asArtist && me.artist ? (
-              <Press onPress={() => go(() => router.push({ pathname: '/artist', params: { id: String(me.artist?.id) } }))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
+              <Press onPress={() => go(() => router.push('/profile'))} scaleTo={0.98} style={[row, { gap: 14, padding: 14 }]}>
                 <Avatar name={me.artist.name} uri={me.artist.avatar || undefined} size={52} />
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 6 }]}>

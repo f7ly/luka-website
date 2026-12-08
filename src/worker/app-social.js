@@ -21,8 +21,18 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const people = async (ids) => {
     const list = [...new Set(ids)].filter(Boolean);
     if (!list.length) return new Map();
-    const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').catch(() => [])) || [];
-    return new Map(rows.map((p) => [Number(p.id), { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }]));
+    const [rows, runs] = await Promise.all([
+      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+    ]);
+    // An account that runs an artist page shows as that artist (picture, name, @username, badge).
+    const page = new Map(runs.map((a) => [Number(a.account_id), a]));
+    return new Map(rows.map((p) => {
+      const a = page.get(Number(p.id));
+      return [Number(p.id), a
+        ? { id: Number(p.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
+        : { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }];
+    }));
   };
   const alert = (to, title, message) => (to && to !== me ? db.insert('app_alerts', { title, body: message.slice(0, 140), listener_id: to }, { returning: false }).catch(() => {}) : null);
 
@@ -218,16 +228,19 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
 
   // Messages: your conversations (newest first), one conversation, sending, and how many are unread.
   if (path === '/api/app/s/inbox' && method === 'GET') {
-    const [inbox, sent] = await Promise.all([
+    const [inbox, sent, archived] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
       db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&from_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
+      db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
     ]);
+    const hidden = new Map((archived || []).map((a) => [Number(a.other_id), a.archived_at]));
     const last = new Map();
     for (const m of [...(inbox || []), ...(sent || [])].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
       const other = Number(m.from_id) === me ? Number(m.to_id) : Number(m.from_id);
       if (!last.has(other)) last.set(other, { ...m, unread: 0 });
       if (Number(m.to_id) === me && !m.read_at) last.get(other).unread += 1;
     }
+    for (const [other, m] of [...last.entries()]) if (hidden.has(other) && m.created_at <= hidden.get(other)) last.delete(other);
     const who = await people([...last.keys()]);
     return reply({ threads: [...last.entries()].map(([other, m]) => ({ person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
   }
@@ -235,13 +248,33 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&limit=1000').catch(() => [])) || [];
     return reply({ unread: rows.length });
   }
+  const actX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(block|archive|report)$/);
+  if (actX && (method === 'POST' || method === 'DELETE')) {
+    const other = Number(actX[1]);
+    if (other === me) return fail('Pick someone else.');
+    if (actX[2] === 'block') {
+      if (method === 'POST') await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
+      else await db.remove('app_message_blocks', 'blocker_id=eq.' + me + '&blocked_id=eq.' + other, { returning: false });
+    } else if (actX[2] === 'archive') {
+      if (method === 'POST') await db.upsert('app_message_archive', [{ listener_id: me, other_id: other, archived_at: new Date().toISOString() }], { onConflict: 'listener_id,other_id', returning: false });
+      else await db.remove('app_message_archive', 'listener_id=eq.' + me + '&other_id=eq.' + other, { returning: false });
+    } else {
+      const data = await body(request);
+      const reasons = (Array.isArray(data.reasons) ? data.reasons : []).map((r) => text(r, 40)).filter(Boolean).slice(0, 10);
+      await db.insert('app_message_reports', { reporter_id: me, reported_id: other, reasons, note: text(data.note, 1000) || null }, { returning: false });
+    }
+    return reply({ ok: true });
+  }
   const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
-    const rows = (await db.select('app_messages', 'select=id,from_id,body,track_id,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').catch(() => [])) || [];
-    await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
-    const who = await people([other]);
-    return reply({ person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
+    const [rows, who, blocks] = await Promise.all([
+      db.select('app_messages', 'select=id,from_id,body,track_id,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      people([other]),
+      db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
+      db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {}),
+    ]);
+    return reply({ blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);
@@ -250,6 +283,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const message = text(data.body, 1000);
     const track = Number(data.track_id) || null;
     if (!message && !track) return fail('Write a message.');
+    const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
+    if (blocks.length) return fail('You can\'t send messages to this account.', 403);
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });

@@ -1,17 +1,20 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { api } from './api';
+import { api, peek, warm } from './api';
 
-export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean };
+export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number };
 export type TrackStats = { plays: number; likes: number; comments: number; reposts: number; reposted: boolean };
 
 export function useTrackStats(id: number | undefined, token: string | null) {
-  const [stats, setStats] = useState<TrackStats | null>(null);
+  const [stats, setStats] = useState<TrackStats | null>(id ? peek<TrackStats>(`/api/app/s/track/${id}`, token) || null : null);
   const load = () => { if (id) api<TrackStats>(`/api/app/s/track/${id}`, { token }).then(setStats).catch(() => {}); };
-  useEffect(() => { setStats(null); load(); }, [id, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setStats(id ? peek<TrackStats>(`/api/app/s/track/${id}`, token) || null : null); load(); }, [id, token]); // eslint-disable-line react-hooks/exhaustive-deps
   return { stats, setStats, reload: load };
 }
+
+/** Fetch someone's profile as a finger touches their name, so it opens ready. */
+export function warmPerson(id: number, token: string | null) { warm(`/api/app/people/${id}`, token); warm(`/api/app/s/person/${id}`, token); }
 
 export const toggleRepost = (id: number, on: boolean, token: string | null) => api(`/api/app/s/reposts/${id}`, { method: on ? 'POST' : 'DELETE', token });
 
@@ -19,9 +22,15 @@ export const toggleRepost = (id: number, on: boolean, token: string | null) => a
 let unread = 0;
 let token: string | null = null;
 const listeners = new Set<() => void>();
-const check = () => { if (!token) { unread = 0; listeners.forEach((l) => l()); return; } api<{ unread: number }>('/api/app/s/unread', { token }).then((r) => { if (r.unread !== unread) { unread = r.unread; listeners.forEach((l) => l()); } }).catch(() => {}); };
+const check = () => {
+  if (!token) { unread = 0; listeners.forEach((l) => l()); return; }
+  api<{ unread: number }>('/api/app/s/unread', { token }).then((r) => {
+    // Something new came in: fetch the conversations now, so Messages opens with them already there.
+    if (r.unread !== unread) { unread = r.unread; listeners.forEach((l) => l()); loadInbox(); }
+  }).catch(() => {});
+};
 setInterval(() => { if (AppState.currentState === 'active') check(); }, 20000);
-export const syncUnread = (next: string | null) => { token = next; check(); };
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; check(); loadInbox(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
 
@@ -36,3 +45,25 @@ export function ago(at: string) {
   return Math.floor(s / (365 * 86400)) + 'y';
 }
 export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
+
+// Messages kept in memory: the list and each conversation show at once, then refresh behind.
+export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number };
+export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string };
+export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean };
+let inbox: Thread[] | null = null;
+const inboxWatchers = new Set<() => void>();
+const chats = new Map<number, Conversation>();
+export const inboxNow = () => inbox;
+export const setInbox = (next: Thread[]) => { inbox = next; inboxWatchers.forEach((f) => f()); };
+export function loadInbox() {
+  if (!token) return Promise.resolve();
+  return api<{ threads: Thread[] }>('/api/app/s/inbox', { token }).then((r) => setInbox(r.threads)).catch(() => {});
+}
+export const useInbox = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, () => inbox, () => inbox);
+export const chatNow = (id: number) => chats.get(id);
+export const setChat = (id: number, c: Conversation) => { chats.set(id, c); };
+/** Start loading a conversation before it opens (a finger on the row is enough). */
+export function warmChat(id: number) {
+  if (!token || chats.has(id)) return;
+  api<Conversation>(`/api/app/s/messages/${id}`, { token }).then((c) => chats.set(id, c)).catch(() => {});
+}

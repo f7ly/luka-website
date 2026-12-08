@@ -51,9 +51,16 @@ export function deviceId(): Promise<string> {
   return device;
 }
 
-export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
-  await reachable;
-  const response = await fetch(API_BASE + path, {
+// What each GET last answered (per account), so a page opened again shows at once while it
+// refreshes behind. Two screens asking the same thing at the same moment share one request.
+const answers = new Map<string, unknown>();
+const flying = new Map<string, Promise<unknown>>();
+const keyOf = (path: string, token?: string | null) => (token ? token.slice(-12) : '-') + ' ' + path;
+/** The last answer for this GET, or undefined (nothing is fetched). */
+export function peek<T = any>(path: string, token?: string | null): T | undefined { return answers.get(keyOf(path, token)) as T | undefined; }
+
+async function send<T>(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<T> {
+  const response = await fetch(base + path, {
     method,
     headers: {
       accept: 'application/json',
@@ -68,6 +75,35 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
   if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
   return data as T;
 }
+
+export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+  const key = keyOf(path, token);
+  if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
+  const run = (async () => {
+    // No waiting for the launch check: ask the app's address straight away, and only if it can't be
+    // reached at all, wait for the check and ask the fallback.
+    try {
+      return await send<T>(API_BASE, path, method, body, token);
+    } catch (problem) {
+      if (problem instanceof ApiError || preview) throw problem;
+      await reachable;
+      if (API_BASE === configured) throw problem;
+      return send<T>(API_BASE, path, method, body, token);
+    }
+  })();
+  if (method !== 'GET') return run;
+  flying.set(key, run);
+  try {
+    const data = await run;
+    answers.set(key, data);
+    return data;
+  } finally {
+    flying.delete(key);
+  }
+}
+
+/** Start fetching a page's data as a finger touches its link, so it is ready when it opens. */
+export function warm(path: string, token?: string | null) { if (!peek(path, token)) api(path, { token }).catch(() => {}); }
 
 /** Links saved on the server can be site-relative (/media/...). */
 export function absolute(url?: string | null) {

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -33,7 +33,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   const player = usePlayer();
   const menu = useTrackMenu();
   const row = useRow();
-  const [x, setX] = useState<Extra>(cache.get(personId) || { bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} });
+  const [x, setX] = useState<Extra>(cache.get(personId) || peek<Extra>(`/api/app/s/person/${personId}`, account.token) || { bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} });
   const [more, setMore] = useState(false);
   const [steps, setSteps] = useState(false);
   useEffect(() => { const f = () => { const c = cache.get(personId); if (c) setX(c); }; watchers.add(f); return () => { watchers.delete(f); }; }, [personId]);

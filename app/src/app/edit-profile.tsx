@@ -77,8 +77,8 @@ export default function EditProfile() {
     Alert.alert(t('changePhoto'), undefined, options);
   };
 
-  // Like other apps: the page closes at once and the profile shows the change straight away;
-  // the saving finishes behind, and only a failure says something.
+  // Save shows its spinner while everything is sent together (not one after another), then the page
+  // closes; the profile already shows the change.
   const save = async () => {
     if (busy) return;
     const wanted = wantedHandle;
@@ -86,14 +86,23 @@ export default function EditProfile() {
       if (check === 'taken') { Alert.alert(t('usernameTaken')); return; }
       if (check === 'invalid') { Alert.alert(t('usernameRules')); return; }
     }
+    setBusy(true);
     if (bio !== null || city !== null) patchProfile(me.id, { ...(bio !== null ? { bio } : {}), ...(city !== null ? { city } : {}) });
-    router.back();
-    const fail = (problem: any) => Alert.alert(problem?.message || t('somethingWrong'));
-    if (photo !== null) account.setPhoto(photo).catch(fail);
-    if (name.trim() && name.trim() !== me.name) account.rename(name.trim()).catch(fail);
-    if (bio !== null || city !== null) api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }).catch(fail);
-    if (wanted !== (me.username || '')) account.setUsername(wanted).catch(fail);
+    if (photo !== null) account.setPhoto(photo).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
+    try {
+      await Promise.all([
+        name.trim() && name.trim() !== me.name ? account.rename(name.trim()) : null,
+        bio !== null || city !== null ? api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }) : null,
+        wanted !== (me.username || '') ? account.setUsername(wanted) : null,
+      ]);
+      router.back();
+    } catch (problem: any) {
+      Alert.alert(problem?.message || t('somethingWrong'));
+    } finally {
+      setBusy(false);
+    }
   };
+
 
 
   const shown = photo === null ? me.avatar : photo;

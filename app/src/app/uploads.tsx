@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { toTrack, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -22,7 +22,7 @@ export default function Uploads() {
   const menu = useTrackMenu();
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(() => { const seen = peek<{ tracks: any[] }>('/api/app/s/uploads', account.token); return seen ? seen.tracks.map((x) => ({ ...toTrack(x), isPrivate: Boolean(Number(x.private)), code: x.private_code || null })) : null; });
   const [q, setQ] = useState('');
   const load = useCallback(() => {
     api<{ tracks: any[] }>('/api/app/s/uploads', { token: account.token })
