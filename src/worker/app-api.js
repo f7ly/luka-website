@@ -1742,6 +1742,26 @@ async function setHandle(db, kind, id, raw, take) {
 }
 const setArtistHandle = (db, id, raw, take) => setHandle(db, 'artist', id, raw, take);
 
+/**
+ * "Something changed": any write from the dashboard or LuKa Studio bumps this number, and the app
+ * (which asks every two seconds) reloads the catalog at once. The number is answered from the edge
+ * for a second, so the app's asking costs the database almost nothing.
+ */
+const VERSION_KEY = 'https://cache.lukahere.com/catalog-version';
+export async function bumpCatalog(env) {
+  const value = String(Date.now());
+  await createSupabase(env).upsert('settings', [{ key: 'catalog_version', value }], { onConflict: 'key', returning: false }).catch(() => {});
+  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
+}
+async function catalogVersion(env) {
+  const hit = await caches.default.match(VERSION_KEY).catch(() => null);
+  if (hit) return hit.text();
+  const row = (await createSupabase(env).select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => []))?.[0];
+  const value = String(row?.value || '0');
+  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
+  return value;
+}
+
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
 export async function appHome(url, env) {
   // The front page lists every artist and listener, so search engines find all their pages.
