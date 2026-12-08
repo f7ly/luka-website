@@ -985,6 +985,19 @@ export async function handleAppApi(request, env, url, ctx) {
       await db.upsert('app_reactions', { listener_id: me, track_id: tid, emoji }, { onConflict: 'listener_id,track_id', returning: false });
       return reply({ ok: true });
     }
+    // Uploading songs (like SoundCloud): the first upload turns this account into an artist page of its
+    // own: same name, picture and @username (moved from the listener), live everywhere at once, with
+    // LuKa Studio for its songs, numbers and top listeners. No YouTube pulling for these pages.
+    if (path === '/api/app/artist/become' && method === 'POST') {
+      const has = await studioArtistOf(db, me);
+      if (has) return reply({ artistId: Number(has.id) });
+      if (!(await body(request)).rights) return fail('Confirm the songs are yours to share.', 400);
+      const handle = listener.username || await freeUsername(db, listener.name, 'artist');
+      const created = await db.insert('app_artists', { name: String(listener.name || 'Artist').slice(0, 60), username: handle, avatar_url: listener.avatar_url || '', account_id: me, published: 1, verified: 0, audio_ok: 0, auto_publish: 1, sort_order: 1000 });
+      const artistId = Number((Array.isArray(created) ? created[0] : created)?.id);
+      await db.update('app_listeners', 'id=eq.' + me, { username: null }, { returning: false }).catch(() => {});
+      return reply({ artistId });
+    }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
       const code = String((await body(request)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
