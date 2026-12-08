@@ -50,6 +50,10 @@ export type Artist = {
   subscribers: number;
   /** Phones that played the artist in the app in the last 28 days. */
   listeners: number;
+  /** A listener's own uploads (like SoundCloud), shown as that listener, not as an artist. */
+  listenerPage: boolean;
+  /** The listener who uploads to this page (listener pages only). */
+  personId: number;
 };
 
 const YOUTUBE = /(^|\.)youtube\.com$|^youtu\.be$/;
@@ -118,10 +122,12 @@ function toArtist(row: any): Artist {
     links,
     subscribers: Number(row.subscribers) || 0,
     listeners: Number(row.listeners) || 0,
+    listenerPage: Boolean(Number(row.listener_page)),
+    personId: Number(row.account_id) || 0,
   };
 }
 
-const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0 };
+const FALLBACK_ARTIST: Artist = { id: 0, name: 'LuKa', username: '', bio: '', avatar: '', cover: '', tagline: '', verified: false, owner: false, links: [], subscribers: 0, listeners: 0, listenerPage: false, personId: 0 };
 
 export type SectionId = 'recent' | 'today' | 'frequency' | 'audio' | 'exclusives' | 'artist';
 export type AppConfig = {
@@ -234,7 +240,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl && !hidden.includes(item.id));
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
     // Every artist shows; their frequencies appear as their audio files are ready.
-    const artists = everyone;
+    // Listeners' upload pages are not artists: their songs show everywhere, the page itself doesn't.
+    const artists = everyone.filter((a: Artist) => !a.listenerPage);
     const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
     return {
       tracks, videos, all, artists, artist: main,

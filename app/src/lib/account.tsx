@@ -10,7 +10,7 @@ import { syncLists } from './extras';
 import { useSettings } from './settings';
 
 export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean };
-export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null };
+export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null; /** The page holding this listener's own uploads (0 = none). */ uploadsPage?: number };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };
 

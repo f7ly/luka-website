@@ -124,7 +124,7 @@ async function emailFor(db, input) {
   const rows = await db.select('app_listeners', 'select=email&username=ilike.' + likeHandle(handle) + '&limit=1').catch(() => []);
   if (rows?.[0]?.email) return String(rows[0].email).toLowerCase();
   // An artist's @username opens the account linked to the artist page.
-  const artist = (await db.select('app_artists', 'select=account_id&username=ilike.' + likeHandle(handle) + '&account_id=not.is.null&limit=1').catch(() => []))?.[0];
+  const artist = (await db.select('app_artists', 'select=account_id&username=ilike.' + likeHandle(handle) + '&account_id=not.is.null&listener_page=eq.0&limit=1').catch(() => []))?.[0];
   if (!artist) return '';
   const owner = (await db.select('app_listeners', 'select=email&id=eq.' + Number(artist.account_id) + '&limit=1').catch(() => []))?.[0];
   return String(owner?.email || '').toLowerCase();
@@ -685,7 +685,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
       const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
-        db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers&published=eq.1&order=sort_order.asc,created_at.asc'),
+        db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
         db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
         ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
@@ -695,7 +695,13 @@ export async function handleAppApi(request, env, url, ctx) {
       const tracks = pages.flatMap((page) => page || []).filter((t) => !t.early_until || t.early_until < nowIso);
       // Monthly listeners in the app (phones that played the artist in the last 28 days).
       const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
-      const artists = (artistRows || []).map((a) => ({ ...a, listeners: heard.get(Number(a.id)) || 0 }));
+      // Listeners' upload pages show as the listener (their current name, picture and @username).
+      const uploaderIds = (artistRows || []).filter((a) => Number(a.listener_page) && a.account_id).map((a) => Number(a.account_id));
+      const uploaders = uploaderIds.length ? new Map(((await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + uploaderIds.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p])) : new Map();
+      const artists = (artistRows || []).map((a) => {
+        const who = Number(a.listener_page) ? uploaders.get(Number(a.account_id)) : null;
+        return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
+      });
       const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
       return new Response(JSON.stringify({ artists: artists || [], tracks, app_config: config }), {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
@@ -713,7 +719,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!ids.length) return reply({ accounts: [] });
       const [people, runs] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')'),
-        db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&account_id=in.(' + ids.join(',') + ')').catch(() => []),
+        db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').catch(() => []),
       ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
@@ -757,7 +763,7 @@ export async function handleAppApi(request, env, url, ctx) {
       };
       const [allRows, runners] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&order=verified.desc,id.asc&limit=5000').then((r) => r || []),
-        db.select('app_artists', 'select=account_id&account_id=not.is.null').then((r) => r || []).catch(() => []),
+        db.select('app_artists', 'select=account_id&account_id=not.is.null&listener_page=eq.0').then((r) => r || []).catch(() => []),
       ]);
       // Accounts that run an artist page are that artist: they show under artists, not as people.
       const artistAccounts = new Set(runners.map((r) => Number(r.account_id)));
@@ -802,10 +808,12 @@ export async function handleAppApi(request, env, url, ctx) {
         db.select('app_follows', 'select=artist_id&listener_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
         viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
       ]);
+      // Songs this listener uploaded (their hidden page, like SoundCloud).
+      const uploadsPage = (await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').catch(() => []))?.[0];
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
-        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers, following: followingPeople + followingArtists, isFollowing: mine },
+        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers, following: followingPeople + followingArtists, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
       });
     }
@@ -959,9 +967,12 @@ export async function handleAppApi(request, env, url, ctx) {
 
     if (path === '/api/app/me' && method === 'GET') {
       // The account's own artist page, or one whose team it joined (that opens LuKa Studio too).
-      const mine = await studioArtistOf(db, me);
+      const page = await studioArtistOf(db, me);
+      // A listener's uploads page (like SoundCloud) keeps the account a listener.
+      const mine = page && !Number(page.listener_page) ? page : null;
+      const uploadsPage = page && Number(page.listener_page) ? Number(page.id) : 0;
       const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member) } : null;
-      return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist } });
+      return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist, uploadsPage } });
     }
     // Posts from the artists this listener follows (for Home).
     if (path === '/api/app/posts/feed' && method === 'GET') {
@@ -985,17 +996,16 @@ export async function handleAppApi(request, env, url, ctx) {
       await db.upsert('app_reactions', { listener_id: me, track_id: tid, emoji }, { onConflict: 'listener_id,track_id', returning: false });
       return reply({ ok: true });
     }
-    // Uploading songs (like SoundCloud): the first upload turns this account into an artist page of its
-    // own: same name, picture and @username (moved from the listener), live everywhere at once, with
-    // LuKa Studio for its songs, numbers and top listeners. No YouTube pulling for these pages.
+    // Uploading songs (like SoundCloud): the account stays a listener; its songs live on a hidden page
+    // (listener_page) that the app shows as the listener's profile, everywhere at once, with LuKa Studio
+    // for its songs, numbers and top listeners. No YouTube pulling for these pages.
     if (path === '/api/app/artist/become' && method === 'POST') {
       const has = await studioArtistOf(db, me);
       if (has) return reply({ artistId: Number(has.id) });
       if (!(await body(request)).rights) return fail('Confirm the songs are yours to share.', 400);
-      const handle = listener.username || await freeUsername(db, listener.name, 'artist');
-      const created = await db.insert('app_artists', { name: String(listener.name || 'Artist').slice(0, 60), username: handle, avatar_url: listener.avatar_url || '', account_id: me, published: 1, verified: 0, audio_ok: 0, auto_publish: 1, sort_order: 1000 });
+      // The account stays a listener (its @username too): the page only holds its songs.
+      const created = await db.insert('app_artists', { name: String(listener.name || 'Listener').slice(0, 60), username: null, avatar_url: listener.avatar_url || '', account_id: me, published: 1, verified: 0, audio_ok: 0, auto_publish: 1, sort_order: 1000, listener_page: 1 });
       const artistId = Number((Array.isArray(created) ? created[0] : created)?.id);
-      await db.update('app_listeners', 'id=eq.' + me, { username: null }, { returning: false }).catch(() => {});
       return reply({ artistId });
     }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
