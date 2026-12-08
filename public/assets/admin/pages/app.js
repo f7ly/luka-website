@@ -451,6 +451,7 @@ function openArtistForm(artist = {}) {
     <form id="appArtistForm" data-id="${artist.id || ''}" novalidate>
       <div class="form-grid">
         <input type="hidden" name="name" value="${artist.name && artist.name !== '…' ? artist.name : ''}">
+        ${artist.id ? input(t('Username'), 'username', artist.username || '', { placeholder: '@username', hint: t('The artist\'s @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') }) : ''}
         ${textarea(t('YouTube channel (optional)'), 'channel_url', artist.channel_url || '', { rows: 2, placeholder: 'https://www.youtube.com/@…', hint: t('The artist\'s YouTube channel. Only your own or an artist who agreed to it.') })}
         ${textarea(t('YouTube Music (Topic)'), 'topic_url', artist.topic_url || '', { rows: 2, placeholder: 'https://music.youtube.com/channel/…', hint: t('From YouTube Music: the artist page, or a playlist such as Music videos or an album. One link per line.') })}
         ${input(t('Spotify, Apple Music or Deezer (optional)'), 'spotify_url', artist.spotify_url || '', { placeholder: 'https://open.spotify.com/artist/…', hint: t('The artist page on Spotify: every album and single comes in with its real name, cover and date. The sound is then found on the artist\'s YouTube and pulled for artists who agreed.') })}
@@ -537,6 +538,17 @@ async function saveArtist(form) {
   status.textContent = record.channel_url || record.topic_url ? t('Saving and reading the channel…') : t('Saving…');
   const id = form.dataset.id;
   const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
+  // A changed @username: no app rules from here; if someone has it, ask before taking it.
+  const handle = String(values.username ?? '').trim().replace(/^@+/, '');
+  if (id && handle && handle !== String(form.querySelector('[name=username]')?.defaultValue || '').replace(/^@+/, '')) {
+    status.textContent = t('Saving the username…');
+    const answer = await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle } });
+    if (answer.taken) {
+      const who = answer.taken.name + ' (@' + answer.taken.username + ')';
+      if (!confirm(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }))) throw new Error(t('The username was not changed.'));
+      await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle, take: true } });
+    }
+  }
   closeModal();
   const sp = result.spotify;
   toast((result.added ? t('Saved. {n} videos came from the channel.', { n: result.added }) : t('Saved')) + (sp?.error ? ' · ' + sp.error : sp ? ' · ' + t('Spotify: {n} new songs, {m} matched.', { n: sp.added || 0, m: sp.linked || 0 }) : ''));
