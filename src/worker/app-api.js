@@ -1718,47 +1718,29 @@ export async function appWebPage(env, url, page) {
 }
 
 /**
- * Sets an artist's @username from the dashboard: English letters (capitals kept), numbers, dot or underscore, up
- * to 30, none of the app's other rules. If a listener or another artist has it: { taken } unless
- * `take`, then they get a new one and this artist takes it.
+ * Sets an @username from the dashboard (an artist's or a listener's): English letters (capitals kept),
+ * numbers, dot or underscore, up to 30, none of the app's other rules. If someone else has it:
+ * { taken } unless `take`, then they get a new one and this one takes it.
  */
-async function setArtistHandle(db, id, raw, take) {
+async function setHandle(db, kind, id, raw, take) {
+  const table = kind === 'listener' ? 'app_listeners' : 'app_artists';
   const handle = String(raw || '').trim().replace(/^@+/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
   if (!handle) return { error: 'Write the username: English letters, numbers, dot or underscore.' };
-  const artist = (await db.select('app_artists', 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
-  if (!artist) return { error: 'Not found.' };
-  if (String(artist.username || '') === handle) return { ok: true, username: handle };
+  const self = (await db.select(table, 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
+  if (!self) return { error: 'Not found.' };
+  if (String(self.username || '') === handle) return { ok: true, username: handle };
   const [people, pages] = await Promise.all([
-    db.select('app_listeners', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&limit=5').catch(() => []),
-    db.select('app_artists', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&id=neq.' + id + '&limit=5').catch(() => []),
+    db.select('app_listeners', 'select=id,name,username&username=ilike.' + likeHandle(handle) + (kind === 'listener' ? '&id=neq.' + id : '') + '&limit=5').catch(() => []),
+    db.select('app_artists', 'select=id,name,username&username=ilike.' + likeHandle(handle) + (kind === 'artist' ? '&id=neq.' + id : '') + '&limit=5').catch(() => []),
   ]);
   const holder = (people || [])[0] || (pages || [])[0];
-  if (holder && !take) return { taken: { name: holder.name, username: holder.username }, username: artist.username };
+  if (holder && !take) return { taken: { name: holder.name, username: holder.username }, username: self.username };
   for (const p of people || []) await db.update('app_listeners', 'id=eq.' + Number(p.id), { username: await freeUsername(db, p.name + ' ' + Math.floor(Math.random() * 90 + 10)) }, { returning: false });
   for (const a of pages || []) await db.update('app_artists', 'id=eq.' + Number(a.id), { username: await freeUsername(db, a.name + ' ' + Math.floor(Math.random() * 90 + 10), 'artist') }, { returning: false });
-  await db.update('app_artists', 'id=eq.' + id, { username: handle }, { returning: false });
+  await db.update(table, 'id=eq.' + id, { username: handle }, { returning: false });
   return { ok: true, username: handle };
 }
-
-/**
- * "Something changed": any write from the dashboard or LuKa Studio bumps this number, and the app
- * (which asks every two seconds) reloads the catalog at once. The number is answered from the edge
- * for a second, so the app's asking costs the database almost nothing.
- */
-const VERSION_KEY = 'https://cache.lukahere.com/catalog-version';
-export async function bumpCatalog(env) {
-  const value = String(Date.now());
-  await createSupabase(env).upsert('settings', [{ key: 'catalog_version', value }], { onConflict: 'key', returning: false }).catch(() => {});
-  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
-}
-async function catalogVersion(env) {
-  const hit = await caches.default.match(VERSION_KEY).catch(() => null);
-  if (hit) return hit.text();
-  const row = (await createSupabase(env).select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => []))?.[0];
-  const value = String(row?.value || '0');
-  await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
-  return value;
-}
+const setArtistHandle = (db, id, raw, take) => setHandle(db, 'artist', id, raw, take);
 
 /** app.lukahere.com itself: the app's own address, nothing from the website. */
 export async function appHome(url, env) {
@@ -1986,8 +1968,11 @@ export async function handleAppAdmin(request, env, url, role) {
       }
       if (data.avatar_url !== undefined) patch.avatar_url = String(data.avatar_url || '').slice(0, 500);
       if (data.verified !== undefined) patch.verified = Number(data.verified) ? 1 : 0;
-      await db.update('app_listeners', 'id=eq.' + Number(listenerMatch[1]), patch, { returning: false });
-      return json({ ok: true });
+      // The @username, with no app rules from here (someone else holding it is asked about first).
+      const handle = String(data.username || '').trim() ? await setHandle(db, 'listener', Number(listenerMatch[1]), data.username, Boolean(data.take)) : null;
+      if (handle?.error) return json({ error: handle.error }, 400);
+      if (Object.keys(patch).length) await db.update('app_listeners', 'id=eq.' + Number(listenerMatch[1]), patch, { returning: false });
+      return json({ ok: true, username: handle?.username, taken: handle?.taken });
     }
     if (listenerMatch && request.method === 'DELETE') {
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);

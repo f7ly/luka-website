@@ -137,6 +137,7 @@ function openListenerForm(person) {
     <form id="appListenerForm" data-id="${person.id}" novalidate>
       <div class="form-grid">
         ${input(t('Name'), 'name', person.name || '', { wide: true })}
+        ${input(t('Username'), 'username', person.username || '', { placeholder: '@username', hint: t('Their @username in the app. Anything you write is allowed here; if someone else has it, you\'re asked first.') })}
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
         ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
@@ -154,7 +155,16 @@ async function saveListener(form) {
   if (!record.name) throw new Error(t('Write a name.'));
   const photo = fileOf(form, 'avatar_file');
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
-  await api('/api/admin/app/listeners/' + form.dataset.id, { method: 'PATCH', body: record });
+  record.username = String(values.username || '');
+  const result = await api('/api/admin/app/listeners/' + form.dataset.id, { method: 'PATCH', body: record });
+  // Someone else has that @username: ask, then take it (they get a new one).
+  if (result.taken) {
+    const handle = record.username.trim().replace(/^@+/, '');
+    const who = result.taken.name + ' (@' + result.taken.username + ')';
+    if (await confirmAction(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }), { label: t('Take it') })) {
+      await api('/api/admin/app/listeners/' + form.dataset.id, { method: 'PATCH', body: { username: handle, take: true } });
+    } else toast(t('The username was not changed.'));
+  }
   closeModal();
   toast(t('Saved'));
   reload();

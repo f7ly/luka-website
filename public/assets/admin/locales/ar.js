@@ -737,6 +737,7 @@ export default {
   "@{u} belongs to {who}. Take it? They get a new username.": "@{u} عند {who}. تاخذه؟ ينعطى يوزر جديد.",
   "The username was not changed.": "ما تغيّر اليوزر.",
   "Take it": "خذه",
+  "Their @username in the app. Anything you write is allowed here; if someone else has it, you're asked first.": "يوزره في التطبيق. أي يوزر تكتبه مسموح من هنا، ولو عند أحد ثاني يسألك قبل.",
   'Spotify, Apple Music or Deezer (optional)': 'سبوتيفاي أو Apple Music أو Deezer (اختياري)',
   'Use the artist\'s Spotify, Apple Music or Deezer link.': 'حط رابط الفنان من سبوتيفاي أو Apple Music أو Deezer.',
   '{n} new songs, {m} matched.': '{n} أغنية جديدة، و{m} انربطت بالموجود.',
