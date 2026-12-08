@@ -149,6 +149,7 @@ export default function SettingsScreen() {
         <>
           {group(t('listeningControls'), true)}
           {switchRow(t('autoplay'), t('autoplayHint'), settings.flags.autoplay, (on) => settings.setFlag('autoplay', on))}
+          {linkRow(t('equalizer'), t('eqHintShort'), () => router.push('/equalizer'))}
           {group(t('backgroundGroup'))}
           {valueRow(t('backgroundPlay'), t('alwaysOn'))}
           {note(t('backgroundPlayHint'))}
