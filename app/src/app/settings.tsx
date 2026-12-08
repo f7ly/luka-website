@@ -150,6 +150,7 @@ export default function SettingsScreen() {
           {group(t('listeningControls'), true)}
           {switchRow(t('autoplay'), t('autoplayHint'), settings.flags.autoplay, (on) => settings.setFlag('autoplay', on))}
           {linkRow(t('equalizer'), t('eqHintShort'), () => router.push('/equalizer'))}
+          {switchRow(t('blackPlayer'), t('blackPlayerHint'), settings.flags.blackPlayer, (on) => settings.setFlag('blackPlayer', on))}
           {group(t('backgroundGroup'))}
           {valueRow(t('backgroundPlay'), t('alwaysOn'))}
           {note(t('backgroundPlayHint'))}
@@ -175,6 +176,7 @@ export default function SettingsScreen() {
         <>
           {group(t('dataSaving'), true)}
           {switchRow(t('dataSaver'), t('dataSaverHint'), settings.flags.dataSaver, (on) => settings.setFlag('dataSaver', on))}
+          {note(t('dataSaverMore'))}
           {group(t('storage'))}
           {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
         </>

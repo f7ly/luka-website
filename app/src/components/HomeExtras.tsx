@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { MOODS, moodEmoji } from '../lib/extras';
 import { usePlayer } from '../lib/player';
+import { useOnline } from '../lib/online';
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 
@@ -19,6 +20,7 @@ export function HomeExtras() {
   const account = useAccount();
   const player = usePlayer();
   const row = useRow();
+  const online = useOnline();
   const key = new Date().toISOString().slice(0, 10) + ':' + (account.token || '');
   const [dayId, setDayId] = useState<number | null>(lastDay?.key === key ? lastDay.id : null);
   useEffect(() => {
@@ -40,9 +42,17 @@ export function HomeExtras() {
 
   const day = dayId ? catalog.byId(dayId) : undefined;
   const moods = MOODS.filter((m) => catalog.tracks.filter((x) => x.mood === m).length >= 3);
-  if (!day && !moods.length) return null;
+  if (!day && !moods.length && online) return null;
   return (
     <View style={{ gap: 18, marginTop: 22 }}>
+      {/* No internet: the downloads are one tap away. */}
+      {!online ? (
+        <Press onPress={() => router.push({ pathname: '/shelf', params: { kind: 'downloads' } })} scaleTo={0.98} style={[row, { marginHorizontal: 16, gap: 12, alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.line }]}>
+          <Icon name="cloud-offline-outline" size={22} />
+          <T size={14} style={{ flex: 1 }}>{t('offlineBanner')}</T>
+          <T weight="bold" size={14}>{t('downloads')}</T>
+        </Press>
+      ) : null}
       {day && day.audioUrl ? (
         <Press onPress={() => player.playList([day], day.id)} scaleTo={0.98} style={[row, { marginHorizontal: 16, gap: 14, alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: colors.raised }]}>
           <Cover uri={day.cover} ratio={day.coverRatio} size={72} radius={8} />

@@ -31,6 +31,7 @@ export const songCacheReady: Promise<void> = (async () => {
 
 /** Data Saver on: nothing more is kept. */
 export function setSongCacheSaver(on: boolean) { saver = on; }
+export const songSaverOn = () => saver;
 
 /** The phone's own copy of a song, if there is one (instant start). */
 export function localSong(url: string): string | null {

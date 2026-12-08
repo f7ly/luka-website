@@ -30,6 +30,8 @@ export const DEFAULT_FLAGS = {
   createButton: true,
   newOnProfile: true,
   dataSaver: false,
+  // The player on plain black, without the cover's colour or the artist's Canvas.
+  blackPlayer: false,
   // Notifications for new frequencies and messages from LuKa Studio.
   releaseAlerts: true,
 };
