@@ -46,7 +46,9 @@ export default function Library() {
       {/* Header: your picture, Library, settings. */}
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 }]}>
         <Press onPress={need(() => router.push('/profile'))} hitSlop={8}>
-          <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={36} />
+          {account.asArtist && account.listener?.artist
+            ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={36} />
+            : <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={36} />}
         </Press>
         <T weight="bold" size={20}>{t('yourLibrary')}</T>
         <Press onPress={() => router.push('/settings')} hitSlop={8}><Icon name="settings-outline" size={26} /></Press>
