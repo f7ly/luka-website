@@ -1,6 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
-import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -768,7 +768,12 @@ export default {
       // updates. Nothing of the website (pages, maintenance screen, dashboard) answers here.
       if (url.hostname === APP_HOST) {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
-        if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
+        if (path.startsWith('/api/app/')) {
+          const done = await handleAppApi(request, env, url, ctx);
+          // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
+          if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
+          return done;
+        }
         const appShare = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
         if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
         const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
@@ -987,7 +992,12 @@ export default {
 
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
       // The iPhone app's own endpoints live in app-api.js.
-      if (path.startsWith('/api/app/')) return await handleAppApi(request, env, url, ctx);
+      if (path.startsWith('/api/app/')) {
+        const done = await handleAppApi(request, env, url, ctx);
+        // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
+        if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
+        return done;
+      }
       // A frequency shared from the app.
       const shareMatch = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
       if (shareMatch && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, shareMatch[1]);
@@ -1198,7 +1208,12 @@ export default {
         const editorWriteAllowed=['/api/admin/content','/api/admin/releases','/api/admin/studio-library','/api/admin/upload','/api/admin/media','/api/admin/campaigns','/api/admin/milestones','/api/admin/settings'].some(prefix=>path===prefix||path.startsWith(prefix+'/'));
         if (role==='editor' && (path.startsWith('/api/admin/tickets') || (!isRead && !editorWriteAllowed))) return json({error:'ليس لديك صلاحية لتنفيذ هذا الإجراء.'},403);
         // The App page in LuKa Studio: listeners and alerts.
-        if (path.startsWith('/api/admin/app/')) return await handleAppAdmin(request, env, url, role);
+        if (path.startsWith('/api/admin/app/')) {
+          const done = await handleAppAdmin(request, env, url, role);
+          // A change from the dashboard shows in the app within two seconds.
+          if (!isRead && done?.ok) ctx.waitUntil(bumpCatalog(env));
+          return done;
+        }
         // Supabase is active for public content, settings, CMS libraries,
         // release metadata, support tickets, analytics and activity.
         // Supabase is the active store for sessions, content, and YouTube OAuth state.
