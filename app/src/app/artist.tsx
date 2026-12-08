@@ -13,7 +13,7 @@ import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { ArtistBottom, ArtistTop, useArtistExtras } from '../components/ArtistExtras';
 import { Shelf } from '../components/Shelf';
-import { Avatar, Cover, Glass, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer, warmTrack } from '../lib/player';
@@ -85,26 +85,38 @@ export default function Artist() {
 
   return (
     <Page inTabs={false} top={false}>
-      {/* Like a listener's profile (SoundCloud style): the picture's colours behind, the round picture
-          on the left, the name with its badge, @username and the badge line beside it. */}
-      <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 14 }}>
-        <PictureGlow uri={picture} />
-        <View style={[row, { justifyContent: 'space-between' }]}>
-          <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-          <GlassIcon icon="share-outline" onPress={() => shareArtist(artist)} label={t('share')} />
-        </View>
-        <View style={[row, { gap: 16, marginTop: 22, alignItems: 'center' }]}>
-          <Avatar name={artist.name} uri={picture || undefined} size={110} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{artist.name}</T>
-              {artist.verified || artist.owner ? <VerifiedBadge size={20} owner={artist.owner} /> : null}
-            </View>
-            {artist.username ? <T muted size={13} style={{ textAlign: 'left', writingDirection: 'ltr' }}>@{artist.username}</T> : null}
-            {artist.verified || artist.owner ? <T weight="bold" size={12} muted>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T> : null}
+      {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
+      <View style={{ width: '100%', aspectRatio: headerShape, maxHeight: 560, overflow: 'hidden', backgroundColor: '#1c1d21' }}>
+        {picture ? (
+          <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250}
+            onLoad={(e) => { if (ownCover && e.source?.width && e.source?.height) setCoverShape(e.source.width / e.source.height); }} />
+        ) : null}
+        <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
+        {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
+            badge with "Verified by LuKaMusic". */}
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
+          {/* The name on one line, the badge beside it, centred on the name's height. */}
+          <View style={[row, { alignItems: 'center', gap: Math.round(nameSize * 0.22) }]}>
+            <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ flexShrink: 1, color: '#fff', lineHeight: Math.round(nameSize * 1.25), textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
+              {artist.name}
+            </T>
+            {artist.verified || artist.owner ? <VerifiedBadge size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
           </View>
+          {artist.username ? (
+            <T weight="medium" size={14} style={{ color: 'rgba(255,255,255,0.8)', textAlign: 'left', writingDirection: 'ltr', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>@{artist.username}</T>
+          ) : null}
+          {artist.verified || artist.owner ? (
+            <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
+          ) : null}
         </View>
-      </LinearGradient>
+        <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
+          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
+        </Press>
+        <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, right: 14 }} hitSlop={10} accessibilityLabel={t('share')}>
+          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="share-outline" size={20} color="#fff" /></Glass>
+        </Press>
+      </View>
 
       {/* Each part on its own, so Arabic and numbers never swap places. */}
       {audience.length ? (

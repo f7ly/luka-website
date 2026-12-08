@@ -28,8 +28,6 @@ export default function Profile() {
     preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); });
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) { router.replace('/account'); return null; }
-  // As the artist, "profile" is the artist's own page.
-  if (me.artist) { router.replace({ pathname: '/artist', params: { id: String(me.artist.id) } }); return null; }
 
   return (
     <Page inTabs={false} top={false}>
@@ -71,7 +69,7 @@ export default function Profile() {
         </View>
       </LinearGradient>
 
-      {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(account.listener.avatar)} hasUsername={Boolean(account.listener.username)} /> : null}
+      {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(me.artist?.id || account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(account.listener.avatar)} hasUsername={Boolean(account.listener.username)} /> : null}
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
         <T weight="bold" size={20}>{t('playlists')}</T>
         <Press onPress={() => router.push('/profile-playlists')} hitSlop={8} style={[row, { gap: 6 }]}><Icon name="pencil" size={15} color={colors.muted} /><T muted weight="bold" size={13}>{t('manage')}</T></Press>
