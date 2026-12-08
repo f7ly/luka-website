@@ -45,7 +45,7 @@
           "bitmoji-sdk",
           "itms-apps"
         ],
-        "FacebookAppID": "133279779256753",
+        "FacebookAppID": "1721771242996080",
         "SCSDKClientId": "03b0474c-da49-4f45-810d-8d55d3b3e307"
       },
       "associatedDomains": [
@@ -111,7 +111,7 @@
         "projectId": ""
       },
       "mediaBase": "https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/",
-      "instagramAppId": "133279779256753"
+      "instagramAppId": "1721771242996080"
     },
     "web": {
       "bundler": "metro",
