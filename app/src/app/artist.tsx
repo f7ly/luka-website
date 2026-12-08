@@ -97,7 +97,7 @@ export default function Artist() {
             badge with "Verified by LuKaMusic". */}
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: 14, gap: 6 }}>
           {/* The name on one line, the badge beside it, centred on the name's height. */}
-          <View style={[row, { alignItems: 'center', gap: Math.round(nameSize * 0.22) }]}>
+          <View style={[row, { alignItems: 'center', gap: Math.round(nameSize * 0.12) }]}>
             <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ flexShrink: 1, color: '#fff', lineHeight: Math.round(nameSize * 1.25), textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
               {artist.name}
             </T>

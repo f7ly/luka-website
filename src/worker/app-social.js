@@ -174,15 +174,17 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
 
   // Who you follow: artists and people (and which people follow you back).
   if (path === '/api/app/s/following' && method === 'GET') {
-    const [artists, out, back] = await Promise.all([
+    const [artists, out, back, runs] = await Promise.all([
       db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc').catch(() => []),
       db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&order=created_at.desc').catch(() => []),
       db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me).catch(() => []),
+      db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0').catch(() => []),
     ]);
+    const own = new Set(nums(runs, 'id'));
     const ids = nums(out, 'followee_id');
     const who = await people(ids);
     const backs = new Set(nums(back, 'follower_id'));
-    return reply({ artists: nums(artists, 'artist_id'), people: ids.map((id) => who.get(id)).filter(Boolean).map((p) => ({ ...p, followsBack: backs.has(p.id) })) });
+    return reply({ artists: nums(artists, 'artist_id').filter((x) => !own.has(x)), people: ids.map((id) => who.get(id)).filter(Boolean).map((p) => ({ ...p, followsBack: backs.has(p.id) })) });
   }
 
   // Your uploads, private ones too.

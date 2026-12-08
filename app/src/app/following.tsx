@@ -55,7 +55,7 @@ export default function Following() {
           </Press>
         ))}
         {people.map((p) => (
-          <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => router.push({ pathname: '/person', params: { id: String(p.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+          <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => ((p as any).artistId ? router.push({ pathname: '/artist', params: { id: String((p as any).artistId) } }) : router.push({ pathname: '/person', params: { id: String(p.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} /> : null}</View>

@@ -51,7 +51,10 @@ export default function PeopleList() {
         {people === null ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : null}
         {people !== null && !people.length && !artists.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{kind === 'following' ? t('noFollowingYet') : t('noFollowersYet')}</T> : null}
         {artists.map((a) => line('a' + a.id, a.name, (a.username ? '@' + a.username + ' · ' : '') + t('artistLabel'), a.avatar || a.cover, a.verified || a.owner, () => router.push({ pathname: '/artist', params: { id: String(a.id) } }), a.owner))}
-        {(people || []).map((p) => line('p' + p.id, p.name, (p.username ? '@' + p.username + ' · ' : '') + t('listenerLabel'), p.avatar, p.verified, () => (p.id === account.listener?.id ? router.push('/profile') : router.push({ pathname: '/person', params: { id: String(p.id) } }))))}
+        {(people || []).map((p: any) => line('p' + p.id, p.name, (p.username ? '@' + p.username + ' · ' : '') + (p.artistId ? t('artistLabel') : t('listenerLabel')), p.avatar, p.verified, () => (
+          p.id === account.listener?.id ? router.push('/profile')
+            : p.artistId ? router.push({ pathname: '/artist', params: { id: String(p.artistId) } })
+            : router.push({ pathname: '/person', params: { id: String(p.id) } })), p.owner))}
       </ScrollView>
     </View>
   );

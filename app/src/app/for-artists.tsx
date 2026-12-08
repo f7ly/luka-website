@@ -108,7 +108,7 @@ export default function ForArtists() {
             <View style={{ alignItems: 'center', gap: 12 }}>
               <T muted size={14}>{t('joiningAs')}</T>
               <Avatar name={artist.name} uri={artist.avatar || undefined} size={120} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={26}>{artist.name}</T>
                 {artist.verified ? <VerifiedBadge size={20} owner={artist.owner} /> : null}
               </View>
