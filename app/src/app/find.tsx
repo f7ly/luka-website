@@ -24,6 +24,8 @@ const normal = (text: string) => text.toLowerCase()
   .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه')
   .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  // Quote marks inside a word are part of it (Alsa"a, Alsa'a, Alsa”a → alsaa), not a space.
+  .replace(/(\p{L})[’'`"“”‘´ʼ]+(?=\p{L})/gu, '$1')
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 // "الماجد" and "ماجد" are the same word for searching.
 const bare = (word: string) => (word.length > 4 && word.startsWith('ال') ? word.slice(2) : word);
@@ -121,7 +123,8 @@ export default function Find() {
 
   // Typing stays smooth: the search itself runs a beat behind the keyboard.
   const q = normal(useDeferredValue(query));
-  const words = q ? q.split(' ') : [];
+  // One-letter words say nothing on their own ("a", "و") unless that's all that was typed.
+  const words = q ? (q.split(' ').filter((w) => w.length > 1).length ? q.split(' ').filter((w) => w.length > 1) : q.split(' ')) : [];
   // Everything is made searchable once, not on every key press (this is what made typing stick).
   const index = useMemo(() => ({
     artists: catalog.artists.map((a) => { const name = normal(a.name); const tokens = name.split(' '); return { a, name, tokens, sounds: tokens.map(sound) }; }),
@@ -175,7 +178,9 @@ export default function Find() {
     if (!q) return [];
     // Ranking, like Spotify: the matching artist's own songs first (when you typed an artist's name),
     // then titles that start with what you typed, then any title or artist that contains it.
-    const top = new Set(artistHits.slice(0, 1).map((a) => a.id));
+    // Only an artist whose name was really typed (not a near spelling) brings their songs up.
+    const strong = index.artists.find((e) => e.a.id === artistHits[0]?.id);
+    const top = new Set(strong && fit(strong.name, strong.tokens, words) >= words.length * 3 ? [strong.a.id] : []);
     const scored: { x: Track; s: number }[] = [];
     for (const e of index.tracks) {
       const s = fit(e.all, e.tokens, words, e.sounds, wordSounds);
