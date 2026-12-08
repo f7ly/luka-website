@@ -27,6 +27,11 @@ export default function Artist() {
   const insets = useSafeAreaInsets();
   const row = useRow();
   const { id } = useLocalSearchParams<{ id?: string }>();
+  // A listener's uploads page is that listener: their profile opens instead (like SoundCloud).
+  const uploader = catalog.artistOf({ artistId: Number(id) } as any);
+  useEffect(() => {
+    if (uploader.listenerPage && uploader.id === Number(id) && uploader.personId) router.replace({ pathname: '/person', params: { id: String(uploader.personId) } });
+  }, [uploader.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const artist = catalog.artists.find((a) => String(a.id) === id) ?? catalog.artist;
   const songs = catalog.tracks.filter((item) => item.artistId === artist.id || (!item.artistId && artist === catalog.artist));
   // Like Spotify: popular songs from the channel, and the artist's releases (YouTube Music / Topic) in their own row.
