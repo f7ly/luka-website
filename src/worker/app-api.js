@@ -805,19 +805,23 @@ export async function handleAppApi(request, env, url, ctx) {
         request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
       ]);
       if (!person) return fail('Not found.', 404);
-      const [lists, followers, followingPeople, followingArtists, mine] = await Promise.all([
+      // An account that runs an artist page: the page's followers count as theirs, and following their
+      // own page doesn't count.
+      const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
+      const [lists, followers, followingPeople, followingArtists, mine, pageFans] = await Promise.all([
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
         db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
-        db.select('app_follows', 'select=artist_id&listener_id=eq.' + id).then((r) => (r || []).length).catch(() => 0),
+        db.select('app_follows', 'select=artist_id&listener_id=eq.' + id).then((r) => (r || []).filter((x) => !runs.includes(Number(x.artist_id))).length).catch(() => 0),
         viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
+        runs.length ? db.select('app_follows', 'select=listener_id&artist_id=in.(' + runs.join(',') + ')').then((r) => (r || []).filter((x) => Number(x.listener_id) !== id).length).catch(() => 0) : Promise.resolve(0),
       ]);
       // Songs this listener uploaded (their hidden page, like SoundCloud).
       const uploadsPage = (await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').catch(() => []))?.[0];
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
-        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers, following: followingPeople + followingArtists, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
+        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers: followers + pageFans, following: followingPeople + followingArtists, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
       });
     }
@@ -852,16 +856,38 @@ export async function handleAppApi(request, env, url, ctx) {
     const linksMatch = path.match(/^\/api\/app\/people\/(\d+)\/(followers|following)$/);
     if (linksMatch && method === 'GET') {
       const id = Number(linksMatch[1]);
-      const pick = async (ids) => ids.length ? ((await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || []).map((r) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) })) : [];
+      // People, shown as the artist when the account runs an artist page (picture, name, badge).
+      const pick = async (ids) => {
+        if (!ids.length) return [];
+        const [rows, pages] = await Promise.all([
+          db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
+          db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
+        ]);
+        const byId = new Map(rows.map((r) => [Number(r.id), r]));
+        const page = new Map(pages.map((a) => [Number(a.account_id), a]));
+        return ids.map((pid) => {
+          const r = byId.get(pid);
+          if (!r) return null;
+          const a = page.get(pid);
+          return a
+            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
+            : { id: pid, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
+        }).filter(Boolean);
+      };
+      const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
       if (linksMatch[2] === 'followers') {
-        const rows = (await db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id + '&order=created_at.desc&limit=500')) || [];
-        return reply({ people: await pick(rows.map((r) => Number(r.follower_id))), artists: [] });
+        const [rows, fans] = await Promise.all([
+          db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []),
+          runs.length ? db.select('app_follows', 'select=listener_id&artist_id=in.(' + runs.join(',') + ')&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []) : Promise.resolve([]),
+        ]);
+        const ids = [...new Set([...rows.map((r) => Number(r.follower_id)), ...fans.map((r) => Number(r.listener_id))])].filter((x) => x !== id);
+        return reply({ people: await pick(ids), artists: [] });
       }
       const [people, artists] = await Promise.all([
         db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []),
         db.select('app_follows', 'select=artist_id&listener_id=eq.' + id + '&limit=500').then((r) => r || []).catch(() => []),
       ]);
-      return reply({ people: await pick(people.map((r) => Number(r.followee_id))), artists: artists.map((r) => Number(r.artist_id)) });
+      return reply({ people: await pick(people.map((r) => Number(r.followee_id))), artists: artists.map((r) => Number(r.artist_id)).filter((x) => !runs.includes(x)) });
     }
 
     if (path.startsWith('/api/app/device/accounts/') && method === 'DELETE') {
@@ -1142,7 +1168,7 @@ export async function handleAppApi(request, env, url, ctx) {
         }
         // Only what the artist uploaded can be deleted (YouTube ones can be hidden).
         if (!studioMatch[3] && method === 'DELETE') {
-          if (own.youtube_id) return fail('Frequencies from YouTube can be hidden, not deleted.', 400);
+          if (own.youtube_id) return fail('Trdd from YouTube can be hidden, not deleted.', 400);
           await db.remove('app_tracks', 'id=eq.' + tid, { returning: false });
           return reply({ ok: true });
         }

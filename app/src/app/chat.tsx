@@ -96,8 +96,10 @@ export default function Chat() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <Press onPress={() => person && (person.artistId ? router.push({ pathname: '/artist', params: { id: String(person.artistId) } }) : router.push({ pathname: '/person', params: { id: String(person.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
           <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={36} />
-          <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
-          {person?.verified ? <VerifiedBadge size={14} owner={person.owner} /> : null}
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, flexShrink: 1 }}>
+            <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
+            {person?.verified ? <VerifiedBadge size={14} owner={person.owner} /> : null}
+          </View>
         </Press>
         <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('reportChat')} />
         {menu ? (

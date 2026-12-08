@@ -49,7 +49,7 @@ export default function PersonScreen() {
           <PictureGlow uri={person?.avatar} />
           {person ? <Avatar name={person.name} uri={person.avatar} size={150} /> : <View style={{ width: 150, height: 150 }} />}
           {person ? (
-            <View style={[row, { gap: 8, paddingHorizontal: 24 }]}>
+            <View style={[row, { gap: 5, paddingHorizontal: 24 }]}>
               <T weight="bold" size={28} numberOfLines={2} style={{ textAlign: 'center', flexShrink: 1 }}>{person.name}</T>
               {person.verified ? <VerifiedBadge size={20} /> : null}
             </View>

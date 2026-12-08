@@ -197,7 +197,7 @@ export function VerifiedBadge({ size = 18, owner = false }: { size?: number; onI
   const fill = owner ? (colors.dark ? '#fff' : '#111') : '#3d97f5';
   const corner = leaf * 0.14;
   return (
-    <View style={{ width: box, height: box, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
+    <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
       {[0, 30, 60].map((turn) => (
         <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
       ))}
