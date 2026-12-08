@@ -771,7 +771,7 @@ export default {
         if (path.startsWith('/api/app/')) {
           const done = await handleAppApi(request, env, url, ctx);
           // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
-          if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
+          if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|s\/edit|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
           return done;
         }
         const appShare = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
@@ -995,7 +995,7 @@ export default {
       if (path.startsWith('/api/app/')) {
         const done = await handleAppApi(request, env, url, ctx);
         // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
-        if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
+        if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
         return done;
       }
       // A frequency shared from the app.

@@ -1,0 +1,260 @@
+// Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
+// a listener's insights and uploads (private songs too), and who they follow.
+import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
+
+const reply = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+});
+const fail = (message, status = 400) => reply({ error: message }, status);
+const text = (value, max) => String(value ?? '').trim().slice(0, max);
+async function body(request) { try { return await request.json(); } catch { return {}; } }
+const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
+const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
+
+export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
+  const path = url.pathname;
+  if (!path.startsWith('/api/app/s/') || path === '/api/app/s/import') return null;
+  const method = request.method;
+  const mediaUrl = (v) => media(env, url, v);
+  const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+  const me = viewer ? Number(viewer.id) : 0;
+  const people = async (ids) => {
+    const list = [...new Set(ids)].filter(Boolean);
+    if (!list.length) return new Map();
+    const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').catch(() => [])) || [];
+    return new Map(rows.map((p) => [Number(p.id), { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }]));
+  };
+  const alert = (to, title, message) => (to && to !== me ? db.insert('app_alerts', { title, body: message.slice(0, 140), listener_id: to }, { returning: false }).catch(() => {}) : null);
+
+  // ---------- Open to everyone ----------
+
+  // A song's numbers: plays, likes, comments and reposts (and whether you reposted it).
+  const trackX = path.match(/^\/api\/app\/s\/track\/(\d+)$/);
+  if (trackX && method === 'GET') {
+    const tid = Number(trackX[1]);
+    const [plays, likes, comments, reposts, mine] = await Promise.all([
+      db.select('app_track_listens', 'select=track_id&track_id=eq.' + tid + '&limit=200000').then((r) => (r || []).length).catch(() => 0),
+      db.select('app_likes', 'select=listener_id&item_id=eq.' + tid + '&limit=100000').then((r) => (r || []).length).catch(() => 0),
+      db.select('app_comments', 'select=id&track_id=eq.' + tid + '&limit=100000').then((r) => (r || []).length).catch(() => 0),
+      db.select('app_reposts', 'select=listener_id&track_id=eq.' + tid + '&limit=100000').then((r) => r || []).catch(() => []),
+      Promise.resolve(me),
+    ]);
+    return reply({ plays, likes, comments, reposts: reposts.length, reposted: reposts.some((r) => Number(r.listener_id) === mine) });
+  }
+
+  // Comments on a song, newest first (with the second of the song they were written at).
+  const commentsX = path.match(/^\/api\/app\/s\/comments\/(\d+)$/);
+  if (commentsX && method === 'GET') {
+    const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    const who = await people(nums(rows, 'listener_id'));
+    return reply({ comments: rows.map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
+  }
+
+  // A listener's profile extras: about, city, spotlight, likes, reposts and plays of their songs.
+  const personX = path.match(/^\/api\/app\/s\/person\/(\d+)$/);
+  if (personX && method === 'GET') {
+    const pid = Number(personX[1]);
+    const [row, likes, reposts, page] = await Promise.all([
+      db.select('app_listeners', 'select=bio,city,spotlight&id=eq.' + pid + '&limit=1').then((r) => r?.[0]).catch(() => null),
+      db.select('app_likes', 'select=item_id&listener_id=eq.' + pid + '&order=created_at.desc&limit=50').catch(() => []),
+      db.select('app_reposts', 'select=track_id&listener_id=eq.' + pid + '&order=created_at.desc&limit=50').catch(() => []),
+      db.select('app_artists', 'select=id&account_id=eq.' + pid + '&listener_page=eq.1&limit=1').then((r) => r?.[0]).catch(() => null),
+    ]);
+    // Plays of each of their songs (for Top tracks).
+    let plays = {};
+    if (page) {
+      const songs = (await db.select('app_tracks', 'select=id&artist_id=eq.' + Number(page.id) + '&limit=500').catch(() => [])) || [];
+      const ids = nums(songs, 'id');
+      if (ids.length) {
+        const rows = (await db.select('app_track_listens', 'select=track_id&track_id=in.(' + ids.join(',') + ')&limit=200000').catch(() => [])) || [];
+        for (const r of rows) plays[r.track_id] = (plays[r.track_id] || 0) + 1;
+      }
+    }
+    return reply({ bio: row?.bio || '', city: row?.city || '', spotlight: Array.isArray(row?.spotlight) ? row.spotlight.map(Number) : [], likes: nums(likes, 'item_id'), reposts: nums(reposts, 'track_id'), plays });
+  }
+
+  // A private song opened from its link.
+  const privateX = path.match(/^\/api\/app\/s\/private\/(\d+)$/);
+  if (privateX && method === 'GET') {
+    const code = text(url.searchParams.get('k'), 40);
+    const row = code ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + '&id=eq.' + Number(privateX[1]) + '&private_code=eq.' + encodeURIComponent(code) + '&limit=1').catch(() => []))?.[0] : null;
+    if (!row) return fail('This link is private or expired.', 404);
+    return reply({ track: row });
+  }
+
+  // ---------- Signed in ----------
+  if (!me) return fail('Sign in first.', 401);
+
+  if (commentsX && method === 'POST') {
+    const tid = Number(commentsX[1]);
+    const data = await body(request);
+    const message = text(data.body, 500);
+    if (!message) return fail('Write a comment.');
+    const open = (await db.select('app_tracks', 'select=allow_comments&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
+    if (open && !Number(open.allow_comments)) return fail('Comments are off for this track.', 403);
+    const recent = (await db.select('app_comments', 'select=id&listener_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
+    if (recent.length >= 6) return fail('Slow down a little.', 429);
+    const at = Number.isFinite(Number(data.at)) ? Math.max(0, Math.floor(Number(data.at))) : null;
+    await db.insert('app_comments', { track_id: tid, listener_id: me, body: message, at_seconds: at }, { returning: false });
+    // The song's owner hears about it (a listener's upload, or the artist's account).
+    const owner = (await db.select('app_tracks', 'select=title,artist_id&id=eq.' + tid + '&limit=1').catch(() => []))?.[0];
+    const page = owner ? (await db.select('app_artists', 'select=account_id&id=eq.' + Number(owner.artist_id) + '&limit=1').catch(() => []))?.[0] : null;
+    await alert(Number(page?.account_id), viewer.name, '💬 ' + message);
+    return reply({ ok: true });
+  }
+  const commentDel = path.match(/^\/api\/app\/s\/comments\/c\/(\d+)$/);
+  if (commentDel && method === 'DELETE') {
+    const c = (await db.select('app_comments', 'select=id,listener_id,track_id&id=eq.' + Number(commentDel[1]) + '&limit=1').catch(() => []))?.[0];
+    if (!c) return fail('Not found.', 404);
+    // Yours, or one on your own song.
+    let allowed = Number(c.listener_id) === me;
+    if (!allowed) {
+      const page = await studioArtistOf(db, me);
+      const owned = page ? (await db.select('app_tracks', 'select=id&id=eq.' + Number(c.track_id) + '&artist_id=eq.' + Number(page.id) + '&limit=1').catch(() => []))?.[0] : null;
+      allowed = Boolean(owned);
+    }
+    if (!allowed) return fail('Not allowed.', 403);
+    await db.remove('app_comments', 'id=eq.' + Number(c.id), { returning: false });
+    return reply({ ok: true });
+  }
+
+  const repostX = path.match(/^\/api\/app\/s\/reposts\/(\d+)$/);
+  if (repostX && (method === 'POST' || method === 'DELETE')) {
+    const tid = Number(repostX[1]);
+    if (method === 'POST') await db.upsert('app_reposts', [{ listener_id: me, track_id: tid }], { onConflict: 'listener_id,track_id', returning: false });
+    else await db.remove('app_reposts', 'listener_id=eq.' + me + '&track_id=eq.' + tid, { returning: false });
+    return reply({ ok: true });
+  }
+
+  // Edit track (like SoundCloud): info, privacy, schedule, advanced and permissions of your own song.
+  const editX = path.match(/^\/api\/app\/s\/edit\/(\d+)$/);
+  if (editX) {
+    const page = await studioArtistOf(db, me);
+    const fields = 'id,title,description,genre,caption,record_label,explicit,allow_comments,allow_downloads,private,private_code,publish_at,artwork_url,released_at';
+    const own = page ? (await db.select('app_tracks', 'select=' + fields + '&id=eq.' + Number(editX[1]) + '&artist_id=eq.' + Number(page.id) + '&limit=1').catch(() => []))?.[0] : null;
+    if (!own) return fail('Not found.', 404);
+    if (method === 'GET') return reply({ track: { ...own, artwork_url: mediaUrl(own.artwork_url || '') } });
+    if (method === 'PATCH') {
+      const data = await body(request);
+      const patch = {};
+      if (data.title !== undefined) { const v = text(data.title, 200); if (!v) return fail('Write the title.'); patch.title = v; }
+      for (const [k, max] of [['description', 4000], ['genre', 40], ['caption', 300], ['record_label', 120]]) if (data[k] !== undefined) patch[k] = text(data[k], max);
+      for (const k of ['explicit', 'allow_comments', 'allow_downloads']) if (data[k] !== undefined) patch[k] = data[k] ? 1 : 0;
+      if (data.private !== undefined) {
+        patch.private = data.private ? 1 : 0;
+        if (data.private && !own.private_code) patch.private_code = Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
+      }
+      if (data.publish_at !== undefined) { const at = data.publish_at ? new Date(data.publish_at) : null; patch.publish_at = at && at.getTime() > Date.now() ? at.toISOString() : null; }
+      if (data.released_at !== undefined) patch.released_at = data.released_at ? String(data.released_at).slice(0, 10) : null;
+      await db.update('app_tracks', 'id=eq.' + Number(own.id), patch, { returning: false });
+      return reply({ ok: true, private_code: patch.private_code || own.private_code || null });
+    }
+  }
+
+  // Your profile: about, city and up to five pinned songs (Spotlight).
+  if (path === '/api/app/s/profile' && method === 'PATCH') {
+    const data = await body(request);
+    const patch = {};
+    if (data.bio !== undefined) patch.bio = text(data.bio, 300);
+    if (data.city !== undefined) patch.city = text(data.city, 60);
+    if (data.spotlight !== undefined) patch.spotlight = (Array.isArray(data.spotlight) ? data.spotlight : []).map(Number).filter(Boolean).slice(0, 5);
+    if (Object.keys(patch).length) await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
+    return reply({ ok: true });
+  }
+
+  // Who you follow: artists and people (and which people follow you back).
+  if (path === '/api/app/s/following' && method === 'GET') {
+    const [artists, out, back] = await Promise.all([
+      db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&order=created_at.desc').catch(() => []),
+      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&order=created_at.desc').catch(() => []),
+      db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me).catch(() => []),
+    ]);
+    const ids = nums(out, 'followee_id');
+    const who = await people(ids);
+    const backs = new Set(nums(back, 'follower_id'));
+    return reply({ artists: nums(artists, 'artist_id'), people: ids.map((id) => who.get(id)).filter(Boolean).map((p) => ({ ...p, followsBack: backs.has(p.id) })) });
+  }
+
+  // Your uploads, private ones too.
+  if (path === '/api/app/s/uploads' && method === 'GET') {
+    const page = await studioArtistOf(db, me);
+    if (!page) return reply({ tracks: [], pageId: 0 });
+    const rows = (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',private,private_code,published&artist_id=eq.' + Number(page.id) + '&media_url=neq.&order=created_at.desc&limit=500').catch(() => [])) || [];
+    return reply({ tracks: rows, pageId: Number(page.id) });
+  }
+  const privX = path.match(/^\/api\/app\/s\/uploads\/(\d+)\/private$/);
+  if (privX && method === 'PATCH') {
+    const page = await studioArtistOf(db, me);
+    const on = Boolean((await body(request)).private);
+    const own = page ? (await db.select('app_tracks', 'select=id,private_code&id=eq.' + Number(privX[1]) + '&artist_id=eq.' + Number(page.id) + '&limit=1').catch(() => []))?.[0] : null;
+    if (!own) return fail('Not found.', 404);
+    const code = own.private_code || Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
+    await db.update('app_tracks', 'id=eq.' + Number(own.id), { private: on ? 1 : 0, private_code: code }, { returning: false });
+    return reply({ ok: true, code });
+  }
+
+  // Your insights: plays per day over 7, 30 or 90 days (and the period before), likes and comments.
+  if (path === '/api/app/s/insights' && method === 'GET') {
+    const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
+    const page = await studioArtistOf(db, me);
+    const empty = { days, series: Array(days).fill(0), labels: [], plays: 0, before: 0, likes: 0, comments: 0 };
+    if (!page) return reply(empty);
+    const songs = nums((await db.select('app_tracks', 'select=id&artist_id=eq.' + Number(page.id) + '&limit=2000').catch(() => [])) || [], 'id');
+    if (!songs.length) return reply(empty);
+    const list = songs.join(',');
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const [listens, likes, comments] = await Promise.all([
+      db.select('app_track_listens', 'select=day&track_id=in.(' + list + ')&day=gte.' + dayOf(days * 2 - 1) + '&limit=500000').catch(() => []),
+      db.select('app_likes', 'select=item_id&item_id=in.(' + list + ')&created_at=gte.' + encodeURIComponent(since) + '&limit=100000').catch(() => []),
+      db.select('app_comments', 'select=id&track_id=in.(' + list + ')&created_at=gte.' + encodeURIComponent(since) + '&limit=100000').catch(() => []),
+    ]);
+    const labels = Array.from({ length: days }, (_, i) => dayOf(days - 1 - i));
+    const count = new Map();
+    for (const l of listens || []) count.set(l.day, (count.get(l.day) || 0) + 1);
+    const series = labels.map((d) => count.get(d) || 0);
+    const plays = series.reduce((n, v) => n + v, 0);
+    return reply({ days, labels, series, plays, before: (listens || []).length - plays, likes: (likes || []).length, comments: (comments || []).length });
+  }
+
+  // Messages: your conversations (newest first), one conversation, sending, and how many are unread.
+  if (path === '/api/app/s/inbox' && method === 'GET') {
+    const [inbox, sent] = await Promise.all([
+      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
+      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&from_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
+    ]);
+    const last = new Map();
+    for (const m of [...(inbox || []), ...(sent || [])].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+      const other = Number(m.from_id) === me ? Number(m.to_id) : Number(m.from_id);
+      if (!last.has(other)) last.set(other, { ...m, unread: 0 });
+      if (Number(m.to_id) === me && !m.read_at) last.get(other).unread += 1;
+    }
+    const who = await people([...last.keys()]);
+    return reply({ threads: [...last.entries()].map(([other, m]) => ({ person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
+  }
+  if (path === '/api/app/s/unread' && method === 'GET') {
+    const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&limit=1000').catch(() => [])) || [];
+    return reply({ unread: rows.length });
+  }
+  const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
+  if (chatX && method === 'GET') {
+    const other = Number(chatX[1]);
+    const rows = (await db.select('app_messages', 'select=id,from_id,body,track_id,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').catch(() => [])) || [];
+    await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+    const who = await people([other]);
+    return reply({ person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
+  }
+  if (chatX && method === 'POST') {
+    const other = Number(chatX[1]);
+    if (other === me) return fail('Pick someone else.');
+    const data = await body(request);
+    const message = text(data.body, 1000);
+    const track = Number(data.track_id) || null;
+    if (!message && !track) return fail('Write a message.');
+    const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
+    if (recent.length >= 20) return fail('Slow down a little.', 429);
+    await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });
+    await alert(other, viewer.name, message || '🎵');
+    return reply({ ok: true });
+  }
+  return fail('Not found.', 404);
+}

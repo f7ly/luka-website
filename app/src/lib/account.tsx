@@ -7,6 +7,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { API_BASE, ApiError, absolute, api } from './api';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
+import { syncUnread } from './social';
 import { useSettings } from './settings';
 
 export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean };
@@ -78,7 +79,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const newOnProfile = flags.newOnProfile;
   const [token, setToken] = useState<string | null>(null);
   // Listen later and hidden songs follow the account in use.
-  useEffect(() => { syncLists(token); }, [token]);
+  useEffect(() => { syncLists(token); syncUnread(token); }, [token]);
   const [listener, setListener] = useState<Listener | null>(null);
   const [likes, setLikes] = useState<number[]>([]);
   const [follows, setFollows] = useState<number[]>([]);

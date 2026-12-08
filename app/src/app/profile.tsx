@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { Uploads } from '../components/Uploads';
+import { ProfileExtras } from '../components/ProfileExtras';
 import { Avatar, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
@@ -70,6 +71,7 @@ export default function Profile() {
         </View>
       </LinearGradient>
 
+      {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(account.listener.avatar)} hasUsername={Boolean(account.listener.username)} /> : null}
       <Uploads pageId={Number(account.listener?.uploadsPage) || 0} mine />
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
         <T weight="bold" size={20}>{t('playlists')}</T>

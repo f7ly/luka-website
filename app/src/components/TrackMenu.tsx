@@ -5,6 +5,10 @@ import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-nativ
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
 import { toggleHidden, toggleLater, useLists } from '../lib/extras';
+import { usePlayer } from '../lib/player';
+import { toggleRepost } from '../lib/social';
+import { toggleSpotlight } from './ProfileExtras';
+import { downloadSongs, downloadsSupported, isDownloaded, removeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
 import { Cover, Glass, Icon, Press, T, useRow } from './ui';
 
@@ -38,6 +42,10 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const [inPlaylist, setInPlaylist] = useState<number | undefined>();
   const [picking, setPicking] = useState(false);
   const lists = useLists();
+  const player = usePlayer();
+  // Your own song: your listener uploads, or your artist page (artist mode).
+  const owner = track ? catalog.artistOf(track) : null;
+  const mine = Boolean(track && owner && ((owner.listenerPage && owner.personId === Number(account.listener?.id)) || (account.listener?.artist && owner.id === account.listener.artist.id)));
 
   const open = useCallback((next: Track, options?: { playlistId?: number }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(false); }, []);
   const close = () => { setTrack(null); setPicking(false); };
@@ -73,6 +81,13 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                 {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
                 {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
                 {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
+                {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}
+                {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
+                {mine && owner?.listenerPage && action('pin-outline', t('pinTrack'), async () => { close(); const on = await toggleSpotlight(Number(account.listener?.id), track.id, account.token).catch(() => null); if (on !== null) Alert.alert(on ? t('pinTrack') : t('unpinTrack')); })}
+                {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); }); })}
+                {track.kind !== 'video' && track.audioUrl && action('play-forward-outline', t('playNext'), () => { player.addToQueue(track, true); close(); })}
+                {track.kind !== 'video' && track.audioUrl && action('list-outline', t('playLast'), () => { player.addToQueue(track, false); close(); })}
+                {track.kind !== 'video' && action('repeat', t('repost'), async () => { if (!account.listener) { needAccount(); return; } close(); await toggleRepost(track.id, true, account.token).catch(() => {}); Alert.alert(t('reposted')); })}
                 {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                 {track.kind !== 'video' && action(lists.later.includes(track.id) ? 'time' : 'time-outline', lists.later.includes(track.id) ? t('removeListenLater') : t('listenLater'), () => { if (!account.listener) { needAccount(); return; } toggleLater(track.id); close(); })}
                 {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
@@ -88,6 +103,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                   close();
                   toggleHidden(id).then((on) => { if (on) Alert.alert(t('songHidden')); });
                 })}
+                {!inPlayer && track.kind !== 'video' && action('chatbubble-outline', t('viewComments'), () => { close(); player.playList([track], track.id); setTimeout(() => router.push('/player'), 200); })}
                 {action('person-outline', t('goToArtist'), () => {
                   const id = String(catalog.artistOf(track).id);
                   close();

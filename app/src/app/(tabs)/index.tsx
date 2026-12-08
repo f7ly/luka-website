@@ -11,10 +11,12 @@ import { Shelf } from '../../components/Shelf';
 import { RadioCard } from '../../components/RadioCard';
 import { MixCard } from '../../components/MixCard';
 import { HomeExtras } from '../../components/HomeExtras';
+import { startUpload } from '../../lib/upload';
+import { useUnread } from '../../lib/social';
 import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
 import { api } from '../../lib/api';
-import { Avatar, Cover, Glass, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, Cover, Glass, Icon, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer, warmTrack } from '../../lib/player';
@@ -73,6 +75,7 @@ export default function Home() {
   const { t, colors, flags } = useSettings();
   const catalog = useCatalog();
   const account = useAccount();
+  const unread = useUnread();
   const player = usePlayer();
   const row = useRow();
   const [chip, setChip] = useState<Chip>('all');
@@ -230,6 +233,16 @@ export default function Home() {
             </Press>
           ))}
         </ScrollView>
+        {/* Like SoundCloud: upload a song, and your messages (a dot when something is unread). */}
+        {account.listener ? (
+          <>
+            <Press onPress={() => startUpload(account as any, t)} hitSlop={6} scaleTo={0.88}><Icon name="cloud-upload-outline" size={24} /></Press>
+            <Press onPress={() => router.push('/messages')} hitSlop={6} scaleTo={0.88}>
+              <Icon name="chatbubble-outline" size={22} />
+              {unread ? <View style={{ position: 'absolute', top: -2, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: '#f5a04a' }} /> : null}
+            </Press>
+          </>
+        ) : null}
       </View>
     )}>
       {config.notice ? (

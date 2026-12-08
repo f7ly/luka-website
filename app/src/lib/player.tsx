@@ -32,6 +32,8 @@ type Player = {
   recents: { type: 'track' | 'artist'; id: number }[];
   visitArtist: (id: number) => void;
   playList: (tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => void;
+  /** Play next (right after this song) or Play last (end of the queue). */
+  addToQueue: (track: Track, next: boolean) => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
@@ -384,6 +386,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     else ytRef.current?.seek(seconds);
   }, []);
 
+  // Play next / Play last: the song goes into the queue (and into the phone's player when that part
+  // of the queue is already loaded there, so it plays without a gap).
+  const addToQueue = useCallback((track: Track, playNext: boolean) => {
+    if (!queueRef.current.length) { playList([track], track.id); return; }
+    const at = playNext ? indexRef.current + 1 : queueRef.current.length;
+    const list = [...queueRef.current.slice(0, at), track, ...queueRef.current.slice(at)];
+    queueRef.current = list;
+    setQueue(list);
+    const run = runRef.current;
+    const playlist = playlistRef.current;
+    if (modeRef.current === 'file' && playlist && run && at <= run.end + 1 && at > run.start && track.audioUrl) {
+      try { playlist.insert({ uri: localSong(track.audioUrl) || track.audioUrl }, at - run.start); run.end += 1; } catch { /* plays when reached */ }
+    } else if (run && at <= run.end) run.end += 1;
+    Haptics.selectionAsync().catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const next = useCallback(() => {
     const run = runRef.current;
     if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) playlistRef.current.next();
@@ -501,8 +520,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playing: status.playing,
     buffering: status.buffering,
     shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
-    playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
-  }), [recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
+    playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
+  }), [recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   return (
     <PlayerContext.Provider value={value}>
