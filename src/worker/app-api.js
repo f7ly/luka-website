@@ -3,6 +3,7 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
+import { handleSocial } from './app-social.js';
 export { extrasRound };
 
 const SESSION_DAYS = 90;
@@ -182,6 +183,9 @@ export async function handleAppApi(request, env, url, ctx) {
     // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (extra) return extra;
+    // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
+    const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    if (social) return social;
     // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
     // ?after=<id> gives the newer ones; without it, just the newest id (nothing to show yet).
     if (path === '/api/app/alerts' && method === 'GET') {
@@ -683,7 +687,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/catalog' && method === 'GET') {
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
       const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
         db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
         db.select('settings', 'select=key,value&key=in.(app_config)'),
@@ -692,7 +696,7 @@ export async function handleAppApi(request, env, url, ctx) {
       ]);
       // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
       const nowIso = new Date().toISOString();
-      const tracks = pages.flatMap((page) => page || []).filter((t) => !t.early_until || t.early_until < nowIso);
+      const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
       // Monthly listeners in the app (phones that played the artist in the last 28 days).
       const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
       // Listeners' upload pages show as the listener (their current name, picture and @username).
@@ -1007,6 +1011,23 @@ export async function handleAppApi(request, env, url, ctx) {
       const created = await db.insert('app_artists', { name: String(listener.name || 'Listener').slice(0, 60), username: null, avatar_url: listener.avatar_url || '', account_id: me, published: 1, verified: 0, audio_ok: 0, auto_publish: 1, sort_order: 1000, listener_page: 1 });
       const artistId = Number((Array.isArray(created) ? created[0] : created)?.id);
       return reply({ artistId });
+    }
+    // Transfer your faves: a Spotify, Apple Music or Deezer playlist/album link → the ids of its songs
+    // that are in LuKaMusic (matched by title), for a new playlist made by the app.
+    if (path === '/api/app/s/import' && method === 'POST') {
+      const link = String((await body(request)).link || '').trim();
+      const found = /^https:\/\//.test(link) ? await musicLinkSongs(env, link).catch(() => null) : null;
+      if (!found?.songs?.length) return fail('Paste a playlist or album link from Spotify, Apple Music or Deezer.', 400);
+      const ours = await allRows(db, 'app_tracks', 'select=id,title&published=eq.1&media_url=neq.&private=eq.0&order=id.asc');
+      const folded = ours.map((r) => ({ id: Number(r.id), f: foldTitle(r.title) })).filter((r) => r.f.length >= 2);
+      const matched = [];
+      for (const song of found.songs) {
+        const want = foldTitle(song.title);
+        if (want.length < 2) continue;
+        const hit = folded.find((r) => r.f === want) || folded.find((r) => r.f.includes(want) || (r.f.length >= 4 && want.includes(r.f)));
+        if (hit && !matched.includes(hit.id)) matched.push(hit.id);
+      }
+      return reply({ name: String(found.title || '').slice(0, 80), matched: matched.slice(0, 500), total: found.songs.length });
     }
     // LuKa for Artists: link this account to the artist page the invite code belongs to (once).
     if (path === '/api/app/artist/claim' && method === 'POST') {
@@ -1819,8 +1840,11 @@ export async function sharePage(env, url, id) {
   // ?t=83: start from that second (a moment of the song shared from the player).
   const at = Math.max(0, Math.min(36000, Math.floor(Number(url.searchParams.get('t')) || 0)));
   const db = createSupabase(env);
-  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id&published=eq.1&id=eq.' + Number(id) + '&limit=1');
-  const track = rows?.[0];
+  const rows = await db.select('app_tracks', 'select=id,title,artwork_url,media_url,artist_id,color,youtube_id,private,private_code&published=eq.1&id=eq.' + Number(id) + '&limit=1');
+  // A private song opens only with its own link (?k=).
+  const key = String(url.searchParams.get('k') || '').slice(0, 40);
+  const track = rows?.[0] && (!Number(rows[0].private) || (key && key === rows[0].private_code)) ? rows[0] : null;
+  const kq = track && Number(track.private) ? 'k=' + encodeURIComponent(key) : '';
   const artist = track ? (await db.select('app_artists', 'select=name,avatar_url&id=eq.' + Number(track.artist_id) + '&limit=1'))?.[0] : null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const abs = (v) => mediaUrl(env, url, v);
@@ -1855,7 +1879,7 @@ nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{d
 <h1>${esc(title)}</h1><p>${esc(who)}</p>
 ${at ? `<p style="margin-top:10px">من ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}</p>` : ''}
 ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_url))}${at ? '#t=' + at : ''}"></audio>` : ''}
-${track ? `<a class="open" href="luka://track/${Number(track.id)}${at ? '?t=' + at : ''}">افتح في LuKaMusic</a><a href="/track/${Number(track.id)}${at ? '?t=' + at : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
+${track ? `<a class="open" href="luka://track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}">افتح في LuKaMusic</a><a href="/track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
 ${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtube.com/watch?v=${esc(track.youtube_id)}">YouTube Music</a>` : ''}<a href="https://open.spotify.com/search/${encodeURIComponent(title + ' ' + who)}">Spotify</a><a href="https://music.apple.com/search?term=${encodeURIComponent(title + ' ' + who)}">Apple Music</a></nav>` : ''}
 <small>LuKaMusic</small>
 </main>${track ? openAppScript('luka://track/' + Number(track.id) + (at ? '?t=' + at : '')) : ''}</body></html>`;

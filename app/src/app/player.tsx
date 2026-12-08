@@ -3,16 +3,18 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { ActionSheetIOS, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slider } from '../components/Slider';
 import { ShareSheetHost, shade } from '../components/ShareSheet';
 import { CanvasView, Reactions } from '../components/Social';
 import { SongWords } from '../components/TrackExtras';
+import { Comments } from '../components/Comments';
 import { AirPlayButton } from '../../modules/luka-device';
+import { downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
 import { TrackMenuProvider, shareTrack, useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -235,6 +237,8 @@ function PlayerScreenScreen() {
           <View style={{ flexDirection: 'row', gap: 26 }}>
             <Press haptic onPress={() => router.push('/jam')} hitSlop={10} accessibilityLabel={t('jam')}><Icon name={jam.jam ? 'people' : 'people-outline'} size={23} color={jam.jam ? colors.text : dim} /></Press>
             {AirPlayButton ? <AirPlayButton tint={colors.text} style={{ width: 24, height: 24 }} /> : null}
+            {/* Download this song for listening with no internet. */}
+            {downloadsSupported && track.audioUrl ? <DownloadButton url={track.audioUrl} /> : null}
             <Press haptic onPress={() => shareTrack(track)} hitSlop={10} accessibilityLabel={t('share')}><Icon name="share-outline" size={22} /></Press>
             <Press onPress={() => setShowQueue((on) => !on)} hitSlop={10} accessibilityLabel={t('upNext')}><Icon name="list" size={24} color={showQueue ? colors.text : dim} /></Press>
           </View>
@@ -253,6 +257,7 @@ function PlayerScreenScreen() {
         )}
 
         <SongWords track={track} artist={who.name} />
+        <Comments trackId={track.id} />
 
         {fromArtist.length ? (
           <Explore title={t('moreFromMe')} items={fromArtist} onPick={(item) => player.playList(fromArtist, item.id)} />
@@ -375,5 +380,16 @@ export default function PlayerScreen() {
       <PlayerScreenScreen />
       <ShareSheetHost />
     </TrackMenuProvider>
+  );
+}
+
+function DownloadButton({ url }: { url: string }) {
+  useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
+  const [busy, setBusy] = useState(false);
+  const on = isDownloaded(url);
+  return (
+    <Press haptic onPress={async () => { if (on) { removeDownloads([url]); return; } setBusy(true); await downloadSongs([url]); setBusy(false); }} hitSlop={10}>
+      {busy ? <ActivityIndicator size="small" /> : <Icon name={on ? 'arrow-down-circle' : 'arrow-down-circle-outline'} size={23} />}
+    </Press>
   );
 }

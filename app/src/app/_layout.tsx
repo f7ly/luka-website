@@ -102,6 +102,13 @@ function Shell() {
         <Stack.Screen name="shelf" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wrapped" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="equalizer" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="edit-track" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="messages" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="chat" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="insights" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="following" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="uploads" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="playlists" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="jam/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="jam/[code]" options={{ animation: 'none' }} />
         <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />

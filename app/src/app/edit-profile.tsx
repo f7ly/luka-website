@@ -9,6 +9,7 @@ import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { cleanUsername, USERNAME_RULE } from '../lib/usernameCheck';
+import { forgetProfile } from '../components/ProfileExtras';
 import { useSettings } from '../lib/settings';
 
 export default function EditProfile() {
@@ -19,6 +20,10 @@ export default function EditProfile() {
   const me = account.listener;
   const [name, setName] = useState(me?.name || '');
   const [handle, setHandle] = useState(me?.username || '');
+  // Bio and city (like SoundCloud), loaded from the profile.
+  const [bio, setBio] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(null);
+  useEffect(() => { if (me?.id) api<{ bio: string; city: string }>(`/api/app/s/person/${me.id}`, { token: account.token }).then((d) => { setBio((b) => (b === null ? d.bio : b)); setCity((c) => (c === null ? d.city : c)); }).catch(() => {}); }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A picture picked on the phone waits here until Save; '' means "remove".
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,6 +84,7 @@ export default function EditProfile() {
       // The photo goes up behind (it already shows everywhere); only a failure says something.
       if (photo !== null) account.setPhoto(photo).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
       if (name.trim() && name.trim() !== me.name) await account.rename(name.trim());
+      if (bio !== null || city !== null) { await api('/api/app/s/profile', { method: 'PATCH', body: { bio: bio ?? undefined, city: city ?? undefined }, token: account.token }); forgetProfile(me.id); }
       const wanted = wantedHandle;
       if (wanted !== (me.username || '')) {
         if (check === 'taken') throw new Error(t('usernameTaken'));
@@ -140,6 +146,12 @@ export default function EditProfile() {
         {check === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T> : null}
         {check === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T> : null}
         {check === 'invalid' ? <T size={13} muted>{t('usernameRules')}</T> : null}
+        <T muted size={13} style={{ marginTop: 18 }}>{t('cityLabel')}</T>
+        <TextInput value={city ?? ''} onChangeText={setCity} placeholder={t('cityPlaceholder')} placeholderTextColor={colors.faint} maxLength={60}
+          style={{ fontFamily: font.medium, fontSize: 17, color: colors.text, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
+        <T muted size={13} style={{ marginTop: 18 }}>{t('bio')}</T>
+        <TextInput value={bio ?? ''} onChangeText={setBio} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.faint} maxLength={300} multiline
+          style={{ fontFamily: font.medium, fontSize: 16, color: colors.text, paddingVertical: 10, minHeight: 70, borderBottomWidth: 1, borderBottomColor: colors.line, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
       </View>
     </KeyboardAvoidingView>
   );

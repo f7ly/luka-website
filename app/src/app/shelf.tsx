@@ -16,7 +16,7 @@ import { moodEmoji, useLists, type Mood } from '../lib/extras';
 import { useSettings } from '../lib/settings';
 
 export default function ShelfScreen() {
-  const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood' | 'downloads'; m?: string }>();
+  const { kind, m } = useLocalSearchParams<{ kind: 'later' | 'history' | 'mood' | 'downloads' | 'albums'; m?: string }>();
   const { t, colors } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -34,8 +34,9 @@ export default function ShelfScreen() {
   const list: Track[] = kind === 'later' ? pick(lists.later)
     : kind === 'history' ? pick((history || []).map((h) => h.trackId))
     : kind === 'downloads' ? catalog.tracks.filter((x) => isDownloaded(x.audioUrl))
+    : kind === 'albums' ? pick(account.likes).filter((x) => x.fromRelease)
     : catalog.tracks.filter((x) => x.mood === m);
-  const title = kind === 'later' ? t('listenLater') : kind === 'downloads' ? t('downloads') : kind === 'history' ? t('history') : t(('mood_' + m) as any);
+  const title = kind === 'later' ? t('listenLater') : kind === 'albums' ? t('albums') : kind === 'downloads' ? t('downloads') : kind === 'history' ? t('history') : t(('mood_' + m) as any);
   const icon = kind === 'later' ? 'time' : kind === 'downloads' ? 'arrow-down-circle' : 'albums';
 
   const clear = () => Alert.alert(t('clearHistory'), undefined, [
