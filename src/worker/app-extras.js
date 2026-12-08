@@ -254,6 +254,22 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     });
   }
 
+  // Top listeners: who played this artist most (all time), with whether this account follows them.
+  if (part === 'listeners' && method === 'GET') {
+    const rows = (await db.select('app_listener_plays', 'select=listener_id,plays&artist_id=eq.' + aid + '&limit=50000').catch(() => [])) || [];
+    const sum = new Map();
+    for (const r of rows) sum.set(Number(r.listener_id), (sum.get(Number(r.listener_id)) || 0) + Number(r.plays));
+    const top = [...sum.entries()].filter(([who]) => who !== me).sort((a, b) => b[1] - a[1]).slice(0, 20);
+    const ids2 = top.map(([who]) => who);
+    const [people, follows] = ids2.length ? await Promise.all([
+      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids2.join(',') + ')').catch(() => []),
+      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=in.(' + ids2.join(',') + ')').catch(() => []),
+    ]) : [[], []];
+    const byId = new Map((people || []).map((p) => [Number(p.id), p]));
+    const followed = new Set((follows || []).map((f) => Number(f.followee_id)));
+    return reply({ listeners: top.filter(([who]) => byId.has(who)).map(([who, plays]) => { const p = byId.get(who); return { id: who, name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), plays, following: followed.has(who) }; }) });
+  }
+
   // Pre-save countdowns.
   if (part === 'presaves' && !id && method === 'POST') {
     const data = await body(request);

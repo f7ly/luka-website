@@ -13,6 +13,7 @@ import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
 import { StudioTools } from '../components/StudioTools';
+import { TopListeners } from '../components/TopListeners';
 import { PostCard, type Post } from '../components/Social';
 
 type Studio = {
@@ -275,6 +276,7 @@ export default function StudioPage() {
             {stat(t('studioSubscribers'), data.stats.subscribers)}
           </View>
         </View>
+        <TopListeners />
         <View style={{ gap: 12 }}>
           <T weight="bold" size={17}>{t('studioLatest')}</T>
           {!tracks ? <ActivityIndicator color={colors.muted} /> : published.slice(0, 5).map((x) => contentRow(x, true))}

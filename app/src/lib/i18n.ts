@@ -422,6 +422,8 @@ const words = {
   others: ['Others', 'وغيرهم'],
   mixTitle: ['{name} Mix', 'مكس {name}'],
   yourMixes: ['Your mixes', 'مكساتك'],
+  topListeners: ['Top listeners', 'أكثر المستمعين لك'],
+  seeAllShort: ['See all', 'الكل'],
   blackPlayer: ['Plain black player', 'مشغّل أسود'],
   blackPlayerHint: ['No colour from the cover and no Canvas behind the song.', 'بدون ألوان الغلاف وبدون الفيديو ورا الأغنية.'],
   dataSaverMore: ["Data Saver also skips the Canvas videos and doesn't load songs before you play them.", 'توفير البيانات بعد يوقف فيديوهات الخلفية وما يحمّل الأغاني قبل ما تشغّلها.'],
