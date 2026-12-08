@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
 import { ShareSheetHost } from '../components/ShareSheet';
+import { DownloadsSync } from '../lib/downloadSync';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AppLock } from '../components/AppLock';
@@ -135,6 +136,7 @@ export default function RootLayout() {
                   <TrackMenuProvider>
                     {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
                     <ShareSheetHost />
+                    <DownloadsSync />
                     <SwitchOverlay />
                     <AppLock />
                     <WhatsNew />
