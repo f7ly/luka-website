@@ -67,7 +67,9 @@ export function Comments({ trackId }: { trackId: number }) {
       <View style={{ borderRadius: 16, backgroundColor: colors.raised, padding: 14, gap: 12 }}>
         <T weight="bold" size={16}>{t('comments')}{stats?.comments ? ' · ' + stats.comments : ''}</T>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
-          <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={30} />
+          {account.asArtist && account.listener?.artist
+            ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={30} />
+            : <Avatar name={account.listener?.name || '?'} uri={account.listener?.avatar} size={30} />}
           <TextInput value={draft} onChangeText={setDraft} placeholder={t('commentAt', { time: clock(position) })} placeholderTextColor={colors.faint} maxLength={500} returnKeyType="send" onSubmitEditing={send}
             style={{ flex: 1, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' as any }} />
           {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={30} /></Press> : null}
