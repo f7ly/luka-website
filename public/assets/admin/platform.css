@@ -411,7 +411,7 @@ html[dir="rtl"] .switch input:checked:active + span::after { transform: translat
 /* ---------- Modal, toast, command palette, preview ---------- */
 .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: fade .3s ease both; }
 @keyframes fade { from { opacity: 0; } }
-.modal { width: min(760px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; border-radius: var(--r-xl); padding: 0 26px 24px; background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.015) 30%), var(--glass-strong); animation: sheet .5s var(--spring) both; }
+.modal { width: min(760px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; border-radius: var(--r-xl); padding: 0 26px 24px; background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.015) 30%), var(--glass-strong); animation: sheet .5s var(--spring) both; }
 @keyframes sheet { from { opacity: 0; transform: translateY(24px) scale(.96); filter: blur(6px); } }
 .modal-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; margin: 0 -26px 20px; padding: 18px 26px; background: rgba(28,28,31,.82); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-bottom: 1px solid var(--edge); }
 .modal-head h3 { margin: 0; font: 600 21px/1.3 var(--font-display); }
@@ -465,7 +465,10 @@ html[dir="ltr"] .preview-panel { --from: 40px; } html[dir="rtl"] .preview-panel 
   .grid.two, .form-grid { grid-template-columns: 1fr; }
   .panel { padding: 18px; }
   .modal-backdrop { align-items: end; padding: 0; }
-  .modal { width: 100%; max-height: 92vh; border-radius: 28px 28px 0 0; padding: 0 18px 22px; animation-name: up; }
+  /* On phones the browser's bars cover part of 100vh: the sheet fits the visible height (dvh) so its top
+     (the title and the first fields) can always be scrolled to. */
+  .modal-backdrop { height: 100vh; height: 100dvh; }
+  .modal { width: 100%; max-height: 88vh; max-height: calc(100dvh - 16px); border-radius: 28px 28px 0 0; padding: 0 18px 22px; animation-name: up; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   @keyframes up { from { transform: translateY(100%); } }
   .modal-head { margin: 0 -18px 16px; padding: 14px 18px; }
   .preview-stage.is-phone iframe { width: 100%; }
