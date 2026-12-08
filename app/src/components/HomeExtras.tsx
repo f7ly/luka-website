@@ -1,5 +1,6 @@
 // On Home: the song of the day and the moods the artists tagged their songs with.
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
@@ -21,7 +22,20 @@ export function HomeExtras() {
   const key = new Date().toISOString().slice(0, 10) + ':' + (account.token || '');
   const [dayId, setDayId] = useState<number | null>(lastDay?.key === key ? lastDay.id : null);
   useEffect(() => {
-    api<{ trackId: number | null }>('/api/app/x/day', { token: account.token }).then((r) => { lastDay = { key, id: r.trackId }; setDayId(r.trackId); }).catch(() => {});
+    // Today's pick is kept on the phone: it shows the moment Home opens, and is asked for once a day.
+    const saved = 'luka.day.' + key.slice(-24);
+    let live = true;
+    if (lastDay?.key === key) return;
+    AsyncStorage.getItem(saved).then((v) => {
+      if (!live) return;
+      if (v) { const id = Number(v) || null; lastDay = { key, id }; setDayId(id); return; }
+      api<{ trackId: number | null }>('/api/app/x/day', { token: account.token }).then((r) => {
+        lastDay = { key, id: r.trackId };
+        if (live) setDayId(r.trackId);
+        if (r.trackId) AsyncStorage.setItem(saved, String(r.trackId)).catch(() => {});
+      }).catch(() => {});
+    }).catch(() => {});
+    return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = dayId ? catalog.byId(dayId) : undefined;
