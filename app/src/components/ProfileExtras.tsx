@@ -2,16 +2,16 @@
 // Spotlight (up to 5 pinned songs), Top tracks, Reposts and Likes.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { startUpload } from '../lib/upload';
-import { TrackRow } from './TrackRow';
 import { useTrackMenu } from './TrackMenu';
-import { Icon, Press, T, useRow } from './ui';
+import { Cover, Icon, Press, T, useRow } from './ui';
+import { compact } from '../lib/social';
 
 type Extra = { bio: string; city: string; spotlight: number[]; likes: number[]; reposts: number[]; plays: Record<string, number> };
 const cache = new Map<number, Extra>();
@@ -36,15 +36,28 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   const likes = pick(x.likes).slice(0, 5);
   const reposts = pick(x.reposts).slice(0, 5);
   const done = [hasPhoto, Boolean(x.bio), Boolean(x.city), hasUsername, uploads.length > 0];
+  // A song row like SoundCloud: cover, title, who, and ▶ plays.
+  const songRow = (s: Track, list: Track[]) => (
+    <Press key={s.id} onPress={() => player.playList(list, s.id)} onLongPress={() => menu.open(s)} scaleTo={0.98} style={[row, { alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }]}>
+      <Cover uri={s.cover} ratio={s.coverRatio} size={64} radius={6} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T weight="bold" size={15} numberOfLines={1}>{s.title}</T>
+        <T muted size={13} numberOfLines={1}>{catalog.artistOf(s).name}</T>
+        {x.plays[s.id] ? <View style={[row, { alignItems: 'center', gap: 4 }]}><Icon name="play" size={11} color={colors.muted} /><T muted size={12}>{compact(x.plays[s.id])}</T></View> : null}
+      </View>
+      <Press onPress={() => menu.open(s)} hitSlop={10}><Icon name="ellipsis-horizontal" size={20} color={colors.muted} /></Press>
+    </Press>
+  );
   const section = (title: string, list: Track[], all?: () => void) => (list.length ? (
-    <View style={{ marginTop: 18 }}>
+    <View style={{ marginTop: 22 }}>
       <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 4 }]}>
-        <T weight="bold" size={20}>{title}</T>
+        <T weight="bold" size={22}>{title}</T>
         {all ? <Press onPress={all} hitSlop={8}><T weight="bold" size={13}>{t('seeAllShort')}</T></Press> : null}
       </View>
-      {list.map((s) => <TrackRow key={s.id} track={s} list={list} onMenu={menu.open} />)}
+      {list.map((s) => songRow(s, list))}
     </View>
   ) : null);
+  const latest = [...uploads].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
     <View>
@@ -56,13 +69,16 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
         </Press>
       ) : null}
 
-      {uploads.length ? (
+      {uploads.length || true ? (
         <View style={[row, { alignItems: 'center', gap: 16, paddingHorizontal: 16, marginTop: 14 }]}>
+          {mine
+            ? <Press onPress={() => router.push('/edit-profile')} hitSlop={8} style={[row, { alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.faint }]}><Icon name="pencil" size={16} /><T weight="bold" size={14}>{t('editProfile')}</T></Press>
+            : <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(personId) } })} hitSlop={8} style={[row, { alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.faint }]}><Icon name="chatbubble-outline" size={16} /><T weight="bold" size={14}>{t('message')}</T></Press>}
           <View style={{ flex: 1 }} />
-          <Press onPress={() => player.playList(uploads, undefined, { shuffle: true })} hitSlop={8}><Icon name="shuffle" size={26} /></Press>
-          <Press onPress={() => player.playList(uploads, uploads[0].id, { shuffle: false })} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
+          {uploads.length > 1 ? <Press onPress={() => player.playList(uploads, undefined, { shuffle: true })} hitSlop={8}><Icon name="shuffle" size={26} /></Press> : null}
+          {uploads.length ? <Press onPress={() => player.playList(uploads, uploads[0].id, { shuffle: false })} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="play" size={26} color={colors.bg} />
-          </Press>
+          </Press> : null}
         </View>
       ) : null}
 
@@ -92,16 +108,29 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
       ) : null}
 
       {/* Spotlight: up to 5 songs pinned to the top (pin from a song's menu on your profile). */}
-      {spot.length || (mine && uploads.length) ? (
-        <View style={{ marginTop: 18 }}>
-          <T weight="bold" size={20} style={{ paddingHorizontal: 16 }}>{t('spotlight')}</T>
-          {mine && !spot.length ? <T muted size={13} style={{ paddingHorizontal: 16, marginTop: 4 }}>{t('spotlightHint')}</T> : null}
-          {spot.map((s) => <TrackRow key={s.id} track={s} list={spot} onMenu={menu.open} />)}
+      {spot.length || mine ? (
+        <View style={{ marginTop: 22, gap: 10 }}>
+          <T weight="bold" size={22} style={{ paddingHorizontal: 16 }}>{t('spotlight')}</T>
+          {mine ? <T muted size={14} style={{ paddingHorizontal: 16 }}>{t('spotlightHint')}</T> : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
+            {spot.map((s) => (
+              <Press key={s.id} onPress={() => player.playList(spot, s.id)} onLongPress={() => menu.open(s)} style={{ width: 150, gap: 6 }}>
+                <Cover uri={s.cover} size={150} radius={6} />
+                <T weight="bold" size={14} numberOfLines={1}>{s.title}</T>
+              </Press>
+            ))}
+            {mine ? Array.from({ length: Math.max(0, 3 - spot.length) }).map((_, i) => (
+              <Press key={'empty' + i} onPress={() => (uploads.length ? router.push('/uploads') : startUpload(account as any, t))} style={{ width: 150, height: 150, borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="add" size={26} color={colors.muted} />
+              </Press>
+            )) : null}
+          </ScrollView>
         </View>
       ) : null}
-      {section(t('topTracks'), top, uploads.length > 5 ? () => router.push(mine ? '/uploads' : { pathname: '/artist', params: { id: String(pageId) } }) : undefined)}
+      {section(t('topTracks'), top.slice(0, 3), uploads.length > 3 ? () => router.push(mine ? '/uploads' : { pathname: '/shelf', params: { kind: 'page', m: String(pageId) } }) : undefined)}
+      {section(t('allTracks'), latest.slice(0, 3), uploads.length > 3 ? () => router.push(mine ? '/uploads' : { pathname: '/shelf', params: { kind: 'page', m: String(pageId) } }) : undefined)}
       {section(t('reposts'), reposts)}
-      {section(t('likesTitle'), likes)}
+      {section(t('likesTitle'), likes.slice(0, 3), x.likes.length > 3 ? () => router.push({ pathname: '/shelf', params: { kind: 'likes', m: String(personId) } }) : undefined)}
     </View>
   );
 }

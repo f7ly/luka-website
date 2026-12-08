@@ -5,7 +5,6 @@ import { Platform, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { PlaylistArt } from '../components/PlaylistArt';
-import { Uploads } from '../components/Uploads';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { Avatar, GlassIcon, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
@@ -72,7 +71,6 @@ export default function Profile() {
       </LinearGradient>
 
       {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(account.listener.avatar)} hasUsername={Boolean(account.listener.username)} /> : null}
-      <Uploads pageId={Number(account.listener?.uploadsPage) || 0} mine />
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
         <T weight="bold" size={20}>{t('playlists')}</T>
         <Press onPress={() => router.push('/profile-playlists')} hitSlop={8} style={[row, { gap: 6 }]}><Icon name="pencil" size={15} color={colors.muted} /><T muted weight="bold" size={13}>{t('manage')}</T></Press>
