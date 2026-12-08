@@ -2030,6 +2030,29 @@ export async function handleAppAdmin(request, env, url, role) {
       await db.update('app_artists', 'id=eq.' + id, { invite_code: code }, { returning: false });
       return json({ code });
     }
+    // The artist's @username, set from the dashboard with no app rules (length, look-alikes, waiting).
+    // If someone else has it, the dashboard asks first; then they get a new one and this artist takes it.
+    const handleMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)\/username$/);
+    if (handleMatch && request.method === 'POST') {
+      const id = Number(handleMatch[1]);
+      const data = await body(request);
+      const handle = String(data.username || '').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
+      if (!handle) return json({ error: 'Write the username: English letters, numbers, dot or underscore.' }, 400);
+      const artist = (await db.select('app_artists', 'select=id,name,username&id=eq.' + id + '&limit=1'))?.[0];
+      if (!artist) return json({ error: 'Not found.' }, 404);
+      if (String(artist.username || '').toLowerCase() === handle) return json({ ok: true, username: handle });
+      const [people, pages] = await Promise.all([
+        db.select('app_listeners', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&limit=5').catch(() => []),
+        db.select('app_artists', 'select=id,name,username&username=ilike.' + likeHandle(handle) + '&id=neq.' + id + '&limit=5').catch(() => []),
+      ]);
+      const holder = (people || [])[0] ? { kind: 'listener', ...(people[0]) } : (pages || [])[0] ? { kind: 'artist', ...(pages[0]) } : null;
+      if (holder && !data.take) return json({ taken: { kind: holder.kind, name: holder.name, username: holder.username } });
+      for (const p of people || []) await db.update('app_listeners', 'id=eq.' + Number(p.id), { username: await freeUsername(db, p.name + ' ' + Math.floor(Math.random() * 90 + 10)) }, { returning: false });
+      for (const a of pages || []) await db.update('app_artists', 'id=eq.' + Number(a.id), { username: await freeUsername(db, a.name + ' ' + Math.floor(Math.random() * 90 + 10), 'artist') }, { returning: false });
+      await db.update('app_artists', 'id=eq.' + id, { username: handle }, { returning: false });
+      return json({ ok: true, username: handle, moved: (people || []).length + (pages || []).length });
+    }
+
     const artistMatch = path.match(/^\/api\/admin\/app\/artists\/(\d+)(\/sync)?$/);
     if (artistMatch) {
       const id = Number(artistMatch[1]);
