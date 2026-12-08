@@ -42,7 +42,7 @@ export default function Profile() {
           </Press>
           <View style={{ flex: 1, gap: 4 }}>
             {/* The blue badge, when LuKa Studio verified this listener. */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{me.name}</T>
               {me.verified ? <VerifiedBadge size={20} /> : null}
             </View>
