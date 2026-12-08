@@ -92,16 +92,6 @@ export default function Library() {
         </View>
       ) : null}
 
-      {/* Bring your music from Spotify, Apple Music or Deezer: a playlist link becomes a playlist here. */}
-      <Press onPress={need(() => router.push('/playlists?import=1'))} scaleTo={0.99} style={{ margin: 16, marginTop: 24, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T weight="bold" size={17}>💎 {t('transferFaves')}</T>
-          <T muted size={13}>{t('transferHint')}</T>
-        </View>
-        <View style={{ paddingHorizontal: 18, height: 38, borderRadius: 19, backgroundColor: colors.text, justifyContent: 'center' }}>
-          <T weight="bold" size={14} style={{ color: colors.bg }}>{t('import')}</T>
-        </View>
-      </Press>
 
       {!signedIn && (
         <View style={{ margin: 16, padding: 18, borderRadius: 18, backgroundColor: colors.raised, gap: 12 }}>

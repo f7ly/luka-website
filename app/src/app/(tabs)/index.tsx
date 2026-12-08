@@ -16,7 +16,7 @@ import { useUnread } from '../../lib/social';
 import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
 import { api } from '../../lib/api';
-import { Avatar, Cover, Glass, Icon, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
+import { Avatar, Cover, Glass, GlassIcon, Icon, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer, warmTrack } from '../../lib/player';
@@ -213,7 +213,7 @@ export default function Home() {
               : <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />)
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={[row, { gap: 8 }]}>
           {chips.map(([key, label]) => key === 'artists' ? (
             <ArtistsToggle key={key} open={chip === 'artists'} following={onlyFollowing}
               onArtists={() => { if (chip !== 'artists') setChip('artists'); else if (onlyFollowing) setOnlyFollowing(false); else setChip('all'); }}
@@ -236,11 +236,11 @@ export default function Home() {
         {/* Like SoundCloud: upload a song, and your messages (a dot when something is unread). */}
         {account.listener ? (
           <>
-            <Press onPress={() => startUpload(account as any, t)} hitSlop={6} scaleTo={0.88}><Icon name="cloud-upload-outline" size={24} /></Press>
-            <Press onPress={() => router.push('/messages')} hitSlop={6} scaleTo={0.88}>
-              <Icon name="chatbubble-outline" size={22} />
-              {unread ? <View style={{ position: 'absolute', top: -2, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: '#f5a04a' }} /> : null}
-            </Press>
+            <GlassIcon icon="cloud-upload-outline" size={32} iconSize={17} onPress={() => startUpload(account as any, t)} label={t('uploadSong')} />
+            <View>
+              <GlassIcon icon="paper-plane-outline" size={32} iconSize={16} onPress={() => router.push('/messages')} label={t('messages')} />
+              {unread ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#f5a04a', borderWidth: 1.5, borderColor: colors.bg }} /> : null}
+            </View>
           </>
         ) : null}
       </View>

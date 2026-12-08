@@ -24,11 +24,10 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   const player = usePlayer();
   const menu = useTrackMenu();
   const row = useRow();
-  const [x, setX] = useState<Extra | null>(cache.get(personId) || null);
+  const [x, setX] = useState<Extra>(cache.get(personId) || { bio: '', city: '', spotlight: [], likes: [], reposts: [], plays: {} });
   const [more, setMore] = useState(false);
   const [steps, setSteps] = useState(false);
   useEffect(() => { api<Extra>(`/api/app/s/person/${personId}`, { token: account.token }).then((d) => { cache.set(personId, d); setX(d); }).catch(() => {}); }, [personId, account.token]);
-  if (!x) return null;
   const pick = (ids: number[]) => ids.map((id) => catalog.byId(id)).filter((s): s is Track => Boolean(s && s.audioUrl));
   const uploads = pageId ? catalog.tracks.filter((s) => s.artistId === pageId) : [];
   const top = [...uploads].sort((a, b) => (x.plays[b.id] || 0) - (x.plays[a.id] || 0)).slice(0, 5);
@@ -69,11 +68,8 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
         </Press>
       ) : null}
 
-      {uploads.length || true ? (
+      {uploads.length ? (
         <View style={[row, { alignItems: 'center', gap: 16, paddingHorizontal: 16, marginTop: 14 }]}>
-          {mine
-            ? <Press onPress={() => router.push('/edit-profile')} hitSlop={8} style={[row, { alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.faint }]}><Icon name="pencil" size={16} /><T weight="bold" size={14}>{t('editProfile')}</T></Press>
-            : <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(personId) } })} hitSlop={8} style={[row, { alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.faint }]}><Icon name="chatbubble-outline" size={16} /><T weight="bold" size={14}>{t('message')}</T></Press>}
           <View style={{ flex: 1 }} />
           {uploads.length > 1 ? <Press onPress={() => player.playList(uploads, undefined, { shuffle: true })} hitSlop={8}><Icon name="shuffle" size={26} /></Press> : null}
           {uploads.length ? <Press onPress={() => player.playList(uploads, uploads[0].id, { shuffle: false })} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>

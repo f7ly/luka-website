@@ -9,7 +9,7 @@ import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -66,7 +66,8 @@ export default function PersonScreen() {
             </View>
           ) : null}
           {person && account.listener && account.listener.id !== person.id ? (
-            <Press haptic scaleTo={0.94} onPress={async () => {
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Press haptic scaleTo={0.94} onPress={async () => {
               const on = !person.isFollowing;
               setPerson({ ...person, isFollowing: on, followers: Math.max(0, (person.followers || 0) + (on ? 1 : -1)) });
               try { await api(`/api/app/people/${person.id}/follow`, { method: on ? 'PUT' : 'DELETE', token: account.token }); }
@@ -74,11 +75,8 @@ export default function PersonScreen() {
             }} style={{ paddingHorizontal: 22, height: 34, borderRadius: 17, borderWidth: 1, borderColor: person.isFollowing ? colors.faint : colors.text, justifyContent: 'center' }}>
               <T weight="bold" size={14}>{person.isFollowing ? t('following') : t('followArtist')}</T>
             </Press>
-          ) : null}
-          {person && account.listener && account.listener.id !== person.id ? (
-            <Press haptic scaleTo={0.94} onPress={() => router.push({ pathname: '/chat', params: { id: String(person.id) } })} style={{ marginTop: 8, paddingHorizontal: 22, height: 34, borderRadius: 17, backgroundColor: colors.raised, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Icon name="chatbubble-outline" size={15} /><T weight="bold" size={14}>{t('message')}</T>
-            </Press>
+              <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => router.push({ pathname: '/chat', params: { id: String(person.id) } })} label={t('message')} />
+            </View>
           ) : null}
         </LinearGradient>
 

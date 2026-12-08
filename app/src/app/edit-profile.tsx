@@ -2,7 +2,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhotoCropper, type Picked } from '../components/PhotoCropper';
 import { Avatar, GlassIcon, GlassText, Press, T, useRow } from '../components/ui';
@@ -109,6 +109,7 @@ export default function EditProfile() {
         <GlassText label={t('save')} onPress={save} busy={busy} color={colors.accent === '#ffffff' || colors.accent === '#fff' ? colors.text : colors.accent} />
       </View>
 
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 260 }}>
       <View style={{ alignItems: 'center', marginTop: 28, gap: 14 }}>
         <Press onPress={changePhoto} scaleTo={0.95}>
           <Avatar name={name || me.name} uri={shown || undefined} size={150} />
@@ -153,6 +154,7 @@ export default function EditProfile() {
         <TextInput value={bio ?? ''} onChangeText={setBio} placeholder={t('bioPlaceholder')} placeholderTextColor={colors.faint} maxLength={300} multiline
           style={{ fontFamily: font.medium, fontSize: 16, color: colors.text, paddingVertical: 10, minHeight: 70, borderBottomWidth: 1, borderBottomColor: colors.line, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
