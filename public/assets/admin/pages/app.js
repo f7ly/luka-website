@@ -545,7 +545,7 @@ async function saveArtist(form) {
     const answer = await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle } });
     if (answer.taken) {
       const who = answer.taken.name + ' (@' + answer.taken.username + ')';
-      if (!confirm(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }))) throw new Error(t('The username was not changed.'));
+      if (!(await confirmAction(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }), { label: t('Take it') }))) throw new Error(t('The username was not changed.'));
       await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle, take: true } });
     }
   }
