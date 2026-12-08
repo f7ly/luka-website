@@ -526,7 +526,7 @@ async function saveLink(form) {
 async function saveArtist(form) {
   const status = form.querySelector('[data-status]');
   const values = formValues(form);
-  const record = { audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
+  const record = { username: form.elements.username ? String(values.username || '') : undefined, audio_ok: form.elements.audio_ok?.checked ? 1 : 0, owner: form.elements.owner?.checked ? 1 : 0, verified: form.elements.verified?.checked ? 1 : 0, auto_publish: form.elements.auto_publish?.checked ? 1 : 0, name: String(values.name || '').trim(), channel_url: String(values.channel_url || '').trim(), topic_url: String(values.topic_url || '').trim(), spotify_url: String(values.spotify_url || '').trim(), bio: values.bio, avatar_url: values.avatar_url, cover_url: values.cover_url, sort_order: Number(values.sort_order) || 0, published: Number(values.published) ? 1 : 0 };
   if (!record.channel_url && !record.topic_url && !record.spotify_url) throw new Error(t('Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.'));
   if (record.spotify_url && !/(open\.spotify\.com\/(intl-[a-z]{2}\/)?artist\/[A-Za-z0-9]{22})|(music\.apple\.com\/.*artist\/.*\d{4,})|(deezer\.com\/([a-z]{2}\/)?artist\/\d+)/.test(record.spotify_url)) throw new Error(t('Use the artist\'s Spotify, Apple Music or Deezer link.'));
   const badLink = (text) => text && text.split(/\s+/).some((l) => !/^https:\/\/((www|m|music)\.)?youtube\.com\//.test(l));
@@ -538,16 +538,13 @@ async function saveArtist(form) {
   status.textContent = record.channel_url || record.topic_url ? t('Saving and reading the channel…') : t('Saving…');
   const id = form.dataset.id;
   const result = await api('/api/admin/app/artists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: record });
-  // A changed @username: no app rules from here; if someone has it, ask before taking it.
-  const handle = String(values.username ?? '').trim().replace(/^@+/, '');
-  if (id && handle && handle !== String(form.querySelector('[name=username]')?.defaultValue || '').replace(/^@+/, '')) {
-    status.textContent = t('Saving the username…');
-    const answer = await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle } });
-    if (answer.taken) {
-      const who = answer.taken.name + ' (@' + answer.taken.username + ')';
-      if (!(await confirmAction(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }), { label: t('Take it') }))) throw new Error(t('The username was not changed.'));
+  // The @username went with the save (no app rules from here). Someone else has it: ask, then take it.
+  if (id && result.taken) {
+    const who = result.taken.name + ' (@' + result.taken.username + ')';
+    const handle = String(values.username || '').trim().replace(/^@+/, '');
+    if (await confirmAction(t('@{u} belongs to {who}. Take it? They get a new username.', { u: handle, who }), { label: t('Take it') })) {
       await api(`/api/admin/app/artists/${id}/username`, { method: 'POST', body: { username: handle, take: true } });
-    }
+    } else toast(t('The username was not changed.'));
   }
   closeModal();
   const sp = result.spotify;
