@@ -77,6 +77,26 @@ function fit(text: string, tokens: string[], words: string[], sounds?: string[],
   return total;
 }
 
+// The song's own name from a long title: "اسماعيل مبارك - شوق (فيديوكليب) | البوم شوق 2014" → "شوق".
+// Splits on | and dashes, drops the parts that are only the artist's name, and the usual extras
+// (live, concert, video clip, exclusive, years, brackets).
+const EXTRA = /\b(official|music|video|clip|lyrics?|live|concert|audio|hd|4k|exclusive|cover|remix|version|session|feat|ft)\b|فيديو ?كليب|فيديوكليب|كليب|حصري[اًا]?|حصريا|حفل[هة]?|حفلة|جلس[هة]|موسم|البوم|النسخ[هة] الاصلي[هة]|اوديو|مباشر|لايف|كاريوكي|\b(19|20)\d\d\b/g;
+function songNames(rawTitle: string, artistName: string) {
+  const who = normal(artistName).split(' ').filter((w) => w.length > 2);
+  const parts = rawTitle.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s*[|｜]\s*|\s+[-–—]\s+|\.{2,}|\s*–\s*/);
+  const out: string[] = [];
+  for (const part of parts) {
+    const n = normal(normal(part).replace(EXTRA, ' '));
+    if (!n) continue;
+    const ws = n.split(' ');
+    // Only the artist's name (in either language): not the song.
+    const plain = (w: string) => bare(w).replace(/^al(?=.{3})/, '');
+    if (ws.filter((w) => w.length > 2).every((w) => who.some((x) => x === w || near(plain(x), plain(w))))) continue;
+    out.push(n);
+  }
+  return out;
+}
+
 type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean };
 
 export default function Find() {
@@ -108,7 +128,7 @@ export default function Find() {
     tracks: catalog.tracks.map((x) => {
       const title = normal(x.title); const who = normal(catalog.artistOf(x).name);
       const tokens = (title + ' ' + who).split(' ');
-      return { x, title, who, all: title + ' ' + who, tokens, titleTokens: title.split(' '), sounds: tokens.map(sound) };
+      return { x, title, who, all: title + ' ' + who, tokens, titleTokens: title.split(' '), sounds: tokens.map(sound), names: songNames(x.title, catalog.artistOf(x).name) };
     }),
   }), [catalog]);
   const wordSounds = useMemo(() => words.map(sound), [q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -161,10 +181,14 @@ export default function Find() {
       const s = fit(e.all, e.tokens, words, e.sounds, wordSounds);
       if (!s) continue;
       // The typed artist's own songs first, then titles that start with it, then titles, then the rest.
-      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0);
+      // The song's own name being exactly what was typed beats everything ("شوق" → the song "شوق"),
+      // then a name that starts with it; the very word beats a near one ("شوق" before "الشوق").
+      const named = e.names.some((n) => n === q) ? 30 : e.names.some((n) => bare(n) === bare(q)) ? 26 : e.names.some((n) => n.startsWith(q + ' ') || bare(n).startsWith(bare(q) + ' ')) ? 10 : 0;
+      const exactWord = words.every((w) => e.titleTokens.includes(w)) ? 2 : 0;
+      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0);
       scored.push({ x: e.x, s: s + bonus });
     }
-    return scored.sort((a, b) => b.s - a.s).slice(0, 40).map((e) => e.x);
+    return scored.sort((a, b) => b.s - a.s).slice(0, 80).map((e) => e.x);
   }, [q, index, artistHits]); // eslint-disable-line react-hooks/exhaustive-deps
   // Word suggestions under the box: names and titles that begin with (or contain) what you typed.
   const suggestions = useMemo(() => {
