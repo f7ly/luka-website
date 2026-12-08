@@ -7,7 +7,6 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
-import { Uploads } from '../components/Uploads';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge } from '../components/ui';
@@ -87,7 +86,6 @@ export default function PersonScreen() {
         {failed ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('somethingWrong')}</T> : null}
 
         {person ? <ProfileExtras personId={person.id} pageId={person.uploadsPage || 0} mine={Number(account.listener?.id) === Number(person.id)} hasPhoto={Boolean(person.avatar)} hasUsername={Boolean(person.username)} /> : null}
-        {person?.uploadsPage ? <Uploads pageId={person.uploadsPage} mine={Number(account.listener?.id) === Number(person.id)} /> : null}
         {person ? (
           <View style={{ paddingTop: 6 }}>
             <T weight="bold" size={20} style={{ paddingHorizontal: 16, marginBottom: 8 }}>{t('publicPlaylists')}</T>

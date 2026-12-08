@@ -496,7 +496,7 @@ const words = {
   stepUsername: ['Pick a username', 'اختر يوزر'],
   stepUpload: ['Upload your first track', 'ارفع أول أغنية'],
   spotlight: ['Spotlight', 'المثبتة'],
-  spotlightHint: ['Pin up to 5 of your tracks to the top of your profile.', 'ثبّت لين 5 من أغانيك فوق بروفايلك.'],
+  spotlightHint: ['Pin your gems to your profile (from a song\'s menu).', 'ثبّت أحلى أغانيك في بروفايلك (من قائمة الأغنية …).'],
   topTracks: ['Top tracks', 'أكثر أغانيه'],
   likesTitle: ['Likes', 'الإعجابات'],
   bio: ['Bio', 'نبذة'],
