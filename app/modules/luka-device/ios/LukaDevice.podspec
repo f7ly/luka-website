@@ -10,5 +10,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.frameworks     = 'CoreBluetooth', 'Network', 'LocalAuthentication', 'AVKit', 'Intents', 'CoreSpotlight', 'UniformTypeIdentifiers'
+  s.weak_frameworks = 'ActivityKit'
   s.source_files   = '**/*.swift'
 end

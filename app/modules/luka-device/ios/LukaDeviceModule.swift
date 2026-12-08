@@ -1,5 +1,6 @@
 // Asks iOS for Bluetooth and local network access, so both show up under the app in the iPhone's Settings
 // (headphones and speakers on the same Wi-Fi, like Spotify).
+import ActivityKit
 import AVKit
 import CoreBluetooth
 import CoreSpotlight
@@ -74,6 +75,14 @@ public class LukaDeviceModule: Module {
       }
     }
 
+    // Live Activity: what's playing on the lock screen and in the Dynamic Island (iOS 16.2+).
+    Function("showPlaying") { (trackId: Int, title: String, artist: String, playing: Bool) -> Void in
+      if #available(iOS 16.2, *) { LukaLiveActivity.show(trackId: trackId, title: title, artist: artist, playing: playing) }
+    }
+    Function("hidePlaying") { () -> Void in
+      if #available(iOS 16.2, *) { LukaLiveActivity.hide() }
+    }
+
     // AirPlay: the system's speaker and TV picker.
     View(LukaRoutePickerView.self) {
       Prop("tint") { (view: LukaRoutePickerView, color: UIColor?) in
@@ -129,5 +138,36 @@ public class LukaActivitySubscriber: ExpoAppDelegateSubscriber {
           let deep = URL(string: "luka://" + String(link.path.drop(while: { $0 == "/" })) + (link.query.map { "?" + $0 } ?? "")) else { return false }
     DispatchQueue.main.async { UIApplication.shared.open(deep, options: [:], completionHandler: nil) }
     return true
+  }
+}
+
+/// The same shape as LukaPlayAttributes in the widget target (targets/widget).
+@available(iOS 16.1, *)
+struct LukaPlayAttributes: ActivityAttributes {
+  public struct ContentState: Codable, Hashable {
+    var title: String
+    var artist: String
+    var playing: Bool
+  }
+  var trackId: Int
+}
+
+@available(iOS 16.2, *)
+enum LukaLiveActivity {
+  static func show(trackId: Int, title: String, artist: String, playing: Bool) {
+    guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+    let state = LukaPlayAttributes.ContentState(title: title, artist: artist, playing: playing)
+    Task {
+      let current = Activity<LukaPlayAttributes>.activities
+      if let same = current.first(where: { $0.attributes.trackId == trackId }) {
+        await same.update(ActivityContent(state: state, staleDate: nil))
+        return
+      }
+      for old in current { await old.end(nil, dismissalPolicy: .immediate) }
+      _ = try? Activity.request(attributes: LukaPlayAttributes(trackId: trackId), content: ActivityContent(state: state, staleDate: nil))
+    }
+  }
+  static func hide() {
+    Task { for old in Activity<LukaPlayAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) } }
   }
 }
