@@ -187,12 +187,20 @@ export function PictureGlow({ uri }: { uri?: string }) {
 }
 
 /** The verified mark next to an artist's name: blue, or black for the app's owner. */
+/** The verified badge: a scalloped seal (three turned rounded squares make the 12 bumps), solid,
+ *  with a bold check, sized a little under the name's capitals. The owner's is black. */
 export function VerifiedBadge({ size = 18, owner = false }: { size?: number; onImage?: boolean; owner?: boolean }) {
-  if (!owner) return <Icon name="checkmark-circle" size={size + 3} color="#4cb3ff" />;
-  const box = size + 2;
+  const box = Math.round(size * 0.92);
+  const leaf = box * 0.76;
+  const fill = owner ? '#111' : '#3d97f5';
+  const corner = leaf * 0.14;
   return (
-    <View style={{ width: box, height: box, borderRadius: box / 2, backgroundColor: '#000', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="checkmark" size={size * 0.72} color="#fff" />
+    <View style={{ width: box, height: box, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
+      {[0, 30, 60].map((turn) => (
+        <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
+      ))}
+      {owner ? <View style={{ position: 'absolute', width: box * 0.66, height: box * 0.66, borderRadius: box, borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)' }} /> : null}
+      <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color="#fff" />
     </View>
   );
 }
