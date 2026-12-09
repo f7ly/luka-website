@@ -125,7 +125,6 @@ export default function WavePost() {
     if (music.playing) music.toggle();
     if (media.length) return;
     // With the camera in the app, making a wave starts there; otherwise the library opens.
-    if (cameraReady && !params.pick) { router.replace({ pathname: '/wave-create', params: { ...(params.sound ? { sound: params.sound } : {}), ...(params.caption ? { caption: params.caption } : {}) } }); return; }
     if (Platform.OS !== 'web') pick();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -241,7 +240,10 @@ export default function WavePost() {
       } });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
       if (d) removeDraft(d.id).catch(() => {});
-      router.replace({ pathname: '/wave', params: { id: String(r.wave.id), list: asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}` } });
+      const to = { pathname: '/wave', params: { id: String(r.wave.id), list: asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}` } } as const;
+      // Close the camera and the editor, then show the new wave.
+      if (router.canDismiss()) router.dismissAll();
+      setTimeout(() => router.push(to), 350);
     } catch (problem: any) {
       setPosting('');
       Alert.alert(problem?.message || t('somethingWrong'));
@@ -251,7 +253,7 @@ export default function WavePost() {
   if (!media.length) {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-        {cameraReady && !params.pick ? null : (
+        {(
           <Press onPress={pick} style={{ paddingHorizontal: 22, height: 46, borderRadius: 23, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
             <T weight="bold" style={{ color: '#fff' }}>{t('pickVideo')}</T>
           </Press>

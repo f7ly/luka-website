@@ -9,6 +9,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
+import { createPath } from '../lib/waveDraft';
 
 export default function WaveTag() {
   const { tag } = useLocalSearchParams<{ tag: string }>();
@@ -36,7 +37,7 @@ export default function WaveTag() {
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
-        <Press onPress={() => (account.token ? router.push({ pathname: '/wave-post', params: { caption: '#' + name + ' ' } }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => (account.token ? router.push({ pathname: createPath() as any, params: { caption: '#' + name + ' ' } }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>
         </Press>
       </View>

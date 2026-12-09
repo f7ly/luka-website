@@ -1,8 +1,8 @@
 // Make a wave, like TikTok's camera: Add sound on top, flip, flash and a timer on the right, the
 // length (60s / 15s / Photo) above a big round button (tap to start and stop, or tap for a photo),
 // and the gallery bottom left. Phones without the camera part yet go straight to the photo library.
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { SoundPicker } from '../components/SoundPicker';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, handOver, type Media } from '../lib/waveDraft';
+import { cameraReady, handOver, hasHandOver, type Media } from '../lib/waveDraft';
 import { useCatalog, type Track } from '../lib/catalog';
 
 
@@ -43,7 +43,7 @@ function Camera({ t }: { t: (k: any) => string }) {
   const [sound, setSound] = useState<Track | null>(params.sound ? catalog.byId(Number(params.sound)) || null : null);
   const started = useRef(0);
   useEffect(() => { if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); }, [cam?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); else if (cam?.granted && mic && !mic.granted && mic.canAskAgain) askMic(); }, [cam?.granted, mic?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!recording) return;
     const id = setInterval(() => setElapsed((Date.now() - started.current) / 1000), 100);
@@ -54,7 +54,9 @@ function Camera({ t }: { t: (k: any) => string }) {
   const inner = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 
   const carry = () => ({ ...(sound ? { sound: String(sound.id) } : {}), ...(params.caption ? { caption: params.caption } : {}) });
-  const go = (media: Media[]) => { handOver(media); router.replace({ pathname: '/wave-post', params: carry() }); };
+  const go = (media: Media[]) => { handOver(media); router.push({ pathname: '/wave-post', params: carry() }); };
+  // Back from the gallery with something picked: on to the editor.
+  useFocusEffect(useCallback(() => { if (hasHandOver()) router.push({ pathname: '/wave-post', params: carry() }); }, [sound?.id])); // eslint-disable-line react-hooks/exhaustive-deps
   const shoot = async () => {
     if (mode === 'photo') {
       const p = await ref.current?.takePictureAsync({ quality: 0.86 });
@@ -77,7 +79,8 @@ function Camera({ t }: { t: (k: any) => string }) {
     const id = setInterval(() => { left -= 1; setCount(left); if (left <= 0) { clearInterval(id); shoot(); } }, 1000);
   };
 
-  if (cam && !cam.granted) {
+  if (!cam) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+  if (!cam.granted) {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 30 }}>
         <Icon name="camera-outline" size={48} color="#fff" />
@@ -99,7 +102,7 @@ function Camera({ t }: { t: (k: any) => string }) {
   const modes: [Mode, string][] = [['60', '60s'], ['15', '15s'], ['photo', t('photoMode')]];
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} enableTorch={flash && mode !== 'photo' && recording} mode={mode === 'photo' ? 'picture' : 'video'} videoQuality="1080p" mirror={facing === 'front'} />
+      <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} enableTorch={flash && mode !== 'photo' && recording} mode={mode === 'photo' ? 'picture' : 'video'} videoQuality="1080p" mirror={facing === 'front'} mute={!mic?.granted} />
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center' }}>
         {recording ? <View style={{ width: 44 }} /> : <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />}
         <View style={{ flex: 1, alignItems: 'center' }}>
