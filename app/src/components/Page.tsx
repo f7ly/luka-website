@@ -1,21 +1,19 @@
 // Screen frame: background, pull to refresh, space for the tab bar and the mini player.
 import { BlurView } from 'expo-blur';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
-import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { MiniPlayer } from './MiniPlayer';
 
-// How far the page is scrolled (negative while pulled down), for headers that stretch instead of
-// leaving an empty gap above them, like TikTok and Spotify.
-const PageScroll = createContext<SharedValue<number> | null>(null);
+import { PageScroll, usePagePull } from '../lib/pageScroll';
 
 /** Wraps a header picture so pulling the page down stretches it up to the top of the screen. */
 export function Stretch({ children }: { children: ReactNode }) {
-  const y = useContext(PageScroll);
+  const y = usePagePull();
   const style = useAnimatedStyle(() => {
     const v = y ? y.value : 0;
     return { top: Math.min(0, v), bottom: 0 };

@@ -1,10 +1,11 @@
 // Another listener's profile, opened from search: their picture (a GIF moves), name, blue badge,
 // and the playlists they chose to show on their profile.
-import { ProfileWaves } from '../components/WaveGrid';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { PageScroll } from '../lib/pageScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
@@ -41,11 +42,15 @@ export default function PersonScreen() {
       .catch(() => setFailed(true));
   }, [id]);
 
+  // Pulling down: the blurred picture at the top stretches up (no empty gap).
+  const pull = useSharedValue(0);
+  const onPull = useAnimatedScrollHandler((e) => { pull.value = e.contentOffset.y; });
   const songsOf = (list: List) => list.items.map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+      <PageScroll.Provider value={pull}>
+      <Animated.ScrollView onScroll={onPull} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         <LinearGradient colors={[colors.dark ? '#3a3b40' : '#d9d9de', colors.bg]} style={{ paddingTop: insets.top + 56, paddingBottom: 22, alignItems: 'center', gap: 14 }}>
           <PictureGlow uri={person?.avatar} />
           {person ? <Avatar name={person.name} uri={person.avatar} size={150} /> : <View style={{ width: 150, height: 150 }} />}
@@ -85,7 +90,6 @@ export default function PersonScreen() {
         {!person && !failed ? <ActivityIndicator style={{ marginTop: 30 }} color={colors.muted} /> : null}
         {failed ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('somethingWrong')}</T> : null}
 
-        {person ? <ProfileWaves kind="person" id={person.id} /> : null}
         {person ? <ProfileExtras personId={person.id} pageId={person.uploadsPage || 0} mine={Number(account.listener?.id) === Number(person.id)} hasPhoto={Boolean(person.avatar)} hasUsername={Boolean(person.username)} /> : null}
         {person ? (
           <View style={{ paddingTop: 6 }}>
@@ -116,7 +120,8 @@ export default function PersonScreen() {
             })}
           </View>
         ) : null}
-      </ScrollView>
+      </Animated.ScrollView>
+      </PageScroll.Provider>
 
       <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10} accessibilityLabel={t('back')}>
         <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} flip /></Glass>

@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { usePagePull } from '../lib/pageScroll';
 import { useSettings } from '../lib/settings';
 import { spring } from '../lib/theme';
 import { Icon, type IconName } from './icons';
@@ -178,11 +179,18 @@ export function PictureGlow({ uri }: { uri?: string }) {
   const { colors } = useSettings();
   const src = uri ? absoluteUrl(uri) : '';
   if (!src) return null;
+  return <GlowLayer src={src} bg={colors.bg} />;
+}
+
+/** The glow, reaching up to the top of the screen while the page is pulled down (no empty gap). */
+function GlowLayer({ src, bg }: { src: string; bg: string }) {
+  const pull = usePagePull();
+  const reach = useAnimatedStyle(() => ({ top: Math.min(0, pull ? pull.value : 0) }));
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' }, reach]}>
       <Image source={{ uri: src }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 2.2 }] }]} contentFit="cover" blurRadius={70} cachePolicy="memory-disk" />
-      <LinearGradient colors={['rgba(0,0,0,0.28)', 'rgba(0,0,0,0.38)', colors.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-    </View>
+      <LinearGradient colors={['rgba(0,0,0,0.28)', 'rgba(0,0,0,0.38)', bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+    </Animated.View>
   );
 }
 
