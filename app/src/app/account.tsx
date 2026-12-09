@@ -27,6 +27,7 @@ export default function LogIn() {
   const [handle, setHandle] = useState('');
   const handleState = useUsernameCheck(handle);
   const [sentTo, setSentTo] = useState('');
+  const [ticket, setTicket] = useState('');
   // The first box takes an email or a @username.
   const login = email.trim();
   const loginOk = /\S+@\S+\.\S+/.test(login) || /^@?[a-z0-9._]{1,24}$/i.test(login);
@@ -48,11 +49,14 @@ export default function LogIn() {
 
   const sendCode = () => run(async () => { setSentTo(await account.sendCode(login)); setCode(''); setStep('code'); setTimeout(() => codeInput.current?.focus(), 300); });
   const codeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const checkCode = (value = code) => run(() => account.verifyCode(login, value));
+  const checkCode = (value = code) => run(() => account.verifyCode(login, value, ticket || undefined));
   const withPassword = () => run(async () => {
     if (creating && handleState === 'taken') throw new Error(t('usernameTaken'));
     if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));
-    await (creating ? account.signUp(name.trim(), login, password, handle.trim()) : account.signIn(login, password));
+    if (creating) { await account.signUp(name.trim(), login, password, handle.trim()); return; }
+    const twoStep = await account.signIn(login, password);
+    // 2-step verification: the password was right, now the code from the email.
+    if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setCode(''); setStep('code'); setTimeout(() => codeInput.current?.focus(), 300); }
   });
   const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T>
     : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T>
