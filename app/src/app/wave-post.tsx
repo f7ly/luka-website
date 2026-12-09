@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
+import { LocationPicker, Sheet } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -261,7 +262,7 @@ export default function WavePost() {
   }
 
   const shape = media[0];
-  const tall = shape.height > shape.width * 1.2 || !shape.width;
+  const tall = shape.height >= shape.width * 1.6 || !shape.width;
   const coverUri = cover || (isPhoto ? photos[0].uri : null);
   const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : t('onlyYouCanView');
   const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : 'lock-closed-outline';
@@ -536,48 +537,6 @@ function TextTool({ start, canDelete, onDone, onDelete }: { start: Overlay; canD
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
-  );
-}
-
-function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
-  const { colors } = useSettings();
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: 18, paddingTop: 10, paddingBottom: insets.bottom + 14 }}>
-          <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
-          <T weight="bold" size={16} style={{ textAlign: 'center', marginBottom: 8 }}>{title}</T>
-          {children}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
-function LocationPicker({ value, recent, onPick }: { value: string; recent: string[]; onPick: (v: string) => void }) {
-  const { t, colors, font } = useSettings();
-  const [q, setQ] = useState(value);
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
-        <Icon name="search" size={16} color={colors.faint} />
-        <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchLocation')} placeholderTextColor={colors.faint} returnKeyType="done" onSubmitEditing={() => onPick(q.trim())}
-          style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15 } as any} />
-      </View>
-      {q.trim() ? (
-        <Press onPress={() => onPick(q.trim())} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name="location" size={18} color="#fe2c55" /><T weight="bold" size={15}>{q.trim()}</T>
-        </Press>
-      ) : null}
-      {recent.filter((p) => !q || p.toLowerCase().includes(q.toLowerCase())).map((p) => (
-        <Press key={p} onPress={() => onPick(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-          <Icon name="time-outline" size={18} /><T size={15}>{p}</T>
-        </Press>
-      ))}
-      {value ? <Press onPress={() => onPick('')} style={{ paddingVertical: 10 }}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('removeLocation')}</T></Press> : null}
-    </View>
   );
 }
 

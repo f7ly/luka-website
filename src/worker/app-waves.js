@@ -663,7 +663,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const row = {
       kind: photo ? 'photo' : 'video', account_id: me, artist_id: artistId, video_path: videoPath, poster_path: posterPath,
-      caption: text(data.caption, 300), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
+      caption: text(data.caption, 2200), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
@@ -688,9 +688,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const data = await body(request);
     const patch = {};
-    if (data.caption !== undefined) { patch.caption = text(data.caption, 300); patch.tags = tagsOf(patch.caption); }
+    if (data.caption !== undefined) { patch.caption = text(data.caption, 2200); patch.tags = tagsOf(patch.caption); }
     if (['everyone', 'followers', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
+    if (data.allowDownload !== undefined) patch.allow_download = Boolean(data.allowDownload);
+    if (data.ai !== undefined) patch.ai = Boolean(data.ai);
+    if (data.title !== undefined) patch.title = text(data.title, 90);
+    if (data.location !== undefined) patch.location = text(data.location, 80);
     if (data.hidden !== undefined) patch.status = data.hidden ? 'hidden' : 'live';
     if (data.poster && new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|heic)$').test(text(data.poster, 200))) patch.poster_path = text(data.poster, 200);
     if (Object.keys(patch).length) await db.update('app_waves', 'id=eq.' + id, patch, { returning: false });

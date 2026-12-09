@@ -144,7 +144,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     lastTap.current = now;
   };
   const heard = useSoundOn();
-  const tall = wave.height > wave.width * 1.2 || !wave.width;
+  // Tall (about 9:16) fills the screen; anything wider shows whole, without zooming in.
+  const tall = wave.height >= wave.width * 1.6 || !wave.width;
   const side = rtl ? 'left' : 'right';
   const bottom = bottomInset + 14;
   return (
@@ -306,10 +307,8 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
   const length = Math.max(5, Math.min(60, wave.duration || 10));
   const [at, setAt] = useState(0);
   const watched = useRef({ seconds: 0, done: false });
-  const zoom = useSharedValue(1);
   useEffect(() => {
     const on = active && !paused;
-    if (on) zoom.value = withRepeat(withTiming(1.08, { duration: length * 1000, easing: Easing.inOut(Easing.quad) }), -1, true);
     try {
       if (on && track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + at); sound.play(); }
       else if (track?.audioUrl) sound.pause();
@@ -332,14 +331,11 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: zoom.value }] }));
   const list = wave.photos?.length ? wave.photos : [wave.video];
   const index = Math.min(list.length - 1, Math.floor((at / length) * list.length));
   return (
     <>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
-        <Image source={{ uri: list[index] }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} />
-      </Animated.View>
+      <Image source={{ uri: list[index] }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       {list.length > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', bottom: barBottom + 5, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
           {list.map((_, i) => <View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.4)' }} />)}

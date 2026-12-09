@@ -1,0 +1,130 @@
+// Edit post, like TikTok: change the title, description, cover, location, who can view and the
+// other options of a wave already posted, then Save.
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
+import { Icon, Press, T } from '../components/ui';
+import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
+import { useSettings } from '../lib/settings';
+import { oneWave, patchWave, stashedWave, type Wave } from '../lib/waves';
+
+type Vis = 'everyone' | 'followers' | 'me';
+
+export default function WaveEdit() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, colors, font, rtl } = useSettings();
+  const account = useAccount();
+  const insets = useSafeAreaInsets();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const [wave, setWave] = useState<Wave | null>(() => stashedWave(Number(id)));
+  const [title, setTitle] = useState(''); const [caption, setCaption] = useState(''); const [location, setLocation] = useState('');
+  const [visibility, setVisibility] = useState<Vis>('everyone');
+  const [comments, setComments] = useState(true); const [downloads, setDownloads] = useState(true); const [ai, setAi] = useState(false);
+  const [cover, setCover] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more'>('');
+  const [saving, setSaving] = useState(false);
+  const captionRef = useRef<any>(null);
+  const filled = useRef(false);
+  useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!wave || filled.current) return;
+    filled.current = true;
+    setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
+    setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai));
+  }, [wave]);
+
+  const pickCover = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.9 } as any);
+    if (!r.canceled && r.assets?.[0]) setCover(r.assets[0].uri);
+  };
+  const save = async () => {
+    if (!wave || saving) return;
+    setSaving(true);
+    try {
+      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, ai };
+      if (cover) {
+        const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
+        const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: await (await fetch(cover)).blob() });
+        if (!sent.ok) throw new Error(t('uploadFailed'));
+        body.poster = slots.poster.path;
+      }
+      await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
+      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, ai, ...(cover ? { poster: cover } : {}) });
+      router.back();
+    } catch (problem: any) { setSaving(false); Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+
+  if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
+  const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : t('onlyYouCanView');
+  const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : 'lock-closed-outline';
+  const row = (icon: any, label: string, value: string, onPress: () => void) => (
+    <Press onPress={onPress} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+      <Icon name={icon} size={21} />
+      <T weight="medium" size={15} style={{ flex: 1 }} numberOfLines={1}>{label}</T>
+      {value ? <T muted size={13} numberOfLines={1} style={{ maxWidth: 140 }}>{value}</T> : null}
+      <Icon name="chevron-forward" size={16} color={colors.faint} flip />
+    </Press>
+  );
+  const insert = (mark: string) => { setCaption((c) => (c && !/\s$/.test(c) ? c + ' ' : c) + mark); setTimeout(() => captionRef.current?.focus(), 50); };
+  const coverUri = cover || wave.poster || (wave.kind === 'photo' ? wave.video : '');
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
+        <Press onPress={() => router.back()} hitSlop={10} style={{ width: 60 }}><Icon name="chevron-back" size={28} flip /></Press>
+        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('editPost')}</T>
+        <View style={{ width: 60 }} />
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 110 }}>
+        <View style={{ flexDirection: dir, gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}
+              style={{ color: colors.text, fontFamily: font.bold, fontSize: 18, paddingVertical: 6, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+            <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
+              style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
+          </View>
+          <Press onPress={pickCover} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+            {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
+              <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
+            </View>
+          </Press>
+        </View>
+        <View style={{ flexDirection: dir, gap: 8, marginVertical: 8 }}>
+          {[['#', t('hashtags')], ['@', t('mention')]].map(([mark, label]) => (
+            <Press key={mark} onPress={() => insert(mark)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 32, borderRadius: 6, backgroundColor: colors.surface }}>
+              <T weight="bold" size={14}>{mark}</T><T weight="medium" size={13}>{label}</T>
+            </Press>
+          ))}
+        </View>
+        <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 6 }} />
+        {row('location-outline', t('location'), location, () => setSheet('location'))}
+        {row(visIcon, visLabel, '', () => setSheet('visibility'))}
+        {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
+      </ScrollView>
+      <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14 }}>
+        <Press onPress={save} disabled={saving} style={{ height: 50, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+          {saving ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('save')}</T>}
+        </Press>
+      </View>
+      <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
+        <LocationPicker value={location} recent={[]} onPick={(v) => { setLocation(v); setSheet(''); }} />
+      </Sheet>
+      <Sheet open={sheet === 'visibility'} onClose={() => setSheet('')} title={t('whoCanWatch')}>
+        <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
+      </Sheet>
+      <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
+        {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (
+          <View key={label} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 }}>
+            <T weight="medium" size={15} style={{ flex: 1 }}>{label}</T>
+            <Switch value={on} onValueChange={set} />
+          </View>
+        ))}
+      </Sheet>
+    </KeyboardAvoidingView>
+  );
+}

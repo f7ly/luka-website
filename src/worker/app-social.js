@@ -265,6 +265,11 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       return reply({ ok: true });
     }
   }
+  if (path === '/api/app/s/blocks' && method === 'GET') {
+    const rows = (await db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&order=created_at.desc&limit=500').catch(() => db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=500').catch(() => []))) || [];
+    const who = await people(rows.map((r) => Number(r.blocked_id)));
+    return reply({ people: rows.map((r) => who.get(Number(r.blocked_id))).filter(Boolean) });
+  }
   const actX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(block|archive|report)$/);
   if (actX && (method === 'POST' || method === 'DELETE')) {
     const other = Number(actX[1]);
