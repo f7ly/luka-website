@@ -21,7 +21,7 @@ export function Stretch({ children }: { children: ReactNode }) {
   return <Animated.View style={[{ position: 'absolute', left: 0, right: 0 }, style]}>{children}</Animated.View>;
 }
 
-export function Page({ children, inTabs = true, top = true, header, bar, pullColor }: { children: ReactNode; inTabs?: boolean; top?: boolean; header?: ReactNode; bar?: ReactNode; /** The colour that fills the space above the page while it is pulled down. */ pullColor?: string }) {
+export function Page({ children, inTabs = true, top = true, header, bar, pullColor, backdrop, backdropHeight = 0 }: { children: ReactNode; inTabs?: boolean; top?: boolean; header?: ReactNode; bar?: ReactNode; /** The colour that fills the space above the page while it is pulled down. */ pullColor?: string; /** A picture behind the top of the page: it scrolls with the page and stretches when pulled down, under the system's refresh spinner (so the spinner shows). */ backdrop?: ReactNode; backdropHeight?: number }) {
   const insets = useSafeAreaInsets();
   const { colors } = useSettings();
   const { loading, refresh } = useCatalog();
@@ -38,16 +38,18 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
     if (hasBar && (before > 4) !== (e.contentOffset.y > 4)) runOnJS(setScrolled)(e.contentOffset.y > 4);
   });
   const fill = useAnimatedStyle(() => ({ height: Math.max(0, -y.value) + 2 }));
+  const back = useAnimatedStyle(() => (y.value < 0 ? { height: backdropHeight - y.value, transform: [{ translateY: 0 }] } : { height: backdropHeight, transform: [{ translateY: -y.value }] }) as any);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {pullColor ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: pullColor }, fill]} /> : null}
+      {backdrop && backdropHeight ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>{backdrop}</Animated.View> : null}
       <PageScroll.Provider value={y}>
       <Animated.ScrollView
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingTop: bar ? barHeight + 6 : top ? insets.top + 8 : 0, paddingBottom: bottom }}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={colors.muted} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={backdrop ? '#fff' : colors.muted} />}
         showsVerticalScrollIndicator={false}
       >
         {header}

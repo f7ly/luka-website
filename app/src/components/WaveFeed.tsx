@@ -404,7 +404,7 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height,
   };
   const page = (u: string, i: number) => (
     <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height }}>
-      <Image source={{ uri: u }} transition={200} style={{ width: '100%', height: '100%' }} contentFit={fit} />
+      <Image source={{ uri: u }} style={{ width: "100%", height: "100%" }} contentFit={fit} cachePolicy="memory-disk" />
     </Pressable>
   );
   return (

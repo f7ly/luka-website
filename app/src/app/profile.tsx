@@ -28,6 +28,7 @@ export default function Profile() {
     if (!me) return;
     preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); });
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [headHeight, setHeadHeight] = useState(0);
   if (!me) { router.replace('/account'); return null; }
   // Using the app as the artist: the profile shows the artist's picture, name, @username and badge,
   // and Edit opens the artist's studio.
@@ -38,9 +39,13 @@ export default function Profile() {
   const editPath = asArtist ? '/studio' : '/edit-profile';
 
   return (
-    <Page inTabs={false} top={false} pullColor={colors.dark ? '#3a3d44' : '#cfd1d6'}>
-      <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
+    <Page inTabs={false} top={false} backdropHeight={headHeight} backdrop={(
+      // Behind the page: scrolls with it, stretches when pulled (no gap), the refresh spinner on top.
+      <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ flex: 1 }}>
         <PictureGlow uri={face.avatar} />
+      </LinearGradient>
+    )}>
+      <View onLayout={(e) => setHeadHeight(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
         <View style={[row, { justifyContent: 'space-between' }]}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         </View>
@@ -75,7 +80,7 @@ export default function Profile() {
           <GlassIcon icon="share-outline" size={36} iconSize={17} label={t('share')} onPress={() => { if (asArtist && me.artist) { shareArtist(me.artist); return; } const link = `${API_BASE}/u/${me.id}`; Share.share(Platform.OS === 'ios' ? { message: `${me.name} — LuKaMusic`, url: link } : { message: `${me.name} — LuKaMusic\n${link}` }).catch(() => {}); }} />
           <GlassIcon icon="settings-outline" size={36} iconSize={18} label={t('settings')} onPress={() => router.push('/settings')} />
         </View>
-      </LinearGradient>
+      </View>
 
       {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(me.artist?.id || account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(face.avatar)} hasUsername={Boolean(face.username)} /> : null}
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
