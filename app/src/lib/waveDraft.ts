@@ -1,0 +1,53 @@
+// What's being made into a wave, passed from the camera or the gallery to the editor, and drafts
+// kept on the phone (copied into the app's own folder so they stay after a restart).
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
+
+/** The camera and in-app gallery need the parts added in 1.7.0; older builds use the system picker. */
+export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
+
+export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
+export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number };
+export type Draft = {
+  id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
+  title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'me'; allowComments: boolean;
+  allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
+};
+
+let pending: Media[] | null = null;
+let pendingDraft: Draft | null = null;
+/** The camera or gallery hands the chosen media to the editor. */
+export const handOver = (media: Media[]) => { pending = media; pendingDraft = null; };
+export const handOverDraft = (d: Draft) => { pendingDraft = d; pending = null; };
+export const takeHandOver = () => { const m = pending; pending = null; return m; };
+export const takeDraft = () => { const d = pendingDraft; pendingDraft = null; return d; };
+
+const KEY = 'luka.waveDrafts';
+export async function listDrafts(): Promise<Draft[]> {
+  try { return JSON.parse((await AsyncStorage.getItem(KEY)) || '[]'); } catch { return []; }
+}
+export async function saveDraft(d: Draft) {
+  let media = d.media;
+  try {
+    const FS = require('expo-file-system/legacy');
+    if (FS?.documentDirectory) {
+      const dir = FS.documentDirectory + 'wave-drafts/';
+      await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+      media = await Promise.all(d.media.map(async (m, i) => {
+        if (!/^file:/.test(m.uri) || m.uri.startsWith(dir)) return m;
+        const to = dir + d.id + '-' + i + (m.type === 'video' ? '.mp4' : '.jpg');
+        await FS.copyAsync({ from: m.uri, to });
+        return { ...m, uri: to };
+      }));
+    }
+  } catch { /* kept where they are */ }
+  const list = (await listDrafts()).filter((x) => x.id !== d.id);
+  await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, savedAt: new Date().toISOString() }, ...list].slice(0, 30)));
+}
+export async function removeDraft(id: string) {
+  const list = await listDrafts();
+  const gone = list.find((x) => x.id === id);
+  await AsyncStorage.setItem(KEY, JSON.stringify(list.filter((x) => x.id !== id)));
+  try { const FS = require('expo-file-system/legacy'); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
+}

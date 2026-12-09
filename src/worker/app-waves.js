@@ -16,7 +16,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -87,13 +87,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       allowComments: w.allow_comments !== false,
       visibility: w.visibility || 'everyone',
       tags: w.tags || [],
+      title: w.title || '', location: w.location || '', ai: Boolean(w.ai),
+      photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
+      overlays: Array.isArray(w.overlays) ? w.overlays : [],
       at: w.created_at,
       author: who(w),
       liked: did.liked.has(Number(w.id)),
       saved: did.saved.has(Number(w.id)),
       reposted: did.reposted.has(Number(w.id)),
       mine: Boolean(me && Number(w.account_id) === me),
-      allowDownload: conf(w.account_id).downloads !== false,
+      allowDownload: conf(w.account_id).downloads !== false && w.allow_download !== false,
     }));
   };
   const live = 'status=eq.live';
@@ -634,8 +637,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       return storageBase + (String(out.url || '').startsWith('/') ? '' : '/') + out.url;
     };
     try {
-      const [video, poster] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg')]);
-      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' } });
+      const extra = Math.max(0, Math.min(34, Number(data.more) || 0));
+      const [video, poster, ...more] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg'), ...Array.from({ length: extra }, (_, i) => sign(key + 'p' + (i + 1) + '.jpg'))]);
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })) });
     } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
   }
 
@@ -663,6 +667,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
+      title: text(data.title, 90), location: text(data.location, 80), ai: Boolean(data.ai), allow_download: data.allowDownload !== false,
+      media: photo && Array.isArray(data.photos) ? data.photos.map((x) => text(x, 200)).filter((x) => new RegExp('^waves/' + me + '/[a-z0-9]+\\.(jpg|jpeg|png|webp)$').test(x)).slice(0, 34) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 64, 26) })).filter((o) => o.text) : [],
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;

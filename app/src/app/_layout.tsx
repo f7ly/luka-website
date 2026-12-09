@@ -109,6 +109,8 @@ function Shell() {
         <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
         <Stack.Screen name="wave" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-post" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-create" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="wave-gallery" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-tag" options={{ animation: 'slide_from_right' }} />

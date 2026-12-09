@@ -18,6 +18,7 @@ import { useSettings } from '../lib/settings';
 import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
+import { WaveOverlays } from './WaveOverlays';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
 
@@ -155,6 +156,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
       ) : null}
+      <WaveOverlays overlays={wave.overlays} />
       <Pressable onPress={tap} onLongPress={more} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
@@ -195,7 +197,22 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           <T weight="bold" size={16} style={{ color: '#fff' }} numberOfLines={1}>{wave.author.name}</T>
           {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
         </Press>
+        {wave.title ? <T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={2}>{wave.title}</T> : null}
         {wave.caption ? <Caption text={wave.caption} /> : null}
+        {wave.location || wave.ai ? (
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap' }}>
+            {wave.location ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)' }}>
+                <Icon name="location" size={12} color="#fff" /><T weight="bold" size={12} style={{ color: '#fff' }} numberOfLines={1}>{wave.location}</T>
+              </View>
+            ) : null}
+            {wave.ai ? (
+              <View style={{ paddingHorizontal: 8, height: 24, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}>
+                <T weight="bold" size={12} style={{ color: '#fff' }}>{t('aiGeneratedLabel')}</T>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {track ? (
           <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="musical-notes" size={14} color="#fff" />
@@ -316,11 +333,19 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     watched.current = { seconds: 0, done: false };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ scale: zoom.value }] }));
+  const list = wave.photos?.length ? wave.photos : [wave.video];
+  const index = Math.min(list.length - 1, Math.floor((at / length) * list.length));
   return (
     <>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
-        <Image source={{ uri: wave.video }} style={{ width: '100%', height: '100%' }} contentFit={fit} />
+        <Image source={{ uri: list[index] }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} />
       </Animated.View>
+      {list.length > 1 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: barBottom + 5, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
+          {list.map((_, i) => <View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.4)' }} />)}
+        </View>
+      ) : null}
+      {list.length > 1 ? list.slice(index + 1, index + 2).map((u) => <Image key={u} source={{ uri: u }} style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }} />) : null}
       {active ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
           <View style={{ width: `${Math.min(100, (at / length) * 100)}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
