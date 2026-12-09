@@ -275,7 +275,11 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const other = Number(actX[1]);
     if (other === me) return fail('Pick someone else.');
     if (actX[2] === 'block') {
-      if (method === 'POST') await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
+      if (method === 'POST') {
+        await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
+        // Like TikTok: blocking also ends following both ways.
+        await db.remove('app_people_follows', 'or=(and(follower_id.eq.' + me + ',followee_id.eq.' + other + '),and(follower_id.eq.' + other + ',followee_id.eq.' + me + '))', { returning: false }).catch(() => {});
+      }
       else await db.remove('app_message_blocks', 'blocker_id=eq.' + me + '&blocked_id=eq.' + other, { returning: false });
     } else if (actX[2] === 'archive') {
       if (method === 'POST') await db.upsert('app_message_archive', [{ listener_id: me, other_id: other, archived_at: new Date().toISOString() }], { onConflict: 'listener_id,other_id', returning: false });
@@ -325,7 +329,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });
-    await alert(other, viewer.name, message || '🎵', '/chat?id=' + me);
+    // A wave shared from its share sheet reads as such in the alert, not as a long link.
+    await alert(other, viewer.name, /\/wave\?id=\d+\s*$/.test(message) ? '🎬 Sent you a wave' : message || '🎵', '/chat?id=' + me);
     return reply({ ok: true });
   }
   return fail('Not found.', 404);

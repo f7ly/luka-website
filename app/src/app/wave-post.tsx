@@ -264,7 +264,9 @@ export default function WavePost() {
   // Post: the cover is made here, then everything goes up in the background while you're back on
   // the feed (a card there shows how far it has got), like TikTok.
   const post = async () => {
-    if (!media.length || posting || uploading()) return;
+    if (!media.length || posting) return;
+    // One at a time, like TikTok: the one going up finishes first.
+    if (uploading()) { Alert.alert(t('stillPosting')); return; }
     try {
       setPosting(t('postingWave'));
       try { player.pause(); sound.pause(); } catch { /* gone */ }

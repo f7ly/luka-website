@@ -13,3 +13,5 @@ jobs:
         with:
           node-version: 22
       - run: npm run check
+      # Privacy, blocking, sign-in limits and counters: the server's must-not-break rules.
+      - run: npm test
