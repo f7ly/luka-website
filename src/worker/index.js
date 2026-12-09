@@ -758,6 +758,22 @@ async function withListeners(supabase, tickets) {
   return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
 }
 
+// New errors in the last hour (kinds not seen before, or crashes and server failures happening a lot)
+// reach the owner's phone as an alert, so they're fixed before people complain.
+async function watchErrors(env) {
+  const db = createSupabase(env);
+  const hour = new Date(Date.now() - 3600e3).toISOString();
+  const rows = (await db.select('app_errors', 'select=source,message,count,first_at&last_at=gt.' + hour + '&limit=200').catch(() => [])) || [];
+  const fresh = rows.filter((r) => r.first_at > hour);
+  const loud = rows.filter((r) => (r.source === 'app-crash' || r.source === 'server') && Number(r.count) >= 5);
+  if (!fresh.length && !loud.length) return;
+  const owner = ((await db.select('app_artists', 'select=account_id&owner=eq.1&account_id=not.is.null&limit=1').catch(() => [])) || [])[0];
+  if (!owner) return;
+  const top = (fresh[0] || loud[0]).message.slice(0, 90);
+  const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
+  await db.insert('app_alerts', { title: 'LuKa errors', body: body.slice(0, 180), listener_id: Number(owner.account_id) }, { returning: false }).catch(() => {});
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1906,6 +1922,8 @@ export default {
 
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
+    // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
     else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));

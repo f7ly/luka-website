@@ -97,7 +97,8 @@ test('someone else can’t pin, edit or delete your wave', async () => {
     s.wave(1, 10);
     assert.equal((await s.call('PATCH', '/api/app/w/waves/1', { token: other, body: { pinned: true, caption: 'hacked' } })).status, 403);
     assert.equal((await s.call('DELETE', '/api/app/w/waves/1', { token: other })).status, 403);
-    assert.equal(s.db.rows('app_waves')[0].status, 'live');
+    assert.notEqual(s.db.rows('app_waves')[0].status, 'review');
+    assert.equal(s.db.rows('app_wave_reports').length, 0);
   } finally { s.done(); }
 });
 
@@ -160,5 +161,33 @@ test('a server failure is recorded with the route it happened on', async () => {
     const r = await s.call('PATCH', '/api/app/w/waves/1', { token: me, body: { caption: 'new words' } });
     assert.equal(r.status, 500);
     assert.ok(s.db.rows('app_errors').some((x) => x.source === 'server' && x.place === 'PATCH /api/app/w/waves/:id'));
+  } finally { s.done(); }
+});
+
+test('a picture that breaks the rules is held for review, and the maker is told', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10);
+    let asked = null;
+    s.env.AI = { run: async (model, input) => { asked = { model, input }; return { answers: { nudity: { noul: 0.97 }, gore: { noul: 0.01 }, hate: { noul: 0.02 } } }; } };
+    const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/10/abc.jpg', poster: '', photos: [], caption: 'x', duration: 10, width: 720, height: 1280 } });
+    assert.equal(r.status, 200);
+    assert.equal(asked.model, '@cf/cloudflare/clef-omni');
+    assert.equal(asked.input.images.length, 1);
+    const w = s.db.rows('app_waves')[0];
+    assert.equal(w.status, 'review');
+    assert.ok(s.db.rows('app_wave_reports').some((x) => x.reason.startsWith('auto:')));
+    assert.ok(s.db.rows('app_alerts').some((x) => x.listener_id === 10));
+  } finally { s.done(); }
+});
+
+test('a clean picture stays up', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10);
+    s.env.AI = { run: async () => ({ answers: { nudity: { noul: 0.02 }, gore: { noul: 0.01 }, hate: { noul: 0.01 } } }) };
+    await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/10/abc.jpg', poster: '', photos: [], caption: 'x', duration: 10, width: 720, height: 1280 } });
+    assert.notEqual(s.db.rows('app_waves')[0].status, 'review');
+    assert.equal(s.db.rows('app_wave_reports').length, 0);
   } finally { s.done(); }
 });

@@ -23,3 +23,15 @@ create index if not exists app_wave_views_wave on app_wave_views (wave_id, creat
 create index if not exists app_wave_likes_wave on app_wave_likes (wave_id);
 create index if not exists app_comment_reports_comment on app_comment_reports (comment_id);
 create index if not exists app_message_blocks_blocked on app_message_blocks (blocked_id);
+
+-- Alerts to all of an artist's followers in one statement (no per-row loop in the Worker).
+create or replace function app_alert_followers(p_artist bigint, p_title text, p_body text, p_link text default null)
+returns integer language sql security invoker set search_path = public as $$
+  with sent as (
+    insert into app_alerts (title, body, listener_id, link)
+    select left(p_title, 60), left(p_body, 180), f.listener_id, p_link from app_follows f where f.artist_id = p_artist
+    returning 1
+  ) select count(*)::int from sent;
+$$;
+revoke all on function app_alert_followers(bigint, text, text, text) from public, anon, authenticated;
+grant execute on function app_alert_followers(bigint, text, text, text) to service_role;

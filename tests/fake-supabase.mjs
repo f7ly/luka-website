@@ -174,6 +174,7 @@ export function createFake() {
         return prefer.includes('return=representation') ? json([...found]) : json(undefined, 204);
       }
     }
+    if (u.pathname.startsWith('/storage/v1/object/public/')) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
     if (u.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: '/object/upload/sign/' + u.pathname.split('/upload/sign/')[1] + '?token=fake' });
     if (u.pathname.startsWith('/auth/v1/')) return u.pathname.endsWith('/verify') ? json({ msg: 'Token has expired or is invalid' }, 403) : json({});
     return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);

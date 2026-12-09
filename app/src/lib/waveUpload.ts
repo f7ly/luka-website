@@ -33,7 +33,8 @@ async function put(url: string, file: File, onPart: (part: number) => void) {
   const headers = { 'content-type': file.type, 'x-upsert': 'true' };
   if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
     const FS = require('expo-file-system/legacy');
-    const task = FS.createUploadTask(url, file.uri, { httpMethod: 'PUT', uploadType: FS.FileSystemUploadType.BINARY_CONTENT, headers },
+    // A background session: the upload carries on when you leave the app or lock the phone.
+    const task = FS.createUploadTask(url, file.uri, { httpMethod: 'PUT', uploadType: FS.FileSystemUploadType.BINARY_CONTENT, headers, sessionType: FS.FileSystemSessionType?.BACKGROUND ?? 0 },
       (p: { totalBytesSent: number; totalBytesExpectedToSend: number }) => { if (p.totalBytesExpectedToSend > 0) onPart(p.totalBytesSent / p.totalBytesExpectedToSend); });
     const r = await task.uploadAsync();
     if (!r || r.status < 200 || r.status >= 300) throw new Error('upload ' + (r?.status || ''));

@@ -1065,7 +1065,14 @@ export async function handleAppApi(request, env, url, ctx) {
     if (!listener) return fail('Sign in first.', 401);
     if (deviceHash && path === '/api/app/me' && method === 'GET') {
       // Remember this phone for the account (the app asks for /me on sign-in and when it opens).
+      const phones = (await db.select('app_devices', 'select=device_hash&listener_id=eq.' + Number(listener.id) + '&limit=50').catch(() => [])) || [];
       await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
+      // A phone this account never used before (and it has others): the account is told, with a way
+      // to sign that phone out if it wasn't them (like big apps do).
+      if (phones.length && !phones.some((p) => p.device_hash === deviceHash)) {
+        const where = [request.cf?.city, request.cf?.country].filter(Boolean).join(', ');
+        later(ctx, db.insert('app_alerts', { title: 'LuKa', body: ('🔐 New sign-in on another phone' + (where ? ' · ' + where : '') + '. Not you? Sign it out from Settings › Security.').slice(0, 180), listener_id: Number(listener.id), link: '/wave-settings' }, { returning: false }));
+      }
     }
     const me = Number(listener.id);
 
@@ -1173,12 +1180,8 @@ export async function handleAppApi(request, env, url, ctx) {
           // A poll: 2 to 4 answers.
           const options = (Array.isArray(data.poll) ? data.poll : []).map((o) => text(o, 60)).filter(Boolean).slice(0, 4);
           const created = await db.insert('app_posts', { artist_id: aid, body: text1, image_url: image, track_id: trackId, poll: options.length >= 2 ? { options } : null });
-          // Alert every follower (one row each, read by the app like its other alerts).
-          const followers = (await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).catch(() => [])) || [];
-          const note = (text1 || '📷').slice(0, 140);
-          for (let i = 0; i < followers.length; i += 500) {
-            await db.insert('app_alerts', followers.slice(i, i + 500).map((f) => ({ title: artist.name, body: note, listener_id: Number(f.listener_id) })), { returning: false }).catch(() => {});
-          }
+          // Alert every follower: one statement in the database, however many they are.
+          await db.rpc('app_alert_followers', { p_artist: aid, p_title: artist.name, p_body: (text1 || '📷').slice(0, 140) }).catch(() => {});
           return reply({ post: postOut(env, url, created?.[0] || {}) });
         }
         if (/^\d+$/.test(studioMatch[2] || '') && method === 'DELETE') {
