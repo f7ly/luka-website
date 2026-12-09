@@ -468,6 +468,7 @@ const words = {
   reposts: ['Reposts', 'أعدت نشرها'],
   messages: ['Messages', 'الرسائل'],
   wavesTab: ['Waves', 'Waves'],
+  tapForSound: ['Tap for sound', 'اضغط عشان تسمع'],
   savedWaves: ['Saved waves', 'الموجات المحفوظة'],
   wavesTitle: ['Waves', 'Waves'],
   wavesWord: ['waves', 'موجة'],

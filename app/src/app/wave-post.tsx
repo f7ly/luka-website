@@ -53,15 +53,16 @@ export default function WavePost() {
       videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     } as any);
-    if (result.canceled || !result.assets?.[0]) { if (!video) router.back(); return; }
+    if (result.canceled || !result.assets?.[0]) { if (!video && Platform.OS !== 'web') router.back(); return; }
     const a = result.assets[0];
-    const seconds = (a.duration || 0) / 1000;
+    const seconds = Platform.OS === 'web' ? (a.duration || 0) : (a.duration || 0) / 1000;
     if (seconds > MAX_WAVE_SECONDS + 1) { Alert.alert(t('waveTooLong')); return; }
     const type = a.mimeType || (/\.mov$/i.test(a.uri) ? 'video/quicktime' : 'video/mp4');
     const ext = type.includes('quicktime') ? 'mov' : type.includes('webm') ? 'webm' : 'mp4';
     setVideo({ uri: a.uri, duration: seconds, width: a.width || 0, height: a.height || 0, ext, type });
   };
-  useEffect(() => { pick(); if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // On the phone the library opens at once; a browser only opens it from a tap.
+  useEffect(() => { if (Platform.OS !== 'web') pick(); if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const player = useVideoPlayer(video?.uri || null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);

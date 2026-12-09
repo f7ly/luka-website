@@ -65,7 +65,7 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
           <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.raised }}>
             <Icon name="search" size={17} color={colors.muted} />
             <TextInput value={q} onChangeText={setQ} placeholder={t('searchSounds')} placeholderTextColor={colors.faint}
-              style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
+              style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
           </View>
           <Press onPress={onClose} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
         </View>
