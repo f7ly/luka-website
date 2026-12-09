@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, T } from '../components/ui';
 import { WaveFeed } from '../components/WaveFeed';
 import { useAccount } from '../lib/account';
-import { peek } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
@@ -20,7 +20,7 @@ export default function WaveScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [kind, key] = String(list || '').split(':');
-  const path = kind === 'saved' ? '/api/app/w/saved' : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
+  const path = kind === 'saved' ? '/api/app/w/saved' : kind === 'liked' ? '/api/app/w/liked' : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
   const known = path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : undefined;
   const [waves, setWaves] = useState<Wave[] | null>(known || null);
   const [gone, setGone] = useState(false);
@@ -33,6 +33,7 @@ export default function WaveScreen() {
   }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const go = kind === 'saved' ? savedWaves(account.token)
+      : kind === 'liked' ? api<{ waves: Wave[] }>('/api/app/w/liked', { token: account.token })
       : (kind === 'person' || kind === 'artist' || kind === 'sound') && key ? listOf(kind, Number(key), account.token)
       : id ? oneWave(Number(id), account.token).then((r) => ({ waves: [r.wave] }))
       : Promise.reject(new Error('nothing'));
