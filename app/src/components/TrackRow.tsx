@@ -1,9 +1,11 @@
 // One song in a list: number or playing bars, cover, title, and a menu button.
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { playsInApp, sourceName, type Track } from '../lib/catalog';
+import { useOnline } from '../lib/online';
 import { usePlayer, warmTrack } from '../lib/player';
+import { downloadMark, onPhone, subscribeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 
@@ -26,14 +28,32 @@ export function PlayingBars({ active }: { active: boolean }) {
   );
 }
 
+// Downloaded: a small filled arrow; on its way: a ring that fills; in line: an empty ring.
+function DownloadMark({ url }: { url: string }) {
+  const { colors } = useSettings();
+  const mark = useSyncExternalStore(subscribeDownloads, () => downloadMark(url), () => '');
+  if (!mark) return null;
+  if (mark === 'done') return <Icon name="arrow-down-circle" size={15} color={colors.accent} />;
+  const part = mark === 'wait' ? 0 : (Number(mark) + 1) / 10;
+  return (
+    <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: colors.muted, overflow: 'hidden', justifyContent: 'flex-end' }}>
+      <View style={{ height: 14 * part, backgroundColor: colors.accent }} />
+    </View>
+  );
+}
+
 export function TrackRow({ track, list, number, onMenu }: { track: Track; list: Track[]; number?: number; onMenu?: (track: Track) => void }) {
   const { t, colors } = useSettings();
   const player = usePlayer();
   const row = useRow();
+  const online = useOnline();
+  useSyncExternalStore(subscribeDownloads, () => onPhone(track.audioUrl), () => true);
   const isCurrent = player.current?.id === track.id;
   const external = !playsInApp(track);
+  // No network: songs that are not on the phone are greyed out (they can't play).
+  const away = !online && !external && !onPhone(track.audioUrl);
   return (
-    <View>
+    <View style={away ? { opacity: 0.4 } : undefined}>
     <Press onPressIn={() => warmTrack(track)} onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
@@ -43,7 +63,10 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
       <Cover uri={track.cover} ratio={track.coverRatio} size={50} radius={5} />
       <View style={{ flex: 1, gap: 2 }}>
         <T weight={isCurrent ? 'bold' : 'medium'} size={16} numberOfLines={1}>{track.title}</T>
-        <T muted size={13} numberOfLines={1}>{external ? t('opensIn', { app: sourceName[track.source] }) : t(track.kind === 'frequency' ? 'frequencies' : 'songs')}</T>
+        <View style={[row, { gap: 5, alignItems: 'center' }]}>
+          {!external && track.audioUrl ? <DownloadMark url={track.audioUrl} /> : null}
+          <T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{external ? t('opensIn', { app: sourceName[track.source] }) : t(track.kind === 'frequency' ? 'frequencies' : 'songs')}</T>
+        </View>
       </View>
       {onMenu && (
         <Press onPress={() => onMenu(track)} hitSlop={12} style={{ padding: 4 }}>

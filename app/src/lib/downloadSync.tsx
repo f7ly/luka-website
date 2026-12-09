@@ -3,10 +3,12 @@
 // account's downloads show. The list is also kept on the phone per account, so it shows offline.
 import AsyncStorage from './storage';
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { useAccount } from './account';
 import { api } from './api';
 import { useCatalog } from './catalog';
-import { downloadedNames, downloadSongs, downloadsReady, nameOfSong, onDownloadChange, ownedNames, setOwnedDownloads } from './songCache';
+import { isOnline, useOnline } from './online';
+import { downloadedNames, downloadSongs, downloadsReady, hasFile, nameOfSong, onDownloadChange, ownedNames, setOwnedDownloads } from './songCache';
 
 const keyOf = (id: number) => 'luka.downloads.' + id;
 const CLAIMED = 'luka.downloads.claimed';
@@ -19,6 +21,7 @@ export function DownloadsSync() {
   const ready = catalog.tracks.length > 0;
   const tracksRef = useRef(catalog.tracks);
   tracksRef.current = catalog.tracks;
+  const online = useOnline();
 
   // What the listener adds or removes goes to the account's list on the server.
   useEffect(() => {
@@ -61,5 +64,19 @@ export function DownloadsSync() {
     })();
     return () => { live = false; };
   }, [id, token, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Songs of the list that did not finish (no network, app closed mid-way): tried again when the
+  // network comes back and each time the app opens.
+  useEffect(() => {
+    if (!id || !token || !ready) return;
+    const retry = () => {
+      if (!isOnline()) return;
+      const names = new Set(ownedNames());
+      const urls = tracksRef.current.filter((x) => x.audioUrl && names.has(nameOfSong(x.audioUrl)) && !hasFile(x.audioUrl)).map((x) => x.audioUrl);
+      if (urls.length) downloadSongs(urls, undefined, true);
+    };
+    const first = setTimeout(retry, 6000);
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') setTimeout(retry, 3000); });
+    return () => { clearTimeout(first); sub.remove(); };
+  }, [id, token, ready, online]);
   return null;
 }

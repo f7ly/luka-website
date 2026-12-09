@@ -8,7 +8,7 @@ import { toggleHidden, toggleLater, useLists } from '../lib/extras';
 import { usePlayer } from '../lib/player';
 import { toggleRepost } from '../lib/social';
 import { toggleSpotlight } from './ProfileExtras';
-import { downloadSongs, downloadsSupported, isDownloaded, removeDownloads } from '../lib/songCache';
+import { downloadProblem, downloadSongs, downloadsSupported, isDownloaded, removeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
 import { Cover, Glass, Icon, Press, T, useRow } from './ui';
 
@@ -84,7 +84,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                 {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}
                 {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
                 {mine && owner?.listenerPage && action('pin-outline', t('pinTrack'), async () => { close(); const on = await toggleSpotlight(Number(account.listener?.id), track.id, account.token).catch(() => null); if (on !== null) Alert.alert(on ? t('pinTrack') : t('unpinTrack')); })}
-                {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); }); })}
+                {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); else if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody')); }); })}
                 {track.kind !== 'video' && track.audioUrl && action('play-forward-outline', t('playNext'), () => { player.addToQueue(track, true); close(); })}
                 {track.kind !== 'video' && track.audioUrl && action('list-outline', t('playLast'), () => { player.addToQueue(track, false); close(); })}
                 {track.kind !== 'video' && action('repeat', t('repost'), async () => { if (!account.listener) { needAccount(); return; } close(); await toggleRepost(track.id, true, account.token).catch(() => {}); Alert.alert(t('reposted')); })}

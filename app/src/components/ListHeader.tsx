@@ -2,11 +2,11 @@
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog, type Track } from '../lib/catalog';
 import { smartMix } from '../lib/extras';
-import { downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
+import { downloadProblem, downloadSongs, downloadsSupported, downloadsVersion, isDownloaded, removeDownloads, subscribeDownloads } from '../lib/songCache';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
@@ -25,6 +25,7 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
     setSaving('0/' + urls.length);
     await downloadSongs(urls, (done, total) => setSaving(done + '/' + total));
     setSaving('');
+    if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody'));
   };
   const insets = useSafeAreaInsets();
   const row = useRow();

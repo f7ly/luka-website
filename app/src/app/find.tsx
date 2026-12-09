@@ -183,6 +183,7 @@ export default function Find() {
     const strong = index.artists.find((e) => e.a.id === artistHits[0]?.id);
     const top = new Set(strong && fit(strong.name, strong.tokens, words) >= words.length * 3 ? [strong.a.id] : []);
     const scored: { x: Track; s: number }[] = [];
+    const played = new Set(player.history.slice(0, 60));
     for (const e of index.tracks) {
       const s = fit(e.all, e.tokens, words, e.sounds, wordSounds);
       if (!s) continue;
@@ -191,7 +192,9 @@ export default function Find() {
       // then a name that starts with it; the very word beats a near one ("شوق" before "الشوق").
       const named = e.names.some((n) => n === q) ? 30 : e.names.some((n) => bare(n) === bare(q)) ? 26 : e.names.some((n) => n.startsWith(q + ' ') || bare(n).startsWith(bare(q) + ' ')) ? 10 : 0;
       const exactWord = words.every((w) => e.titleTokens.includes(w)) ? 2 : 0;
-      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0);
+      // Your own songs (liked, or played lately) come a little ahead of equal matches, like Spotify.
+      const yours = (account.isLiked(e.x.id) ? 1.5 : 0) + (played.has(e.x.id) ? 1 : 0);
+      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) + yours;
       scored.push({ x: e.x, s: s + bonus });
     }
     return scored.sort((a, b) => b.s - a.s).slice(0, 80).map((e) => e.x);
