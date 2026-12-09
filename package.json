@@ -5,7 +5,8 @@
   "scripts": {
     "check": "npm run check:syntax && npm run check:structure",
     "check:syntax": "node --check worker.js && node --check src/worker/index.js && node --check src/worker/supabase-db.js && node --check src/worker/app-api.js && node --check src/worker/services/admin-diagnostics.js && node --check public/ticket.js && node scripts/check-modules.mjs && node --check scripts/check-structure.mjs",
-    "check:structure": "node scripts/check-structure.mjs"
+    "check:structure": "node scripts/check-structure.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.171.0"

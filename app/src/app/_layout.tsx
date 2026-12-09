@@ -1,7 +1,8 @@
 import '../lib/web-alert';
+import { installErrorReporting, reportError, setPlace } from '../lib/errors';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
@@ -26,8 +27,12 @@ import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 import { primeFeed } from '../lib/waves';
 
+// Errors anywhere in the app are caught and sent to LuKa (System health in LuKa Studio).
+installErrorReporting();
+
 // If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
-export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<void> }) {
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => { reportError(error); }, [error]);
   return (
     <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
       <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>صار خلل بسيط</Text>
@@ -41,6 +46,8 @@ export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<vo
 
 function Shell() {
   const { colors, ready } = useSettings();
+  const pathname = usePathname();
+  useEffect(() => { setPlace(pathname); }, [pathname]);
   const { token, ready: accountReady, saved } = useAccount();
   // Waves' first page loads at launch, so the tab opens with waves ready.
   useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 1500); }, [accountReady, token]);

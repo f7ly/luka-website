@@ -929,6 +929,15 @@ const words = {
   pinnedWord: ['Pinned', 'مثبت'],
   pinLimit: ['You can pin up to 3 waves.', 'تقدر تثبت ٣ موجات بس.'],
   clearAll: ['Clear all', 'امسح الكل'],
+  blockWord: ['Block', 'حظر'],
+  unblockWord: ['Unblock', 'إلغاء الحظر'],
+  blockHint: ['They won’t be able to see your waves or profile, comment, message or follow you, and you won’t see theirs.', 'ما بيقدر يشوف منشوراتك أو حسابك، ولا يعلّق أو يراسلك أو يتابعك، وأنت ما بتشوف حقه.'],
+  reportAccount: ['Report account', 'بلاغ على الحساب'],
+  youBlockedThem: ['You blocked this account', 'أنت حاظر هذا الحساب'],
+  accountUnavailable: ['This account isn’t available', 'هذا الحساب مو متاح'],
+  blockConfirmName: ['Block {name}?', 'تحظر {name}؟'],
+  sentAWave: ['Sent a wave', 'أرسل موجة'],
+  stillPosting: ['Your last wave is still posting. Wait until it’s up.', 'منشورك اللي قبل لسه ينرفع. انتظر لين يخلص.'],
 } as const;
 
 export type WordKey = keyof typeof words;

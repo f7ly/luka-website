@@ -1,0 +1,164 @@
+// What must never break in LuKa Waves: privacy, blocking, sign-in limits, counters and errors.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.mjs';
+
+test('signing in is required to comment', async () => {
+  const s = setup();
+  try {
+    s.wave(1, 10);
+    const r = await s.call('POST', '/api/app/w/waves/1/comments', { body: { body: 'hi' } });
+    assert.equal(r.status, 401);
+  } finally { s.done(); }
+});
+
+test('a wave only you can see stays closed to others: comments, likes, saves', async () => {
+  const s = setup();
+  try {
+    const owner = await s.person(10); const other = await s.person(11);
+    s.wave(1, 10, { visibility: 'me' });
+    assert.equal((await s.call('GET', '/api/app/w/waves/1/comments', { token: other })).status, 404);
+    assert.equal((await s.call('POST', '/api/app/w/waves/1/comments', { token: other, body: { body: 'sneaky' } })).status, 404);
+    assert.equal((await s.call('POST', '/api/app/w/waves/1/like', { token: other })).status, 404);
+    assert.equal((await s.call('POST', '/api/app/w/waves/1/save', { token: other })).status, 404);
+    assert.equal(s.db.rows('app_wave_likes').length, 0);
+    // The owner still can.
+    assert.equal((await s.call('POST', '/api/app/w/waves/1/comments', { token: owner, body: { body: 'mine' } })).status, 200);
+  } finally { s.done(); }
+});
+
+test('followers-only waves open to followers only', async () => {
+  const s = setup();
+  try {
+    await s.person(10); const fan = await s.person(11); const stranger = await s.person(12);
+    s.wave(1, 10, { visibility: 'followers' });
+    s.db.seed('app_people_follows', [{ follower_id: 11, followee_id: 10 }]);
+    assert.equal((await s.call('GET', '/api/app/w/waves/1/comments', { token: fan })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/waves/1/comments', { token: stranger })).status, 404);
+  } finally { s.done(); }
+});
+
+test('blocking works both ways: feed, comments, profile and following', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(10); const b = await s.person(11);
+    s.wave(1, 10); s.wave(2, 12);
+    await s.person(12);
+    s.db.seed('app_people_follows', [{ follower_id: 11, followee_id: 10 }, { follower_id: 10, followee_id: 11 }]);
+    // A blocks B: the follows both ways end.
+    assert.equal((await s.call('POST', '/api/app/s/messages/11/block', { token: a })).status, 200);
+    assert.equal(s.db.rows('app_people_follows').filter((f) => [10, 11].includes(f.follower_id) && [10, 11].includes(f.followee_id)).length, 0);
+    // B can't see A's waves, comment on them, or follow A again.
+    const feed = await s.call('GET', '/api/app/w/feed?tab=foryou', { token: b });
+    assert.ok(!feed.data.waves.some((w) => w.id === 1), 'blocked author left out of the feed');
+    assert.equal((await s.call('POST', '/api/app/w/waves/1/comments', { token: b, body: { body: 'hey' } })).status, 404);
+    assert.equal((await s.call('PUT', '/api/app/people/10/follow', { token: b })).status, 403);
+    const profile = await s.call('GET', '/api/app/w/profile/person/10', { token: b });
+    assert.equal(profile.data.blocked, true);
+    assert.equal(profile.data.youBlocked, false);
+    assert.equal(profile.data.waves.length, 0);
+    // And A sees B's profile as blocked by A, with the way to unblock.
+    const mine = await s.call('GET', '/api/app/w/profile/person/11', { token: a });
+    assert.equal(mine.data.youBlocked, true);
+  } finally { s.done(); }
+});
+
+test('a view counts once per person in a short time; a share once in ten minutes', async () => {
+  const s = setup();
+  try {
+    const viewer = await s.person(11); await s.person(10);
+    s.wave(1, 10);
+    await s.call('POST', '/api/app/w/waves/1/view', { token: viewer, body: { seconds: 5, done: true } });
+    await s.call('POST', '/api/app/w/waves/1/view', { token: viewer, body: { seconds: 5, done: true } });
+    const w = s.db.rows('app_waves').find((x) => x.id === 1);
+    assert.equal(w.views, 1);
+    await s.call('POST', '/api/app/w/waves/1/share', { token: viewer });
+    await s.call('POST', '/api/app/w/waves/1/share', { token: viewer });
+    assert.equal(w.shares, 1);
+  } finally { s.done(); }
+});
+
+test('up to three waves can be pinned', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10);
+    for (const id of [1, 2, 3, 4]) s.wave(id, 10);
+    for (const id of [1, 2, 3]) assert.equal((await s.call('PATCH', `/api/app/w/waves/${id}`, { token: me, body: { pinned: true } })).status, 200);
+    assert.equal((await s.call('PATCH', '/api/app/w/waves/4', { token: me, body: { pinned: true } })).status, 400);
+    const profile = await s.call('GET', '/api/app/w/profile/person/10', { token: me });
+    assert.deepEqual(profile.data.waves.slice(0, 3).map((w) => w.pinned), [true, true, true]);
+  } finally { s.done(); }
+});
+
+test('someone else can’t pin, edit or delete your wave', async () => {
+  const s = setup();
+  try {
+    await s.person(10); const other = await s.person(11);
+    s.wave(1, 10);
+    assert.equal((await s.call('PATCH', '/api/app/w/waves/1', { token: other, body: { pinned: true, caption: 'hacked' } })).status, 403);
+    assert.equal((await s.call('DELETE', '/api/app/w/waves/1', { token: other })).status, 403);
+    assert.equal(s.db.rows('app_waves')[0].status, 'live');
+  } finally { s.done(); }
+});
+
+test('guessing passwords stops after eight wrong tries', async () => {
+  const s = setup();
+  try {
+    await s.person(10, { password_hash: 'pbkdf2$1$c2FsdA$aGFzaA' });
+    let last;
+    for (let i = 0; i < 9; i++) last = await s.call('POST', '/api/app/login', { body: { email: 'p10@luka.test', password: 'wrong' + i }, headers: { 'cf-connecting-ip': '203.0.113.' + i } });
+    assert.equal(last.status, 429);
+  } finally { s.done(); }
+});
+
+test('comment files: forty an hour, then a wait', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10);
+    let last;
+    for (let i = 0; i < 41; i++) last = await s.call('POST', '/api/app/w/comment-upload', { token: me, body: { ext: 'jpg' } });
+    assert.equal(last.status, 429);
+  } finally { s.done(); }
+});
+
+test('a private account’s followers stay hidden from strangers', async () => {
+  const s = setup();
+  try {
+    await s.person(10); const stranger = await s.person(11); const fan = await s.person(12);
+    s.db.seed('app_wave_settings', [{ account_id: 10, private: true }]);
+    s.db.seed('app_people_follows', [{ follower_id: 12, followee_id: 10 }]);
+    assert.equal((await s.call('GET', '/api/app/people/10/followers', { token: stranger })).data.hidden, true);
+    assert.notEqual((await s.call('GET', '/api/app/people/10/followers', { token: fan })).data.hidden, true);
+  } finally { s.done(); }
+});
+
+test('errors from phones are kept once per kind and counted', async () => {
+  const s = setup();
+  try {
+    const e = { message: 'Cannot read properties of undefined', stack: 'TypeError: x\n    at Feed (index-abc123def456.js:1:2)', place: '/waves', version: '1.7.1' };
+    await s.call('POST', '/api/app/errors', { body: { errors: [e] } });
+    await s.call('POST', '/api/app/errors', { body: { errors: [e] } });
+    const rows = s.db.rows('app_errors');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].count, 2);
+    assert.equal(rows[0].source, 'app');
+  } finally { s.done(); }
+});
+
+test('a server failure is recorded with the route it happened on', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10);
+    s.wave(1, 10);
+    // The database refuses the change: the route fails, and the failure is logged (not shown in detail).
+    const realHandle = s.db.handle;
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.includes('/rest/v1/app_waves?') && init?.method === 'PATCH') return new Response('{"message":"kaput"}', { status: 500 });
+      return realHandle(url, init);
+    };
+    const r = await s.call('PATCH', '/api/app/w/waves/1', { token: me, body: { caption: 'new words' } });
+    assert.equal(r.status, 500);
+    assert.ok(s.db.rows('app_errors').some((x) => x.source === 'server' && x.place === 'PATCH /api/app/w/waves/:id'));
+  } finally { s.done(); }
+});

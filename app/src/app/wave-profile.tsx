@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -21,6 +21,8 @@ type Profile = {
   author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
   waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
   showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
+  /** Blocked either way; youBlocked when it was you (then you can unblock). */
+  blocked?: boolean; youBlocked?: boolean;
 };
 type Tab = 'waves' | 'private' | 'reposts' | 'saved' | 'liked';
 
@@ -54,6 +56,28 @@ export default function WaveProfile() {
     const link = a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
     Share.share({ message: (a?.name || '') + '\n' + link, url: link }).catch(() => {});
   };
+  // Someone else's profile, like TikTok's "…": share, block (or unblock) and report.
+  const block = (on: boolean) => {
+    if (!a?.id || !account.token) { router.push('/account'); return; }
+    const go = () => api(`/api/app/s/messages/${a.id}/block`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(load).catch(() => Alert.alert(t('somethingWrong')));
+    if (!on) { go(); return; }
+    Alert.alert(t('blockConfirmName').replace('{name}', a.name), t('blockHint'), [{ text: t('cancel'), style: 'cancel' }, { text: t('blockWord'), style: 'destructive', onPress: go }]);
+  };
+  const reportUser = () => {
+    if (!a?.id || !account.token) { router.push('/account'); return; }
+    const send = (reason: string) => api(`/api/app/s/messages/${a.id}/report`, { method: 'POST', body: { reasons: [reason] }, token: account.token }).then(() => Alert.alert(t('reportSent'))).catch(() => {});
+    Alert.alert(t('reportAccount'), '', [
+      { text: t('reportSpam'), onPress: () => send('spam') }, { text: t('reportAbuse'), onPress: () => send('abuse') },
+      { text: t('reportNudity'), onPress: () => send('nudity') }, { text: t('reportOther'), onPress: () => send('other') },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
+  };
+  const moreMenu = () => Alert.alert(a?.name || '', '', [
+    { text: t('share'), onPress: share },
+    { text: data?.youBlocked ? t('unblockWord') : t('blockWord'), style: data?.youBlocked ? 'default' : 'destructive', onPress: () => block(!data?.youBlocked) },
+    { text: t('reportAccount'), onPress: reportUser },
+    { text: t('cancel'), style: 'cancel' },
+  ]);
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       <T weight="bold" size={19}>{short(n)}</T>
@@ -141,6 +165,13 @@ export default function WaveProfile() {
                 </Press>
               ) : null}
             </>
+          ) : data?.blocked ? (
+            // Blocked: no follow or message; the one who blocked can unblock here.
+            data.youBlocked ? (
+              <Press onPress={() => block(false)} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={15}>{t('unblockWord')}</T>
+              </Press>
+            ) : null
           ) : (
             <>
               <Press onPress={follow} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: a?.following ? colors.raised : '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
@@ -165,7 +196,12 @@ export default function WaveProfile() {
             </Press>
           ))}
         </View>
-        {data?.locked ? (
+        {data?.blocked ? (
+          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
+            <Icon name="ban-outline" size={40} color={colors.muted} />
+            <T weight="bold" size={16} style={{ textAlign: 'center' }}>{data.youBlocked ? t('youBlockedThem') : t('accountUnavailable')}</T>
+          </View>
+        ) : data?.locked ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
             <Icon name="lock-closed-outline" size={40} color={colors.muted} />
             <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
@@ -197,7 +233,10 @@ export default function WaveProfile() {
             <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
           </>
         ) : (
-          <GlassIcon icon="share-outline" onPress={share} size={36} label={t('share')} />
+          <>
+            <GlassIcon icon="share-outline" onPress={share} size={36} label={t('share')} />
+            {a?.id ? <GlassIcon icon="ellipsis-horizontal" onPress={moreMenu} size={36} label={t('moreOptions')} /> : null}
+          </>
         )}
       </View>
     </View>

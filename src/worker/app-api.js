@@ -170,6 +170,28 @@ async function fromOurWorkflow(request) {
 // Work that goes on after the answer is sent (LuKa AI writing its reply).
 const later = (ctx, job) => { if (ctx?.waitUntil) ctx.waitUntil(job.catch(() => {})); else job.catch(() => {}); };
 
+// Errors from the app (crashes, screens that failed to draw) and from this server land in one list,
+// counted by kind, so they get fixed before people have to report them. Shown in LuKa Studio.
+const placeOf = (p) => String(p || '').replace(/\/\d+/g, '/:id').slice(0, 200);
+async function logError(db, e) {
+  try {
+    const frame = String(e.stack || '').split('\n').map((l) => l.trim()).find((l) => l.startsWith('at ')) || '';
+    const fingerprint = await sha256([e.source, String(e.message || '').replace(/\d+/g, '#').slice(0, 200), frame.replace(/[-.][0-9a-f]{8,}\.js/g, '.js').replace(/:\d+:\d+/g, ''), e.place || ''].join('|'));
+    await db.rpc('app_error_log', { p_fingerprint: fingerprint, p_source: e.source, p_message: String(e.message || 'Unknown error'), p_stack: e.stack ? String(e.stack) : null, p_place: e.place || null, p_account: e.account || null, p_device: e.device || null, p_version: e.version || null, p_platform: e.platform || null });
+  } catch { /* never let logging break anything */ }
+}
+
+// Too many tries at signing in (a wrong password or code): this email, or this address, waits a while.
+async function tooMany(db, keys, max, minutes) {
+  const since = new Date(Date.now() - minutes * 60e3).toISOString();
+  for (const key of keys.filter(Boolean)) {
+    const rows = (await db.select('app_action_marks', 'select=id&who=eq.' + encodeURIComponent(key) + '&kind=eq.signin-fail&created_at=gt.' + since + '&limit=' + max).catch(() => [])) || [];
+    if (rows.length >= max) return true;
+  }
+  return false;
+}
+const markFailed = (db, keys) => Promise.all(keys.filter(Boolean).map((who) => db.insert('app_action_marks', { who, kind: 'signin-fail' }, { returning: false }).catch(() => {})));
+
 export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -179,6 +201,20 @@ export async function handleAppApi(request, env, url, ctx) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // Errors the app caught on a phone (up to ten at a time).
+    if (path === '/api/app/errors' && method === 'POST') {
+      const data = await request.json().catch(() => ({}));
+      const list = Array.isArray(data.errors) ? data.errors.slice(0, 10) : [];
+      const who = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const device = String(request.headers.get('x-luka-device') || '').slice(0, 80) || null;
+      const jobs = list.filter((e) => e && e.message).map((e) => logError(db, {
+        source: e.fatal ? 'app-crash' : 'app', message: String(e.message).slice(0, 500), stack: e.stack ? String(e.stack).slice(0, 4000) : null,
+        place: e.place ? String(e.place).slice(0, 200) : null, account: who ? Number(who.id) : null, device,
+        version: e.version ? String(e.version).slice(0, 40) : null, platform: e.platform ? String(e.platform).slice(0, 20) : null,
+      }));
+      if (ctx?.waitUntil) ctx.waitUntil(Promise.all(jobs)); else await Promise.all(jobs);
+      return reply({ ok: true });
+    }
     // The catalog's change number (see bumpCatalog).
     if (path === '/api/app/version') return reply({ v: await catalogVersion(env) });
     // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
@@ -598,9 +634,13 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = await emailFor(db, text(data.email, 254));
+      // Guessing passwords: 8 wrong tries per account (or 30 per address) in 15 minutes, then a wait.
+      const ip = request.headers.get('cf-connecting-ip') || '';
+      const keys = [email ? 'e:' + email : '', ip ? 'ip:' + ip : ''];
+      if (await tooMany(db, [keys[0]], 8, 15) || await tooMany(db, [keys[1]], 30, 15)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
-      if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email, username or password.', 401);
+      if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) { await markFailed(db, keys); return fail('Wrong email, username or password.', 401); }
       // 2-step verification: after the password, a code sent to the email (Supabase Auth sends it).
       if (await twoStepOn(listener.id)) {
         const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
@@ -630,8 +670,10 @@ export async function handleAppApi(request, env, url, ctx) {
       const email = await emailFor(db, text(data.email, 254));
       const code = text(data.code, 10).replace(/\D/g, '');
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
+      // Guessing codes: 8 wrong ones per email in 15 minutes, then a wait.
+      if (await tooMany(db, ['c:' + email], 8, 15)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
-      if (!checked.ok) return fail('That code is wrong or has expired.', 401);
+      if (!checked.ok) { await markFailed(db, ['c:' + email]); return fail('That code is wrong or has expired.', 401); }
       const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       // With 2-step on, a code alone is not enough: it must follow the password step.
@@ -894,6 +936,13 @@ export async function handleAppApi(request, env, url, ctx) {
         }).filter(Boolean);
       };
       const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
+      // A private account's lists show only to itself and the people it lets follow it (like TikTok).
+      const isPrivate = ((await db.select('app_wave_settings', 'select=private&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.private === true;
+      if (isPrivate) {
+        const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        const lets = asker && (Number(asker.id) === id || ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(asker.id) + '&followee_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0);
+        if (!lets) return reply({ people: [], artists: [], hidden: true });
+      }
       if (linksMatch[2] === 'followers') {
         const [rows, fans] = await Promise.all([
           db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []),
@@ -1360,6 +1409,9 @@ export async function handleAppApi(request, env, url, ctx) {
       const other = Number(followPerson[1]);
       if (other === me) return fail('That is you.', 400);
       if (method === 'PUT') {
+        // No following across a block (either way).
+        const blocked = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length > 0;
+        if (blocked) return fail('You can\'t follow this account.', 403);
         const had = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').catch(() => [])) || []).length > 0;
         await db.upsert('app_people_follows', [{ follower_id: me, followee_id: other }], { onConflict: 'follower_id,followee_id', returning: false });
         // A new follower gets told (like TikTok), with a way to their profile.
@@ -1624,6 +1676,7 @@ export async function handleAppApi(request, env, url, ctx) {
     return fail('Not found.', 404);
   } catch (error) {
     console.error('App API failed:', error && error.stack ? error.stack : error);
+    later(ctx, logError(db, { source: 'server', message: (error && error.message) || String(error), stack: error && error.stack, place: method + ' ' + placeOf(path) }));
     // Before the app tables exist, say so plainly instead of a vague failure.
     if (error && (error.code === '42P01' || error.code === 'PGRST205')) return fail('The app is not set up on the server yet.', 503);
     return fail('Something went wrong. Try again.', 500);
@@ -2071,6 +2124,16 @@ export async function handleAppAdmin(request, env, url, role) {
       return json({ ok: true });
     }
     // LuKa Waves: the latest waves with their reports, for review.
+    // Errors from phones and the server, newest first; "Fixed" clears one.
+    if (path === '/api/admin/app/errors' && request.method === 'GET') {
+      const rows = (await db.select('app_errors', 'select=id,source,message,stack,place,count,app_version,platform,first_at,last_at&order=last_at.desc&limit=100').catch(() => [])) || [];
+      return json({ errors: rows });
+    }
+    const errorX = path.match(/^\/api\/admin\/app\/errors\/(\d+)$/);
+    if (errorX && request.method === 'DELETE') {
+      await db.remove('app_errors', 'id=eq.' + Number(errorX[1]), { returning: false });
+      return json({ ok: true });
+    }
     if (path === '/api/admin/app/waves' && request.method === 'GET') {
       const [waves, reports, total] = await Promise.all([
         db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),

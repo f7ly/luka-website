@@ -1,0 +1,201 @@
+// A small in-memory stand-in for Supabase (its REST API, RPCs, storage signing and auth), so the
+// Worker's real code runs in tests without a network or a database. It understands the PostgREST
+// filters the Worker uses: eq, neq, gt, gte, lt, lte, in, is, not.is, cs, ilike, or=(…, and(…)),
+// order (with nullslast), limit, on_conflict and count=exact.
+export const FAKE_URL = 'https://fake.supabase.test';
+
+export function createFake() {
+  const tables = new Map();
+  const ids = new Map();
+  const rpcs = new Map();
+  const calls = [];
+  const rowsOf = (name) => { if (!tables.has(name)) tables.set(name, []); return tables.get(name); };
+  const nextId = (name) => { const n = (ids.get(name) || 0) + 1; ids.set(name, n); return n; };
+
+  const seed = (name, list) => {
+    const rows = rowsOf(name);
+    for (const r of list) {
+      const row = { ...r };
+      if (row.id === undefined && !NO_ID.has(name)) row.id = nextId(name);
+      else if (typeof row.id === 'number') ids.set(name, Math.max(ids.get(name) || 0, row.id));
+      if (row.created_at === undefined) row.created_at = new Date().toISOString();
+      rows.push(row);
+    }
+  };
+
+  // ---- query parsing ----
+  const splitTop = (text) => {
+    const out = []; let depth = 0; let cur = '';
+    for (const ch of text) {
+      if (ch === '(' ) depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+  const value = (v) => (v === 'null' ? null : v === 'true' ? true : v === 'false' ? false : v);
+  const same = (a, b) => {
+    if (a === null || a === undefined || b === null) return (a ?? null) === b;
+    if (typeof a === 'boolean' || typeof b === 'boolean') return String(a) === String(b);
+    if (a !== '' && b !== '' && !isNaN(Number(a)) && !isNaN(Number(b))) return Number(a) === Number(b);
+    return String(a) === String(b);
+  };
+  const cmp = (a, b) => {
+    if (a === null || a === undefined) return null;
+    if (!isNaN(Number(a)) && !isNaN(Number(b)) && String(a).trim() !== '' && !/^\d{4}-\d\d-\d\d/.test(String(b))) return Number(a) - Number(b);
+    return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+  };
+  // One condition "col.op.value" (as in or=(…)) or col + "op.value" (as a query parameter).
+  const test = (row, col, expr) => {
+    let negate = false;
+    if (expr.startsWith('not.')) { negate = true; expr = expr.slice(4); }
+    const dot = expr.indexOf('.');
+    const op = expr.slice(0, dot); const raw = decodeURIComponent(expr.slice(dot + 1));
+    const v = row[col];
+    let ok;
+    switch (op) {
+      case 'eq': ok = same(v, value(raw)); break;
+      case 'neq': ok = !same(v, value(raw)); break;
+      case 'gt': ok = cmp(v, raw) > 0; break;
+      case 'gte': ok = cmp(v, raw) >= 0; break;
+      case 'lt': ok = cmp(v, raw) < 0; break;
+      case 'lte': ok = cmp(v, raw) <= 0; break;
+      case 'is': ok = raw === 'null' ? v === null || v === undefined : same(v, value(raw)); break;
+      case 'in': { const list = splitTop(raw.replace(/^\(|\)$/g, '')).map((x) => x.replace(/^"|"$/g, '')); ok = list.some((x) => same(v, value(x))); break; }
+      case 'cs': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.every((x) => v.map(String).includes(x)); break; }
+      case 'ilike': case 'like': { const re = new RegExp('^' + raw.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[*%]/g, '.*') + '$', op === 'ilike' ? 'i' : ''); ok = re.test(String(v ?? '')); break; }
+      default: throw new Error('fake-supabase: unsupported operator ' + op);
+    }
+    return negate ? !ok : ok;
+  };
+  const logic = (row, text, any) => {
+    const parts = splitTop(text.replace(/^\(|\)$/g, ''));
+    const check = (p) => {
+      if (p.startsWith('and(')) return logic(row, p.slice(3), false);
+      if (p.startsWith('or(')) return logic(row, p.slice(2), true);
+      const dot = p.indexOf('.');
+      return test(row, p.slice(0, dot), p.slice(dot + 1));
+    };
+    return any ? parts.some(check) : parts.every(check);
+  };
+  const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
+  const parse = (query) => {
+    const params = [];
+    for (const part of String(query || '').split('&').filter(Boolean)) {
+      const eq = part.indexOf('=');
+      params.push([decodeURIComponent(part.slice(0, eq)), part.slice(eq + 1)]);
+    }
+    return params;
+  };
+  const filterRows = (rows, params) => rows.filter((row) => params.every(([k, v]) => {
+    if (RESERVED.has(k)) return true;
+    if (k === 'or') return logic(row, decodeURIComponent(v), true);
+    if (k === 'and') return logic(row, decodeURIComponent(v), false);
+    return test(row, k, v);
+  }));
+  const shape = (rows, params) => {
+    let out = [...rows];
+    const order = params.find(([k]) => k === 'order')?.[1];
+    if (order) {
+      const keys = decodeURIComponent(order).split(',').map((s) => { const [col, dir = 'asc', nulls] = s.split('.'); return { col, desc: dir === 'desc', nullsLast: nulls === 'nullslast' || (dir === 'asc' && nulls !== 'nullsfirst') }; });
+      out.sort((a, b) => {
+        for (const k of keys) {
+          const x = a[k.col]; const y = b[k.col];
+          if ((x ?? null) === null && (y ?? null) === null) continue;
+          if ((x ?? null) === null) return k.nullsLast ? 1 : -1;
+          if ((y ?? null) === null) return k.nullsLast ? -1 : 1;
+          const c = cmp(x, y);
+          if (c) return k.desc ? -c : c;
+        }
+        return 0;
+      });
+    }
+    const limit = Number(params.find(([k]) => k === 'limit')?.[1]);
+    if (limit) out = out.slice(0, limit);
+    const select = decodeURIComponent(params.find(([k]) => k === 'select')?.[1] || '*');
+    if (select !== '*') {
+      const cols = splitTop(select).filter((c) => !c.includes('('));
+      out = out.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
+    } else out = out.map((r) => ({ ...r }));
+    return out;
+  };
+  const json = (data, status = 200, headers = {}) => new Response(data === undefined ? null : JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+  async function handle(url, init = {}) {
+    const u = new URL(url);
+    const method = (init.method || 'GET').toUpperCase();
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    const headers = new Headers(init.headers || {});
+    const prefer = headers.get('prefer') || '';
+    calls.push({ method, path: u.pathname, query: u.search, body });
+    if (u.pathname.startsWith('/rest/v1/rpc/')) {
+      const name = decodeURIComponent(u.pathname.slice('/rest/v1/rpc/'.length));
+      const fn = rpcs.get(name) || BUILTIN_RPCS[name];
+      return json(fn ? (await fn(body || {}, api)) ?? null : null);
+    }
+    if (u.pathname.startsWith('/rest/v1/')) {
+      const name = decodeURIComponent(u.pathname.slice('/rest/v1/'.length));
+      const params = parse(u.search.slice(1));
+      const rows = rowsOf(name);
+      if (method === 'GET') {
+        const found = filterRows(rows, params);
+        if (prefer.includes('count=exact')) return json(shape(found, params).slice(0, 1), 200, { 'content-range': `0-0/${found.length}` });
+        return json(shape(found, params));
+      }
+      if (method === 'POST') {
+        const list = Array.isArray(body) ? body : [body];
+        const conflict = decodeURIComponent(params.find(([k]) => k === 'on_conflict')?.[1] || '');
+        const keys = conflict ? conflict.split(',') : (UNIQUE[name] || null);
+        const out = [];
+        for (const r of list) {
+          const existing = keys ? rows.find((x) => keys.every((k) => same(x[k], r[k] ?? null))) : null;
+          if (existing) {
+            if (conflict && prefer.includes('merge-duplicates')) Object.assign(existing, r);
+            else if (!conflict) return json({ message: 'duplicate key value violates unique constraint', code: '23505' }, 409);
+            out.push(existing);
+          } else {
+            const row = { ...r };
+            if (row.id === undefined && !NO_ID.has(name)) row.id = nextId(name);
+            if (row.created_at === undefined) row.created_at = new Date().toISOString();
+            rows.push(row); out.push(row);
+          }
+        }
+        return prefer.includes('return=representation') ? json(out.map((r) => ({ ...r })), 201) : json(undefined, 201);
+      }
+      if (method === 'PATCH') {
+        const found = filterRows(rows, params);
+        for (const r of found) Object.assign(r, body);
+        return prefer.includes('return=representation') ? json(found.map((r) => ({ ...r }))) : json(undefined, 204);
+      }
+      if (method === 'DELETE') {
+        const found = new Set(filterRows(rows, params));
+        tables.set(name, rows.filter((r) => !found.has(r)));
+        return prefer.includes('return=representation') ? json([...found]) : json(undefined, 204);
+      }
+    }
+    if (u.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: '/object/upload/sign/' + u.pathname.split('/upload/sign/')[1] + '?token=fake' });
+    if (u.pathname.startsWith('/auth/v1/')) return u.pathname.endsWith('/verify') ? json({ msg: 'Token has expired or is invalid' }, 403) : json({});
+    return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);
+  }
+
+  const api = { tables, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
+  return api;
+}
+
+// Tables keyed by something other than an id column.
+const NO_ID = new Set(['app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves']);
+// Unique keys that make a plain insert fail on a repeat (like the real tables).
+const UNIQUE = { app_errors: ['fingerprint'] };
+
+const BUILTIN_RPCS = {
+  app_wave_bump: ({ p_wave, p_field, p_delta }, db) => { const w = db.rowsOf('app_waves').find((x) => Number(x.id) === Number(p_wave)); if (w) w[p_field] = (Number(w[p_field]) || 0) + Number(p_delta); },
+  app_wave_comment_bump: ({ p_comment, p_delta }, db) => { const c = db.rowsOf('app_wave_comments').find((x) => Number(x.id) === Number(p_comment)); if (c) c.likes = (Number(c.likes) || 0) + Number(p_delta); },
+  app_wave_comment_dislike_bump: ({ p_comment, p_delta }, db) => { const c = db.rowsOf('app_wave_comments').find((x) => Number(x.id) === Number(p_comment)); if (c) c.dislikes = (Number(c.dislikes) || 0) + Number(p_delta); },
+  app_error_log: (a, db) => {
+    const rows = db.rowsOf('app_errors');
+    const have = rows.find((r) => r.fingerprint === a.p_fingerprint);
+    if (have) { have.count += 1; have.last_at = new Date().toISOString(); return; }
+    db.seed('app_errors', [{ fingerprint: a.p_fingerprint, source: a.p_source, message: a.p_message, stack: a.p_stack, place: a.p_place, account_id: a.p_account, count: 1, first_at: new Date().toISOString(), last_at: new Date().toISOString() }]);
+  },
+};
