@@ -1015,7 +1015,8 @@ export default {
         const range = request.headers.get('range') || '';
         // Songs never change once uploaded: keep them at Cloudflare's edge near the listener, so a
         // song starts at once instead of going to the storage server every time.
-        const audio = key.startsWith('audio/');
+        // Waves (videos, photos, covers) never change once posted either: kept at the edge the same way.
+        const audio = key.startsWith('audio/') || key.startsWith('waves/');
         const edge = audio ? caches.default : null;
         const edgeKey = new Request(url.origin + path, { method: 'GET' });
         if (edge) {

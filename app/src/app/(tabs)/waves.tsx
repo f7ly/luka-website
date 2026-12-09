@@ -8,13 +8,14 @@ import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { useAccount } from '../../lib/account';
 import { warm } from '../../lib/api';
+import { feedKept } from '../../lib/waves';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, type Wave } from '../../lib/waves';
 import { startWave } from '../../lib/waveDraft';
 
 type Tab = 'foryou' | 'following';
-const kept: Record<Tab, Wave[]> = { foryou: [], following: [] };
+const kept = feedKept;
 
 export default function WavesTab() {
   const { t } = useSettings();

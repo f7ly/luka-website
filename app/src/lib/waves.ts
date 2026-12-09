@@ -1,5 +1,5 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
-import { api } from './api';
+import { api, peek } from './api';
 
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean };
 export type Wave = {
@@ -66,3 +66,19 @@ export async function openMention(name: string, token: string | null, push: (to:
 const stash = new Map<number, Wave>();
 export const stashWave = (w: Wave) => { stash.set(w.id, w); };
 export const stashedWave = (id: number) => { const w = stash.get(id); return w ? withChanges(w) : null; };
+
+
+/** The Waves tab's lists, kept while the app runs; the first page starts loading at launch so the
+ *  tab opens with waves already there (the last ones seen show at once after a restart). */
+export const feedKept: Record<'foryou' | 'following', Wave[]> = { foryou: [], following: [] };
+export async function primeFeed(token: string | null) {
+  if (feedKept.foryou.length) return;
+  const old = peek<{ waves: Wave[] }>('/api/app/w/feed?tab=foryou', token);
+  if (old?.waves?.length) feedKept.foryou = old.waves;
+  try {
+    const r = await feed('foryou', token);
+    if (r.waves.length) feedKept.foryou = r.waves;
+    const { Image } = require('expo-image');
+    Image.prefetch(r.waves.slice(0, 4).map((w) => w.poster || (w.kind === 'photo' ? w.video : '')).filter(Boolean)).catch?.(() => {});
+  } catch { /* the tab tries again */ }
+}

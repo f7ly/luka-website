@@ -2,6 +2,7 @@
 // The app never holds database keys.
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from './secure';
 
 const extra = (Constants.expoConfig?.extra as any) || {};
@@ -59,6 +60,31 @@ const keyOf = (path: string, token?: string | null) => (token ? token.slice(-12)
 /** The last answer for this GET, or undefined (nothing is fetched). */
 export function peek<T = any>(path: string, token?: string | null): T | undefined { return answers.get(keyOf(path, token)) as T | undefined; }
 
+// Kept on the phone too, so after a restart profiles, messages, settings and Waves show at once
+// (then refresh). Only screens' own data; at most the 80 latest answers.
+const KEEP = /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
+const STORE = 'luka.answers.v1';
+let order: string[] = [];
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const remember = (key: string, path: string, data: unknown) => {
+  if (!KEEP.test(path)) return;
+  order = [key, ...order.filter((k) => k !== key)].slice(0, 80);
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const out: Record<string, unknown> = {};
+    for (const k of order) if (answers.has(k)) out[k] = answers.get(k);
+    AsyncStorage.setItem(STORE, JSON.stringify({ order, out })).catch(() => {});
+  }, 1500);
+};
+/** Reads the kept answers back at launch (before the first screen asks). */
+export const answersReady: Promise<void> = AsyncStorage.getItem(STORE).then((raw) => {
+  if (!raw) return;
+  const saved = JSON.parse(raw) as { order: string[]; out: Record<string, unknown> };
+  for (const k of saved.order || []) if (!answers.has(k) && saved.out?.[k] !== undefined) answers.set(k, saved.out[k]);
+  order = (saved.order || []).slice(0, 80);
+}).catch(() => {});
+
 async function send<T>(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<T> {
   const response = await fetch(base + path, {
     method,
@@ -96,6 +122,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
   try {
     const data = await run;
     answers.set(key, data);
+    remember(key, path, data);
     return data;
   } finally {
     flying.delete(key);
