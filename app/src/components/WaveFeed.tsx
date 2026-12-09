@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -18,6 +18,14 @@ import { useSettings } from '../lib/settings';
 import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { WaveComments } from './WaveComments';
+
+// Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
+// sound" pill, and one tap turns sound on for the rest.
+const needsTap = Platform.OS === 'web';
+let soundOn = !needsTap;
+const soundWatchers = new Set<() => void>();
+const turnSoundOn = () => { if (!soundOn) { soundOn = true; soundWatchers.forEach((f) => f()); } };
+const useSoundOn = () => useSyncExternalStore((f) => { soundWatchers.add(f); return () => { soundWatchers.delete(f); }; }, () => soundOn, () => soundOn);
 
 type Props = {
   waves: Wave[];
@@ -146,11 +154,14 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       const id = now;
       setHearts((h) => [...h, { id, x, y }]);
       setTimeout(() => setHearts((h) => h.filter((x2) => x2.id !== id)), 900);
+    } else if (!soundOn) {
+      turnSoundOn();
     } else {
       single.current = setTimeout(() => { single.current = null; setPaused((p) => !p); }, 280);
     }
     lastTap.current = now;
   };
+  const heard = useSoundOn();
   const tall = wave.height > wave.width * 1.2 || !wave.width;
   const side = rtl ? 'left' : 'right';
   const bottom = bottomInset + 14;
@@ -164,6 +175,11 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       <Pressable onPress={tap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
+        {!heard && active ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 54, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            <Icon name="volume-mute" size={16} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff' }}>{t('tapForSound')}</T>
+          </View>
+        ) : null}
       </Pressable>
       {/* A soft shade under the text so it reads on bright videos. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
@@ -218,11 +234,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
 function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain' }) {
   const account = useAccount();
+  const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   const player = useVideoPlayer(wave.video, (p) => {
     p.loop = true;
     p.volume = wave.videoVolume;
-    p.muted = wave.videoVolume <= 0.01;
+    p.muted = !soundOn || wave.videoVolume <= 0.01;
     p.timeUpdateEventInterval = 0.5;
     p.audioMixingMode = 'mixWithOthers';
   });
@@ -231,15 +248,16 @@ function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: an
   useEffect(() => {
     const on = active && !paused;
     try {
+      player.muted = !heard || wave.videoVolume <= 0.01;
       if (on) {
         player.play();
-        if (track?.audioUrl) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + (player.currentTime || 0)); sound.play(); }
+        if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + (player.currentTime || 0)); sound.play(); }
       } else {
         player.pause();
         if (track?.audioUrl) sound.pause();
       }
     } catch { /* the player is being torn down */ }
-  }, [active, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, paused, heard]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back to the start (the sound too) when the wave comes on screen again.
   useEffect(() => {
     if (active) return;
@@ -259,7 +277,7 @@ function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: an
     else { w.done = true; if (track?.audioUrl) { try { sound.seekTo(wave.soundStart + now); } catch { /* gone */ } } }
     if (wave.duration && now >= wave.duration - 0.6) w.done = true;
     w.last = now;
-    if (track?.audioUrl) {
+    if (track?.audioUrl && heard) {
       try {
         const drift = Math.abs((sound.currentTime || 0) - (wave.soundStart + now));
         if (drift > 0.35) sound.seekTo(wave.soundStart + now);

@@ -22,7 +22,7 @@ export function WaveComments({ wave, onClose }: { wave: Wave | null; onClose: ()
   useEffect(() => {
     if (!wave) return;
     setList(peek<{ comments: WaveComment[] }>(path, account.token)?.comments || null);
-    api<{ comments: WaveComment[] }>(path, { token: account.token }).then((r) => setList(r.comments)).catch(() => setList((l) => l || []));
+    api<{ comments: WaveComment[] }>(path, { token: account.token }).then((r) => setList(r.comments || [])).catch(() => setList((l) => l || []));
   }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     if (!wave) return;

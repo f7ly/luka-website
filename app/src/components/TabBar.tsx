@@ -30,6 +30,9 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
   const onWaves = state.routes[state.index]?.name === 'waves';
+  // Over the Waves videos the tabs are white on black, like TikTok.
+  const on1 = onWaves ? '#fff' : colors.text;
+  const off1 = onWaves ? 'rgba(255,255,255,0.6)' : colors.muted;
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
@@ -95,22 +98,22 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? colors.text : colors.muted} />
-              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? colors.text : colors.muted }}>{label}</T>
+              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );
         })}
         {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
         {artistMode ? (
           <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
-            <Icon name="stats-chart-outline" size={24} color={colors.muted} />
-            <T size={10} weight="regular" style={{ textAlign: 'center', color: colors.muted }}>{t('studioTab')}</T>
+            <Icon name="stats-chart-outline" size={24} color={off1} />
+            <T size={10} weight="regular" style={{ textAlign: 'center', color: off1 }}>{t('studioTab')}</T>
           </Press>
         ) : null}
           </View>
         </Glass>
       ) : (
-      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8) }}>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', paddingTop: 6, paddingBottom: Math.max(insets.bottom - 6, 8), backgroundColor: onWaves ? '#000' : 'transparent' }}>
         {state.routes.map((route, i) => {
           const focused = state.index === i;
           // Settings › Content and display can hide the Create button, like Spotify.
@@ -127,16 +130,16 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? colors.text : colors.muted} />
-              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? colors.text : colors.muted }}>{label}</T>
+              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );
         })}
         {/* Signed in as an artist: Studio sits with the tabs (browse and listen as usual, manage from here). */}
         {artistMode ? (
           <Press haptic style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 }} scaleTo={0.86} accessibilityRole="button" onPress={() => router.push('/studio')}>
-            <Icon name="stats-chart-outline" size={24} color={colors.muted} />
-            <T size={10} weight="regular" style={{ textAlign: 'center', color: colors.muted }}>{t('studioTab')}</T>
+            <Icon name="stats-chart-outline" size={24} color={off1} />
+            <T size={10} weight="regular" style={{ textAlign: 'center', color: off1 }}>{t('studioTab')}</T>
           </Press>
         ) : null}
       </View>
