@@ -39,7 +39,7 @@ export default function Profile() {
   const editPath = asArtist ? '/studio' : '/edit-profile';
 
   return (
-    <Page inTabs={false} top={false}>
+    <Page inTabs={false} top={false} pullColor={colors.dark ? '#3a3d44' : '#cfd1d6'}>
       <LinearGradient colors={[colors.dark ? '#3a3d44' : '#cfd1d6', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 18 }}>
         <PictureGlow uri={face.avatar} />
         <View style={[row, { justifyContent: 'space-between' }]}>

@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Icon, Press, T } from '../components/ui';
+import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -344,7 +344,7 @@ export default function WaveSettings() {
           {row('information-circle', tr('Terms of Service', 'شروط الاستخدام'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
         </>)}
         {me ? group(t('login'), <>
-          {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={me.name} uri={me.avatar || undefined} size={30} />)}
+          {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={me.artist?.name || me.name} uri={(me.artist ? me.artist.avatar : me.avatar) || undefined} size={30} />)}
           {row('log-out', t('signOut'), signOut, '', null, '#fe2c55')}
         </>) : null}
         <T muted size={13} style={{ textAlign: 'center', marginTop: 28 }}>v{Constants.expoConfig?.version || ''}</T>
@@ -375,10 +375,14 @@ function SwitchAccount({ open, onClose, tr }: { open: boolean; onClose: () => vo
             return (
               <Press key={x.listener.id} onPress={async () => { if (here) { onClose(); return; } onClose(); if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/'); else router.push('/welcome'); }}
                 style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-                <Avatar name={x.listener.name} uri={x.listener.avatar || undefined} size={48} />
+                {/* An account that runs an artist page shows as the artist (picture, name, @, badge). */}
+                <Avatar name={x.listener.artist?.name || x.listener.name} uri={(x.listener.artist ? x.listener.artist.avatar : x.listener.avatar) || undefined} size={48} />
                 <View style={{ flex: 1 }}>
-                  <T weight="bold" size={15} numberOfLines={1}>{x.listener.name}</T>
-                  {x.listener.username ? <T muted size={13}>@{x.listener.username}</T> : null}
+                  <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
+                    <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.listener.artist?.name || x.listener.name}</T>
+                    {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge size={14} owner={x.listener.artist?.owner} /> : null}
+                  </View>
+                  {(x.listener.artist?.username || x.listener.username) ? <T muted size={13}>@{x.listener.artist?.username || x.listener.username}</T> : null}
                 </View>
                 {here ? <Icon name="checkmark" size={22} color="#fe2c55" /> : null}
               </Press>

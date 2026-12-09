@@ -86,7 +86,7 @@ export default function Radio() {
   };
 
   return (
-    <Page inTabs={false} top={false}>
+    <Page inTabs={false} top={false} pullColor={shade(tint, 0.05, '#ffffff')}>
       <LinearGradient colors={[shade(tint, 0.05, '#ffffff'), shade(tint, 0.35), colors.bg]} locations={[0, 0.7, 1]} style={{ paddingTop: insets.top + 8, paddingBottom: 18 }}>
         <View style={{ paddingHorizontal: 16, position: 'absolute', top: insets.top + 8, zIndex: 2, [rtl ? 'right' : 'left']: 0 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />

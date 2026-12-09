@@ -158,12 +158,8 @@ export default function WavePost() {
     const sub = player.addListener('playToEnd', () => { if (track?.audioUrl) { try { sound.seekTo(start); } catch { /* gone */ } } });
     return () => sub.remove();
   }, [player, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Photos turn over on their own in the editor, like they will in the feed.
-  useEffect(() => {
-    if (photos.length < 2 || step !== 'edit') return;
-    const id = setInterval(() => setSlide((s) => (s + 1) % photos.length), (length / photos.length) * 1000);
-    return () => clearInterval(id);
-  }, [photos.length, step, length]);
+  const photoPager = useRef<any>(null);
+  const goPhoto = (i: number) => { setSlide(i); photoPager.current?.scrollTo({ x: i * screen.width, animated: true }); };
   // A still from the video for its cover (grids and while loading).
   useEffect(() => {
     if (!video || Platform.OS === 'web') return;
@@ -418,19 +414,20 @@ export default function WavePost() {
       {fit === 'contain' ? <Backdrop uri={still} /> : null}
       {video
         ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
-        : <Image source={{ uri: photos[Math.min(slide, photos.length - 1)].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />}
+        : photos.length > 1 ? (
+          // Several photos: swipe through them, like TikTok's editor.
+          <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: screen.height }}
+            onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
+            {photos.map((p, i) => <Image key={p.uri + i} source={{ uri: p.uri }} style={{ width: screen.width, height: screen.height }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} />)}
+          </ScrollView>
+        ) : <Image source={{ uri: photos[0].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />}
       <FilterTint filter={edits.filter} />
-      <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
       {overlays.map((o, i) => (
         <Draggable key={i} o={o} w={screen.width} h={screen.height}
           onMove={(x, y) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x, y } : v)))}
           onTap={() => (o.style === 'emoji' ? setOverlays((l) => l.filter((_, j) => j !== i)) : setEditing({ index: i, o }))} />
       ))}
-      {photos.length > 1 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 54, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
-          {photos.map((_, i) => <View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === slide ? '#fff' : 'rgba(255,255,255,0.4)' }} />)}
-        </View>
-      ) : null}
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={leave} label={t('cancel')} />
         <Press onPress={() => setPicker(true)} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '62%', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)' }}>
@@ -449,7 +446,6 @@ export default function WavePost() {
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
         {video ? tool('cut-outline', t('trim'), () => togglePanel('trim'), panel === 'trim' || Boolean(edits.trimEnd)) : null}
         {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
-        {isPhoto && photos.length < MAX_PHOTOS ? tool('images-outline', t('addPhotos'), addPhotos) : null}
       </View>
 
       {/* The open tool's panel, above the buttons */}
@@ -501,6 +497,23 @@ export default function WavePost() {
         </View>
       ) : null}
 
+      {isPhoto && !panel ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, alignItems: 'center' }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, alignItems: 'center' }}>
+            {photos.map((p, i) => (
+              <Press key={p.uri + i} onPress={() => goPhoto(i)} onLongPress={() => photos.length > 1 && Alert.alert(t('removePhoto'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { setMedia((m) => m.filter((_, j) => j !== i)); setSlide(0); photoPager.current?.scrollTo({ x: 0, animated: false }); } }])}
+                style={{ width: 40, height: 52, borderRadius: 6, overflow: 'hidden', borderWidth: 2, borderColor: i === slide ? '#fff' : 'transparent', opacity: i === slide ? 1 : 0.75 }}>
+                <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              </Press>
+            ))}
+            {photos.length < MAX_PHOTOS ? (
+              <Press onPress={addPhotos} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="add" size={24} color="#fff" />
+              </Press>
+            ) : null}
+          </ScrollView>
+        </View>
+      ) : null}
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
         <Press onPress={keepDraft} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('saveDraft')}</T>

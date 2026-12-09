@@ -49,7 +49,7 @@ export default function ShelfScreen() {
   ]);
 
   return (
-    <Page inTabs={false} top={false}>
+    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'}>
       <ListHeader
         title={title}
         subtitle={t('tracks', { n: list.length })}

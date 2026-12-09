@@ -24,7 +24,7 @@ export default function Collection() {
     : kind === 'frequency' ? catalog.tracks
     : catalog.tracks.filter((item) => item.kind === 'audio');
   return (
-    <Page inTabs={false} top={false}>
+    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'}>
       <ListHeader title={t(kind === 'recent' ? 'recents' : kind === 'release' ? 'releases' : kind === 'frequency' ? 'frequencies' : 'songs')} subtitle={t('tracks', { n: list.length })} cover={list[0]?.cover} list={list} />
       {list.slice(0, shown).map((track, i) => <TrackRow key={track.id} track={track} list={list} number={i + 1} onMenu={menu.open} />)}
       {shown < list.length ? (

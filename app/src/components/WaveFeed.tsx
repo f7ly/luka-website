@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -153,7 +153,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {fit === 'contain' ? <Backdrop uri={wave.poster || (wave.kind === 'photo' ? wave.video : '')} /> : null}
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} />
+        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} width={width} height={height} onTap={tap} onLong={more} />
       ) : near ? (
         <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} />
       ) : wave.poster ? (
@@ -161,7 +161,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       ) : null}
       <FilterTint filter={wave.edits?.filter} />
       <WaveOverlays overlays={wave.overlays} />
-      <Pressable onPress={tap} onLongPress={more} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      <Pressable onPress={tap} onLongPress={more} delayLongPress={450} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
         {!heard && active ? (
@@ -341,7 +341,7 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
 }
 
 /** A photo wave: the picture (drifting in slowly) with its trdd, repeating every few seconds. */
-function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
+function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong: () => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
@@ -381,16 +381,41 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     watched.current = { seconds: 0, done: false };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = wave.photos?.length ? wave.photos : [wave.video];
-  const index = Math.min(list.length - 1, Math.floor((at / length) * list.length));
+  // Several photos: swipe between them (like TikTok's photo mode), and they turn over on their own.
+  const each = length / list.length;
+  const [index, setIndex] = useState(0);
+  const pager = useRef<any>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (list.length < 2) return;
+    const next = Math.min(list.length - 1, Math.floor(at / each));
+    if (next !== shown.current && at > 0) { shown.current = next; setIndex(next); pager.current?.scrollTo({ x: next * width, animated: true }); }
+    if (at === 0 && shown.current !== 0) { shown.current = 0; setIndex(0); pager.current?.scrollTo({ x: 0, animated: false }); }
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const swiped = (x: number) => {
+    const i = Math.max(0, Math.min(list.length - 1, Math.round(x / width)));
+    shown.current = i; setIndex(i); setAt(i * each + 0.01);
+  };
+  const page = (u: string, i: number) => (
+    <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height }}>
+      <Image source={{ uri: u }} transition={200} style={{ width: '100%', height: '100%' }} contentFit={fit} />
+    </Pressable>
+  );
   return (
     <>
-      <Image source={{ uri: list[index] }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       {list.length > 1 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: barBottom + 5, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
-          {list.map((_, i) => <View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.4)' }} />)}
+        <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width, height }}
+          onMomentumScrollEnd={(e) => swiped(e.nativeEvent.contentOffset.x)} scrollEventThrottle={16}>
+          {list.map(page)}
+        </ScrollView>
+      ) : (
+        <Image source={{ uri: list[0] }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
+      )}
+      {list.length > 1 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: barBottom + 8, alignSelf: 'center', flexDirection: 'row', gap: 4, zIndex: 5 }}>
+          {list.map((_, i) => <View key={i} style={{ width: i === index ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.45)' }} />)}
         </View>
       ) : null}
-      {list.length > 1 ? list.slice(index + 1, index + 2).map((u) => <Image key={u} source={{ uri: u }} style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }} />) : null}
       {active ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
           <View style={{ width: `${Math.min(100, (at / length) * 100)}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />

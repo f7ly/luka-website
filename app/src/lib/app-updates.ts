@@ -1,10 +1,9 @@
-// Over-the-air updates: new app code downloads quietly. Found while the app is opening (behind the
-// intro), it is applied straight away, so one launch is enough; found later, it shows on the next start.
+// Over-the-air updates: new app code downloads quietly and is used the next time the app opens.
+// The app never restarts itself while open (a restart in the middle of using it looks like a crash).
 import * as Updates from 'expo-updates';
 import { AppState, Platform } from 'react-native';
 
 let checking = false;
-const startedAt = Date.now();
 
 async function fetchIfNew() {
   if (checking || Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) return;
@@ -12,9 +11,7 @@ async function fetchIfNew() {
   try {
     const found = await Updates.checkForUpdateAsync();
     if (found.isAvailable) {
-      const got = await Updates.fetchUpdateAsync();
-      // Still opening (the intro is on screen): switch to the new code now instead of next time.
-      if (got.isNew && Date.now() - startedAt < 9000) await Updates.reloadAsync();
+      await Updates.fetchUpdateAsync();
     }
   } catch {
     // Offline or the server is busy: try again next time.
