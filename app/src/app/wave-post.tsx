@@ -19,7 +19,8 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { clock, MAX_WAVE_SECONDS, type Wave } from '../lib/waves';
 
-type Picked = { uri: string; duration: number; width: number; height: number; ext: string; type: string };
+type Picked = { uri: string; duration: number; width: number; height: number; ext: string; type: string; photo?: boolean };
+const PHOTO_SECONDS = 10;
 
 export default function WavePost() {
   const { sound: soundParam } = useLocalSearchParams<{ sound?: string }>();
@@ -43,18 +44,34 @@ export default function WavePost() {
   const [posting, setPosting] = useState('');
   const thumbRef = useRef<any>(null);
   const [thumb, setThumb] = useState<any>(null);
+  const [cover, setCover] = useState<string | null>(null);
+  const pickCover = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.9 } as any);
+    if (!r.canceled && r.assets?.[0]) setCover(r.assets[0].uri);
+  };
 
   const pick = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('videoAccess')); return; }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: MAX_WAVE_SECONDS, quality: 1,
+      mediaTypes: ['videos', 'images'], allowsEditing: false, videoMaxDuration: MAX_WAVE_SECONDS, quality: 1,
       videoQuality: ImagePicker.UIImagePickerControllerQualityType.High,
       videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     } as any);
     if (result.canceled || !result.assets?.[0]) { if (!video && Platform.OS !== 'web') router.back(); return; }
     const a = result.assets[0];
+    if (a.type === 'image' || /^image\//.test(a.mimeType || '')) {
+      // Photos go up as JPEG (HEIC doesn't show everywhere), no wider than 1440.
+      let uri = a.uri; let width = a.width || 0; let height = a.height || 0;
+      try {
+        const IM = require('expo-image-manipulator');
+        const out = await IM.manipulateAsync(a.uri, width > 1440 ? [{ resize: { width: 1440 } }] : [], { compress: 0.86, format: IM.SaveFormat.JPEG });
+        uri = out.uri; width = out.width; height = out.height;
+      } catch { /* sent as it is */ }
+      setVideo({ uri, duration: PHOTO_SECONDS, width, height, ext: 'jpg', type: 'image/jpeg', photo: true });
+      return;
+    }
     const seconds = Platform.OS === 'web' ? (a.duration || 0) : (a.duration || 0) / 1000;
     if (seconds > MAX_WAVE_SECONDS + 1) { Alert.alert(t('waveTooLong')); return; }
     const type = a.mimeType || (/\.mov$/i.test(a.uri) ? 'video/quicktime' : 'video/mp4');
@@ -64,16 +81,17 @@ export default function WavePost() {
   // On the phone the library opens at once; a browser only opens it from a tap.
   useEffect(() => { if (Platform.OS !== 'web') pick(); if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const player = useVideoPlayer(video?.uri || null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
+  const player = useVideoPlayer(video && !video.photo ? video.uri : null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // Preview: the video and the sound together, from the chosen start.
   useEffect(() => {
     if (!video) return;
-    try {
-      player.volume = videoVol; player.muted = videoVol <= 0.01;
-      player.currentTime = 0; player.play();
-      if (track?.audioUrl) { sound.volume = soundVol; sound.seekTo(start); sound.play(); }
-    } catch { /* not ready */ }
+    try { if (track?.audioUrl) { sound.volume = soundVol; sound.seekTo(start); sound.play(); } } catch { /* not ready */ }
+    try { if (!video.photo) { player.volume = videoVol; player.muted = videoVol <= 0.01; player.currentTime = 0; player.play(); } } catch { /* not ready */ }
+    // A photo repeats its sound every few seconds, like it will in the feed.
+    if (!video.photo || !track?.audioUrl) return;
+    const timer = setInterval(() => { try { sound.seekTo(start); } catch { /* gone */ } }, PHOTO_SECONDS * 1000);
+    return () => clearInterval(timer);
   }, [video?.uri, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +102,7 @@ export default function WavePost() {
   }, [player, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   // A still from the video for its cover (grids and while loading).
   useEffect(() => {
-    if (!video || Platform.OS === 'web') return;
+    if (!video || video.photo || Platform.OS === 'web') return;
     (player as any).generateThumbnailsAsync?.([Math.min(0.5, video.duration / 2)]).then((list: any[]) => setThumb(list?.[0] || null)).catch(() => {});
   }, [video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -126,7 +144,7 @@ export default function WavePost() {
       const file = await (await fetch(video.uri)).blob();
       const sent = await fetch(slots.video.url, { method: 'PUT', headers: { 'content-type': video.type, 'x-upsert': 'true' }, body: file });
       if (!sent.ok) throw new Error(t('uploadFailed'));
-      const posterBlob = await makePoster();
+      const posterBlob = cover ? await (await fetch(cover)).blob().catch(() => null) : video.photo ? null : await makePoster();
       let poster = '';
       if (posterBlob) {
         const p = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: posterBlob }).catch(() => null);
@@ -169,7 +187,14 @@ export default function WavePost() {
             <TextInput value={caption} onChangeText={setCaption} placeholder={t('waveCaption')} placeholderTextColor={colors.faint} multiline maxLength={300}
               style={{ flex: 1, minHeight: 120, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
             <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
-              <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />
+              <Press onPress={pickCover} style={{ flex: 1 }}>
+                {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  : video.photo ? <Image source={{ uri: video.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
+                <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
+                  <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
+                </View>
+              </Press>
             </View>
           </View>
           {track ? (
@@ -209,7 +234,9 @@ export default function WavePost() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} nativeControls={false} />
+      {video.photo
+        ? <Image source={{ uri: video.uri }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
+        : <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} nativeControls={false} />}
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <Press onPress={() => setPicker(true)} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '62%', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)' }}>
@@ -236,7 +263,7 @@ export default function WavePost() {
         ) : null}
         <View style={{ paddingHorizontal: 16, gap: 10 }}>
           {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
-          <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} />
+          {video.photo ? null : <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} />}
         </View>
       </View>
 

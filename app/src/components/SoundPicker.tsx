@@ -3,7 +3,7 @@
 // Only LuKa trdds can be picked, so every sound is one the artist agreed to.
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -58,8 +58,9 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
   };
   const tabs: [Tab, string][] = [['hot', t('soundsHot')], ['foryou', t('forYou')], ['saved', t('soundsSaved')], ['recent', t('soundsRecent')]];
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={{ flex: 1 }} onPress={onClose} />
+      <View style={{ height: '64%', backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>
         <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint }} /></View>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 14 }}>
           <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.raised }}>
@@ -98,8 +99,9 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
                 </View>
                 <Press onPress={() => toggleSave(x)} hitSlop={8}><Icon name={saved.includes(x.id) ? 'bookmark' : 'bookmark-outline'} size={22} color={saved.includes(x.id) ? '#facd00' : colors.text} /></Press>
                 {on ? (
-                  <Press onPress={() => { try { preview.pause(); } catch { /* gone */ } setHearing(null); onPick(x); }} style={{ paddingHorizontal: 14, height: 32, borderRadius: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-                    <T weight="bold" size={13} style={{ color: '#fff' }}>{t('useSound')}</T>
+                  // Like TikTok: the scissors on the playing sound take it (then pick where it starts).
+                  <Press onPress={() => { try { preview.pause(); } catch { /* gone */ } setHearing(null); onPick(x); }} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="cut-outline" size={18} color="#fff" />
                   </Press>
                 ) : null}
               </Press>
