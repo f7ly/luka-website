@@ -118,9 +118,6 @@ export default function WaveProfile() {
                   <Icon name="add" size={18} /><T weight="bold" size={14}>{t('addBio')}</T>
                 </Press>
               ) : null}
-              <Press onPress={() => router.push('/wave-edit-profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
-                <Icon name="pencil" size={15} /><T weight="bold" size={14}>{t('editProfile')}</T>
-              </Press>
             </>
           ) : (
             <>
@@ -167,18 +164,18 @@ export default function WaveProfile() {
         ) : null}
       </ScrollView>
       {/* Top buttons over the background. */}
-      <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
-        {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} label={t('editProfile')} /> : null}
+      <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />
+        {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} size={36} label={t('editProfile')} /> : null}
         <View style={{ flex: 1 }} />
         {data?.mine ? (
           <>
-            <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} label={t('activity')} />
-            <GlassIcon icon="person-add-outline" onPress={() => router.push('/wave-search')} label={t('findPeople')} />
-            <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} label={t('privacyTitle')} />
+            <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />
+            <GlassIcon icon="person-add-outline" onPress={() => router.push('/wave-search')} size={36} label={t('findPeople')} />
+            <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
           </>
         ) : (
-          <GlassIcon icon="share-outline" onPress={share} label={t('share')} />
+          <GlassIcon icon="share-outline" onPress={share} size={36} label={t('share')} />
         )}
       </View>
     </View>
