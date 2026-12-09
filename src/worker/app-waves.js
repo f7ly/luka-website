@@ -16,7 +16,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -87,7 +87,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       allowComments: w.allow_comments !== false,
       visibility: w.visibility || 'everyone',
       tags: w.tags || [],
-      title: w.title || '', location: w.location || '', ai: Boolean(w.ai),
+      title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false,
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
       at: w.created_at,
@@ -102,7 +102,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const live = 'status=eq.live';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true, show_following: true, viewer_history: false };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')').catch(() => [])) || []) : [];
@@ -122,8 +122,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const visible = async (rows) => {
     const list = (rows || []).filter(Boolean);
     if (!list.length) return list;
+    const friendsOf = list.some((w) => w.visibility === 'friends') && me
+      ? new Set(((await db.select('app_close_friends', 'select=owner_id&friend_id=eq.' + me).catch(() => [])) || []).map((r) => Number(r.owner_id)))
+      : new Set();
     const [conf, f] = await Promise.all([settingsOf(list.map((w) => w.account_id)), myFollows()]);
     return list.filter((w) => {
+      if (w.visibility === 'friends' && !(me && Number(w.account_id) === me) && !friendsOf.has(Number(w.account_id))) return false;
       if (me && Number(w.account_id) === me) return true;
       const follows = w.artist_id ? f.artists.has(Number(w.artist_id)) : f.people.has(Number(w.account_id));
       if (w.visibility === 'me') return false;
@@ -307,6 +311,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     ]);
     const conf = (await settingsOf([accountId]))(accountId);
     const locked = !mine && conf.private && !iFollow;
+    // Profile viewers, like TikTok: kept only when both people have it on.
+    if (me && !mine && accountId && conf.viewer_history) {
+      ctx.waitUntil(settingsOf([me]).then((c) => (c(me).viewer_history
+        ? db.upsert('app_profile_views', [{ owner_id: accountId, viewer_id: me, viewed_at: new Date().toISOString() }], { onConflict: 'owner_id,viewer_id', returning: false }) : null)).catch(() => {}));
+    }
     const showLiked = mine || (conf.show_liked && !locked);
     const [reposts, saves] = await Promise.all([
       accountId && !locked ? db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
@@ -573,6 +582,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
       if (data.show_liked !== undefined) row.show_liked = Boolean(data.show_liked);
       if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
+      if (data.show_following !== undefined) row.show_following = Boolean(data.show_following);
+      if (data.viewer_history !== undefined) row.viewer_history = Boolean(data.viewer_history);
       if (typeof data.background === 'string' && (data.background === '' || new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(data.background))) row.background_path = data.background || null;
       if (Array.isArray(data.links)) row.links = data.links.map((l) => text(l, 200)).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 5);
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
@@ -663,7 +674,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const row = {
       kind: photo ? 'photo' : 'video', account_id: me, artist_id: artistId, video_path: videoPath, poster_path: posterPath,
-      caption: text(data.caption, 2200), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
+      caption: text(data.caption, 2200), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'friends', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
@@ -677,21 +688,121 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ wave: (await shape([w]))[0] });
   }
 
+  // ---------- Settings and privacy pages ----------
+  const peopleOf = async (ids) => {
+    const list = [...new Set(ids.map(Number).filter(Boolean))];
+    if (!list.length) return [];
+    const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').catch(() => [])) || [];
+    const m = new Map(rows.map((p) => [Number(p.id), { id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }]));
+    return list.map((id) => m.get(id)).filter(Boolean);
+  };
+  const tile = (w) => ({ id: Number(w.id), kind: w.kind, poster: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')), caption: w.title || w.caption || '', visibility: w.visibility || 'everyone', allowComments: w.allow_comments !== false, allowReuse: w.allow_reuse !== false, status: w.status, at: w.created_at, removedAt: w.removed_at });
+  // Manage posts: every wave of yours, recently deleted ones (30 days), and changes to many at once.
+  if (path === '/api/app/w/manage' && method === 'GET') {
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=500').catch(() => [])) || [];
+    return reply({ waves: rows.map(tile) });
+  }
+  if (path === '/api/app/w/manage/deleted' && method === 'GET') {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&account_id=eq.' + me + '&status=eq.removed&removed_at=gte.' + since + '&order=removed_at.desc&limit=200').catch(() => [])) || [];
+    return reply({ waves: rows.map(tile) });
+  }
+  const restoreX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/restore$/);
+  if (restoreX && method === 'POST') {
+    await db.update('app_waves', 'id=eq.' + Number(restoreX[1]) + '&account_id=eq.' + me + '&status=eq.removed', { status: 'live', removed_at: null }, { returning: false });
+    return reply({ ok: true });
+  }
+  if (path === '/api/app/w/manage' && method === 'PATCH') {
+    const data = await body(request);
+    const ids = (Array.isArray(data.ids) ? data.ids : []).map(Number).filter(Boolean).slice(0, 500);
+    const patch = {};
+    if (['everyone', 'followers', 'friends', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
+    if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
+    if (data.allowReuse !== undefined) patch.allow_reuse = Boolean(data.allowReuse);
+    if (data.remove) { patch.status = 'removed'; patch.removed_at = new Date().toISOString(); }
+    if (ids.length && Object.keys(patch).length) await db.update('app_waves', 'account_id=eq.' + me + '&id=in.(' + ids.join(',') + ')', patch, { returning: false });
+    return reply({ ok: true });
+  }
+  // Close friends: people you pick; waves set to Close friends show only to them.
+  if (path === '/api/app/w/close-friends') {
+    if (method === 'GET') {
+      const [mine, followers] = await Promise.all([
+        db.select('app_close_friends', 'select=friend_id&owner_id=eq.' + me + '&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
+        db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&limit=300').then((r) => r || []).catch(() => []),
+      ]);
+      const picked = nums(mine, 'friend_id');
+      return reply({ friends: await peopleOf(picked), suggested: (await peopleOf(nums(followers, 'follower_id'))).filter((p) => !picked.includes(p.id)) });
+    }
+    if (method === 'PUT' || method === 'DELETE') {
+      const data = await body(request);
+      const id = Number(data.id);
+      if (!id || id === me) return fail('Pick someone else.');
+      if (method === 'PUT') await db.upsert('app_close_friends', [{ owner_id: me, friend_id: id }], { onConflict: 'owner_id,friend_id', returning: false });
+      else await db.remove('app_close_friends', 'owner_id=eq.' + me + '&friend_id=eq.' + id, { returning: false });
+      return reply({ ok: true });
+    }
+  }
+  // Profile viewers (last 30 days), when Viewer history is on.
+  if (path === '/api/app/w/viewers' && method === 'GET') {
+    if (!(await settingsOf([me]))(me).viewer_history) return reply({ people: [], off: true });
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const rows = (await db.select('app_profile_views', 'select=viewer_id,viewed_at&owner_id=eq.' + me + '&viewed_at=gte.' + since + '&order=viewed_at.desc&limit=200').catch(() => [])) || [];
+    const ppl = new Map((await peopleOf(nums(rows, 'viewer_id'))).map((p) => [p.id, p]));
+    return reply({ people: rows.map((r) => ppl.get(Number(r.viewer_id)) && { ...ppl.get(Number(r.viewer_id)), at: r.viewed_at }).filter(Boolean) });
+  }
+  // Activity center: what you watched, your comments, and when your account was signed in.
+  if (path === '/api/app/w/history/watch' && method === 'GET') {
+    const rows = (await db.select('app_wave_views', 'select=wave_id,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=400').catch(() => [])) || [];
+    const ids = [...new Set(nums(rows, 'wave_id'))].slice(0, 120);
+    const got = ids.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+    const o = new Map(ids.map((x, i) => [x, i]));
+    return reply({ waves: await shape(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id))))) });
+  }
+  if (path === '/api/app/w/history/comments' && method === 'GET') {
+    const rows = (await db.select('app_wave_comments', 'select=id,wave_id,body,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    const ids = [...new Set(nums(rows, 'wave_id'))];
+    const W = new Map(((ids.length ? await db.select('app_waves', 'select=id,kind,poster_path,video_path,status&id=in.(' + ids.join(',') + ')').catch(() => []) : []) || []).map((w) => [Number(w.id), w]));
+    return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), body: c.body, at: c.created_at, poster: w && w.status !== 'removed' ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : '' }; }) });
+  }
+  if (path === '/api/app/w/history/account' && method === 'GET') {
+    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const hash = token ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
+    const rows = (await db.select('app_sessions', 'select=token_hash,created_at,expires_at&listener_id=eq.' + me + '&order=created_at.desc&limit=50').catch(() => [])) || [];
+    return reply({ sessions: rows.map((r, i) => ({ id: i, at: r.created_at, active: new Date(r.expires_at).getTime() > Date.now(), current: r.token_hash === hash })) });
+  }
+  if (path === '/api/app/w/history/account' && method === 'DELETE') {
+    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + hash, { returning: false });
+    return reply({ ok: true });
+  }
+  // Download your data: your profile, waves, comments and settings as one file.
+  if (path === '/api/app/w/export' && method === 'GET') {
+    const [person, waves, comments, conf] = await Promise.all([
+      db.select('app_listeners', 'select=id,name,username,email,bio,created_at&id=eq.' + me).then((r) => (r || [])[0] || null).catch(() => null),
+      db.select('app_waves', 'select=id,kind,title,caption,location,visibility,created_at,status&account_id=eq.' + me + '&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
+      db.select('app_wave_comments', 'select=id,wave_id,body,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=2000').then((r) => r || []).catch(() => []),
+      settingsOf([me]),
+    ]);
+    return reply({ exported: new Date().toISOString(), account: person, waves, comments, settings: conf(me) });
+  }
+
   const editX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
   if (editX && (method === 'PATCH' || method === 'DELETE')) {
     const id = Number(editX[1]);
     const w = ((await db.select('app_waves', 'select=id,account_id,video_path,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
     if (method === 'DELETE') {
-      await db.update('app_waves', 'id=eq.' + id, { status: 'removed' }, { returning: false });
+      await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false });
       return reply({ ok: true });
     }
     const data = await body(request);
     const patch = {};
     if (data.caption !== undefined) { patch.caption = text(data.caption, 2200); patch.tags = tagsOf(patch.caption); }
-    if (['everyone', 'followers', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
+    if (['everyone', 'followers', 'friends', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
     if (data.allowDownload !== undefined) patch.allow_download = Boolean(data.allowDownload);
+    if (data.allowReuse !== undefined) patch.allow_reuse = Boolean(data.allowReuse);
     if (data.ai !== undefined) patch.ai = Boolean(data.ai);
     if (data.title !== undefined) patch.title = text(data.title, 90);
     if (data.location !== undefined) patch.location = text(data.location, 80);

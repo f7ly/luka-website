@@ -8,7 +8,7 @@ export type Wave = {
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
-  visibility?: 'everyone' | 'followers' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
+  visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[];
   overlays?: { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number }[];
 };

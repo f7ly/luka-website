@@ -886,6 +886,12 @@ export async function handleAppApi(request, env, url, ctx) {
         const ids = [...new Set([...rows.map((r) => Number(r.follower_id)), ...fans.map((r) => Number(r.listener_id))])].filter((x) => x !== id);
         return reply({ people: await pick(ids), artists: [] });
       }
+      // Following list set to Only you (Settings and privacy): hidden from everyone else.
+      const hideFollowing = ((await db.select('app_wave_settings', 'select=show_following&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.show_following === false;
+      if (hideFollowing) {
+        const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        if (Number(asker?.id) !== id) return reply({ people: [], artists: [], hidden: true });
+      }
       const [people, artists] = await Promise.all([
         db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []),
         db.select('app_follows', 'select=artist_id&listener_id=eq.' + id + '&limit=500').then((r) => r || []).catch(() => []),

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 
-type Vis = 'everyone' | 'followers' | 'me';
+type Vis = 'everyone' | 'followers' | 'friends' | 'me';
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   const { colors } = useSettings();
@@ -55,6 +55,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
   const options: [Vis, string, string, any][] = [
     ['everyone', t('everyone'), t('visEveryoneHint'), 'earth-outline'],
     ['followers', t('followersOnly'), t('visFollowersHint'), 'people-outline'],
+    ['friends', t('closeFriends'), t('visFriendsHint'), 'star-outline'],
     ['me', t('onlyMe'), '', 'lock-closed-outline'],
   ];
   return (
