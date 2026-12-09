@@ -30,7 +30,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const device = text(request.headers.get('x-luka-device'), 80);
   const storageBase = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
-  const publicFile = (p) => (p ? storageBase + '/object/public/luka-media/' + p : '');
+  // Through LuKa's own address: Cloudflare keeps each file near the viewer (storage itself is far away).
+  const publicFile = (p) => (p ? url.origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
 
   // Who posted: the artist page when posted as the artist, otherwise the person.
   const authors = async (rows) => {

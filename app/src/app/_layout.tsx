@@ -24,6 +24,7 @@ import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
+import { primeFeed } from '../lib/waves';
 
 // If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
 export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<void> }) {
@@ -41,6 +42,8 @@ export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<vo
 function Shell() {
   const { colors, ready } = useSettings();
   const { token, ready: accountReady, saved } = useAccount();
+  // Waves' first page loads at launch, so the tab opens with waves ready.
+  useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 1500); }, [accountReady, token]);
   const segments = useSegments();
   // Nobody uses the app without an account: the welcome screen, or "Who's listening?" first.
   useEffect(() => {

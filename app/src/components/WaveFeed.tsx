@@ -229,6 +229,18 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>
           </Press>
         ) : null}
+        {/* Your own wave, like TikTok: how many watched it, and its privacy settings at hand. */}
+        {wave.mine ? (
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Icon name="play-outline" size={13} color="#fff" />
+              <T weight="bold" size={12} style={{ color: '#fff' }}>{short(wave.views)} {t('viewsWord')}</T>
+            </View>
+            <Press onPress={more} scaleTo={0.95} style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}>
+              <T weight="bold" size={12} style={{ color: '#fff' }}>{t('privacySettings')}</T>
+            </Press>
+          </View>
+        ) : null}
       </View>
       <View style={{ position: 'absolute', top: insets.top, height: 0 }} />
     </View>

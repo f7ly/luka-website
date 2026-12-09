@@ -18,7 +18,7 @@ export function WaveTiles({ waves, list, width, columns = 3 }: { waves: Wave[]; 
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {waves.map((x) => (
         <Press key={x.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(x.id), list } })} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
-          {x.poster ? <Image source={{ uri: x.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
+          {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
           <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <Icon name="play-outline" size={13} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>

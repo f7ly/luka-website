@@ -900,6 +900,7 @@ const words = {
   trimStart: ['Start', 'البداية'],
   trimEnd: ['End', 'النهاية'],
   resetTrim: ['Reset trim', 'رجّع القص'],
+  viewsWord: ['views', 'مشاهدة'],
 } as const;
 
 export type WordKey = keyof typeof words;
