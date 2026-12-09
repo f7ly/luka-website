@@ -907,6 +907,12 @@ const words = {
   postsWord: ['posts', 'منشور'],
   savedToPhotos: ['Saved to your photos', 'انحفظ في صورك'],
   commentsOff: ['Comments are off', 'التعليقات موقّفة'],
+  addToStickers: ['Add to stickers', 'أضف للملصقات'],
+  addedToStickers: ['Added to your stickers', 'انضاف لملصقاتك'],
+  reportComment: ['Report', 'بلاغ'],
+  recentlyUsed: ['Recently used', 'المستخدمة مؤخرًا'],
+  savedStickers: ['Saved', 'المحفوظة'],
+  removeSticker: ['Remove this sticker?', 'تشيل الملصق؟'],
 } as const;
 
 export type WordKey = keyof typeof words;

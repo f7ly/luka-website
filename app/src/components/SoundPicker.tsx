@@ -16,7 +16,7 @@ type Tab = 'hot' | 'foryou' | 'saved' | 'recent';
 
 /** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
  *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
-export function SoundPicker({ open, onClose, onPick, selected, quiet }: { open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean }) {
+export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle }: { open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -45,6 +45,8 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet }: { open: 
     return [...liked, ...usable.filter((x) => !seen.has(x.id))].slice(0, 80);
   }, [q, tab, data, saved, usable, account.likes]); // eslint-disable-line react-hooks/exhaustive-deps
   const hear = (x: Track) => {
+    // Tapping the sound already chosen pauses it (tap again to play), like TikTok.
+    if (quiet && x.id === selected && onToggle) { onToggle(); return; }
     onPick(x);
     if (quiet) return;
     try {
@@ -88,13 +90,14 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet }: { open: 
             <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{tab === 'saved' ? t('noSavedSounds') : t('nothingYet')}</T>
           ) : rows.map((x) => {
             const on = hearing === x.id || selected === x.id;
+            const sounding = quiet ? selected === x.id && playing : hearing === x.id;
             const count = Number(data?.counts?.[String(x.id)] || 0);
             return (
               <Press key={x.id} onPress={() => hear(x)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: on ? colors.raised : 'transparent' }}>
                 <View>
                   <Cover uri={x.cover} size={54} radius={8} />
                   <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name={on ? 'pause' : 'play'} size={20} color="#fff" />
+                    <Icon name={sounding ? 'pause' : 'play'} size={20} color="#fff" />
                   </View>
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>

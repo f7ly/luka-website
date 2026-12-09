@@ -3,13 +3,14 @@
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
 import { useAudioPlayer } from 'expo-audio';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
@@ -22,6 +23,7 @@ import { WaveOverlays } from './WaveOverlays';
 import { Backdrop, FilterTint, fitFor } from './WaveLook';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
+import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
 // sound" pill, and one tap turns sound on for the rest.
@@ -55,6 +57,14 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const [comments, setComments] = useState<Wave | null>(null);
   const [more, setMore] = useState<Wave | null>(null);
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
+  // A refreshed list (new first wave) starts from the top.
+  const listRef = useRef<FlatList<Wave>>(null);
+  const firstId = useRef(waves[0]?.id);
+  useEffect(() => {
+    if (firstId.current === waves[0]?.id) return;
+    const had = firstId.current; firstId.current = waves[0]?.id;
+    if (had != null && active > 0) { listRef.current?.scrollToOffset({ offset: 0, animated: false }); setActive(0); }
+  }, [waves[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const onViewable = useRef(({ viewableItems }: { viewableItems: any[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setActive(first.index);
@@ -66,13 +76,14 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   return (
     <View style={{ height, width, backgroundColor: '#000' }}>
       <FlatList
+        ref={listRef}
         data={list}
         keyExtractor={(w) => String(w.id)}
         renderItem={({ item, index }) => (
           <WavePage wave={item} width={width} height={height} active={focused && index === active} near={Math.abs(index - active) <= 1}
             bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
         )}
-        refreshControl={onRefresh ? <RefreshControl tintColor="#fff" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl tintColor="#fff" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
         pagingEnabled
         snapToInterval={height}
         snapToAlignment="start"
@@ -124,6 +135,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     const link = `${API_BASE}/wave?id=${wave.id}`;
     Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); } }).catch(() => {});
   };
+  const [justFollowed, setJustFollowed] = useState(false);
   const follow = async () => {
     if (!account.token) { signIn(); return; }
     patchWave(wave.id, { author: { ...wave.author, following: true } });
@@ -187,15 +199,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={47} />
             </View>
           </Press>
-          {!wave.mine && !wave.author.following && !(wave.author.artistId && account.isFollowing(wave.author.artistId)) ? (
-            <Press onPress={follow} hitSlop={8} style={{ marginTop: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="add" size={16} color="#fff" />
-            </Press>
+          {justFollowed || (!wave.mine && !wave.author.following && !(wave.author.artistId && account.isFollowing(wave.author.artistId))) ? (
+            <FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} />
           ) : <View style={{ height: 11 }} />}
         </View>
-        <SideButton icon={wave.liked ? 'heart' : 'heart'} color={wave.liked ? '#fe2c55' : '#fff'} label={short(wave.likes)} onPress={() => like()} />
+        <SideButton icon={wave.liked ? 'heart' : 'heart'} color={wave.liked ? '#fe2c55' : '#fff'} label={short(wave.likes)} onPress={() => like()} on={wave.liked} />
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" label={short(wave.comments)} onPress={onComments} /> : null}
-        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : '#fff'} label={short(wave.saves)} onPress={save} />
+        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : '#fff'} label={short(wave.saves)} onPress={save} on={wave.saved} />
         <SideButton icon="arrow-redo" label={short(wave.shares) === '0' ? t('share') : short(wave.shares)} onPress={share} />
         <SideButton icon="ellipsis-horizontal" label="" onPress={more} small />
         {track ? <Disc cover={track.cover} spinning={active && !paused} onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} /> : null}
@@ -359,8 +369,8 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height,
   const account = useAccount();
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
-  const length = Math.max(5, Math.min(60, wave.duration || 10));
-  const [at, setAt] = useState(0);
+  const list = wave.photos?.length ? wave.photos : [wave.video];
+  const [index, setIndex] = useState(0);
   const watched = useRef({ seconds: 0, done: false });
   // Like TikTok's photo mode: the trdd plays on to its end (then again) while the photos turn over;
   // it starts from the top each time the wave comes on screen, and a pause carries on where it was.
@@ -376,60 +386,26 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height,
       } else if (track?.audioUrl) sound.pause();
     } catch { /* gone */ }
     if (!on) return;
-    const timer = setInterval(() => {
-      setAt((x) => {
-        const next = x + 0.25;
-        watched.current.seconds += 0.25;
-        if (next >= length) { watched.current.done = true; return 0; }
-        return next;
-      });
-    }, 250);
+    // Time spent on it (for For You); seen through to the last photo, or long enough, counts as watched.
+    const enough = Math.max(5, list.length * PHOTO_SECONDS);
+    const timer = setInterval(() => { const w = watched.current; w.seconds += 0.5; if (w.seconds >= enough) w.done = true; }, 500);
     return () => clearInterval(timer);
   }, [active, paused, heard]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (active) return;
-    setAt(0);
     started.current = false;
     const w = watched.current;
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = wave.photos?.length ? wave.photos : [wave.video];
-  // Several photos: swipe between them (like TikTok's photo mode), and they turn over on their own.
-  const each = length / list.length;
-  const [index, setIndex] = useState(0);
-  const pager = useRef<any>(null);
-  const shown = useRef(0);
-  useEffect(() => {
-    if (list.length < 2) return;
-    const next = Math.min(list.length - 1, Math.floor(at / each));
-    if (next !== shown.current && at > 0) { shown.current = next; setIndex(next); pager.current?.scrollTo({ x: next * width, animated: true }); }
-    if (at === 0 && shown.current !== 0) { shown.current = 0; setIndex(0); pager.current?.scrollTo({ x: 0, animated: false }); }
-  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const swiped = (x: number) => {
-    const i = Math.max(0, Math.min(list.length - 1, Math.round(x / width)));
-    shown.current = i; setIndex(i); setAt(i * each + 0.01);
-  };
-  const page = (u: string, i: number) => (
-    <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height }}>
-      <Image source={{ uri: u }} style={{ width: "100%", height: "100%" }} contentFit={fit} cachePolicy="memory-disk" />
-    </Pressable>
-  );
   return (
     <>
       {list.length > 1 ? (
-        <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width, height }}
-          onMomentumScrollEnd={(e) => swiped(e.nativeEvent.contentOffset.x)} scrollEventThrottle={16}>
-          {list.map(page)}
-        </ScrollView>
+        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} dotsBottom={barBottom + 8}
+          onIndex={(i) => { setIndex(i); if (i === list.length - 1) watched.current.done = true; }} onTap={onTap} onLong={onLong} />
       ) : (
-        <Image source={{ uri: list[0] }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
+        <Image source={{ uri: list[0] }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} cachePolicy="memory-disk" />
       )}
-      {list.length > 1 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: barBottom + 8, alignSelf: 'center', flexDirection: 'row', gap: 4, zIndex: 5 }}>
-          {list.map((_, i) => <View key={i} style={{ width: i === index ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.45)' }} />)}
-        </View>
-      ) : null}
       {/* Photos have no progress line (like TikTok): where you are shows as 1/5 instead. */}
       {list.length > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
@@ -468,12 +444,41 @@ function SeekBar({ bottom, length, at, onStart, onMove, onEnd }: { bottom: numbe
   );
 }
 
-function SideButton({ icon, label, onPress, color = '#fff', small }: { icon: any; label: string; onPress: () => void; color?: string; small?: boolean }) {
+/** The + under the avatar: tapped, it turns over into a tick (like TikTok's), then shrinks away. */
+function FollowPlus({ onPress, onDone }: { onPress: () => void; onDone: () => void }) {
+  const [done, setDone] = useState(false);
+  const turn = useSharedValue(0);
+  const size = useSharedValue(1);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value * 360 + 'deg' }, { scale: size.value }] as any }));
+  const press = () => {
+    if (done) return;
+    setDone(true); onPress();
+    turn.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+    size.value = withSequence(withTiming(1.15, { duration: 200 }), withTiming(1, { duration: 220 }), withDelay(650, withTiming(0, { duration: 220 })));
+    setTimeout(onDone, 1350);
+  };
+  return (
+    <Press onPress={press} hitSlop={8} haptic style={{ marginTop: -11 }}>
+      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: done ? '#fff' : '#fe2c55', alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Icon name={done ? 'checkmark' : 'add'} size={16} color={done ? '#fe2c55' : '#fff'} />
+      </Animated.View>
+    </Press>
+  );
+}
+
+function SideButton({ icon, label, onPress, color = '#fff', small, on }: { icon: any; label: string; onPress: () => void; color?: string; small?: boolean; /** Turning on gives the icon a small pop, like TikTok's heart. */ on?: boolean }) {
+  const pop = useSharedValue(1);
+  const was = useRef(on);
+  useEffect(() => {
+    if (on && !was.current) pop.value = withSequence(withTiming(1.35, { duration: 120 }), withSpring(1, { damping: 6, stiffness: 220 }));
+    was.current = on;
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Press haptic onPress={onPress} scaleTo={0.85} hitSlop={6} style={{ alignItems: 'center', gap: 3 }}>
-      <View style={{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } }}>
+      <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } }, popStyle]}>
         <Icon name={icon} size={small ? 24 : 33} color={color} />
-      </View>
+      </Animated.View>
       {label ? <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{label}</T> : null}
     </Press>
   );

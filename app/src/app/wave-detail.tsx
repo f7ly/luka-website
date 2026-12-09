@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RichText } from '../components/RichText';
 import { WaveComments } from '../components/WaveComments';
 import { postedAt } from '../components/WaveFeed';
+import { PhotoPager } from '../components/PhotoPager';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { API_BASE } from '../lib/api';
@@ -29,7 +30,8 @@ export default function WaveDetail() {
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
   const wave = base ? withChanges(base) : null;
   const [comments, setComments] = useState<Wave | null>(null);
-  const [page, setPage] = useState(0);
+  // Tap the photos to hold their turning (tap again to carry on).
+  const [held, setHeld] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => { oneWave(Number(id), account.token).then((r) => setBase(r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.loop = true; p.play(); });
@@ -90,17 +92,10 @@ export default function WaveDetail() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
         <View style={{ width, height: mediaH, backgroundColor: '#000' }}>
           {wave.kind === 'photo' ? (
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
-              {photos.map((u, i) => <Image key={u + i} source={{ uri: u }} style={{ width, height: mediaH }} contentFit="contain" />)}
-            </ScrollView>
+            <PhotoPager photos={photos} width={width} height={mediaH} fit="contain" playing={!held} onTap={() => setHeld((h) => !h)} dotsBottom={10} />
           ) : (
             <VideoView player={player} style={{ width, height: mediaH }} contentFit="contain" nativeControls={false} />
           )}
-          {photos.length > 1 ? (
-            <View pointerEvents="none" style={{ position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
-              {photos.map((_, i) => <View key={i} style={{ width: i === page ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === page ? '#fff' : 'rgba(255,255,255,0.45)' }} />)}
-            </View>
-          ) : null}
         </View>
         <View style={{ padding: 16, gap: 10 }}>
           {wave.title ? <T weight="bold" size={18}>{wave.title}</T> : null}

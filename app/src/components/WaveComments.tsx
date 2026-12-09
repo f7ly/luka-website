@@ -1,7 +1,12 @@
 // Comments on a wave, like TikTok: a sheet from the bottom (drag it down to close) with the count,
 // the comments (most liked first) and their replies, a heart on each with its likes, "Reply", and
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
-// Long press your own comment (or any on your own wave) to delete it.
+// Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
+// photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -11,12 +16,15 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
-import { patchWave, short, withChanges, type Wave } from '../lib/waves';
+import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { RichText } from './RichText';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
+type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
+type Sticker = { id?: number; path: string; url: string; width: number; height: number };
+const RECENT = 'luka.recentStickers';
 type C = {
-  id: number; body: string; at: string; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
+  id: number; body: string; at: string; media?: Media | null; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
 
@@ -38,8 +46,22 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const sheetH = Math.round(height * 0.7);
   const y = useSharedValue(sheetH);
   const [shown, setShown] = useState(false);
+  const [attach, setAttach] = useState<{ uri: string; width: number; height: number } | null>(null);
+  const [panel, setPanel] = useState(false);
+  const [stickers, setStickers] = useState<Sticker[] | null>(null);
+  const [recent, setRecent] = useState<Sticker[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [rec, setRec] = useState<number | null>(null);
+  const [recSec, setRecSec] = useState(0);
+  const voice = useAudioPlayer(null);
+  const voiceStatus = useAudioPlayerStatus(voice);
+  const [hearing, setHearing] = useState<number | null>(null);
+  useEffect(() => { if (voiceStatus.didJustFinish) setHearing(null); }, [voiceStatus.didJustFinish]);
+  useEffect(() => { if (rec === null) return; const id = setInterval(() => setRecSec(Math.floor((Date.now() - rec) / 1000)), 250); return () => clearInterval(id); }, [rec]);
 
-  const finish = () => { setShown(false); setReplyTo(null); setDraft(''); onClose(); };
+  const finish = () => { setShown(false); setReplyTo(null); setDraft(''); setAttach(null); setPanel(false); try { voice.pause(); } catch { /* gone */ } setHearing(null); onClose(); };
   const close = () => {
     Keyboard.dismiss();
     y.value = withTiming(sheetH, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(finish)(); });
@@ -73,21 +95,110 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const count = list ? total : wave?.comments || 0;
   const update = (fn: (c: C) => C) => setList((l) => (l || []).map((c) => ({ ...fn(c), replies: (c.replies || []).map(fn) })));
 
+  // Upload a file for a comment (to your folder), then the comment points at it.
+  const upload = async (uri: string, ext: string, type: string) => {
+    const slot = await api<{ url: string; path: string; public: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext }, token: account.token });
+    const blob = await (await fetch(uri)).blob();
+    const r = await fetch(slot.url, { method: 'PUT', headers: { 'content-type': type, 'x-upsert': 'true' }, body: blob });
+    if (!r.ok) throw new Error(t('uploadFailed'));
+    return slot;
+  };
+  const post = async (body: string, media: any) => {
+    if (!wave) return;
+    const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
+    const text = body && replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
+    setReplyTo(null);
+    const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent, media }, token: account.token });
+    if (parent) { setList((l) => (l || []).map((c) => (c.id === parent ? { ...c, replies: [...(c.replies || []), r.comment] } : c))); setOpen((o) => ({ ...o, [parent]: true })); }
+    else setList((l) => [{ ...r.comment, replies: [] }, ...(l || [])]);
+    patchWave(wave.id, { comments: (wave.comments || 0) + 1 });
+  };
+  const loadStickers = () => {
+    AsyncStorage.getItem(RECENT).then((v) => setRecent(JSON.parse(v || '[]'))).catch(() => {});
+    api<{ stickers: Sticker[] }>('/api/app/w/stickers', { token: account.token }).then((r) => setStickers(r.stickers)).catch(() => setStickers([]));
+  };
+  const sendSticker = async (st: Sticker) => {
+    if (!account.token) { close(); router.push('/account'); return; }
+    setPanel(false);
+    const next = [st, ...recent.filter((x) => x.path !== st.path)].slice(0, 12);
+    setRecent(next); AsyncStorage.setItem(RECENT, JSON.stringify(next)).catch(() => {});
+    try { await post(draft.trim(), { kind: 'sticker', path: st.path, width: st.width, height: st.height }); setDraft(''); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+  const addSticker = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 } as any);
+    if (r.canceled || !r.assets?.[0]) return;
+    setBusy(true);
+    try {
+      const a = r.assets[0];
+      const isGif = /gif/i.test(a.mimeType || a.uri);
+      let file = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
+      if (!isGif) { const IM = require('expo-image-manipulator'); file = await IM.manipulateAsync(a.uri, [{ resize: { width: Math.min(512, a.width || 512) } }], { compress: 0.9, format: IM.SaveFormat.PNG }); }
+      const slot = await upload(file.uri, isGif ? 'gif' : 'png', isGif ? 'image/gif' : 'image/png');
+      await api('/api/app/w/stickers', { method: 'POST', body: { path: slot.path, width: file.width, height: file.height }, token: account.token });
+      loadStickers();
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    setBusy(false);
+  };
+  const pickPhoto = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 } as any);
+    if (r.canceled || !r.assets?.[0]) return;
+    const a = r.assets[0];
+    try {
+      const IM = require('expo-image-manipulator');
+      const out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1080 ? [{ resize: { width: 1080 } }] : [], { compress: 0.85, format: IM.SaveFormat.JPEG });
+      setAttach({ uri: out.uri, width: out.width, height: out.height });
+    } catch { setAttach({ uri: a.uri, width: a.width || 0, height: a.height || 0 }); }
+    setPanel(false); setTimeout(() => input.current?.focus(), 80);
+  };
+  // Voice notes: tap the mic to start, then send (or the bin to throw it away). Up to a minute.
+  const startVoice = async () => {
+    if (!account.token) { close(); router.push('/account'); return; }
+    try {
+      const ok = await requestRecordingPermissionsAsync();
+      if (!ok.granted) { Alert.alert(t('micAccess')); return; }
+      try { voice.pause(); } catch { /* gone */ }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      Keyboard.dismiss(); setPanel(false); setRecSec(0); setRec(Date.now());
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+  const endVoice = async (keep: boolean) => {
+    const seconds = rec ? (Date.now() - rec) / 1000 : 0;
+    setRec(null);
+    try { await recorder.stop(); } catch { /* not recording */ }
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
+    if (!keep || !recorder.uri || seconds < 0.8) return;
+    setBusy(true);
+    try {
+      const slot = await upload(recorder.uri, 'm4a', 'audio/mp4');
+      await post('', { kind: 'voice', path: slot.path, seconds: Math.min(60, seconds) });
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    setBusy(false);
+  };
+  useEffect(() => { if (rec !== null && recSec >= 60) endVoice(true); }, [recSec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hear = (c: C) => {
+    if (!c.media) return;
+    try {
+      if (hearing === c.id) { voice.pause(); setHearing(null); return; }
+      voice.replace({ uri: c.media.url }); voice.play(); setHearing(c.id);
+    } catch { /* gone */ }
+  };
   const send = async () => {
     if (!wave) return;
     if (!account.token) { close(); router.push('/account'); return; }
     const body = draft.trim();
+    if (attach) {
+      const photo = attach;
+      setBusy(true); setAttach(null); setDraft('');
+      try { const slot = await upload(photo.uri, 'jpg', 'image/jpeg'); await post(body, { kind: 'image', path: slot.path, width: photo.width, height: photo.height }); }
+      catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setAttach(photo); setDraft(body); }
+      setBusy(false);
+      return;
+    }
     if (!body) return;
     setDraft('');
-    const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
-    const text = replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
-    setReplyTo(null);
-    try {
-      const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent }, token: account.token });
-      if (parent) { setList((l) => (l || []).map((c) => (c.id === parent ? { ...c, replies: [...(c.replies || []), r.comment] } : c))); setOpen((o) => ({ ...o, [parent]: true })); }
-      else setList((l) => [{ ...r.comment, replies: [] }, ...(l || [])]);
-      patchWave(wave.id, { comments: (wave.comments || 0) + 1 });
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setDraft(body); }
+    try { await post(body, null); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setDraft(body); }
   };
   const like = (c: C) => {
     if (!account.token) { close(); router.push('/account'); return; }
@@ -103,6 +214,17 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     if (on && c.liked) api(`/api/app/w/comments/${c.id}/like`, { method: 'DELETE', token: account.token }).catch(() => {});
     api(`/api/app/w/comments/${c.id}/dislike`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
   };
+  const menu = (c: C) => {
+    if (!wave) return;
+    const items: any[] = [];
+    if (c.media && (c.media.kind === 'sticker' || c.media.kind === 'image') && c.media.path && account.token) {
+      items.push({ text: t('addToStickers'), onPress: () => { api('/api/app/w/stickers', { method: 'POST', body: { path: c.media!.path, width: c.media!.width, height: c.media!.height }, token: account.token }).then(() => { setStickers(null); Alert.alert(t('addedToStickers')); }).catch(() => {}); } });
+    }
+    if (!c.mine && account.token) items.push({ text: t('reportComment'), onPress: () => { api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason: 'other' }, token: account.token }).catch(() => {}); setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) }))); Alert.alert(t('reportSent')); } });
+    if (c.mine || wave.mine) items.push({ text: t('delete'), style: 'destructive', onPress: () => remove(c) });
+    if (!items.length) return;
+    Alert.alert('', undefined, [...items, { text: t('cancel'), style: 'cancel' }]);
+  };
   const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
     Alert.alert(t('deleteComment'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
@@ -115,7 +237,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
 
   const row = (c: C, small = false) => (
-    <Pressable key={c.id} onLongPress={() => remove(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
+    <Pressable key={c.id} onLongPress={() => menu(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
       <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
         <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
       </Press>
@@ -125,7 +247,25 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           {c.person.verified ? <VerifiedBadge size={11} owner={(c.person as any).owner} /> : null}
           {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
         </View>
-        <RichText text={c.body} size={14} />
+        {c.body ? <RichText text={c.body} size={14} /> : null}
+        {c.media?.kind === 'image' ? (
+          <Press onPress={() => setViewing(c.media!.url)} onLongPress={() => menu(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginTop: 2 }}>
+            <Image source={{ uri: c.media.url }} style={{ width: 150, height: Math.min(220, 150 * ((c.media.height || 4) / (c.media.width || 3))), borderRadius: 8, backgroundColor: colors.raised }} contentFit="cover" />
+          </Press>
+        ) : c.media?.kind === 'sticker' ? (
+          <Image source={{ uri: c.media.url }} style={{ width: 110, height: 110, alignSelf: rtl ? 'flex-end' : 'flex-start' }} contentFit="contain" />
+        ) : c.media?.kind === 'voice' ? (
+          <Press onPress={() => hear(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 38, borderRadius: 19, backgroundColor: colors.raised, marginTop: 2 }}>
+            <Icon name={hearing === c.id && voiceStatus.playing ? 'pause' : 'play'} size={16} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+              {Array.from({ length: 18 }, (_, i) => {
+                const done = hearing === c.id && c.media!.seconds ? (voiceStatus.currentTime || 0) / c.media!.seconds > i / 18 : false;
+                return <View key={i} style={{ width: 2.5, height: 6 + ((i * 7) % 13), borderRadius: 2, backgroundColor: done ? '#fe2c55' : colors.muted }} />;
+              })}
+            </View>
+            <T muted size={12}>{clock(c.media.seconds)}</T>
+          </Press>
+        ) : null}
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, marginTop: 4 }}>
           <T muted size={12}>{ago(c.at)}</T>
           <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="bold" size={12}>{t('reply')}</T></Press>
@@ -151,7 +291,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     </Pressable>
   );
 
-  const barH = 56;
+  const [barH, setBarH] = useState(150);
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
       <Pressable style={{ flex: 1 }} onPress={close} />
@@ -161,7 +301,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
           <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + insets.bottom + kb + 20 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
@@ -183,7 +323,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
             </View>
           ))}
         </ScrollView>
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: kb, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }}>
+        <View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: kb, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }}>
           {replyTo ? (
             <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 }}>
               <T muted size={12}>{t('replyingTo')} {replyTo.person.name}</T>
@@ -196,16 +336,72 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
               <Press key={e} onPress={() => { setDraft((d) => d + e); input.current?.focus(); }} hitSlop={4} scaleTo={0.8}><T style={{ fontSize: 26 }}>{e}</T></Press>
             ))}
           </View>
+          {attach ? (
+            <View style={{ flexDirection: dir, paddingHorizontal: 16, paddingTop: 8 }}>
+              <View>
+                <Image source={{ uri: attach.uri }} style={{ width: 64, height: 64, borderRadius: 8 }} contentFit="cover" />
+                <Press onPress={() => setAttach(null)} hitSlop={8} style={{ position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={14} color="#fff" /></Press>
+              </View>
+            </View>
+          ) : null}
+          {rec !== null ? (
+            // Recording a voice note.
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10, height: 52 }}>
+              <Press onPress={() => endVoice(false)} hitSlop={8}><Icon name="trash-outline" size={22} color={colors.muted} /></Press>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fe2c55' }} />
+              <T weight="bold" size={15} style={{ flex: 1 }}>{clock(recSec)} / 1:00</T>
+              <Press onPress={() => endVoice(true)} hitSlop={8}><Icon name="arrow-up-circle" size={36} color="#fe2c55" /></Press>
+            </View>
+          ) : (
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
             {account.listener?.artist
               ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />
               : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
-            <TextInput ref={input} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
+            <TextInput ref={input} onFocus={() => setPanel(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
               style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', outlineStyle: 'none' } as any} />
-            {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
+            {busy ? <ActivityIndicator color={colors.muted} /> : draft.trim() || attach ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
           </View>
+          )}
+          {/* Photo, sticker, mention and voice, like TikTok's comment tools. */}
+          {rec === null ? (
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 22, paddingHorizontal: 58, paddingTop: 10 }}>
+              <Press onPress={pickPhoto} hitSlop={6}><Icon name="image-outline" size={22} color={colors.muted} /></Press>
+              <Press onPress={() => { if (!account.token) { close(); router.push('/account'); return; } Keyboard.dismiss(); setPanel((p) => !p); if (!stickers) loadStickers(); }} hitSlop={6}><Icon name="happy-outline" size={22} color={panel ? '#fe2c55' : colors.muted} /></Press>
+              <Press onPress={() => { setDraft((d) => (d && !/\s$/.test(d) ? d + ' @' : d + '@')); setPanel(false); input.current?.focus(); }} hitSlop={6}><Icon name="at" size={22} color={colors.muted} /></Press>
+              <Press onPress={startVoice} hitSlop={6}><Icon name="mic-outline" size={22} color={colors.muted} /></Press>
+            </View>
+          ) : null}
+          {panel ? (
+            <ScrollView style={{ maxHeight: 260, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+              {recent.length ? <T muted weight="bold" size={12} style={{ marginBottom: 6 }}>{t('recentlyUsed')}</T> : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {recent.map((st) => (
+                  <Press key={'r' + st.path} onPress={() => sendSticker(st)} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden' }}><Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" /></Press>
+                ))}
+              </View>
+              <T muted weight="bold" size={12} style={{ marginTop: 10, marginBottom: 6 }}>{t('savedStickers')}</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Press onPress={addSticker} style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                  {busy ? <ActivityIndicator color={colors.muted} /> : <Icon name="add" size={28} color={colors.muted} />}
+                </Press>
+                {(stickers || []).map((st) => (
+                  <Press key={'s' + st.path} onPress={() => sendSticker(st)} onLongPress={() => Alert.alert(t('removeSticker'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { setStickers((l) => (l || []).filter((x) => x.path !== st.path)); if (st.id) api(`/api/app/w/stickers/${st.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); } }])}
+                    style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden' }}>
+                    <Image source={{ uri: st.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" />
+                  </Press>
+                ))}
+                {stickers === null ? <ActivityIndicator color={colors.muted} /> : null}
+              </View>
+            </ScrollView>
+          ) : null}
         </View>
       </Animated.View>
+      {viewing ? (
+        <Pressable onPress={() => setViewing(null)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
+          <Image source={{ uri: viewing }} style={{ width: '100%', height: '80%' }} contentFit="contain" />
+          <View style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={28} color="#fff" /></View>
+        </Pressable>
+      ) : null}
     </Modal>
   );
 }

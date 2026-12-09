@@ -18,11 +18,30 @@ export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts:
 
 export const MAX_WAVE_SECONDS = 60;
 
+// This session's taste: who and what you just finished, liked, saved, shared or skipped. It goes with
+// every For You page, so the next waves turn toward it at once, like TikTok.
+const known = new Map<number, Wave>();
+const remember = (list: Wave[]) => { for (const w of list) known.set(w.id, w); if (known.size > 600) known.delete(known.keys().next().value as number); };
+const taste = { people: new Map<string, number>(), sounds: new Map<string, number>(), tags: new Map<string, number>() };
+const personKey = (w: Wave) => (w.author.artistId ? 'a' + w.author.artistId : 'p' + w.author.id);
+export function noteTaste(w: Wave | null | undefined, by: number) {
+  if (!w || w.mine || !by) return;
+  const add = (m: Map<string, number>, k: string, v: number) => { m.delete(k); m.set(k, Math.round(((m.get(k) || 0) + v) * 10) / 10); if (m.size > 40) m.delete(m.keys().next().value as string); };
+  add(taste.people, personKey(w), by);
+  if (w.trackId) add(taste.sounds, String(w.trackId), by * 0.7);
+  for (const tg of w.tags || []) add(taste.tags, tg, by * 0.6);
+}
+const packed = (m: Map<string, number>, max: number) => [...m].filter(([, v]) => v).slice(-max).map(([k, v]) => `${k.replace(/[,:]/g, '')}:${v}`).join(',');
 export const feed = (tab: 'foryou' | 'following', token: string | null, opts: { skip?: number[]; before?: string } = {}) => {
   const q = new URLSearchParams({ tab });
   if (opts.skip?.length) q.set('skip', opts.skip.slice(-300).join(','));
+  if (tab === 'foryou') {
+    if (taste.people.size) q.set('people', packed(taste.people, 40));
+    if (taste.sounds.size) q.set('sounds', packed(taste.sounds, 30));
+    if (taste.tags.size) q.set('tags', packed(taste.tags, 30));
+  }
   if (opts.before) q.set('before', opts.before);
-  return api<{ waves: Wave[]; signIn?: boolean }>(`/api/app/w/feed?${q}`, { token });
+  return api<{ waves: Wave[]; signIn?: boolean }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); return r; });
 };
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(`/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
@@ -30,12 +49,14 @@ export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>
 export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token });
 
 export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'repost', on: boolean, token: string | null) =>
-  api(`/api/app/w/waves/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
+  (noteTaste(known.get(id), (on ? 1 : -1) * ({ like: 1.5, save: 2, repost: 2, 'not-interested': 4 }[what] * (what === 'not-interested' ? -1 : 1))),
+  api(`/api/app/w/waves/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {}));
 export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const reportView = (id: number, seconds: number, done: boolean, token: string | null) =>
-  api(`/api/app/w/waves/${id}/view`, { method: 'POST', body: { seconds: Math.round(seconds * 10) / 10, done }, token }).catch(() => {});
-export const reportShare = (id: number, token: string | null) => api(`/api/app/w/waves/${id}/share`, { method: 'POST', token }).catch(() => {});
+  (noteTaste(known.get(id), done ? 1 : seconds < 2 ? -0.7 : seconds >= 5 ? 0.3 : 0),
+  api(`/api/app/w/waves/${id}/view`, { method: 'POST', body: { seconds: Math.round(seconds * 10) / 10, done }, token }).catch(() => {}));
+export const reportShare = (id: number, token: string | null) => (noteTaste(known.get(id), 2), api(`/api/app/w/waves/${id}/share`, { method: 'POST', token }).catch(() => {}));
 
 /** 1234 → 1.2K, 2500000 → 2.5M. */
 export function short(n: number) {

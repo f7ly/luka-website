@@ -40,18 +40,26 @@ export default function WavesTab() {
     return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
   }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // More at the end, or a refresh (pull down, or tap the tab you're on): a refresh never waits for a
+  // page that's still loading, skips what you've just seen so new waves come up (like TikTok), and
+  // keeps the old list if nothing new comes back.
+  const turn = useRef(0);
   const load = useCallback(async (which: Tab, more = false) => {
-    if (busy.current) return;
+    if (more && busy.current) return;
+    const mine = ++turn.current;
     busy.current = true; setLoading(true);
     try {
-      const have = more ? kept[which] : [];
+      const have = kept[which];
       const r = await feed(which, account.token, which === 'following' ? { before: more ? have[have.length - 1]?.at : undefined } : { skip: have.map((w) => w.id) });
+      if (mine !== turn.current) return;
       setNeedSignIn(Boolean(r.signIn));
-      const seen = new Set(have.map((w) => w.id));
-      kept[which] = [...have, ...r.waves.filter((w) => !seen.has(w.id))];
+      if (more) {
+        const seen = new Set(have.map((w) => w.id));
+        kept[which] = [...have, ...r.waves.filter((w) => !seen.has(w.id))];
+      } else if (r.waves.length || !have.length || which === 'following') kept[which] = r.waves;
       setLists((l) => ({ ...l, [which]: kept[which] }));
     } catch { /* stays as it was */ }
-    finally { busy.current = false; setLoading(false); }
+    finally { if (mine === turn.current) { busy.current = false; setLoading(false); } }
   }, [account.token]);
   useEffect(() => { if (!kept[tab].length) load(tab); }, [tab, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
