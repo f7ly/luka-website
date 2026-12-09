@@ -1,5 +1,5 @@
 // The equalizer's settings: seven bands in dB, kept on the phone, applied to the app's player.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { useSyncExternalStore } from 'react';
 
 export const EQ_BANDS = ['60', '150', '400', '1K', '2.4K', '6K', '15K'];

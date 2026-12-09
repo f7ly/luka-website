@@ -1,7 +1,7 @@
 // Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
 // then word suggestions and results (artists first, then frequencies) as you type.
 import { warmPerson } from '../lib/social';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View } from 'react-native';

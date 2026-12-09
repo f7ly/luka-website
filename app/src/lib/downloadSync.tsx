@@ -1,7 +1,7 @@
 // Downloads follow the account (like Spotify): each account has its own list, kept on the server.
 // Sign in on another phone and the same songs download there quietly; switch accounts and only that
 // account's downloads show. The list is also kept on the phone per account, so it shows offline.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { useEffect, useRef } from 'react';
 import { useAccount } from './account';
 import { api } from './api';

@@ -1,5 +1,5 @@
 // "What's new": shown once after an update that brought new things (the list below changes with them).
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { useEffect, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
 import { useSettings } from '../lib/settings';

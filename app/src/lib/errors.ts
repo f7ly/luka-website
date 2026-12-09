@@ -2,7 +2,7 @@
 // that failed with nobody catching it. They wait on the phone (so a crash isn't lost) and go to the
 // server a few seconds later, with the screen they happened on and the app version. LuKa Studio
 // lists them under System health. Each kind is sent once per launch.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from './api';

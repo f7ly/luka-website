@@ -1,7 +1,7 @@
 // Songs kept on the phone, so they start at once (no network at all): the ones played, the next
 // in the queue, and the ones most likely to be tapped. About 200 songs at most; the ones not played
 // for the longest go first. Nothing is kept with Data Saver on.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 
 // The file module is part of Expo; if this build somehow lacks it, everything streams as before.
 let FS: any = null;

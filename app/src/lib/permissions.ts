@@ -1,6 +1,6 @@
 // The rest of what the iPhone lists under the app (like Spotify): tracking, Bluetooth, nearby speakers.
 // Asked one after another, once, after the notifications question.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import * as Notifications from 'expo-notifications';
 import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 import { Platform } from 'react-native';

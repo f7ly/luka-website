@@ -1,6 +1,6 @@
 // On Home: the song of the day and the moods the artists tagged their songs with.
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';

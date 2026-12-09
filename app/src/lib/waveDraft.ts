@@ -1,6 +1,6 @@
 // What's being made into a wave, passed from the camera or the gallery to the editor, and drafts
 // kept on the phone (copied into the app's own folder so they stay after a restart).
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 

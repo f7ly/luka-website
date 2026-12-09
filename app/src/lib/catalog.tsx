@@ -1,5 +1,5 @@
 // Everything published in LuKa Studio: songs, frequencies, videos and the artist's details.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { absolute, api } from './api';
