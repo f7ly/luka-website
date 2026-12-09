@@ -8,6 +8,7 @@ export default function TabsLayout() {
     <Tabs id={undefined} tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
       <Tabs.Screen name="index" options={{ title: t('home') }} />
       <Tabs.Screen name="search" options={{ title: t('search') }} />
+      <Tabs.Screen name="waves" options={{ title: t('wavesTab'), sceneStyle: { backgroundColor: '#000' } }} />
       <Tabs.Screen name="library" options={{ title: t('yourLibrary') }} />
       <Tabs.Screen name="create" options={{ title: t('createTab') }} />
     </Tabs>

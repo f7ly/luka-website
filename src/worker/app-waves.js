@@ -1,0 +1,359 @@
+// LuKa Waves (/api/app/w/*): short vertical videos like TikTok. Anyone with an account posts
+// (as themselves, or as their artist page when they use the app as the artist). A wave keeps its
+// video and, apart from it, the trdd it plays (which one, from which second, how loud): the song is
+// never burnt into the video, so every wave that uses a trdd counts for it and leads to it.
+//
+// For You ranks recent waves by how people watched them (finished, liked, saved, shared,
+// commented) against how often they were shown, a little for being new, more for people you
+// follow, and leaves out what you watched in the last days or marked "not interested".
+
+const reply = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+});
+const fail = (message, status = 400) => reply({ error: message }, status);
+const text = (value, max) => String(value ?? '').trim().slice(0, max);
+async function body(request) { try { return await request.json(); } catch { return {}; } }
+const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
+const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+
+const WAVE_COLUMNS = 'id,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,created_at';
+const MAX_SECONDS = 60;
+const PAGE = 8;
+
+export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
+  const path = url.pathname;
+  if (!path.startsWith('/api/app/w/')) return null;
+  const method = request.method;
+  const mediaUrl = (v) => media(env, url, v);
+  const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+  const me = viewer ? Number(viewer.id) : 0;
+  const device = text(request.headers.get('x-luka-device'), 80);
+  const storageBase = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+  const publicFile = (p) => (p ? storageBase + '/object/public/luka-media/' + p : '');
+
+  // Who posted: the artist page when posted as the artist, otherwise the person.
+  const authors = async (rows) => {
+    const people = nums(rows, 'account_id');
+    const pages = nums(rows, 'artist_id');
+    const [listeners, artists, mine] = await Promise.all([
+      people.length ? db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + people.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+      pages.length ? db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&id=in.(' + pages.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+      me && people.length ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=in.(' + people.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+    ]);
+    const myArtists = me && pages.length ? ((await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=in.(' + pages.join(',') + ')').catch(() => [])) || []) : [];
+    const follows = new Set(nums(mine, 'followee_id'));
+    const followsArtist = new Set(nums(myArtists, 'artist_id'));
+    const L = new Map(listeners.map((p) => [Number(p.id), p]));
+    const A = new Map(artists.map((a) => [Number(a.id), a]));
+    return (w) => {
+      const a = w.artist_id ? A.get(Number(w.artist_id)) : null;
+      if (a) return { id: Number(w.account_id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), following: followsArtist.has(Number(a.id)) };
+      const p = L.get(Number(w.account_id)) || {};
+      return { id: Number(w.account_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), following: follows.has(Number(w.account_id)) };
+    };
+  };
+  // What the viewer did on these waves (liked, saved).
+  const marks = async (ids) => {
+    if (!me || !ids.length) return { liked: new Set(), saved: new Set() };
+    const [l, s] = await Promise.all([
+      db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + me + '&wave_id=in.(' + ids.join(',') + ')').catch(() => []),
+      db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&wave_id=in.(' + ids.join(',') + ')').catch(() => []),
+    ]);
+    return { liked: new Set(nums(l, 'wave_id')), saved: new Set(nums(s, 'wave_id')) };
+  };
+  const shape = async (rows) => {
+    const list = (rows || []).filter(Boolean);
+    const [who, did] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id)))]);
+    return list.map((w) => ({
+      id: Number(w.id),
+      video: publicFile(w.video_path),
+      poster: publicFile(w.poster_path),
+      caption: w.caption || '',
+      trackId: w.track_id ? Number(w.track_id) : null,
+      soundStart: Number(w.sound_start) || 0,
+      soundVolume: Number(w.sound_volume ?? 1),
+      videoVolume: Number(w.video_volume ?? 1),
+      duration: Number(w.duration) || 0,
+      width: Number(w.width) || 0,
+      height: Number(w.height) || 0,
+      views: Number(w.views) || 0,
+      likes: Number(w.likes) || 0,
+      comments: Number(w.comments) || 0,
+      saves: Number(w.saves) || 0,
+      shares: Number(w.shares) || 0,
+      allowComments: w.allow_comments !== false,
+      at: w.created_at,
+      author: who(w),
+      liked: did.liked.has(Number(w.id)),
+      saved: did.saved.has(Number(w.id)),
+      mine: Boolean(me && Number(w.account_id) === me),
+    }));
+  };
+  const live = 'status=eq.live';
+  const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
+
+  // ---------- Watching (open to everyone) ----------
+
+  if (path === '/api/app/w/feed' && method === 'GET') {
+    const tab = url.searchParams.get('tab') === 'following' ? 'following' : 'foryou';
+    const skip = new Set(String(url.searchParams.get('skip') || '').split(',').map(Number).filter(Boolean).slice(0, 300));
+    if (tab === 'following') {
+      if (!me) return reply({ waves: [], signIn: true });
+      const [people, artists] = await Promise.all([
+        db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me).catch(() => []),
+        db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).catch(() => []),
+      ]);
+      const pids = nums(people, 'followee_id'); const aids = nums(artists, 'artist_id');
+      if (!pids.length && !aids.length) return reply({ waves: [] });
+      const or = [pids.length ? 'and(artist_id.is.null,account_id.in.(' + pids.join(',') + '))' : '', aids.length ? 'artist_id.in.(' + aids.join(',') + ')' : ''].filter(Boolean).join(',');
+      const before = text(url.searchParams.get('before'), 40);
+      const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE).catch(() => [])) || [];
+      return reply({ waves: await shape(rows) });
+    }
+    // For You
+    const since = new Date(Date.now() - 45 * 864e5).toISOString();
+    const recent = new Date(Date.now() - 3 * 864e5).toISOString();
+    const [pool, seen, nope, follows, artistFollows] = await Promise.all([
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + since + '&order=created_at.desc&limit=400').then((r) => r || []).catch(() => []),
+      (me || device) ? db.select('app_wave_views', 'select=wave_id&' + (me ? 'account_id=eq.' + me : 'device=eq.' + encodeURIComponent(device)) + '&created_at=gte.' + recent + '&limit=1000').then((r) => r || []).catch(() => []) : [],
+      me ? db.select('app_wave_not_interested', 'select=wave_id&account_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
+      me ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
+      me ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
+    ]);
+    const watched = new Set(nums(seen, 'wave_id'));
+    const hidden = new Set(nums(nope, 'wave_id'));
+    const fp = new Set(nums(follows, 'followee_id')); const fa = new Set(nums(artistFollows, 'artist_id'));
+    const hiddenAuthors = new Set(pool.filter((w) => hidden.has(Number(w.id))).map((w) => Number(w.account_id)));
+    const now = Date.now();
+    const score = (w) => {
+      const shown = Number(w.views) || 0;
+      const good = (Number(w.completes) || 0) * 3 + (Number(w.likes) || 0) * 4 + (Number(w.saves) || 0) * 5 + (Number(w.shares) || 0) * 6 + (Number(w.comments) || 0) * 3;
+      const quality = (good + 2) / (shown + 6);
+      const hours = (now - Date.parse(w.created_at)) / 36e5;
+      const fresh = 1 / (1 + hours / 36);
+      const newcomer = shown < 30 ? 0.6 : 0; // new waves get a chance to be seen
+      const close = (w.artist_id && fa.has(Number(w.artist_id))) || (!w.artist_id && fp.has(Number(w.account_id))) ? 0.8 : 0;
+      const less = hiddenAuthors.has(Number(w.account_id)) ? -0.8 : 0;
+      return quality * 2 + fresh + newcomer + close + less + Math.random() * 0.5;
+    };
+    let list = pool.filter((w) => !skip.has(Number(w.id)) && !hidden.has(Number(w.id)) && (me ? Number(w.account_id) !== me : true));
+    const fresh = list.filter((w) => !watched.has(Number(w.id)));
+    // Everything watched already: show the best ones again rather than an empty feed.
+    if (fresh.length) list = fresh;
+    list = list.map((w) => [score(w), w]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+    // No two waves in a row from the same person.
+    const out = []; const rest = [];
+    for (const w of list) { if (out.length && Number(out[out.length - 1].account_id) === Number(w.account_id)) rest.push(w); else out.push(w); if (out.length >= PAGE) break; }
+    while (out.length < PAGE && rest.length) out.push(rest.shift());
+    return reply({ waves: await shape(out) });
+  }
+
+  const oneX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
+  if (oneX && method === 'GET') {
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&id=eq.' + Number(oneX[1]) + '&limit=1').catch(() => [])) || [];
+    const w = rows[0];
+    if (!w || (w.status !== 'live' && Number(w.account_id) !== me)) return fail('This wave is gone.', 404);
+    return reply({ wave: (await shape([w]))[0] });
+  }
+
+  // Someone's waves (their profile), an artist page's, or the waves using a trdd (its sound page).
+  const listX = path.match(/^\/api\/app\/w\/(person|artist|sound)\/(\d+)$/);
+  if (listX && method === 'GET') {
+    const id = Number(listX[2]);
+    const filter = listX[1] === 'person' ? 'account_id=eq.' + id + '&artist_id=is.null' : listX[1] === 'artist' ? 'artist_id=eq.' + id : 'track_id=eq.' + id;
+    const mine = listX[1] === 'person' && id === me;
+    const [rows, count] = await Promise.all([
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=created_at.desc&limit=120').then((r) => r || []).catch(() => []),
+      listX[1] === 'sound' ? db.select('app_waves', 'select=id&' + filter + '&' + live + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
+    ]);
+    return reply({ waves: await shape(rows), count: count || rows.length });
+  }
+
+  // Sounds to pick from: Hot (most used in waves lately), Saved, Recent (what you used), and how
+  // many waves each trdd has.
+  if (path === '/api/app/w/sounds' && method === 'GET') {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const [recentWaves, saved, mineUsed] = await Promise.all([
+      db.select('app_waves', 'select=track_id&' + live + '&track_id=not.is.null&created_at=gte.' + since + '&limit=5000').then((r) => r || []).catch(() => []),
+      me ? db.select('app_sound_saves', 'select=track_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
+      me ? db.select('app_waves', 'select=track_id,created_at&account_id=eq.' + me + '&track_id=not.is.null&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
+    ]);
+    const counts = {};
+    for (const r of recentWaves) counts[Number(r.track_id)] = (counts[Number(r.track_id)] || 0) + 1;
+    const hot = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => Number(id));
+    const ids = [...new Set([...hot, ...nums(saved, 'track_id'), ...nums(mineUsed, 'track_id')])];
+    const all = ids.length ? ((await db.select('app_waves', 'select=track_id&' + live + '&track_id=in.(' + ids.join(',') + ')&limit=20000').catch(() => [])) || []) : [];
+    const totals = {};
+    for (const r of all) totals[Number(r.track_id)] = (totals[Number(r.track_id)] || 0) + 1;
+    return reply({ hot, saved: nums(saved, 'track_id'), recent: nums(mineUsed, 'track_id'), counts: totals });
+  }
+
+  // A watch: counted once per showing; how long and whether it was watched to the end feed For You.
+  const viewX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/view$/);
+  if (viewX && method === 'POST') {
+    const id = Number(viewX[1]);
+    const data = await body(request);
+    const seconds = num(data.seconds, 0, MAX_SECONDS * 3);
+    const done = Boolean(data.done);
+    if (!me && !device) return reply({ ok: true });
+    ctx.waitUntil(Promise.all([
+      db.insert('app_wave_views', { wave_id: id, account_id: me || null, device: device || null, seconds, done }, { returning: false }).catch(() => {}),
+      bump(id, 'views', 1),
+      seconds ? bump(id, 'watch_seconds', seconds) : null,
+      done ? bump(id, 'completes', 1) : null,
+    ]));
+    return reply({ ok: true });
+  }
+  const shareX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/share$/);
+  if (shareX && method === 'POST') { ctx.waitUntil(bump(Number(shareX[1]), 'shares', 1)); return reply({ ok: true }); }
+
+  const commentsX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/comments$/);
+  if (commentsX && method === 'GET') {
+    const id = Number(commentsX[1]);
+    const rows = (await db.select('app_wave_comments', 'select=id,account_id,body,created_at&wave_id=eq.' + id + '&order=created_at.desc&limit=300').catch(() => [])) || [];
+    const ids = nums(rows, 'account_id');
+    const ppl = ids.length ? ((await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+    const P = new Map(ppl.map((p) => [Number(p.id), p]));
+    return reply({ comments: rows.map((c) => { const p = P.get(Number(c.account_id)) || {}; return { id: Number(c.id), body: c.body, at: c.created_at, mine: Number(c.account_id) === me, person: { id: Number(c.account_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) } }; }) });
+  }
+
+  // ---------- Signed in ----------
+  if (!me) return fail('Sign in first.', 401);
+
+  if (commentsX && method === 'POST') {
+    const id = Number(commentsX[1]);
+    const data = await body(request);
+    const message = text(data.body, 500);
+    if (!message) return fail('Write a comment.');
+    const w = ((await db.select('app_waves', 'select=id,account_id,allow_comments,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (!w || w.status !== 'live') return fail('This wave is gone.', 404);
+    if (w.allow_comments === false) return fail('Comments are off for this wave.', 403);
+    const recent = (await db.select('app_wave_comments', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 60e3).toISOString()).catch(() => [])) || [];
+    if (recent.length >= 8) return fail('Slow down a little.', 429);
+    const rows = await db.insert('app_wave_comments', { wave_id: id, account_id: me, body: message });
+    ctx.waitUntil(bump(id, 'comments', 1));
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    return reply({ comment: { id: Number(row?.id) || 0, body: message, at: new Date().toISOString(), mine: true, person: { id: me, name: viewer.name || '', username: viewer.username || '', avatar: mediaUrl(viewer.avatar_url || ''), verified: Boolean(Number(viewer.verified)) } } });
+  }
+  const commentDelX = path.match(/^\/api\/app\/w\/comments\/(\d+)$/);
+  if (commentDelX && method === 'DELETE') {
+    const c = ((await db.select('app_wave_comments', 'select=id,wave_id,account_id&id=eq.' + Number(commentDelX[1]) + '&limit=1').catch(() => [])) || [])[0];
+    if (!c) return reply({ ok: true });
+    const w = ((await db.select('app_waves', 'select=account_id&id=eq.' + Number(c.wave_id) + '&limit=1').catch(() => [])) || [])[0];
+    if (Number(c.account_id) !== me && Number(w?.account_id) !== me) return fail('Not yours.', 403);
+    await db.remove('app_wave_comments', 'id=eq.' + Number(c.id), { returning: false });
+    ctx.waitUntil(bump(Number(c.wave_id), 'comments', -1));
+    return reply({ ok: true });
+  }
+
+  const toggleX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(like|save|not-interested)$/);
+  if (toggleX && (method === 'POST' || method === 'DELETE')) {
+    const id = Number(toggleX[1]);
+    const table = toggleX[2] === 'like' ? 'app_wave_likes' : toggleX[2] === 'save' ? 'app_wave_saves' : 'app_wave_not_interested';
+    const field = toggleX[2] === 'like' ? 'likes' : toggleX[2] === 'save' ? 'saves' : '';
+    const had = ((await db.select(table, 'select=wave_id&account_id=eq.' + me + '&wave_id=eq.' + id).catch(() => [])) || []).length > 0;
+    if (method === 'POST' && !had) {
+      await db.upsert(table, [{ account_id: me, wave_id: id }], { onConflict: 'account_id,wave_id', returning: false });
+      if (field) ctx.waitUntil(bump(id, field, 1));
+    } else if (method === 'DELETE' && had) {
+      await db.remove(table, 'account_id=eq.' + me + '&wave_id=eq.' + id, { returning: false });
+      if (field) ctx.waitUntil(bump(id, field, -1));
+    }
+    return reply({ ok: true });
+  }
+
+  const soundSaveX = path.match(/^\/api\/app\/w\/sounds\/(\d+)\/save$/);
+  if (soundSaveX && (method === 'POST' || method === 'DELETE')) {
+    const id = Number(soundSaveX[1]);
+    if (method === 'POST') await db.upsert('app_sound_saves', [{ account_id: me, track_id: id }], { onConflict: 'account_id,track_id', returning: false });
+    else await db.remove('app_sound_saves', 'account_id=eq.' + me + '&track_id=eq.' + id, { returning: false });
+    return reply({ ok: true });
+  }
+
+  const reportX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/report$/);
+  if (reportX && method === 'POST') {
+    const data = await body(request);
+    await db.insert('app_wave_reports', { wave_id: Number(reportX[1]), reporter_id: me, reason: text(data.reason, 40), note: text(data.note, 1000) || null }, { returning: false });
+    return reply({ ok: true });
+  }
+
+  // Waves you saved.
+  if (path === '/api/app/w/saved' && method === 'GET') {
+    const saved = (await db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    const ids = nums(saved, 'wave_id');
+    if (!ids.length) return reply({ waves: [] });
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
+    const order = new Map(ids.map((x, i) => [x, i]));
+    return reply({ waves: await shape(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id)))) });
+  }
+
+  // Posting: the phone asks where to send the video (and its cover picture), sends them straight to
+  // storage, then publishes the wave.
+  if (path === '/api/app/w/upload' && method === 'POST') {
+    const data = await body(request);
+    const recent = (await db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
+    const young = false;
+    if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
+    const ext = /^(mp4|mov|m4v|webm)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : 'mp4';
+    const key = 'waves/' + me + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const sign = async (p) => {
+      const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json' }, body: '{}' });
+      if (!res.ok) throw new Error('Could not get an upload link.');
+      const out = await res.json();
+      return storageBase + (String(out.url || '').startsWith('/') ? '' : '/') + out.url;
+    };
+    try {
+      const [video, poster] = await Promise.all([sign(key + '.' + ext), sign(key + '.jpg')]);
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '.jpg' } });
+    } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
+  }
+
+  if (path === '/api/app/w/waves' && method === 'POST') {
+    const data = await body(request);
+    const videoPath = text(data.video, 200);
+    if (!new RegExp('^waves/' + me + '/[a-z0-9]+\\.(mp4|mov|m4v|webm)$').test(videoPath)) return fail('Send the video first.');
+    const posterPath = new RegExp('^waves/' + me + '/[a-z0-9]+\\.jpg$').test(text(data.poster, 200)) ? text(data.poster, 200) : null;
+    // Posting as the artist only for the page the account runs.
+    let artistId = null;
+    if (data.asArtist) {
+      const page = ((await db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0&limit=1').catch(() => [])) || [])[0];
+      if (page) artistId = Number(page.id);
+    }
+    const trackId = Number(data.trackId) || null;
+    if (trackId) {
+      const t = ((await db.select('app_tracks', 'select=id,published,private&id=eq.' + trackId + '&limit=1').catch(() => [])) || [])[0];
+      if (!t || !Number(t.published) || Number(t.private)) return fail('That sound can’t be used.');
+    }
+    const row = {
+      account_id: me, artist_id: artistId, video_path: videoPath, poster_path: posterPath,
+      caption: text(data.caption, 300), track_id: trackId,
+      sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
+      duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
+      allow_comments: data.allowComments !== false,
+    };
+    const rows = await db.insert('app_waves', row);
+    const w = Array.isArray(rows) ? rows[0] : rows;
+    return reply({ wave: (await shape([w]))[0] });
+  }
+
+  const editX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
+  if (editX && (method === 'PATCH' || method === 'DELETE')) {
+    const id = Number(editX[1]);
+    const w = ((await db.select('app_waves', 'select=id,account_id,video_path,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
+    if (method === 'DELETE') {
+      await db.update('app_waves', 'id=eq.' + id, { status: 'removed' }, { returning: false });
+      return reply({ ok: true });
+    }
+    const data = await body(request);
+    const patch = {};
+    if (data.caption !== undefined) patch.caption = text(data.caption, 300);
+    if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
+    if (data.hidden !== undefined) patch.status = data.hidden ? 'hidden' : 'live';
+    if (Object.keys(patch).length) await db.update('app_waves', 'id=eq.' + id, patch, { returning: false });
+    return reply({ ok: true });
+  }
+
+  return fail('Not found.', 404);
+}

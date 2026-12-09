@@ -1,5 +1,6 @@
 // Library (like SoundCloud): a list of places (likes, playlists, albums, following, stations,
 // insights, uploads, downloads, listen later), then Recently played, Listening history and Import.
+import { wavesOn } from '../../components/TabBar';
 import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -37,6 +38,7 @@ export default function Library() {
     [t('yourUploads'), '', need(() => router.push('/uploads'))],
     [t('downloads'), String(downloads || ''), () => router.push({ pathname: '/shelf', params: { kind: 'downloads' } })],
     [t('listenLater'), String(lists.later.length || ''), need(() => router.push({ pathname: '/shelf', params: { kind: 'later' } }))],
+    ...(wavesOn ? [[t('savedWaves'), '', need(() => router.push({ pathname: '/wave', params: { list: 'saved' } }))] as any] : []),
   ];
   const recent = player.recents.slice(0, 12).map((r) => (r.type === 'track' ? { kind: 'track' as const, x: catalog.byId(r.id) } : { kind: 'artist' as const, x: catalog.artists.find((a) => a.id === r.id) })).filter((r) => r.x);
   const history = player.history.map((id) => catalog.byId(id)).filter((x): x is Track => Boolean(x)).slice(0, 4);

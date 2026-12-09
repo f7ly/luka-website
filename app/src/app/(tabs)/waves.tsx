@@ -1,0 +1,82 @@
+// LuKa Waves tab: Following | For You at the top like TikTok, the feed under it, and + to post.
+// The song playing in the app stops while you watch, and picks up from the same place after.
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Press, T, GlassIcon } from '../../components/ui';
+import { WaveFeed } from '../../components/WaveFeed';
+import { useAccount } from '../../lib/account';
+import { usePlayer } from '../../lib/player';
+import { useSettings } from '../../lib/settings';
+import { feed, type Wave } from '../../lib/waves';
+
+type Tab = 'foryou' | 'following';
+const kept: Record<Tab, Wave[]> = { foryou: [], following: [] };
+
+export default function WavesTab() {
+  const { t } = useSettings();
+  const account = useAccount();
+  const player = usePlayer();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [tab, setTab] = useState<Tab>('foryou');
+  const [lists, setLists] = useState<Record<Tab, Wave[]>>({ foryou: kept.foryou, following: kept.following });
+  const [loading, setLoading] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [needSignIn, setNeedSignIn] = useState(false);
+  const busy = useRef(false);
+  const wasPlaying = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    if (player.playing) { wasPlaying.current = true; player.toggle(); }
+    return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
+  }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = useCallback(async (which: Tab, more = false) => {
+    if (busy.current) return;
+    busy.current = true; setLoading(true);
+    try {
+      const have = more ? kept[which] : [];
+      const r = await feed(which, account.token, which === 'following' ? { before: more ? have[have.length - 1]?.at : undefined } : { skip: have.map((w) => w.id) });
+      setNeedSignIn(Boolean(r.signIn));
+      const seen = new Set(have.map((w) => w.id));
+      kept[which] = [...have, ...r.waves.filter((w) => !seen.has(w.id))];
+      setLists((l) => ({ ...l, [which]: kept[which] }));
+    } catch { /* stays as it was */ }
+    finally { busy.current = false; setLoading(false); }
+  }, [account.token]);
+  useEffect(() => { if (!kept[tab].length) load(tab); }, [tab, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const top = insets.top + 6;
+  const bottomInset = insets.bottom + 64;
+  const header = (which: Tab, label: string) => (
+    <Press onPress={() => (tab === which ? load(which) : setTab(which))} hitSlop={8} style={{ alignItems: 'center', gap: 5 }}>
+      <T weight="bold" size={17} style={{ color: tab === which ? '#fff' : 'rgba(255,255,255,0.6)', textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 3 }}>{label}</T>
+      <View style={{ width: 26, height: 3, borderRadius: 2, backgroundColor: tab === which ? '#fff' : 'transparent' }} />
+    </Press>
+  );
+  const remove = (id: number) => { kept[tab] = kept[tab].filter((w) => w.id !== id); setLists((l) => ({ ...l, [tab]: kept[tab] })); };
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <WaveFeed key={tab} waves={lists[tab]} height={height} focused={focused} loading={loading} bottomInset={bottomInset}
+        onEnd={() => load(tab, true)} onRemoved={remove}
+        empty={
+          <View style={{ alignItems: 'center', gap: 12 }}>
+            <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{tab === 'following' ? (needSignIn ? t('signInForFollowing') : t('noFollowingWaves')) : t('noWavesYet')}</T>
+            <Press onPress={() => (needSignIn ? router.push('/account') : router.push('/wave-post'))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
+            </Press>
+          </View>
+        } />
+      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 22 }}>
+        {header('following', t('followingTab'))}
+        {header('foryou', t('forYou'))}
+        <View style={{ position: 'absolute', right: 14, top: -4 }}>
+          <GlassIcon icon="add" size={36} iconSize={22} onPress={() => (account.token ? router.push('/wave-post') : router.push('/account'))} label={t('postWave')} />
+        </View>
+      </View>
+    </View>
+  );
+}

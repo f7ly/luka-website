@@ -14,12 +14,12 @@ import { rowButton } from './shared/row-buttons.js';
 
 // The app as it runs in any browser (the same build the phones get).
 const SRC = 'https://app.lukahere.com/';
-const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Listeners'], ['audio', 'Audio files'], ['alerts', 'Alerts']];
+const TABS = [['preview', 'Preview'], ['content', 'Content'], ['artists', 'Artists'], ['home', 'Home screen'], ['listeners', 'Users'], ['waves', 'Waves'], ['audio', 'Audio files'], ['alerts', 'Alerts']];
 const KINDS = [['frequency', 'Frequency'], ['audio', 'Song'], ['video', 'Video']];
 const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.aiff,.aif';
 const fileName = (url) => String(url || '').split('/').pop().split('?')[0];
 const SECTIONS = [
-  ['recent', 'Recently played', 'The songs each listener played last'],
+  ['recent', 'Recently played', 'The songs each user played last'],
   ['today', 'Made for today', 'A new mix of your songs every day'],
   ['frequency', 'Frequencies', 'Everything in Frequencies'],
   ['audio', 'Songs', 'Everything in Songs'],
@@ -102,6 +102,38 @@ async function homeTab() {
 
 let listeners = [];
 
+// LuKa Waves: reported waves first (newest report on top), then the latest waves. Remove takes a wave
+// down everywhere; Keep closes its reports.
+async function wavesTab() {
+  let data;
+  try { data = await api('/api/admin/app/waves'); }
+  catch (error) { return notice(error.message || t('Could not load waves.'), { error: true }); }
+  const manager = can('managers');
+  const card = (w) => html`
+    <tr>
+      <td class="start">
+        <a href="${w.video}" target="_blank" rel="noopener" style="display:inline-flex;gap:10px;align-items:center">
+          ${w.poster ? html`<img src="${w.poster}" alt="" style="width:44px;height:58px;border-radius:6px;object-fit:cover">` : html`<span style="width:44px;height:58px;border-radius:6px;background:#222;display:inline-block"></span>`}
+          <span><b>${w.author}</b><br><span class="muted">${w.caption || '—'}</span></span>
+        </a>
+      </td>
+      <td>${w.status === 'live' ? t('Published') : w.status === 'removed' ? t('Removed') : t('Hidden')}</td>
+      <td>${String(w.views)} / ${String(w.likes)}</td>
+      <td>${w.reports ? html`<span class="badge danger">${String(w.reports)}</span> <span class="muted">${w.reasons}</span>` : '—'}</td>
+      <td>${manager ? html`${w.status === 'live' ? rowButton('wave-remove', w.id, t('Remove'), 'danger') : rowButton('wave-restore', w.id, t('Restore'))} ${w.reports ? rowButton('wave-keep', w.id, t('Keep')) : ''}` : ''}</td>
+    </tr>`;
+  const reported = (data.waves || []).filter((w) => w.reports);
+  const rest = (data.waves || []).filter((w) => !w.reports);
+  const head = [t('Wave'), t('Status'), t('Views / likes'), t('Reports'), ''];
+  return html`
+    ${kpis([
+      kpi(t('Waves'), String(data.total || 0)),
+      kpi(t('Waiting for review'), String(reported.length)),
+    ])}
+    ${panel(t('Reported'), reported.length ? table(head, reported.map(card)) : empty(t('No reports. All good.')))}
+    ${panel(t('Latest waves'), rest.length ? table(head, rest.map(card)) : empty(t('No waves yet.')))}`;
+}
+
 async function listenersTab() {
   let data;
   try { data = await api('/api/admin/app/listeners'); }
@@ -122,18 +154,18 @@ async function listenersTab() {
     </tr>`);
   return html`
     ${kpis([
-      kpi(t('Listeners with an account'), String((data.listeners || []).length)),
+      kpi(t('Users with an account'), String((data.listeners || []).length)),
       kpi(t('Phones with alerts on'), String(data.devices || 0)),
       kpi(t('Playlists made'), String(data.playlists || 0)),
       kpi(t('Likes'), String(Object.values(data.likes || {}).reduce((a, b) => a + b, 0))),
     ])}
-    ${panel(t('Listeners'), rows.length ? table([t('Name'), t('Email'), t('Joined'), ''], rows) : empty(t('No one has signed up in the app yet.')))}`;
+    ${panel(t('Users'), rows.length ? table([t('Name'), t('Email'), t('Joined'), ''], rows) : empty(t('No one has signed up in the app yet.')))}`;
 }
 
 // Edit a listener: their name, picture, and the blue badge next to their name in the app.
 function openListenerForm(person) {
   if (!person) return;
-  openModal(t('Edit listener'), html`
+  openModal(t('Edit user'), html`
     <form id="appListenerForm" data-id="${person.id}" novalidate>
       <div class="form-grid">
         ${input(t('Name'), 'name', person.name || '', { wide: true })}
@@ -141,7 +173,7 @@ function openListenerForm(person) {
         <input type="hidden" name="avatar_url" value="${person.avatar_url || ''}">
         ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
-        ${toggle('verified', t('Verified listener'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
+        ${toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
@@ -577,6 +609,7 @@ async function load(view, params = {}) {
     : currentTab === 'content' ? contentTab()
     : currentTab === 'artists' ? artistsTab(currentArtist)
     : currentTab === 'listeners' ? await listenersTab()
+    : currentTab === 'waves' ? await wavesTab()
     : currentTab === 'audio' ? await audioTab()
     : currentTab === 'alerts' ? await alertsTab()
     : previewTab();
@@ -695,6 +728,14 @@ export default {
       toast(t('Deleted'));
       await refreshAudio();
     },
+    'wave-remove': async (id) => {
+      if (!(await confirmAction(t('Take this wave down everywhere?'), { danger: true, label: t('Remove') }))) return;
+      await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { status: 'removed' } });
+      toast(t('Removed'));
+      reload();
+    },
+    'wave-restore': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { status: 'live' } }); toast(t('Restored')); reload(); },
+    'wave-keep': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { keep: true } }); toast(t('Kept')); reload(); },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),
     'add-link': (id) => openLinkForm(artists.find((a) => String(a.id) === String(id)) || { id, name: '' }),
@@ -743,7 +784,7 @@ export default {
     },
     remove: async (id) => {
       if (currentTab === 'listeners') {
-        if (!(await confirmAction(t('Delete this listener with their likes and playlists?'), { danger: true }))) return;
+        if (!(await confirmAction(t('Delete this user with their likes and playlists?'), { danger: true }))) return;
         await api(`/api/admin/app/listeners/${id}`, { method: 'DELETE' });
       } else if (currentTab === 'artists' && !currentArtist) {
         if (!(await confirmAction(t('Delete this artist and everything under them in the app?'), { danger: true }))) return;

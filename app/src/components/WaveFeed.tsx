@@ -1,0 +1,327 @@
+// The Waves feed, like TikTok: one wave per screen, swipe up for the next. Tap pauses, double tap
+// likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
+// comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
+// caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { useAudioPlayer } from 'expo-audio';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { useEvent } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, Share, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccount } from '../lib/account';
+import { API_BASE, api } from '../lib/api';
+import { useCatalog } from '../lib/catalog';
+import { useSettings } from '../lib/settings';
+import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
+import { WaveComments } from './WaveComments';
+
+type Props = {
+  waves: Wave[];
+  /** Height of one page (the screen, or less when something sits under it). */
+  height?: number;
+  startIndex?: number;
+  focused: boolean;
+  onEnd?: () => void;
+  loading?: boolean;
+  empty?: React.ReactNode;
+  /** Space kept at the bottom for the tab bar. */
+  bottomInset?: number;
+  onRemoved?: (id: number) => void;
+};
+
+export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved }: Props) {
+  const { height: screen, width } = useWindowDimensions();
+  const height = given || screen;
+  const [active, setActive] = useState(startIndex);
+  const [comments, setComments] = useState<Wave | null>(null);
+  useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: any[] }) => {
+    const first = viewableItems.find((v) => v.isViewable);
+    if (first?.index != null) setActive(first.index);
+  }).current;
+  const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!list.length) {
+    return <View style={{ height, width, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
+  }
+  return (
+    <View style={{ height, width, backgroundColor: '#000' }}>
+      <FlatList
+        data={list}
+        keyExtractor={(w) => String(w.id)}
+        renderItem={({ item, index }) => (
+          <WavePage wave={item} width={width} height={height} active={focused && index === active} near={Math.abs(index - active) <= 1}
+            bottomInset={bottomInset} onComments={() => setComments(item)} onRemoved={onRemoved} />
+        )}
+        pagingEnabled
+        snapToInterval={height}
+        snapToAlignment="start"
+        decelerationRate="fast"
+        showsVerticalScrollIndicator={false}
+        initialScrollIndex={startIndex}
+        getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+        onEndReached={onEnd}
+        onEndReachedThreshold={2}
+        windowSize={5}
+        initialNumToRender={2}
+        maxToRenderPerBatch={3}
+        removeClippedSubviews
+      />
+      <WaveComments wave={comments} onClose={() => setComments(null)} />
+    </View>
+  );
+}
+
+const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onRemoved }: {
+  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: () => void; onRemoved?: (id: number) => void;
+}) {
+  const { t, rtl } = useSettings();
+  const account = useAccount();
+  const catalog = useCatalog();
+  const insets = useSafeAreaInsets();
+  const track = wave.trackId ? catalog.byId(wave.trackId) : undefined;
+  const [paused, setPaused] = useState(false);
+  const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
+  const lastTap = useRef(0);
+  const single = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { if (!active) setPaused(false); }, [active]);
+  const signIn = () => { router.push('/account'); };
+  const like = (on = !wave.liked) => {
+    if (!account.token) { signIn(); return; }
+    patchWave(wave.id, { liked: on, likes: Math.max(0, wave.likes + (on ? 1 : -1)) });
+    toggle(wave.id, 'like', on, account.token);
+  };
+  const save = () => {
+    if (!account.token) { signIn(); return; }
+    const on = !wave.saved;
+    patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) });
+    toggle(wave.id, 'save', on, account.token);
+  };
+  const share = () => {
+    const link = `${API_BASE}/wave?id=${wave.id}`;
+    Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); } }).catch(() => {});
+  };
+  const follow = async () => {
+    if (!account.token) { signIn(); return; }
+    patchWave(wave.id, { author: { ...wave.author, following: true } });
+    if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) await account.toggleFollow(wave.author.artistId).catch(() => {}); }
+    else await api(`/api/app/people/${wave.author.id}/follow`, { method: 'PUT', token: account.token }).catch(() => {});
+  };
+  const openAuthor = () => {
+    if (wave.author.id === Number(account.listener?.id)) router.push('/profile');
+    else if (wave.author.artistId) router.push({ pathname: '/artist', params: { id: String(wave.author.artistId) } });
+    else router.push({ pathname: '/person', params: { id: String(wave.author.id) } });
+  };
+  const more = () => {
+    const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
+    if (wave.mine) options.push({ text: t('deleteWave'), style: 'destructive', onPress: () => Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); onRemoved?.(wave.id); } }]) });
+    else {
+      options.push({ text: t('notInterested'), onPress: () => { toggle(wave.id, 'not-interested', true, account.token); onRemoved?.(wave.id); } });
+      options.push({ text: t('reportWave'), style: 'destructive', onPress: () => {
+        const send = (reason: string) => { api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {}); Alert.alert(t('reportSent')); };
+        Alert.alert(t('reportWave'), t('reportWhat'), [
+          { text: t('reportSpam'), onPress: () => send('spam') },
+          { text: t('reportAbuse'), onPress: () => send('abuse') },
+          { text: t('reportNudity'), onPress: () => send('nudity') },
+          { text: t('reportOther'), onPress: () => send('other') },
+          { text: t('cancel'), style: 'cancel' },
+        ]);
+      } });
+    }
+    options.push({ text: t('cancel'), style: 'cancel' });
+    if (!account.token) { signIn(); return; }
+    Alert.alert('', undefined, options);
+  };
+  const tap = (e: any) => {
+    const now = Date.now();
+    const { locationX: x, locationY: y } = e.nativeEvent;
+    if (now - lastTap.current < 280) {
+      if (single.current) { clearTimeout(single.current); single.current = null; }
+      if (!wave.liked) like(true);
+      const id = now;
+      setHearts((h) => [...h, { id, x, y }]);
+      setTimeout(() => setHearts((h) => h.filter((x2) => x2.id !== id)), 900);
+    } else {
+      single.current = setTimeout(() => { single.current = null; setPaused((p) => !p); }, 280);
+    }
+    lastTap.current = now;
+  };
+  const tall = wave.height > wave.width * 1.2 || !wave.width;
+  const side = rtl ? 'left' : 'right';
+  const bottom = bottomInset + 14;
+  return (
+    <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
+      {near ? (
+        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} />
+      ) : wave.poster ? (
+        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
+      ) : null}
+      <Pressable onPress={tap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+        {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
+        {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
+      </Pressable>
+      {/* A soft shade under the text so it reads on bright videos. */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
+
+      {/* Right side buttons */}
+      <View style={{ position: 'absolute', [side]: 8, bottom: bottom + 6, alignItems: 'center', gap: 18 }}>
+        <View style={{ alignItems: 'center', marginBottom: 6 }}>
+          <Press onPress={openAuthor} scaleTo={0.92}>
+            <View style={{ width: 50, height: 50, borderRadius: 25, borderWidth: 1.5, borderColor: '#fff', overflow: 'hidden' }}>
+              <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={47} />
+            </View>
+          </Press>
+          {!wave.mine && !wave.author.following && !(wave.author.artistId && account.isFollowing(wave.author.artistId)) ? (
+            <Press onPress={follow} hitSlop={8} style={{ marginTop: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="add" size={16} color="#fff" />
+            </Press>
+          ) : <View style={{ height: 11 }} />}
+        </View>
+        <SideButton icon={wave.liked ? 'heart' : 'heart'} color={wave.liked ? '#fe2c55' : '#fff'} label={short(wave.likes)} onPress={() => like()} />
+        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" label={short(wave.comments)} onPress={onComments} /> : null}
+        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : '#fff'} label={short(wave.saves)} onPress={save} />
+        <SideButton icon="arrow-redo" label={short(wave.shares) === '0' ? t('share') : short(wave.shares)} onPress={share} />
+        <SideButton icon="ellipsis-horizontal" label="" onPress={more} small />
+        {track ? <Disc cover={track.cover} spinning={active && !paused} onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} /> : null}
+      </View>
+
+      {/* Bottom left: name, caption, sound */}
+      <View style={{ position: 'absolute', left: 12, right: 84, bottom, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
+        <Press onPress={openAuthor} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
+          <T weight="bold" size={16} style={{ color: '#fff' }} numberOfLines={1}>{wave.author.name}</T>
+          {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
+        </Press>
+        {wave.caption ? <Caption text={wave.caption} /> : null}
+        {track ? (
+          <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name="musical-notes" size={14} color="#fff" />
+            <T size={13} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{track.title} · {catalog.artistOf(track).name}</T>
+          </Press>
+        ) : null}
+        {track ? (
+          <Press onPress={() => router.push({ pathname: '/track/[id]', params: { id: String(track.id) } })} scaleTo={0.96} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)' }}>
+            <Icon name="play" size={12} color="#fff" />
+            <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>
+          </Press>
+        ) : null}
+      </View>
+      <View style={{ position: 'absolute', top: insets.top, height: 0 }} />
+    </View>
+  );
+});
+
+/** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
+function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain' }) {
+  const account = useAccount();
+  const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
+  const player = useVideoPlayer(wave.video, (p) => {
+    p.loop = true;
+    p.volume = wave.videoVolume;
+    p.muted = wave.videoVolume <= 0.01;
+    p.timeUpdateEventInterval = 0.5;
+    p.audioMixingMode = 'mixWithOthers';
+  });
+  const watched = useRef({ seconds: 0, done: false, last: 0 });
+  // Play and pause with the page.
+  useEffect(() => {
+    const on = active && !paused;
+    try {
+      if (on) {
+        player.play();
+        if (track?.audioUrl) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + (player.currentTime || 0)); sound.play(); }
+      } else {
+        player.pause();
+        if (track?.audioUrl) sound.pause();
+      }
+    } catch { /* the player is being torn down */ }
+  }, [active, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to the start (the sound too) when the wave comes on screen again.
+  useEffect(() => {
+    if (active) return;
+    try { player.currentTime = 0; } catch { /* gone */ }
+    const w = watched.current;
+    if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
+    watched.current = { seconds: 0, done: false, last: 0 };
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { const w = watched.current; if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Count watching, restart the sound with each loop, and keep it in step with the video.
+  const time = useEvent(player, 'timeUpdate', { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 } as any);
+  useEffect(() => {
+    if (!active || paused) return;
+    const now = Number(time?.currentTime) || 0;
+    const w = watched.current;
+    if (now >= w.last) w.seconds += now - w.last;
+    else { w.done = true; if (track?.audioUrl) { try { sound.seekTo(wave.soundStart + now); } catch { /* gone */ } } }
+    if (wave.duration && now >= wave.duration - 0.6) w.done = true;
+    w.last = now;
+    if (track?.audioUrl) {
+      try {
+        const drift = Math.abs((sound.currentTime || 0) - (wave.soundStart + now));
+        if (drift > 0.35) sound.seekTo(wave.soundStart + now);
+      } catch { /* gone */ }
+    }
+  }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}
+      <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+    </>
+  );
+}
+
+function SideButton({ icon, label, onPress, color = '#fff', small }: { icon: any; label: string; onPress: () => void; color?: string; small?: boolean }) {
+  return (
+    <Press haptic onPress={onPress} scaleTo={0.85} hitSlop={6} style={{ alignItems: 'center', gap: 3 }}>
+      <View style={{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } }}>
+        <Icon name={icon} size={small ? 24 : 33} color={color} />
+      </View>
+      {label ? <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{label}</T> : null}
+    </Press>
+  );
+}
+
+function Disc({ cover, spinning, onPress }: { cover: string; spinning: boolean; onPress: () => void }) {
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (spinning) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 5000, easing: Easing.linear }), -1, false);
+    else turn.value = turn.value % 360;
+  }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+  return (
+    <Press onPress={onPress} scaleTo={0.9} style={{ marginTop: 4 }}>
+      <Animated.View style={[{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#222', alignItems: 'center', justifyContent: 'center', borderWidth: 8, borderColor: '#1b1b1b' }, style]}>
+        <Image source={{ uri: cover }} style={{ width: 28, height: 28, borderRadius: 14 }} contentFit="cover" />
+      </Animated.View>
+    </Press>
+  );
+}
+
+function Heart({ x, y }: { x: number; y: number }) {
+  const s = useSharedValue(0.4); const o = useSharedValue(1);
+  const tilt = useMemo(() => (Math.random() - 0.5) * 40, []);
+  useEffect(() => {
+    s.value = withSequence(withTiming(1.25, { duration: 160 }), withTiming(1, { duration: 120 }), withTiming(1.6, { duration: 500 }));
+    o.value = withSequence(withTiming(1, { duration: 400 }), withTiming(0, { duration: 380 }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }, { rotate: `${tilt}deg` }, { translateY: (s.value - 1) * -60 }] as any }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - 50, top: y - 50, width: 100, height: 100, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Icon name="heart" size={96} color="#fe2c55" />
+    </Animated.View>
+  );
+}
+
+function Caption({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const toggleOpen = useCallback(() => setOpen((o) => !o), []);
+  return (
+    <Press onPress={toggleOpen}>
+      <T size={14} style={{ color: '#fff', writingDirection: 'auto' as any }} numberOfLines={open ? 12 : 2}>{text}</T>
+    </Press>
+  );
+}

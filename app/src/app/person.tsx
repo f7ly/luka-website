@@ -1,5 +1,6 @@
 // Another listener's profile, opened from search: their picture (a GIF moves), name, blue badge,
 // and the playlists they chose to show on their profile.
+import { ProfileWaves } from '../components/WaveGrid';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -84,6 +85,7 @@ export default function PersonScreen() {
         {!person && !failed ? <ActivityIndicator style={{ marginTop: 30 }} color={colors.muted} /> : null}
         {failed ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('somethingWrong')}</T> : null}
 
+        {person ? <ProfileWaves kind="person" id={person.id} /> : null}
         {person ? <ProfileExtras personId={person.id} pageId={person.uploadsPage || 0} mine={Number(account.listener?.id) === Number(person.id)} hasPhoto={Boolean(person.avatar)} hasUsername={Boolean(person.username)} /> : null}
         {person ? (
           <View style={{ paddingTop: 6 }}>
