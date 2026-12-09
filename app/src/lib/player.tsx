@@ -4,7 +4,7 @@ import AsyncStorage from './storage';
 import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver, songSaverOn } from './songCache';
 import { api } from './api';
@@ -463,10 +463,59 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const owner = useRef<number | undefined>(undefined);
   const mine = useRef({ history, recents });
   mine.current = { history, recents };
+  // Opening the app again, like Spotify: the song that was on comes back paused at the same second,
+  // with its list (each account its own). Saved when a song changes, on pause, every few seconds
+  // while playing, and when the app goes to the background.
+  const saveSpot = useCallback(() => {
+    const id = owner.current;
+    if (id === undefined || !queueRef.current.length) return;
+    AsyncStorage.setItem('luka.play.' + id, JSON.stringify({
+      ids: queueRef.current.slice(0, 300).map((x) => x.id), index: indexRef.current, at: positionRef.current, history: mine.current.history, recents: mine.current.recents,
+    })).catch(() => {});
+  }, []);
+  const restored = useRef(false);
+  const restore = (id: number) => { restored.current = true; return AsyncStorage.getItem('luka.play.' + id).then((raw) => {
+    if (owner.current !== id || queueRef.current.length) return;
+    let saved: { ids?: number[]; index?: number; at?: number } = {};
+    try { saved = JSON.parse(raw || '{}'); } catch { /* nothing saved */ }
+    const byId = new Map(prefs.current.allTracks.map((x) => [x.id, x]));
+    const list = (saved.ids || []).map((x) => byId.get(x)).filter((x): x is Track => Boolean(x));
+    const at = Math.min(Math.max(0, saved.index || 0), list.length - 1);
+    if (!list.length || at < 0) return;
+    queueRef.current = list; setQueue(list); setBase(list);
+    startAt(at, false);
+    if ((saved.at || 0) > 1) pendingSeek(list[at].id, saved.at || 0);
+  }).catch(() => {}); };
+  // The catalog may arrive just after the account: the song comes back then.
+  useEffect(() => { if (!restored.current && owner.current !== undefined && allTracks.length && !queueRef.current.length) restore(owner.current); }, [allTracks.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { saveSpot(); }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!status.playing) return;
+    const t = setInterval(saveSpot, 8000);
+    return () => clearInterval(t);
+  }, [status.playing, saveSpot]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active') saveSpot(); });
+    return () => sub.remove();
+  }, [saveSpot]);
+  // A song stuck loading (the connection dropped and came back) starts again from where it was.
+  useEffect(() => {
+    if (!status.playing || !status.buffering || modeRef.current !== 'file') return;
+    const t = setTimeout(() => {
+      if (!isOnline() || !queueRef.current[indexRef.current]) return;
+      const at = positionRef.current;
+      const track = queueRef.current[indexRef.current];
+      dropPlaylist();
+      startAt(indexRef.current, true);
+      if (at > 1) pendingSeek(track.id, at);
+    }, 15000);
+    return () => clearTimeout(t);
+  }, [status.playing, status.buffering, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!ready) return;
     const id = listener?.id ?? 0;
-    if (owner.current === undefined) { owner.current = id; return; }
+    if (owner.current === undefined) { owner.current = id; if (prefs.current.allTracks.length) restore(id); return; }
     if (owner.current === id) return;
     const before = owner.current;
     owner.current = id;
