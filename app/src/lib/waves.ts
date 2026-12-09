@@ -8,7 +8,7 @@ export type Wave = {
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
-  visibility?: 'everyone' | 'followers' | 'me'; tags?: string[]; allowDownload?: boolean;
+  visibility?: 'everyone' | 'followers' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
 };
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
@@ -26,7 +26,7 @@ export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });
 export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token });
 
-export const toggle = (id: number, what: 'like' | 'save' | 'not-interested', on: boolean, token: string | null) =>
+export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'repost', on: boolean, token: string | null) =>
   api(`/api/app/w/waves/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
