@@ -21,6 +21,9 @@ let pendingDraft: Draft | null = null;
 export const handOver = (media: Media[]) => { pending = media; pendingDraft = null; };
 export const handOverDraft = (d: Draft) => { pendingDraft = d; pending = null; };
 export const takeHandOver = () => { const m = pending; pending = null; return m; };
+export const hasHandOver = () => Boolean(pending || pendingDraft);
+/** Where making a wave starts: the camera in the app, or the photo library on builds without it. */
+export const createPath = () => (cameraReady ? '/wave-create' : '/wave-post');
 export const takeDraft = () => { const d = pendingDraft; pendingDraft = null; return d; };
 
 const KEY = 'luka.waveDrafts';

@@ -14,6 +14,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
+import { createPath } from '../lib/waveDraft';
 
 type Profile = {
   author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
@@ -96,7 +97,7 @@ export default function WaveProfile() {
           <View>
             <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />
             {data?.mine ? (
-              <Press onPress={() => router.push('/wave-post')} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={() => router.push(createPath() as any)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />
               </Press>
             ) : null}
@@ -156,7 +157,7 @@ export default function WaveProfile() {
             <Icon name="images-outline" size={44} color={colors.muted} />
             <T weight="bold" size={17}>{empty}</T>
             {data.mine && tab === 'waves' ? (
-              <Press onPress={() => router.push('/wave-post')} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+              <Press onPress={() => router.push(createPath() as any)} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
                 <T weight="bold" style={{ color: '#fff' }}>{t('upload')}</T>
               </Press>
             ) : null}

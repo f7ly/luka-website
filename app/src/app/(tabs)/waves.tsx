@@ -10,6 +10,7 @@ import { useAccount } from '../../lib/account';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, type Wave } from '../../lib/waves';
+import { createPath } from '../../lib/waveDraft';
 
 type Tab = 'foryou' | 'following';
 const kept: Record<Tab, Wave[]> = { foryou: [], following: [] };
@@ -65,7 +66,7 @@ export default function WavesTab() {
         empty={
           <View style={{ alignItems: 'center', gap: 12 }}>
             <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{tab === 'following' ? (needSignIn ? t('signInForFollowing') : t('noFollowingWaves')) : t('noWavesYet')}</T>
-            <Press onPress={() => (needSignIn ? router.push('/account') : router.push('/wave-post'))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={() => (needSignIn ? router.push('/account') : router.push(createPath() as any))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
             </Press>
           </View>
@@ -87,7 +88,7 @@ export default function WavesTab() {
         ) : null}
         <View style={{ position: 'absolute', right: 14, top: -4, flexDirection: 'row', gap: 8 }}>
           <GlassIcon icon="search" size={36} iconSize={19} onPress={() => router.push('/wave-search')} label={t('search')} />
-          <GlassIcon icon="add" size={36} iconSize={22} onPress={() => (account.token ? router.push('/wave-post') : router.push('/account'))} label={t('postWave')} />
+          <GlassIcon icon="add" size={36} iconSize={22} onPress={() => (account.token ? router.push(createPath() as any) : router.push('/account'))} label={t('postWave')} />
         </View>
       </View>
     </View>

@@ -88,12 +88,12 @@ export default function WaveGallery() {
         }
       }
       handOver(media);
-      router.replace({ pathname: '/wave-post', params: { ...(params.sound ? { sound: params.sound } : {}), ...(params.caption ? { caption: params.caption } : {}) } });
+      router.back();
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
     setBusy(false);
   };
 
-  const openDraft = (d: Draft) => { handOverDraft(d); router.replace('/wave-post'); };
+  const openDraft = (d: Draft) => { handOverDraft(d); router.back(); };
   const dropDraft = (d: Draft) => Alert.alert(t('deleteDraft'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await removeDraft(d.id); setDrafts(await listDrafts()); } }]);
 
   const header = (
