@@ -5,6 +5,7 @@ import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image as ExpoImage } from 'expo-image';
 import { API_BASE, ApiError, absolute, api, forgetAnswers } from './api';
+import { forgetFollows } from './people';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
 import { syncUnread } from './social';
@@ -86,6 +87,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   listenerRef.current = listener;
   const [likes, setLikes] = useState<number[]>([]);
   const [follows, setFollows] = useState<number[]>([]);
+  // The latest lists, so quick taps in a row each start from the previous tap, not a stale copy.
+  const likesRef = useRef<number[]>([]); likesRef.current = likes;
+  const followsRef = useRef<number[]>([]); followsRef.current = follows;
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [switching, setSwitching] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -140,6 +144,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [token]);
 
+  // The phone's copy follows every change (a like, a follow, a playlist), so the next opening shows it.
+  useEffect(() => {
+    const id = listener?.id;
+    if (!id || !ready) return;
+    const t = setTimeout(() => { AsyncStorage.setItem(CACHE_KEY + id, JSON.stringify({ likes, playlists, follows })).catch(() => {}); }, 600);
+    return () => clearTimeout(t);
+  }, [likes, playlists, follows, listener?.id, ready]);
+
   // Coming back to the app brings likes, playlists and the name up to date (another phone may have changed them).
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') reload(); });
@@ -148,32 +160,45 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      // Opening never waits for the network: the account, its name and picture, its likes, playlists
+      // and follows come from the phone at once; the server is asked behind, and the screens update.
       let local: Saved[] = [];
       try { local = JSON.parse((await SecureStore.getItemAsync(SAVED_KEY).catch(() => null)) || '[]'); } catch { /* ignore */ }
       setSaved(local);
+      const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+      const entry = current ? local.find((x) => x.token === current) : undefined;
+      if (current) {
+        setToken(current);
+        if (entry) {
+          setListener(entry.listener);
+          try {
+            const cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}');
+            setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
+          } catch { /* none yet */ }
+        }
+      }
+      // Without a saved copy of the account (rare), its details are waited for, but never long.
+      if (current && !entry) await Promise.race([reload(current), new Promise((r) => setTimeout(r, 2500))]);
+      setReady(true);
+      if (current && entry) reload(current);
       // The server also knows which accounts were used on this phone (kept even if the app's own list is lost).
       try {
-        const remote = await Promise.race([
-          api('/api/app/device/accounts'),
-          new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), 3000)),
-        ]) as { accounts: Listener[] };
+        const remote = await api<{ accounts: Listener[] }>('/api/app/device/accounts');
         const merged = remote.accounts.map((person) => {
           const mine = local.find((x) => x.listener.id === person.id);
           return { token: mine?.token || '', listener: mine ? { ...mine.listener, ...person, artist: person.artist !== undefined ? person.artist : mine.listener.artist } : person };
         });
         // Kept from the phone's own list only when it can still sign in (a signed-out account the server
         // no longer lists for this phone is dropped).
-        for (const entry of local) if (entry.token && !merged.some((x) => x.listener.id === entry.listener.id)) merged.push(entry);
+        for (const e of local) if (e.token && !merged.some((x) => x.listener.id === e.listener.id)) merged.push(e);
         await storeSaved(merged);
       } catch { /* offline: the phone's own list */ }
-      const current = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
-      if (current) { setToken(current); await reload(current); }
-      setReady(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const begin = useCallback(async (session: { token: string; listener: Listener; asArtist?: boolean }) => {
+    forgetFollows();
     setAsArtist(Boolean(session.asArtist));
     await SecureStore.setItemAsync(TOKEN_KEY, session.token);
     setToken(session.token);
@@ -202,6 +227,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // First the dots over the account being left (its picture and song stay until the screen
         // goes dark), then everything changes underneath.
         setSwitching(true);
+        forgetFollows();
         const started = Date.now();
         let cached: { likes?: number[]; playlists?: Playlist[]; follows?: number[] } = {};
         if (entry) { try { cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}'); } catch { /* none */ } }
@@ -240,20 +266,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       follows,
       isFollowing: (artistId) => follows.includes(artistId),
       toggleFollow: async (artistId) => {
-        const on = !follows.includes(artistId);
-        const next = on ? [artistId, ...follows] : follows.filter((x) => x !== artistId);
-        setFollows(next);
+        const cur = followsRef.current;
+        const on = !cur.includes(artistId);
+        const next = on ? [artistId, ...cur] : cur.filter((x) => x !== artistId);
+        followsRef.current = next; setFollows(next);
         if (!token) return;
         try { await call(`/api/app/follows/${artistId}`, { method: on ? 'PUT' : 'DELETE' }); }
-        catch { setFollows(follows); }
+        catch { const back = on ? followsRef.current.filter((x) => x !== artistId) : [artistId, ...followsRef.current]; followsRef.current = back; setFollows(back); }
       },
       toggleLike: async (id) => {
-        const on = !likes.includes(id);
-        const next = on ? [id, ...likes] : likes.filter((x) => x !== id);
-        setLikes(next);
+        const cur = likesRef.current;
+        const on = !cur.includes(id);
+        const next = on ? [id, ...cur] : cur.filter((x) => x !== id);
+        likesRef.current = next; setLikes(next);
         if (!token) { await AsyncStorage.setItem(LOCAL_LIKES, JSON.stringify(next)); return; }
         try { await call(`/api/app/likes/${id}`, { method: on ? 'PUT' : 'DELETE' }); }
-        catch { setLikes(likes); }
+        catch { const back = on ? likesRef.current.filter((x) => x !== id) : [id, ...likesRef.current]; likesRef.current = back; setLikes(back); }
       },
       signIn: async (email, password) => {
         const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password } });
@@ -306,6 +334,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         await call('/api/app/me/password', { method: 'POST', body: { current, password: next } });
       },
       signOut: async () => {
+        forgetFollows();
         // Like Spotify: the account stays on "Who's listening?" so one tap opens it again
         // (long-press it there to remove it and end its session).
         await SecureStore.deleteItemAsync(TOKEN_KEY);

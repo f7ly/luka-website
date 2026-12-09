@@ -6,6 +6,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { followPerson } from '../lib/people';
 import { api, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -61,7 +62,7 @@ export default function Following() {
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} /> : null}</View>
               {p.followsBack ? <T muted size={12}>{t('followsYou')}</T> : null}
             </View>
-            {button('p' + p.id, (wasOff) => api(`/api/app/people/${p.id}/follow`, { method: wasOff ? 'PUT' : 'DELETE', token: account.token }))}
+            {button('p' + p.id, (wasOff) => followPerson(p.id, wasOff, account.token))}
           </Press>
         ))}
       </ScrollView>

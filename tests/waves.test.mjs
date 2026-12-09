@@ -229,3 +229,19 @@ test('at 10% most phones keep the previous update; a rollback hands everyone the
     assert.equal(m.launchAsset.url.endsWith('/old.bundle'), true);
   } finally { s.done(); }
 });
+
+test('deleting an account takes its waves and fixes the counts it added', async () => {
+  const s = setup();
+  try {
+    const leaving = await s.person(10); await s.person(11);
+    s.wave(1, 10); s.wave(2, 11, { likes: 1, comments: 1 });
+    s.db.seed('app_wave_likes', [{ account_id: 10, wave_id: 2 }]);
+    s.db.seed('app_wave_comments', [{ wave_id: 2, account_id: 10, body: 'hi', likes: 0 }]);
+    assert.equal((await s.call('DELETE', '/api/app/account', { token: leaving })).status, 200);
+    assert.equal(s.db.rows('app_waves').some((w) => w.account_id === 10), false);
+    const other = s.db.rows('app_waves').find((w) => w.id === 2);
+    assert.equal(other.likes, 0);
+    assert.equal(other.comments, 0);
+    assert.ok(s.db.calls.some((c) => c.path.includes('/rpc/app_delete_account')));
+  } finally { s.done(); }
+});

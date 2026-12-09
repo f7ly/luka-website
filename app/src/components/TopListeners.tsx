@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useAccount } from '../lib/account';
+import { followPerson } from '../lib/people';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { Avatar, Press, T, VerifiedBadge } from './ui';
@@ -22,7 +23,7 @@ export function TopListeners() {
   const follow = async (fan: Fan) => {
     const on = !fan.following;
     setFans(fans.map((f) => (f.id === fan.id ? { ...f, following: on } : f)));
-    try { await api(`/api/app/people/${fan.id}/follow`, { method: on ? 'PUT' : 'DELETE', token: account.token }); }
+    try { await followPerson(fan.id, on, account.token); }
     catch { setFans(fans); }
   };
   return (

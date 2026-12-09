@@ -193,6 +193,14 @@ const BUILTIN_RPCS = {
   app_wave_bump: ({ p_wave, p_field, p_delta }, db) => { const w = db.rowsOf('app_waves').find((x) => Number(x.id) === Number(p_wave)); if (w) w[p_field] = (Number(w[p_field]) || 0) + Number(p_delta); },
   app_wave_comment_bump: ({ p_comment, p_delta }, db) => { const c = db.rowsOf('app_wave_comments').find((x) => Number(x.id) === Number(p_comment)); if (c) c.likes = (Number(c.likes) || 0) + Number(p_delta); },
   app_wave_comment_dislike_bump: ({ p_comment, p_delta }, db) => { const c = db.rowsOf('app_wave_comments').find((x) => Number(x.id) === Number(p_comment)); if (c) c.dislikes = (Number(c.dislikes) || 0) + Number(p_delta); },
+  app_delete_account: ({ p_id }, db) => {
+    const id = Number(p_id);
+    const mine = new Set(db.rowsOf('app_waves').filter((w) => Number(w.account_id) === id).map((w) => Number(w.id)));
+    for (const t of ['app_wave_likes', 'app_wave_saves', 'app_wave_comments', 'app_wave_views', 'app_wave_reposts']) db.tables.set(t, db.rowsOf(t).filter((r) => Number(r.account_id) !== id && !mine.has(Number(r.wave_id))));
+    db.tables.set('app_waves', db.rowsOf('app_waves').filter((w) => Number(w.account_id) !== id));
+    for (const w of db.rowsOf('app_waves')) { w.likes = db.rowsOf('app_wave_likes').filter((l) => Number(l.wave_id) === Number(w.id)).length; w.comments = db.rowsOf('app_wave_comments').filter((c) => Number(c.wave_id) === Number(w.id)).length; }
+    db.tables.set('app_listeners', db.rowsOf('app_listeners').filter((l) => Number(l.id) !== id));
+  },
   app_error_log: (a, db) => {
     const rows = db.rowsOf('app_errors');
     const have = rows.find((r) => r.fingerprint === a.p_fingerprint);

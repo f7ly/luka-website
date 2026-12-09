@@ -59,15 +59,22 @@ async function listenerFrom(request, db) {
   const hash = encodeURIComponent(await sha256(token));
   // One trip: the session with its listener joined in (every signed-in request starts here).
   const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
+  // Someone who keeps using the app stays signed in (like big apps): a session used in its last
+  // month gets another 90 days.
+  const renew = async (session) => {
+    if (new Date(session.expires_at).getTime() - Date.now() > 30 * 86400000) return;
+    await db.update('app_sessions', 'token_hash=eq.' + hash, { expires_at: new Date(Date.now() + SESSION_DAYS * 86400000).toISOString() }, { returning: false }).catch(() => {});
+  };
   if (joined) {
     const session = joined[0];
     if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
     const person = Array.isArray(session.app_listeners) ? session.app_listeners[0] : session.app_listeners;
-    if (person) return person;
+    if (person) { await renew(session); return person; }
   }
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + hash + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
+  await renew(session);
   const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
   return people?.[0] || null;
 }
@@ -870,7 +877,11 @@ export async function handleAppApi(request, env, url, ctx) {
       ]);
       // Accounts that run an artist page are that artist: they show under artists, not as people.
       const artistAccounts = new Set(runners.map((r) => Number(r.account_id)));
-      const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)));
+      // People blocked either way don't come up.
+      const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const blockRows = asker ? ((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + Number(asker.id) + ',blocked_id.eq.' + Number(asker.id) + ')').catch(() => [])) || []) : [];
+      const blocked = new Set(blockRows.map((b) => (Number(b.blocker_id) === Number(asker?.id) ? Number(b.blocked_id) : Number(b.blocker_id))));
+      const rows = allRows.filter((r) => !artistAccounts.has(Number(r.id)) && !blocked.has(Number(r.id)));
       const handle = q.replace(/^@/, '');
       const words = q.split(' ');
       const wordSounds = words.map(sound);
@@ -1424,7 +1435,20 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ ok: true });
     }
     if (path === '/api/app/account' && method === 'DELETE') {
-      await db.remove('app_listeners', 'id=eq.' + me, { returning: false });
+      // Everything of the account goes: its waves, comments, likes, messages and settings, the counts
+      // it added on other people's waves, and its files (waves, comment pictures, voice notes).
+      const avatar = String(listener.avatar_url || '');
+      await db.rpc('app_delete_account', { p_id: me });
+      later(ctx, (async () => {
+        const storage = createSupabaseStorage(env);
+        for (let round = 0; round < 20; round++) {
+          const files = (await storage.list('waves/' + me + '/', { limit: 100 }).catch(() => [])) || [];
+          const keys = files.map((f) => 'waves/' + me + '/' + f.name).filter((k) => !k.endsWith('/'));
+          if (!keys.length) break;
+          await storage.removeMany(keys).catch(() => {});
+        }
+        if (/^\/media\/listeners\//.test(avatar)) await storage.remove(avatar.slice('/media/'.length)).catch(() => {});
+      })());
       return reply({ ok: true });
     }
 

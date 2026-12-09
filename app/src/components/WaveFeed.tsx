@@ -23,6 +23,7 @@ import { WaveOverlays } from './WaveOverlays';
 import { Backdrop, FilterTint, fitFor } from './WaveLook';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
+import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
@@ -134,11 +135,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // The share arrow opens TikTok's share sheet (send to people, apps, download and the rest).
   const share = () => onMore();
   const [justFollowed, setJustFollowed] = useState(false);
+  usePeopleFollows();
   const follow = async () => {
     if (!account.token) { signIn(); return; }
     patchWave(wave.id, { author: { ...wave.author, following: true } });
     if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) await account.toggleFollow(wave.author.artistId).catch(() => {}); }
-    else await api(`/api/app/people/${wave.author.id}/follow`, { method: 'PUT', token: account.token }).catch(() => {});
+    else await followPerson(wave.author.id, true, account.token).catch(() => {});
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
   const more = () => onMore();
@@ -206,7 +208,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={47} />
             </View>
           </Press>
-          {justFollowed || (!wave.mine && !wave.author.following && !(wave.author.artistId && account.isFollowing(wave.author.artistId))) ? (
+          {justFollowed || (!wave.mine && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
             <FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} />
           ) : <View style={{ height: 11 }} />}
         </View>

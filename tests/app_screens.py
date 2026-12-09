@@ -36,7 +36,9 @@ ANSWERS = {
 }
 
 SCREENS = ['/', '/search', '/library', '/waves', '/wave-profile?kind=person&id=5', '/wave-detail?id=1', '/wave-search',
-           '/wave-activity', '/messages', '/settings', '/wave-settings', '/profile', '/support', '/account']
+           '/wave-activity', '/messages', '/settings', '/wave-settings', '/profile', '/support', '/account',
+           '/person?id=5', '/artist?id=9', '/people-list?id=5&kind=followers', '/who', '/welcome', '/player', '/playlists', '/top',
+           '/edit-profile', '/wave-edit-profile', '/following', '/uploads', '/insights', '/studio']
 
 async def main():
     from playwright.async_api import async_playwright

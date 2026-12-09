@@ -52,3 +52,5 @@ returns void language sql security invoker set search_path = public as $$
 $$;
 revoke all on function app_metric_add(text, text, text, bigint, bigint, bigint, bigint) from public, anon, authenticated;
 grant execute on function app_metric_add(text, text, text, bigint, bigint, bigint, bigint) to service_role;
+
+-- Deleting an account removes everything that belongs to it, Waves included (see app_delete_account in the database).

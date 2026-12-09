@@ -7,6 +7,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { followPerson } from '../lib/people';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
@@ -29,7 +30,7 @@ export default function WaveActivity() {
   const openPerson = (p: Item['person']) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
   const followBack = async (x: Item) => {
     setItems((list) => (list || []).map((y) => (y === x ? { ...y, following: true } : y)));
-    await api(`/api/app/people/${x.person.id}/follow`, { method: 'PUT', token: account.token }).catch(() => {});
+    await followPerson(x.person.id, true, account.token).catch(() => {});
   };
   const filters: [Filter, string][] = [['all', t('allActivity')], ['like', t('likesWord')], ['comment', t('commentsWord')], ['mention', t('mentionsWord')], ['follow', t('followers')]];
   return (

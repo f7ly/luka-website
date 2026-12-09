@@ -158,7 +158,7 @@ export default function Find() {
     if (!q && !query.trim().startsWith('@')) { setPeople([]); return; }
     let live = true;
     const timer = setTimeout(() => {
-      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(query.trim().startsWith('@') ? query.trim() : q)).then((data) => { if (live) setPeople(data.people || []); }).catch(() => {});
+      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(query.trim().startsWith('@') ? query.trim() : q), { token: account.token }).then((data) => { if (live) setPeople(data.people || []); }).catch(() => {});
     }, 200);
     return () => { live = false; clearTimeout(timer); };
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps

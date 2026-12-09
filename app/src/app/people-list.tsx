@@ -18,14 +18,17 @@ export default function PeopleList() {
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const row = useRow();
-  const seen = peek<{ people: Person[]; artists: number[] }>(`/api/app/people/${Number(id)}/${kind === 'following' ? 'following' : 'followers'}`);
+  // Asked as you (a private account's lists show only to itself and the people it lets follow it).
+  const path = `/api/app/people/${Number(id)}/${kind === 'following' ? 'following' : 'followers'}`;
+  const seen = peek<{ people: Person[]; artists: number[]; hidden?: boolean }>(path, account.token);
   const [people, setPeople] = useState<Person[] | null>(seen?.people || null);
   const [artistIds, setArtistIds] = useState<number[]>(seen?.artists || []);
+  const [hidden, setHidden] = useState(Boolean(seen?.hidden));
 
   useEffect(() => {
-    api<{ people: Person[]; artists: number[] }>(`/api/app/people/${Number(id)}/${kind === 'following' ? 'following' : 'followers'}`)
-      .then((data) => { setPeople(data.people || []); setArtistIds(data.artists || []); }).catch(() => setPeople([]));
-  }, [id, kind]);
+    api<{ people: Person[]; artists: number[]; hidden?: boolean }>(path, { token: account.token })
+      .then((data) => { setPeople(data.people || []); setArtistIds(data.artists || []); setHidden(Boolean(data.hidden)); }).catch(() => setPeople([]));
+  }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const artists = artistIds.map((a) => catalog.artists.find((x) => x.id === a)).filter(Boolean) as typeof catalog.artists;
   const line = (key: string, name: string, sub: string, avatar: string, verified: boolean, onPress: () => void, owner?: boolean) => (
@@ -49,7 +52,8 @@ export default function PeopleList() {
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         {people === null ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : null}
-        {people !== null && !people.length && !artists.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{kind === 'following' ? t('noFollowingYet') : t('noFollowersYet')}</T> : null}
+        {hidden ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('privateAccountTitle')}</T>
+          : people !== null && !people.length && !artists.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{kind === 'following' ? t('noFollowingYet') : t('noFollowersYet')}</T> : null}
         {artists.map((a) => line('a' + a.id, a.name, (a.username ? '@' + a.username + ' · ' : '') + t('artistLabel'), a.avatar || a.cover, a.verified || a.owner, () => router.push({ pathname: '/artist', params: { id: String(a.id) } }), a.owner))}
         {(people || []).map((p: any) => line('p' + p.id, p.name, (p.username ? '@' + p.username + ' · ' : '') + (p.artistId ? t('artistLabel') : t('listenerLabel')), p.avatar, p.verified, () => (
           p.id === account.listener?.id ? router.push('/profile')

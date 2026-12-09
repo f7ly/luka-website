@@ -14,6 +14,7 @@ import { useTrackMenu } from '../components/TrackMenu';
 import { Avatar, Glass, Icon, PictureGlow, Press, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
 import { api, peek } from '../lib/api';
 import { useAccount } from '../lib/account';
+import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -22,6 +23,7 @@ type Person = { id: number; name: string; username?: string; avatar: string; ver
 type List = { id: number; name: string; items: number[] };
 
 export default function PersonScreen() {
+  usePeopleFollows();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, colors } = useSettings();
   const catalog = useCatalog();
@@ -75,12 +77,12 @@ export default function PersonScreen() {
           {person && account.listener && account.listener.id !== person.id ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Press haptic scaleTo={0.94} onPress={async () => {
-              const on = !person.isFollowing;
+              const on = !followsPerson(person.id, person.isFollowing);
               setPerson({ ...person, isFollowing: on, followers: Math.max(0, (person.followers || 0) + (on ? 1 : -1)) });
-              try { await api(`/api/app/people/${person.id}/follow`, { method: on ? 'PUT' : 'DELETE', token: account.token }); }
+              try { await followPerson(person.id, on, account.token); }
               catch { setPerson((p) => (p ? { ...p, isFollowing: !on, followers: Math.max(0, (p.followers || 0) + (on ? -1 : 1)) } : p)); }
-            }} style={{ paddingHorizontal: 22, height: 34, borderRadius: 17, borderWidth: 1, borderColor: person.isFollowing ? colors.faint : colors.text, justifyContent: 'center' }}>
-              <T weight="bold" size={14}>{person.isFollowing ? t('following') : t('followArtist')}</T>
+            }} style={{ paddingHorizontal: 22, height: 34, borderRadius: 17, borderWidth: 1, borderColor: followsPerson(person.id, person.isFollowing) ? colors.faint : colors.text, justifyContent: 'center' }}>
+              <T weight="bold" size={14}>{followsPerson(person.id, person.isFollowing) ? t('following') : t('followArtist')}</T>
             </Press>
               <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => router.push({ pathname: '/chat', params: { id: String(person.id) } })} label={t('message')} />
             </View>
