@@ -279,11 +279,8 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     if (!(at.getTime() > Date.now())) return fail('Pick a day in the future.');
     const cover = /^\/media\//.test(String(data.cover || '')) ? String(data.cover) : (artist.avatar_url || '');
     await db.insert('app_presaves', { artist_id: aid, title, release_at: at.toISOString(), cover_url: cover }, { returning: false });
-    // Followers hear about the countdown.
-    const followers = (await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).catch(() => [])) || [];
-    for (let i = 0; i < followers.length; i += 500) {
-      await db.insert('app_alerts', followers.slice(i, i + 500).map((f) => ({ title: artist.name, body: '⏳ ' + title, listener_id: Number(f.listener_id) })), { returning: false }).catch(() => {});
-    }
+    // Followers hear about the countdown (one statement in the database, however many they are).
+    await db.rpc('app_alert_followers', { p_artist: aid, p_title: artist.name, p_body: '⏳ ' + title }).catch(() => {});
     return reply({ ok: true });
   }
   if (part === 'presaves' && id && method === 'DELETE') {

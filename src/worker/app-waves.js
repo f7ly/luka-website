@@ -32,6 +32,36 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
   // Through LuKa's own address: Cloudflare keeps each file near the viewer (storage itself is far away).
   const publicFile = (p) => (p ? url.origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
+  // Automatic check of pictures posted (a wave's cover and photos, comment photos and stickers), like
+  // big apps do before anything goes public: Cloudflare's Clef decision model looks at them. Anything
+  // that's very likely nudity, gore or hate is held for review (LuKa Studio › App › Waves).
+  const moderate = async (paths, caption) => {
+    if (!env.AI || !paths.length) return [];
+    try {
+      const images = [];
+      for (const p of paths.filter(Boolean).slice(0, 4)) {
+        const r = await fetch(storageBase + '/object/public/luka-media/' + p.split('/').map(encodeURIComponent).join('/'));
+        if (!r.ok) continue;
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        if (!bytes.length || bytes.length > 5e6) continue;
+        let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        images.push('data:' + (r.headers.get('content-type') || 'image/jpeg').split(';')[0] + ';base64,' + btoa(bin));
+      }
+      if (!images.length) return [];
+      const res = await env.AI.run('@cf/cloudflare/clef-omni', {
+        model: 'clef-omni',
+        state: { task: 'Pictures posted publicly in a music app used by all ages. Judge them against its community rules.', caption: String(caption || '').slice(0, 500) },
+        images,
+        questions: {
+          nudity: { type: 'noul', instructions: 'Do the pictures show nudity or sexual content?' },
+          gore: { type: 'noul', instructions: 'Do the pictures show graphic violence, gore, or self-harm?' },
+          hate: { type: 'noul', instructions: 'Do the pictures show hate symbols or extremist propaganda?' },
+        },
+      });
+      const answers = res?.answers || res?.result?.answers || {};
+      return Object.entries(answers).filter(([, v]) => Number(v?.noul) >= 0.85).map(([k]) => k);
+    } catch { return []; }
+  };
   const mediaOf = (c) => (c && c.media_kind && c.media_path ? { kind: c.media_kind, path: c.media_path, url: publicFile(c.media_path), width: Number(c.media_w) || 0, height: Number(c.media_h) || 0, seconds: Number(c.media_seconds) || 0 } : null);
 
   // Who posted: the artist page when posted as the artist, otherwise the person.
@@ -594,6 +624,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (parent && Number(parent.account_id) !== Number(w.account_id)) ctx.waitUntil(alertTo(Number(parent.account_id), 'New reply to your comment'));
     }
     const row = Array.isArray(rows) ? rows[0] : rows;
+    // A photo or sticker in a comment is checked too; one that breaks the rules is taken down.
+    if (media && media.media_kind !== 'voice' && row?.id) ctx.waitUntil((async () => {
+      const hits = await moderate([media.media_path], message);
+      if (!hits.length) return;
+      await db.remove('app_wave_comments', 'id=eq.' + Number(row.id), { returning: false }).catch(() => {});
+      await bump(id, 'comments', -1);
+    })());
     return reply({ comment: { id: Number(row?.id) || 0, body: message, media: media ? mediaOf(media) : null, at: new Date().toISOString(), mine: true, creator: Number(w.account_id) === me, likes: 0, liked: false, creatorLiked: false, disliked: false, parentId, replies: [], person: (await faces([me]))(me) } });
   }
   const commentLikeX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/like$/);
@@ -791,6 +828,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
+    // Checked once it's up; held for review (and the maker told) if it breaks the rules.
+    ctx.waitUntil((async () => {
+      const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], row.caption);
+      if (!hits.length || !w?.id) return;
+      await db.update('app_waves', 'id=eq.' + Number(w.id), { status: 'review' }, { returning: false }).catch(() => {});
+      await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});
+      await db.insert('app_alerts', { title: 'LuKa Waves', body: 'Your wave is being reviewed to check it follows the community rules.', listener_id: me, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+    })());
     ctx.waitUntil(mentionAlert(row.caption, 'mentioned you in a wave', '/wave?id=' + Number(w?.id)));
     return reply({ wave: (await shape([w]))[0] });
   }

@@ -7,6 +7,10 @@ keep_vars = true
 [vars]
 SUPABASE_URL = "https://zqahlelnmxknwunixknl.supabase.co"
 
+# Workers AI: checks pictures posted in the app (Clef decision model).
+[ai]
+binding = "AI"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
