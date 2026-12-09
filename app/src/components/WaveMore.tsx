@@ -64,6 +64,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       } }]);
     }, '#fe2c55'],
   ] : [
+    ['repeat-outline', (wave as any).reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !(wave as any).reposted; patchWave(wave.id, { reposted: on } as any); toggle(wave.id, 'repost' as any, on, account.token); close(); })],
     [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
     ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); close(); onRemoved?.(wave.id); })],
     ['flag-outline', t('reportWave'), need(() => setReporting(true)), '#fe2c55'],

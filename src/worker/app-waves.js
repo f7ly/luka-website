@@ -55,12 +55,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   // What the viewer did on these waves (liked, saved).
   const marks = async (ids) => {
-    if (!me || !ids.length) return { liked: new Set(), saved: new Set() };
-    const [l, s] = await Promise.all([
+    if (!me || !ids.length) return { liked: new Set(), saved: new Set(), reposted: new Set() };
+    const [l, s, r] = await Promise.all([
       db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + me + '&wave_id=in.(' + ids.join(',') + ')').catch(() => []),
       db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&wave_id=in.(' + ids.join(',') + ')').catch(() => []),
+      db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + me + '&wave_id=in.(' + ids.join(',') + ')').catch(() => []),
     ]);
-    return { liked: new Set(nums(l, 'wave_id')), saved: new Set(nums(s, 'wave_id')) };
+    return { liked: new Set(nums(l, 'wave_id')), saved: new Set(nums(s, 'wave_id')), reposted: new Set(nums(r, 'wave_id')) };
   };
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
@@ -90,6 +91,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author: who(w),
       liked: did.liked.has(Number(w.id)),
       saved: did.saved.has(Number(w.id)),
+      reposted: did.reposted.has(Number(w.id)),
       mine: Boolean(me && Number(w.account_id) === me),
       allowDownload: conf(w.account_id).downloads !== false,
     }));
@@ -303,6 +305,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const conf = (await settingsOf([accountId]))(accountId);
     const locked = !mine && conf.private && !iFollow;
     const showLiked = mine || (conf.show_liked && !locked);
+    const [reposts, saves] = await Promise.all([
+      accountId && !locked ? db.select('app_wave_reposts', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
+      mine ? db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : [],
+    ]);
+    const byIds = async (list) => {
+      const ids = nums(list, 'wave_id'); if (!ids.length) return [];
+      const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
+      const o = new Map(ids.map((x, i) => [x, i]));
+      return shape(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
+    };
     const likedIds = showLiked ? nums(liked, 'wave_id') : [];
     const likedRows = likedIds.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + likedIds.join(',') + ')').catch(() => [])) || []) : [];
     const order = new Map(likedIds.map((x, i) => [x, i]));
@@ -311,7 +323,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({
       author: { ...author, following: Boolean(iFollow) }, mine,
       stats: { following: Number(followingP) + Number(followingA), followers: Number(followers), likes },
-      waves: locked ? [] : await shape(await visible(rows)), liked: showLiked ? await shape(await visible(likedRows)) : [], showLiked, locked, private: Boolean(conf.private),
+      waves: locked ? [] : await shape(await visible(rows.filter((w) => w.visibility !== 'me' && w.status === 'live'))),
+      privateWaves: mine ? await shape(rows.filter((w) => w.visibility === 'me' || w.status === 'hidden')) : [],
+      reposts: await byIds(reposts), saved: mine ? await byIds(saves) : [],
+      liked: showLiked ? await shape(await visible(likedRows)) : [], showLiked, locked, private: Boolean(conf.private),
+      background: conf.background_path ? publicFile(conf.background_path) : '', links: conf.links || [],
     });
   }
 
@@ -511,10 +527,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ ok: true });
   }
 
-  const toggleX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(like|save|not-interested)$/);
+  const toggleX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(like|save|not-interested|repost)$/);
   if (toggleX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(toggleX[1]);
-    const table = toggleX[2] === 'like' ? 'app_wave_likes' : toggleX[2] === 'save' ? 'app_wave_saves' : 'app_wave_not_interested';
+    const table = toggleX[2] === 'like' ? 'app_wave_likes' : toggleX[2] === 'save' ? 'app_wave_saves' : toggleX[2] === 'repost' ? 'app_wave_reposts' : 'app_wave_not_interested';
     const field = toggleX[2] === 'like' ? 'likes' : toggleX[2] === 'save' ? 'saves' : '';
     const had = ((await db.select(table, 'select=wave_id&account_id=eq.' + me + '&wave_id=eq.' + id).catch(() => [])) || []).length > 0;
     if (method === 'POST' && !had) {
@@ -554,6 +570,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
       if (data.show_liked !== undefined) row.show_liked = Boolean(data.show_liked);
       if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
+      if (typeof data.background === 'string' && (data.background === '' || new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(data.background))) row.background_path = data.background || null;
+      if (Array.isArray(data.links)) row.links = data.links.map((l) => text(l, 200)).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 5);
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
       await db.upsert('app_wave_settings', [row], { onConflict: 'account_id', returning: false });
       return reply({ settings: (await settingsOf([me]))(me) });

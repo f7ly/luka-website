@@ -1,9 +1,12 @@
-// A Waves profile, like TikTok's: the picture in the middle, the name and @username, Following /
-// Followers / Likes, Follow and Message (or Edit profile and Share on your own), the bio, then the
-// waves in a grid, and on your own a second tab with the waves you liked. Opens from a wave.
+// A Waves profile, like TikTok's: a background picture on top, the name big with @username under it,
+// Following / Followers / Likes in a row, the picture on the right (with + on your own), Add bio /
+// Follow and Message, the bio and links, then tabs: Waves, Private (yours), Reposts, Saved (yours)
+// and Liked (yours, or theirs when they show it).
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
@@ -12,7 +15,12 @@ import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 
-type Profile = { author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number }; waves: Wave[]; liked: Wave[]; showLiked?: boolean; locked?: boolean; private?: boolean };
+type Profile = {
+  author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
+  waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
+  showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
+};
+type Tab = 'waves' | 'private' | 'reposts' | 'saved' | 'liked';
 
 export default function WaveProfile() {
   const { kind, id } = useLocalSearchParams<{ kind?: string; id: string }>();
@@ -21,9 +29,10 @@ export default function WaveProfile() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
   const [data, setData] = useState<Profile | null>(peek<Profile>(path, account.token) || null);
-  const [tab, setTab] = useState<'waves' | 'liked'>('waves');
+  const [tab, setTab] = useState<Tab>('waves');
   const [busy, setBusy] = useState(false);
   const load = () => api<Profile>(path, { token: account.token }).then(setData).catch(() => {});
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,66 +53,96 @@ export default function WaveProfile() {
     Share.share({ message: (a?.name || '') + '\n' + link, url: link }).catch(() => {});
   };
   const stat = (n: number, label: string, onPress?: () => void) => (
-    <Press onPress={onPress} disabled={!onPress} style={{ alignItems: 'center', minWidth: 76 }}>
-      <T weight="bold" size={17}>{short(n)}</T>
-      <T muted size={13}>{label}</T>
+    <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
+      <T weight="bold" size={19}>{short(n)}</T>
+      <T muted size={14}>{label}</T>
     </Press>
   );
-  const list = tab === 'liked' ? data?.liked || [] : data?.waves || [];
+  const tabs: [Tab, any][] = [
+    ['waves', 'grid-outline'],
+    ...(data?.mine ? [['private', 'lock-closed-outline'] as [Tab, any]] : []),
+    ['reposts', 'repeat-outline'],
+    ...(data?.mine ? [['saved', 'bookmark-outline'] as [Tab, any]] : []),
+    ...(data?.showLiked ? [['liked', 'heart-outline'] as [Tab, any]] : []),
+  ];
+  const list = (tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [];
+  const listKey = tab === 'liked' ? 'liked' : tab === 'saved' ? 'saved' : tab === 'waves' ? (a?.artistId ? `artist:${a.artistId}` : `person:${a?.id}`) : '';
+  const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
+  const top = insets.top + 6;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 6, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={16} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{a?.name || ''}</T>
-        {data?.mine ? <GlassIcon icon="menu-outline" onPress={() => router.push('/wave-settings')} label={t('privacyTitle')} /> : <GlassIcon icon="share-outline" onPress={share} label={t('share')} />}
-      </View>
       <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
-        <View style={{ alignItems: 'center', gap: 8, paddingTop: 10 }}>
-          <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={96} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            {data?.private ? <Icon name="lock-closed" size={14} /> : null}
-            <T weight="bold" size={17}>{a?.username ? '@' + a.username : a?.name || ''}</T>
-            {a?.verified ? <VerifiedBadge size={15} owner={a.owner} /> : null}
-          </View>
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', marginTop: 6 }}>
-            {stat(data?.stats.following || 0, t('followingTab'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following' } }) : undefined)}
-            <View style={{ width: 1, height: 14, backgroundColor: colors.line }} />
-            {stat(data?.stats.followers || 0, t('followers'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers' } }) : undefined)}
-            <View style={{ width: 1, height: 14, backgroundColor: colors.line }} />
-            {stat(data?.stats.likes || 0, t('likesWord'))}
-          </View>
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, marginTop: 8 }}>
-            {data?.mine ? (
-              <>
-                <Press onPress={() => router.push(a?.artistId ? '/studio' : '/edit-profile')} style={{ paddingHorizontal: 28, height: 42, borderRadius: 6, backgroundColor: colors.raised, justifyContent: 'center' }}>
-                  <T weight="bold" size={15}>{t('editProfile')}</T>
-                </Press>
-                <Press onPress={() => router.push('/wave-post')} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="add" size={22} />
-                </Press>
-              </>
-            ) : (
-              <>
-                <Press onPress={follow} style={{ paddingHorizontal: 40, height: 42, borderRadius: 6, backgroundColor: a?.following ? colors.raised : '#fe2c55', justifyContent: 'center' }}>
-                  <T weight="bold" size={15} style={{ color: a?.following ? colors.text : '#fff' }}>{a?.following ? t('followingBtn') : t('followBtn')}</T>
-                </Press>
-                {a?.id ? (
-                  <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(a.id) } })} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="paper-plane-outline" size={19} />
-                  </Press>
-                ) : null}
-                <Press onPress={() => (a?.artistId ? router.push({ pathname: '/artist', params: { id: String(a.artistId) } }) : router.push({ pathname: '/person', params: { id: String(a?.id) } }))} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="musical-notes-outline" size={19} />
-                </Press>
-              </>
-            )}
-          </View>
-          {a?.bio ? <T size={14} style={{ textAlign: 'center', paddingHorizontal: 30, marginTop: 4, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
+        {/* Background picture, fading into the page. */}
+        <View style={{ height: top + 60, marginBottom: -10 }}>
+          {data?.background ? <Image source={{ uri: data.background }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top + 150 }} contentFit="cover" /> : null}
+          <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, top: top + 20, height: 131 }} />
         </View>
-        <View style={{ flexDirection: 'row', marginTop: 16, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
-          {(['waves', ...(data?.showLiked ? ['liked'] : [])] as ('waves' | 'liked')[]).map((k) => (
-            <Press key={k} onPress={() => setTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
-              <Icon name={k === 'waves' ? 'grid-outline' : 'heart-outline'} size={22} color={tab === k ? colors.text : colors.muted} />
+        <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
+              <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
+              {a?.verified ? <VerifiedBadge size={22} owner={a.owner} /> : null}
+            </View>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
+              {data?.private ? <Icon name="lock-closed" size={12} color={colors.muted} /> : null}
+              {a?.username ? <T muted size={15}>@{a.username}</T> : null}
+            </View>
+            <View style={{ flexDirection: dir, gap: 26, marginTop: 14 }}>
+              {stat(data?.stats.following || 0, t('followingTab'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following' } }) : undefined)}
+              {stat(data?.stats.followers || 0, t('followers'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers' } }) : undefined)}
+              {stat(data?.stats.likes || 0, t('likesWord'))}
+            </View>
+          </View>
+          <View>
+            <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />
+            {data?.mine ? (
+              <Press onPress={() => router.push('/wave-post')} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="add" size={18} color="#fff" />
+              </Press>
+            ) : null}
+          </View>
+        </View>
+
+        {a?.bio ? <T size={14} style={{ paddingHorizontal: 16, marginTop: 14, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
+        {(data?.links || []).map((l) => (
+          <Press key={l} onPress={() => Linking.openURL(l).catch(() => {})} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 16, marginTop: 6 }}>
+            <Icon name="link-outline" size={14} /><T weight="bold" size={13} numberOfLines={1}>{l.replace(/^https?:\/\//, '')}</T>
+          </Press>
+        ))}
+
+        <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, marginTop: 16 }}>
+          {data?.mine ? (
+            <>
+              {!a?.bio ? (
+                <Press onPress={() => router.push('/wave-edit-profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
+                  <Icon name="add" size={18} /><T weight="bold" size={14}>{t('addBio')}</T>
+                </Press>
+              ) : null}
+              <Press onPress={() => router.push('/wave-edit-profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
+                <Icon name="pencil" size={15} /><T weight="bold" size={14}>{t('editProfile')}</T>
+              </Press>
+            </>
+          ) : (
+            <>
+              <Press onPress={follow} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: a?.following ? colors.raised : '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+                <T weight="bold" size={15} style={{ color: a?.following ? colors.text : '#fff' }}>{a?.following ? t('followingBtn') : t('followBtn')}</T>
+              </Press>
+              {a?.id ? (
+                <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(a.id) } })} style={{ flex: 1, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                  <T weight="bold" size={15}>{t('message')}</T>
+                </Press>
+              ) : null}
+              <Press onPress={() => (a?.artistId ? router.push({ pathname: '/artist', params: { id: String(a.artistId) } }) : router.push({ pathname: '/person', params: { id: String(a?.id) } }))} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="musical-notes-outline" size={19} />
+              </Press>
+            </>
+          )}
+        </View>
+
+        <View style={{ flexDirection: dir, marginTop: 18, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
+          {tabs.map(([k, icon]) => (
+            <Press key={k} onPress={() => setTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
+              <Icon name={icon} size={22} color={tab === k ? colors.text : colors.muted} />
             </Press>
           ))}
         </View>
@@ -114,18 +153,34 @@ export default function WaveProfile() {
             <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
           </View>
         ) : list.length ? (
-          <WaveTiles waves={list} list={tab === 'liked' ? 'liked' : a?.artistId ? `artist:${a.artistId}` : `person:${a?.id}`} width={width} />
+          <WaveTiles waves={list} list={listKey} width={width} />
         ) : data ? (
-          <View style={{ alignItems: 'center', gap: 12, paddingTop: 40 }}>
-            <T muted size={14}>{tab === 'liked' ? t('noLikedWaves') : data.mine ? t('noWavesMine') : t('noWavesTheirs')}</T>
+          <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
+            <Icon name="images-outline" size={44} color={colors.muted} />
+            <T weight="bold" size={17}>{empty}</T>
             {data.mine && tab === 'waves' ? (
-              <Press onPress={() => router.push('/wave-post')} style={{ paddingHorizontal: 22, height: 42, borderRadius: 21, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
-                <T weight="bold" style={{ color: '#fff' }}>{t('postWave')}</T>
+              <Press onPress={() => router.push('/wave-post')} style={{ paddingHorizontal: 34, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+                <T weight="bold" style={{ color: '#fff' }}>{t('upload')}</T>
               </Press>
             ) : null}
           </View>
         ) : null}
       </ScrollView>
+      {/* Top buttons over the background. */}
+      <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+        {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} label={t('editProfile')} /> : null}
+        <View style={{ flex: 1 }} />
+        {data?.mine ? (
+          <>
+            <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} label={t('activity')} />
+            <GlassIcon icon="person-add-outline" onPress={() => router.push('/wave-search')} label={t('findPeople')} />
+            <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} label={t('privacyTitle')} />
+          </>
+        ) : (
+          <GlassIcon icon="share-outline" onPress={share} label={t('share')} />
+        )}
+      </View>
     </View>
   );
 }
