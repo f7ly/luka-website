@@ -1,0 +1,44 @@
+// Text placed on a wave: the same look in the editor and in the feed (plain with a shadow, in a box,
+// or outlined), at the spot it was dragged to.
+import { useWindowDimensions, View } from 'react-native';
+import { useSettings } from '../lib/settings';
+import type { Overlay } from '../lib/waveDraft';
+import { T } from './ui';
+
+export const OVERLAY_COLORS = ['#ffffff', '#000000', '#fe2c55', '#25f4ee', '#facd00', '#20d56b', '#3b82f6', '#a855f7', '#ff8a00', '#f472b6'];
+const dark = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 < 150;
+};
+
+export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => React.ReactNode }) {
+  const { font } = useSettings();
+  const box = o.style === 'box';
+  const text = {
+    fontFamily: font.bold, fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: 'center' as const,
+    color: box ? (dark(o.color) ? '#fff' : '#000') : o.color,
+    ...(o.style === 'outline'
+      ? { textShadowColor: dark(o.color) ? '#fff' : '#000', textShadowRadius: 2, textShadowOffset: { width: 1, height: 1 } }
+      : box ? {} : { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } }),
+  };
+  return (
+    <View style={box ? { backgroundColor: o.color, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 } : undefined}>
+      {input ? input(text) : <T style={text}>{o.text}</T>}
+    </View>
+  );
+}
+
+/** Every text on a wave, laid over the picture; taps go through to the wave. */
+export function WaveOverlays({ overlays }: { overlays?: Overlay[] }) {
+  const { width, height } = useWindowDimensions();
+  if (!overlays?.length) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      {overlays.map((o, i) => (
+        <View key={i} style={{ position: 'absolute', left: o.x * width - width * 0.42, top: o.y * height - 24, width: width * 0.84, alignItems: 'center' }}>
+          <OverlayText o={o} />
+        </View>
+      ))}
+    </View>
+  );
+}

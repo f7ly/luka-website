@@ -9,6 +9,8 @@ export type Wave = {
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
   visibility?: 'everyone' | 'followers' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
+  title?: string; location?: string; ai?: boolean; photos?: string[];
+  overlays?: { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number }[];
 };
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };

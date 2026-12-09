@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -46,7 +46,11 @@
           "itms-apps"
         ],
         "FacebookAppID": "1721771242996080",
-        "SCSDKClientId": "03b0474c-da49-4f45-810d-8d55d3b3e307"
+        "SCSDKClientId": "03b0474c-da49-4f45-810d-8d55d3b3e307",
+        "NSCameraUsageDescription": "LuKaMusic uses the camera to film your waves.",
+        "NSMicrophoneUsageDescription": "LuKaMusic uses the microphone to record sound in your waves.",
+        "NSPhotoLibraryUsageDescription": "LuKaMusic shows your photos and videos so you can post them as waves.",
+        "NSPhotoLibraryAddUsageDescription": "LuKaMusic saves waves to your photos."
       },
       "associatedDomains": [
         "applinks:app.lukahere.com",
@@ -99,7 +103,23 @@
       ],
       "expo-localization",
       "expo-background-task",
-      "./modules/luka-carplay/app.plugin.js"
+      "./modules/luka-carplay/app.plugin.js",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "LuKaMusic uses the camera to film your waves.",
+          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "LuKaMusic shows your photos and videos so you can post them as waves.",
+          "savePhotosPermission": "LuKaMusic saves waves to your photos.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false,
