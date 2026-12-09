@@ -913,6 +913,22 @@ const words = {
   recentlyUsed: ['Recently used', 'المستخدمة مؤخرًا'],
   savedStickers: ['Saved', 'المحفوظة'],
   removeSticker: ['Remove this sticker?', 'تشيل الملصق؟'],
+  wavePosted: ['Posted', 'انتشر'],
+  wavePostFailed: ['Couldn’t post', 'ما انتشر'],
+  tapToView: ['Tap to view', 'اضغط تشوفه'],
+  longVideoTrim: ['This video is over a minute. Pick it once more and choose the minute you want.', 'المقطع أطول من دقيقة. اختاره مرة ثانية وحدد الدقيقة اللي تبيها.'],
+  bigVideoShrink: ['This video is too big to post as it is. Pick it once more and it gets made smaller.', 'المقطع حجمه كبير. اختاره مرة ثانية ويتصغّر حجمه.'],
+  trimIt: ['Choose it', 'اختاره'],
+  sendTo: ['Send to', 'أرسل إلى'],
+  sentWord: ['Sent', 'انرسل'],
+  playbackSpeed: ['Speed', 'السرعة'],
+  clearDisplay: ['Clear display', 'إخفاء الأزرار'],
+  showButtons: ['Show buttons', 'أظهر الأزرار'],
+  pinWave: ['Pin', 'تثبيت'],
+  unpinWave: ['Unpin', 'إلغاء التثبيت'],
+  pinnedWord: ['Pinned', 'مثبت'],
+  pinLimit: ['You can pin up to 3 waves.', 'تقدر تثبت ٣ موجات بس.'],
+  clearAll: ['Clear all', 'امسح الكل'],
 } as const;
 
 export type WordKey = keyof typeof words;

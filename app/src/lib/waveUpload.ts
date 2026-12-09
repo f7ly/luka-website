@@ -1,0 +1,107 @@
+// Posting a wave carries on after the post screen closes, like TikTok: you're back on the feed
+// straight away with a small cover and how far it has got (45%), then "Posted" with a way to see it.
+// The files go up side by side (three at a time) with real progress on the phone. If it fails, the
+// post is kept in Drafts and the card offers to try again.
+import { Linking, Platform, Share } from 'react-native';
+import { useSyncExternalStore } from 'react';
+import { API_BASE, api } from './api';
+import { removeDraft, saveDraft, type Draft } from './waveDraft';
+import type { Wave } from './waves';
+
+type File = { uri?: string; blob?: Blob | null; type: string };
+export type UploadJob = {
+  id: string; cover: any; progress: number; state: 'up' | 'done' | 'failed';
+  wave?: Wave; list?: string; error?: string;
+};
+type Input = {
+  draft: Draft; cover: any; token: string | null; list: string;
+  /** Opened with the link once it's up (chosen under Share to). */
+  shareTo?: 'whatsapp' | 'telegram' | null; shareText?: string;
+  ext: string; main: File; extra: File[]; poster: File | null;
+  body: Record<string, any>;
+};
+
+let job: UploadJob | null = null;
+let last: Input | null = null;
+const watchers = new Set<() => void>();
+const set = (next: UploadJob | null) => { job = next; watchers.forEach((f) => f()); };
+export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => job, () => job);
+export const dismissUpload = () => { if (job && job.state !== 'up') set(null); };
+
+/** One file up to its signed address, telling how much has gone. */
+async function put(url: string, file: File, onPart: (part: number) => void) {
+  const headers = { 'content-type': file.type, 'x-upsert': 'true' };
+  if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
+    const FS = require('expo-file-system/legacy');
+    const task = FS.createUploadTask(url, file.uri, { httpMethod: 'PUT', uploadType: FS.FileSystemUploadType.BINARY_CONTENT, headers },
+      (p: { totalBytesSent: number; totalBytesExpectedToSend: number }) => { if (p.totalBytesExpectedToSend > 0) onPart(p.totalBytesSent / p.totalBytesExpectedToSend); });
+    const r = await task.uploadAsync();
+    if (!r || r.status < 200 || r.status >= 300) throw new Error('upload ' + (r?.status || ''));
+  } else {
+    const body = file.blob || (await (await fetch(file.uri!)).blob());
+    const r = await fetch(url, { method: 'PUT', headers, body });
+    if (!r.ok) throw new Error('upload ' + r.status);
+  }
+  onPart(1);
+}
+
+/** How big each file is, so the percentage follows the bytes (a video outweighs its cover). */
+async function sizeOf(file: File) {
+  try {
+    if (file.blob) return file.blob.size || 1;
+    if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
+      const info = await require('expo-file-system/legacy').getInfoAsync(file.uri, { size: true });
+      return Number(info?.size) || 1;
+    }
+  } catch { /* unknown */ }
+  return 1;
+}
+
+async function run(input: Input) {
+  const id = input.draft.id;
+  set({ id, cover: input.cover, progress: 0.02, state: 'up' });
+  try {
+    type Slot = { url: string; path: string };
+    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: input.ext, more: input.extra.length }, token: input.token });
+    const files: { file: File; slot: Slot }[] = [
+      { file: input.main, slot: slots.video },
+      ...input.extra.map((file, i) => ({ file, slot: slots.more![i] })),
+      ...(input.poster ? [{ file: input.poster, slot: slots.poster }] : []),
+    ];
+    const sizes = await Promise.all(files.map((f) => sizeOf(f.file)));
+    const total = sizes.reduce((a, b) => a + b, 0) || 1;
+    const done = files.map(() => 0);
+    const tell = () => { const p = done.reduce((a, d, i) => a + d * sizes[i], 0) / total; if (job?.id === id) set({ ...job, progress: Math.min(0.97, 0.03 + p * 0.94) }); };
+    // Three at a time.
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const i = next++;
+        await put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    const r = await api<{ wave: Wave }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
+      ...input.body,
+      video: slots.video.path, poster: input.poster ? slots.poster.path : '',
+      photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
+    } });
+    removeDraft(id).catch(() => {});
+    last = null;
+    if (input.shareTo) {
+      const link = `${API_BASE}/wave?id=${r.wave.id}`;
+      const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);
+      Linking.openURL(input.shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
+    }
+    set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list });
+    setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
+  } catch (problem: any) {
+    // Nothing lost: it waits in Drafts, and the card can try again.
+    saveDraft(input.draft).catch(() => {});
+    set({ id, cover: input.cover, progress: job?.progress || 0, state: 'failed', error: problem?.message });
+  }
+}
+
+export function startUpload(input: Input) { last = input; run(input); }
+export function retryUpload() { if (last && job?.state === 'failed') run(last); }
+export const uploading = () => job?.state === 'up';

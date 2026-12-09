@@ -11,7 +11,8 @@ import { listOf, short, type Wave } from '../lib/waves';
 import { Icon, Press, T } from './ui';
 
 export function WaveTiles({ waves, list, width, columns = 3 }: { waves: Wave[]; list: string; width: number; columns?: number }) {
-  const { colors } = useSettings();
+  const { colors, t } = useSettings();
+  const pinned = t('pinnedWord');
   const gap = 2;
   const w = (width - gap * (columns - 1)) / columns;
   return (
@@ -19,6 +20,12 @@ export function WaveTiles({ waves, list, width, columns = 3 }: { waves: Wave[]; 
       {waves.map((x) => (
         <Press key={x.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(x.id), list } })} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
           {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
+          {/* Pinned to the top of the profile, like TikTok. */}
+          {x.pinned ? (
+            <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
+              <T weight="bold" size={11} style={{ color: '#fff' }}>{pinned}</T>
+            </View>
+          ) : null}
           <View style={{ position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
             <Icon name="play-outline" size={13} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>

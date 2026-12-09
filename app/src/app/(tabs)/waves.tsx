@@ -6,12 +6,13 @@ import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
+import { UploadCard } from '../../components/UploadCard';
 import { useAccount } from '../../lib/account';
 import { warm } from '../../lib/api';
 import { feedKept } from '../../lib/waves';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
-import { feed, type Wave } from '../../lib/waves';
+import { feed, useViewing, type Wave } from '../../lib/waves';
 import { startWave } from '../../lib/waveDraft';
 
 type Tab = 'foryou' | 'following';
@@ -24,6 +25,7 @@ export default function WavesTab() {
   const myProfile = account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) };
   useEffect(() => { if (account.token && account.listener) warm(`/api/app/w/profile/${myProfile.kind}/${Number(myProfile.id)}`, account.token); }, [account.token, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const player = usePlayer();
+  const { clear } = useViewing();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('foryou');
@@ -84,7 +86,9 @@ export default function WavesTab() {
             </Press>
           </View>
         } />
-      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 22 }}>
+      <UploadCard top={top + 46} />
+      {/* Clear display hides the top bar too. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 22, display: clear ? 'none' : 'flex' }}>
         {header('following', t('followingTab'))}
         {header('foryou', t('forYou'))}
         {/* Your own Waves profile, top left. */}

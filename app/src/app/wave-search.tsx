@@ -2,6 +2,7 @@
 // the top waves this week); while typing, tabs for Top, Accounts, Sounds, Hashtags and Waves.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +17,7 @@ import { short, type Wave } from '../lib/waves';
 type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
 type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[] };
 type Discover = { tags: { tag: string; count: number; waves: Wave[] }[]; top: Wave[] };
+const HISTORY = 'luka.waveSearches';
 type Tab = 'top' | 'accounts' | 'sounds' | 'tags' | 'waves';
 
 export default function WaveSearch() {
@@ -26,6 +28,11 @@ export default function WaveSearch() {
   const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const [q, setQ] = useState('');
+  // Your recent searches (on this phone), like TikTok: tap one to search again, × to remove it.
+  const [history, setHistory] = useState<string[]>([]);
+  useEffect(() => { AsyncStorage.getItem(HISTORY).then((v) => setHistory(JSON.parse(v || '[]'))).catch(() => {}); }, []);
+  const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(HISTORY, JSON.stringify(list)).catch(() => {}); };
+  const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
   const [tab, setTab] = useState<Tab>('top');
   const [found, setFound] = useState<Found | null>(null);
   const [discover, setDiscover] = useState<Discover | null>(peek<Discover>('/api/app/w/discover', account.token) || null);
@@ -71,7 +78,7 @@ export default function WaveSearch() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput value={q} onChangeText={setQ} autoFocus placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
+          <TextInput value={q} onChangeText={setQ} onSubmitEditing={remember} onBlur={remember} autoFocus placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
             style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
           {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
@@ -100,7 +107,19 @@ export default function WaveSearch() {
           </ScrollView>
         </>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
+          {history.length ? (
+            <View style={{ paddingHorizontal: 16 }}>
+              {history.map((h) => (
+                <Press key={h} onPress={() => setQ(h)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
+                  <Icon name="time-outline" size={18} color={colors.muted} />
+                  <T size={15} numberOfLines={1} style={{ flex: 1 }}>{h}</T>
+                  <Press onPress={() => keep(history.filter((x) => x !== h))} hitSlop={10}><Icon name="close" size={16} color={colors.muted} /></Press>
+                </Press>
+              ))}
+              {history.length > 2 ? <Press onPress={() => keep([])} style={{ alignSelf: 'center', paddingVertical: 6 }}><T muted weight="bold" size={13}>{t('clearAll')}</T></Press> : null}
+            </View>
+          ) : null}
           {(discover?.tags || []).map((g) => (
             <View key={g.tag} style={{ gap: 8 }}>
               <Press onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g.tag } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>

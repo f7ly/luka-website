@@ -16,7 +16,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
-import { clock, patchWave, stashWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { clock, patchWave, setViewing, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
 import { WaveOverlays } from './WaveOverlays';
@@ -131,10 +131,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) });
     toggle(wave.id, 'save', on, account.token);
   };
-  const share = () => {
-    const link = `${API_BASE}/wave?id=${wave.id}`;
-    Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); } }).catch(() => {});
-  };
+  // The share arrow opens TikTok's share sheet (send to people, apps, download and the rest).
+  const share = () => onMore();
   const [justFollowed, setJustFollowed] = useState(false);
   const follow = async () => {
     if (!account.token) { signIn(); return; }
@@ -162,6 +160,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     lastTap.current = now;
   };
   const heard = useSoundOn();
+  const viewing = useViewing();
+  const clear = viewing.clear;
   // Tall (about 9:16) fills the screen; anything wider shows whole, without zooming in.
   const fit = fitFor(wave.width, wave.height, width, height);
   const side = rtl ? 'left' : 'right';
@@ -188,6 +188,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           </View>
         ) : null}
       </Pressable>
+      {/* Clear display: just the wave; the pill brings the buttons back. */}
+      {clear ? (
+        <Press onPress={() => setViewing({ clear: false })} style={{ position: 'absolute', top: insets.top + 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <Icon name="eye-outline" size={16} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff' }}>{t('showButtons')}</T>
+        </Press>
+      ) : null}
+      {clear ? null : <>
       {/* A soft shade under the text so it reads on bright videos. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
 
@@ -265,13 +272,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           </View>
         ) : null}
       </View>
-      <View style={{ position: 'absolute', top: insets.top, height: 0 }} />
+      </>}
     </View>
   );
 });
 
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
+export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
   const account = useAccount();
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
@@ -288,6 +295,11 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
   const from = Number(wave.edits?.trimStart) || 0;
   const to = Number(wave.edits?.trimEnd) || 0;
   const speed = Number(wave.edits?.speed) || 1;
+  // Playback speed from the share sheet, on top of the wave's own speed; the trdd keeps in step.
+  const { speed: viewSpeed } = useViewing();
+  useEffect(() => {
+    try { player.playbackRate = speed * viewSpeed; (sound as any).setPlaybackRate?.(viewSpeed); } catch { /* gone */ }
+  }, [viewSpeed, player, sound]); // eslint-disable-line react-hooks/exhaustive-deps
   const soundAt = (now: number) => wave.soundStart + Math.max(0, now - from) / speed;
   const length = (to ? to - from : wave.duration) || 0;
   const watched = useRef({ seconds: 0, done: false, last: 0 });
@@ -328,6 +340,9 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     return () => clearInterval(id);
   }, [active, paused, heard, scrub, player, track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Count watching, restart the sound with each loop, and keep it in step with the video.
+  // Waiting for the video to load: TikTok's thin line spreading out from the middle at the bottom.
+  const status = useEvent(player, 'statusChange', { status: player.status } as any);
+  const waiting = active && !paused && status?.status === 'loading';
   const time = useEvent(player, 'timeUpdate', { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 } as any);
   useEffect(() => {
     if (!active || paused) return;
@@ -349,6 +364,7 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     <>
       {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
         <SeekBar bottom={barBottom} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
@@ -364,7 +380,7 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
 }
 
 /** A photo wave: the picture (drifting in slowly) with its trdd, repeating every few seconds. */
-function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong: () => void }) {
+export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong, counterTop }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong?: () => void; /** Where 1/5 sits (under the feed's top bar by default). */ counterTop?: number }) {
   const topInset = useSafeAreaInsets().top;
   const account = useAccount();
   const heard = useSoundOn();
@@ -404,11 +420,13 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height,
         <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} dotsBottom={barBottom + 8}
           onIndex={(i) => { setIndex(i); if (i === list.length - 1) watched.current.done = true; }} onTap={onTap} onLong={onLong} />
       ) : (
-        <Image source={{ uri: list[0] }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} cachePolicy="memory-disk" />
+        <Pressable onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Image source={{ uri: list[0] }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" />
+        </Pressable>
       )}
       {/* Photos have no progress line (like TikTok): where you are shows as 1/5 instead. */}
       {list.length > 1 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: counterTop ?? topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
           <T weight="bold" size={12} style={{ color: '#fff' }}>{index + 1}/{list.length}</T>
         </View>
       ) : null}
@@ -442,6 +460,13 @@ function SeekBar({ bottom, length, at, onStart, onMove, onEnd }: { bottom: numbe
       {dragging ? <View pointerEvents="none" style={{ position: 'absolute', left: `${part * 100}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' }} /> : null}
     </View>
   );
+}
+
+function BufferLine({ bottom }: { bottom: number }) {
+  const grow = useSharedValue(0);
+  useEffect(() => { grow.value = withRepeat(withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) }), -1, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: grow.value }], opacity: 1 - grow.value * 0.7 }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom - 1, height: 2, backgroundColor: '#fff', zIndex: 21 }, style]} />;
 }
 
 /** The + under the avatar: tapped, it turns over into a tick (like TikTok's), then shrinks away. */

@@ -25,6 +25,9 @@ async function alertsOn() {
 // The ticket conversation open on screen right now: its replies already show there, no banner needed.
 let openTicket = 0;
 export const setOpenTicket = (id: number) => { openTicket = id; };
+// Same for a chat: its new messages show in it, no banner on top.
+let openLink = '';
+export const setOpenLink = (link: string) => { openLink = link; };
 
 let checking: Promise<number> | null = null;
 /** Shows alerts newer than the last one seen. The first check only remembers where the list is. */
@@ -39,11 +42,12 @@ export function checkAlerts(): Promise<number> {
       }
       // Signed in: the listener's own alerts come too (LuKa replied to their support ticket).
       const token = await SecureStore.getItemAsync('luka.session').catch(() => null);
-      const { last, alerts: all } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
+      const { last, alerts: all } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
       await AsyncStorage.setItem(LAST, String(last || saved));
-      // Replies to a ticket always show; new releases only while their switch is on.
+      // Replies to a ticket and your own Waves news (likes, comments, follows, mentions, messages)
+      // always show; new releases only while their switch is on.
       const releasesOn = await alertsOn();
-      const alerts = all.filter((a) => (a.ticket_id ? Number(a.ticket_id) !== openTicket : releasesOn));
+      const alerts = all.filter((a) => (a.ticket_id ? Number(a.ticket_id) !== openTicket : a.link ? a.link !== openLink : releasesOn));
       if (!alerts.length) return 0;
       const { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') return 0;
@@ -51,7 +55,7 @@ export function checkAlerts(): Promise<number> {
       const shown = alerts.slice(-3);
       for (const alert of shown) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.item_id ? { itemId: alert.item_id } : {} },
+          content: { title: alert.title || 'LuKaMusic', body: alert.body, sound: 'default', data: alert.ticket_id ? { ticketId: alert.ticket_id } : alert.link ? { link: alert.link } : alert.item_id ? { itemId: alert.item_id } : {} },
           trigger: null,
         });
       }
@@ -104,11 +108,12 @@ export function startAlerts() {
 /** The old push sign-up is no longer needed; kept so older code keeps working. */
 export async function registerForAlerts(_token: string | null) { /* alerts come from the app itself now */ }
 
-export function onAlertOpened(handler: (itemId: number) => void, onTicket?: (ticketId: number) => void) {
+export function onAlertOpened(handler: (itemId: number) => void, onTicket?: (ticketId: number) => void, onLink?: (link: string) => void) {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
     const data = response.notification.request.content.data as any;
     const ticketId = Number(data?.ticketId);
     if (ticketId && onTicket) { onTicket(ticketId); return; }
+    if (typeof data?.link === 'string' && data.link.startsWith('/') && onLink) { onLink(data.link); return; }
     const itemId = Number(data?.itemId);
     if (itemId) handler(itemId);
   });

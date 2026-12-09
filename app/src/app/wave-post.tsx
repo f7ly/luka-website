@@ -24,7 +24,8 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, removeDraft, saveDraft, takeDraft, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { cameraReady, saveDraft, takeDraft, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { startUpload, uploading } from '../lib/waveUpload';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
 
 const PHOTO_SECONDS = 10;
@@ -235,8 +236,11 @@ export default function WavePost() {
     ]);
   };
 
-  const makePoster = async (): Promise<Blob | null> => {
+  // The cover: one picked, or a still from the video (photos use their first one).
+  const makePoster = async (): Promise<{ uri?: string; blob?: Blob | null; type: string } | null> => {
     try {
+      if (cover) return { uri: cover, type: 'image/jpeg' };
+      if (isPhoto) return null;
       if (Platform.OS === 'web') {
         const el = document.createElement('video');
         el.src = video!.uri; el.muted = true; el.playsInline = true; el.crossOrigin = 'anonymous';
@@ -247,22 +251,20 @@ export default function WavePost() {
         const scale = Math.min(1, 720 / Math.max(el.videoWidth, 1));
         canvas.width = Math.round(el.videoWidth * scale); canvas.height = Math.round(el.videoHeight * scale);
         canvas.getContext('2d')!.drawImage(el, 0, 0, canvas.width, canvas.height);
-        return await new Promise((done) => canvas.toBlob((b) => done(b), 'image/jpeg', 0.8));
+        const blob = await new Promise<Blob | null>((done) => canvas.toBlob((b) => done(b), 'image/jpeg', 0.8));
+        return blob ? { blob, type: 'image/jpeg' } : null;
       }
       if (!thumb || !thumbRef.current) return null;
       const { captureRef } = require('react-native-view-shot');
       const file = await captureRef(thumbRef, { format: 'jpg', quality: 0.8, result: 'tmpfile' });
-      return await (await fetch(file)).blob();
+      return { uri: /^file:/.test(file) ? file : 'file://' + file, type: 'image/jpeg' };
     } catch { return null; }
   };
 
-  const put = async (url: string, uri: string, type: string) => {
-    const body = await (await fetch(uri)).blob();
-    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': type, 'x-upsert': 'true' }, body });
-    if (!r.ok) throw new Error(t('uploadFailed'));
-  };
+  // Post: the cover is made here, then everything goes up in the background while you're back on
+  // the feed (a card there shows how far it has got), like TikTok.
   const post = async () => {
-    if (!media.length || posting) return;
+    if (!media.length || posting || uploading()) return;
     try {
       setPosting(t('postingWave'));
       try { player.pause(); sound.pause(); } catch { /* gone */ }
@@ -270,37 +272,22 @@ export default function WavePost() {
       const ext = main.type === 'photo' ? 'jpg' : /\.mov$/i.test(main.uri) ? 'mov' : /\.webm$/i.test(main.uri) ? 'webm' : 'mp4';
       const type = main.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
       const extra = isPhoto ? photos.slice(1) : [];
-      type Slot = { url: string; path: string };
-      const slots = await api<{ video: Slot; poster: Slot; more?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext, more: extra.length }, token: account.token });
-      await put(slots.video.url, main.uri, type);
-      for (let i = 0; i < extra.length; i++) {
-        setPosting(`${t('postingWave')} ${i + 2}/${photos.length}`);
-        await put(slots.more![i].url, extra[i].uri, 'image/jpeg');
-      }
-      const posterBlob = cover ? await (await fetch(cover)).blob().catch(() => null) : isPhoto ? null : await makePoster();
-      let poster = '';
-      if (posterBlob) {
-        const p = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: posterBlob }).catch(() => null);
-        if (p?.ok) poster = slots.poster.path;
-      }
-      const r = await api<{ wave: Wave }>('/api/app/w/waves', { method: 'POST', token: account.token, body: {
-        video: slots.video.path, poster, photos: (slots.more || []).slice(0, extra.length).map((s) => s.path),
-        title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
-        soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-        allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits,
-      } });
+      const poster = await makePoster();
+      const list = asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}`;
+      startUpload({
+        draft: draftNow() as any, cover: poster?.uri || (isPhoto ? photos[0].uri : thumb || ''), token: account.token, list, ext, shareTo,
+        shareText: (title || caption || '').slice(0, 120),
+        main: { uri: main.uri, type }, extra: extra.map((m) => ({ uri: m.uri, type: 'image/jpeg' })), poster,
+        body: {
+          title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
+          soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
+          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits,
+        },
+      });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
-      if (d) removeDraft(d.id).catch(() => {});
-      if (shareTo) {
-        const link = `${API_BASE}/wave?id=${r.wave.id}`;
-        const text = encodeURIComponent((title || caption || '').slice(0, 120) + '\n' + link);
-        Linking.openURL(shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
-      }
-
-      const to = { pathname: '/wave', params: { id: String(r.wave.id), list: asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}` } } as const;
-      // Close the camera and the editor, then show the new wave.
+      // Close the camera and the editor; back on the Waves feed.
       if (router.canDismiss()) router.dismissAll();
-      setTimeout(() => router.push(to), 350);
+      setTimeout(() => router.navigate('/waves' as any), 300);
     } catch (problem: any) {
       setPosting('');
       Alert.alert(problem?.message || t('somethingWrong'));

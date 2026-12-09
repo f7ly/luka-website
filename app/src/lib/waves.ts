@@ -1,4 +1,5 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
+import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean };
@@ -9,7 +10,7 @@ export type Wave = {
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
-  title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean;
+  title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
   overlays?: { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number }[];
 };
@@ -102,4 +103,27 @@ export async function primeFeed(token: string | null) {
     const { Image } = require('expo-image');
     Image.prefetch(r.waves.slice(0, 4).map((w) => w.poster || (w.kind === 'photo' ? w.video : '')).filter(Boolean)).catch?.(() => {});
   } catch { /* the tab tries again */ }
+}
+
+// How the feed is watched, chosen in the share sheet like TikTok: playback speed, and Clear display
+// (just the wave, no buttons or text, until you turn it back).
+type Viewing = { speed: number; clear: boolean };
+let viewing: Viewing = { speed: 1, clear: false };
+const viewWatchers = new Set<() => void>();
+export const setViewing = (patch: Partial<Viewing>) => { viewing = { ...viewing, ...patch }; viewWatchers.forEach((f) => f()); };
+export const useViewing = () => useSyncExternalStore((f) => { viewWatchers.add(f); return () => { viewWatchers.delete(f); }; }, () => viewing, () => viewing);
+
+/** Saves a wave (its video, or every photo) to the phone's photos. */
+export async function downloadWave(w: Wave) {
+  const FS = require('expo-file-system/legacy');
+  const ML = require('expo-media-library/legacy');
+  const ok = await ML.requestPermissionsAsync(true);
+  if (!ok?.granted) return false;
+  const files = w.kind === 'photo' ? (w.photos?.length ? w.photos : [w.video]) : [w.video];
+  for (let i = 0; i < files.length; i++) {
+    const to = FS.cacheDirectory + `wave-${w.id}-${i}` + (w.kind === 'photo' ? '.jpg' : '.mp4');
+    const got = await FS.downloadAsync(files[i], to);
+    await ML.saveToLibraryAsync(got.uri);
+  }
+  return true;
 }

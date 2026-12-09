@@ -16,7 +16,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -89,7 +89,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       allowComments: w.allow_comments !== false,
       visibility: w.visibility || 'everyone',
       tags: w.tags || [],
-      title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false,
+      title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false, pinned: Boolean(w.pinned_at),
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
       edits: w.edits && typeof w.edits === 'object' ? w.edits : {},
@@ -157,7 +157,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const tagsOf = (caption) => [...new Set([...String(caption || '').matchAll(/#([\p{L}\p{N}_]{1,40})/gu)].map((m) => m[1].toLowerCase()))].slice(0, 20);
   const mentionsOf = (textValue) => [...new Set([...String(textValue || '').matchAll(/@([A-Za-z0-9._]{1,30})/g)].map((m) => m[1].toLowerCase()))].slice(0, 10);
   // Tell people they were mentioned, when their settings allow it.
-  const mentionAlert = async (textValue, what) => {
+  const mentionAlert = async (textValue, what, link) => {
     const names = mentionsOf(textValue);
     if (!names.length) return;
     const ppl = (await db.select('app_listeners', 'select=id,username&or=(' + names.map((n) => 'username.ilike.' + encodeURIComponent(n)).join(',') + ')').catch(() => [])) || [];
@@ -168,7 +168,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const to = Number(p.id); if (to === me) continue;
       const rule = conf(to).mentions;
       if (rule === 'none' || (rule === 'followers' && !followsMe.has(to))) continue;
-      await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' ' + what).slice(0, 140), listener_id: to }, { returning: false }).catch(() => {});
+      await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' ' + what).slice(0, 140), listener_id: to, link: link || null }, { returning: false }).catch(() => {});
     }
   };
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
@@ -325,7 +325,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const filter = artistId ? 'artist_id=eq.' + artistId : 'account_id=eq.' + accountId + '&artist_id=is.null';
     const cnt = (table, q) => db.count(table, 'select=*&' + q).catch(() => 0);
     const [rows, followers, followingP, followingA, iFollow, liked] = await Promise.all([
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       artistId ? cnt('app_follows', 'artist_id=eq.' + artistId) : cnt('app_people_follows', 'followee_id=eq.' + accountId),
       accountId ? cnt('app_people_follows', 'follower_id=eq.' + accountId) : Promise.resolve(0),
       accountId ? cnt('app_follows', 'listener_id=eq.' + accountId) : Promise.resolve(0),
@@ -375,7 +375,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const filter = listX[1] === 'person' ? 'account_id=eq.' + id + '&artist_id=is.null' : listX[1] === 'artist' ? 'artist_id=eq.' + id : 'track_id=eq.' + id;
     const mine = listX[1] === 'person' && id === me;
     const [rows, count] = await Promise.all([
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=created_at.desc&limit=120').then((r) => r || []).catch(() => []),
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + (listX[1] === 'sound' ? '&order=created_at.desc' : '&order=pinned_at.desc.nullslast,created_at.desc') + '&limit=120').then((r) => r || []).catch(() => []),
       listX[1] === 'sound' ? db.select('app_waves', 'select=id&' + filter + '&' + live + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
     ]);
     const seenRows = await visible(rows);
@@ -427,7 +427,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (commentsX && method === 'GET') {
     const id = Number(commentsX[1]);
     const [rows, wave] = await Promise.all([
-      db.select('app_wave_comments', 'select=id,account_id,body,parent_id,likes,dislikes,created_at,media_kind,media_path,media_w,media_h,media_seconds&wave_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
+      db.select('app_wave_comments', 'select=id,account_id,body,parent_id,likes,dislikes,created_at,pinned_at,media_kind,media_path,media_w,media_h,media_seconds&wave_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
       db.select('app_waves', 'select=account_id,artist_id&id=eq.' + id + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
     ]);
     const ids = nums(rows, 'id');
@@ -447,7 +447,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const face = ppl;
     const liked = new Set(nums(mineLikes, 'comment_id'));
     const creatorLiked = new Set(nums(ownerLikes, 'comment_id'));
-    const one = (c) => { return { id: Number(c.id), body: c.body, at: c.created_at, media: mediaOf(c), mine: Number(c.account_id) === me, creator: Number(c.account_id) === owner, likes: Number(c.likes) || 0, liked: liked.has(Number(c.id)), creatorLiked: creatorLiked.has(Number(c.id)), disliked: disliked.has(Number(c.id)), parentId: c.parent_id ? Number(c.parent_id) : null, person: face(c.account_id) || { id: Number(c.account_id), name: '', username: '', avatar: '', verified: false } }; };
+    const one = (c) => { return { id: Number(c.id), body: c.body, at: c.created_at, media: mediaOf(c), pinned: Boolean(c.pinned_at), mine: Number(c.account_id) === me, creator: Number(c.account_id) === owner, likes: Number(c.likes) || 0, liked: liked.has(Number(c.id)), creatorLiked: creatorLiked.has(Number(c.id)), disliked: disliked.has(Number(c.id)), parentId: c.parent_id ? Number(c.parent_id) : null, person: face(c.account_id) || { id: Number(c.account_id), name: '', username: '', avatar: '', verified: false } }; };
     // The wave maker's filtered words: those comments show only to the person who wrote them.
     const ownerConf = (await settingsOf([owner]))(owner);
     const words = (ownerConf.filter_words || []).map((x) => String(x).toLowerCase()).filter(Boolean);
@@ -459,7 +459,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Most liked first, then newest, like TikTok.
     // Disliked a lot: lower down (the count stays private).
     const dis = new Map(rows.map((c) => [Number(c.id), Number(c.dislikes) || 0]));
-    top.sort((x, y) => (y.likes - (dis.get(y.id) || 0) * 2) - (x.likes - (dis.get(x.id) || 0) * 2) || y.at.localeCompare(x.at));
+    // The one the maker pinned stays on top.
+    top.sort((x, y) => (Number(y.pinned) - Number(x.pinned)) || (y.likes - (dis.get(y.id) || 0) * 2) - (x.likes - (dis.get(x.id) || 0) * 2) || y.at.localeCompare(x.at));
     return reply({ comments: top.map((c) => ({ ...c, replies: replies[c.id] || [] })), total: rows.length, creator: maker ? { name: maker.name, avatar: maker.avatar } : null });
   }
 
@@ -538,9 +539,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Tell the wave's maker (and the person replied to) in the app.
     const who = viewer.name || viewer.username || 'Someone';
     const said = message || (media?.media_kind === 'voice' ? '🎤' : media?.media_kind === 'sticker' ? '😀' : '📷');
-    const alertTo = async (to, title) => { if (to && to !== me) await db.insert('app_alerts', { title, body: (who + ': ' + said).slice(0, 140), listener_id: to }, { returning: false }).catch(() => {}); };
+    const alertTo = async (to, title) => { if (to && to !== me) await db.insert('app_alerts', { title, body: (who + ': ' + said).slice(0, 140), listener_id: to, link: '/wave?id=' + id }, { returning: false }).catch(() => {}); };
     ctx.waitUntil(alertTo(Number(w.account_id), 'New comment on your wave'));
-    ctx.waitUntil(mentionAlert(message, 'mentioned you in a comment'));
+    ctx.waitUntil(mentionAlert(message, 'mentioned you in a comment', '/wave?id=' + id));
     if (parentId) {
       const parent = ((await db.select('app_wave_comments', 'select=account_id&id=eq.' + parentId + '&limit=1').catch(() => [])) || [])[0];
       if (parent && Number(parent.account_id) !== Number(w.account_id)) ctx.waitUntil(alertTo(Number(parent.account_id), 'New reply to your comment'));
@@ -584,6 +585,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (method === 'POST' && !had) {
       await db.upsert(table, [{ account_id: me, wave_id: id }], { onConflict: 'account_id,wave_id', returning: false });
       if (field) ctx.waitUntil(bump(id, field, 1));
+      // A like tells the maker (like TikTok), once a day per person and wave, so liking again doesn't spam.
+      if (toggleX[2] === 'like') ctx.waitUntil((async () => {
+        const w = ((await db.select('app_waves', 'select=account_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+        const to = Number(w?.account_id); if (!to || to === me) return;
+        const link = '/wave?id=' + id; const who = viewer?.name || viewer?.username || 'Someone';
+        const body = (who + ' ❤️ liked your wave').slice(0, 140);
+        const dup = ((await db.select('app_alerts', 'select=id&listener_id=eq.' + to + '&link=eq.' + encodeURIComponent(link) + '&body=eq.' + encodeURIComponent(body) + '&created_at=gt.' + new Date(Date.now() - 864e5).toISOString() + '&limit=1').catch(() => [])) || []).length;
+        if (!dup) await db.insert('app_alerts', { title: 'LuKa Waves', body, listener_id: to, link }, { returning: false }).catch(() => {});
+      })());
     } else if (method === 'DELETE' && had) {
       await db.remove(table, 'account_id=eq.' + me + '&wave_id=eq.' + id, { returning: false });
       if (field) ctx.waitUntil(bump(id, field, -1));
@@ -730,7 +740,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
-    ctx.waitUntil(mentionAlert(row.caption, 'mentioned you in a wave'));
+    ctx.waitUntil(mentionAlert(row.caption, 'mentioned you in a wave', '/wave?id=' + Number(w?.id)));
     return reply({ wave: (await shape([w]))[0] });
   }
 
@@ -863,6 +873,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     await db.remove('app_comment_stickers', 'id=eq.' + Number(stickerX[1]) + '&account_id=eq.' + me, { returning: false });
     return reply({ ok: true });
   }
+  // The wave's maker pins one comment to the top (pinning another moves the pin), like TikTok.
+  const commentPinX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/pin$/);
+  if (commentPinX && (method === 'POST' || method === 'DELETE')) {
+    const c = ((await db.select('app_wave_comments', 'select=id,wave_id,parent_id&id=eq.' + Number(commentPinX[1]) + '&limit=1').catch(() => [])) || [])[0];
+    const w = c ? ((await db.select('app_waves', 'select=account_id&id=eq.' + Number(c.wave_id) + '&limit=1').catch(() => [])) || [])[0] : null;
+    if (!c || !w || Number(w.account_id) !== me || c.parent_id) return fail('Not yours.', 403);
+    await db.update('app_wave_comments', 'wave_id=eq.' + Number(c.wave_id) + '&pinned_at=not.is.null', { pinned_at: null }, { returning: false }).catch(() => {});
+    if (method === 'POST') await db.update('app_wave_comments', 'id=eq.' + Number(c.id), { pinned_at: new Date().toISOString() }, { returning: false });
+    return reply({ ok: true });
+  }
   const commentReportX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/report$/);
   if (commentReportX && method === 'POST') {
     const data = await body(request);
@@ -890,6 +910,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.title !== undefined) patch.title = text(data.title, 90);
     if (data.location !== undefined) patch.location = text(data.location, 80);
     if (data.hidden !== undefined) patch.status = data.hidden ? 'hidden' : 'live';
+    // Pinned to the top of your profile, like TikTok: up to three.
+    if (data.pinned !== undefined) {
+      if (data.pinned) {
+        const pinned = ((await db.select('app_waves', 'select=id&account_id=eq.' + me + '&pinned_at=not.is.null&status=neq.removed&id=neq.' + id).catch(() => [])) || []).length;
+        if (pinned >= 3) return fail('You can pin up to 3 waves.', 400);
+        patch.pinned_at = new Date().toISOString();
+      } else patch.pinned_at = null;
+    }
     if (data.poster && new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|heic)$').test(text(data.poster, 200))) patch.poster_path = text(data.poster, 200);
     if (Object.keys(patch).length) await db.update('app_waves', 'id=eq.' + id, patch, { returning: false });
     return reply({ ok: true });
