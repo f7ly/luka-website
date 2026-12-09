@@ -12,7 +12,7 @@ import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { listOf, saveSound, short, soundsList, type Sounds, type Wave } from '../lib/waves';
-import { createPath } from '../lib/waveDraft';
+import { startWave } from '../lib/waveDraft';
 
 export default function SoundPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -60,7 +60,7 @@ export default function SoundPage() {
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
-        <Press onPress={() => (account.token ? router.push({ pathname: createPath() as any, params: { sound: String(track.id) } }) : router.push('/account'))} scaleTo={0.95}
+        <Press onPress={() => (account.token ? startWave(router.push, { sound: String(track.id) }) : router.push('/account'))} scaleTo={0.95}
           style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('useThisSound')}</T>
         </Press>
