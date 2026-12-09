@@ -7,7 +7,7 @@ import { PostCard, type Post } from '../components/Social';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Page, Stretch } from '../components/Page';
+import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
 import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
@@ -55,6 +55,7 @@ export default function Artist() {
   useEffect(() => { api<{ posts: Post[] }>(`/api/app/posts?artist=${artist.id}`).then((r) => setPosts(r.posts || [])).catch(() => {}); }, [artist.id]);
   const headerShape = ownCover ? Math.min(2.4, Math.max(0.75, coverShape)) : 1;
   const screen = useWindowDimensions();
+  const headerHeight = Math.min(560, screen.width / headerShape);
   useEffect(() => { if (artist.id) player.visitArtist(artist.id); }, [artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingHere = player.current && songs.some((item) => item.id === player.current?.id);
   const account = useAccount();
@@ -84,17 +85,19 @@ export default function Artist() {
   const startRadio = () => router.push({ pathname: '/radio', params: { artist: String(artist.id) } });
 
   return (
-    <Page inTabs={false} top={false}>
-      {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
-      <View style={{ width: '100%', aspectRatio: headerShape, maxHeight: 560, backgroundColor: '#1c1d21' }}>
-        {/* Pulling the page down stretches the photo up to the top, no empty gap. */}
+    <Page inTabs={false} top={false} backdropHeight={headerHeight} backdrop={(
+      // The photo sits behind the page: it scrolls with it, stretches when pulled down (no empty gap),
+      // and the refresh spinner shows on top of it.
+      <View style={{ flex: 1, backgroundColor: '#1c1d21' }}>
         {picture ? (
-          <Stretch>
-            <Image source={{ uri: picture }} style={{ width: '100%', height: '100%' }} contentFit="cover" contentPosition="top" transition={250}
-              onLoad={(e) => { if (ownCover && e.source?.width && e.source?.height) setCoverShape(e.source.width / e.source.height); }} />
-          </Stretch>
+          <Image source={{ uri: picture }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" contentPosition="top" transition={250}
+            onLoad={(e) => { if (ownCover && e.source?.width && e.source?.height) setCoverShape(e.source.width / e.source.height); }} />
         ) : null}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} locations={[0, 0.3, 0.55, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      </View>
+    )}>
+      {/* Square, as wide as the screen: YouTube channel photos are square, so the whole photo shows, nothing cut. */}
+      <View style={{ width: '100%', height: headerHeight }}>
         {/* Like Spotify: the name big on the photo, at the bottom, with the badge beside it. */}
         {/* Like Spotify: the name on one line (the text shrinks to fit a long name), and under it the
             badge with "Verified by LuKaMusic". */}
