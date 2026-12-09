@@ -3,7 +3,7 @@
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
 // Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
 // photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';

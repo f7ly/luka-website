@@ -2,7 +2,8 @@
 // The app never holds database keys.
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
+import { database, quietly, sqliteReady } from './db';
 import * as SecureStore from './secure';
 
 const extra = (Constants.expoConfig?.extra as any) || {};
@@ -57,17 +58,51 @@ export function deviceId(): Promise<string> {
 const answers = new Map<string, unknown>();
 const flying = new Map<string, Promise<unknown>>();
 const keyOf = (path: string, token?: string | null) => (token ? token.slice(-12) : '-') + ' ' + path;
-/** The last answer for this GET, or undefined (nothing is fetched). */
-export function peek<T = any>(path: string, token?: string | null): T | undefined { return answers.get(keyOf(path, token)) as T | undefined; }
+/** The last answer for this GET, or undefined (nothing is fetched). With the phone's database it
+ *  also finds answers from earlier launches, read on the spot, so any screen opened before opens at once. */
+export function peek<T = any>(path: string, token?: string | null): T | undefined {
+  const key = keyOf(path, token);
+  if (answers.has(key)) return answers.get(key) as T;
+  if (!sqliteReady || !KEEP.test(path)) return undefined;
+  const d = database();
+  try {
+    const row = d?.getFirstSync<{ data: string }>('SELECT data FROM answers WHERE key = ?', key);
+    if (!row) return undefined;
+    const data = JSON.parse(row.data);
+    answers.set(key, data);
+    return data as T;
+  } catch { return undefined; }
+}
 
-// Kept on the phone too, so after a restart profiles, messages, settings and Waves show at once
-// (then refresh). Only screens' own data; at most the 80 latest answers.
-const KEEP = /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
+// Kept on the phone too, so after a restart screens show at once (then refresh). With the phone's
+// database: every screen's answer, one row each (the 600 most recent), written in batches. Without it:
+// profiles, messages, settings and Waves, the 80 latest, in one stored list.
+const KEEP = sqliteReady
+  ? /^\/api\/app\/(?!alerts|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search)|support\/upload)/
+  : /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
 const STORE = 'luka.answers.v1';
 let order: string[] = [];
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingRows = new Map<string, string>();
+let rowTimer: ReturnType<typeof setTimeout> | null = null;
+let writes = 0;
+const writeRows = () => {
+  rowTimer = null;
+  const rows = [...pendingRows]; pendingRows.clear();
+  quietly((d) => d.withTransactionSync(() => {
+    const now = Date.now();
+    for (const [k, v] of rows) d.runSync('INSERT OR REPLACE INTO answers (key, data, at) VALUES (?, ?, ?)', k, v, now);
+    // Now and then, only the 600 most recent are kept.
+    if ((writes += rows.length) > 100) { writes = 0; d.runSync('DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY at DESC LIMIT 600)'); }
+  }));
+};
 const remember = (key: string, path: string, data: unknown) => {
   if (!KEEP.test(path)) return;
+  if (sqliteReady && database()) {
+    try { pendingRows.set(key, JSON.stringify(data)); } catch { return; }
+    if (!rowTimer) rowTimer = setTimeout(writeRows, 800);
+    return;
+  }
   order = [key, ...order.filter((k) => k !== key)].slice(0, 80);
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
@@ -77,10 +112,17 @@ const remember = (key: string, path: string, data: unknown) => {
     AsyncStorage.setItem(STORE, JSON.stringify({ order, out })).catch(() => {});
   }, 1500);
 };
-/** Reads the kept answers back at launch (before the first screen asks). */
+/** Reads the kept answers back at launch (before the first screen asks). With the phone's database
+ *  they're read when a screen asks instead; the old stored list is moved into it once. */
 export const answersReady: Promise<void> = AsyncStorage.getItem(STORE).then((raw) => {
   if (!raw) return;
   const saved = JSON.parse(raw) as { order: string[]; out: Record<string, unknown> };
+  if (sqliteReady && database()) {
+    for (const k of saved.order || []) if (saved.out?.[k] !== undefined) { try { pendingRows.set(k, JSON.stringify(saved.out[k])); } catch { /* skip */ } }
+    writeRows();
+    AsyncStorage.removeItem(STORE).catch(() => {});
+    return;
+  }
   for (const k of saved.order || []) if (!answers.has(k) && saved.out?.[k] !== undefined) answers.set(k, saved.out[k]);
   order = (saved.order || []).slice(0, 80);
 }).catch(() => {});
@@ -102,6 +144,58 @@ async function send<T>(base: string, path: string, method: string, body: unknown
   return data as T;
 }
 
+// ---- The outbox: things done with no connection wait on the phone and go up when it's back ----
+// Likes, saves, follows, reposts, views, shares, plays and messages. Done in order; something the
+// server turns down (4xx) is dropped; after 20 failed tries it's dropped too.
+const QUEUE_ABLE = /^\/api\/app\/(w\/waves\/\d+\/(like|save|repost|not-interested|view|share)|w\/comments\/\d+\/(like|dislike)|people\/\d+\/follow|likes\/\d+|follows\/\d+|tracks\/\d+\/reaction|x\/(later|hidden)\/\d+|s\/messages\/\d+|plays)$/;
+type Waiting = { id?: number; method: string; path: string; body?: string | null; token?: string | null; tries: number };
+const OUTBOX = 'luka.outbox';
+async function readOutbox(): Promise<Waiting[]> {
+  const d = sqliteReady ? database() : null;
+  if (d) { try { return d.getAllSync<Waiting>('SELECT id, method, path, body, token, tries FROM outbox ORDER BY id LIMIT 200'); } catch { return []; } }
+  try { return JSON.parse((await AsyncStorage.getItem(OUTBOX)) || '[]'); } catch { return []; }
+}
+async function addToOutbox(w: Waiting) {
+  if (quietly((d) => d.runSync('INSERT INTO outbox (method, path, body, token, at, tries) VALUES (?, ?, ?, ?, ?, 0)', w.method, w.path, w.body ?? null, w.token ?? null, Date.now()))) return;
+  const list = await readOutbox();
+  await AsyncStorage.setItem(OUTBOX, JSON.stringify([...list, { ...w, id: Date.now() + Math.random() }].slice(-200))).catch(() => {});
+}
+async function dropFromOutbox(ids: number[], bump: number[] = []) {
+  if (quietly((d) => d.withTransactionSync(() => {
+    for (const id of ids) d.runSync('DELETE FROM outbox WHERE id = ?', id);
+    for (const id of bump) d.runSync('UPDATE outbox SET tries = tries + 1 WHERE id = ?', id);
+  }))) return;
+  const list = (await readOutbox()).filter((w) => !ids.includes(w.id as number)).map((w) => (bump.includes(w.id as number) ? { ...w, tries: w.tries + 1 } : w));
+  await AsyncStorage.setItem(OUTBOX, JSON.stringify(list)).catch(() => {});
+}
+let flushing = false;
+/** Sends what waited. Runs at launch, when the app comes back, every half minute, and after a request goes through. */
+export async function flushOutbox() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    const list = await readOutbox();
+    const done: number[] = []; const failed: number[] = [];
+    for (const w of list) {
+      try {
+        await send(API_BASE, w.path, w.method, w.body ? JSON.parse(w.body) : undefined, w.token);
+        done.push(w.id as number);
+      } catch (problem) {
+        if (problem instanceof ApiError && problem.status < 500) { done.push(w.id as number); continue; }
+        if (w.tries >= 20) { done.push(w.id as number); continue; }
+        failed.push(w.id as number);
+        break; // still offline: the rest wait, in order
+      }
+    }
+    if (done.length || failed.length) await dropFromOutbox(done, failed);
+  } finally { flushing = false; }
+}
+if (Platform.OS !== 'web') {
+  setTimeout(() => { flushOutbox(); }, 4000);
+  setInterval(() => { flushOutbox(); }, 30000);
+  try { require('react-native').AppState.addEventListener('change', (s: string) => { if (s === 'active') flushOutbox(); }); } catch { /* fine */ }
+}
+
 export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
   const key = keyOf(path, token);
   if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
@@ -117,7 +211,17 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
       return send<T>(API_BASE, path, method, body, token);
     }
   })();
-  if (method !== 'GET') return run;
+  if (method !== 'GET') {
+    // No connection: things that can wait go in the outbox and count as done on the screen.
+    if (Platform.OS !== 'web' && QUEUE_ABLE.test(path)) {
+      return run.then((data) => { flushOutbox(); return data; }).catch(async (problem) => {
+        if (problem instanceof ApiError) throw problem;
+        await addToOutbox({ method, path, body: body !== undefined ? JSON.stringify(body) : null, token, tries: 0 });
+        return { ok: true, queued: true } as unknown as T;
+      });
+    }
+    return run;
+  }
   flying.set(key, run);
   try {
     const data = await run;
@@ -127,6 +231,16 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
   } finally {
     flying.delete(key);
   }
+}
+
+/** An account removed from this phone (deleted, or forgotten on "Who's listening?"): what the
+ *  server answered for it goes too. */
+export function forgetAnswers(token?: string | null) {
+  if (!token) return;
+  const prefix = keyOf('', token);
+  for (const k of [...answers.keys()]) if (k.startsWith(prefix)) answers.delete(k);
+  quietly((d) => d.runSync('DELETE FROM answers WHERE key LIKE ?', prefix.replace(/[%_]/g, '') + '%'));
+  quietly((d) => d.runSync('DELETE FROM outbox WHERE token = ?', token));
 }
 
 /** Start fetching a page's data as a finger touches its link, so it is ready when it opens. */

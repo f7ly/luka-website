@@ -1,6 +1,6 @@
 // Follower numbers for the signed-in listener: saved on the phone and fetched as soon as the app
 // opens, so the profile always shows them straight away.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { api } from './api';
 
 type Counts = { followers: number; following: number };

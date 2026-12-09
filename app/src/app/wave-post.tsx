@@ -3,7 +3,7 @@
 // (drag it around). Then the post screen: a title and description, the cover (automatic, or pick
 // one), more photos, #/@, location, who can view, more options, Drafts and Post. The trdd is never
 // mixed into the file; it plays from the song itself in step with the wave.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import * as ImagePicker from 'expo-image-picker';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';

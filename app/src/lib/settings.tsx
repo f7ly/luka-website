@@ -1,5 +1,5 @@
 // Language and light/dark, saved on the phone. Arabic lays the screens out right to left.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Appearance as PhoneLook, AppState } from 'react-native';
 import { deviceLang, translate, type Lang, type WordKey } from './i18n';

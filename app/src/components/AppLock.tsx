@@ -1,6 +1,6 @@
 // Lock with Face ID: when it's on, LuKaMusic asks for Face ID (or the passcode) on opening and
 // after being away for a minute. Music keeps playing behind the lock.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { canLock, unlock } from '../../modules/luka-device';

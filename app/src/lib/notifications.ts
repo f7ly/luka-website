@@ -2,7 +2,7 @@
 // from LuKa Studio) and shows the new ones on the phone. No push service or Apple key needed.
 // It checks when the app opens, every minute while it is open or playing, and in the background
 // when iPhone lets it (BackgroundTask, usually a few times a day).
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import * as BackgroundTask from 'expo-background-task';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';

@@ -1,10 +1,10 @@
 // Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image as ExpoImage } from 'expo-image';
-import { API_BASE, ApiError, absolute, api } from './api';
+import { API_BASE, ApiError, absolute, api, forgetAnswers } from './api';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
 import { syncUnread } from './social';
@@ -222,6 +222,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const entry = saved.find((x) => x.listener.id === id);
         await api(`/api/app/device/accounts/${id}`, { method: 'DELETE' }).catch(() => {});
         if (entry?.token) await api('/api/app/logout', { method: 'POST', token: entry.token }).catch(() => {});
+        forgetAnswers(entry?.token);
         await storeSaved(saved.filter((x) => x.listener.id !== id));
       },
       refreshSaved: async () => {
@@ -313,6 +314,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       deleteAccount: async () => {
         await call('/api/app/account', { method: 'DELETE' });
+        forgetAnswers(token);
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         await storeSaved(saved.filter((entry) => entry.token !== token));
         setToken(null); setListener(null); setLikes([]); setFollows([]); setPlaylists([]);

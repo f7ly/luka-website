@@ -2,7 +2,7 @@
 // the top waves this week); while typing, tabs for Top, Accounts, Sounds, Hashtags and Waves.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../lib/storage';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

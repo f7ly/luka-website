@@ -1,5 +1,5 @@
 // The account's own lists (listen later, hidden songs), moods, and smart shuffle.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { Track } from './catalog';
