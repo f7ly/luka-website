@@ -16,7 +16,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -90,6 +90,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false,
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
+      edits: w.edits && typeof w.edits === 'object' ? w.edits : {},
       at: w.created_at,
       author: who(w),
       liked: did.liked.has(Number(w.id)),
@@ -243,7 +244,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const less = hiddenAuthors.has(k) ? -0.8 : 0;
       return quality * 2 + Math.min(1, avgWatch) * 0.8 + fresh + newcomer + close + taste + person + less + Math.random() * 0.45;
     };
-    let list = (await visible(pool)).filter((w) => !skip.has(Number(w.id)) && !hidden.has(Number(w.id)) && (me ? Number(w.account_id) !== me : true));
+    const open = (await visible(pool)).filter((w) => !skip.has(Number(w.id)) && !hidden.has(Number(w.id)));
+    let list = open.filter((w) => (me ? Number(w.account_id) !== me : true));
+    // Nobody else has posted yet: your own waves rather than an empty feed.
+    if (!list.length) list = open;
     const fresh = list.filter((w) => !watched.has(Number(w.id)));
     // Everything watched already: show the best ones again rather than an empty feed.
     if (fresh.length) list = fresh;
@@ -682,8 +686,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
       title: text(data.title, 90), location: text(data.location, 80), ai: Boolean(data.ai), allow_download: data.allowDownload !== false,
+      // Edits applied when the wave plays (the file stays as it was): a colour filter, speed and a trim.
+      edits: (() => { const e = data.edits || {}; const out = {};
+        if (['warm', 'cool', 'vivid', 'fade', 'rose', 'night'].includes(e.filter)) out.filter = e.filter;
+        if ([0.5, 0.75, 1.5, 2].includes(Number(e.speed))) out.speed = Number(e.speed);
+        const a = num(e.trimStart, 0, MAX_SECONDS, 0); const b = num(e.trimEnd, 0, MAX_SECONDS, 0);
+        if (b > a + 0.5) { out.trimStart = a; out.trimEnd = b; }
+        return out; })(),
       media: photo && Array.isArray(data.photos) ? data.photos.map((x) => text(x, 200)).filter((x) => new RegExp('^waves/' + me + '/[a-z0-9]+\\.(jpg|jpeg|png|webp)$').test(x)).slice(0, 34) : [],
-      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 64, 26) })).filter((o) => o.text) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 96, 26) })).filter((o) => o.text) : [],
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;

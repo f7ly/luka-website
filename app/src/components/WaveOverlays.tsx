@@ -14,6 +14,7 @@ const dark = (hex: string) => {
 export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => React.ReactNode }) {
   const { font } = useSettings();
   const box = o.style === 'box';
+  if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
   const text = {
     fontFamily: font.bold, fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: 'center' as const,
     color: box ? (dark(o.color) ? '#fff' : '#000') : o.color,

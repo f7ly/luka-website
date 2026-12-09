@@ -891,6 +891,15 @@ const words = {
   friendsCanView: ['Close friends can view this post', 'المقربين بس يشوفونه'],
   safeModeHidden: ['Link hidden by Safe mode. Tap to view.', 'رابط مخفي بالوضع الآمن. اضغط عشان تشوفه.'],
   seen: ['Seen', 'شافها'],
+  soundTool: ['Sound', 'الصوت'],
+  stickers: ['Stickers', 'ملصقات'],
+  filters: ['Filters', 'فلاتر'],
+  speed: ['Speed', 'السرعة'],
+  trim: ['Trim', 'قص'],
+  volume: ['Volume', 'الصوت'],
+  trimStart: ['Start', 'البداية'],
+  trimEnd: ['End', 'النهاية'],
+  resetTrim: ['Reset trim', 'رجّع القص'],
 } as const;
 
 export type WordKey = keyof typeof words;

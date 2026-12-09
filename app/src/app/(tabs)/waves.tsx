@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { useAccount } from '../../lib/account';
+import { warm } from '../../lib/api';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, type Wave } from '../../lib/waves';
@@ -18,6 +19,9 @@ const kept: Record<Tab, Wave[]> = { foryou: [], following: [] };
 export default function WavesTab() {
   const { t } = useSettings();
   const account = useAccount();
+  // Your profile opens straight away: an account that runs an artist page is that page.
+  const myProfile = account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) };
+  useEffect(() => { if (account.token && account.listener) warm(`/api/app/w/profile/${myProfile.kind}/${Number(myProfile.id)}`, account.token); }, [account.token, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const player = usePlayer();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -76,7 +80,7 @@ export default function WavesTab() {
         {header('foryou', t('forYou'))}
         {/* Your own Waves profile, top left. */}
         {account.listener ? (
-          <Press onPress={() => router.push({ pathname: '/wave-profile', params: account.asArtist && account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) } })}
+          <Press onPress={() => router.push({ pathname: '/wave-profile', params: myProfile })}
             style={{ position: 'absolute', left: 14, top: -4, width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: '#fff', overflow: 'hidden' }}>
             <Avatar name={account.asArtist && account.listener.artist ? account.listener.artist.name : account.listener.name} uri={(account.asArtist && account.listener.artist ? account.listener.artist.avatar : account.listener.avatar) || undefined} size={33} />
           </Press>

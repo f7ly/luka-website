@@ -8,11 +8,12 @@ import { Platform } from 'react-native';
 export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
 
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
-export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number };
+export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number };
 export type Draft = {
   id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
   title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
+  edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
 };
 
 let pending: Media[] | null = null;

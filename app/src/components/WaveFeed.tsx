@@ -15,10 +15,11 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
-import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { clock, patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
 import { WaveOverlays } from './WaveOverlays';
+import { Backdrop, FilterTint, fitFor } from './WaveLook';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
 
@@ -145,18 +146,20 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   };
   const heard = useSoundOn();
   // Tall (about 9:16) fills the screen; anything wider shows whole, without zooming in.
-  const tall = wave.height >= wave.width * 1.6 || !wave.width;
+  const fit = fitFor(wave.width, wave.height, width, height);
   const side = rtl ? 'left' : 'right';
   const bottom = bottomInset + 14;
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
+      {fit === 'contain' ? <Backdrop uri={wave.poster || (wave.kind === 'photo' ? wave.video : '')} /> : null}
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} barBottom={bottomInset} />
+        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} barBottom={bottomInset} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} />
       ) : wave.poster ? (
-        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
+        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       ) : null}
+      <FilterTint filter={wave.edits?.filter} />
       <WaveOverlays overlays={wave.overlays} />
       <Pressable onPress={tap} onLongPress={more} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
@@ -241,9 +244,17 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     p.loop = true;
     p.volume = wave.videoVolume;
     p.muted = !soundOn || wave.videoVolume <= 0.01;
-    p.timeUpdateEventInterval = 0.5;
+    p.timeUpdateEventInterval = 0.25;
     p.audioMixingMode = 'mixWithOthers';
+    if (wave.edits?.speed) p.playbackRate = wave.edits.speed;
+    if (wave.edits?.trimStart) p.currentTime = wave.edits.trimStart;
   });
+  // Edits from the editor: a trim plays only its part (over and over), at the chosen speed.
+  const from = Number(wave.edits?.trimStart) || 0;
+  const to = Number(wave.edits?.trimEnd) || 0;
+  const speed = Number(wave.edits?.speed) || 1;
+  const soundAt = (now: number) => wave.soundStart + Math.max(0, now - from) / speed;
+  const length = (to ? to - from : wave.duration) || 0;
   const watched = useRef({ seconds: 0, done: false, last: 0 });
   // Play and pause with the page.
   useEffect(() => {
@@ -252,7 +263,7 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
       player.muted = !heard || wave.videoVolume <= 0.01;
       if (on) {
         player.play();
-        if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + (player.currentTime || 0)); sound.play(); }
+        if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
       } else {
         player.pause();
         if (track?.audioUrl) sound.pause();
@@ -262,26 +273,40 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
   // Back to the start (the sound too) when the wave comes on screen again.
   useEffect(() => {
     if (active) return;
-    try { player.currentTime = 0; } catch { /* gone */ }
+    try { player.currentTime = from; } catch { /* gone */ }
     const w = watched.current;
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false, last: 0 };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { const w = watched.current; if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep playing: switching waves or the sound's audio session can leave the video paused, so while
+  // this wave is on screen and not paused by a tap, anything that stops it is undone at once.
+  const [scrub, setScrub] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active || paused || scrub !== null) return;
+    const id = setInterval(() => {
+      try {
+        if (!player.playing) player.play();
+        if (track?.audioUrl && heard && !sound.playing) { sound.volume = wave.soundVolume; sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
+      } catch { /* gone */ }
+    }, 400);
+    return () => clearInterval(id);
+  }, [active, paused, heard, scrub, player, track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Count watching, restart the sound with each loop, and keep it in step with the video.
   const time = useEvent(player, 'timeUpdate', { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 } as any);
   useEffect(() => {
     if (!active || paused) return;
     const now = Number(time?.currentTime) || 0;
+    if (to && (now >= to || now < from - 0.3)) { try { player.currentTime = from; if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } watched.current.done = true; watched.current.last = from; return; }
     const w = watched.current;
     if (now >= w.last) w.seconds += now - w.last;
-    else { w.done = true; if (track?.audioUrl) { try { sound.seekTo(wave.soundStart + now); } catch { /* gone */ } } }
-    if (wave.duration && now >= wave.duration - 0.6) w.done = true;
+    else { w.done = true; if (track?.audioUrl) { try { sound.seekTo(soundAt(now)); } catch { /* gone */ } } }
+    if (length && now - from >= length - 0.6) w.done = true;
     w.last = now;
     if (track?.audioUrl && heard) {
       try {
-        const drift = Math.abs((sound.currentTime || 0) - (wave.soundStart + now));
-        if (drift > 0.35) sound.seekTo(wave.soundStart + now);
+        const drift = Math.abs((sound.currentTime || 0) - soundAt(now));
+        if (drift > 0.35) sound.seekTo(soundAt(now));
       } catch { /* gone */ }
     }
   }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -289,11 +314,15 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
     <>
       {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
-      {/* How far into the wave, a thin line at the bottom like TikTok. */}
-      {active && wave.duration ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
-          <View style={{ width: `${Math.min(100, Math.max(0, ((Number(time?.currentTime) || 0) / wave.duration) * 100))}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
-        </View>
+      {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
+      {active && length ? (
+        <SeekBar bottom={barBottom} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
+          onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); } catch { /* gone */ } }}
+          onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
+          onEnd={(sec) => {
+            try { player.currentTime = from + sec; if (!paused) { player.play(); if (track?.audioUrl && heard) { sound.seekTo(soundAt(from + sec)); sound.play(); } } } catch { /* gone */ }
+            setScrub(null);
+          }} />
       ) : null}
     </>
   );
@@ -348,6 +377,34 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
         </View>
       ) : null}
     </>
+  );
+}
+
+/** The progress line at the bottom; grows while you drag it and shows the time, like TikTok. */
+function SeekBar({ bottom, length, at, onStart, onMove, onEnd }: { bottom: number; length: number; at: number; onStart: () => void; onMove: (sec: number) => void; onEnd: (sec: number) => void }) {
+  const width = useRef(1);
+  const [dragging, setDragging] = useState(false);
+  const last = useRef(0);
+  const toSec = (x: number) => { const v = Math.max(0, Math.min(1, x / width.current)) * length; last.current = v; return v; };
+  const part = Math.min(1, Math.max(0, at / length));
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, bottom: bottom - 10, height: 24, justifyContent: 'center', zIndex: 20, elevation: 20 }}
+      onLayout={(e) => { width.current = e.nativeEvent.layout.width || 1; }}
+      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => { setDragging(true); onStart(); onMove(toSec(e.nativeEvent.locationX)); }}
+      onResponderMove={(e) => onMove(toSec(e.nativeEvent.locationX))}
+      onResponderRelease={() => { setDragging(false); onEnd(last.current); }}
+      onResponderTerminate={() => { setDragging(false); onEnd(last.current); }}>
+      {dragging ? (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 60, alignSelf: 'center' }}>
+          <T weight="bold" size={22} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{clock(at)} <T size={22} style={{ color: 'rgba(255,255,255,0.6)' }}>/ {clock(length)}</T></T>
+        </View>
+      ) : null}
+      <View pointerEvents="none" style={{ height: dragging ? 6 : 2, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' }}>
+        <View style={{ width: `${part * 100}%`, height: '100%', borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }} />
+      </View>
+      {dragging ? <View pointerEvents="none" style={{ position: 'absolute', left: `${part * 100}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' }} /> : null}
+    </View>
   );
 }
 
