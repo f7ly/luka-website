@@ -24,7 +24,7 @@ type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; 
 type Sticker = { id?: number; path: string; url: string; width: number; height: number };
 const RECENT = 'luka.recentStickers';
 type C = {
-  id: number; body: string; at: string; media?: Media | null; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
+  id: number; body: string; at: string; media?: Media | null; pinned?: boolean; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
 
@@ -51,6 +51,18 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const [stickers, setStickers] = useState<Sticker[] | null>(null);
   const [recent, setRecent] = useState<Sticker[]>([]);
   const [busy, setBusy] = useState(false);
+  // @ while writing: people to pick (who you follow first, then a search), like TikTok.
+  const typingAt = (draft.match(/(^|\s)@([^\s@]*)$/) || [])[2];
+  const [people, setPeople] = useState<{ id: number; name: string; username: string; avatar: string; verified?: boolean }[]>([]);
+  useEffect(() => {
+    if (typingAt === undefined || !account.token) { setPeople([]); return; }
+    const id = setTimeout(() => {
+      (typingAt ? api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + typingAt), { token: account.token }) : api<any>(`/api/app/people/${account.listener?.id}/following`, { token: account.token }))
+        .then((r) => setPeople((r.people || []).filter((p: any) => p.username).slice(0, 8))).catch(() => setPeople([]));
+    }, 200);
+    return () => clearTimeout(id);
+  }, [typingAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mention = (username: string) => { setDraft((d) => d.replace(/@([^\s@]*)$/, '@' + username + ' ')); setPeople([]); input.current?.focus(); };
   const [viewing, setViewing] = useState<string | null>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [rec, setRec] = useState<number | null>(null);
@@ -221,6 +233,12 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
       items.push({ text: t('addToStickers'), onPress: () => { api('/api/app/w/stickers', { method: 'POST', body: { path: c.media!.path, width: c.media!.width, height: c.media!.height }, token: account.token }).then(() => { setStickers(null); Alert.alert(t('addedToStickers')); }).catch(() => {}); } });
     }
     if (!c.mine && account.token) items.push({ text: t('reportComment'), onPress: () => { api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason: 'other' }, token: account.token }).catch(() => {}); setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) }))); Alert.alert(t('reportSent')); } });
+    // The wave's maker pins one comment to the top, like TikTok.
+    if (wave.mine && !c.parentId) items.push({ text: c.pinned ? t('unpinWave') : t('pinWave'), onPress: () => {
+      const on = !c.pinned;
+      api(`/api/app/w/comments/${c.id}/pin`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+      setList((l) => { const next = (l || []).map((x) => ({ ...x, pinned: x.id === c.id ? on : false })); return on ? [...next.filter((x) => x.id === c.id), ...next.filter((x) => x.id !== c.id)] : next; });
+    } });
     if (c.mine || wave.mine) items.push({ text: t('delete'), style: 'destructive', onPress: () => remove(c) });
     if (!items.length) return;
     Alert.alert('', undefined, [...items, { text: t('cancel'), style: 'cancel' }]);
@@ -246,6 +264,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
           {c.person.verified ? <VerifiedBadge size={11} owner={(c.person as any).owner} /> : null}
           {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
+          {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
         </View>
         {c.body ? <RichText text={c.body} size={14} /> : null}
         {c.media?.kind === 'image' ? (
@@ -324,6 +343,19 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           ))}
         </ScrollView>
         <View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: kb, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }}>
+          {people.length ? (
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
+              {people.map((p) => (
+                <Press key={p.id} onPress={() => mention(p.username)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
+                  <Avatar name={p.name} uri={p.avatar || undefined} size={34} />
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={14} numberOfLines={1}>{p.name}</T>{p.verified ? <VerifiedBadge size={12} /> : null}</View>
+                    <T muted size={12}>@{p.username}</T>
+                  </View>
+                </Press>
+              ))}
+            </ScrollView>
+          ) : null}
           {replyTo ? (
             <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 }}>
               <T muted size={12}>{t('replyingTo')} {replyTo.person.name}</T>

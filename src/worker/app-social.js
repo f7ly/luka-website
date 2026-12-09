@@ -34,7 +34,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         : { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }];
     }));
   };
-  const alert = (to, title, message) => (to && to !== me ? db.insert('app_alerts', { title, body: message.slice(0, 140), listener_id: to }, { returning: false }).catch(() => {}) : null);
+  const alert = (to, title, message, link) => (to && to !== me ? db.insert('app_alerts', { title, body: message.slice(0, 140), listener_id: to, link: link || null }, { returning: false }).catch(() => {}) : null);
 
   // ---------- Open to everyone ----------
 
@@ -325,7 +325,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });
-    await alert(other, viewer.name, message || '🎵');
+    await alert(other, viewer.name, message || '🎵', '/chat?id=' + me);
     return reply({ ok: true });
   }
   return fail('Not found.', 404);

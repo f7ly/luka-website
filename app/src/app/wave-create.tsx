@@ -1,10 +1,14 @@
 // Make a wave, like TikTok's camera: Add sound on top, flip, flash and a timer on the right, the
 // length (60s / 15s / Photo) above a big round button (tap to start and stop, or tap for a photo),
 // and the gallery bottom left. Phones without the camera part yet go straight to the photo library.
+// The chosen sound plays while you film (so you can move to it), pinch zooms, and a double tap flips
+// the camera, like TikTok. Videos are filmed at a size that goes up quickly.
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
@@ -42,6 +46,31 @@ function Camera({ t }: { t: (k: any) => string }) {
   const [picker, setPicker] = useState(false);
   const [sound, setSound] = useState<Track | null>(params.sound ? catalog.byId(Number(params.sound)) || null : null);
   const started = useRef(0);
+  // The sound plays along while filming (from its start, as the editor will line it up).
+  const along = useAudioPlayer(sound?.audioUrl ? { uri: sound.audioUrl } : null);
+  const playAlong = async (on: boolean) => {
+    try {
+      if (on && sound?.audioUrl) {
+        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true, interruptionMode: 'mixWithOthers' });
+        along.seekTo(0); along.play();
+      } else {
+        along.pause();
+        setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
+      }
+    } catch { /* the sound isn't ready: filming goes on without it */ }
+  };
+  // Pinch to zoom; a double tap flips the camera.
+  const [zoom, setZoom] = useState(0);
+  const zoomAtStart = useRef(0);
+  const zoomRef = useRef(0);
+  const setZoomJS = (z: number) => { zoomRef.current = z; setZoom(z); };
+  const startPinch = () => { zoomAtStart.current = zoomRef.current; };
+  const flip = () => { setZoomJS(0); setFacing((f) => (f === 'back' ? 'front' : 'back')); };
+  const gestures = Gesture.Simultaneous(
+    Gesture.Pinch().onStart(() => { runOnJS(startPinch)(); }).onUpdate((e) => { runOnJS(pinchTo)(e.scale); }),
+    Gesture.Tap().numberOfTaps(2).onEnd((_e, ok) => { if (ok) runOnJS(flip)(); }),
+  );
+  function pinchTo(scale: number) { setZoomJS(Math.max(0, Math.min(1, zoomAtStart.current + (scale - 1) * 0.35))); }
   useEffect(() => { if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); else if (cam?.granted && mic && !mic.granted && mic.canAskAgain) askMic(); }, [cam?.granted, mic?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -66,12 +95,13 @@ function Camera({ t }: { t: (k: any) => string }) {
     if (recording) { ref.current?.stopRecording(); return; }
     if (!mic?.granted) { const r = await askMic(); if (!r.granted) { Alert.alert(t('micAccess')); return; } }
     setRecording(true); started.current = Date.now(); setElapsed(0);
+    playAlong(true);
     try {
-      const v = await ref.current?.recordAsync({ maxDuration: Number(mode) });
-      setRecording(false);
+      const v = await ref.current?.recordAsync({ maxDuration: Number(mode), codec: 'avc1' });
+      setRecording(false); playAlong(false);
       const seconds = (Date.now() - started.current) / 1000;
       if (v?.uri) go([{ uri: v.uri, type: 'video', width: 1080, height: 1920, duration: Math.min(Number(mode), seconds) }]);
-    } catch (problem: any) { setRecording(false); Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { setRecording(false); playAlong(false); Alert.alert(problem?.message || t('somethingWrong')); }
   };
   const press = () => {
     if (recording || !timer) { shoot(); return; }
@@ -102,7 +132,17 @@ function Camera({ t }: { t: (k: any) => string }) {
   const modes: [Mode, string][] = [['60', '60s'], ['15', '15s'], ['photo', t('photoMode')]];
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted} />
+      <GestureDetector gesture={gestures}>
+        <View style={{ flex: 1 }} collapsable={false}>
+          <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted}
+            zoom={zoom} videoQuality="1080p" videoBitrate={5_500_000} />
+        </View>
+      </GestureDetector>
+      {zoom > 0.01 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', bottom: insets.bottom + 160, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center' }}>
+          <T weight="bold" size={13} style={{ color: '#fff' }}>{(1 + zoom * 9).toFixed(1)}x</T>
+        </View>
+      ) : null}
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center' }}>
         {recording ? <View style={{ width: 44 }} /> : <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />}
         <View style={{ flex: 1, alignItems: 'center' }}>
@@ -119,7 +159,7 @@ function Camera({ t }: { t: (k: any) => string }) {
       </View>
       {!recording ? (
         <View style={{ position: 'absolute', top: insets.top + 64, right: 14, gap: 20, alignItems: 'center' }}>
-          {side('camera-reverse-outline', t('flip'), () => setFacing((f) => (f === 'back' ? 'front' : 'back')))}
+          {side('camera-reverse-outline', t('flip'), flip)}
           {side(flash ? 'flash' : 'flash-off-outline', t('flash'), () => setFlash((f) => !f), flash)}
           {side('timer-outline', timer ? timer + 's' : t('timer'), () => setTimer((x) => (x === 0 ? 3 : x === 3 ? 10 : 0)), Boolean(timer))}
         </View>

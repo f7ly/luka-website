@@ -110,8 +110,8 @@ export default function WaveProfile() {
               {a?.username ? <T muted size={15}>@{a.username}</T> : null}
             </View>
             <View style={{ flexDirection: dir, gap: 26, marginTop: 14 }}>
-              {stat(data?.stats.following || 0, t('followingTab'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following' } }) : undefined)}
-              {stat(data?.stats.followers || 0, t('followers'), a && !a.artistId ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers' } }) : undefined)}
+              {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following' } }) : undefined)}
+              {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers' } }) : undefined)}
               {stat(data?.stats.likes || 0, t('likesWord'))}
             </View>
           </View>

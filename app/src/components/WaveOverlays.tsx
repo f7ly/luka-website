@@ -30,14 +30,16 @@ export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => 
 }
 
 /** Every text on a wave, laid over the picture; taps go through to the wave. */
-export function WaveOverlays({ overlays }: { overlays?: Overlay[] }) {
-  const { width, height } = useWindowDimensions();
+export function WaveOverlays({ overlays, width: w, height: h }: { overlays?: Overlay[]; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
+  const screen = useWindowDimensions();
+  const width = w || screen.width; const height = h || screen.height;
+  const scale = h ? h / screen.height : 1;
   if (!overlays?.length) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {overlays.map((o, i) => (
         <View key={i} style={{ position: 'absolute', left: o.x * width - width * 0.42, top: o.y * height - 24, width: width * 0.84, alignItems: 'center' }}>
-          <OverlayText o={o} />
+          <OverlayText o={scale === 1 ? o : { ...o, size: o.size * scale }} />
         </View>
       ))}
     </View>

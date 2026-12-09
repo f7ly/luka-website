@@ -1,16 +1,18 @@
 // A wave's own page, like TikTok's post view (opened from its description): the author with Message
 // at the top, the photos (swipe) or the video, the whole description with its #tags, the sound, and
-// at the bottom "Add comment…" with like, comments, save, share and save-to-phone.
+// at the bottom "Add comment…" with like, comments, save, share and save-to-phone. The wave plays as
+// in the feed: its trdd, its text and stickers, its filter, trim and speed. A tap pauses it.
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RichText } from '../components/RichText';
 import { WaveComments } from '../components/WaveComments';
-import { postedAt } from '../components/WaveFeed';
-import { PhotoPager } from '../components/PhotoPager';
+import { WaveMore } from '../components/WaveMore';
+import { postedAt, WavePhoto, WaveVideo } from '../components/WaveFeed';
+import { FilterTint } from '../components/WaveLook';
+import { WaveOverlays } from '../components/WaveOverlays';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { API_BASE } from '../lib/api';
@@ -30,11 +32,13 @@ export default function WaveDetail() {
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
   const wave = base ? withChanges(base) : null;
   const [comments, setComments] = useState<Wave | null>(null);
-  // Tap the photos to hold their turning (tap again to carry on).
+  const [more, setMore] = useState<Wave | null>(null);
+  // Tap to pause (tap again to carry on); it stops while another screen is on top.
   const [held, setHeld] = useState(false);
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [saving, setSaving] = useState(false);
   useEffect(() => { oneWave(Number(id), account.token).then((r) => setBase(r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.loop = true; p.play(); });
 
   if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>;
   const photos = wave.kind === 'photo' ? (wave.photos?.length ? wave.photos : [wave.video]) : [];
@@ -44,10 +48,7 @@ export default function WaveDetail() {
   const need = (fn: () => void) => () => { if (!account.token) { router.push('/account'); return; } fn(); };
   const like = need(() => { const on = !wave.liked; patchWave(wave.id, { liked: on, likes: Math.max(0, wave.likes + (on ? 1 : -1)) }); toggle(wave.id, 'like', on, account.token); });
   const save = need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); });
-  const share = () => {
-    const link = `${API_BASE}/wave?id=${wave.id}`;
-    Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); } }).catch(() => {});
-  };
+  const share = () => setMore(wave);
   // Save to the phone's photos (when the author allows downloads).
   const download = async () => {
     if (saving) return;
@@ -90,12 +91,16 @@ export default function WaveDetail() {
         <Press onPress={() => router.push('/wave-search')} hitSlop={8}><Icon name="search" size={24} /></Press>
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
-        <View style={{ width, height: mediaH, backgroundColor: '#000' }}>
+        <View style={{ width, height: mediaH, backgroundColor: '#000', overflow: 'hidden' }}>
           {wave.kind === 'photo' ? (
-            <PhotoPager photos={photos} width={width} height={mediaH} fit="contain" playing={!held} onTap={() => setHeld((h) => !h)} dotsBottom={10} />
+            <WavePhoto wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={2} width={width} height={mediaH} counterTop={10} onTap={() => setHeld((h) => !h)} />
           ) : (
-            <VideoView player={player} style={{ width, height: mediaH }} contentFit="contain" nativeControls={false} />
+            <WaveVideo wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={12} />
           )}
+          <FilterTint filter={wave.edits?.filter} />
+          <WaveOverlays overlays={wave.overlays} width={width} height={mediaH} />
+          {wave.kind !== 'photo' || photos.length < 2 ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 14 }} /> : null}
+          {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={64} color="rgba(255,255,255,0.8)" /></View> : null}
         </View>
         <View style={{ padding: 16, gap: 10 }}>
           {wave.title ? <T weight="bold" size={18}>{wave.title}</T> : null}
@@ -129,6 +134,7 @@ export default function WaveDetail() {
         {wave.allowDownload !== false ? action(saving ? 'hourglass-outline' : 'download-outline', '', download) : null}
       </View>
       <WaveComments wave={comments} onClose={() => setComments(null)} />
+      <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={() => router.back()} />
     </View>
   );
 }

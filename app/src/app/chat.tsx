@@ -1,7 +1,8 @@
 // One conversation (like SoundCloud): messages and shared songs, a "+" to share a song, "Say Hi 👋"
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
-import { router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,12 +12,16 @@ import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { setOpenLink } from '../lib/notifications';
+import { oneWave, type Wave } from '../lib/waves';
 import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg } from '../lib/social';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
 
 export default function Chat() {
   const { id, track } = useLocalSearchParams<{ id: string; track?: string }>();
+  // No banner for this chat's own new messages while it's open.
+  useFocusEffect(useCallback(() => { setOpenLink(`/chat?id=${id}`); return () => setOpenLink(''); }, [id]));
   const other = Number(id);
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
@@ -133,7 +138,9 @@ export default function Chat() {
         ) : null}
         {convo.messages.map((m, i) => {
           // Safe mode: a link from someone you don't follow stays covered until you tap it.
-          const covered = !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
+          // A wave sent from its share sheet shows as the wave itself (like TikTok), never covered.
+          const waveId = Number(((m.body || '').match(/\/wave\?id=(\d+)\s*$/) || [])[1]) || 0;
+          const covered = !waveId && !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
           const last = i === convo.messages.length - 1;
           return (
             <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4 }}>
@@ -144,7 +151,7 @@ export default function Chat() {
                     <Icon name="eye-off-outline" size={16} />
                     <T size={14} muted>{t('safeModeHidden')}</T>
                   </Press>
-                ) : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
+                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
               </View>
               {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
             </View>
@@ -252,5 +259,32 @@ function ReportSheet({ open, onClose, onSend }: { open: boolean; onClose: () => 
         </Press>
       </ScrollView>
     </Modal>
+  );
+}
+
+/** A wave sent in a message: its cover with who made it; a tap opens it. */
+const waveCache = new Map<number, Wave | null>();
+function WaveLink({ id }: { id: number }) {
+  const account = useAccount();
+  const { t } = useSettings();
+  const [w, setW] = useState<Wave | null | undefined>(() => waveCache.get(id));
+  useEffect(() => {
+    if (waveCache.has(id)) return;
+    oneWave(id, account.token).then((r) => { waveCache.set(id, r.wave); setW(r.wave); }).catch(() => { waveCache.set(id, null); setW(null); });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cover = w ? w.poster || (w.kind === 'photo' ? w.photos?.[0] || w.video : '') : '';
+  return (
+    <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(id) } })} scaleTo={0.97} style={{ width: 150, height: 210, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>
+      {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+        {w === null ? <T size={12} style={{ color: '#fff' }}>{t('waveGone')}</T> : <Icon name={w?.kind === 'photo' ? 'images' : 'play'} size={30} color="rgba(255,255,255,0.85)" />}
+      </View>
+      {w ? (
+        <View style={{ position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Avatar name={w.author.name} uri={w.author.avatar || undefined} size={20} />
+          <T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{w.author.name}</T>
+        </View>
+      ) : null}
+    </Press>
   );
 }

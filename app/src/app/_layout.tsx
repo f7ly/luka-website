@@ -66,7 +66,7 @@ function Shell() {
   useEffect(() => onAlertOpened((id) => {
     const track = catalog.byId(id);
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
-  }, (ticketId) => router.push(`/ticket/${ticketId}`)), [catalog, player]);
+  }, (ticketId) => router.push(`/ticket/${ticketId}`), (link) => router.push(link as any)), [catalog, player]);
 
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (

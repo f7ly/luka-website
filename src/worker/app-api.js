@@ -200,7 +200,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // Alerts for everyone, plus this listener's own (replies to their support tickets).
       const me = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const whose = me ? '&or=(listener_id.is.null,listener_id.eq.' + Number(me.id) + ')' : '&listener_id=is.null';
-      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
+      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
       // Where to start next time: the newest alert of all, so other people's alerts are skipped too.
       const newest = Number((await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0);
       const last = rows.length >= 20 ? rows[rows.length - 1].id : Math.max(after, newest);
@@ -1359,7 +1359,15 @@ export async function handleAppApi(request, env, url, ctx) {
     if (followPerson && (method === 'PUT' || method === 'DELETE')) {
       const other = Number(followPerson[1]);
       if (other === me) return fail('That is you.', 400);
-      if (method === 'PUT') await db.upsert('app_people_follows', [{ follower_id: me, followee_id: other }], { onConflict: 'follower_id,followee_id', returning: false });
+      if (method === 'PUT') {
+        const had = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').catch(() => [])) || []).length > 0;
+        await db.upsert('app_people_follows', [{ follower_id: me, followee_id: other }], { onConflict: 'follower_id,followee_id', returning: false });
+        // A new follower gets told (like TikTok), with a way to their profile.
+        if (!had) {
+          const who = ((await db.select('app_listeners', 'select=name,username&id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
+          later(ctx, db.insert('app_alerts', { title: 'LuKa Waves', body: ((who?.name || who?.username || 'Someone') + ' 👤 started following you').slice(0, 140), listener_id: other, link: '/wave-profile?kind=person&id=' + me }, { returning: false }));
+        }
+      }
       else await db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + other, { returning: false });
       return reply({ ok: true });
     }
