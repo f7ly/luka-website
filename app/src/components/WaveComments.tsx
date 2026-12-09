@@ -15,7 +15,7 @@ import { patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 type C = {
-  id: number; body: string; at: string; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean;
+  id: number; body: string; at: string; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
 
@@ -28,6 +28,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const wave = opened ? withChanges(opened) : null;
   const path = wave ? `/api/app/w/waves/${wave.id}/comments` : '';
   const [list, setList] = useState<C[] | null>(null);
+  const [maker, setMaker] = useState<{ name: string; avatar: string } | null>(null);
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<C | null>(null);
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -64,7 +65,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     if (!opened) return;
     setOpen({});
     setList(peek<{ comments: C[] }>(path, account.token)?.comments || null);
-    api<{ comments: C[] }>(path, { token: account.token }).then((r) => setList(r.comments || [])).catch(() => setList((l) => l || []));
+    api<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, { token: account.token }).then((r) => { setList(r.comments || []); setMaker(r.creator || null); }).catch(() => setList((l) => l || []));
   }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
@@ -90,8 +91,16 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const like = (c: C) => {
     if (!account.token) { close(); router.push('/account'); return; }
     const on = !c.liked;
-    update((x) => (x.id === c.id ? { ...x, liked: on, likes: Math.max(0, x.likes + (on ? 1 : -1)), creatorLiked: wave?.mine ? on : x.creatorLiked } : x));
+    update((x) => (x.id === c.id ? { ...x, liked: on, disliked: on ? false : x.disliked, likes: Math.max(0, x.likes + (on ? 1 : -1)), creatorLiked: wave?.mine ? on : x.creatorLiked } : x));
+    if (on && c.disliked) api(`/api/app/w/comments/${c.id}/dislike`, { method: 'DELETE', token: account.token }).catch(() => {});
     api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+  };
+  const dislike = (c: C) => {
+    if (!account.token) { close(); router.push('/account'); return; }
+    const on = !c.disliked;
+    update((x) => (x.id === c.id ? { ...x, disliked: on, ...(on && x.liked ? { liked: false, likes: Math.max(0, x.likes - 1) } : {}) } : x));
+    if (on && c.liked) api(`/api/app/w/comments/${c.id}/like`, { method: 'DELETE', token: account.token }).catch(() => {});
+    api(`/api/app/w/comments/${c.id}/dislike`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
   };
   const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
@@ -113,19 +122,31 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
           {c.person.verified ? <VerifiedBadge size={11} /> : null}
-          {c.creator ? <View style={{ paddingHorizontal: 5, height: 16, borderRadius: 3, backgroundColor: '#fe2c55', justifyContent: 'center' }}><T weight="bold" size={10} style={{ color: '#fff' }}>{t('creator')}</T></View> : null}
+          {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
         </View>
         <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, marginTop: 2 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, marginTop: 4 }}>
           <T muted size={12}>{ago(c.at)}</T>
           <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="bold" size={12}>{t('reply')}</T></Press>
-          {c.creatorLiked && !c.creator ? <T muted size={12}>♥ {t('likedByCreator')}</T> : null}
+          {/* The creator liked it: their picture with a small red heart. */}
+          {c.creatorLiked && !c.creator ? (
+            <View>
+              <Avatar name={maker?.name || ''} uri={maker?.avatar || undefined} size={20} />
+              <View style={{ position: 'absolute', right: -5, bottom: -3, width: 13, height: 13, borderRadius: 7, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="heart" size={10} color="#fe2c55" />
+              </View>
+            </View>
+          ) : null}
+          <View style={{ flex: 1 }} />
+          <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
+            <Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? '#fe2c55' : colors.muted} />
+            {c.likes ? <T muted size={12}>{short(c.likes)}</T> : null}
+          </Press>
+          <Press onPress={() => dislike(c)} hitSlop={8}>
+            <Icon name={c.disliked ? 'thumbs-down' : 'thumbs-down-outline'} size={16} color={colors.muted} />
+          </Press>
         </View>
       </View>
-      <Press onPress={() => like(c)} hitSlop={8} style={{ alignItems: 'center', width: 32, paddingTop: 4 }}>
-        <Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? '#fe2c55' : colors.muted} />
-        {c.likes ? <T muted size={11}>{short(c.likes)}</T> : null}
-      </Press>
     </Pressable>
   );
 

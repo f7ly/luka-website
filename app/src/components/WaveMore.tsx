@@ -40,6 +40,20 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   ];
   const actions: [any, string, () => void, string?][] = wave.mine ? [
     ['create-outline', t('editCaption'), () => setEditing(true)],
+    ['image-outline', t('editCover'), async () => {
+      const ImagePicker = require('expo-image-picker');
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.9 });
+      if (r.canceled || !r.assets?.[0]) return;
+      close();
+      try {
+        const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
+        const blob = await (await fetch(r.assets[0].uri)).blob();
+        const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: blob });
+        if (!sent.ok) throw new Error(t('uploadFailed'));
+        await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { poster: slots.poster.path }, token: account.token });
+        patchWave(wave.id, { poster: r.assets[0].uri });
+      } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    }],
     [wave.allowComments ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', wave.allowComments ? t('turnOffComments') : t('turnOnComments'), () => {
       const on = !wave.allowComments; patchWave(wave.id, { allowComments: on });
       api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { allowComments: on }, token: account.token }).catch(() => {}); close();

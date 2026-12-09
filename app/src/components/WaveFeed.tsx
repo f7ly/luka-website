@@ -147,7 +147,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const bottom = bottomInset + 14;
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
-      {near ? (
+      {near && wave.kind === 'photo' ? (
+        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} barBottom={bottomInset} />
+      ) : near ? (
         <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} barBottom={bottomInset} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
@@ -272,6 +274,55 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
       {active && wave.duration ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
           <View style={{ width: `${Math.min(100, Math.max(0, ((Number(time?.currentTime) || 0) / wave.duration) * 100))}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** A photo wave: the picture (drifting in slowly) with its trdd, repeating every few seconds. */
+function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
+  const account = useAccount();
+  const heard = useSoundOn();
+  const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
+  const length = Math.max(5, Math.min(60, wave.duration || 10));
+  const [at, setAt] = useState(0);
+  const watched = useRef({ seconds: 0, done: false });
+  const zoom = useSharedValue(1);
+  useEffect(() => {
+    const on = active && !paused;
+    if (on) zoom.value = withRepeat(withTiming(1.08, { duration: length * 1000, easing: Easing.inOut(Easing.quad) }), -1, true);
+    try {
+      if (on && track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + at); sound.play(); }
+      else if (track?.audioUrl) sound.pause();
+    } catch { /* gone */ }
+    if (!on) return;
+    const timer = setInterval(() => {
+      setAt((x) => {
+        const next = x + 0.25;
+        watched.current.seconds += 0.25;
+        if (next >= length) { watched.current.done = true; try { if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } return 0; }
+        return next;
+      });
+    }, 250);
+    return () => clearInterval(timer);
+  }, [active, paused, heard]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (active) return;
+    setAt(0);
+    const w = watched.current;
+    if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
+    watched.current = { seconds: 0, done: false };
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: zoom.value }] }));
+  return (
+    <>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
+        <Image source={{ uri: wave.video }} style={{ width: '100%', height: '100%' }} contentFit={fit} />
+      </Animated.View>
+      {active ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
+          <View style={{ width: `${Math.min(100, (at / length) * 100)}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
         </View>
       ) : null}
     </>
