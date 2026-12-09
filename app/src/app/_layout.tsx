@@ -1,7 +1,7 @@
 import '../lib/web-alert';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
-import { Stack, router, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
@@ -69,6 +69,8 @@ function Shell() {
   return (
     <>
       <StatusBar style={colors.dark ? 'light' : 'dark'} />
+      {/* The navigation's own colors match the app, so no light edge shows while swiping back. */}
+      <ThemeProvider value={{ ...(colors.dark ? DarkTheme : DefaultTheme), colors: { ...(colors.dark ? DarkTheme : DefaultTheme).colors, background: colors.bg, card: colors.bg } }}>
       <Stack id={undefined} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
         <Stack.Screen name="(tabs)" />
         {/* Covers the whole screen like Spotify; pulled down from the top to close (see player.tsx). */}
@@ -111,6 +113,7 @@ function Shell() {
         <Stack.Screen name="wave-post" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-create" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-gallery" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-tag" options={{ animation: 'slide_from_right' }} />
@@ -126,6 +129,7 @@ function Shell() {
         <Stack.Screen name="jam/[code]" options={{ animation: 'none' }} />
         <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
+      </ThemeProvider>
     </>
   );
 }

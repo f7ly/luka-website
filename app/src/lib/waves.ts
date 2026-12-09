@@ -60,3 +60,8 @@ export async function openMention(name: string, token: string | null, push: (to:
     push({ pathname: '/wave-profile', params: { kind: r.kind, id: String(r.id) } });
   } catch { /* no one by that name */ }
 }
+
+/** The wave being opened in Edit post, so the screen fills in at once. */
+const stash = new Map<number, Wave>();
+export const stashWave = (w: Wave) => { stash.set(w.id, w); };
+export const stashedWave = (id: number) => { const w = stash.get(id); return w ? withChanges(w) : null; };

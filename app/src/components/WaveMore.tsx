@@ -4,13 +4,14 @@
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
-import { patchWave, reportShare, toggle, type Wave } from '../lib/waves';
+import { patchWave, reportShare, stashWave, toggle, type Wave } from '../lib/waves';
+import { VisibilityChoices } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
 export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onClose: () => void; onRemoved?: (id: number) => void }) {
@@ -21,9 +22,11 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState('');
   const [reporting, setReporting] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
   const y = useSharedValue(400);
   useEffect(() => {
-    if (wave) { setShown(true); setEditing(false); setReporting(false); setCaption(wave.caption); y.value = 400; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); }
+    if (wave) { setShown(true); setEditing(false); setReporting(false); setPrivacy(false); setCaption(wave.caption); y.value = 400; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); }
   }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = () => { setShown(false); onClose(); };
   const close = () => { y.value = withTiming(400, { duration: 200 }, (d) => { if (d) runOnJS(finish)(); }); };
@@ -39,25 +42,8 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); } }).catch(() => {}); }],
   ];
   const actions: [any, string, () => void, string?][] = wave.mine ? [
-    ['create-outline', t('editCaption'), () => setEditing(true)],
-    ['image-outline', t('editCover'), async () => {
-      const ImagePicker = require('expo-image-picker');
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.9 });
-      if (r.canceled || !r.assets?.[0]) return;
-      close();
-      try {
-        const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
-        const blob = await (await fetch(r.assets[0].uri)).blob();
-        const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: blob });
-        if (!sent.ok) throw new Error(t('uploadFailed'));
-        await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { poster: slots.poster.path }, token: account.token });
-        patchWave(wave.id, { poster: r.assets[0].uri });
-      } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-    }],
-    [wave.allowComments ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', wave.allowComments ? t('turnOffComments') : t('turnOnComments'), () => {
-      const on = !wave.allowComments; patchWave(wave.id, { allowComments: on });
-      api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { allowComments: on }, token: account.token }).catch(() => {}); close();
-    }],
+    ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
+    ['lock-closed', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setPrivacy(true); }],
     ['trash-outline', t('deleteWave'), () => {
       Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
         api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); close(); onRemoved?.(wave.id);
@@ -69,6 +55,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); close(); onRemoved?.(wave.id); })],
     ['flag-outline', t('reportWave'), need(() => setReporting(true)), '#fe2c55'],
   ];
+  const set = (body: any) => { api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token }).catch(() => {}); };
   const report = (reason: string) => {
     api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {});
     close(); onRemoved?.(wave.id); setTimeout(() => Alert.alert(t('reportSent')), 300);
@@ -94,6 +81,27 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
               style={{ height: 46, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" style={{ color: '#fff' }}>{t('save')}</T>
             </Press>
+          </View>
+        ) : privacy ? (
+          <View style={{ paddingHorizontal: 16, gap: 12 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center' }}>
+              <View style={{ width: 28 }} />
+              <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('privacySettings')}</T>
+              <Press onPress={close} hitSlop={10} style={{ width: 28, alignItems: 'flex-end' }}><Icon name="close" size={24} /></Press>
+            </View>
+            <View style={{ borderRadius: 12, backgroundColor: colors.raised, paddingHorizontal: 16, paddingVertical: 6 }}>
+              <T weight="bold" size={15} style={{ paddingTop: 10 }}>{t('whoCanWatchThis')}</T>
+              <VisibilityChoices value={pv.visibility} onPick={(v) => { setPv({ ...pv, visibility: v }); patchWave(wave.id, { visibility: v }); set({ visibility: v }); }} />
+            </View>
+            <View style={{ borderRadius: 12, backgroundColor: colors.raised, paddingHorizontal: 16 }}>
+              {([[t('allowComments'), '', pv.allowComments, (v: boolean) => { setPv((x) => ({ ...x, allowComments: v })); patchWave(wave.id, { allowComments: v }); set({ allowComments: v }); }],
+                [t('waveDownloads'), t('waveDownloadsHint'), pv.allowDownload, (v: boolean) => { setPv((x) => ({ ...x, allowDownload: v })); patchWave(wave.id, { allowDownload: v }); set({ allowDownload: v }); }]] as const).map(([label, hint, on, change]) => (
+                <View key={label} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+                  <View style={{ flex: 1, gap: 2 }}><T weight="medium" size={15}>{label}</T>{hint ? <T muted size={12}>{hint}</T> : null}</View>
+                  <Switch value={on} onValueChange={change} />
+                </View>
+              ))}
+            </View>
           </View>
         ) : reporting ? (
           <View style={{ paddingHorizontal: 16 }}>
