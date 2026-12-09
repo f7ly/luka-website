@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from './storage';
 import { database, quietly, sqliteReady } from './db';
+import { timeRequest } from './metrics';
 import * as SecureStore from './secure';
 
 const extra = (Constants.expoConfig?.extra as any) || {};
@@ -128,7 +129,19 @@ export const answersReady: Promise<void> = AsyncStorage.getItem(STORE).then((raw
 }).catch(() => {});
 
 async function send<T>(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<T> {
-  const response = await fetch(base + path, {
+  const began = Date.now();
+  let response: Response;
+  try {
+    response = await sendRaw(base, path, method, body, token);
+  } catch (problem) { timeRequest(method, path, Date.now() - began, true); throw problem; }
+  timeRequest(method, path, Date.now() - began, response.status >= 500);
+  let data: any = null;
+  try { data = await response.json(); } catch { data = null; }
+  if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
+  return data as T;
+}
+async function sendRaw(base: string, path: string, method: string, body: unknown, token?: string | null): Promise<Response> {
+  return fetch(base + path, {
     method,
     headers: {
       accept: 'application/json',
@@ -138,10 +151,6 @@ async function send<T>(base: string, path: string, method: string, body: unknown
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  let data: any = null;
-  try { data = await response.json(); } catch { data = null; }
-  if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
-  return data as T;
 }
 
 // ---- The outbox: things done with no connection wait on the phone and go up when it's back ----

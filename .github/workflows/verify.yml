@@ -15,3 +15,31 @@ jobs:
       - run: npm run check
       # Privacy, blocking, sign-in limits and counters: the server's must-not-break rules.
       - run: npm test
+
+  # The app itself: types check, then its main screens open in a browser without crashing.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --legacy-peer-deps
+        working-directory: app
+      - run: npx tsc --noEmit -p .
+        working-directory: app
+      - run: node build-preview.mjs
+        working-directory: app
+        env:
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -q playwright==1.48.0
+          python -m playwright install --with-deps chromium > /dev/null
+      - run: python tests/app_screens.py public/web

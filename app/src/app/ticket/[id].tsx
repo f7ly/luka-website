@@ -153,7 +153,7 @@ export default function TicketPage() {
                 {mine
                   ? <Avatar name={me?.name || ''} uri={me?.avatar} size={28} />
                   : <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />}
-                <T weight="bold" size={15}>{mine ? me?.name : m.from === 'ai' ? 'LuKa AI' : 'LuKa Studio'}</T>
+                <T weight="bold" size={15}>{mine ? me?.name : 'LuKa Studio'}</T>
                 {mine && me?.verified ? <VerifiedBadge size={14} /> : null}
                 {m.from === 'ai' ? <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: colors.faint }}><T muted weight="bold" size={10}>AI</T></View> : null}
                 <T muted size={11}>{time(m.at)}</T>
@@ -170,7 +170,7 @@ export default function TicketPage() {
           <View style={{ alignItems: rtl ? 'flex-end' : 'flex-start', gap: 6 }}>
             <View style={[row, { alignItems: 'center', gap: 7 }]}>
               <Image source={require('../../../assets/icon.png')} style={{ width: 28, height: 28, borderRadius: 14 }} />
-              <T muted size={13}>{ticket?.aiTyping && !ticket?.lukaTyping ? t('aiTyping') : t('lukaTyping')}</T>
+              <T muted size={13}>{t('lukaTyping')}</T>
             </View>
             <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.faint }}>
               <TypingDots color={colors.text} />

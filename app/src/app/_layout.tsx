@@ -1,5 +1,6 @@
 import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
+import { markLaunched } from '../lib/metrics';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname, useSegments } from 'expo-router';
@@ -75,6 +76,7 @@ function Shell() {
     if (track) { player.playList(catalog.tracks, id); router.push('/player'); }
   }, (ticketId) => router.push(`/ticket/${ticketId}`), (link) => router.push(link as any)), [catalog, player]);
 
+  useEffect(() => { if (ready && accountReady) markLaunched(); }, [ready, accountReady]);
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>

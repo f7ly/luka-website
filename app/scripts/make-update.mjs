@@ -6,6 +6,8 @@
 //   public/app-updates/assets/<name>.<ext>        pictures and fonts, shared by every update
 //   public/app-updates/<runtime>/<id>.bundle       the app code of this update (older ones are removed)
 //   public/app-updates/<runtime>/manifest.json     what /api/app/updates/manifest hands to the app
+//   public/app-updates/<runtime>/previous.json     the update before it (for gradual releases and
+//                                                   rolling back from LuKa Studio), with its bundle kept
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -36,8 +38,16 @@ const assets = ios.assets.map(({ path, ext }) => {
   return { hash: sha256(from), key: md5(from), contentType: types[ext] || 'application/octet-stream', fileExtension: `.${ext}`, url: `/app-updates/assets/${name}.${ext}` };
 });
 
-// Only the newest bundle is kept for this runtime.
-for (const old of readdirSync(join(site, runtime))) if (old.endsWith('.bundle')) rmSync(join(site, runtime, old));
+// The current update becomes "previous" (its bundle stays); older bundles go.
+const dir = join(site, runtime);
+const currentFile = join(dir, 'manifest.json');
+let keep = '';
+if (existsSync(currentFile)) {
+  const current = JSON.parse(readFileSync(currentFile, 'utf8'));
+  writeFileSync(join(dir, 'previous.json'), JSON.stringify(current));
+  keep = String(current.launchAsset?.url || '').split('/').pop();
+}
+for (const old of readdirSync(dir)) if (old.endsWith('.bundle') && old !== keep) rmSync(join(dir, old));
 const bundleFrom = join(exportDir, ios.bundle);
 const id = randomUUID();
 cpSync(bundleFrom, join(site, runtime, `${id}.bundle`));

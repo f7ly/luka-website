@@ -288,7 +288,7 @@ const words = {
   ticketClosedNote: ['This ticket is closed. Open a new one if you need anything.', 'التذكرة مغلقة. إذا تحتاج شي افتح تذكرة جديدة.'],
   ticketReplyHere: ['Write a reply', 'اكتب ردك'],
   lukaTyping: ['LuKa Studio is typing…', 'LuKa Studio يكتب…'],
-  aiTyping: ['LuKa AI is typing…', 'LuKa AI يكتب…'],
+  aiTyping: ['LuKa Studio is typing…', 'LuKa Studio يكتب…'],
   carPlayNewest: ['New', 'الجديد'],
   carPlayEmpty: ['Open LuKaMusic on your phone', 'افتح LuKaMusic على جوالك'],
   carPlayEmptyLibrary: ['Like trdd or make playlists on your phone', 'أعجب بترددات أو سوّ قوائم من جوالك'],

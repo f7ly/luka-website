@@ -35,3 +35,20 @@ returns integer language sql security invoker set search_path = public as $$
 $$;
 revoke all on function app_alert_followers(bigint, text, text, text) from public, anon, authenticated;
 grant execute on function app_alert_followers(bigint, text, text, text) to service_role;
+
+-- Speed from phones: per day, kind (launch, api, session), name (route) and app version.
+create table if not exists app_metrics (
+  day date not null, kind text not null, name text not null, version text not null default '',
+  count bigint not null default 0, total_ms bigint not null default 0, slow bigint not null default 0, errors bigint not null default 0,
+  primary key (day, kind, name, version)
+);
+alter table app_metrics enable row level security;
+create or replace function app_metric_add(p_kind text, p_name text, p_version text, p_count bigint, p_total bigint, p_slow bigint, p_errors bigint)
+returns void language sql security invoker set search_path = public as $$
+  insert into app_metrics (day, kind, name, version, count, total_ms, slow, errors)
+  values (current_date, left(p_kind, 20), left(p_name, 120), left(coalesce(p_version, ''), 40), greatest(p_count, 0), greatest(p_total, 0), greatest(p_slow, 0), greatest(p_errors, 0))
+  on conflict (day, kind, name, version) do update set count = app_metrics.count + excluded.count, total_ms = app_metrics.total_ms + excluded.total_ms,
+    slow = app_metrics.slow + excluded.slow, errors = app_metrics.errors + excluded.errors;
+$$;
+revoke all on function app_metric_add(text, text, text, bigint, bigint, bigint, bigint) from public, anon, authenticated;
+grant execute on function app_metric_add(text, text, text, bigint, bigint, bigint, bigint) to service_role;

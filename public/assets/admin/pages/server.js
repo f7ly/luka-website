@@ -9,7 +9,7 @@ import { badge, button, empty, kpi, kpis, pageHeading, panel, table } from '../c
 const working = (value) => (value ? t('Working') : t('Needs attention'));
 
 async function load(view) {
-  const [report, health, caught] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] }))]);
+  const [report, health, caught, updates, speed] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null)]);
   const errors = caught.errors || [];
   const kind = (s) => (s === 'app-crash' ? t('App crash') : s === 'server' ? t('Server') : t('App'));
   const checks = report.checks || {};
@@ -29,6 +29,23 @@ async function load(view) {
       kpi(t('File storage'), working(health.storageReady), 'Supabase Storage'),
       kpi(t('Sign-in setup'), working(health.authConfigured), t('Password and session secret')),
     ])}
+    ${speed ? panel(t('App speed (last 7 days)'), html`
+      ${kpis([
+        kpi(t('Opening time'), speed.launch.count ? (speed.launch.avg / 1000).toFixed(1) + 's' : '—', speed.launch.count ? num(speed.launch.count) + ' ' + t('opens') : t('No data yet')),
+        kpi(t('Crash-free sessions'), speed.crashFree == null ? '—' : speed.crashFree + '%', num(speed.sessions) + ' ' + t('sessions')),
+      ])}
+      ${speed.api.length ? table([t('Request'), t('Average'), t('Times'), t('Slow (over 1s)'), t('Failed')], speed.api.map((r) => html`
+        <tr><td dir="ltr" class="start">${r.name}</td><td>${num(r.avg)} ms</td><td>${num(r.count)}</td><td>${num(r.slow)}</td><td>${num(r.errors)}</td></tr>`)) : empty(t('No data yet'))}`,
+      { note: t('Measured on people’s phones: how fast the app opens and answers.') }) : ''}
+    ${updates?.current ? panel(t('App updates'), html`
+      <p>${t('Latest update')}: <b>${dateTime(updates.current.at)}</b> · ${updates.rolledBack ? html`<span class="badge bad">${t('Rolled back')}</span>` : html`${t('Reaches')} <b>${updates.current.percent}%</b> ${t('of phones')}`}</p>
+      <div class="row-actions">
+        ${updates.rolledBack ? button(t('Undo the rollback'), { action: 'unroll' }) : html`
+          ${[10, 50, 100].map((n) => button(n + '%', { action: 'percent', id: n, kind: updates.current.percent === n ? '' : 'ghost' }))}
+          ${updates.previous ? button(t('Roll back'), { action: 'rollback', kind: 'danger' }) : ''}`}
+      </div>
+      <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`,
+      { note: t('Release a new update to some phones first, or send everyone back to the one before it.') }) : ''}
     ${panel(t('App and server errors'), errors.length ? table([t('Error'), t('Where'), t('Times'), t('Last seen'), ''], errors.map((e) => html`
       <tr><td class="start"><span class="badge ${e.source === 'server' || e.source === 'app-crash' ? 'bad' : ''}">${kind(e.source)}</span>
         <details><summary dir="ltr">${e.message}</summary><pre dir="ltr" style="white-space:pre-wrap;max-height:220px;overflow:auto">${e.stack || ''}</pre></details></td>
@@ -38,7 +55,7 @@ async function load(view) {
     ${panel(t('Database tables'), rows.length ? table([t('Table'), t('Status'), t('Rows')], rows) : empty(t('No results returned')),
       { note: t('Each table is checked and counted'), aside: badge(report.ok ? 'ready' : 'error') })}
     ${panel(t('Connected services'), html`<ul class="media-list">
-      ${[['audioPuller', t('Audio puller (GitHub key)'), t('Starts pulling audio every hour when songs are waiting.')], ['supportAi', t('LuKa AI (support replies)'), t('Answers app tickets first, if a key is added.')]].map(([key, name, note]) => {
+      ${[['audioPuller', t('Audio puller (GitHub key)'), t('Starts pulling audio every hour when songs are waiting.')], ['supportAi', t('Auto replies (support)'), t('Answers app tickets first, if a key is added.')]].map(([key, name, note]) => {
         const s = report.services?.[key] || {};
         return html`<li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}${s.detail ? ' · ' + s.detail : ''}</small></div><span class="badge ${!s.set ? '' : s.ok ? 'good' : 'bad'}">${!s.set ? t('Not added') : s.ok ? t('Working') : t('Needs attention')}</span></li>`;
       })}</ul>`)}
@@ -52,5 +69,10 @@ export default {
   access: 'managers',
   icon: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   load,
-  actions: { refresh: () => reload(), fixed: async (id) => { await api('/api/admin/app/errors/' + Number(id), { method: 'DELETE' }); reload(); } },
+  actions: {
+    percent: async (n) => { await api('/api/admin/app/updates', { method: 'PATCH', body: { percent: Number(n) } }); reload(); },
+    start: async (n) => { await api('/api/admin/app/updates', { method: 'PATCH', body: { start: Number(n) } }); reload(); },
+    rollback: async () => { if (!confirm(t('Send every phone back to the update before this one?'))) return; await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: true } }); reload(); },
+    unroll: async () => { await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: false } }); reload(); },
+    refresh: () => reload(), fixed: async (id) => { await api('/api/admin/app/errors/' + Number(id), { method: 'DELETE' }); reload(); } },
 };
