@@ -348,18 +348,25 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
   const length = Math.max(5, Math.min(60, wave.duration || 10));
   const [at, setAt] = useState(0);
   const watched = useRef({ seconds: 0, done: false });
+  // Like TikTok's photo mode: the trdd plays on to its end (then again) while the photos turn over;
+  // it starts from the top each time the wave comes on screen, and a pause carries on where it was.
+  const started = useRef(false);
+  useEffect(() => { try { sound.loop = true; } catch { /* gone */ } }, [sound]);
   useEffect(() => {
     const on = active && !paused;
     try {
-      if (on && track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(wave.soundStart + at); sound.play(); }
-      else if (track?.audioUrl) sound.pause();
+      if (on && track?.audioUrl && heard) {
+        sound.volume = wave.soundVolume;
+        if (!started.current) { sound.seekTo(wave.soundStart); started.current = true; }
+        sound.play();
+      } else if (track?.audioUrl) sound.pause();
     } catch { /* gone */ }
     if (!on) return;
     const timer = setInterval(() => {
       setAt((x) => {
         const next = x + 0.25;
         watched.current.seconds += 0.25;
-        if (next >= length) { watched.current.done = true; try { if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } return 0; }
+        if (next >= length) { watched.current.done = true; return 0; }
         return next;
       });
     }, 250);
@@ -368,6 +375,7 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom }: { wave: Wave
   useEffect(() => {
     if (active) return;
     setAt(0);
+    started.current = false;
     const w = watched.current;
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false };

@@ -1,5 +1,5 @@
 // Post a wave, like TikTok. The media comes from the camera or the in-app gallery (or the system
-// picker on phones without them yet). Edit: Add sound, where it starts, how loud, and text on top
+// picker on phones without them yet). Edit: Add sound, how loud (videos), and text on top
 // (drag it around). Then the post screen: a title and description, the cover (automatic, or pick
 // one), more photos, #/@, location, who can view, more options, Drafts and Post. The trdd is never
 // mixed into the file; it plays from the song itself in step with the wave.
@@ -135,14 +135,13 @@ export default function WavePost() {
 
   const player = useVideoPlayer(video ? video.uri : null, (p) => { p.loop = true; p.audioMixingMode = 'mixWithOthers'; });
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
+  // The trdd plays to its end and again (photos turn over on top of it), like TikTok.
+  useEffect(() => { try { sound.loop = !video; } catch { /* gone */ } }, [sound, video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
   // Preview: the video and the sound together, from the chosen start.
   useEffect(() => {
     if (!media.length) return;
     try { if (track?.audioUrl) { sound.volume = soundVol; sound.seekTo(start); sound.play(); } } catch { /* not ready */ }
     try { if (video) { player.volume = videoVol; player.muted = videoVol <= 0.01; player.playbackRate = edits.speed || 1; player.currentTime = trimFrom; player.play(); } } catch { /* not ready */ }
-    if (video || !track?.audioUrl) return;
-    const timer = setInterval(() => { try { sound.seekTo(start); } catch { /* gone */ } }, length * 1000);
-    return () => clearInterval(timer);
   }, [media[0]?.uri, track?.id, start, length, edits.speed, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
   // The trim plays only its part, over and over.
   useEffect(() => {
@@ -171,13 +170,6 @@ export default function WavePost() {
     (player as any).generateThumbnailsAsync?.([Math.min(0.5, video.duration / 2)]).then((list: any[]) => setThumb(list?.[0] || null)).catch(() => {});
   }, [video?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const soundLength = Number((sound as any)?.duration) || 0;
-  const starts = (() => {
-    const end = Math.max(0, (soundLength || 240) - Math.min(15, length || 15));
-    const out: number[] = [];
-    for (let s = 0; s <= end && out.length < 24; s += 10) out.push(s);
-    return out;
-  })();
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
@@ -456,29 +448,18 @@ export default function WavePost() {
         {tool('color-filter-outline', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
         {video ? tool('cut-outline', t('trim'), () => togglePanel('trim'), panel === 'trim' || Boolean(edits.trimEnd)) : null}
-        {tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume')}
+        {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
         {isPhoto && photos.length < MAX_PHOTOS ? tool('images-outline', t('addPhotos'), addPhotos) : null}
       </View>
 
       {/* The open tool's panel, above the buttons */}
       {panel ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, paddingVertical: 14, gap: 12, backgroundColor: 'rgba(0,0,0,0.72)' }}>
-          {panel === 'volume' ? (
-            <>
-              {track ? (
-                <View style={{ gap: 6 }}>
-                  <T weight="bold" size={12} style={{ color: '#fff', paddingHorizontal: 16 }}>{t('soundStarts')} {clock(start)}</T>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                    {starts.map((x) => chip(clock(x), start === x, () => setStart(x)))}
-                  </ScrollView>
-                </View>
-              ) : null}
-              <View style={{ paddingHorizontal: 16, gap: 10 }}>
-                {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
-                {video ? <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} /> : null}
-                {!track && !video ? <T size={13} style={{ color: '#fff' }}>{t('addSound')}</T> : null}
-              </View>
-            </>
+          {panel === 'volume' && video ? (
+            <View style={{ paddingHorizontal: 16, gap: 12 }}>
+              <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} />
+              {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
+            </View>
           ) : panel === 'filters' ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
               {FILTERS.map((f) => (
