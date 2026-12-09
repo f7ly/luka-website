@@ -12,7 +12,7 @@ import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 
-type Profile = { author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number }; waves: Wave[]; liked: Wave[] };
+type Profile = { author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number }; waves: Wave[]; liked: Wave[]; showLiked?: boolean; locked?: boolean; private?: boolean };
 
 export default function WaveProfile() {
   const { kind, id } = useLocalSearchParams<{ kind?: string; id: string }>();
@@ -55,12 +55,13 @@ export default function WaveProfile() {
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 6, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={16} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{a?.name || ''}</T>
-        <GlassIcon icon="share-outline" onPress={share} label={t('share')} />
+        {data?.mine ? <GlassIcon icon="menu-outline" onPress={() => router.push('/wave-settings')} label={t('privacyTitle')} /> : <GlassIcon icon="share-outline" onPress={share} label={t('share')} />}
       </View>
       <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <View style={{ alignItems: 'center', gap: 8, paddingTop: 10 }}>
           <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={96} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {data?.private ? <Icon name="lock-closed" size={14} /> : null}
             <T weight="bold" size={17}>{a?.username ? '@' + a.username : a?.name || ''}</T>
             {a?.verified ? <VerifiedBadge size={15} owner={a.owner} /> : null}
           </View>
@@ -100,13 +101,19 @@ export default function WaveProfile() {
           {a?.bio ? <T size={14} style={{ textAlign: 'center', paddingHorizontal: 30, marginTop: 4, writingDirection: 'auto' as any }}>{a.bio}</T> : null}
         </View>
         <View style={{ flexDirection: 'row', marginTop: 16, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
-          {(['waves', ...(data?.mine ? ['liked'] : [])] as ('waves' | 'liked')[]).map((k) => (
+          {(['waves', ...(data?.showLiked ? ['liked'] : [])] as ('waves' | 'liked')[]).map((k) => (
             <Press key={k} onPress={() => setTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
               <Icon name={k === 'waves' ? 'grid-outline' : 'heart-outline'} size={22} color={tab === k ? colors.text : colors.muted} />
             </Press>
           ))}
         </View>
-        {list.length ? (
+        {data?.locked ? (
+          <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
+            <Icon name="lock-closed-outline" size={40} color={colors.muted} />
+            <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
+            <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
+          </View>
+        ) : list.length ? (
           <WaveTiles waves={list} list={tab === 'liked' ? 'liked' : a?.artistId ? `artist:${a.artistId}` : `person:${a?.id}`} width={width} />
         ) : data ? (
           <View style={{ alignItems: 'center', gap: 12, paddingTop: 40 }}>

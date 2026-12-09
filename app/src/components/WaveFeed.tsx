@@ -17,6 +17,7 @@ import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
+import { RichText } from './RichText';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
 
@@ -376,7 +377,7 @@ function Caption({ text }: { text: string }) {
   const toggleOpen = useCallback(() => setOpen((o) => !o), []);
   return (
     <Press onPress={toggleOpen}>
-      <T size={14} style={{ color: '#fff', writingDirection: 'auto' as any }} numberOfLines={open ? 12 : 2}>{text}</T>
+      <RichText text={text} size={14} color="#fff" numberOfLines={open ? 12 : 2} />
     </Press>
   );
 }

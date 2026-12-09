@@ -80,7 +80,13 @@ export default function WavesTab() {
             <Avatar name={account.asArtist && account.listener.artist ? account.listener.artist.name : account.listener.name} uri={(account.asArtist && account.listener.artist ? account.listener.artist.avatar : account.listener.avatar) || undefined} size={33} />
           </Press>
         ) : null}
-        <View style={{ position: 'absolute', right: 14, top: -4 }}>
+        {account.listener ? (
+          <View style={{ position: 'absolute', left: 58, top: -4 }}>
+            <GlassIcon icon="notifications-outline" size={36} iconSize={19} onPress={() => router.push('/wave-activity')} label={t('activity')} />
+          </View>
+        ) : null}
+        <View style={{ position: 'absolute', right: 14, top: -4, flexDirection: 'row', gap: 8 }}>
+          <GlassIcon icon="search" size={36} iconSize={19} onPress={() => router.push('/wave-search')} label={t('search')} />
           <GlassIcon icon="add" size={36} iconSize={22} onPress={() => (account.token ? router.push('/wave-post') : router.push('/account'))} label={t('postWave')} />
         </View>
       </View>

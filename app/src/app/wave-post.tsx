@@ -23,7 +23,7 @@ type Picked = { uri: string; duration: number; width: number; height: number; ex
 const PHOTO_SECONDS = 10;
 
 export default function WavePost() {
-  const { sound: soundParam } = useLocalSearchParams<{ sound?: string }>();
+  const { sound: soundParam, caption: captionParam } = useLocalSearchParams<{ sound?: string; caption?: string }>();
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -35,7 +35,8 @@ export default function WavePost() {
   const [start, setStart] = useState(0);
   const [soundVol, setSoundVol] = useState(1);
   const [videoVol, setVideoVol] = useState(1);
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState(String(captionParam || ''));
+  const [visibility, setVisibility] = useState<'everyone' | 'followers' | 'me'>('everyone');
   const [comments, setComments] = useState(true);
   const artist = account.listener?.artist;
   const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
@@ -153,7 +154,7 @@ export default function WavePost() {
       const r = await api<{ wave: Wave }>('/api/app/w/waves', { method: 'POST', token: account.token, body: {
         video: slots.video.path, poster, caption: caption.trim(), trackId: track?.id || null, soundStart: start,
         soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: video.duration, width: video.width, height: video.height,
-        allowComments: comments, asArtist,
+        allowComments: comments, asArtist, visibility,
       } });
       router.replace({ pathname: '/wave', params: { id: String(r.wave.id), list: asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}` } });
     } catch (problem: any) {
@@ -215,6 +216,16 @@ export default function WavePost() {
               </View>
             </View>
           ) : null}
+          <View style={{ gap: 8 }}>
+            <T muted weight="bold" size={13}>{t('whoCanWatch')}</T>
+            <View style={{ flexDirection: dir, gap: 8, flexWrap: 'wrap' }}>
+              {([['everyone', t('everyone')], ['followers', t('followersOnly')], ['me', t('onlyMe')]] as const).map(([k, label]) => (
+                <Press key={k} onPress={() => setVisibility(k)} style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, borderWidth: 1, borderColor: visibility === k ? colors.text : colors.faint, backgroundColor: visibility === k ? colors.text : 'transparent', justifyContent: 'center' }}>
+                  <T weight="bold" size={13} style={{ color: visibility === k ? colors.bg : colors.text }}>{label}</T>
+                </Press>
+              ))}
+            </View>
+          </View>
           <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
             <T weight="medium" size={15}>{t('allowComments')}</T>
             <Switch value={comments} onValueChange={setComments} />

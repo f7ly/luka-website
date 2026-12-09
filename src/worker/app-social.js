@@ -302,6 +302,14 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (!message && !track) return fail('Write a message.');
     const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
     if (blocks.length) return fail('You can\'t send messages to this account.', 403);
+    // Their "who can message you" setting (Waves privacy).
+    const rule = ((await db.select('app_wave_settings', 'select=messages&account_id=eq.' + other + '&limit=1').catch(() => [])) || [])[0]?.messages || 'everyone';
+    if (rule === 'none') return fail('This account doesn\'t take messages.', 403);
+    if (rule === 'followers') {
+      const theyFollowMe = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + other + '&followee_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
+      const hasThread = ((await db.select('app_messages', 'select=id&from_id=eq.' + other + '&to_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
+      if (!theyFollowMe && !hasThread) return fail('Only people they follow can message them.', 403);
+    }
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });
