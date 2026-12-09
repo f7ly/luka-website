@@ -191,7 +191,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
             </View>
           ) : null}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
-            {account.asArtist && account.listener?.artist
+            {account.listener?.artist
               ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />
               : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
             <TextInput ref={input} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}

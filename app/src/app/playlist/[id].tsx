@@ -69,7 +69,7 @@ export default function PlaylistScreen() {
   };
 
   return (
-    <Page inTabs={false} top={false}>
+    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'}>
       <ListHeader
         title={liked ? t('liked') : playlist?.name ?? ''}
         subtitle={[playlist?.mine === false && playlist.owner ? t('collabBy', { name: playlist.owner.name || '@' + playlist.owner.username }) : '', playlist?.collab ? t('collabPeople', { n: playlist.people || 1 }) : '', t('tracks', { n: list.length })].filter(Boolean).join(' · ')}
