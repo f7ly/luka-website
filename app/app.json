@@ -3,7 +3,7 @@
     "name": "LuKaMusic",
     "slug": "luka",
     "scheme": "luka",
-    "version": "1.7.0",
+    "version": "1.7.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -71,7 +71,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": true
         }
@@ -90,9 +90,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "LuKaMusic uses your photos to set your profile picture.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "photosPermission": "LuKaMusic shows your photos and videos so you can post them as waves and set your profile picture.",
+          "cameraPermission": "LuKaMusic uses the camera to film your waves.",
+          "microphonePermission": "LuKaMusic uses the microphone to record sound in your waves."
         }
       ],
       [
@@ -137,7 +137,7 @@
       "bundler": "metro",
       "output": "single"
     },
-    "runtimeVersion": "5",
+    "runtimeVersion": "6",
     "updates": {
       "url": "https://app.lukahere.com/api/app/updates/manifest",
       "enabled": true,

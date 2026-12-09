@@ -5,9 +5,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 /** The camera and in-app gallery need the parts added in 1.7.0; older builds use the system picker. */
-// Off on this app version: build 1.7.0 (24) shipped without the camera permission text, so iOS closes the
-// app when the camera is opened. The next build turns it back on.
-export const cameraReady = false && Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
+export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
 
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
 export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number };
