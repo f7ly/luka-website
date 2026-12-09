@@ -16,6 +16,7 @@ import { SoundPicker } from '../components/SoundPicker';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
 import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
+import { PhotoStrip } from '../components/PhotoStrip';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -497,23 +498,6 @@ export default function WavePost() {
         </View>
       ) : null}
 
-      {isPhoto && !panel ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, alignItems: 'center' }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, alignItems: 'center' }}>
-            {photos.map((p, i) => (
-              <Press key={p.uri + i} onPress={() => goPhoto(i)} onLongPress={() => photos.length > 1 && Alert.alert(t('removePhoto'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { setMedia((m) => m.filter((_, j) => j !== i)); setSlide(0); photoPager.current?.scrollTo({ x: 0, animated: false }); } }])}
-                style={{ width: 40, height: 52, borderRadius: 6, overflow: 'hidden', borderWidth: 2, borderColor: i === slide ? '#fff' : 'transparent', opacity: i === slide ? 1 : 0.75 }}>
-                <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-              </Press>
-            ))}
-            {photos.length < MAX_PHOTOS ? (
-              <Press onPress={addPhotos} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="add" size={24} color="#fff" />
-              </Press>
-            ) : null}
-          </ScrollView>
-        </View>
-      ) : null}
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
         <Press onPress={keepDraft} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('saveDraft')}</T>
@@ -522,6 +506,12 @@ export default function WavePost() {
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T>
         </Press>
       </View>
+      {isPhoto && !panel ? (
+        <PhotoStrip photos={photos.map((p) => p.uri)} current={slide} bottom={insets.bottom + 76} canAdd={photos.length < MAX_PHOTOS} onAdd={addPhotos}
+          onGo={goPhoto} onDragging={() => {}}
+          onMove={(from, to) => { setMedia((m) => { const a = [...m]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; }); setTimeout(() => goPhoto(to), 50); }}
+          onDelete={(i) => { setMedia((m) => m.filter((_, j) => j !== i)); const to = Math.max(0, Math.min(slide, photos.length - 2)); setTimeout(() => goPhoto(to), 50); }} />
+      ) : null}
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); } }} />
       {editing ? (
         <TextTool start={editing.o} canDelete={editing.index >= 0}

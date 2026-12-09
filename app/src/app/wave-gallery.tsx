@@ -55,7 +55,10 @@ export default function WaveGallery() {
   }, [perm?.granted, tab, album?.id, after]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, tab, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [multi, setMulti] = useState(true);
   const pick = (a: any) => {
+    // Select multiple off: one tap takes that photo or video straight to the editor, like TikTok.
+    if (!multi && tab !== 'drafts') { if (a.mediaType === 'video' && a.duration > MAX_WAVE_SECONDS + 1) { Alert.alert(t('waveTooLong')); return; } setChosen([a]); next([a]); return; }
     const isVideo = a.mediaType === 'video';
     const at = chosen.findIndex((x) => x.id === a.id);
     if (at >= 0) { setChosen(chosen.filter((x) => x.id !== a.id)); return; }
@@ -68,12 +71,12 @@ export default function WaveGallery() {
     setChosen([...photos, a]);
   };
 
-  const next = async () => {
-    if (!chosen.length || busy) return;
+  const next = async (list: any[] = chosen) => {
+    if (!list.length || busy) return;
     setBusy(true);
     try {
       const media: Media[] = [];
-      for (const a of chosen) {
+      for (const a of list) {
         const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
         const uri = info.localUri || a.uri;
         if (a.mediaType === 'video') {
@@ -154,7 +157,7 @@ export default function WaveGallery() {
               <Pressable onPress={() => pick(item)} style={{ width: size, height: size, padding: 0.5 }}>
                 <Image source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: '#111' }} contentFit="cover" recyclingKey={item.id} />
                 {n >= 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.25)' }} /> : null}
-                <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? '#fe2c55' : 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ display: multi ? 'flex' : 'none', position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? '#fe2c55' : 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
                   {n >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{n + 1}</T> : null}
                 </View>
                 {item.mediaType === 'video' ? (
@@ -164,18 +167,29 @@ export default function WaveGallery() {
             );
           }} />
       )}
-      {chosen.length ? (
+      {tab !== 'drafts' ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, paddingTop: 10, paddingHorizontal: 14, backgroundColor: colors.bg, borderTopWidth: 0.5, borderColor: colors.faint, gap: 10 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {chosen.map((a) => (
-              <Pressable key={a.id} onPress={() => pick(a)}><Image source={{ uri: a.uri }} style={{ width: 44, height: 44, borderRadius: 4 }} contentFit="cover" /></Pressable>
-            ))}
-          </ScrollView>
+          {multi && chosen.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {chosen.map((a) => (
+                <Pressable key={a.id} onPress={() => pick(a)}>
+                  <Image source={{ uri: a.uri }} style={{ width: 48, height: 48, borderRadius: 6 }} contentFit="cover" />
+                  <View style={{ position: 'absolute', top: 2, right: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={11} color="#fff" /></View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <T muted size={13}>{chosen[0].mediaType === 'video' ? t('oneVideo') : `${chosen.length} / ${MAX_PHOTOS}`}</T>
-            <Press onPress={next} disabled={busy} style={{ minWidth: 110, paddingHorizontal: 20, height: 42, borderRadius: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-              {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: '#fff' }}>{t('next')} ({chosen.length})</T>}
-            </Press>
+            {/* Like TikTok: Select multiple on the left, Next on the right. */}
+            <Pressable onPress={() => { setMulti((m) => !m); setChosen([]); }} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name={multi ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={multi ? '#fe2c55' : colors.muted} />
+              <T weight="bold" size={14}>{t('selectMultiple')}</T>
+            </Pressable>
+            {multi ? (
+              <Press onPress={() => next()} disabled={busy || !chosen.length} style={{ minWidth: 110, paddingHorizontal: 20, height: 42, borderRadius: 6, backgroundColor: chosen.length ? '#fe2c55' : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                {busy ? <ActivityIndicator color="#fff" /> : <T weight="bold" style={{ color: chosen.length ? '#fff' : colors.muted }}>{t('next')}{chosen.length ? ` (${chosen.length})` : ''}</T>}
+              </Press>
+            ) : busy ? <ActivityIndicator /> : null}
           </View>
         </View>
       ) : null}
