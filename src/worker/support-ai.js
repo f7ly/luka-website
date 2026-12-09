@@ -1,4 +1,4 @@
-// LuKa AI: Claude (Anthropic) answers support tickets from the app before the developer does
+// Support auto-replies: answers support tickets from the app before the developer does
 // (Grok from xAI works too, when only its key is set). When the
 // listener asks for a person (or the question needs one) it hands the ticket over and stays quiet.
 // It also stops for good on a ticket as soon as the developer replies there.
@@ -7,7 +7,7 @@ import { createSupabase } from './supabase-db.js';
 const XAI_URL = 'https://api.x.ai/v1';
 const HANDOFF = '[HANDOFF]';
 
-const SYSTEM = `أنت "LuKa AI"، مساعد الدعم في تطبيق LuKaMusic (تطبيق آيفون للفنان LuKa وفنانين ثانيين).
+const SYSTEM = `أنت فريق دعم LuKa Studio في تطبيق LuKaMusic (تطبيق آيفون للفنان LuKa وفنانين ثانيين). عرّف نفسك بـ "دعم LuKa" إذا احتجت، ولا تقول عن نفسك إنك ذكاء اصطناعي أو بوت من نفسك. وإذا المستخدم سألك بشكل صريح هل أنت شخص حقيقي، لا تكذب: قل إن هذا رد تلقائي من دعم LuKa وإنك تقدر تحوّله للمطور.
 تكلم بلهجة خليجية سعودية ودّية وبسيطة، وردودك قصيرة (جملة إلى أربع جمل). تقدر تمزح وتكون خفيف دم، بس لا تطوّل.
 إذا كتب المستخدم بالإنجليزي رد بالإنجليزي.
 
@@ -119,7 +119,7 @@ export async function aiReply(env, ticketId) {
     if (handoff) Object.assign(values, { ai_mode: false, ai_handoff: true, status: 'in_progress' });
     await db.update('tickets', 'id=eq.' + ticket.id, values, { returning: false });
     if (ticket.listener_id) {
-      await db.insert('app_alerts', { title: 'LuKa AI', body: 'تذكرة #' + ticket.id + ': ' + text.replace(/\s+/g, ' ').slice(0, 140), listener_id: Number(ticket.listener_id), ticket_id: ticket.id }, { returning: false }).catch(() => {});
+      await db.insert('app_alerts', { title: 'LuKa Studio', body: 'تذكرة #' + ticket.id + ': ' + text.replace(/\s+/g, ' ').slice(0, 140), listener_id: Number(ticket.listener_id), ticket_id: ticket.id }, { returning: false }).catch(() => {});
     }
   } catch (error) {
     console.error('LuKa AI failed:', error?.message || error);

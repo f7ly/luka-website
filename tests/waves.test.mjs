@@ -191,3 +191,41 @@ test('a clean picture stays up', async () => {
     assert.equal(s.db.rows('app_wave_reports').length, 0);
   } finally { s.done(); }
 });
+
+// ---- App updates: gradual release and rolling back ----
+function assetsWith(files) {
+  return { fetch: async (req) => { const p = new URL(req.url).pathname; return p in files ? new Response(JSON.stringify(files[p]), { status: 200 }) : new Response('', { status: 404 }); } };
+}
+const manifestOf = async (r) => { const text = await r.text(); return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); };
+const asset = (id) => ({ id, createdAt: id === 'new' ? '2026-12-10T00:00:00Z' : '2026-12-01T00:00:00Z', runtimeVersion: '6', launchAsset: { url: `/app-updates/6/${id}.bundle`, hash: 'h', key: 'k' }, assets: [] });
+
+test('a new update reaches everyone by default', async () => {
+  const s = setup();
+  try {
+    s.env.ASSETS = assetsWith({ '/app-updates/6/manifest.json': asset('new'), '/app-updates/6/previous.json': asset('old') });
+    const { handleAppApi } = await import('../src/worker/app-api.js');
+    const url = new URL('https://app.lukahere.com/api/app/updates/manifest');
+    const r = await handleAppApi(new Request(url, { headers: { 'expo-runtime-version': '6', 'expo-platform': 'ios', 'eas-client-id': 'phone-1' } }), s.env, url, { waitUntil() {} });
+    assert.equal((await manifestOf(r)).id, 'new');
+  } finally { s.done(); }
+});
+
+test('at 10% most phones keep the previous update; a rollback hands everyone the previous one as new', async () => {
+  const s = setup();
+  try {
+    s.env.ASSETS = assetsWith({ '/app-updates/6/manifest.json': asset('new'), '/app-updates/6/previous.json': asset('old') });
+    s.db.seed('settings', [{ key: 'app_rollout', value: JSON.stringify({ start: 10 }) }]);
+    const { handleAppApi } = await import('../src/worker/app-api.js');
+    const ask = async (client) => { const url = new URL('https://app.lukahere.com/api/app/updates/manifest'); return manifestOf(await handleAppApi(new Request(url, { headers: { 'expo-runtime-version': '6', 'expo-platform': 'ios', 'eas-client-id': client } }), s.env, url, { waitUntil() {} })); };
+    let gotNew = 0;
+    for (let i = 0; i < 200; i++) if ((await ask('phone-' + i)).id === 'new') gotNew++;
+    assert.ok(gotNew > 5 && gotNew < 45, 'about one phone in ten gets it, got ' + gotNew);
+    // The same phone gets the same answer each time.
+    assert.equal((await ask('phone-7')).id, (await ask('phone-7')).id);
+    // Roll back: everyone gets the previous code, under a new id and a newer date (so phones switch to it).
+    s.db.rows('settings')[0].value = JSON.stringify({ start: 10, rollback: { 6: { of: 'new', id: 'rb-1', at: '2026-12-10T01:00:00Z' } } });
+    const m = await ask('phone-1');
+    assert.equal(m.id, 'rb-1');
+    assert.equal(m.launchAsset.url.endsWith('/old.bundle'), true);
+  } finally { s.done(); }
+});

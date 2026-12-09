@@ -192,6 +192,12 @@ async function tooMany(db, keys, max, minutes) {
 }
 const markFailed = (db, keys) => Promise.all(keys.filter(Boolean).map((who) => db.insert('app_action_marks', { who, kind: 'signin-fail' }, { returning: false }).catch(() => {})));
 
+// How app updates are being released: { start, runtimes: { [runtime]: { id, percent, since } }, rollback: { [runtime]: { of, id, at } } }.
+async function readRollout(db) {
+  try { return JSON.parse(((await db.select('settings', 'select=value&key=eq.app_rollout&limit=1')) || [])[0]?.value || '{}') || {}; } catch { return {}; }
+}
+const saveRollout = (db, value) => db.upsert('settings', [{ key: 'app_rollout', value: JSON.stringify(value) }], { onConflict: 'key', returning: false }).catch(() => {});
+
 export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -201,6 +207,16 @@ export async function handleAppApi(request, env, url, ctx) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // Speed measured on phones, summed up (launch time, each kind of request, sessions).
+    if (path === '/api/app/metrics' && method === 'POST') {
+      const data = await request.json().catch(() => ({}));
+      const version = String(data.version || '').slice(0, 40);
+      const list = (Array.isArray(data.items) ? data.items : []).slice(0, 60).filter((m) => ['launch', 'api', 'session', 'screen'].includes(m?.kind) && m.name);
+      const n = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+      const jobs = list.map((m) => db.rpc('app_metric_add', { p_kind: m.kind, p_name: String(m.name).replace(/\/\d+/g, '/:id').slice(0, 120), p_version: version, p_count: n(m.count, 10000), p_total: n(m.total, 6e8), p_slow: n(m.slow, 10000), p_errors: n(m.errors, 10000) }).catch(() => {}));
+      if (ctx?.waitUntil) ctx.waitUntil(Promise.all(jobs)); else await Promise.all(jobs);
+      return reply({ ok: true });
+    }
     // Errors the app caught on a phone (up to ten at a time).
     if (path === '/api/app/errors' && method === 'POST') {
       const data = await request.json().catch(() => ({}));
@@ -728,7 +744,29 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!runtime || platform !== 'ios' || !env.ASSETS) return none();
       const file = await env.ASSETS.fetch(new Request(new URL(`/app-updates/${runtime}/manifest.json`, url.origin).toString()));
       if (!file.ok) return none();
-      const manifest = await file.json();
+      let manifest = await file.json();
+      // Gradual releases and rolling back (LuKa Studio › System health › App updates): a new update can
+      // reach a share of phones first (the same phones each time), and a bad one can be rolled back,
+      // which hands everyone the update before it again as a new one.
+      const prevFile = await env.ASSETS.fetch(new Request(new URL(`/app-updates/${runtime}/previous.json`, url.origin).toString())).catch(() => null);
+      const previous = prevFile?.ok ? await prevFile.json().catch(() => null) : null;
+      const rollout = await readRollout(db);
+      const back = rollout.rollback?.[runtime];
+      if (back && back.of === manifest.id && previous) {
+        manifest = { ...previous, id: back.id, createdAt: back.at };
+      } else {
+        let state = rollout.runtimes?.[runtime];
+        if (!state || state.id !== manifest.id) {
+          state = { id: manifest.id, percent: Number.isFinite(rollout.start) ? rollout.start : 100, since: new Date().toISOString() };
+          rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: state };
+          later(ctx, saveRollout(db, rollout));
+        }
+        if (previous && state.percent < 100) {
+          const client = request.headers.get('eas-client-id') || request.headers.get('expo-client-id') || '';
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(client + ':' + manifest.id)));
+          if (!client || (digest[0] * 256 + digest[1]) % 100 >= state.percent) manifest = previous;
+        }
+      }
       const full = (asset) => ({ ...asset, url: new URL(asset.url, url.origin).toString() });
       manifest.launchAsset = full(manifest.launchAsset);
       manifest.assets = (manifest.assets || []).map(full);
@@ -2127,6 +2165,41 @@ export async function handleAppAdmin(request, env, url, role) {
       return json({ ok: true });
     }
     // LuKa Waves: the latest waves with their reports, for review.
+    // Speed from phones over the last 7 days: launch time, crash-free sessions, slowest requests.
+    if (path === '/api/admin/app/speed' && request.method === 'GET') {
+      const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      const [rows, crashes] = await Promise.all([
+        db.select('app_metrics', 'select=kind,name,count,total_ms,slow,errors&day=gte.' + since + '&limit=5000').catch(() => []),
+        db.select('app_errors', 'select=count&source=eq.app-crash&last_at=gte.' + since + 'T00:00:00Z&limit=1000').catch(() => []),
+      ]);
+      const sum = (kind) => { const out = {}; for (const r of (rows || []).filter((x) => x.kind === kind)) { const o = (out[r.name] ||= { name: r.name, count: 0, total: 0, slow: 0, errors: 0 }); o.count += Number(r.count); o.total += Number(r.total_ms); o.slow += Number(r.slow); o.errors += Number(r.errors); } return Object.values(out); };
+      const launch = sum('launch')[0] || { count: 0, total: 0, slow: 0 };
+      const sessions = sum('session').reduce((a, b) => a + b.count, 0);
+      const crashed = (crashes || []).reduce((a, b) => a + Number(b.count), 0);
+      const api = sum('api').map((r) => ({ name: r.name, count: r.count, avg: r.count ? Math.round(r.total / r.count) : 0, slow: r.slow, errors: r.errors })).sort((a, b) => b.avg - a.avg).slice(0, 15);
+      return json({ launch: { count: launch.count, avg: launch.count ? Math.round(launch.total / launch.count) : 0, slow: launch.slow }, sessions, crashFree: sessions ? Math.max(0, Math.round((1 - crashed / sessions) * 1000) / 10) : null, api });
+    }
+    // App updates: what's out, to how many phones, and rolling back.
+    if (path === '/api/admin/app/updates' && (request.method === 'GET' || request.method === 'PATCH')) {
+      const runtime = String(url.searchParams.get('runtime') || '6').replace(/[^\w.-]/g, '');
+      const load = async (name) => { const r = await env.ASSETS?.fetch(new Request(new URL(`/app-updates/${runtime}/${name}.json`, url.origin).toString())).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
+      const [current, previous] = await Promise.all([load('manifest'), load('previous')]);
+      const rollout = await readRollout(db);
+      if (request.method === 'PATCH') {
+        if (!manager) return json({ error: 'Only managers can do this.' }, 403);
+        let data = {}; try { data = await request.json(); } catch { /* empty */ }
+        if ([10, 25, 50, 100].includes(Number(data.start))) rollout.start = Number(data.start);
+        if (current && [10, 25, 50, 100].includes(Number(data.percent))) rollout.runtimes = { ...(rollout.runtimes || {}), [runtime]: { id: current.id, percent: Number(data.percent), since: rollout.runtimes?.[runtime]?.since || new Date().toISOString() } };
+        if (data.rollback === true && current && previous) rollout.rollback = { ...(rollout.rollback || {}), [runtime]: { of: current.id, id: crypto.randomUUID(), at: new Date().toISOString() } };
+        if (data.rollback === false && rollout.rollback) delete rollout.rollback[runtime];
+        await saveRollout(db, rollout);
+      }
+      const state = rollout.runtimes?.[runtime];
+      return json({ runtime, start: Number.isFinite(rollout.start) ? rollout.start : 100,
+        current: current ? { id: current.id, at: current.createdAt, percent: state?.id === current.id ? state.percent : (Number.isFinite(rollout.start) ? rollout.start : 100) } : null,
+        previous: previous ? { id: previous.id, at: previous.createdAt } : null,
+        rolledBack: Boolean(current && rollout.rollback?.[runtime]?.of === current.id) });
+    }
     // Errors from phones and the server, newest first; "Fixed" clears one.
     if (path === '/api/admin/app/errors' && request.method === 'GET') {
       const rows = (await db.select('app_errors', 'select=id,source,message,stack,place,count,app_version,platform,first_at,last_at&order=last_at.desc&limit=100').catch(() => [])) || [];
