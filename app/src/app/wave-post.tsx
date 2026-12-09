@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
+import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -79,11 +80,15 @@ export default function WavePost() {
   const [thumb, setThumb] = useState<any>(null);
   const captionRef = useRef<any>(null);
   const [slide, setSlide] = useState(0);
+  const [edits, setEdits] = useState<Edits>(d?.edits || {});
+  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers'>('');
 
   const video = media[0] && media[0].type === 'video' ? media[0] : null;
   const photos = media.filter((m) => m.type === 'photo');
   const isPhoto = !video && photos.length > 0;
-  const length = video ? video.duration : slideLength(photos.length);
+  const trimFrom = video && edits.trimEnd ? edits.trimStart || 0 : 0;
+  const trimTo = video && edits.trimEnd ? edits.trimEnd : video ? video.duration : 0;
+  const length = video ? (trimTo - trimFrom) / (edits.speed || 1) : slideLength(photos.length);
 
   useEffect(() => { AsyncStorage.getItem(LOCATIONS).then((v) => setRecentPlaces(JSON.parse(v || '[]'))).catch(() => {}); }, []);
 
@@ -134,11 +139,19 @@ export default function WavePost() {
   useEffect(() => {
     if (!media.length) return;
     try { if (track?.audioUrl) { sound.volume = soundVol; sound.seekTo(start); sound.play(); } } catch { /* not ready */ }
-    try { if (video) { player.volume = videoVol; player.muted = videoVol <= 0.01; player.currentTime = 0; player.play(); } } catch { /* not ready */ }
+    try { if (video) { player.volume = videoVol; player.muted = videoVol <= 0.01; player.playbackRate = edits.speed || 1; player.currentTime = trimFrom; player.play(); } } catch { /* not ready */ }
     if (video || !track?.audioUrl) return;
     const timer = setInterval(() => { try { sound.seekTo(start); } catch { /* gone */ } }, length * 1000);
     return () => clearInterval(timer);
-  }, [media[0]?.uri, track?.id, start, length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [media[0]?.uri, track?.id, start, length, edits.speed, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The trim plays only its part, over and over.
+  useEffect(() => {
+    if (!video || !edits.trimEnd) return;
+    const id = setInterval(() => {
+      try { if (player.currentTime >= trimTo || player.currentTime < trimFrom - 0.3) { player.currentTime = trimFrom; if (track?.audioUrl) sound.seekTo(start); } } catch { /* gone */ }
+    }, 150);
+    return () => clearInterval(id);
+  }, [video?.uri, trimFrom, trimTo, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +181,7 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, savedAt: '',
+    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, savedAt: '',
   });
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
@@ -236,7 +249,7 @@ export default function WavePost() {
         video: slots.video.path, poster, photos: (slots.more || []).slice(0, extra.length).map((s) => s.path),
         title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
         soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-        allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays,
+        allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits,
       } });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
       if (d) removeDraft(d.id).catch(() => {});
@@ -264,7 +277,6 @@ export default function WavePost() {
   }
 
   const shape = media[0];
-  const tall = shape.height >= shape.width * 1.6 || !shape.width;
   const coverUri = cover || (isPhoto ? photos[0].uri : null);
   const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : visibility === 'friends' ? t('friendsCanView') : t('onlyYouCanView');
   const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : visibility === 'friends' ? 'star-outline' : 'lock-closed-outline';
@@ -394,15 +406,33 @@ export default function WavePost() {
     );
   }
 
+  const tool = (icon: any, label: string, onPress: () => void, on = false, node?: React.ReactNode) => (
+    <Press key={label} onPress={onPress} hitSlop={4} style={{ alignItems: 'center', gap: 3 }}>
+      {node || <Icon name={icon} size={26} color={on ? '#fe2c55' : '#fff'} />}
+      <T size={10} weight="medium" style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{label}</T>
+    </Press>
+  );
+  const togglePanel = (p: typeof panel) => setPanel((x) => (x === p ? '' : p));
+  const chip = (label: string, on: boolean, onPress: () => void) => (
+    <Press key={label} onPress={onPress} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.14)', justifyContent: 'center' }}>
+      <T weight="bold" size={13} style={{ color: on ? '#000' : '#fff' }}>{label}</T>
+    </Press>
+  );
+  const EMOJI = ['😂', '🔥', '❤️', '😍', '😎', '🥹', '👏', '💯', '✨', '🎶', '🎧', '🚗', '🌙', '⭐', '😭', '🙏', '👀', '💔', '🤍', '🇸🇦'];
+  const fit = fitFor(shape.width, shape.height, screen.width, screen.height);
+  const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {fit === 'contain' ? <Backdrop uri={still} /> : null}
       {video
-        ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} nativeControls={false} />
-        : <Image source={{ uri: photos[Math.min(slide, photos.length - 1)].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />}
+        ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
+        : <Image source={{ uri: photos[Math.min(slide, photos.length - 1)].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />}
+      <FilterTint filter={edits.filter} />
+      <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       {overlays.map((o, i) => (
         <Draggable key={i} o={o} w={screen.width} h={screen.height}
           onMove={(x, y) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x, y } : v)))}
-          onTap={() => setEditing({ index: i, o })} />
+          onTap={() => (o.style === 'emoji' ? setOverlays((l) => l.filter((_, j) => j !== i)) : setEditing({ index: i, o }))} />
       ))}
       {photos.length > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 54, alignSelf: 'center', flexDirection: 'row', gap: 4 }}>
@@ -413,50 +443,88 @@ export default function WavePost() {
         <GlassIcon icon="close" onPress={leave} label={t('cancel')} />
         <Press onPress={() => setPicker(true)} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '62%', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)' }}>
           <Icon name="musical-notes" size={15} color="#fff" />
-          <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track ? track.title : t('addSound')}</T>
+          <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track ? `${track.title} · ${catalog.artistOf(track).name}` : t('addSound')}</T>
           {track ? <Pressable onPress={() => setTrack(null)} hitSlop={8}><Icon name="close-circle" size={16} color="#fff" /></Pressable> : null}
         </Press>
         <View style={{ width: 44 }} />
       </View>
-      {/* Tools on the side, like TikTok */}
-      <View style={{ position: 'absolute', top: insets.top + 64, right: 6, width: 56, gap: 18, alignItems: 'center' }}>
-        <Press onPress={() => setEditing({ index: -1, o: { text: '', x: 0.5, y: 0.4, color: '#ffffff', style: 'plain', size: 26 } })} style={{ alignItems: 'center', gap: 2 }}>
-          <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>
-          <T size={10} style={{ color: '#fff' }}>{t('text')}</T>
-        </Press>
-        {isPhoto && photos.length < MAX_PHOTOS ? (
-          <Press onPress={addPhotos} style={{ alignItems: 'center', gap: 2 }}>
-            <Icon name="images-outline" size={25} color="#fff" />
-            <T size={10} style={{ color: '#fff' }}>{t('addPhotos')}</T>
-          </Press>
-        ) : null}
+      {/* Tools down the side, like TikTok */}
+      <View style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, gap: 16, alignItems: 'center' }}>
+        {tool('musical-notes-outline', t('soundTool'), () => setPicker(true))}
+        {tool('', t('text'), () => setEditing({ index: -1, o: { text: '', x: 0.5, y: 0.4, color: '#ffffff', style: 'plain', size: 26 } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
+        {tool('happy-outline', t('stickers'), () => togglePanel('stickers'), panel === 'stickers')}
+        {tool('color-filter-outline', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
+        {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
+        {video ? tool('cut-outline', t('trim'), () => togglePanel('trim'), panel === 'trim' || Boolean(edits.trimEnd)) : null}
+        {tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume')}
+        {isPhoto && photos.length < MAX_PHOTOS ? tool('images-outline', t('addPhotos'), addPhotos) : null}
       </View>
 
-      {/* Sound start and loudness */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 84, gap: 12 }}>
-        {track ? (
-          <View style={{ gap: 6 }}>
-            <T weight="bold" size={12} style={{ color: '#fff', paddingHorizontal: 16 }}>{t('soundStarts')} {clock(start)}</T>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-              {starts.map((s) => (
-                <Press key={s} onPress={() => setStart(s)} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: start === s ? '#fff' : 'rgba(0,0,0,0.5)', justifyContent: 'center' }}>
-                  <T weight="bold" size={12} style={{ color: start === s ? '#000' : '#fff' }}>{clock(s)}</T>
+      {/* The open tool's panel, above the buttons */}
+      {panel ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, paddingVertical: 14, gap: 12, backgroundColor: 'rgba(0,0,0,0.72)' }}>
+          {panel === 'volume' ? (
+            <>
+              {track ? (
+                <View style={{ gap: 6 }}>
+                  <T weight="bold" size={12} style={{ color: '#fff', paddingHorizontal: 16 }}>{t('soundStarts')} {clock(start)}</T>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+                    {starts.map((x) => chip(clock(x), start === x, () => setStart(x)))}
+                  </ScrollView>
+                </View>
+              ) : null}
+              <View style={{ paddingHorizontal: 16, gap: 10 }}>
+                {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
+                {video ? <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} /> : null}
+                {!track && !video ? <T size={13} style={{ color: '#fff' }}>{t('addSound')}</T> : null}
+              </View>
+            </>
+          ) : panel === 'filters' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+              {FILTERS.map((f) => (
+                <Press key={f.key || 'none'} onPress={() => setEdits((e) => ({ ...e, filter: f.key || undefined }))} style={{ alignItems: 'center', gap: 5 }}>
+                  <View style={{ width: 58, height: 76, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: (edits.filter || '') === f.key ? '#fe2c55' : 'transparent' }}>
+                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <View style={{ flex: 1, backgroundColor: '#333' }} />}
+                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.tint }} />
+                  </View>
+                  <T size={11} weight="bold" style={{ color: '#fff' }}>{rtl ? f.ar : f.en}</T>
                 </Press>
               ))}
             </ScrollView>
-          </View>
-        ) : null}
-        <View style={{ paddingHorizontal: 16, gap: 10 }}>
-          {track ? <Level label={t('soundVolume')} value={soundVol} onChange={setSoundVol} icon={<Cover uri={track.cover} size={22} radius={4} />} /> : null}
-          {video ? <Level label={t('originalVolume')} value={videoVol} onChange={setVideoVol} icon={<Icon name="videocam" size={18} color="#fff" />} /> : null}
+          ) : panel === 'speed' ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+              {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => ({ ...e, speed: x === 1 ? undefined : x }))))}
+            </View>
+          ) : panel === 'trim' && video ? (
+            <View style={{ paddingHorizontal: 16, gap: 10 }}>
+              <T weight="bold" size={12} style={{ color: '#fff' }}>{clock(trimFrom)} – {clock(trimTo)} · {clock(trimTo - trimFrom)}</T>
+              <Level label={t('trimStart')} value={trimFrom / Math.max(video.duration, 1)} onChange={(v) => setEdits((e) => {
+                const a = Math.min(v * video.duration, (e.trimEnd || video.duration) - 1);
+                return { ...e, trimStart: Math.max(0, a), trimEnd: e.trimEnd || video.duration };
+              })} icon={<Icon name="play-skip-back" size={16} color="#fff" />} />
+              <Level label={t('trimEnd')} value={trimTo / Math.max(video.duration, 1)} onChange={(v) => setEdits((e) => {
+                const b = Math.max(v * video.duration, (e.trimStart || 0) + 1);
+                return { ...e, trimStart: e.trimStart || 0, trimEnd: Math.min(video.duration, b) };
+              })} icon={<Icon name="play-skip-forward" size={16} color="#fff" />} />
+              {edits.trimEnd ? <Press onPress={() => setEdits((e) => ({ ...e, trimStart: undefined, trimEnd: undefined }))} style={{ alignSelf: 'flex-start' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('resetTrim')}</T></Press> : null}
+            </View>
+          ) : panel === 'stickers' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
+              {EMOJI.map((e) => (
+                <Press key={e} onPress={() => { setOverlays((l) => [...l, { text: e, x: 0.5, y: 0.45, color: '#ffffff', style: 'emoji' as const, size: 64 }].slice(0, 10)); setPanel(''); }} style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+                  <T style={{ fontSize: 34 }}>{e}</T>
+                </Press>
+              ))}
+            </View>
+          ) : null}
         </View>
-      </View>
+      ) : null}
 
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
-        <Press onPress={keepDraft} style={{ flex: 1, height: 50, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={keepDraft} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('saveDraft')}</T>
         </Press>
-        <Press onPress={() => { setEditing(null); setStep('details'); }} style={{ flex: 1, height: 50, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T>
         </Press>
       </View>

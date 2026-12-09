@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
@@ -70,6 +70,17 @@ export default function WaveProfile() {
   const listKey = tab === 'liked' ? 'liked' : tab === 'saved' ? 'saved' : tab === 'waves' ? (a?.artistId ? `artist:${a.artistId}` : `person:${a?.id}`) : '';
   const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
+  // Still loading: a spinner, not an empty profile with a Follow button.
+  if (!data) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.muted} />
+        <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}>
+          <GlassIcon icon="chevron-back" size={36} flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
