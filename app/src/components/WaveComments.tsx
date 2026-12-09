@@ -1,78 +1,181 @@
-// Comments on a wave, like TikTok: a sheet from the bottom with the count, the comments and a box
-// to write. Yours (or any on your own wave) can be deleted with a long press.
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+// Comments on a wave, like TikTok: a sheet from the bottom (drag it down to close) with the count,
+// the comments (most liked first) and their replies, a heart on each with its likes, "Reply", and
+// "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
+// Long press your own comment (or any on your own wave) to delete it.
 import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
-import { patchWave, type Wave, type WaveComment } from '../lib/waves';
+import { patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-export function WaveComments({ wave, onClose }: { wave: Wave | null; onClose: () => void }) {
+type C = {
+  id: number; body: string; at: string; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean;
+  parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
+};
+
+export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onClose: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const wave = opened ? withChanges(opened) : null;
   const path = wave ? `/api/app/w/waves/${wave.id}/comments` : '';
-  const [list, setList] = useState<WaveComment[] | null>(null);
+  const [list, setList] = useState<C[] | null>(null);
   const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<C | null>(null);
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [kb, setKb] = useState(0);
+  const input = useRef<any>(null);
+  const sheetH = Math.round(height * 0.7);
+  const y = useSharedValue(sheetH);
+  const [shown, setShown] = useState(false);
+
+  const finish = () => { setShown(false); setReplyTo(null); setDraft(''); onClose(); };
+  const close = () => {
+    Keyboard.dismiss();
+    y.value = withTiming(sheetH, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(finish)(); });
+  };
   useEffect(() => {
-    if (!wave) return;
-    setList(peek<{ comments: WaveComment[] }>(path, account.token)?.comments || null);
-    api<{ comments: WaveComment[] }>(path, { token: account.token }).then((r) => setList(r.comments || [])).catch(() => setList((l) => l || []));
-  }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (opened) { setShown(true); y.value = sheetH; y.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) }); }
+  }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const drag = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => { y.value = Math.max(0, g.dy); },
+    onPanResponderRelease: (_, g) => { if (g.dy > 110 || g.vy > 0.9) closeRef.current(); else y.value = withTiming(0, { duration: 200 }); },
+  })).current;
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKb(e.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!opened) return;
+    setOpen({});
+    setList(peek<{ comments: C[] }>(path, account.token)?.comments || null);
+    api<{ comments: C[] }>(path, { token: account.token }).then((r) => setList(r.comments || [])).catch(() => setList((l) => l || []));
+  }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
+  const count = list ? total : wave?.comments || 0;
+  const update = (fn: (c: C) => C) => setList((l) => (l || []).map((c) => ({ ...fn(c), replies: (c.replies || []).map(fn) })));
+
   const send = async () => {
     if (!wave) return;
-    if (!account.token) { onClose(); router.push('/account'); return; }
+    if (!account.token) { close(); router.push('/account'); return; }
     const body = draft.trim();
     if (!body) return;
     setDraft('');
+    const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
+    const text = replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
+    setReplyTo(null);
     try {
-      const r = await api<{ comment: WaveComment }>(path, { method: 'POST', body: { body }, token: account.token });
-      setList((l) => [r.comment, ...(l || [])]);
-      patchWave(wave.id, { comments: wave.comments + 1 });
+      const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent }, token: account.token });
+      if (parent) { setList((l) => (l || []).map((c) => (c.id === parent ? { ...c, replies: [...(c.replies || []), r.comment] } : c))); setOpen((o) => ({ ...o, [parent]: true })); }
+      else setList((l) => [{ ...r.comment, replies: [] }, ...(l || [])]);
+      patchWave(wave.id, { comments: (wave.comments || 0) + 1 });
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setDraft(body); }
   };
-  const remove = (c: WaveComment) => {
+  const like = (c: C) => {
+    if (!account.token) { close(); router.push('/account'); return; }
+    const on = !c.liked;
+    update((x) => (x.id === c.id ? { ...x, liked: on, likes: Math.max(0, x.likes + (on ? 1 : -1)), creatorLiked: wave?.mine ? on : x.creatorLiked } : x));
+    api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+  };
+  const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
     Alert.alert(t('deleteComment'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
-      setList((l) => (l || []).filter((x) => x.id !== c.id));
-      patchWave(wave.id, { comments: Math.max(0, wave.comments - 1) });
+      const gone = 1 + (c.parentId ? 0 : (c.replies?.length || 0));
+      setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) })));
+      patchWave(wave.id, { comments: Math.max(0, (wave.comments || 0) - gone) });
       api(`/api/app/w/comments/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {});
     } }]);
   };
-  return (
-    <Modal visible={Boolean(wave)} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1 }} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ height: '68%', backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'center', paddingVertical: 14 }}>
-          <T weight="bold" size={14}>{(wave?.comments || 0) + ' ' + t('commentsWord')}</T>
-          <Press onPress={onClose} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14 }}><Icon name="close" size={22} /></Press>
+  const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
+
+  const row = (c: C, small = false) => (
+    <Pressable key={c.id} onLongPress={() => remove(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
+      <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(c.person.id) } }); }}>
+        <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
+      </Press>
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
+          <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
+          {c.person.verified ? <VerifiedBadge size={11} /> : null}
+          {c.creator ? <View style={{ paddingHorizontal: 5, height: 16, borderRadius: 3, backgroundColor: '#fe2c55', justifyContent: 'center' }}><T weight="bold" size={10} style={{ color: '#fff' }}>{t('creator')}</T></View> : null}
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, gap: 18, paddingBottom: 20 }}>
-          {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('beFirstComment')}</T> : list.map((c) => (
-            <Press key={c.id} onLongPress={() => remove(c)} style={{ flexDirection: dir, gap: 10 }}>
-              <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={34} />
-              <View style={{ flex: 1, gap: 3 }}>
-                <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-                  <T muted weight="bold" size={12}>{c.person.name}</T>
-                  {c.person.verified ? <VerifiedBadge size={11} /> : null}
+        <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, marginTop: 2 }}>
+          <T muted size={12}>{ago(c.at)}</T>
+          <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="bold" size={12}>{t('reply')}</T></Press>
+          {c.creatorLiked && !c.creator ? <T muted size={12}>♥ {t('likedByCreator')}</T> : null}
+        </View>
+      </View>
+      <Press onPress={() => like(c)} hitSlop={8} style={{ alignItems: 'center', width: 32, paddingTop: 4 }}>
+        <Icon name={c.liked ? 'heart' : 'heart-outline'} size={18} color={c.liked ? '#fe2c55' : colors.muted} />
+        {c.likes ? <T muted size={11}>{short(c.likes)}</T> : null}
+      </Press>
+    </Pressable>
+  );
+
+  const barH = 56;
+  return (
+    <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+      <Pressable style={{ flex: 1 }} onPress={close} />
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, sheet]}>
+        <View {...drag.panHandlers} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
+          <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
+          <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
+          <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + insets.bottom + kb + 20 }}>
+          {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
+            <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
+              <T weight="bold" size={16}>{t('noCommentsYet')}</T>
+              <T muted size={13}>{t('startTheConversation')}</T>
+            </View>
+          ) : list.map((c) => (
+            <View key={c.id}>
+              {row(c)}
+              {c.replies?.length ? (
+                <View style={{ [rtl ? 'paddingRight' : 'paddingLeft']: 44 }}>
+                  {open[c.id] ? c.replies.map((r) => row(r, true)) : null}
+                  <Press onPress={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 4 }}>
+                    <View style={{ width: 22, height: 1, backgroundColor: colors.line }} />
+                    <T muted weight="bold" size={12}>{open[c.id] ? t('hideReplies') : t('viewReplies').replace('{n}', String(c.replies.length))}</T>
+                    <Icon name={open[c.id] ? 'chevron-up' : 'chevron-down'} size={13} color={colors.muted} />
+                  </Press>
                 </View>
-                <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
-                <T muted size={11}>{ago(c.at)}</T>
-              </View>
-            </Press>
+              ) : null}
+            </View>
           ))}
         </ScrollView>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, borderTopWidth: 0.5, borderTopColor: colors.line }}>
-          <TextInput value={draft} onChangeText={setDraft} placeholder={t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send"
-            style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto' } as any} />
-          {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: kb, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }}>
+          {replyTo ? (
+            <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 }}>
+              <T muted size={12}>{t('replyingTo')} {replyTo.person.name}</T>
+              <Press onPress={() => setReplyTo(null)} hitSlop={8}><Icon name="close" size={16} color={colors.muted} /></Press>
+            </View>
+          ) : null}
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
+            <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />
+            <TextInput ref={input} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
+              style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+            {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}
+          </View>
         </View>
-      </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
