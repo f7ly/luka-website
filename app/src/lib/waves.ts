@@ -8,6 +8,7 @@ export type Wave = {
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
+  visibility?: 'everyone' | 'followers' | 'me'; tags?: string[]; allowDownload?: boolean;
 };
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
@@ -49,3 +50,11 @@ export function patchWave(id: number, patch: Partial<Wave>) { changes.set(id, { 
 export const withChanges = (w: Wave): Wave => { const c = changes.get(w.id); return c ? { ...w, ...c } : w; };
 export const subscribeWaves = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 export const wavesVersion = () => version;
+
+/** Opens @username's Waves profile. */
+export async function openMention(name: string, token: string | null, push: (to: any) => void) {
+  try {
+    const r = await api<{ kind: 'artist' | 'person'; id: number }>(`/api/app/w/profile/user/${encodeURIComponent(name)}`, { token });
+    push({ pathname: '/wave-profile', params: { kind: r.kind, id: String(r.id) } });
+  } catch { /* no one by that name */ }
+}

@@ -12,6 +12,7 @@ import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { patchWave, short, withChanges, type Wave } from '../lib/waves';
+import { RichText } from './RichText';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 type C = {
@@ -115,16 +116,16 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
 
   const row = (c: C, small = false) => (
     <Pressable key={c.id} onLongPress={() => remove(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
-      <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(c.person.id) } }); }}>
+      <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
         <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
       </Press>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
-          {c.person.verified ? <VerifiedBadge size={11} /> : null}
+          {c.person.verified ? <VerifiedBadge size={11} owner={(c.person as any).owner} /> : null}
           {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
         </View>
-        <T size={14} style={{ writingDirection: 'auto' as any }}>{c.body}</T>
+        <RichText text={c.body} size={14} />
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, marginTop: 4 }}>
           <T muted size={12}>{ago(c.at)}</T>
           <Press onPress={() => startReply(c)} hitSlop={8}><T muted weight="bold" size={12}>{t('reply')}</T></Press>
@@ -190,7 +191,9 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
             </View>
           ) : null}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
-            <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />
+            {account.asArtist && account.listener?.artist
+              ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />
+              : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
             <TextInput ref={input} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
               style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', outlineStyle: 'none' } as any} />
             {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={34} color="#fe2c55" /></Press> : null}

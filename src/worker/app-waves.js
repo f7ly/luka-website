@@ -16,7 +16,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,likes,comments,saves,shares,allow_comments,status,visibility,tags,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -64,7 +64,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
-    const [who, did] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id)))]);
+    const [who, did, conf] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id))]);
     return list.map((w) => ({
       id: Number(w.id),
       kind: w.kind === 'photo' ? 'photo' : 'video',
@@ -84,14 +84,81 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       saves: Number(w.saves) || 0,
       shares: Number(w.shares) || 0,
       allowComments: w.allow_comments !== false,
+      visibility: w.visibility || 'everyone',
+      tags: w.tags || [],
       at: w.created_at,
       author: who(w),
       liked: did.liked.has(Number(w.id)),
       saved: did.saved.has(Number(w.id)),
       mine: Boolean(me && Number(w.account_id) === me),
+      allowDownload: conf(w.account_id).downloads !== false,
     }));
   };
   const live = 'status=eq.live';
+  // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
+  // shown to them (everyone / followers / only me, and private accounts for their followers only).
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true };
+  const settingsOf = async (ids) => {
+    const list = [...new Set(ids.map(Number).filter(Boolean))];
+    const rows = list.length ? ((await db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')').catch(() => [])) || []) : [];
+    const m = new Map(rows.map((r) => [Number(r.account_id), { ...DEFAULTS, ...r }]));
+    return (id) => m.get(Number(id)) || DEFAULTS;
+  };
+  let followsCache = null;
+  const myFollows = async () => {
+    if (followsCache) return followsCache;
+    if (!me) return (followsCache = { people: new Set(), artists: new Set() });
+    const [p, a] = await Promise.all([
+      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me).catch(() => []),
+      db.select('app_follows', 'select=artist_id&listener_id=eq.' + me).catch(() => []),
+    ]);
+    return (followsCache = { people: new Set(nums(p, 'followee_id')), artists: new Set(nums(a, 'artist_id')) });
+  };
+  const visible = async (rows) => {
+    const list = (rows || []).filter(Boolean);
+    if (!list.length) return list;
+    const [conf, f] = await Promise.all([settingsOf(list.map((w) => w.account_id)), myFollows()]);
+    return list.filter((w) => {
+      if (me && Number(w.account_id) === me) return true;
+      const follows = w.artist_id ? f.artists.has(Number(w.artist_id)) : f.people.has(Number(w.account_id));
+      if (w.visibility === 'me') return false;
+      if (w.visibility === 'followers' && !follows) return false;
+      if (conf(w.account_id).private && !follows) return false;
+      return true;
+    });
+  };
+  // An account that runs an artist page shows as that artist everywhere in Waves (comments, activity).
+  const faces = async (ids) => {
+    const list = [...new Set(ids.map(Number).filter(Boolean))];
+    if (!list.length) return () => null;
+    const [rows, runs] = await Promise.all([
+      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+    ]);
+    const L = new Map(rows.map((p) => [Number(p.id), p])); const A = new Map(runs.map((a) => [Number(a.account_id), a]));
+    return (id) => {
+      const a = A.get(Number(id)); const p = L.get(Number(id)) || {};
+      return a ? { id: Number(id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) }
+        : { id: Number(id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) };
+    };
+  };
+  const tagsOf = (caption) => [...new Set([...String(caption || '').matchAll(/#([\p{L}\p{N}_]{1,40})/gu)].map((m) => m[1].toLowerCase()))].slice(0, 20);
+  const mentionsOf = (textValue) => [...new Set([...String(textValue || '').matchAll(/@([A-Za-z0-9._]{1,30})/g)].map((m) => m[1].toLowerCase()))].slice(0, 10);
+  // Tell people they were mentioned, when their settings allow it.
+  const mentionAlert = async (textValue, what) => {
+    const names = mentionsOf(textValue);
+    if (!names.length) return;
+    const ppl = (await db.select('app_listeners', 'select=id,username&or=(' + names.map((n) => 'username.ilike.' + encodeURIComponent(n)).join(',') + ')').catch(() => [])) || [];
+    const conf = await settingsOf(ppl.map((p) => p.id));
+    const fol = ppl.length ? ((await db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + ppl.map((p) => p.id).join(',') + ')').catch(() => [])) || []) : [];
+    const followsMe = new Set(nums(fol, 'follower_id'));
+    for (const p of ppl) {
+      const to = Number(p.id); if (to === me) continue;
+      const rule = conf(to).mentions;
+      if (rule === 'none' || (rule === 'followers' && !followsMe.has(to))) continue;
+      await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' ' + what).slice(0, 140), listener_id: to }, { returning: false }).catch(() => {});
+    }
+  };
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
 
   // ---------- Watching (open to everyone) ----------
@@ -110,7 +177,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const or = [pids.length ? 'and(artist_id.is.null,account_id.in.(' + pids.join(',') + '))' : '', aids.length ? 'artist_id.in.(' + aids.join(',') + ')' : ''].filter(Boolean).join(',');
       const before = text(url.searchParams.get('before'), 40);
       const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE).catch(() => [])) || [];
-      return reply({ waves: await shape(rows) });
+      return reply({ waves: await shape(await visible(rows)) });
     }
     // For You: what people did with each wave (finished, liked, saved, shared, commented against how
     // often it was shown), what you like (the trdds you like and play, the people whose waves you
@@ -167,7 +234,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const less = hiddenAuthors.has(k) ? -0.8 : 0;
       return quality * 2 + Math.min(1, avgWatch) * 0.8 + fresh + newcomer + close + taste + person + less + Math.random() * 0.45;
     };
-    let list = pool.filter((w) => !skip.has(Number(w.id)) && !hidden.has(Number(w.id)) && (me ? Number(w.account_id) !== me : true));
+    let list = (await visible(pool)).filter((w) => !skip.has(Number(w.id)) && !hidden.has(Number(w.id)) && (me ? Number(w.account_id) !== me : true));
     const fresh = list.filter((w) => !watched.has(Number(w.id)));
     // Everything watched already: show the best ones again rather than an empty feed.
     if (fresh.length) list = fresh;
@@ -187,12 +254,21 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (oneX && method === 'GET') {
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&id=eq.' + Number(oneX[1]) + '&limit=1').catch(() => [])) || [];
     const w = rows[0];
-    if (!w || (w.status !== 'live' && Number(w.account_id) !== me)) return fail('This wave is gone.', 404);
+    if (!w || (w.status !== 'live' && Number(w.account_id) !== me) || !(await visible([w])).length) return fail('This wave is gone.', 404);
     return reply({ wave: (await shape([w]))[0] });
   }
 
   // A Waves profile, like TikTok's: picture, name, @username, Following / Followers / Likes, bio,
   // their waves, and (on your own) the waves you liked.
+  // @username → that profile (from a mention in a caption or comment).
+  const userX = path.match(/^\/api\/app\/w\/profile\/user\/([A-Za-z0-9._]{1,30})$/);
+  if (userX && method === 'GET') {
+    const name = userX[1];
+    const a = ((await db.select('app_artists', 'select=id&listener_page=eq.0&username=ilike.' + encodeURIComponent(name) + '&limit=1').catch(() => [])) || [])[0];
+    const p = a ? null : ((await db.select('app_listeners', 'select=id&username=ilike.' + encodeURIComponent(name) + '&limit=1').catch(() => [])) || [])[0];
+    if (!a && !p) return fail('Not found.', 404);
+    return reply({ kind: a ? 'artist' : 'person', id: Number((a || p).id) });
+  }
   const profX = path.match(/^\/api\/app\/w\/profile\/(person|artist)\/(\d+)$/);
   if (profX && method === 'GET') {
     const id = Number(profX[2]);
@@ -203,6 +279,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       artistId = id; accountId = Number(a.account_id) || 0;
       author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), bio: a.bio || '' };
     } else {
+      // An account that runs an artist page has one profile: the artist's.
+      const page = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').catch(() => [])) || [])[0];
+      if (page) { url.pathname = '/api/app/w/profile/artist/' + Number(page.id); return handleWaves(new Request(url.toString(), request), env, url, ctx, { db, listenerFrom, mediaUrl: media }); }
       const p = ((await db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
       if (!p) return fail('Not found.', 404);
       accountId = id;
@@ -219,9 +298,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       me && !mine ? (artistId
         ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + artistId).then((r) => (r || []).length > 0).catch(() => false)
         : db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + accountId).then((r) => (r || []).length > 0).catch(() => false)) : Promise.resolve(false),
-      mine ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : Promise.resolve([]),
+      accountId ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : Promise.resolve([]),
     ]);
-    const likedIds = nums(liked, 'wave_id');
+    const conf = (await settingsOf([accountId]))(accountId);
+    const locked = !mine && conf.private && !iFollow;
+    const showLiked = mine || (conf.show_liked && !locked);
+    const likedIds = showLiked ? nums(liked, 'wave_id') : [];
     const likedRows = likedIds.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + likedIds.join(',') + ')').catch(() => [])) || []) : [];
     const order = new Map(likedIds.map((x, i) => [x, i]));
     likedRows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id)));
@@ -229,7 +311,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({
       author: { ...author, following: Boolean(iFollow) }, mine,
       stats: { following: Number(followingP) + Number(followingA), followers: Number(followers), likes },
-      waves: await shape(rows), liked: await shape(likedRows),
+      waves: locked ? [] : await shape(await visible(rows)), liked: showLiked ? await shape(await visible(likedRows)) : [], showLiked, locked, private: Boolean(conf.private),
     });
   }
 
@@ -243,7 +325,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=created_at.desc&limit=120').then((r) => r || []).catch(() => []),
       listX[1] === 'sound' ? db.select('app_waves', 'select=id&' + filter + '&' + live + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
     ]);
-    return reply({ waves: await shape(rows), count: count || rows.length });
+    const seenRows = await visible(rows);
+    return reply({ waves: await shape(seenRows), count: count || seenRows.length });
   }
 
   // Sounds to pick from: Hot (most used in waves lately), Saved, Recent (what you used), and how
@@ -297,25 +380,70 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const ids = nums(rows, 'id');
     const owner = Number(wave?.account_id) || 0;
     const [ppl, mineLikes, ownerLikes, mineDislikes, maker] = await Promise.all([
-      nums(rows, 'account_id').length ? db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + nums(rows, 'account_id').join(',') + ')').then((r) => r || []).catch(() => []) : [],
+      faces(nums(rows, 'account_id')),
       me && ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
       owner && ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + owner + '&comment_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
       me && ids.length ? db.select('app_wave_comment_dislikes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
       wave ? authors([wave]).then((who) => who(wave)).catch(() => null) : null,
     ]);
     const disliked = new Set(nums(mineDislikes, 'comment_id'));
-    const P = new Map(ppl.map((p) => [Number(p.id), p]));
+    const face = ppl;
     const liked = new Set(nums(mineLikes, 'comment_id'));
     const creatorLiked = new Set(nums(ownerLikes, 'comment_id'));
-    const one = (c) => { const p = P.get(Number(c.account_id)) || {}; return { id: Number(c.id), body: c.body, at: c.created_at, mine: Number(c.account_id) === me, creator: Number(c.account_id) === owner, likes: Number(c.likes) || 0, liked: liked.has(Number(c.id)), creatorLiked: creatorLiked.has(Number(c.id)), disliked: disliked.has(Number(c.id)), parentId: c.parent_id ? Number(c.parent_id) : null, person: { id: Number(c.account_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) } }; };
-    const top = rows.filter((c) => !c.parent_id).map(one);
+    const one = (c) => { return { id: Number(c.id), body: c.body, at: c.created_at, mine: Number(c.account_id) === me, creator: Number(c.account_id) === owner, likes: Number(c.likes) || 0, liked: liked.has(Number(c.id)), creatorLiked: creatorLiked.has(Number(c.id)), disliked: disliked.has(Number(c.id)), parentId: c.parent_id ? Number(c.parent_id) : null, person: face(c.account_id) || { id: Number(c.account_id), name: '', username: '', avatar: '', verified: false } }; };
+    // The wave maker's filtered words: those comments show only to the person who wrote them.
+    const ownerConf = (await settingsOf([owner]))(owner);
+    const words = (ownerConf.filter_words || []).map((x) => String(x).toLowerCase()).filter(Boolean);
+    const spam = (b) => ownerConf.filter_spam !== false && (/(https?:\/\/|www\.|\.com\b|t\.me\/)/i.test(b) || /(.)\1{9,}/.test(b));
+    const okRows = rows.filter((c) => Number(c.account_id) === me || !(words.some((x) => String(c.body || '').toLowerCase().includes(x)) || spam(String(c.body || ''))));
+    const top = okRows.filter((c) => !c.parent_id).map(one);
     const replies = {};
-    for (const c of rows.filter((x) => x.parent_id).reverse()) (replies[Number(c.parent_id)] = replies[Number(c.parent_id)] || []).push(one(c));
+    for (const c of okRows.filter((x) => x.parent_id).reverse()) (replies[Number(c.parent_id)] = replies[Number(c.parent_id)] || []).push(one(c));
     // Most liked first, then newest, like TikTok.
     // Disliked a lot: lower down (the count stays private).
     const dis = new Map(rows.map((c) => [Number(c.id), Number(c.dislikes) || 0]));
     top.sort((x, y) => (y.likes - (dis.get(y.id) || 0) * 2) - (x.likes - (dis.get(x.id) || 0) * 2) || y.at.localeCompare(x.at));
     return reply({ comments: top.map((c) => ({ ...c, replies: replies[c.id] || [] })), total: rows.length, creator: maker ? { name: maker.name, avatar: maker.avatar } : null });
+  }
+
+  // A hashtag's page: its waves, most watched first, and how many.
+  const tagX = path.match(/^\/api\/app\/w\/tag\/([^/]+)$/);
+  if (tagX && method === 'GET') {
+    const tag = decodeURIComponent(tagX[1]).replace(/^#/, '').toLowerCase().slice(0, 40);
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&tags=cs.' + encodeURIComponent('{"' + tag.replace(/"/g, '') + '"}') + '&order=views.desc&limit=150').catch(() => [])) || [];
+    const ok = await visible(rows);
+    return reply({ tag, count: ok.length, waves: await shape(ok) });
+  }
+  // Search in Waves: people (and artist pages), hashtags and waves. Sounds come from the app's trdds.
+  if (path === '/api/app/w/search' && method === 'GET') {
+    const q = text(url.searchParams.get('q'), 60).replace(/^[#@]/, '');
+    if (!q) return reply({ people: [], tags: [], waves: [] });
+    const like = encodeURIComponent('*' + q.replace(/[*,()]/g, '') + '*');
+    const [ppl, arts, waves, tagged] = await Promise.all([
+      db.select('app_listeners', 'select=id&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=20').then((r) => r || []).catch(() => []),
+      db.select('app_artists', 'select=id,account_id,name,username,avatar_url,verified,owner&published=eq.1&listener_page=eq.0&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=10').then((r) => r || []).catch(() => []),
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&caption=ilike.' + like + '&order=views.desc&limit=30').then((r) => r || []).catch(() => []),
+      db.select('app_waves', 'select=tags&' + live + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&limit=3000').then((r) => r || []).catch(() => []),
+    ]);
+    const face = await faces(nums(ppl, 'id'));
+    const people = [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) })),
+      ...nums(ppl, 'id').map(face).filter((p) => p && !arts.some((a) => Number(a.account_id) === p.id))];
+    const counts = {};
+    const needle = q.toLowerCase();
+    for (const r of tagged) for (const tg of r.tags || []) if (tg.includes(needle)) counts[tg] = (counts[tg] || 0) + 1;
+    const tags = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([tag, count]) => ({ tag, count }));
+    return reply({ people: people.slice(0, 25), tags, waves: await shape(await visible(waves)) });
+  }
+  // Discover: trending hashtags this week (with a few of their waves) and the top waves.
+  if (path === '/api/app/w/discover' && method === 'GET') {
+    const week = new Date(Date.now() - 7 * 864e5).toISOString();
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + week + '&order=views.desc&limit=300').catch(() => [])) || [];
+    const ok = await visible(rows);
+    const counts = {};
+    for (const w of ok) for (const tg of w.tags || []) counts[tg] = (counts[tg] || 0) + 1 + (Number(w.views) || 0) / 100;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([tag]) => tag);
+    const groups = await Promise.all(top.map(async (tag) => ({ tag, count: ok.filter((w) => (w.tags || []).includes(tag)).length, waves: await shape(ok.filter((w) => (w.tags || []).includes(tag)).slice(0, 6)) })));
+    return reply({ tags: groups, top: await shape(ok.slice(0, 12)) });
   }
 
   // ---------- Signed in ----------
@@ -329,6 +457,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const w = ((await db.select('app_waves', 'select=id,account_id,allow_comments,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     if (!w || w.status !== 'live') return fail('This wave is gone.', 404);
     if (w.allow_comments === false) return fail('Comments are off for this wave.', 403);
+    if (Number(w.account_id) !== me) {
+      const rule = (await settingsOf([w.account_id]))(w.account_id).comments;
+      if (rule === 'off') return fail('Comments are off for this wave.', 403);
+      if (rule === 'followers') {
+        const f = await myFollows();
+        const full = ((await db.select('app_waves', 'select=artist_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+        const ok = full?.artist_id ? f.artists.has(Number(full.artist_id)) : f.people.has(Number(w.account_id));
+        if (!ok) return fail('Only followers can comment on this wave.', 403);
+      }
+    }
     const recent = (await db.select('app_wave_comments', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 60e3).toISOString()).catch(() => [])) || [];
     if (recent.length >= 8) return fail('Slow down a little.', 429);
     const parentId = Number(data.parentId) || null;
@@ -338,12 +476,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const who = viewer.name || viewer.username || 'Someone';
     const alertTo = async (to, title) => { if (to && to !== me) await db.insert('app_alerts', { title, body: (who + ': ' + message).slice(0, 140), listener_id: to }, { returning: false }).catch(() => {}); };
     ctx.waitUntil(alertTo(Number(w.account_id), 'New comment on your wave'));
+    ctx.waitUntil(mentionAlert(message, 'mentioned you in a comment'));
     if (parentId) {
       const parent = ((await db.select('app_wave_comments', 'select=account_id&id=eq.' + parentId + '&limit=1').catch(() => [])) || [])[0];
       if (parent && Number(parent.account_id) !== Number(w.account_id)) ctx.waitUntil(alertTo(Number(parent.account_id), 'New reply to your comment'));
     }
     const row = Array.isArray(rows) ? rows[0] : rows;
-    return reply({ comment: { id: Number(row?.id) || 0, body: message, at: new Date().toISOString(), mine: true, creator: Number(w.account_id) === me, likes: 0, liked: false, creatorLiked: false, disliked: false, parentId, replies: [], person: { id: me, name: viewer.name || '', username: viewer.username || '', avatar: mediaUrl(viewer.avatar_url || ''), verified: Boolean(Number(viewer.verified)) } } });
+    return reply({ comment: { id: Number(row?.id) || 0, body: message, at: new Date().toISOString(), mine: true, creator: Number(w.account_id) === me, likes: 0, liked: false, creatorLiked: false, disliked: false, parentId, replies: [], person: (await faces([me]))(me) } });
   }
   const commentLikeX = path.match(/^\/api\/app\/w\/comments\/(\d+)\/like$/);
   if (commentLikeX && (method === 'POST' || method === 'DELETE')) {
@@ -403,6 +542,54 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ ok: true });
   }
 
+  // Waves settings and privacy, like TikTok's.
+  if (path === '/api/app/w/settings') {
+    if (method === 'GET') return reply({ settings: (await settingsOf([me]))(me) });
+    if (method === 'PATCH') {
+      const data = await body(request);
+      const pick = (v, list) => (list.includes(v) ? v : undefined);
+      const row = { account_id: me, updated_at: new Date().toISOString() };
+      if (data.private !== undefined) row.private = Boolean(data.private);
+      for (const k of ['comments', 'mentions', 'messages', 'duets']) { const v = pick(data[k], ['everyone', 'followers', 'none', 'off']); if (v) row[k] = v === 'none' && k === 'comments' ? 'off' : v; }
+      if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
+      if (data.show_liked !== undefined) row.show_liked = Boolean(data.show_liked);
+      if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
+      if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
+      await db.upsert('app_wave_settings', [row], { onConflict: 'account_id', returning: false });
+      return reply({ settings: (await settingsOf([me]))(me) });
+    }
+  }
+  // Activity, like TikTok's inbox: likes and comments on your waves, replies, mentions, new followers.
+  if (path === '/api/app/w/activity' && method === 'GET') {
+    const since = new Date(Date.now() - 45 * 864e5).toISOString();
+    const mine = (await db.select('app_waves', 'select=id,poster_path,video_path,kind&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=300').catch(() => [])) || [];
+    const ids = nums(mine, 'id');
+    const W = new Map(mine.map((w) => [Number(w.id), w]));
+    const myComments = (await db.select('app_wave_comments', 'select=id&account_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => [])) || [];
+    const uname = String(viewer.username || '').toLowerCase();
+    const [likes, comments, replies, follows, mentions] = await Promise.all([
+      ids.length ? db.select('app_wave_likes', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=150').then((r) => r || []).catch(() => []) : [],
+      ids.length ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,parent_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=150').then((r) => r || []).catch(() => []) : [],
+      myComments.length ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,parent_id,created_at&parent_id=in.(' + nums(myComments, 'id').join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
+      db.select('app_people_follows', 'select=follower_id,created_at&followee_id=eq.' + me + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []),
+      uname ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,created_at&body=ilike.' + encodeURIComponent('*@' + uname + '*') + '&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=60').then((r) => r || []).catch(() => []) : [],
+    ]);
+    const people = [...nums(likes, 'account_id'), ...nums(comments, 'account_id'), ...nums(replies, 'account_id'), ...nums(follows, 'follower_id'), ...nums(mentions, 'account_id')];
+    const face = await faces(people);
+    const f = await myFollows();
+    const cover = (id) => { const w = W.get(Number(id)); return w ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : ''; };
+    const seen = new Set();
+    const items = [
+      ...likes.map((x) => ({ kind: 'like', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
+      ...comments.filter((c) => !c.parent_id).map((x) => ({ kind: 'comment', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id), text: x.body })),
+      ...replies.map((x) => ({ kind: 'reply', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id), text: x.body })),
+      ...mentions.map((x) => ({ kind: 'mention', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: '', text: x.body })),
+      ...follows.map((x) => ({ kind: 'follow', at: x.created_at, person: face(x.follower_id), following: f.people.has(Number(x.follower_id)) })),
+    ].filter((x) => { const k = x.kind + ':' + (x.person?.id || 0) + ':' + (x.waveId || 0) + ':' + (x.text || ''); if (seen.has(k)) return false; seen.add(k); return Boolean(x.person); })
+      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 200);
+    return reply({ items });
+  }
+
   // Waves you saved, or liked.
   if ((path === '/api/app/w/saved' || path === '/api/app/w/liked') && method === 'GET') {
     const saved = (await db.select(path.endsWith('liked') ? 'app_wave_likes' : 'app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
@@ -410,7 +597,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!ids.length) return reply({ waves: [] });
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
     const order = new Map(ids.map((x, i) => [x, i]));
-    return reply({ waves: await shape(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id)))) });
+    return reply({ waves: await shape(await visible(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))))) });
   }
 
   // Posting: the phone asks where to send the video (and its cover picture), sends them straight to
@@ -454,13 +641,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const row = {
       kind: photo ? 'photo' : 'video', account_id: me, artist_id: artistId, video_path: videoPath, poster_path: posterPath,
-      caption: text(data.caption, 300), track_id: trackId,
+      caption: text(data.caption, 300), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
+    ctx.waitUntil(mentionAlert(row.caption, 'mentioned you in a wave'));
     return reply({ wave: (await shape([w]))[0] });
   }
 
@@ -475,7 +663,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const data = await body(request);
     const patch = {};
-    if (data.caption !== undefined) patch.caption = text(data.caption, 300);
+    if (data.caption !== undefined) { patch.caption = text(data.caption, 300); patch.tags = tagsOf(patch.caption); }
+    if (['everyone', 'followers', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
     if (data.hidden !== undefined) patch.status = data.hidden ? 'hidden' : 'live';
     if (data.poster && new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|heic)$').test(text(data.poster, 200))) patch.poster_path = text(data.poster, 200);
