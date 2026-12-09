@@ -466,7 +466,7 @@ export default function WavePost() {
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T>
         </Press>
       </View>
-      <SoundPicker open={picker} onClose={() => setPicker(false)} onPick={(x) => { setTrack(x); setStart(0); setPicker(false); }} />
+      <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); } }} />
       {editing ? (
         <TextTool start={editing.o} canDelete={editing.index >= 0}
           onDone={(o) => {

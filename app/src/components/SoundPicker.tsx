@@ -1,5 +1,5 @@
 // Pick the trdd a wave plays, like TikTok's sounds: Hot (most used in Waves lately), For You (your
-// likes first), Saved, Recent (what you used), and search. Tap a row to hear it; tap Use to pick it.
+// likes first), Saved, Recent (what you used), and search. A tap picks the sound and plays it.
 // Only LuKa trdds can be picked, so every sound is one the artist agreed to.
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,7 +14,9 @@ import { Cover, Icon, Press, T } from './ui';
 
 type Tab = 'hot' | 'foryou' | 'saved' | 'recent';
 
-export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (track: Track) => void }) {
+/** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
+ *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
+export function SoundPicker({ open, onClose, onPick, selected, quiet }: { open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -43,6 +45,8 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
     return [...liked, ...usable.filter((x) => !seen.has(x.id))].slice(0, 80);
   }, [q, tab, data, saved, usable, account.likes]); // eslint-disable-line react-hooks/exhaustive-deps
   const hear = (x: Track) => {
+    onPick(x);
+    if (quiet) return;
     try {
       if (hearing === x.id) { preview.pause(); setHearing(null); return; }
       preview.replace({ uri: x.audioUrl });
@@ -83,7 +87,7 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
           {!data && tab === 'hot' ? <ActivityIndicator color={colors.muted} style={{ marginTop: 24 }} /> : !rows.length ? (
             <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{tab === 'saved' ? t('noSavedSounds') : t('nothingYet')}</T>
           ) : rows.map((x) => {
-            const on = hearing === x.id;
+            const on = hearing === x.id || selected === x.id;
             const count = Number(data?.counts?.[String(x.id)] || 0);
             return (
               <Press key={x.id} onPress={() => hear(x)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: on ? colors.raised : 'transparent' }}>
@@ -98,12 +102,7 @@ export function SoundPicker({ open, onClose, onPick }: { open: boolean; onClose:
                   <T muted size={12} numberOfLines={1}>{catalog.artistOf(x).name}{count ? ' · ' + short(count) + ' ' + t('wavesWord') : ''}</T>
                 </View>
                 <Press onPress={() => toggleSave(x)} hitSlop={8}><Icon name={saved.includes(x.id) ? 'bookmark' : 'bookmark-outline'} size={22} color={saved.includes(x.id) ? '#facd00' : colors.text} /></Press>
-                {on ? (
-                  // Like TikTok: the scissors on the playing sound take it (then pick where it starts).
-                  <Press onPress={() => { try { preview.pause(); } catch { /* gone */ } setHearing(null); onPick(x); }} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="cut-outline" size={18} color="#fff" />
-                  </Press>
-                ) : null}
+                {on ? <Icon name="checkmark-circle" size={24} color="#fe2c55" /> : null}
               </Press>
             );
           })}
