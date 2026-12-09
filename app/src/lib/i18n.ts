@@ -905,6 +905,8 @@ const words = {
   crop: ['Crop', 'قص الصورة'],
   coverWord: ['Cover', 'الغلاف'],
   postsWord: ['posts', 'منشور'],
+  savedToPhotos: ['Saved to your photos', 'انحفظ في صورك'],
+  commentsOff: ['Comments are off', 'التعليقات موقّفة'],
 } as const;
 
 export type WordKey = keyof typeof words;

@@ -190,6 +190,12 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
               <Press onPress={() => setReplyTo(null)} hitSlop={8}><Icon name="close" size={16} color={colors.muted} /></Press>
             </View>
           ) : null}
+          {/* Quick reactions, like TikTok: one tap puts the emoji in the comment. */}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingTop: 8 }}>
+            {['😂', '😍', '🔥', '😭', '👏', '❤️', '😮', '🥹'].map((e) => (
+              <Press key={e} onPress={() => { setDraft((d) => d + e); input.current?.focus(); }} hitSlop={4} scaleTo={0.8}><T style={{ fontSize: 26 }}>{e}</T></Press>
+            ))}
+          </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
             {account.listener?.artist
               ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />

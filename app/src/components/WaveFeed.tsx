@@ -15,7 +15,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
-import { clock, patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { clock, patchWave, stashWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
 import { WaveOverlays } from './WaveOverlays';
@@ -98,7 +98,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
 const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onMore }: {
   wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: () => void; onMore: () => void;
 }) {
-  const { t, rtl } = useSettings();
+  const { t, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
@@ -132,6 +132,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
   const more = () => onMore();
+  const openPost = () => { stashWave(wave); router.push({ pathname: '/wave-detail', params: { id: String(wave.id) } }); };
   const tap = (e: any) => {
     const now = Date.now();
     const { locationX: x, locationY: y } = e.nativeEvent;
@@ -203,11 +204,18 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {/* Bottom left: name, caption, sound */}
       <View style={{ position: 'absolute', left: 12, right: 84, bottom, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
         <Press onPress={openAuthor} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
-          <T weight="bold" size={16} style={{ color: '#fff' }} numberOfLines={1}>{wave.author.name}</T>
+          <T weight="bold" size={16} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.author.name}</T>
           {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
+          {/* Like TikTok: a Photo mark on photo posts, and when it was posted. */}
+          {wave.kind === 'photo' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)', marginStart: 2 }}>
+              <Icon name="images" size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{t('photoMode')}</T>
+            </View>
+          ) : null}
+          <T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>· {postedAt(wave.at, lang)}</T>
         </Press>
         {wave.title ? <T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={2}>{wave.title}</T> : null}
-        {wave.caption ? <Caption text={wave.caption} /> : null}
+        {wave.caption ? <Caption text={wave.caption} onMore={openPost} /> : null}
         {wave.location || wave.ai ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap' }}>
             {wave.location ? (
@@ -502,12 +510,24 @@ function Heart({ x, y }: { x: number; y: number }) {
   );
 }
 
-function Caption({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const toggleOpen = useCallback(() => setOpen((o) => !o), []);
+/** Two lines of the description; a tap opens the whole post (photos, all the text, comments), like TikTok. */
+function Caption({ text, onMore }: { text: string; onMore: () => void }) {
   return (
-    <Press onPress={toggleOpen}>
-      <RichText text={text} size={14} color="#fff" numberOfLines={open ? 12 : 2} />
+    <Press onPress={onMore}>
+      <RichText text={text} size={14} color="#fff" numberOfLines={2} />
     </Press>
   );
+}
+
+/** "3h", "2d", or the date (12-09), like TikTok. */
+export function postedAt(at: string, lang: string) {
+  const t = new Date(at).getTime();
+  if (!t) return '';
+  const m = Math.max(1, Math.round((Date.now() - t) / 60000));
+  const ar = lang === 'ar';
+  if (m < 60) return ar ? `${m}د` : `${m}m`;
+  if (m < 1440) return ar ? `${Math.round(m / 60)}س` : `${Math.round(m / 60)}h`;
+  if (m < 7 * 1440) return ar ? `${Math.round(m / 1440)}ي` : `${Math.round(m / 1440)}d`;
+  const d = new Date(t);
+  return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
