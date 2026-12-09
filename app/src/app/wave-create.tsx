@@ -153,7 +153,7 @@ function Camera({ t }: { t: (k: any) => string }) {
           </Press>
         </View>
       </View>
-      <SoundPicker open={picker} onClose={() => setPicker(false)} onPick={(x) => { setSound(x); setPicker(false); }} />
+      <SoundPicker open={picker} onClose={() => setPicker(false)} selected={sound?.id} onPick={(x) => setSound(x)} />
     </View>
   );
 }
