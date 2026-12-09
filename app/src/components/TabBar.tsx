@@ -4,7 +4,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -21,8 +21,8 @@ const ICONS: Record<string, [IconName, IconName]> = {
   waves: ['pulse', 'pulse-outline'],
 };
 
-// LuKa Waves: on the web for now; the phones get it with the next app build.
-export const wavesOn = Platform.OS === 'web';
+// LuKa Waves: on the phones and the web.
+export const wavesOn = true;
 
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
