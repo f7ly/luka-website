@@ -886,6 +886,9 @@ const words = {
   preferences: ['Preferences', 'التفضيلات'],
   appSettings: ['App settings', 'إعدادات التطبيق'],
   login: ['Login', 'الدخول'],
+  closeFriends: ['Close friends', 'الأصدقاء المقربين'],
+  visFriendsHint: ['Only people on your Close friends list', 'بس اللي في قائمة المقربين'],
+  friendsCanView: ['Close friends can view this post', 'المقربين بس يشوفونه'],
 } as const;
 
 export type WordKey = keyof typeof words;

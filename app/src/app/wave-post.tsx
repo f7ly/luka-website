@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
 import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
-import { LocationPicker, Sheet } from '../components/WaveSheets';
+import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
@@ -61,7 +61,7 @@ export default function WavePost() {
   const [title, setTitle] = useState(d?.title || '');
   const [caption, setCaption] = useState(d?.caption ?? String(params.caption || ''));
   const [location, setLocation] = useState(d?.location || '');
-  const [visibility, setVisibility] = useState<'everyone' | 'followers' | 'me'>(d?.visibility || 'everyone');
+  const [visibility, setVisibility] = useState<'everyone' | 'followers' | 'friends' | 'me'>(d?.visibility || 'everyone');
   const [comments, setComments] = useState(d?.allowComments ?? true);
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
@@ -266,8 +266,8 @@ export default function WavePost() {
   const shape = media[0];
   const tall = shape.height >= shape.width * 1.6 || !shape.width;
   const coverUri = cover || (isPhoto ? photos[0].uri : null);
-  const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : t('onlyYouCanView');
-  const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : 'lock-closed-outline';
+  const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : visibility === 'friends' ? t('friendsCanView') : t('onlyYouCanView');
+  const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : visibility === 'friends' ? 'star-outline' : 'lock-closed-outline';
   const row = (icon: any, label: string, value: string, onPress: () => void) => (
     <Press onPress={onPress} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
       <Icon name={icon} size={21} />
@@ -367,13 +367,7 @@ export default function WavePost() {
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
         </Sheet>
         <Sheet open={sheet === 'visibility'} onClose={() => setSheet('')} title={t('whoCanWatch')}>
-          {([['everyone', t('everyone'), 'earth-outline'], ['followers', t('followersOnly'), 'people-outline'], ['me', t('onlyMe'), 'lock-closed-outline']] as const).map(([k, label, icon]) => (
-            <Press key={k} onPress={() => { setVisibility(k); setSheet(''); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
-              <Icon name={icon} size={21} />
-              <T weight="medium" size={15} style={{ flex: 1 }}>{label}</T>
-              <Icon name={visibility === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={visibility === k ? '#fe2c55' : colors.faint} />
-            </Press>
-          ))}
+          <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
         </Sheet>
         <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
           {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (

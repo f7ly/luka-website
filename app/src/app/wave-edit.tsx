@@ -13,7 +13,7 @@ import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { oneWave, patchWave, stashedWave, type Wave } from '../lib/waves';
 
-type Vis = 'everyone' | 'followers' | 'me';
+type Vis = 'everyone' | 'followers' | 'friends' | 'me';
 
 export default function WaveEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -60,8 +60,8 @@ export default function WaveEdit() {
   };
 
   if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
-  const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : t('onlyYouCanView');
-  const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : 'lock-closed-outline';
+  const visLabel = visibility === 'everyone' ? t('everyoneCanView') : visibility === 'followers' ? t('followersCanView') : visibility === 'friends' ? t('friendsCanView') : t('onlyYouCanView');
+  const visIcon = visibility === 'everyone' ? 'earth-outline' : visibility === 'followers' ? 'people-outline' : visibility === 'friends' ? 'star-outline' : 'lock-closed-outline';
   const row = (icon: any, label: string, value: string, onPress: () => void) => (
     <Press onPress={onPress} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
       <Icon name={icon} size={21} />

@@ -23,7 +23,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const [caption, setCaption] = useState('');
   const [reporting, setReporting] = useState(false);
   const [privacy, setPrivacy] = useState(false);
-  const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
+  const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
   const y = useSharedValue(400);
   useEffect(() => {
     if (wave) { setShown(true); setEditing(false); setReporting(false); setPrivacy(false); setCaption(wave.caption); y.value = 400; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }); }

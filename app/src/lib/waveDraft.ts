@@ -11,7 +11,7 @@ export type Media = { uri: string; type: 'video' | 'photo'; width: number; heigh
 export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number };
 export type Draft = {
   id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
-  title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'me'; allowComments: boolean;
+  title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
 };
 
