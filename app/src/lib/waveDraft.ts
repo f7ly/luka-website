@@ -5,7 +5,9 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 /** The camera and in-app gallery need the parts added in 1.7.0; older builds use the system picker. */
-export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
+// Off on this app version: build 1.7.0 (24) shipped without the camera permission text, so iOS closes the
+// app when the camera is opened. The next build turns it back on.
+export const cameraReady = false && Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
 
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
 export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline'; size: number };
@@ -24,6 +26,22 @@ export const takeHandOver = () => { const m = pending; pending = null; return m;
 export const hasHandOver = () => Boolean(pending || pendingDraft);
 /** Where making a wave starts: the camera in the app, or the photo library on builds without it. */
 export const createPath = () => (cameraReady ? '/wave-create' : '/wave-post');
+
+/** Making a wave: first the system asks for the camera, microphone and photos (each once), then the
+ *  camera opens — or the gallery when the camera was refused. Builds without the camera use the library. */
+export async function startWave(go: (to: any) => void, params: Record<string, string> = {}) {
+  if (!cameraReady) { go({ pathname: '/wave-post', params }); return; }
+  let camera = false;
+  try {
+    const { Camera } = require('expo-camera');
+    const ML = require('expo-media-library/legacy');
+    const cam = await Camera.requestCameraPermissionsAsync();
+    camera = Boolean(cam?.granted);
+    if (camera) await Camera.requestMicrophonePermissionsAsync().catch(() => null);
+    await ML.requestPermissionsAsync(false, ['photo', 'video']).catch(() => null);
+  } catch { /* asked again on the screen */ }
+  go({ pathname: camera ? '/wave-create' : '/wave-gallery', params });
+}
 export const takeDraft = () => { const d = pendingDraft; pendingDraft = null; return d; };
 
 const KEY = 'luka.waveDrafts';

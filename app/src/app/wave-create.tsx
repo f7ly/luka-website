@@ -102,7 +102,7 @@ function Camera({ t }: { t: (k: any) => string }) {
   const modes: [Mode, string][] = [['60', '60s'], ['15', '15s'], ['photo', t('photoMode')]];
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} enableTorch={flash && mode !== 'photo' && recording} mode={mode === 'photo' ? 'picture' : 'video'} videoQuality="1080p" mirror={facing === 'front'} mute={!mic?.granted} />
+      <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted} />
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center' }}>
         {recording ? <View style={{ width: 44 }} /> : <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />}
         <View style={{ flex: 1, alignItems: 'center' }}>
