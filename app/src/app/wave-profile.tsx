@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
+import { followPerson } from '../lib/people';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
@@ -49,7 +50,7 @@ export default function WaveProfile() {
     setData({ ...data, author: { ...a, following: on }, stats: { ...data.stats, followers: Math.max(0, data.stats.followers + (on ? 1 : -1)) } });
     try {
       if (a.artistId) { if (account.isFollowing(a.artistId) !== on) await account.toggleFollow(a.artistId); }
-      else await api(`/api/app/people/${a.id}/follow`, { method: on ? 'PUT' : 'DELETE', token: account.token });
+      else await followPerson(a.id, on, account.token);
     } catch { load(); }
   };
   const share = () => {

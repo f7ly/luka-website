@@ -34,7 +34,7 @@ export default function Gift() {
     if (!term) { setPeople([]); return; }
     setBusy(true);
     const timer = setTimeout(() => {
-      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(term)).then((r) => setPeople((r.people || []).filter((p) => p.id !== account.listener?.id))).catch(() => setPeople([])).finally(() => setBusy(false));
+      api<{ people: Person[] }>('/api/app/people?q=' + encodeURIComponent(term), { token: account.token }).then((r) => setPeople((r.people || []).filter((p) => p.id !== account.listener?.id))).catch(() => setPeople([])).finally(() => setBusy(false));
     }, 250);
     return () => clearTimeout(timer);
   }, [q, account.listener?.id]);
