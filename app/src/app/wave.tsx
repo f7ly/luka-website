@@ -44,7 +44,7 @@ export default function WaveScreen() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {waves ? (
         <WaveFeed waves={waves} height={height} startIndex={start} focused={focused} bottomInset={insets.bottom}
-          onRemoved={(x) => setWaves((l) => (l || []).filter((w) => w.id !== x))}
+          onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       ) : (
         <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />

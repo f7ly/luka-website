@@ -18,6 +18,7 @@ import { useSettings } from '../lib/settings';
 import { patchWave, reportShare, reportView, short, subscribeWaves, toggle, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { WaveComments } from './WaveComments';
+import { WaveMore } from './WaveMore';
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
 // sound" pill, and one tap turns sound on for the rest.
@@ -46,6 +47,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const height = given || screen;
   const [active, setActive] = useState(startIndex);
   const [comments, setComments] = useState<Wave | null>(null);
+  const [more, setMore] = useState<Wave | null>(null);
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
   const onViewable = useRef(({ viewableItems }: { viewableItems: any[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
@@ -62,7 +64,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         keyExtractor={(w) => String(w.id)}
         renderItem={({ item, index }) => (
           <WavePage wave={item} width={width} height={height} active={focused && index === active} near={Math.abs(index - active) <= 1}
-            bottomInset={bottomInset} onComments={() => setComments(item)} onRemoved={onRemoved} />
+            bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
         )}
         pagingEnabled
         snapToInterval={height}
@@ -81,12 +83,13 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         removeClippedSubviews
       />
       <WaveComments wave={comments} onClose={() => setComments(null)} />
+      <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={onRemoved} />
     </View>
   );
 }
 
-const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onRemoved }: {
-  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: () => void; onRemoved?: (id: number) => void;
+const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onMore }: {
+  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: () => void; onMore: () => void;
 }) {
   const { t, rtl } = useSettings();
   const account = useAccount();
@@ -121,26 +124,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     else await api(`/api/app/people/${wave.author.id}/follow`, { method: 'PUT', token: account.token }).catch(() => {});
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
-  const more = () => {
-    const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
-    if (wave.mine) options.push({ text: t('deleteWave'), style: 'destructive', onPress: () => Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); onRemoved?.(wave.id); } }]) });
-    else {
-      options.push({ text: t('notInterested'), onPress: () => { toggle(wave.id, 'not-interested', true, account.token); onRemoved?.(wave.id); } });
-      options.push({ text: t('reportWave'), style: 'destructive', onPress: () => {
-        const send = (reason: string) => { api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {}); Alert.alert(t('reportSent')); };
-        Alert.alert(t('reportWave'), t('reportWhat'), [
-          { text: t('reportSpam'), onPress: () => send('spam') },
-          { text: t('reportAbuse'), onPress: () => send('abuse') },
-          { text: t('reportNudity'), onPress: () => send('nudity') },
-          { text: t('reportOther'), onPress: () => send('other') },
-          { text: t('cancel'), style: 'cancel' },
-        ]);
-      } });
-    }
-    options.push({ text: t('cancel'), style: 'cancel' });
-    if (!account.token) { signIn(); return; }
-    Alert.alert('', undefined, options);
-  };
+  const more = () => onMore();
   const tap = (e: any) => {
     const now = Date.now();
     const { locationX: x, locationY: y } = e.nativeEvent;
@@ -168,7 +152,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
       ) : null}
-      <Pressable onPress={tap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      <Pressable onPress={tap} onLongPress={more} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
         {!heard && active ? (
