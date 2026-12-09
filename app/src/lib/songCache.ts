@@ -25,7 +25,10 @@ export const songCacheReady: Promise<void> = (async () => {
     const info = await FS.getInfoAsync(DIR);
     if (!info.exists) await FS.makeDirectoryAsync(DIR, { intermediates: true });
     used = JSON.parse((await AsyncStorage.getItem(USED_KEY)) || '{}');
-    for (const file of await FS.readDirectoryAsync(DIR)) if (!file.endsWith('.part')) local.set(file, DIR + file);
+    for (const file of await FS.readDirectoryAsync(DIR)) {
+      if (file.endsWith('.part')) FS.deleteAsync(DIR + file, { idempotent: true }).catch(() => {});
+      else local.set(file, DIR + file);
+    }
   } catch { /* no cache this time */ }
 })();
 
@@ -104,13 +107,19 @@ const downloaded = new Map<string, string>();
 const downloadListeners = new Set<() => void>();
 let downloadVersion = 0;
 const changed = () => { downloadVersion++; downloadListeners.forEach((l) => l()); };
+const isWeb = (u: string) => /^https?:/.test(u || '');
+const drop = (file: string) => FS.deleteAsync(file, { idempotent: true }).catch(() => {});
 
 export const downloadsReady: Promise<void> = (async () => {
   if (!SAVED_DIR) return;
   try {
     const info = await FS.getInfoAsync(SAVED_DIR);
     if (!info.exists) await FS.makeDirectoryAsync(SAVED_DIR, { intermediates: true });
-    for (const file of await FS.readDirectoryAsync(SAVED_DIR)) if (!file.endsWith('.part')) downloaded.set(file, SAVED_DIR + file);
+    for (const file of await FS.readDirectoryAsync(SAVED_DIR)) {
+      // A half file left by a download that was stopped: removed, it starts over when asked again.
+      if (file.endsWith('.part')) drop(SAVED_DIR + file);
+      else downloaded.set(file, SAVED_DIR + file);
+    }
     changed();
   } catch { /* no downloads this time */ }
 })();
@@ -127,40 +136,123 @@ export function onDownloadChange(next: typeof hooks) { hooks = next; }
 /** The signed-in account's downloads (file names). */
 export const ownedNames = () => (owned ? [...owned] : []);
 export const hasFile = (url: string) => Boolean(url && downloaded.has(nameOf(url)));
+/** The phone has this song (downloaded or in the quick cache): it plays with no network. */
+export const onPhone = (url: string) => Boolean(url && (downloaded.has(nameOf(url)) || local.has(nameOf(url))));
 
 export const downloadsSupported = Boolean(SAVED_DIR);
 export const isDownloaded = (url: string) => Boolean(url && downloaded.has(nameOf(url)) && (!owned || owned.has(nameOf(url))));
 export const subscribeDownloads = (l: () => void) => { downloadListeners.add(l); return () => { downloadListeners.delete(l); }; };
 export const downloadsVersion = () => downloadVersion;
 
-/** Downloads songs for listening with no network (one after another, even with Data Saver). */
+// The queue: two songs at a time, each saved under a temporary name and moved when complete and
+// checked, so a half or broken file is never played. Asking twice for the same song waits for the one
+// download. Stops when the phone is nearly full.
+const MIN_FREE = 300 * 1024 * 1024;
+const MIN_SIZE = 16 * 1024;
+type Job = { url: string; name: string };
+const queue: Job[] = [];
+const pending = new Map<string, Promise<boolean>>();
+const settle = new Map<string, (ok: boolean) => void>();
+const progress = new Map<string, number>();
+const tasks = new Map<string, any>();
+const dropped = new Set<string>();
+let active = 0;
+let problem: '' | 'space' = '';
+
+/** Why the last downloads stopped, if they did ('space': the phone is nearly full). */
+export const downloadProblem = () => problem;
+
+/** A song's download, for its row: 'done', 'wait' (in line), a number 0–9 (saving, tenths) or ''. */
+export function downloadMark(url: string): string {
+  if (!url) return '';
+  const name = nameOf(url);
+  if (downloaded.has(name) && (!owned || owned.has(name))) return 'done';
+  if (!pending.has(name)) return '';
+  const part = progress.get(name);
+  return part === undefined ? 'wait' : String(Math.min(9, Math.floor(part * 10)));
+}
+
+function finish(name: string, ok: boolean) {
+  pending.delete(name);
+  progress.delete(name);
+  tasks.delete(name);
+  settle.get(name)?.(ok);
+  settle.delete(name);
+  changed();
+}
+
+function enqueue(url: string): Promise<boolean> {
+  const name = nameOf(url);
+  const had = pending.get(name);
+  if (had) return had;
+  dropped.delete(name);
+  const waiting = new Promise<boolean>((resolve) => settle.set(name, resolve));
+  pending.set(name, waiting);
+  queue.push({ url, name });
+  pumpSaved();
+  return waiting;
+}
+
+function pumpSaved() {
+  while (active < 2 && queue.length) {
+    const job = queue.shift()!;
+    active++;
+    saveOne(job).then((ok) => { active--; finish(job.name, ok); pumpSaved(); });
+  }
+}
+
+async function saveOne({ url, name }: Job): Promise<boolean> {
+  if (downloaded.has(name)) return true;
+  if (dropped.has(name) || problem === 'space') return false;
+  const part = SAVED_DIR + name + '.part';
+  try {
+    const free = await (FS.getFreeDiskStorageAsync?.() ?? Promise.resolve(Infinity)).catch(() => Infinity);
+    if (typeof free === 'number' && free < MIN_FREE) { problem = 'space'; return false; }
+    const quick = local.get(name);
+    if (quick) await FS.copyAsync({ from: quick, to: part });
+    else {
+      let last = 0;
+      const task = FS.createDownloadResumable(url, part, {}, (p: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => {
+        const total = p.totalBytesExpectedToWrite;
+        const now = Date.now();
+        if (!total || total <= 0 || now - last < 300) return;
+        last = now;
+        const before = progress.get(name);
+        const next = p.totalBytesWritten / total;
+        progress.set(name, next);
+        if (before === undefined || Math.floor(before * 10) !== Math.floor(next * 10)) changed();
+      });
+      tasks.set(name, task);
+      progress.set(name, 0);
+      changed();
+      const res = await task.downloadAsync();
+      if (!res || !(res.status === 200 || res.status === 206)) { await drop(part); return false; }
+    }
+    const info = await FS.getInfoAsync(part, { size: true });
+    if (!info?.exists || (info.size ?? 0) < MIN_SIZE || dropped.has(name)) { await drop(part); return false; }
+    await FS.moveAsync({ from: part, to: SAVED_DIR + name });
+    downloaded.set(name, SAVED_DIR + name);
+    return true;
+  } catch {
+    await drop(part);
+    return false;
+  }
+}
+
+/** Downloads songs for listening with no network (even with Data Saver). Resolves with how many are on the phone. */
 export async function downloadSongs(urls: string[], onProgress?: (done: number, total: number) => void, quiet = false) {
   if (!SAVED_DIR) return 0;
   await downloadsReady;
-  const wanted = urls.filter((u) => /^https?:/.test(u));
+  const wanted = urls.filter(isWeb);
   if (owned) wanted.forEach((u) => owned!.add(nameOf(u)));
   if (!quiet && wanted.length) hooks.add?.(wanted);
+  problem = '';
+  const seen = new Set<string>();
+  const todo = wanted.filter((u) => { const name = nameOf(u); if (seen.has(name) || downloaded.has(name)) return false; seen.add(name); return true; });
   changed();
-  const todo = urls.filter((u) => /^https?:/.test(u) && !downloaded.has(nameOf(u)));
   let done = 0;
-  for (const url of todo) {
-    const name = nameOf(url);
-    try {
-      // Already kept in the quick cache: copied, not downloaded again.
-      const quick = local.get(name);
-      if (quick) await FS.copyAsync({ from: quick, to: SAVED_DIR + name });
-      else {
-        const res = await FS.downloadAsync(url, SAVED_DIR + name + '.part');
-        if (!(res?.status === 200 || res?.status === 206)) { await FS.deleteAsync(SAVED_DIR + name + '.part', { idempotent: true }); continue; }
-        await FS.moveAsync({ from: SAVED_DIR + name + '.part', to: SAVED_DIR + name });
-      }
-      downloaded.set(name, SAVED_DIR + name);
-      changed();
-    } catch { /* skipped; can be tried again */ }
-    done++;
-    onProgress?.(done, todo.length);
-  }
-  return done;
+  const results = await Promise.all(todo.map((url) => enqueue(url).then((ok) => { done++; onProgress?.(done, todo.length); return ok; })));
+  return results.filter(Boolean).length;
 }
 
 export async function removeDownloads(urls: string[]) {
@@ -168,11 +260,56 @@ export async function removeDownloads(urls: string[]) {
   for (const url of urls) {
     const name = nameOf(url);
     owned?.delete(name);
+    // Still in line or on its way: stopped.
+    const at = queue.findIndex((job) => job.name === name);
+    if (at >= 0) { queue.splice(at, 1); finish(name, false); }
+    if (pending.has(name)) { dropped.add(name); tasks.get(name)?.cancelAsync?.().catch?.(() => {}); }
     if (!downloaded.has(name)) continue;
     downloaded.delete(name);
-    await FS.deleteAsync(SAVED_DIR + name, { idempotent: true }).catch(() => {});
+    await drop(SAVED_DIR + name);
   }
   changed();
 }
+
+/** Every download on the phone removed (all accounts' files: they are shared). */
+export async function removeAllDownloads() {
+  const urls = [...downloaded.keys()].map((name) => SAVED_DIR + name);
+  queue.splice(0).forEach((job) => finish(job.name, false));
+  pending.forEach((_, name) => { dropped.add(name); tasks.get(name)?.cancelAsync?.().catch?.(() => {}); });
+  if (owned?.size) hooks.remove?.([...owned]);
+  owned?.clear();
+  downloaded.clear();
+  await Promise.all(urls.map(drop));
+  changed();
+}
+
+/** Room the songs take on the phone, in bytes: downloads, and the quick cache. */
+export async function songSpace(): Promise<{ downloads: number; count: number; cache: number }> {
+  const sizeOf = async (files: string[]) => {
+    let total = 0;
+    for (const file of files) {
+      const info = await FS.getInfoAsync(file, { size: true }).catch(() => null);
+      total += info?.size || 0;
+    }
+    return total;
+  };
+  if (!FS) return { downloads: 0, count: 0, cache: 0 };
+  await downloadsReady;
+  return {
+    downloads: await sizeOf([...downloaded.values()]),
+    count: downloaded.size,
+    cache: await sizeOf([...local.values()]),
+  };
+}
+
+/** The quick cache emptied (downloads stay). */
+export async function clearSongCache() {
+  const files = [...local.values()];
+  local.clear();
+  used = {};
+  saveUsed();
+  await Promise.all(files.map(drop));
+}
+
 export const downloadedNames = () => [...downloaded.keys()];
 export const nameOfSong = nameOf;

@@ -1,5 +1,6 @@
 // Settings and privacy, laid out like Spotify's: two quick tiles, then one row per part,
 // each opening its own page, and signing out at the bottom.
+import { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
@@ -11,6 +12,7 @@ import type { IconName } from '../components/icons';
 import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
+import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
 
 type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'devices' | 'storage' | 'about';
@@ -40,6 +42,11 @@ export default function SettingsScreen() {
   const me = account.listener;
   // One screen for the list and for each part of it, like Spotify: /settings, then /settings?part=account.
   const { part } = useLocalSearchParams<{ part?: Part }>();
+  // Room the songs take, shown on the storage page (counted when it opens).
+  const [space, setSpace] = useState<{ downloads: number; count: number; cache: number } | null>(null);
+  const countSpace = () => { songSpace().then(setSpace).catch(() => {}); };
+  useEffect(() => { if (part === 'storage') countSpace(); }, [part]);
+  const size = (bytes: number) => (bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(0, Math.round(bytes / 1e6)) + ' MB');
 
   const item = ({ icon, label, hint, onPress, danger, right }: { icon?: IconName; label: string; hint?: string; onPress?: () => void; danger?: boolean; right?: React.ReactNode }) => (
     <Press onPress={onPress} disabled={!onPress} scaleTo={0.985} style={[row, { gap: 16, paddingVertical: 13 }]}>
@@ -178,6 +185,12 @@ export default function SettingsScreen() {
           {switchRow(t('dataSaver'), t('dataSaverHint'), settings.flags.dataSaver, (on) => settings.setFlag('dataSaver', on))}
           {note(t('dataSaverMore'))}
           {group(t('storage'))}
+          {downloadsSupported && valueRow(t('downloadsSpace'), space ? t('songsCount', { n: space.count }) + ' · ' + size(space.downloads) : '…')}
+          {downloadsSupported && space && space.count > 0 && item({ label: t('removeAllDownloads'), danger: true, onPress: () => Alert.alert(t('removeAllDownloads'), t('removeAllDownloadsAsk'), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('remove'), style: 'destructive', onPress: async () => { await removeAllDownloads(); countSpace(); } },
+          ]) })}
+          {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); countSpace(); Alert.alert(t('cleared')); })}
           {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
         </>
       );

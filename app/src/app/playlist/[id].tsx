@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, Share, View } from 'react-native';
 import { ListHeader } from '../../components/ListHeader';
-import { Page } from '../../components/Page';
+import { Page, useGrowing } from '../../components/Page';
 import { askName, useTrackMenu } from '../../components/TrackMenu';
 import { TrackRow } from '../../components/TrackRow';
 import { Cover, Icon, Press, T, useRow } from '../../components/ui';
@@ -24,6 +24,7 @@ export default function PlaylistScreen() {
   const ids = liked ? account.likes : playlist?.items ?? [];
   const list = ids.map((x) => catalog.byId(x)).filter((item): item is Track => Boolean(item));
   const row = useRow();
+  const grow = useGrowing(list.length);
   // Like Spotify: songs to add under the playlist, from the same artists first, with a Refresh button.
   const [round, setRound] = useState(0);
   const suggestions = useMemo(() => {
@@ -69,7 +70,7 @@ export default function PlaylistScreen() {
   };
 
   return (
-    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'}>
+    <Page inTabs={false} top={false} pullColor={colors.dark ? '#2a2c31' : '#dcdde1'} onNearEnd={grow.more}>
       <ListHeader
         title={liked ? t('liked') : playlist?.name ?? ''}
         subtitle={[playlist?.mine === false && playlist.owner ? t('collabBy', { name: playlist.owner.name || '@' + playlist.owner.username }) : '', playlist?.collab ? t('collabPeople', { n: playlist.people || 1 }) : '', t('tracks', { n: list.length })].filter(Boolean).join(' · ')}
@@ -82,10 +83,10 @@ export default function PlaylistScreen() {
         ) : undefined}
         actions={playlist ? <Press onPress={manage} hitSlop={10}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press> : null}
       />
-      {list.length ? list.map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={(item) => menu.open(item, { playlistId: playlist?.id })} />)
+      {list.length ? list.slice(0, grow.shown).map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={(item) => menu.open(item, { playlistId: playlist?.id })} />)
         : !playlist ? <View style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></View> : null}
 
-      {playlist && suggestions.length ? (
+      {playlist && suggestions.length && grow.shown >= list.length ? (
         <View style={{ marginTop: 22 }}>
           <View style={{ paddingHorizontal: 16, marginBottom: 6, gap: 2 }}>
             <T weight="bold" size={19}>{t('recommendedSongs')}</T>
