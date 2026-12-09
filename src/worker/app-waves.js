@@ -157,6 +157,48 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ wave: (await shape([w]))[0] });
   }
 
+  // A Waves profile, like TikTok's: picture, name, @username, Following / Followers / Likes, bio,
+  // their waves, and (on your own) the waves you liked.
+  const profX = path.match(/^\/api\/app\/w\/profile\/(person|artist)\/(\d+)$/);
+  if (profX && method === 'GET') {
+    const id = Number(profX[2]);
+    let author; let accountId = 0; let artistId = 0;
+    if (profX[1] === 'artist') {
+      const a = ((await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+      if (!a) return fail('Not found.', 404);
+      artistId = id; accountId = Number(a.account_id) || 0;
+      author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), bio: a.bio || '' };
+    } else {
+      const p = ((await db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+      if (!p) return fail('Not found.', 404);
+      accountId = id;
+      author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), bio: p.bio || '' };
+    }
+    const mine = Boolean(me && accountId === me);
+    const filter = artistId ? 'artist_id=eq.' + artistId : 'account_id=eq.' + accountId + '&artist_id=is.null';
+    const cnt = (table, q) => db.count(table, 'select=*&' + q).catch(() => 0);
+    const [rows, followers, followingP, followingA, iFollow, liked] = await Promise.all([
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      artistId ? cnt('app_follows', 'artist_id=eq.' + artistId) : cnt('app_people_follows', 'followee_id=eq.' + accountId),
+      accountId ? cnt('app_people_follows', 'follower_id=eq.' + accountId) : Promise.resolve(0),
+      accountId ? cnt('app_follows', 'listener_id=eq.' + accountId) : Promise.resolve(0),
+      me && !mine ? (artistId
+        ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + artistId).then((r) => (r || []).length > 0).catch(() => false)
+        : db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + accountId).then((r) => (r || []).length > 0).catch(() => false)) : Promise.resolve(false),
+      mine ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : Promise.resolve([]),
+    ]);
+    const likedIds = nums(liked, 'wave_id');
+    const likedRows = likedIds.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + likedIds.join(',') + ')').catch(() => [])) || []) : [];
+    const order = new Map(likedIds.map((x, i) => [x, i]));
+    likedRows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id)));
+    const likes = rows.filter((w) => w.status === 'live').reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
+    return reply({
+      author: { ...author, following: Boolean(iFollow) }, mine,
+      stats: { following: Number(followingP) + Number(followingA), followers: Number(followers), likes },
+      waves: await shape(rows), liked: await shape(likedRows),
+    });
+  }
+
   // Someone's waves (their profile), an artist page's, or the waves using a trdd (its sound page).
   const listX = path.match(/^\/api\/app\/w\/(person|artist|sound)\/(\d+)$/);
   if (listX && method === 'GET') {
@@ -278,9 +320,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ ok: true });
   }
 
-  // Waves you saved.
-  if (path === '/api/app/w/saved' && method === 'GET') {
-    const saved = (await db.select('app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+  // Waves you saved, or liked.
+  if ((path === '/api/app/w/saved' || path === '/api/app/w/liked') && method === 'GET') {
+    const saved = (await db.select(path.endsWith('liked') ? 'app_wave_likes' : 'app_wave_saves', 'select=wave_id&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
     const ids = nums(saved, 'wave_id');
     if (!ids.length) return reply({ waves: [] });
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];

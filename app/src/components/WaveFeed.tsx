@@ -120,11 +120,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     if (wave.author.artistId) { if (!account.isFollowing(wave.author.artistId)) await account.toggleFollow(wave.author.artistId).catch(() => {}); }
     else await api(`/api/app/people/${wave.author.id}/follow`, { method: 'PUT', token: account.token }).catch(() => {});
   };
-  const openAuthor = () => {
-    if (wave.author.id === Number(account.listener?.id)) router.push('/profile');
-    else if (wave.author.artistId) router.push({ pathname: '/artist', params: { id: String(wave.author.artistId) } });
-    else router.push({ pathname: '/person', params: { id: String(wave.author.id) } });
-  };
+  const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
   const more = () => {
     const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
     if (wave.mine) options.push({ text: t('deleteWave'), style: 'destructive', onPress: () => Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); onRemoved?.(wave.id); } }]) });
@@ -168,7 +164,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={tall ? 'cover' : 'contain'} barBottom={bottomInset} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={tall ? 'cover' : 'contain'} />
       ) : null}
@@ -232,7 +228,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
 });
 
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain' }) {
+function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
   const account = useAccount();
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
@@ -288,6 +284,12 @@ function WaveVideo({ wave, track, active, paused, fit }: { wave: Wave; track: an
     <>
       {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      {/* How far into the wave, a thin line at the bottom like TikTok. */}
+      {active && wave.duration ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
+          <View style={{ width: `${Math.min(100, Math.max(0, ((Number(time?.currentTime) || 0) / wave.duration) * 100))}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
+        </View>
+      ) : null}
     </>
   );
 }

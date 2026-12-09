@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Press, T, GlassIcon } from '../../components/ui';
+import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { useAccount } from '../../lib/account';
 import { usePlayer } from '../../lib/player';
@@ -73,6 +73,13 @@ export default function WavesTab() {
       <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 22 }}>
         {header('following', t('followingTab'))}
         {header('foryou', t('forYou'))}
+        {/* Your own Waves profile, top left. */}
+        {account.listener ? (
+          <Press onPress={() => router.push({ pathname: '/wave-profile', params: account.asArtist && account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) } })}
+            style={{ position: 'absolute', left: 14, top: -4, width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: '#fff', overflow: 'hidden' }}>
+            <Avatar name={account.asArtist && account.listener.artist ? account.listener.artist.name : account.listener.name} uri={(account.asArtist && account.listener.artist ? account.listener.artist.avatar : account.listener.avatar) || undefined} size={33} />
+          </Press>
+        ) : null}
         <View style={{ position: 'absolute', right: 14, top: -4 }}>
           <GlassIcon icon="add" size={36} iconSize={22} onPress={() => (account.token ? router.push('/wave-post') : router.push('/account'))} label={t('postWave')} />
         </View>
