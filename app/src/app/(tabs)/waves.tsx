@@ -67,7 +67,7 @@ export default function WavesTab() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <WaveFeed key={tab} waves={lists[tab]} height={height} focused={focused} loading={loading} bottomInset={bottomInset}
-        onEnd={() => load(tab, true)} onRemoved={remove}
+        onEnd={() => load(tab, true)} onRemoved={remove} onRefresh={() => load(tab)}
         empty={
           <View style={{ alignItems: 'center', gap: 12 }}>
             <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{tab === 'following' ? (needSignIn ? t('signInForFollowing') : t('noFollowingWaves')) : t('noWavesYet')}</T>

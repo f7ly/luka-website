@@ -902,6 +902,9 @@ const words = {
   resetTrim: ['Reset trim', 'رجّع القص'],
   viewsWord: ['views', 'مشاهدة'],
   selectMultiple: ['Select multiple', 'تحديد متعدد'],
+  crop: ['Crop', 'قص الصورة'],
+  coverWord: ['Cover', 'الغلاف'],
+  postsWord: ['posts', 'منشور'],
 } as const;
 
 export type WordKey = keyof typeof words;

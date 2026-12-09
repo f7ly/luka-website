@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -43,9 +43,12 @@ type Props = {
   /** Space kept at the bottom for the tab bar. */
   bottomInset?: number;
   onRemoved?: (id: number) => void;
+  /** Pull down on the first wave to load fresh ones. */
+  onRefresh?: () => Promise<void> | void;
 };
 
-export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved }: Props) {
+export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh }: Props) {
+  const [refreshing, setRefreshing] = useState(false);
   const { height: screen, width } = useWindowDimensions();
   const height = given || screen;
   const [active, setActive] = useState(startIndex);
@@ -69,6 +72,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
           <WavePage wave={item} width={width} height={height} active={focused && index === active} near={Math.abs(index - active) <= 1}
             bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
         )}
+        refreshControl={onRefresh ? <RefreshControl tintColor="#fff" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
         pagingEnabled
         snapToInterval={height}
         snapToAlignment="start"
@@ -151,7 +155,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const bottom = bottomInset + 14;
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
-      {fit === 'contain' ? <Backdrop uri={wave.poster || (wave.kind === 'photo' ? wave.video : '')} /> : null}
+      {/* Photos sit on plain black, like TikTok; only videos that don't fill the screen get a blurred copy behind. */}
+      {fit === 'contain' && wave.kind !== 'photo' ? <Backdrop uri={wave.poster} /> : null}
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} width={width} height={height} onTap={tap} onLong={more} />
       ) : near ? (
@@ -342,6 +347,7 @@ function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave
 
 /** A photo wave: the picture (drifting in slowly) with its trdd, repeating every few seconds. */
 function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong: () => void }) {
+  const topInset = useSafeAreaInsets().top;
   const account = useAccount();
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
@@ -416,9 +422,10 @@ function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height,
           {list.map((_, i) => <View key={i} style={{ width: i === index ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.45)' }} />)}
         </View>
       ) : null}
-      {active ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: barBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.2)' }}>
-          <View style={{ width: `${Math.min(100, (at / length) * 100)}%`, height: 2, backgroundColor: 'rgba(255,255,255,0.85)' }} />
+      {/* Photos have no progress line (like TikTok): where you are shows as 1/5 instead. */}
+      {list.length > 1 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
+          <T weight="bold" size={12} style={{ color: '#fff' }}>{index + 1}/{list.length}</T>
         </View>
       ) : null}
     </>

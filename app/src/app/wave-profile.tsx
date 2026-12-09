@@ -74,6 +74,8 @@ export default function WaveProfile() {
   const pulled = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => { pulled.value = e.contentOffset.y; });
   const stretch = useAnimatedStyle(() => ({ top: Math.min(0, pulled.value), height: top + 150 + Math.max(0, -pulled.value) }));
+  // The refresh spinner sits over the stretched picture (the system one would be hidden behind it).
+  const spin = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, -pulled.value - 10) / 60) }));
   // Still loading: a spinner, not an empty profile with a Follow button.
   if (!data) {
     return (
@@ -87,7 +89,7 @@ export default function WaveProfile() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={<RefreshControl tintColor="#fff" refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={<RefreshControl tintColor="transparent" refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
         <View style={{ height: top + 60, marginBottom: -10 }}>
           {data?.background ? <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: top + 150 }, stretch]}><Image source={{ uri: data.background }} style={{ width: '100%', height: '100%' }} contentFit="cover" /></Animated.View> : null}
@@ -179,6 +181,9 @@ export default function WaveProfile() {
           </View>
         ) : null}
       </Animated.ScrollView>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: insets.top + 52, alignSelf: 'center', width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }, busy ? { opacity: 1 } : spin]}>
+        <ActivityIndicator color="#fff" size="small" animating />
+      </Animated.View>
       {/* Top buttons over the background. */}
       <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />

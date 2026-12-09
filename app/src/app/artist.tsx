@@ -1,5 +1,4 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
-import { ProfileWaves } from '../components/WaveGrid';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
@@ -167,7 +166,6 @@ export default function Artist() {
         </Press>
       ) : null}
 
-      <ProfileWaves kind="artist" id={artist.id} />
 
       {releases.length ? (
         <Shelf title={t('releases')}>

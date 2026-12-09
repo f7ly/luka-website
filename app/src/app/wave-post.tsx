@@ -10,21 +10,22 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
-import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
+import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
 import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
+import { WaveCrop } from '../components/WaveCrop';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, removeDraft, saveDraft, takeDraft, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
-import { clock, MAX_WAVE_SECONDS, type Wave } from '../lib/waves';
+import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
 
 const PHOTO_SECONDS = 10;
 const MAX_PHOTOS = 35;
@@ -58,6 +59,19 @@ export default function WavePost() {
     return id ? catalog.byId(id) || null : null;
   });
   const [start, setStart] = useState(d?.soundStart || 0);
+  // Like TikTok: a sound is already on when the editor opens (a popular trdd right now, or one you
+  // like); tap it to change it, or the × to post without one.
+  const autoSound = useRef(Boolean(d) || Boolean(params.sound));
+  useEffect(() => {
+    if (autoSound.current || track) return;
+    autoSound.current = true;
+    const usable = (id: number) => { const x = catalog.byId(id); return x && x.audioUrl && x.kind !== 'video' ? x : null; };
+    soundsList(account.token).then((r) => {
+      const pool = [...(r.hot || []).slice(0, 6), ...(account.likes || []).slice(0, 6)].map(usable).filter(Boolean) as Track[];
+      const pick = pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 4))] : catalog.tracks.find((x) => x.audioUrl && x.kind !== 'video');
+      setTrack((cur) => cur || pick || null);
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [soundVol, setSoundVol] = useState(d?.soundVolume ?? 1);
   const [videoVol, setVideoVol] = useState(d?.videoVolume ?? 1);
   const [title, setTitle] = useState(d?.title || '');
@@ -82,6 +96,30 @@ export default function WavePost() {
   const captionRef = useRef<any>(null);
   const [slide, setSlide] = useState(0);
   const [edits, setEdits] = useState<Edits>(d?.edits || {});
+  const [cropping, setCropping] = useState(false);
+  const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
+  type Suggest = { tags: { tag: string; count: number }[]; people: { id: number; artistId?: number; name: string; username: string; avatar: string }[] };
+  const [suggest, setSuggest] = useState<Suggest | null>(null);
+  // The word being typed at the end of the description, when it starts with # or @.
+  const typing = (caption.match(/(^|\s)([#@][^\s#@]*)$/) || [])[2] || '';
+  useEffect(() => {
+    if (!typing) { setSuggest(null); return; }
+    const q = typing.slice(1);
+    const id = setTimeout(async () => {
+      try {
+        if (typing[0] === '#') {
+          const r = q ? await api<any>('/api/app/w/search?q=' + encodeURIComponent('#' + q), { token: account.token }) : await api<any>('/api/app/w/discover', { token: account.token });
+          setSuggest({ tags: (r.tags || []).slice(0, 8).map((x: any) => ({ tag: x.tag, count: Number(x.count || x.waves?.length || 0) })), people: [] });
+        } else {
+          const r = q ? await api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + q), { token: account.token }) : await api<any>('/api/app/people/' + account.listener?.id + '/following', { token: account.token });
+          setSuggest({ tags: [], people: (r.people || []).filter((p: any) => p.username).slice(0, 8) });
+        }
+      } catch { setSuggest({ tags: [], people: [] }); }
+    }, 220);
+    return () => clearTimeout(id);
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const complete = (word: string) => { setCaption((c) => c.replace(/([#@][^\s#@]*)$/, word + ' ')); setSuggest(null); setTimeout(() => captionRef.current?.focus(), 50); };
+
   const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers'>('');
 
   const video = media[0] && media[0].type === 'video' ? media[0] : null;
@@ -242,6 +280,12 @@ export default function WavePost() {
       } });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
       if (d) removeDraft(d.id).catch(() => {});
+      if (shareTo) {
+        const link = `${API_BASE}/wave?id=${r.wave.id}`;
+        const text = encodeURIComponent((title || caption || '').slice(0, 120) + '\n' + link);
+        Linking.openURL(shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
+      }
+
       const to = { pathname: '/wave', params: { id: String(r.wave.id), list: asArtist && artist ? `artist:${artist.id}` : `person:${account.listener?.id}` } } as const;
       // Close the camera and the editor, then show the new wave.
       if (router.canDismiss()) router.dismissAll();
@@ -287,6 +331,27 @@ export default function WavePost() {
           <View style={{ flex: 1 }} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 120 }}>
+          {isPhoto ? (
+            // Photos, like TikTok: all of them along the top (the first is the cover), + to add more.
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+              {photos.map((p, i) => (
+                <Press key={p.uri + i} onPress={() => (i === 0 ? pickCover() : undefined)} style={{ width: 84, height: 112, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+                  <Image source={{ uri: i === 0 && cover ? cover : p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  {i === 0 ? <View style={{ position: 'absolute', top: 4, left: 4, paddingHorizontal: 6, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.55)' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{t('coverWord')}</T></View> : null}
+                  {photos.length > 1 ? (
+                    <Pressable hitSlop={6} onPress={() => setMedia((m) => m.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="close" size={13} color="#fff" />
+                    </Pressable>
+                  ) : null}
+                </Press>
+              ))}
+              {photos.length < MAX_PHOTOS ? (
+                <Press onPress={addPhotos} style={{ width: 84, height: 112, borderRadius: 8, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="add" size={30} />
+                </Press>
+              ) : null}
+            </ScrollView>
+          ) : null}
           <View style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ flex: 1 }}>
               <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}
@@ -294,35 +359,39 @@ export default function WavePost() {
               <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
                 style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
             </View>
-            <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
-              <Press onPress={pickCover} style={{ flex: 1 }}>
-                {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                  : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                  : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
-                <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
-                  <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
-                </View>
-              </Press>
-            </View>
-          </View>
-          {isPhoto ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 10 }}>
-              {photos.map((p, i) => (
-                <View key={p.uri + i}>
-                  <Image source={{ uri: p.uri }} style={{ width: 64, height: 86, borderRadius: 6, backgroundColor: '#111' }} contentFit="cover" />
-                  {photos.length > 1 ? (
-                    <Pressable hitSlop={6} onPress={() => setMedia((m) => m.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon name="close" size={13} color="#fff" />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
-              {photos.length < MAX_PHOTOS ? (
-                <Press onPress={addPhotos} style={{ width: 64, height: 86, borderRadius: 6, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="add" size={28} />
+            {isPhoto ? null : (
+              <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+                <Press onPress={pickCover} style={{ flex: 1 }}>
+                  {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                    : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                    : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
+                  <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
+                    <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
+                  </View>
                 </Press>
-              ) : null}
-            </ScrollView>
+              </View>
+            )}
+          </View>
+          {/* Typing # or @: suggestions right under the text, like TikTok. */}
+          {suggest ? (
+            <View style={{ marginTop: 4 }}>
+              {suggest.tags.map((x) => (
+                <Press key={'t' + x.tag} onPress={() => complete('#' + x.tag)} style={{ flexDirection: dir, alignItems: 'center', paddingVertical: 11, gap: 10 }}>
+                  <T weight="bold" size={15} style={{ flex: 1 }}>#{x.tag}</T>
+                  <T muted size={12}>{short(x.count)} {t('postsWord')}</T>
+                </Press>
+              ))}
+              {suggest.people.map((x) => (
+                <Press key={'p' + x.id + '-' + (x.artistId || 0)} onPress={() => complete('@' + x.username)} style={{ flexDirection: dir, alignItems: 'center', paddingVertical: 8, gap: 10 }}>
+                  <Avatar name={x.name} uri={x.avatar || undefined} size={38} />
+                  <View style={{ flex: 1 }}>
+                    <T weight="bold" size={15} numberOfLines={1}>{x.name}</T>
+                    <T muted size={12} numberOfLines={1}>@{x.username}</T>
+                  </View>
+                </Press>
+              ))}
+              {!suggest.tags.length && !suggest.people.length ? <T muted size={13} style={{ paddingVertical: 10 }}>{t('nothingYet')}</T> : null}
+            </View>
           ) : null}
           <View style={{ flexDirection: dir, gap: 8, marginTop: 6, marginBottom: 6 }}>
             {[['#', t('hashtags')], ['@', t('mention')]].map(([mark, label]) => (
@@ -344,6 +413,16 @@ export default function WavePost() {
           ) : null}
           {row(visIcon, visLabel, '', () => setSheet('visibility'))}
           {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+            <Icon name="arrow-redo-outline" size={21} />
+            <T weight="medium" size={15} style={{ flex: 1 }}>{t('shareTo')}</T>
+            {([['whatsapp', 'logo-whatsapp', '#25d366'], ['telegram', 'paper-plane', '#2aa3df']] as const).map(([k, icon, tint]) => (
+              <Press key={k} onPress={() => setShareTo((x) => (x === k ? null : k))} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: shareTo === k ? tint : colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={icon as any} size={18} color={shareTo === k ? '#fff' : colors.muted} />
+              </Press>
+            ))}
+          </View>
+
           {track ? (
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
               <Icon name="musical-notes-outline" size={21} />
@@ -412,7 +491,7 @@ export default function WavePost() {
   const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      {fit === 'contain' ? <Backdrop uri={still} /> : null}
+      {fit === 'contain' && video ? <Backdrop uri={still} /> : null}
       {video
         ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
         : photos.length > 1 ? (
@@ -447,6 +526,7 @@ export default function WavePost() {
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
         {video ? tool('cut-outline', t('trim'), () => togglePanel('trim'), panel === 'trim' || Boolean(edits.trimEnd)) : null}
         {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
+        {isPhoto ? tool('crop-outline', t('crop'), () => { setPanel(''); setCropping(true); }) : null}
       </View>
 
       {/* The open tool's panel, above the buttons */}
@@ -512,6 +592,8 @@ export default function WavePost() {
           onMove={(from, to) => { setMedia((m) => { const a = [...m]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; }); setTimeout(() => goPhoto(to), 50); }}
           onDelete={(i) => { setMedia((m) => m.filter((_, j) => j !== i)); const to = Math.max(0, Math.min(slide, photos.length - 2)); setTimeout(() => goPhoto(to), 50); }} />
       ) : null}
+      <WaveCrop photos={cropping ? photos.map((p) => ({ uri: p.uri, width: p.width, height: p.height })) : null} start={Math.min(slide, photos.length - 1)} onCancel={() => setCropping(false)}
+        onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); } }} />
       {editing ? (
         <TextTool start={editing.o} canDelete={editing.index >= 0}
