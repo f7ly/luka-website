@@ -97,6 +97,8 @@ export default function WavePost() {
   const [slide, setSlide] = useState(0);
   const [edits, setEdits] = useState<Edits>(d?.edits || {});
   const [cropping, setCropping] = useState(false);
+  // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
+  const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
   type Suggest = { tags: { tag: string; count: number }[]; people: { id: number; artistId?: number; name: string; username: string; avatar: string }[] };
   const [suggest, setSuggest] = useState<Suggest | null>(null);
@@ -193,6 +195,15 @@ export default function WavePost() {
   useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sound and video play only while editing: Next (the post screen), cropping or a tap pauses them, and
+  // coming back carries on from where they were.
+  const playingNow = step === 'edit' && !held && !cropping && !posting;
+  useEffect(() => {
+    try {
+      if (playingNow) { if (track?.audioUrl) sound.play(); if (video) player.play(); }
+      else { sound.pause(); if (video) player.pause(); }
+    } catch { /* not ready */ }
+  }, [playingNow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const sub = player.addListener('playToEnd', () => { if (track?.audioUrl) { try { sound.seekTo(start); } catch { /* gone */ } } });
     return () => sub.remove();
@@ -498,11 +509,13 @@ export default function WavePost() {
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: screen.height }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Image key={p.uri + i} source={{ uri: p.uri }} style={{ width: screen.width, height: screen.height }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} />)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><Image source={{ uri: p.uri }} style={{ width: screen.width, height: screen.height }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} /></Pressable>)}
           </ScrollView>
         ) : <Image source={{ uri: photos[0].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />}
       <FilterTint filter={edits.filter} />
-      {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+      {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        : photos.length > 1 ? null : <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
+      {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
       {overlays.map((o, i) => (
         <Draggable key={i} o={o} w={screen.width} h={screen.height}
           onMove={(x, y) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x, y } : v)))}
@@ -594,7 +607,7 @@ export default function WavePost() {
       ) : null}
       <WaveCrop photos={cropping ? photos.map((p) => ({ uri: p.uri, width: p.width, height: p.height })) : null} start={Math.min(slide, photos.length - 1)} onCancel={() => setCropping(false)}
         onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
-      <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); } }} />
+      <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet playing={!held} onToggle={() => setHeld((h) => !h)} onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); setHeld(false); } }} />
       {editing ? (
         <TextTool start={editing.o} canDelete={editing.index >= 0}
           onDone={(o) => {
