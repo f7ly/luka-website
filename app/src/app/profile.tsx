@@ -1,4 +1,5 @@
 // The listener's own page: name, counts, edit and share, then their playlists.
+import { ProfileWaves } from '../components/WaveGrid';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Platform, Share, View } from 'react-native';
@@ -77,6 +78,7 @@ export default function Profile() {
         </View>
       </LinearGradient>
 
+      {account.listener ? (asArtist && me.artist ? <ProfileWaves kind="artist" id={me.artist.id} /> : <ProfileWaves kind="person" id={account.listener.id} />) : null}
       {account.listener ? <ProfileExtras personId={account.listener.id} pageId={Number(me.artist?.id || account.listener.uploadsPage) || 0} mine hasPhoto={Boolean(face.avatar)} hasUsername={Boolean(face.username)} /> : null}
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }]}>
         <T weight="bold" size={20}>{t('playlists')}</T>

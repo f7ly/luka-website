@@ -1,0 +1,56 @@
+// One wave, or a list of them opened from a grid (someone's profile, an artist page, a sound page,
+// your saved waves), starting at the one tapped. Same feed as the Waves tab, with a back button.
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassIcon, T } from '../components/ui';
+import { WaveFeed } from '../components/WaveFeed';
+import { useAccount } from '../lib/account';
+import { peek } from '../lib/api';
+import { usePlayer } from '../lib/player';
+import { useSettings } from '../lib/settings';
+import { listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
+
+export default function WaveScreen() {
+  const { id, list } = useLocalSearchParams<{ id?: string; list?: string }>();
+  const { t } = useSettings();
+  const account = useAccount();
+  const player = usePlayer();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [kind, key] = String(list || '').split(':');
+  const path = kind === 'saved' ? '/api/app/w/saved' : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
+  const known = path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : undefined;
+  const [waves, setWaves] = useState<Wave[] | null>(known || null);
+  const [gone, setGone] = useState(false);
+  const [focused, setFocused] = useState(true);
+  const wasPlaying = useRef(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    if (player.playing) { wasPlaying.current = true; player.toggle(); }
+    return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
+  }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const go = kind === 'saved' ? savedWaves(account.token)
+      : (kind === 'person' || kind === 'artist' || kind === 'sound') && key ? listOf(kind, Number(key), account.token)
+      : id ? oneWave(Number(id), account.token).then((r) => ({ waves: [r.wave] }))
+      : Promise.reject(new Error('nothing'));
+    go.then((r) => setWaves(r.waves)).catch(() => setGone(true));
+  }, [id, list, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const start = Math.max(0, (waves || []).findIndex((w) => w.id === Number(id)));
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {waves ? (
+        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused} bottomInset={insets.bottom}
+          onRemoved={(x) => setWaves((l) => (l || []).filter((w) => w.id !== x))}
+          empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
+      ) : (
+        <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
+      )}
+      <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+      </View>
+    </View>
+  );
+}

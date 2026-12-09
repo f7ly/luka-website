@@ -4,7 +4,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Platform, Pressable, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -18,13 +18,18 @@ const ICONS: Record<string, [IconName, IconName]> = {
   search: ['search', 'search-outline'],
   library: ['library', 'library-outline'],
   create: ['add', 'add'],
+  waves: ['pulse', 'pulse-outline'],
 };
+
+// LuKa Waves: on the web for now; the phones get it with the next app build.
+export const wavesOn = Platform.OS === 'web';
 
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
+  const onWaves = state.routes[state.index]?.name === 'waves';
 
   // Like Spotify: Create opens a sheet above the tabs, then the "name your playlist" screen.
   const [sheet, setSheet] = useState(false);
@@ -43,13 +48,13 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
 
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
-      <LinearGradient
+      {onWaves ? null : <LinearGradient
         // Like Spotify: content fades out above the song bar and nothing shows through behind the tabs.
         colors={[colors.dark ? 'rgba(0,0,0,0)' : 'rgba(246,246,247,0)', colors.dark ? 'rgba(0,0,0,0.85)' : 'rgba(246,246,247,0.9)', colors.bg, colors.bg]}
         locations={[0, 0.28, 0.52, 1]}
         style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: -36 }}
         pointerEvents="none"
-      />
+      />}
       <Modal visible={sheetShown} transparent animationType="none" onRequestClose={() => setSheet(false)}>
         <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }, sheetDim]}>
           <Pressable style={{ flex: 1 }} onPress={() => setSheet(false)} />
@@ -69,7 +74,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
           <Icon name="close" size={24} color={colors.text} />
         </Press>
       </Modal>
-      <MiniPlayer />
+      {onWaves ? null : <MiniPlayer />}
       {/* iOS 26: the tabs sit on Apple's Liquid Glass, floating above the content. */}
       {liquid ? (
         <Glass radius={32} interactive style={{ marginHorizontal: 16, marginBottom: Math.max(insets.bottom - 12, 8) }}>
@@ -77,7 +82,8 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
         {state.routes.map((route, i) => {
           const focused = state.index === i;
           // Settings › Content and display can hide the Create button, like Spotify.
-          if (route.name === 'create' && !flags.createButton) return null;
+          if (route.name === 'create' && (!flags.createButton || wavesOn)) return null;
+          if (route.name === 'waves' && !wavesOn) return null;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
           const label = String(descriptors[route.key].options.title ?? route.name);
           return (
@@ -108,7 +114,8 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
         {state.routes.map((route, i) => {
           const focused = state.index === i;
           // Settings › Content and display can hide the Create button, like Spotify.
-          if (route.name === 'create' && !flags.createButton) return null;
+          if (route.name === 'create' && (!flags.createButton || wavesOn)) return null;
+          if (route.name === 'waves' && !wavesOn) return null;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
           const label = String(descriptors[route.key].options.title ?? route.name);
           return (

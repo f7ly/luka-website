@@ -3,6 +3,7 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
+import { handleWaves } from './app-waves.js';
 import { handleSocial } from './app-social.js';
 export { extrasRound };
 
@@ -184,6 +185,8 @@ export async function handleAppApi(request, env, url, ctx) {
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (extra) return extra;
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
+    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (social) return social;
     // Alerts the app shows on the phone by itself: new releases and messages from LuKa Studio.
@@ -2035,6 +2038,44 @@ export async function handleAppAdmin(request, env, url, role) {
       if (value && !/youtube\.com/.test(value)) return json({ error: 'This does not look like a cookies.txt file from YouTube.' }, 400);
       if (value.length > 200000) return json({ error: 'That file is too big.' }, 400);
       await db.upsert('app_private', [{ key: 'youtube_cookies', value, updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false });
+      return json({ ok: true });
+    }
+    // LuKa Waves: the latest waves with their reports, for review.
+    if (path === '/api/admin/app/waves' && request.method === 'GET') {
+      const [waves, reports, total] = await Promise.all([
+        db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+        db.select('app_wave_reports', 'select=wave_id,reason&handled=eq.false&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
+        db.count('app_waves', 'select=id&status=eq.live').catch(() => 0),
+      ]);
+      const reportedIds = [...new Set(reports.map((r) => Number(r.wave_id)))].filter((x) => !waves.some((w) => Number(w.id) === x));
+      const extra = reportedIds.length ? ((await db.select('app_waves', 'select=id,account_id,artist_id,video_path,poster_path,caption,views,likes,status,created_at&id=in.(' + reportedIds.join(',') + ')').catch(() => [])) || []) : [];
+      const all = [...extra, ...waves];
+      const people = [...new Set(all.map((w) => Number(w.account_id)))];
+      const pages = [...new Set(all.map((w) => Number(w.artist_id)).filter(Boolean))];
+      const [ppl, arts] = await Promise.all([
+        people.length ? db.select('app_listeners', 'select=id,name&id=in.(' + people.join(',') + ')').catch(() => []) : [],
+        pages.length ? db.select('app_artists', 'select=id,name&id=in.(' + pages.join(',') + ')').catch(() => []) : [],
+      ]);
+      const P = new Map((ppl || []).map((p) => [Number(p.id), p.name]));
+      const A = new Map((arts || []).map((a) => [Number(a.id), a.name]));
+      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1/object/public/luka-media/';
+      const byWave = {};
+      for (const r of reports) { const k = Number(r.wave_id); (byWave[k] = byWave[k] || []).push(r.reason || 'other'); }
+      const out = all.map((w) => ({
+        id: Number(w.id), video: base + w.video_path, poster: w.poster_path ? base + w.poster_path : '', caption: w.caption || '',
+        author: (w.artist_id ? A.get(Number(w.artist_id)) : P.get(Number(w.account_id))) || '',
+        views: Number(w.views) || 0, likes: Number(w.likes) || 0, status: w.status,
+        reports: (byWave[Number(w.id)] || []).length, reasons: [...new Set(byWave[Number(w.id)] || [])].join('، '),
+      })).sort((a, b) => b.reports - a.reports);
+      return json({ waves: out, total: typeof total === 'number' ? total : out.length });
+    }
+    const adminWaveX = path.match(/^\/api\/admin\/app\/waves\/(\d+)$/);
+    if (adminWaveX && request.method === 'PATCH') {
+      if (!manager) return json({ error: 'Only managers can do this.' }, 403);
+      const id = Number(adminWaveX[1]);
+      let data = {}; try { data = await request.json(); } catch { /* empty */ }
+      if (data.status === 'removed' || data.status === 'live') await db.update('app_waves', 'id=eq.' + id, { status: data.status }, { returning: false });
+      await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
       return json({ ok: true });
     }
     if (path === '/api/admin/app/listeners' && request.method === 'GET') {
