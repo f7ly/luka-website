@@ -889,6 +889,8 @@ const words = {
   closeFriends: ['Close friends', 'الأصدقاء المقربين'],
   visFriendsHint: ['Only people on your Close friends list', 'بس اللي في قائمة المقربين'],
   friendsCanView: ['Close friends can view this post', 'المقربين بس يشوفونه'],
+  safeModeHidden: ['Link hidden by Safe mode. Tap to view.', 'رابط مخفي بالوضع الآمن. اضغط عشان تشوفه.'],
+  seen: ['Seen', 'شافها'],
 } as const;
 
 export type WordKey = keyof typeof words;

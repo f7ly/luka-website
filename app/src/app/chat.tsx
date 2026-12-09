@@ -90,6 +90,7 @@ export default function Chat() {
 
   const person = convo.person;
   const shut = convo.blocked || convo.blockedBy;
+  const [shown, setShown] = useState<number[]>([]);
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line, zIndex: 3 }}>
@@ -130,12 +131,25 @@ export default function Chat() {
             </Press>
           </View>
         ) : null}
-        {convo.messages.map((m) => (
-          <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 6, padding: 10, borderRadius: 16, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1 }}>
-            {song(m.trackId, m.mine)}
-            {m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
-          </View>
-        ))}
+        {convo.messages.map((m, i) => {
+          // Safe mode: a link from someone you don't follow stays covered until you tap it.
+          const covered = !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
+          const last = i === convo.messages.length - 1;
+          return (
+            <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4 }}>
+              <View style={{ gap: 6, padding: 10, borderRadius: 16, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1 }}>
+                {song(m.trackId, m.mine)}
+                {covered ? (
+                  <Press onPress={() => setShown((x) => [...x, m.id])} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Icon name="eye-off-outline" size={16} />
+                    <T size={14} muted>{t('safeModeHidden')}</T>
+                  </Press>
+                ) : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
+              </View>
+              {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
+            </View>
+          );
+        })}
       </ScrollView>
 
       <View style={{ padding: 10, paddingBottom: insets.bottom + 10, gap: 8, borderTopWidth: 0.5, borderTopColor: colors.line }}>

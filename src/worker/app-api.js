@@ -594,12 +594,21 @@ export async function handleAppApi(request, env, url, ctx) {
       const listener = created[0];
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
+    const twoStepOn = async (id) => ((await db.select('app_wave_settings', 'select=two_step&account_id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]?.two_step === true;
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = await emailFor(db, text(data.email, 254));
       const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
       if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) return fail('Wrong email, username or password.', 401);
+      // 2-step verification: after the password, a code sent to the email (Supabase Auth sends it).
+      if (await twoStepOn(listener.id)) {
+        const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
+        await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
+        const sent = await supabaseAuth(env, '/otp', { email: listener.email, create_user: false });
+        if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
+        return reply({ needCode: true, ticket, sentTo: maskEmail(listener.email) });
+      }
       // An account that runs an artist page opens as the artist (unless the listener @username was typed).
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
@@ -625,6 +634,13 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!checked.ok) return fail('That code is wrong or has expired.', 401);
       const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
+      // With 2-step on, a code alone is not enough: it must follow the password step.
+      if (listener && await twoStepOn(listener.id)) {
+        const ticket = text(data.ticket, 80);
+        const ok = ticket ? ((await db.select('app_login_tickets', 'select=listener_id,expires_at&ticket_hash=eq.' + (await sha256(ticket)) + '&limit=1').catch(() => [])) || [])[0] : null;
+        if (!ok || Number(ok.listener_id) !== Number(listener.id) || new Date(ok.expires_at).getTime() < Date.now()) return fail('This account uses 2-step verification. Log in with your password first.', 401);
+        await db.remove('app_login_tickets', 'ticket_hash=eq.' + (await sha256(ticket)), { returning: false }).catch(() => {});
+      }
       if (!listener) {
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
         listener = created[0];

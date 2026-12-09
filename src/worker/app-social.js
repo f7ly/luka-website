@@ -290,13 +290,20 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
-    const [rows, who, blocks] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,body,track_id,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+    const [rows, who, blocks, confs, iFollow] = await Promise.all([
+      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       people([other]),
       db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
-      db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {}),
+      db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
+      db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').then((r) => (r || []).length > 0).catch(() => false),
     ]);
-    return reply({ blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
+    // Read status (both people have it on) and Safe mode (links from people you don't follow stay covered).
+    const mark = confs.find((c) => Number(c.account_id) === me) || {};
+    const theirs = confs.find((c) => Number(c.account_id) === other) || {};
+    const readStatus = mark.read_status !== false && theirs.read_status !== false;
+    await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+    const lastMine = rows.find((m) => Number(m.from_id) === me);
+    return reply({ seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);

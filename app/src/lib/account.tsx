@@ -39,11 +39,12 @@ type Account = {
   isFollowing: (artistId: number) => boolean;
   toggleFollow: (artistId: number) => Promise<void>;
   toggleLike: (id: number) => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Returns where the 2-step code went (and the ticket for it) when the account has 2-step on. */
+  signIn: (email: string, password: string) => Promise<{ ticket: string; sentTo: string } | void>;
   signUp: (name: string, email: string, password: string, username?: string) => Promise<void>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
   sendCode: (email: string) => Promise<string>;
-  verifyCode: (email: string, code: string) => Promise<void>;
+  verifyCode: (email: string, code: string, ticket?: string) => Promise<void>;
   rename: (name: string) => Promise<void>;
   /** Changes the @username; throws with the reason when it is taken or not allowed. */
   setUsername: (username: string) => Promise<void>;
@@ -253,10 +254,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         try { await call(`/api/app/likes/${id}`, { method: on ? 'PUT' : 'DELETE' }); }
         catch { setLikes(likes); }
       },
-      signIn: async (email, password) => begin(await api('/api/app/login', { method: 'POST', body: { email, password } })),
+      signIn: async (email, password) => {
+        const r = await api<any>('/api/app/login', { method: 'POST', body: { email, password } });
+        if (r?.needCode) return { ticket: String(r.ticket), sentTo: String(r.sentTo || '') };
+        await begin(r);
+      },
       signUp: async (name, email, password, username) => begin(await api('/api/app/signup', { method: 'POST', body: { name, email, password, username } })),
       sendCode: async (email) => { const r = await api<any>('/api/app/code', { method: 'POST', body: { email } }); return String(r?.sentTo || ''); },
-      verifyCode: async (email, code) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code } })),
+      verifyCode: async (email, code, ticket) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code, ticket } })),
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
         const before = listenerRef.current;

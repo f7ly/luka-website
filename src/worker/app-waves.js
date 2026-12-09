@@ -102,7 +102,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const live = 'status=eq.live';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true, show_following: true, viewer_history: false };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, safe_mode: true, two_step: false };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')').catch(() => [])) || []) : [];
@@ -584,6 +584,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
       if (data.show_following !== undefined) row.show_following = Boolean(data.show_following);
       if (data.viewer_history !== undefined) row.viewer_history = Boolean(data.viewer_history);
+      if (data.read_status !== undefined) row.read_status = Boolean(data.read_status);
+      if (data.safe_mode !== undefined) row.safe_mode = Boolean(data.safe_mode);
+      if (data.two_step !== undefined) row.two_step = Boolean(data.two_step);
       if (typeof data.background === 'string' && (data.background === '' || new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(data.background))) row.background_path = data.background || null;
       if (Array.isArray(data.links)) row.links = data.links.map((l) => text(l, 200)).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 5);
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);

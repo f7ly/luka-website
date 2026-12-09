@@ -49,7 +49,7 @@ export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/
 // Messages kept in memory: the list and each conversation show at once, then refresh behind.
 export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number };
 export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string };
-export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean };
+export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean };
 let inbox: Thread[] | null = null;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();

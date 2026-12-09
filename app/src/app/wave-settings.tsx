@@ -12,7 +12,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; filter_words: string[]; filter_spam: boolean };
+type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean };
 type Page = 'private' | 'blocked' | 'close' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'account-history' | 'language' | 'display';
@@ -134,6 +134,8 @@ export default function WaveSettings() {
         case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'), () => open('manage-reuse')))}</>;
         case 'messages': return <>
           {radios('messages', t('whoCanMessage'), messageWho)}
+          {group(tr('Message preferences', 'تفضيلات الرسائل'), toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v })))}
+          {group(tr('Safety tools', 'أدوات الأمان'), toggleRow(tr('Safe mode', 'الوضع الآمن'), tr('Links from people you don\'t follow stay covered until you tap them.', 'الروابط من ناس ما تتابعهم تبقى مخفية لين تضغط عليها.'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
           {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}</>)}
         </>;
         case 'comments': return <>
@@ -234,10 +236,13 @@ export default function WaveSettings() {
           {row('', t('usernameLabel'), () => router.push('/wave-edit-profile'), account.listener?.username ? '@' + account.listener.username : '')}
           {row('', t('emailLabel'), () => {}, account.listener?.email || '', null)}
         </>);
-        case 'security': return group(tr('Security', 'الأمان'), <>
-          {row('', tr('Manage devices', 'إدارة الأجهزة'), () => open('devices'))}
-          {row('', t('password'), () => router.push('/password'))}
-        </>);
+        case 'security': return <>
+          {group(tr('Security', 'الأمان'), <>
+            {row('', tr('Manage devices', 'إدارة الأجهزة'), () => open('devices'))}
+            {row('', t('password'), () => router.push('/password'))}
+          </>)}
+          {group('', toggleRow(tr('2-step verification', 'التحقق بخطوتين'), tr('When you log in with your password, we also email you a 6-digit code. Logging in with a code alone stops working.', 'لما تسجل دخول بكلمة المرور، نرسل لك كمان كود من 6 أرقام على إيميلك. والدخول بالكود لحاله يوقف.'), s.two_step === true, (v) => save({ two_step: v })))}
+        </>;
         case 'devices': case 'account-history': {
           if (!data) return spinner;
           const list = (data.sessions || []).filter((x: any) => page === 'account-history' || x.active);
@@ -335,6 +340,8 @@ export default function WaveSettings() {
         </>)}
         {group(tr('Support & About', 'الدعم ومعلومات'), <>
           {row('help-buoy', tr('Help Center', 'مركز المساعدة'), () => router.push('/support'))}
+          {row('lock-closed', tr('Privacy Policy', 'سياسة الخصوصية'), () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
+          {row('information-circle', tr('Terms of Service', 'شروط الاستخدام'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
         </>)}
         {me ? group(t('login'), <>
           {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={me.name} uri={me.avatar || undefined} size={30} />)}
