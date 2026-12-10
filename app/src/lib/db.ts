@@ -21,6 +21,10 @@ const STEPS: string[] = [
    CREATE INDEX IF NOT EXISTS answers_at ON answers (at);
    CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT NOT NULL, path TEXT NOT NULL, body TEXT, token TEXT, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0);
    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+  // Pictures and videos kept on the phone (stories, ahead of time): where each one is, its size,
+  // when it was last used and when it can go.
+  `CREATE TABLE IF NOT EXISTS media (url TEXT PRIMARY KEY NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX IF NOT EXISTS media_used ON media (used);`,
 ];
 
 let db: Db | null = null;

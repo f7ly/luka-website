@@ -19,7 +19,8 @@ import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
-import { deleteStory, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
+import { cachedFile, keepAhead } from '../lib/mediaCache';
+import { deleteStory, fetchAhead, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string };
 
@@ -69,7 +70,8 @@ export default function StoryScreen() {
   const finished = () => nextRef.current();
 
   // The video, or the song over a photo (a video with a song plays the song, quietly muted itself).
-  const video = useVideoPlayer(story?.kind === 'video' ? story.media : null, (p) => { p.loop = false; p.muted = Boolean(track); p.timeUpdateEventInterval = 0; });
+  // From the phone when it was fetched ahead (opens at once), else from the network.
+  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track); p.timeUpdateEventInterval = 0; });
   const status = useEvent(video, 'statusChange', { status: video.status } as any);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The app's own music waits while stories play, and comes back after.
@@ -81,6 +83,16 @@ export default function StoryScreen() {
 
   useEffect(() => { progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
+  // While this one plays, the next ones come onto the phone.
+  useEffect(() => {
+    if (!group) return;
+    const next = group.stories.slice(si + 1, si + 3).filter((s) => s.kind === 'video').map((s) => ({ url: s.media, until: Date.parse(s.at) + 24 * 36e5 }));
+    if (next.length) keepAhead(next);
+    if (si === 0) fetchAhead(list.slice(gi + 1, gi + 3), 2);
+  }, [gi, si]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A wheel only if it's still loading after a moment (the cover shows meanwhile).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { setSlow(false); if (ready) return; const id = setTimeout(() => setSlow(true), 700); return () => clearTimeout(id); }, [story?.id, ready]);
   useEffect(() => {
     if (!story) return;
     if (!story.mine && !story.seen) markSeen(story.id, account.token);
@@ -173,10 +185,14 @@ export default function StoryScreen() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <Animated.View style={[{ flex: 1, overflow: 'hidden', backgroundColor: '#000' }, sheet]}>
         <Animated.View key={group.key} entering={FadeIn.duration(180)} style={{ flex: 1 }} {...pan.panHandlers}>
-          {story.kind === 'video'
-            ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
-            : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" onLoad={() => setReady(true)} onError={() => setReady(true)} transition={120} />}
-          {!ready ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+          {story.kind === 'video' ? (
+            <>
+              {/* The cover first (already on the phone), the video over it once it can play. */}
+              {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+              <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+            </>
+          ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
+          {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
           {story.caption ? (
             <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: insets.bottom + 96, alignItems: 'center' }}>
               <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
