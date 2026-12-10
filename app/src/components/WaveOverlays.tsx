@@ -1,6 +1,6 @@
 // Text placed on a wave: the same look in the editor and in the feed (plain with a shadow, in a box,
 // or outlined), at the spot it was dragged to.
-import { useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
 import { T } from './ui';
@@ -11,12 +11,30 @@ const dark = (hex: string) => {
   return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 < 150;
 };
 
+// Text styles, like Instagram's: each one an iPhone font (other places use the app's own).
+export const FONT_STYLES: { key: string; en: string; ar: string; ios?: string; upper?: boolean }[] = [
+  { key: 'modern', en: 'Modern', ar: 'حديث' },
+  { key: 'classic', en: 'Classic', ar: 'كلاسيك', ios: 'Didot-Bold' },
+  { key: 'signature', en: 'Signature', ar: 'توقيع', ios: 'SnellRoundhand-Bold' },
+  { key: 'typewriter', en: 'Typewriter', ar: 'آلة كاتبة', ios: 'AmericanTypewriter-Semibold' },
+  { key: 'strong', en: 'Strong', ar: 'عريض', ios: 'Futura-CondensedExtraBold', upper: true },
+  { key: 'squeeze', en: 'Squeeze', ar: 'مضغوط', ios: 'AvenirNextCondensed-Heavy' },
+  { key: 'deco', en: 'Deco', ar: 'ديكو', ios: 'MarkerFelt-Wide' },
+  { key: 'poster', en: 'Poster', ar: 'بوستر', ios: 'Copperplate-Bold', upper: true },
+];
+const fontOf = (key: string | undefined, fallback: string) => {
+  const f = FONT_STYLES.find((x) => x.key === key);
+  return Platform.OS === 'ios' && f?.ios ? f.ios : fallback;
+};
+
 export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => React.ReactNode }) {
   const { font } = useSettings();
+  const upper = FONT_STYLES.find((x) => x.key === o.font)?.upper;
   const box = o.style === 'box';
   if (o.style === 'emoji') return input ? <>{input({ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' })}</> : <T style={{ fontSize: o.size, lineHeight: Math.round(o.size * 1.2), textAlign: 'center' }}>{o.text}</T>;
   const text = {
-    fontFamily: font.bold, fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: 'center' as const,
+    fontFamily: fontOf(o.font, font.bold), fontSize: o.size, lineHeight: Math.round(o.size * 1.25), textAlign: (o.align || 'center') as 'left' | 'center' | 'right',
+    ...(upper ? { textTransform: 'uppercase' as const } : {}),
     color: box ? (dark(o.color) ? '#fff' : '#000') : o.color,
     ...(o.style === 'outline'
       ? { textShadowColor: dark(o.color) ? '#fff' : '#000', textShadowRadius: 2, textShadowOffset: { width: 1, height: 1 } }

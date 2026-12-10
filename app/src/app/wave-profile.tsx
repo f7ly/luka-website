@@ -156,7 +156,7 @@ export default function WaveProfile() {
           </View>
           <View>
             {stories.length ? (
-              <Press onPress={watchStories} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} /></Press>
+              <Press onPress={watchStories} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} close={stories[0].closeFriends} /></Press>
             ) : <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>

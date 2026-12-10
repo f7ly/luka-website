@@ -400,3 +400,45 @@ test('Scheduled waves wait out of sight, can be moved or posted now, and go live
     assert.equal(far.data.scheduled, undefined);
   } finally { s.done(); }
 });
+
+test('Stories v2: hearts, reactions and replies reach the owner by their rules; polls count once; close friends, hide-from and mute', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
+    s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }]);
+    const posted = await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/abc.jpg', stickers: [{ type: 'poll', question: 'Which?', options: ['A', 'B'] }, { type: 'question', prompt: 'Ask me' }, { type: 'mention', username: 'p2' }] } });
+    assert.equal(posted.status, 200);
+    const id = posted.data.story.id;
+    assert.equal(posted.data.story.stickers.length, 3);
+    assert.ok(s.db.rows('app_alerts').some((a) => a.listener_id === 2 && /mentioned you in their story/.test(a.body)), 'the mentioned person is told');
+    // Heart: the owner sees it.
+    assert.equal((await s.call('POST', `/api/app/w/stories/${id}/like`, { token: fan, body: { on: true } })).status, 200);
+    const viewers = await s.call('GET', `/api/app/w/stories/${id}/viewers`, { token: maker });
+    assert.equal(viewers.data.likes, 1);
+    // A quick reaction and a reply land in Messages.
+    assert.equal((await s.call('POST', `/api/app/w/stories/${id}/react`, { token: fan, body: { emoji: '🔥' } })).status, 200);
+    assert.equal((await s.call('POST', `/api/app/w/stories/${id}/reply`, { token: fan, body: { text: 'nice' } })).status, 200);
+    assert.equal((await s.call('POST', `/api/app/w/stories/${id}/answer`, { token: fan, body: { sticker: 1, text: 'hello?' } })).status, 200);
+    assert.equal(s.db.rows('app_messages').filter((m) => m.from_id === 2 && m.to_id === 1).length, 3);
+    // Poll: one vote each; the voter sees the results after.
+    const vote = await s.call('POST', `/api/app/w/stories/${id}/vote`, { token: fan, body: { sticker: 0, option: 1 } });
+    assert.deepEqual(vote.data.results, [0, 1]);
+    await s.call('POST', `/api/app/w/stories/${id}/vote`, { token: fan, body: { sticker: 0, option: 0 } });
+    assert.equal(s.db.rows('app_story_votes').filter((v) => v.account_id === 2)[0].option, 1, 'the first vote stays');
+    // Replies off: refused.
+    s.db.seed('app_wave_settings', [{ account_id: 1, story_replies: 'off' }]);
+    assert.equal((await s.call('POST', `/api/app/w/stories/${id}/reply`, { token: other, body: { text: 'hi' } })).status, 403);
+    // Close friends: only the people on the list see it.
+    s.db.seed('app_close_friends', [{ owner_id: 1, friend_id: 2 }]);
+    await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/cf1.jpg', audience: 'friends' } });
+    const fanTray = (await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups[0];
+    const otherTray = (await s.call('GET', '/api/app/w/stories', { token: other })).data.groups[0];
+    assert.equal(fanTray.stories.length, 2); assert.equal(otherTray.stories.length, 1);
+    // Hidden from: nothing at all.
+    assert.equal((await s.call('POST', '/api/app/w/stories/hidden/3', { token: maker })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: other })).data.groups.length, 0);
+    // Muted: still there, last and marked.
+    await s.call('POST', '/api/app/w/stories/mute/p1', { token: fan });
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups[0].muted, true);
+  } finally { s.done(); }
+});

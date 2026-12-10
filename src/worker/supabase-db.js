@@ -94,13 +94,14 @@ export function createSupabase(env) {
         prefer: returning ? 'return=representation' : 'return=minimal'
       });
     },
-    upsert(table, rows, { onConflict, returning = true } = {}) {
+    // ignoreDuplicates: a row that's already there stays as it was (a first vote counts).
+    upsert(table, rows, { onConflict, returning = true, ignoreDuplicates = false } = {}) {
       const query = onConflict ? 'on_conflict=' + encodeURIComponent(onConflict) : '';
       return request(table, {
         method: 'POST',
         query,
         body: rows,
-        prefer: 'resolution=merge-duplicates,' + (returning ? 'return=representation' : 'return=minimal')
+        prefer: 'resolution=' + (ignoreDuplicates ? 'ignore-duplicates' : 'merge-duplicates') + ',' + (returning ? 'return=representation' : 'return=minimal')
       });
     },
     update(table, query, values, { returning = true } = {}) {
