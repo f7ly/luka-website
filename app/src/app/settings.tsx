@@ -6,7 +6,7 @@ import * as Updates from 'expo-updates';
 import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
@@ -15,6 +15,9 @@ import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
+import { api, peek } from '../lib/api';
+import { translate, type WordKey } from '../lib/i18n';
+import { pauseAlerts, pausedUntil } from '../lib/notifications';
 
 type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'devices' | 'storage' | 'about';
 
@@ -43,6 +46,12 @@ export default function SettingsScreen() {
   const me = account.listener;
   // One screen for the list and for each part of it, like Spotify: /settings, then /settings?part=account.
   const { part } = useLocalSearchParams<{ part?: Part }>();
+  const [query, setQuery] = useState('');
+  // Waves privacy (private account, who can message or comment), shown next to each row.
+  const [ws, setWs] = useState<{ private: boolean; messages: string; comments: string; mentions: string } | null>(account.token ? peek<{ settings: any }>('/api/app/w/settings', account.token)?.settings || null : null);
+  useEffect(() => { if (account.token) api<{ settings: any }>('/api/app/w/settings', { token: account.token }).then((r) => setWs(r.settings)).catch(() => {}); }, [account.token, part]);
+  const [paused, setPaused] = useState(0);
+  useEffect(() => { pausedUntil().then(setPaused); }, [part]);
   // Room the songs take, shown on the storage page (counted when it opens).
   const [space, setSpace] = useState<{ downloads: number; count: number; cache: number } | null>(null);
   const countSpace = () => {
@@ -74,9 +83,9 @@ export default function SettingsScreen() {
   const parts: { key: Part; icon: IconName; label: string; hint: string; needsAccount?: boolean }[] = [
     { key: 'account', icon: 'person-circle-outline', label: t('account'), hint: t('accountSub'), needsAccount: true },
     { key: 'content', icon: 'musical-note-outline', label: t('contentDisplay'), hint: t('contentSub') },
-    { key: 'privacy', icon: 'lock-closed-outline', label: t('privacySocial'), hint: t('privacySub'), needsAccount: true },
+    { key: 'privacy', icon: 'lock-closed-outline', label: t('listeningPrivacy'), hint: t('privacySub'), needsAccount: true },
     { key: 'playback', icon: 'volume-medium-outline', label: t('playback'), hint: t('playbackSub') },
-    { key: 'notifications', icon: 'notifications-outline', label: t('notifications'), hint: t('notifSub') },
+    { key: 'notifications', icon: 'notifications-outline', label: t('notificationsWord'), hint: t('notifSub') },
     { key: 'devices', icon: 'phone-portrait-outline', label: t('devices'), hint: t('devicesSub') },
     { key: 'storage', icon: 'download-outline', label: t('dataStorage'), hint: t('storageSub') },
     { key: 'about', icon: 'information-circle-outline', label: t('aboutApp'), hint: t('aboutSub') },
@@ -112,6 +121,7 @@ export default function SettingsScreen() {
     </View>
   );
   const linkRow = (label: string, hint: string | undefined, onPress: () => void) => item({ label, hint, onPress });
+  const notifValueShort = () => t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) });
 
   const body = () => {
     switch (part) {
@@ -121,6 +131,11 @@ export default function SettingsScreen() {
           {item({ icon: 'person-outline', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
           {item({ icon: 'key-outline', label: t('changePassword'), onPress: () => router.push('/password') })}
           {item({ icon: 'people-outline', label: t('switchAccount'), onPress: () => router.push('/who') })}
+          {item({ icon: 'shield-checkmark-outline', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
+          {item({ icon: 'cloud-download-outline', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
+            try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: 'LuKa data' }); }
+            catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+          } })}
           {item({ icon: 'trash-outline', label: t('deleteAccount'), danger: true, onPress: () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [
             { text: t('cancel'), style: 'cancel' },
             { text: t('delete'), style: 'destructive', onPress: () => account.deleteAccount().catch(() => {}) },
@@ -187,14 +202,45 @@ export default function SettingsScreen() {
           {note(t('backgroundPlayHint'))}
         </>
       );
-      case 'notifications': return (
-        <>
-          {group(t('notifications'), true)}
-          {switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on))}
-          {linkRow(t('openSettings'), t('alertsSettings'), () => Linking.openSettings())}
-          {note(t('alertsNote'))}
-        </>
-      );
+      case 'notifications': {
+        const pausedNow = paused > Date.now();
+        const pauseFor = async (hours: number) => { await pauseAlerts(hours); setPaused(await pausedUntil()); };
+        return (
+          <>
+            {/* Pause all, like Instagram: nothing on the phone for a while (Activity still fills). */}
+            <View style={{ gap: 10, paddingVertical: 8 }}>
+              <View style={[row, { justifyContent: 'space-between' }]}>
+                <T weight="bold" size={21}>{t('pauseAll')}</T>
+                {pausedNow ? <T muted size={14}>{notifValueShort()}</T> : null}
+              </View>
+              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+                {([[0, t('offWord')], [1, t('oneHour')], [8, t('eightHours')], [24, t('oneDay')]] as [number, string][]).map(([h, label]) => {
+                  // The chosen one: the shortest that still covers what's left of the pause.
+                  const left = (paused - Date.now()) / 36e5;
+                  const on = h === 0 ? !pausedNow : pausedNow && left <= h + 0.01 && [1, 8, 24].filter((x) => left <= x + 0.01)[0] === h;
+                  return (
+                    <Press key={h} onPress={() => pauseFor(h)} scaleTo={0.94} accessibilityState={{ selected: on }}
+                      style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.text : colors.raised }}>
+                      <T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{label}</T>
+                    </Press>
+                  );
+                })}
+              </View>
+            </View>
+            {group(t('messages'))}
+            {switchRow(t('directMessages'), t('alertMessagesHint'), settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on))}
+            {group('Waves')}
+            {switchRow(t('likesWord'), t('alertLikesHint'), settings.flags.alertLikes, (on) => settings.setFlag('alertLikes', on))}
+            {switchRow(t('commentsTitle'), t('alertCommentsHint'), settings.flags.alertComments, (on) => settings.setFlag('alertComments', on))}
+            {switchRow(t('mentionsTitle'), t('alertMentionsHint'), settings.flags.alertMentions, (on) => settings.setFlag('alertMentions', on))}
+            {switchRow(t('newFollowers'), t('alertFollowersHint'), settings.flags.alertFollowers, (on) => settings.setFlag('alertFollowers', on))}
+            {group(t('musicWord'))}
+            {switchRow(t('releaseAlerts'), t('releaseAlertsHint'), settings.flags.releaseAlerts, (on) => settings.setFlag('releaseAlerts', on))}
+            {note(t('alwaysAlerts'))}
+            {linkRow(t('openSettings'), t('alertsSettings'), () => Linking.openSettings())}
+          </>
+        );
+      }
       case 'devices': return (
         <>
           {group(t('deviceManagement'), true)}
@@ -233,54 +279,149 @@ export default function SettingsScreen() {
   };
 
   const tile = (icon: IconName, label: string, value: string, onPress: () => void) => (
-    <Press onPress={onPress} scaleTo={0.96} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 16, borderRadius: 14, backgroundColor: colors.raised }}>
+    <Press onPress={onPress} scaleTo={0.96} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 16, borderRadius: 16, backgroundColor: colors.raised }}>
       <Icon name={icon} size={26} />
       <T weight="medium" size={14}>{label}</T>
       <T muted size={13}>{value}</T>
     </Press>
   );
 
+  // ---------- The main list: one place for everything (music and Waves), grouped, each row showing
+  // where it stands now, and a search that finds any setting by name. ----------
+  const other = settings.lang === 'ar' ? 'en' : 'ar';
+  const both = (key: WordKey) => t(key) + ' ' + translate(other, key);
+  const openPart = (p: Part) => () => router.push({ pathname: '/settings', params: { part: p } });
+  const wave = (page: string) => () => router.push({ pathname: '/wave-settings', params: { page } });
+  const whoLabel = (v?: string) => (v === 'followers' ? t('peopleYouFollowOnly') : v === 'none' || v === 'off' ? t('noOne') : t('everyone'));
+  const commentLabel = (v?: string) => (v === 'followers' ? t('followersOnly') : v === 'off' ? t('noOne') : t('everyone'));
+  const appearanceLabel = settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system');
+  const alertsOnCount = (['alertMessages', 'alertLikes', 'alertComments', 'alertMentions', 'alertFollowers', 'releaseAlerts'] as const).filter((k) => settings.flags[k] !== false).length;
+  const notifValue = paused > Date.now() ? t('pausedUntil', { time: new Date(paused).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }) }) : alertsOnCount === 6 ? t('on') : alertsOnCount ? t('someOn') : t('off');
+
+  type Row = { key: string; icon: IconName; label: string; find: string; value?: string; go?: () => void; right?: React.ReactNode; account?: boolean };
+  const sections: { title: string; rows: Row[] }[] = [
+    { title: t('account'), rows: [
+      { key: 'account', icon: 'person-circle-outline', label: t('account'), find: both('account') + ' email password ' + both('changePassword') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
+      { key: 'security', icon: 'shield-checkmark-outline', label: t('securityDevices'), find: both('securityDevices') + ' two-step 2fa', go: wave('security'), account: true },
+      { key: 'switch', icon: 'people-outline', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push('/who'), account: true },
+    ] },
+    { title: t('privacySafety'), rows: [
+      { key: 'private', icon: 'lock-closed-outline', label: t('privateAccount'), find: both('privateAccount'), value: ws ? (ws.private ? t('on') : t('off')) : undefined, go: wave('private'), account: true },
+      { key: 'messages', icon: 'chatbubble-outline', label: t('directMessages'), find: both('directMessages') + ' read status safe mode', value: ws ? whoLabel(ws.messages) : undefined, go: wave('messages'), account: true },
+      { key: 'comments', icon: 'chatbubbles-outline', label: t('commentsTitle'), find: both('commentsTitle') + ' filter keywords', value: ws ? commentLabel(ws.comments) : undefined, go: wave('comments'), account: true },
+      { key: 'mentions', icon: 'at-outline', label: t('mentionsTitle'), find: both('mentionsTitle'), value: ws ? whoLabel(ws.mentions) : undefined, go: wave('mentions'), account: true },
+      { key: 'blocked', icon: 'ban-outline', label: t('blockedAccounts'), find: both('blockedAccounts') + ' block', go: wave('blocked'), account: true },
+      { key: 'close', icon: 'star-outline', label: t('closeFriends'), find: both('closeFriends'), go: wave('close'), account: true },
+      { key: 'listening', icon: 'eye-off-outline', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
+      ...(lockAvailable() ? [{ key: 'lock', icon: 'scan-outline' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', right: toggle(lockSetting[0], (on: boolean) => { lockSetting[1](on); }) }] : []),
+    ] },
+    { title: t('notificationsWord'), rows: [
+      { key: 'notifications', icon: 'notifications-outline', label: t('notificationsWord'), find: both('notificationsWord') + both('pauseAll') + ' likes comments messages followers mentions', value: notifValue, go: openPart('notifications') },
+    ] },
+    { title: t('musicWord'), rows: [
+      { key: 'playback', icon: 'volume-medium-outline', label: t('playback'), find: both('playback') + both('crossfade') + both('autoplay') + both('blackPlayer'), value: player.crossfade ? t('crossfade') + ' · ' + t('secondsShort', { n: player.crossfade }) : undefined, go: openPart('playback') },
+      { key: 'equalizer', icon: 'options-outline', label: t('equalizer'), find: both('equalizer') + ' eq bass', go: () => router.push('/equalizer') },
+      { key: 'content', icon: 'color-palette-outline', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('appearance') + ' dark light', value: (settings.lang === 'ar' ? 'العربية' : 'English') + ' · ' + appearanceLabel, go: openPart('content') },
+      { key: 'storage', icon: 'download-outline', label: t('dataStorage'), find: both('dataStorage') + both('dataSaver') + both('clearCache') + both('removeAllDownloads') + ' downloads cache', value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
+      { key: 'devices', icon: 'phone-portrait-outline', label: t('devices'), find: both('devices') + ' bluetooth airplay carplay', go: openPart('devices') },
+    ] },
+    { title: 'Waves', rows: [
+      { key: 'manage', icon: 'grid-outline', label: t('managePosts'), find: both('managePosts') + ' waves', go: wave('manage'), account: true },
+      { key: 'scheduled', icon: 'time-outline', label: t('scheduledWaves'), find: both('scheduledWaves') + ' schedule', go: () => router.push('/wave-scheduled'), account: true },
+      { key: 'drafts', icon: 'document-text-outline', label: t('drafts'), find: both('drafts'), go: () => router.push({ pathname: '/wave-gallery', params: { tab: 'drafts' } }), account: true },
+      { key: 'activity', icon: 'pulse-outline', label: t('activityCenter'), find: both('activityCenter') + ' watch history comment history', go: wave('activity'), account: true },
+      { key: 'more-waves', icon: 'ellipsis-horizontal-circle-outline', label: t('moreWavesSettings'), find: both('moreWavesSettings') + ' duet reuse downloads liked following viewers', go: () => router.push('/wave-settings'), account: true },
+    ] },
+    { title: t('supportAbout'), rows: [
+      { key: 'support', icon: 'help-buoy-outline', label: t('supportLabel'), find: both('supportLabel') + ' help ticket', go: () => router.push('/support') },
+      { key: 'rights', icon: 'document-lock-outline', label: t('rightsForm'), find: both('rightsForm') + ' copyright', go: () => Linking.openURL('https://lukahere.com/copyright.html') },
+      { key: 'about', icon: 'information-circle-outline', label: t('aboutApp'), find: both('aboutApp') + ' version update', value: Constants.expoConfig?.version || '', go: openPart('about') },
+    ] },
+  ];
+  const visibleRows = (rows: Row[]) => rows.filter((r) => me || !r.account);
+
+  const rowView = (r: Row, last: boolean) => (
+    <View key={r.key}>
+      <Press onPress={r.go} disabled={!r.go} scaleTo={0.985} style={[row, { gap: 14, paddingHorizontal: 14, minHeight: 52, paddingVertical: 10 }]}>
+        <Icon name={r.icon} size={22} color={colors.text} />
+        <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '68%' }}>{r.label}</T>
+        <T muted size={14} numberOfLines={1} style={{ flex: 1, textAlign: settings.rtl ? 'left' : 'right' }}>{r.value || ''}</T>
+        {r.right ?? (r.go ? <Icon name="chevron-forward" size={17} color={colors.muted} flip /> : null)}
+      </Press>
+      {last ? null : <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginStart: 50 }} />}
+    </View>
+  );
+  const card = (rows: Row[]) => (
+    <View style={{ borderRadius: 16, backgroundColor: colors.raised, overflow: 'hidden' }}>
+      {rows.map((r, i) => rowView(r, i === rows.length - 1))}
+    </View>
+  );
+  const q = query.trim().toLowerCase();
+  const found = q ? sections.flatMap((x) => visibleRows(x.rows)).filter((r) => (r.label + ' ' + r.find).toLowerCase().includes(q)) : [];
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={[row, { justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 8 }]}>
-        <Press onPress={() => router.back()} hitSlop={10}>
+        <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}>
           <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={24} flip /></Glass>
         </Press>
         <T weight="bold" size={17}>{current ? current.label : t('settings')}</T>
         <View style={{ width: 42 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: insets.bottom + 48 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 48 }}>
         {current ? body() : (
           <>
-            <View style={[row, { gap: 12, marginBottom: 14 }]}>
-              {tile('cellular-outline', t('dataSaver'), settings.flags.dataSaver ? t('on') : t('off'), () => settings.setFlag('dataSaver', !settings.flags.dataSaver))}
-              {tile('eye-off-outline', t('privateSession'), settings.privateSession ? t('on') : t('off'), () => settings.setPrivateSession(!settings.privateSession))}
+            {/* Find any setting by name. */}
+            <View style={[row, { gap: 8, height: 44, borderRadius: 12, backgroundColor: colors.raised, paddingHorizontal: 12, marginBottom: 14 }]}>
+              <Icon name="search" size={18} color={colors.muted} />
+              <TextInput value={query} onChangeText={setQuery} placeholder={t('searchSettings')} placeholderTextColor={colors.muted} returnKeyType="search" clearButtonMode="while-editing"
+                style={{ flex: 1, color: colors.text, fontSize: 16, fontFamily: settings.font.regular, textAlign: settings.rtl ? 'right' : 'left' }} />
             </View>
 
-            {me ? (
-              <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, paddingVertical: 10, marginBottom: 6 }]}>
-                <Avatar name={me.name} uri={me.avatar} size={52} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={[row, { gap: 6 }]}>
-                    <T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                    {me.verified ? <VerifiedBadge size={14} /> : null}
-                  </View>
-                  <T muted size={13}>{t('viewProfile')}</T>
+            {q ? (
+              found.length ? card(found) : <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noSettingFound')}</T>
+            ) : (
+              <>
+                {me ? (
+                  <Press onPress={() => router.push('/profile')} scaleTo={0.98} style={[row, { gap: 14, padding: 14, marginBottom: 12, borderRadius: 16, backgroundColor: colors.raised }]}>
+                    <Avatar name={me.name} uri={me.avatar} size={56} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={[row, { gap: 6 }]}>
+                        <T weight="bold" size={17} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
+                        {me.verified ? <VerifiedBadge size={14} /> : null}
+                      </View>
+                      <T muted size={13} numberOfLines={1}>{me.username ? '@' + me.username + ' · ' : ''}{t('viewProfile')}</T>
+                    </View>
+                    <Icon name="chevron-forward" size={18} color={colors.muted} flip />
+                  </Press>
+                ) : null}
+
+                <View style={[row, { gap: 12, marginBottom: 6 }]}>
+                  {tile('cellular-outline', t('dataSaver'), settings.flags.dataSaver ? t('on') : t('off'), () => settings.setFlag('dataSaver', !settings.flags.dataSaver))}
+                  {tile('eye-off-outline', t('privateSession'), settings.privateSession ? t('on') : t('off'), () => settings.setPrivateSession(!settings.privateSession))}
                 </View>
-                <Icon name="chevron-forward" size={18} color={colors.muted} flip />
-              </Press>
-            ) : null}
 
-            {parts.filter((x) => me || !x.needsAccount).map((x) => (
-              <View key={x.key}>{item({ icon: x.icon, label: x.label, hint: x.hint, onPress: () => router.push({ pathname: '/settings', params: { part: x.key } }) })}</View>
-            ))}
+                {sections.map((x) => {
+                  const rows = visibleRows(x.rows);
+                  if (!rows.length) return null;
+                  return (
+                    <View key={x.title} style={{ marginTop: 18 }}>
+                      <T muted weight="bold" size={13} style={{ marginBottom: 8, paddingHorizontal: 4 }}>{x.title}</T>
+                      {card(rows)}
+                    </View>
+                  );
+                })}
 
-            <View style={{ marginTop: 28 }}>
-              <Press onPress={() => (me ? account.signOut() : router.push('/account'))} scaleTo={0.96} style={{ alignSelf: 'center', paddingHorizontal: 30, height: 46, borderRadius: 23, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-                <T weight="bold" size={15} style={{ color: colors.accentText }}>{me ? t('signOut') : t('signIn')}</T>
-              </Press>
-            </View>
+                <View style={{ marginTop: 28, gap: 10 }}>
+                  <Press onPress={() => (me ? Alert.alert(t('signOut'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => account.signOut() }]) : router.push('/account'))} scaleTo={0.97}
+                    style={{ height: 50, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                    <T weight="bold" size={16} style={{ color: me ? colors.danger : colors.text }}>{me ? t('signOut') : t('signIn')}</T>
+                  </Press>
+                  <T muted size={12} style={{ textAlign: 'center' }}>LuKaMusic {Constants.expoConfig?.version || ''}</T>
+                </View>
+              </>
+            )}
           </>
         )}
       </ScrollView>
