@@ -26,6 +26,7 @@ import { WaveMore } from './WaveMore';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
+import { PullSpinner } from './PullSpinner';
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
 // sound" pill, and one tap turns sound on for the rest.
@@ -72,6 +73,8 @@ function useAhead(list: Wave[], active: number) {
 
 export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh }: Props) {
   const [refreshing, setRefreshing] = useState(false);
+  const pull = useSharedValue(0);
+  const insetsTop = useSafeAreaInsets().top;
   const { height: screen, width } = useWindowDimensions();
   const height = given || screen;
   const [active, setActive] = useState(startIndex);
@@ -105,7 +108,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
           <WavePage wave={item} width={width} height={height} active={focused && index === active} near={index >= active - 1 && index <= active + 2}
             bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
         )}
-        refreshControl={onRefresh ? <RefreshControl tintColor="#fff" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl tintColor="transparent" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
         pagingEnabled
         snapToInterval={height}
         snapToAlignment="start"
@@ -121,7 +124,11 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         initialNumToRender={2}
         maxToRenderPerBatch={3}
         removeClippedSubviews
+        onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; } : undefined}
+        scrollEventThrottle={onRefresh ? 32 : undefined}
       />
+      {/* Pull to refresh: the wheel under the top tabs (the phone's own sits under them, out of sight). */}
+      {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
       <WaveComments wave={comments} onClose={() => setComments(null)} />
       <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={onRemoved} />
     </View>

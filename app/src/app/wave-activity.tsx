@@ -71,7 +71,7 @@ export default function WaveActivity() {
           </Press>
         ))}
       </ScrollView>
-      <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
+      <ScrollView refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
         {items && !shown.length ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('noActivity')}</T> : shown.map((x, i) => (
           <View key={i}>
           {i === 0 || sectionOf(shown[i - 1].at) !== sectionOf(x.at) ? <T weight="bold" size={15} style={{ marginTop: i ? 14 : 0, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}

@@ -9,9 +9,10 @@ export const UPLOAD_LIMIT = 48 * 1024 * 1024;
 export type Picked = { uri: string; width: number; height: number; duration: number };
 type T = (key: any, vars?: Record<string, string | number>) => string;
 
-/** Does this video need converting before it goes up? (bigger than 1080p, too heavy, or too long) */
-export function needsShrink(v: { width?: number; height?: number; duration?: number }, size: number, maxSeconds: number) {
-  return Math.max(Number(v.width) || 0, Number(v.height) || 0) > 1920 || size > UPLOAD_LIMIT || (Number(v.duration) || 0) > maxSeconds + 0.5;
+/** Does this video need converting before it goes up? Only when it can't go up as it is (too heavy
+ *  or too long): a short 4K clip or a screen recording goes up as it is, at its own sharpness. */
+export function needsShrink(v: { duration?: number }, size: number, maxSeconds: number) {
+  return size > UPLOAD_LIMIT || (Number(v.duration) || 0) > maxSeconds + 0.5;
 }
 
 export async function sizeOf(uri: string) {

@@ -20,6 +20,7 @@ import { StoryRing } from '../components/StoryTray';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
+import { PullSpinner } from '../components/PullSpinner';
 
 type Profile = {
   author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
@@ -135,7 +136,7 @@ export default function WaveProfile() {
           <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 131 }} />
         </Animated.View>
       ) : null}
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={<RefreshControl tintColor={data?.background ? '#fff' : colors.muted} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={<RefreshControl tintColor="transparent" refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
         <View style={{ height: top + 60, marginBottom: -10 }} />
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
@@ -256,6 +257,7 @@ export default function WaveProfile() {
           </View>
         ) : null}
       </Animated.ScrollView>
+      <PullSpinner y={pulled} refreshing={busy} top={top + 44} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
       <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />
