@@ -41,6 +41,13 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<C | null>(null);
   const [open, setOpen] = useState<Record<number, boolean>>({});
+  // Drawn a part at a time, like TikTok's pages of comments: the first 25, more as you near the end.
+  const [shownCount, setShownCount] = useState(25);
+  useEffect(() => { setShownCount(25); }, [wave?.id]);
+  const nearEnd = (e: any) => {
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) setShownCount((n) => ((list?.length || 0) > n ? n + 25 : n));
+  };
   const [kb, setKb] = useState(0);
   const input = useRef<any>(null);
   const sheetH = Math.round(height * 0.7);
@@ -320,13 +327,13 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
           <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" onScroll={nearEnd} scrollEventThrottle={64} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
               <T muted size={13}>{t('startTheConversation')}</T>
             </View>
-          ) : list.map((c) => (
+          ) : list.slice(0, shownCount).map((c) => (
             <View key={c.id}>
               {row(c)}
               {c.replies?.length ? (

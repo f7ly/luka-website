@@ -9,7 +9,7 @@ import { badge, button, empty, kpi, kpis, pageHeading, panel, table } from '../c
 const working = (value) => (value ? t('Working') : t('Needs attention'));
 
 async function load(view) {
-  const [report, health, caught, updates, speed, config] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null), api('/api/admin/app/config').catch(() => null)]);
+  const [report, health, caught, updates, speed, config, usage] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null), api('/api/admin/app/config').catch(() => null), api('/api/admin/app/usage').catch(() => null)]);
   const switches = config?.flags || null;
   const errors = caught.errors || [];
   const kind = (s) => (s === 'app-crash' ? t('App crash') : s === 'server' ? t('Server') : t('App'));
@@ -30,6 +30,22 @@ async function load(view) {
       kpi(t('File storage'), working(health.storageReady), 'Supabase Storage'),
       kpi(t('Sign-in setup'), working(health.authConfigured), t('Password and session secret')),
     ])}
+    ${usage && usage.daily ? panel(t('App usage'), html`
+      ${kpis([
+        kpi(t('Active today'), num(usage.today || 0), t('phones signed in')),
+        kpi(t('Last 7 days'), num(usage.week || 0), t('phones signed in')),
+        kpi(t('Last 30 days'), num(usage.month || 0), t('phones signed in')),
+        kpi(t('New accounts'), num(usage.newAccounts || 0), t('last 7 days')),
+      ])}
+      ${kpis([
+        kpi(t('Came back the next day'), usage.back1 == null ? '—' : usage.back1 + '%', t('of new phones')),
+        kpi(t('Came back the week after'), usage.back7 == null ? '—' : usage.back7 + '%', t('of new phones')),
+        kpi(t('Songs listened'), num(usage.listens || 0), t('last 7 days')),
+        kpi(t('Waves posted'), num(usage.waves || 0), t('last 7 days')),
+      ])}
+      ${table([t('Day'), t('Active'), t('New accounts')], usage.daily.slice(0, 14).map((d) => html`
+        <tr><td dir="ltr" class="start">${d.day}</td><td>${num(d.active)}</td><td>${num(d.joined)}</td></tr>`))}`,
+      { note: t('People who opened the app signed in, counted once a day per phone.') }) : ''}
     ${speed ? panel(t('App speed (last 7 days)'), html`
       ${kpis([
         kpi(t('Opening time'), speed.launch.count ? (speed.launch.avg / 1000).toFixed(1) + 's' : '—', speed.launch.count ? num(speed.launch.count) + ' ' + t('opens') : t('No data yet')),

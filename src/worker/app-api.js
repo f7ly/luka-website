@@ -1137,6 +1137,8 @@ export async function handleAppApi(request, env, url, ctx) {
       // Remember this phone for the account (the app asks for /me on sign-in and when it opens).
       const phones = (await db.select('app_devices', 'select=device_hash&listener_id=eq.' + Number(listener.id) + '&limit=50').catch(() => [])) || [];
       await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
+      // Counted once a day for App usage in LuKa Studio (active people, who comes back).
+      later(ctx, db.upsert('app_active_days', [{ day: new Date().toISOString().slice(0, 10), device_hash: deviceHash, listener_id: Number(listener.id) }], { onConflict: 'day,device_hash', returning: false }).catch(() => {}));
       // A phone this account never used before (and it has others): the account is told, with a way
       // to sign that phone out if it wasn't them (like big apps do).
       if (phones.length && !phones.some((p) => p.device_hash === deviceHash)) {
@@ -2268,6 +2270,10 @@ export async function handleAppAdmin(request, env, url, role) {
     }
     // LuKa Waves: the latest waves with their reports, for review.
     // Speed from phones over the last 7 days: launch time, crash-free sessions, slowest requests.
+    // App usage: active phones (today, 7 and 30 days), new accounts, who comes back, the last 30 days.
+    if (path === '/api/admin/app/usage' && request.method === 'GET') {
+      return json((await db.rpc('app_usage', {}).catch(() => null)) || {});
+    }
     // App switches: pause parts of the app for everyone, or set a test's share of phones.
     if (path === '/api/admin/app/config') {
       if (request.method === 'GET') return json(await readConfig(db));
