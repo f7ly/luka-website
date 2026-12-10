@@ -16,6 +16,8 @@ import { followPerson } from '../lib/people';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
+import { StoryRing } from '../components/StoryTray';
+import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { startWave } from '../lib/waveDraft';
 
 type Profile = {
@@ -41,6 +43,10 @@ export default function WaveProfile() {
   const [busy, setBusy] = useState(false);
   const load = () => api<Profile>(path, { token: account.token }).then(setData).catch(() => {});
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Their stories: a ring around the picture, tap to watch (like Instagram).
+  const [stories, setStories] = useState<StoryGroup[]>([]);
+  useEffect(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, [which, id, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const watchStories = () => { if (!stories.length) return; handStories(stories); router.push({ pathname: '/story', params: { key: stories[0].key, from: 'profile' } }); };
 
   const a = data?.author;
   const follow = async () => {
@@ -141,7 +147,9 @@ export default function WaveProfile() {
             </View>
           </View>
           <View>
-            <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />
+            {stories.length ? (
+              <Press onPress={watchStories} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} /></Press>
+            ) : <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />

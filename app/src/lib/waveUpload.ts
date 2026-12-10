@@ -8,7 +8,7 @@ import { API_BASE, api } from './api';
 import { removeDraft, saveDraft, type Draft } from './waveDraft';
 import type { Wave } from './waves';
 
-type File = { uri?: string; blob?: Blob | null; type: string };
+export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
   id: string; cover: any; progress: number; state: 'up' | 'done' | 'failed';
   wave?: Wave; list?: string; error?: string;
@@ -29,7 +29,7 @@ export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); re
 export const dismissUpload = () => { if (job && job.state !== 'up') set(null); };
 
 /** One file up to its signed address, telling how much has gone. */
-async function put(url: string, file: File, onPart: (part: number) => void) {
+export async function put(url: string, file: File, onPart: (part: number) => void) {
   const headers = { 'content-type': file.type, 'x-upsert': 'true' };
   if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
     const FS = require('expo-file-system/legacy');
