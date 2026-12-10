@@ -1,6 +1,9 @@
 // The music player: one queue for the whole app, background playback, lock screen,
 // shuffle, repeat, sleep timer and "keep listening" history.
-import AsyncStorage from './storage';
+import AsyncStorage, { readNow } from './storage';
+import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
+
+const PLAY_ON = 'luka.update.playOn';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -563,11 +566,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const at = Math.min(Math.max(0, saved.index || 0), list.length - 1);
     if (!list.length || at < 0) return;
     queueRef.current = list; setQueue(list); setBase(list);
-    startAt(at, false);
+    // Just switched to new code while a song played: it plays on from the same second.
+    const playOn = Date.now() - Number(readNow(PLAY_ON) || 0) < 90000;
+    if (readNow(PLAY_ON)) AsyncStorage.removeItem(PLAY_ON).catch(() => {});
+    startAt(at, playOn);
     if ((saved.at || 0) > 1) pendingSeek(list[at].id, saved.at || 0);
   }).catch(() => {}); };
+  // Before switching to new code: the song and its second are kept, and whether it was playing.
+  useEffect(() => onBeforeRestart(async () => {
+    saveSpotNow.current?.();
+    await new Promise((r) => setTimeout(r, 150));
+    if (statusRef.current) await AsyncStorage.setItem(PLAY_ON, String(Date.now()));
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A song playing with the app in the background (screen locked, another app open) isn't cut for new code.
+  useEffect(() => holdUpdatesWhile(() => statusRef.current && AppState.currentState !== 'active'), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The catalog may arrive just after the account: the song comes back then.
   useEffect(() => { if (!restored.current && owner.current !== undefined && allTracks.length && !queueRef.current.length) restore(owner.current); }, [allTracks.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveSpotNow = useRef(saveSpot);
+  saveSpotNow.current = saveSpot;
+  const statusRef = useRef(false);
+  statusRef.current = status.playing;
   useEffect(() => { saveSpot(); }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!status.playing) return;

@@ -3,10 +3,10 @@ import { installErrorReporting, reportError, setPlace } from '../lib/errors';
 import { markLaunched } from '../lib/metrics';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { setVideoCacheSizeAsync } from 'expo-video';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,7 +22,7 @@ import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
-import { openOnNewest, watchForUpdates } from '../lib/app-updates';
+import { noteRoute, openOnNewest, screenBeforeUpdate, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -59,7 +59,10 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 function Shell() {
   const { colors, ready } = useSettings();
   const pathname = usePathname();
+  const params = useGlobalSearchParams();
   useEffect(() => { setPlace(pathname); }, [pathname]);
+  // Kept so that after new code comes in, the app is back on this same screen.
+  useEffect(() => { noteRoute(pathname, params as any); }, [pathname, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { token, ready: accountReady, saved } = useAccount();
   // Waves' first page loads at launch, so the tab opens with waves ready.
   useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 1500); }, [accountReady, token]);
@@ -88,6 +91,14 @@ function Shell() {
   }, (ticketId) => router.push(`/ticket/${ticketId}`), (link) => router.push(link as any)), [catalog, player]);
 
   useEffect(() => { if (ready && accountReady) markLaunched(); }, [ready, accountReady]);
+  // Just switched to new code: back to the screen you were on.
+  const wentBack = useRef(false);
+  useEffect(() => {
+    if (!ready || !accountReady || wentBack.current) return;
+    wentBack.current = true;
+    const back = screenBeforeUpdate();
+    if (back && back.path && back.path !== '/') setTimeout(() => { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }, 50);
+  }, [ready, accountReady]);
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
