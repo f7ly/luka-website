@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
+import { liveOn, onLive } from './live';
 import * as SecureStore from './secure';
 
 const LAST = 'luka.alerts.last';
@@ -99,10 +100,14 @@ export function startAlerts() {
       if (!registered) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 15 });
     } catch { /* background checks unavailable: the app still checks while open */ }
   })().catch(() => {});
-  // Every 5 seconds while the app is open or playing in the background, and each time it comes back.
-  const timer = setInterval(() => { checkAlerts(); }, 5000);
+  // At once when the server rings (live); otherwise every 5 seconds while the app is open or playing
+  // in the background (every 30 while the live connection is up, just in case), and each time it comes back.
+  let timer: ReturnType<typeof setTimeout>;
+  const tick = () => { checkAlerts(); timer = setTimeout(tick, liveOn() ? 30000 : 5000); };
+  timer = setTimeout(tick, 5000);
+  const off = onLive((note) => { if (note.t === 'alert') checkAlerts(); });
   const sub = AppState.addEventListener('change', (state) => { if (state === 'active') checkAlerts(); });
-  return () => { clearInterval(timer); sub.remove(); };
+  return () => { clearTimeout(timer); off(); sub.remove(); };
 }
 
 /** The old push sign-up is no longer needed; kept so older code keeps working. */

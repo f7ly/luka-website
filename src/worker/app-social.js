@@ -1,6 +1,7 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
+import { tellLive } from './live-notes.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -291,6 +292,15 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     }
     return reply({ ok: true });
   }
+  // Typing: the other person's open chat shows it for a few seconds (nothing is stored).
+  const typingX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/typing$/);
+  if (typingX && method === 'POST') {
+    const other = Number(typingX[1]);
+    if (other === me) return reply({ ok: true });
+    const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
+    if (!blocks.length) tellLive(env, ctx, other, { t: 'typing', from: me });
+    return reply({ ok: true });
+  }
   const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
@@ -305,7 +315,13 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const mark = confs.find((c) => Number(c.account_id) === me) || {};
     const theirs = confs.find((c) => Number(c.account_id) === other) || {};
     const readStatus = mark.read_status !== false && theirs.read_status !== false;
-    await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+    const nowRead = rows.some((m) => Number(m.from_id) === other && !m.read_at);
+    if (nowRead) {
+      await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+      // Their open chat shows "Seen" at once (when both have read status on).
+      if (readStatus) tellLive(env, ctx, other, { t: 'seen', by: me });
+      tellLive(env, ctx, me, { t: 'read', with: other });
+    }
     const lastMine = rows.find((m) => Number(m.from_id) === me);
     return reply({ seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
   }
@@ -329,6 +345,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const recent = (await db.select('app_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString())).catch(() => [])) || [];
     if (recent.length >= 20) return fail('Slow down a little.', 429);
     await db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track }, { returning: false });
+    // Both people's phones: the chat and the inbox update at once.
+    tellLive(env, ctx, other, { t: 'message', from: me });
+    tellLive(env, ctx, me, { t: 'message', from: me, to: other });
     // A wave shared from its share sheet reads as such in the alert, not as a long link.
     await alert(other, viewer.name, /\/wave\?id=\d+\s*$/.test(message) ? '🎬 Sent you a wave' : message || '🎵', '/chat?id=' + me);
     return reply({ ok: true });

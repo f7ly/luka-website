@@ -274,3 +274,34 @@ test('For You ranks ahead of time: a loved older wave beyond the newest 500 stil
     assert.ok(ids.has(900), 'a brand-new wave reaches For You before the next ranking');
   } finally { s.done(); }
 });
+
+test('Live: a message rings both people at once, typing stays away from blocked people, alerts ring too', async () => {
+  const s = setup();
+  try {
+    const pushes = [];
+    s.env.LIVE = { idFromName: (n) => n, get: (id) => ({ fetch: async (_u, init) => { pushes.push([id, JSON.parse(init.body)]); return new Response('ok'); } }) };
+    const a = await s.person(1); const b = await s.person(2); await s.person(3);
+    assert.equal((await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hello' } })).status, 200);
+    assert.ok(pushes.some(([id, n]) => id === 'a2' && n.t === 'message' && n.from === 1), 'the other person is told');
+    assert.ok(pushes.some(([id, n]) => id === 'a1' && n.t === 'message'), 'my other phones are told');
+    assert.ok(pushes.some(([id, n]) => id === 'a2' && n.t === 'alert'), 'the new alert rings their phones');
+    // Opening the chat marks it read and tells the sender.
+    pushes.length = 0;
+    assert.equal((await s.call('GET', '/api/app/s/messages/1', { token: b })).status, 200);
+    assert.ok(pushes.some(([id, n]) => id === 'a1' && n.t === 'seen' && n.by === 2));
+    // Opening it again: nothing new to mark, nothing sent.
+    pushes.length = 0;
+    await s.call('GET', '/api/app/s/messages/1', { token: b });
+    assert.equal(pushes.filter(([, n]) => n.t === 'seen').length, 0);
+    // Typing reaches them, unless one blocked the other.
+    await s.call('POST', '/api/app/s/messages/2/typing', { token: a });
+    assert.ok(pushes.some(([id, n]) => id === 'a2' && n.t === 'typing'));
+    pushes.length = 0;
+    s.db.seed('app_message_blocks', [{ blocker_id: 3, blocked_id: 1 }]);
+    await s.call('POST', '/api/app/s/messages/3/typing', { token: a });
+    assert.equal(pushes.length, 0);
+    // The socket address needs a signed-in WebSocket.
+    assert.equal((await s.call('GET', '/api/app/live', { token: a })).status, 426);
+    assert.equal((await s.call('GET', '/api/app/live', { headers: { upgrade: 'websocket' } })).status, 401);
+  } finally { s.done(); }
+});

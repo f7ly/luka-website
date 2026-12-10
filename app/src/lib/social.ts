@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { api, peek, warm } from './api';
+import { liveOn, onLive, setLiveToken } from './live';
 
 export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number };
 export type TrackStats = { plays: number; likes: number; comments: number; reposts: number; reposted: boolean };
@@ -18,7 +19,8 @@ export function warmPerson(id: number, token: string | null) { warm(`/api/app/pe
 
 export const toggleRepost = (id: number, on: boolean, token: string | null) => api(`/api/app/s/reposts/${id}`, { method: on ? 'POST' : 'DELETE', token });
 
-// Unread messages: asked when the app opens, comes back, and every 20 seconds while open.
+// Unread messages: asked when the app opens and comes back, at once when a message arrives (live),
+// and every 20 seconds while open when the live connection is down.
 let unread = 0;
 let token: string | null = null;
 const listeners = new Set<() => void>();
@@ -29,8 +31,9 @@ const check = () => {
     if (r.unread !== unread) { unread = r.unread; listeners.forEach((l) => l()); loadInbox(); }
   }).catch(() => {});
 };
-setInterval(() => { if (AppState.currentState === 'active') check(); }, 20000);
-export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; check(); loadInbox(); };
+setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
+onLive((note) => { if (note.t === 'message' || note.t === 'read') { check(); loadInbox(); } });
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
 
