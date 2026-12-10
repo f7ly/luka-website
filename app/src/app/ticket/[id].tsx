@@ -4,12 +4,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, StatusBar, useWindowDimensions, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { api, API_BASE } from '../../lib/api';
+import { liveOn, onLive, subscribeLive } from '../../lib/live';
 import { setOpenTicket } from '../../lib/notifications';
 import { useSettings } from '../../lib/settings';
 
@@ -71,7 +72,11 @@ export default function TicketPage() {
       setError(problem?.message || t('somethingWrong'));
     }
   }, [account.token, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); const timer = setInterval(load, 1500); return () => clearInterval(timer); }, [load]);
+  // Replies and "typing" come live; the ticket also checks every 1.5 seconds when the live connection
+  // is down (every 15 when it is up, just in case).
+  const live = useSyncExternalStore(subscribeLive, liveOn, liveOn);
+  useEffect(() => { load(); const timer = setInterval(load, live ? 15000 : 1500); return () => clearInterval(timer); }, [load, live]);
+  useEffect(() => onLive((note) => { if ((note.t === 'ticket' && note.id === Number(id)) || note.t === 'alert') load(); }), [load, id]);
   useEffect(() => { setOpenTicket(Number(id)); return () => setOpenTicket(0); }, [id]);
 
   // A photo or a video from the phone, sent straight into the conversation.

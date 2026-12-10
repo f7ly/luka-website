@@ -1,5 +1,6 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { rankWaves } from './app-waves.js';
+import { tellLive } from './live-notes.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
@@ -1883,6 +1884,8 @@ export default {
             if (ticket.listener_id && values.admin_reply_at) {
               const preview = String(values.admin_reply || 'صورة').replace(/\s+/g, ' ').slice(0, 140);
               await supabase.insert('app_alerts', { title: 'رد عليك LuKa Studio', body: 'تذكرة #' + id + ': ' + preview, listener_id: Number(ticket.listener_id), ticket_id: id }, { returning: false }).catch(() => {});
+              // Their open ticket shows the reply at once.
+              await tellLive(env, null, ticket.listener_id, { t: 'ticket', id: Number(id) });
             }
             await recordStudioActivity(env, 'updated', 'ticket', id, 'Updated support ticket status or reply');
             return json({ ok: true, status:saved.status || values.status || ticket.status });

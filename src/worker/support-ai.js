@@ -3,6 +3,7 @@
 // listener asks for a person (or the question needs one) it hands the ticket over and stays quiet.
 // It also stops for good on a ticket as soon as the developer replies there.
 import { createSupabase } from './supabase-db.js';
+import { tellLive } from './live-notes.js';
 
 const XAI_URL = 'https://api.x.ai/v1';
 const HANDOFF = '[HANDOFF]';
@@ -101,6 +102,9 @@ export async function aiReply(env, ticketId) {
   const ticket = (await db.select('tickets', 'select=*&id=eq.' + Number(ticketId) + '&limit=1'))?.[0];
   if (!ticket || !ticket.ai_mode || ticket.status === 'closed' || !(await supportAiOn(env, db))) return;
   await db.update('tickets', 'id=eq.' + ticket.id, { ai_thinking: true }, { returning: false }).catch(() => {});
+  // The listener's open ticket shows "typing" at once, and the reply the moment it is saved.
+  const ring = () => (ticket.listener_id ? tellLive(env, null, ticket.listener_id, { t: 'ticket', id: Number(ticket.id) }) : Promise.resolve());
+  await ring();
   try {
     const listener = ticket.listener_id ? (await db.select('app_listeners', 'select=name&id=eq.' + Number(ticket.listener_id) + '&limit=1').catch(() => []))?.[0] : null;
     let text = await ask(env, SYSTEM + (listener?.name ? `\n\nاسم المستخدم: ${listener.name}` : ''), conversation(ticket));
@@ -125,5 +129,6 @@ export async function aiReply(env, ticketId) {
     console.error('LuKa AI failed:', error?.message || error);
   } finally {
     await db.update('tickets', 'id=eq.' + ticket.id, { ai_thinking: false }, { returning: false }).catch(() => {});
+    await ring();
   }
 }

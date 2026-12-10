@@ -5,7 +5,7 @@
 import { AppState, Platform } from 'react-native';
 import { API_BASE } from './api';
 
-export type LiveNote = { t: 'message' | 'seen' | 'read' | 'typing' | 'alert'; from?: number; to?: number; by?: number; with?: number; at?: number };
+export type LiveNote = { t: 'message' | 'seen' | 'read' | 'typing' | 'alert' | 'ticket'; id?: number; from?: number; to?: number; by?: number; with?: number; at?: number };
 
 const listeners = new Set<(note: LiveNote) => void>();
 const watchers = new Set<() => void>();
