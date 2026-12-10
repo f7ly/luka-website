@@ -958,6 +958,8 @@ const words = {
   addSongWord: ['Add a song', 'أضف أغنية'],
   addCaption: ['Add a caption…', 'أضف وصف…'],
   activityWord: ['Activity', 'النشاط'],
+  searchEmoji: ['Search', 'بحث'],
+  noEmojiFound: ['No emoji found', 'ما لقينا إيموجي'],
   hideStoryFrom: ['Hide story from', 'إخفاء القصة عن'],
   hideStoryFromHint: ['The people you pick here won’t see your stories at all.', 'اللي تختارهم هنا ما يشوفون قصصك أبداً.'],
   allowRepliesFrom: ['Allow replies to your stories from', 'مين يقدر يرد على قصصك'],

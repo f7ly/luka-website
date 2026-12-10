@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SoundPicker } from '../components/SoundPicker';
 import { CLOSE_GREEN, Flash, Placed, StickerLook, STORY_GRADIENT, StoryBin, storyFrame, StoryWord, type StorySticker } from '../components/StoryLayers';
-import { NEW_WORDS, StickerForm, StickerTray, StoryTextTool, type StickerKind } from '../components/StoryMaker';
+import { NEW_WORDS, StickerForm, StickerSheet, StoryTextTool, type StickerKind } from '../components/StoryMaker';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { FILTERS, FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
@@ -463,9 +463,7 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
       {writing !== null ? <StoryTextTool start={writing === 'new' ? NEW_WORDS : overlays[writing]} k={frame.k} onDone={putWords} /> : null}
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
-      <DragSheet visible={tray} onClose={() => setTray(false)}>
-        <StickerTray onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
-      </DragSheet>
+      <StickerSheet visible={tray} onClose={() => setTray(false)} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
       <DragSheet visible={moreOpen} onClose={() => setMoreOpen(false)}>
         <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 6 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>

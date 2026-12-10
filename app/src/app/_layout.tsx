@@ -22,7 +22,7 @@ import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
-import { watchForUpdates } from '../lib/app-updates';
+import { openOnNewest, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -182,7 +182,7 @@ export default function RootLayout() {
                     <SwitchOverlay />
                     <AppLock />
                     <WhatsNew />
-                    <Intro onLeave={() => setOpened(true)} />
+                    <Intro onLeave={() => openOnNewest(() => setOpened(true))} />
                   </TrackMenuProvider>
                 </JamProvider>
               </PlayerProvider>
