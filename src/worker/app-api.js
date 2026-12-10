@@ -1208,7 +1208,7 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts)(?:\/(\d+|image)(?:\/(cover|audio|canvas))?)?)?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts|sounds)(?:\/(\d+|image)(?:\/(cover|audio|canvas))?)?)?$/);
     if (studioMatch) {
       const artist = await studioArtistOf(db, me);
       if (!artist) return fail('This account is not linked to an artist page.', 403);
@@ -1251,6 +1251,21 @@ export async function handleAppApi(request, env, url, ctx) {
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
         const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
         const ids = rows.map((r) => r.id);
+        // Counted in the database (exact however many listens there are).
+        const counted = ids.length ? await db.rpc('app_studio_track_stats', { p_artist: aid }).catch(() => null) : [];
+        if (Array.isArray(counted)) {
+          const by = new Map(counted.map((c) => [Number(c.track_id), c]));
+          return reply({ tracks: rows.map((r) => {
+            const c = by.get(Number(r.id)) || {};
+            return {
+              id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
+              artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
+              hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
+              listens: Number(c.listens) || 0, listens28: Number(c.listens28) || 0, likes: Number(c.likes) || 0,
+              reactions: c.reactions || {}, canvas: mediaUrl(env, url, r.canvas_url || ''),
+            };
+          }) });
+        }
         const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
         const [listens, likes, reactions] = ids.length ? await Promise.all([
           db.select('app_track_listens', 'select=track_id,day&track_id=in.(' + ids.join(',') + ')&limit=200000').then((r) => r || []).catch(() => []),
@@ -1345,7 +1360,27 @@ export async function handleAppApi(request, env, url, ctx) {
           return reply({ ok: true });
         }
       }
+      // The artist's songs on Waves: waves using them, their views, the songs used most, the top waves.
+      if (studioMatch[1] === 'sounds' && !studioMatch[2] && method === 'GET') {
+        const r = (await db.rpc('app_studio_sounds', { p_artist: aid }).catch(() => null)) || {};
+        return reply({
+          waves: Number(r.waves) || 0, views: Number(r.views) || 0,
+          sounds: (r.sounds || []).map((s) => ({ trackId: Number(s.track_id), waves: Number(s.waves) || 0, views: Number(s.views) || 0 })),
+          top: (r.top || []).map((w) => ({ id: Number(w.id), poster: mediaUrl(env, url, w.poster_path || ''), views: Number(w.views) || 0, likes: Number(w.likes) || 0 })),
+        });
+      }
       if (!studioMatch[1] && method === 'GET') {
+        const counted = await db.rpc('app_studio_stats', { p_artist: aid }).catch(() => null);
+        if (counted && Array.isArray(counted.daily)) {
+          const tracks = (await db.select('app_tracks', 'select=id&artist_id=eq.' + aid + '&published=eq.1').catch(() => [])) || [];
+          const monthly = await db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + aid + '&limit=1').then((r) => Number(r?.[0]?.listeners) || 0).catch(() => 0);
+          const daily = counted.daily.map((d) => ({ day: String(d.day).slice(0, 10), listeners: Number(d.listeners) || 0 }));
+          return reply({
+            artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: Boolean(Number(artist.verified)), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
+            stats: { followers: Number(counted.followers) || 0, monthly: Math.max(monthly, Number(counted.everyone) || 0), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: daily[daily.length - 1]?.listeners || 0 },
+            daily,
+          });
+        }
         const since = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10);
         const [followers, monthly, plays, tracks] = await Promise.all([
           db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid).then((r) => (r || []).length).catch(() => 0),

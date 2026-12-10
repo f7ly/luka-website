@@ -27,6 +27,8 @@ export type StudioTrack = {
   reactions?: Record<string, number>; canvas?: string;
 };
 type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'tools' | 'customize';
+/** The artist's songs on Waves. */
+type Sounds = { waves: number; views: number; sounds: { trackId: number; waves: number; views: number }[]; top: { id: number; poster: string; views: number; likes: number }[] };
 
 let lastStudio: Studio | null = null;
 let lastTracks: StudioTrack[] | null = null;
@@ -66,6 +68,7 @@ export default function StudioPage() {
   const [posting, setPosting] = useState(false);
   const [poll, setPoll] = useState<string[] | null>(null);
   const [error, setError] = useState('');
+  const [sounds, setSounds] = useState<Sounds | null>(null);
   const ar = lang === 'ar';
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
 
@@ -77,6 +80,7 @@ export default function StudioPage() {
     }).catch((e: any) => setError(e?.message || t('tryAgain')));
     api<{ tracks: StudioTrack[] }>('/api/app/artist/studio/tracks', { token: account.token }).then((r) => { lastTracks = r.tracks; setTracks(r.tracks); }).catch(() => {});
     api<{ posts: Post[] }>('/api/app/artist/studio/posts', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
+    api<Sounds>('/api/app/artist/studio/sounds', { token: account.token }).then(setSounds).catch(() => {});
   }, [account.token, bioDirty, handleDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]));
 
@@ -311,6 +315,43 @@ export default function StudioPage() {
             {stat(t('studioFrequencies'), data.stats.frequencies)}
           </View>
           {chart()}
+          {/* Your songs on Waves, like TikTok's sound pages for artists. */}
+          {sounds ? (
+            <View style={{ gap: 12, marginTop: 6 }}>
+              <T weight="bold" size={17}>{t('studioOnWaves')}</T>
+              <View style={{ flexDirection: dir, gap: 10 }}>
+                {stat(t('studioWavesUsing'), sounds.waves)}
+                {stat(t('studioWavesViews'), sounds.views)}
+              </View>
+              {!sounds.waves ? <T muted size={13}>{t('studioNoWavesYet')}</T> : null}
+              {sounds.sounds.map((s) => {
+                const x = (tracks || []).find((tr) => tr.id === s.trackId);
+                if (!x) return null;
+                return (
+                  <Press key={s.trackId} onPress={() => router.push({ pathname: '/sound', params: { id: String(s.trackId) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
+                    {x.artwork ? <Image source={{ uri: x.artwork }} style={{ width: 40, height: 40, borderRadius: 6 }} contentFit="cover" /> : <View style={{ width: 40, height: 40, borderRadius: 6, backgroundColor: colors.raised }} />}
+                    <View style={{ flex: 1 }}>
+                      <T size={14} numberOfLines={1}>{x.title}</T>
+                      <T muted size={12}>{t('studioWavesCount', { n: short(s.waves) })} · {t('studioViewsCount', { n: short(s.views) })}</T>
+                    </View>
+                  </Press>
+                );
+              })}
+              {sounds.top.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: dir }}>
+                  {sounds.top.map((w) => (
+                    <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id) } })} scaleTo={0.96} style={{ width: 96, height: 136, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.raised }}>
+                      {w.poster ? <Image source={{ uri: w.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : null}
+                      <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <Icon name="play" size={11} color="#fff" />
+                        <T weight="bold" size={12} style={{ color: '#fff' }}>{short(w.views)}</T>
+                      </View>
+                    </Press>
+                  ))}
+                </ScrollView>
+              ) : null}
+            </View>
+          ) : null}
           <T weight="bold" size={17} style={{ marginTop: 6 }}>{t('studioTop')}</T>
           {top.map((x, i) => (
             <Press key={x.id} onPress={() => router.push({ pathname: '/studio-track', params: { id: String(x.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
