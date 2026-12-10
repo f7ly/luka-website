@@ -1,18 +1,22 @@
 // Watching stories, like Instagram: one person at a time, a bar per story at the top filling as it
-// plays. Tap the far side for the next one, the near side for the one before, hold to pause, swipe
-// sideways for the next person, swipe down to close. Others' stories get a reply box (it goes to
-// Messages); on yours, who saw it and a way to delete it.
+// plays. Tap the far side for the next one, the near side for the one before, hold to pause (the
+// bars and buttons step aside), swipe sideways for the next person, swipe down to close. On others'
+// stories: a heart, quick reactions and replies (to Messages, if they take replies), polls to vote
+// on, questions to answer, mentions, links and songs to open, mute and report. On yours: who saw it
+// (hearts and reactions first) and a way to delete it.
 import { useAudioPlayer } from 'expo-audio';
 import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, PanResponder, Platform, TextInput, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, PanResponder, Platform, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
+import { CLOSE_GREEN, STORY_BAR, storyFrame, StoryLayers } from '../components/StoryLayers';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -22,7 +26,8 @@ import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { deleteStory, fetchAhead, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
 
-type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string };
+type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
+const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
 export default function StoryScreen() {
   const { key, from } = useLocalSearchParams<{ key?: string; from?: string }>();
@@ -31,9 +36,10 @@ export default function StoryScreen() {
   const player = usePlayer();
   const { t, rtl } = useSettings();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const frame = storyFrame(width, height, insets);
   // The list is taken once: stories posted meanwhile don't move things under your finger.
-  const [list] = useState<StoryGroup[]>(() => (from === 'profile' ? handedStories() : storiesNow()).filter((g) => g.stories.length));
+  const [list, setList] = useState<StoryGroup[]>(() => (from === 'profile' ? handedStories() : storiesNow()).filter((g) => g.stories.length));
   const firstUnseen = (g?: StoryGroup) => { const i = g ? g.stories.findIndex((s) => !s.seen && !s.mine) : -1; return i < 0 ? 0 : i; };
   const [gi, setGi] = useState(() => Math.max(0, list.findIndex((g) => g.key === key)));
   const [si, setSi] = useState(() => firstUnseen(list[Math.max(0, list.findIndex((g) => g.key === key))]));
@@ -41,15 +47,24 @@ export default function StoryScreen() {
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
   const length = story ? (story.kind === 'video' ? Math.max(1, Math.min(60, story.duration || 15)) : track ? 15 : 6) : 6;
+  const patch = (id: number, change: (s: Story) => Story) => setList((l) => l.map((g) => ({ ...g, stories: g.stories.map((s) => (s.id === id ? change(s) : s)) })));
 
   const [held, setHeld] = useState(false);
   const [typing, setTyping] = useState(false);
   const [ready, setReady] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
-  const [viewers, setViewers] = useState<{ count: number; people: Viewer[] } | null>(null);
+  const [viewers, setViewers] = useState<{ count: number; likes: number; people: Viewer[] } | null>(null);
   const [reply, setReply] = useState('');
+  const [asking, setAsking] = useState<{ sticker: number; prompt: string } | null>(null);
+  const [answer, setAnswer] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [toast, setToast] = useState('');
+  const [burst, setBurst] = useState<{ emoji: string; n: number } | null>(null);
   const progress = useSharedValue(0);
   const drop = useSharedValue(0);
+  const chromeOn = useSharedValue(1);
+  const heart = useSharedValue(1);
+  const input = useRef<any>(null);
 
   const close = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
   const goNext = () => {
@@ -69,9 +84,9 @@ export default function StoryScreen() {
   nextRef.current = goNext;
   const finished = () => nextRef.current();
 
-  // The video, or the song over a photo (a video with a song plays the song, quietly muted itself).
-  // From the phone when it was fetched ahead (opens at once), else from the network.
-  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track); p.timeUpdateEventInterval = 0; });
+  // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
+  // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
+  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0; });
   const status = useEvent(video, 'statusChange', { status: video.status } as any);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The app's own music waits while stories play, and comes back after.
@@ -81,7 +96,7 @@ export default function StoryScreen() {
     return () => { if (was) player.toggle(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
   // While this one plays, the next ones come onto the phone.
   useEffect(() => {
@@ -98,12 +113,13 @@ export default function StoryScreen() {
     if (!story.mine && !story.seen) markSeen(story.id, account.token);
     if (track?.audioUrl) { try { sound.seekTo(story.soundStart || 0); } catch { /* not ready */ } }
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
 
   const run = () => {
     const left = Math.max(50, (1 - progress.value) * length * 1000);
     progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(finished)(); });
   };
-  const stopped = held || typing || viewersOpen || !ready;
+  const stopped = held || typing || viewersOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
     try {
@@ -118,6 +134,8 @@ export default function StoryScreen() {
       }
     } catch { /* the media is being swapped */ }
   }, [stopped, story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Holding: the bars and buttons step aside so the picture is all there is.
+  useEffect(() => { chromeOn.value = withTiming(held ? 0 : 1, { duration: held ? 260 : 160 }); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Taps, holds and swipes on the picture.
   const touch = useRef({ at: 0, x: 0, hold: null as ReturnType<typeof setTimeout> | null, holding: false });
@@ -151,57 +169,165 @@ export default function StoryScreen() {
   }), [gi, si, rtl, width, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
-  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }, { scale: 1 - Math.min(0.12, drop.value / 2500) }] as any, borderRadius: drop.value > 4 ? 18 : 0 }));
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }, { scale: 1 - Math.min(0.12, drop.value / 2500) }] as any }));
+  const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value }));
+  const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   const openViewers = () => {
     if (!story) return;
     setViewersOpen(true);
-    api<{ count: number; people: Viewer[] }>(`/api/app/w/stories/${story.id}/viewers`, { token: account.token }).then(setViewers).catch(() => setViewers({ count: 0, people: [] }));
+    api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${story.id}/viewers`, { token: account.token }).then(setViewers).catch(() => setViewers({ count: 0, likes: 0, people: [] }));
   };
-  const more = () => {
+  const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
+  const say = (text: string) => setToast(text);
+
+  const like = () => {
+    if (!story || story.mine) return;
+    const on = !story.liked;
+    patch(story.id, (s) => ({ ...s, liked: on }));
+    heart.value = withSequence(withSpring(1.35, { damping: 6, stiffness: 400 }), withSpring(1));
+    if (Platform.OS === 'ios') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {});
+    api(`/api/app/w/stories/${story.id}/like`, { method: 'POST', token: account.token, body: { on } }).catch(() => patch(story.id, (s) => ({ ...s, liked: !on })));
+  };
+  const react = (emoji: string) => {
     if (!story) return;
-    setHeld(true);
-    Alert.alert(t('yourStory'), undefined, [
-      { text: t('deleteStory'), style: 'destructive', onPress: async () => { await deleteStory(story.id, account.token); setHeld(false); if (group.stories.length <= 1) close(); else goNext(); } },
-      { text: t('cancel'), style: 'cancel', onPress: () => setHeld(false) },
-    ]);
+    Keyboard.dismiss(); setTyping(false);
+    setBurst({ emoji, n: Date.now() });
+    setTimeout(() => setBurst(null), 1400);
+    api(`/api/app/w/stories/${story.id}/react`, { method: 'POST', token: account.token, body: { emoji } })
+      .then(() => say(t('sentWord'))).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
   };
   const send = async () => {
     const text = reply.trim();
-    if (!text || !group) return;
-    setReply('');
-    setTyping(false);
+    if (!text || !story) return;
+    setReply(''); Keyboard.dismiss(); setTyping(false);
     try {
-      await api(`/api/app/s/messages/${group.owner.id}`, { method: 'POST', token: account.token, body: { body: t('storyReplyPrefix') + ' ' + text } });
-      Alert.alert(t('sentWord'));
+      await api(`/api/app/w/stories/${story.id}/reply`, { method: 'POST', token: account.token, body: { text } });
+      say(t('sentWord'));
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+  const vote = (sticker: number, option: number) => {
+    if (!story || story.mine) return;
+    patch(story.id, (s) => ({ ...s, stickers: (s.stickers || []).map((k, i) => (i === sticker && k.type === 'poll' ? { ...k, voted: option, results: k.options.map((_, j) => (j === option ? 1 : 0)) } : k)) }));
+    if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
+    api<{ results: number[] }>(`/api/app/w/stories/${story.id}/vote`, { method: 'POST', token: account.token, body: { sticker, option } })
+      .then((r) => patch(story.id, (s) => ({ ...s, stickers: (s.stickers || []).map((k, i) => (i === sticker && k.type === 'poll' ? { ...k, results: r.results } : k)) })))
+      .catch(() => {});
+  };
+  const sendAnswer = async () => {
+    const text = answer.trim();
+    if (!text || !story || !asking) return;
+    const at = asking.sticker;
+    setAsking(null); setAnswer('');
+    try {
+      await api(`/api/app/w/stories/${story.id}/answer`, { method: 'POST', token: account.token, body: { sticker: at, text } });
+      say(t('sentWord'));
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+  const openSticker = (i: number) => {
+    const k = story?.stickers?.[i];
+    if (!k) return;
+    if (k.type === 'mention' && k.id) openProfile({ kind: 'person', id: k.id });
+    else if (k.type === 'hashtag') { close(); setTimeout(() => router.push({ pathname: '/wave-tag', params: { tag: k.tag } }), 250); }
+    else if (k.type === 'music') { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(k.trackId) } }), 250); }
+    else if (k.type === 'link') {
+      setMenu(true);
+      Alert.alert(t('openLinkQ'), k.url, [
+        { text: t('cancel'), style: 'cancel', onPress: () => setMenu(false) },
+        { text: t('openWord'), onPress: () => { setMenu(false); Linking.openURL(k.url).catch(() => {}); } },
+      ]);
+    }
+  };
+
+  const more = () => {
+    if (!story || !group) return;
+    setMenu(true);
+    const done = () => setMenu(false);
+    if (story.mine) {
+      Alert.alert(t('yourStory'), undefined, [
+        { text: t('deleteStory'), style: 'destructive', onPress: async () => { await deleteStory(story.id, account.token); done(); if (group.stories.length <= 1) close(); else goNext(); } },
+        { text: t('storySettings'), onPress: () => { done(); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); } },
+        { text: t('cancel'), style: 'cancel', onPress: done },
+      ]);
+      return;
+    }
+    const muted = Boolean(group.muted);
+    Alert.alert(group.owner.name, undefined, [
+      { text: muted ? t('unmuteStories') : t('muteStories'), onPress: () => {
+        done();
+        setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted: !muted } : g)));
+        api(`/api/app/w/stories/mute/${group.key}`, { method: muted ? 'DELETE' : 'POST', token: account.token }).catch(() => {});
+        say(muted ? t('storiesUnmuted') : t('storiesMuted', { name: group.owner.name }));
+      } },
+      { text: t('reportWave'), style: 'destructive', onPress: () => {
+        Alert.alert(t('reportWhat'), undefined, [
+          ...([['spam', t('reportSpam')], ['nudity', t('reportNudity')], ['abuse', t('reportAbuse')], ['violence', t('reportViolence')], ['other', t('reportOther')]] as const).map(([reason, label]) => ({
+            text: label, onPress: () => { done(); api(`/api/app/w/stories/${story.id}/report`, { method: 'POST', token: account.token, body: { reason } }).catch(() => {}); say(t('reportSent')); },
+          })),
+          { text: t('cancel'), style: 'cancel' as const, onPress: done },
+        ]);
+      } },
+      { text: t('cancel'), style: 'cancel', onPress: done },
+    ]);
   };
 
   if (!group || !story) {
     return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Press onPress={close}><T style={{ color: '#fff' }}>{t('back')}</T></Press></View>;
   }
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const below = height - (frame.top + frame.h);
+  const face = { name: group.owner.name, avatar: group.owner.avatar };
+  const canReply = !story.mine && story.replies !== false;
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <Animated.View style={[{ flex: 1, overflow: 'hidden', backgroundColor: '#000' }, sheet]}>
-        <Animated.View key={group.key} entering={FadeIn.duration(180)} style={{ flex: 1 }} {...pan.panHandlers}>
-          {story.kind === 'video' ? (
-            <>
-              {/* The cover first (already on the phone), the video over it once it can play. */}
-              {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-              <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
-            </>
-          ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
-          {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+      <Animated.View style={[{ flex: 1 }, sheet]}>
+        {/* The story, in its frame (the same frame it was made in). */}
+        <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+          <Animated.View key={group.key} entering={FadeIn.duration(180)} style={{ flex: 1 }} {...pan.panHandlers}>
+            {story.kind === 'video' ? (
+              <>
+                {/* The cover first (already on the phone), the video over it once it can play. */}
+                {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+              </>
+            ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
+            <FilterTint filter={story.filter} />
+            {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+          </Animated.View>
+          <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face}
+            onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
+            onOpen={openSticker} />
           {story.caption ? (
-            <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: insets.bottom + 96, alignItems: 'center' }}>
-              <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: 22, alignItems: 'center' }, chrome]}>
+              <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
+            </Animated.View>
+          ) : null}
+          {/* Quick reactions while the reply box is open and empty. */}
+          {typing && !reply.trim() ? (
+            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={() => Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
+              <T weight="bold" size={14} style={{ color: '#fff', marginBottom: 18 }}>{t('quickReactions')}</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', width: 280, gap: 18 }}>
+                {QUICK.map((e) => (
+                  <Press key={e} onPress={() => react(e)} scaleTo={0.8} accessibilityLabel={e} style={{ width: 52, alignItems: 'center' }}><T size={40}>{e}</T></Press>
+                ))}
+              </View>
+            </Animated.View>
+          ) : null}
+          {burst ? (
+            <Animated.View key={burst.n} entering={ZoomIn.springify()} exiting={FadeOut.duration(300)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '36%', alignItems: 'center' }}>
+              <T size={96}>{burst.emoji}</T>
+            </Animated.View>
+          ) : null}
+          {toast ? (
+            <View pointerEvents="none" style={{ position: 'absolute', bottom: 70, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.75)' }}>
+              <T weight="bold" size={14} style={{ color: '#fff' }}>{toast}</T>
             </View>
           ) : null}
-        </Animated.View>
+        </View>
 
         {/* Top: a bar per story, then who posted it. */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 6, left: 8, right: 8, gap: 10 }}>
+        <Animated.View pointerEvents={held ? 'none' : 'box-none'} style={[{ position: 'absolute', top: frame.top + 8, left: 8, right: 8, gap: 10 }, chrome]}>
           <View style={{ flexDirection: dir, gap: 3 }}>
             {group.stories.map((s, i) => (
               <View key={s.id} style={{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
@@ -210,60 +336,91 @@ export default function StoryScreen() {
             ))}
           </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
-            <Press onPress={() => { const o = group.owner; close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: o.artistId ? { kind: 'artist', id: String(o.artistId) } : { kind: 'person', id: String(o.id) } }), 250); }} style={{ flexDirection: dir, alignItems: 'center', gap: 8, flexShrink: 1 }}>
+            <Press onPress={() => { const o = group.owner; openProfile(o.artistId ? { kind: 'artist', id: o.artistId } : { kind: 'person', id: o.id }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 8, flexShrink: 1 }}>
               <Avatar name={group.owner.name} uri={group.owner.avatar || undefined} size={32} />
               <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{group.owner.name}</T>
               {group.owner.verified ? <VerifiedBadge size={13} owner={group.owner.owner} /> : null}
               <T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{ago(story.at)}</T>
             </Press>
             <View style={{ flex: 1 }} />
-            {story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press> : null}
+            {story.closeFriends ? (
+              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: CLOSE_GREEN }}>
+                <Icon name="star" size={11} color="#fff" />
+                <T weight="bold" size={11} style={{ color: '#fff' }}>{t('closeFriends')}</T>
+              </View>
+            ) : null}
+            <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press>
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={28} color="#fff" /></Press>
           </View>
           {track ? (
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 6 }}>
+            <Press onPress={() => { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(track.id) } }), 250); }} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 6, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
               <Icon name="musical-notes" size={13} color="#fff" />
               <T size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track.title} · {catalog.artistOf(track).name}</T>
-            </View>
+            </Press>
           ) : null}
-        </View>
+        </Animated.View>
 
-        {/* Bottom: a reply to them, or who saw yours. */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 10, paddingBottom: typing ? 10 : insets.bottom + 10 }}>
-            {story.mine ? (
-              <Press onPress={openViewers} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 6 }} accessibilityLabel={t('seenBy')}>
-                <Icon name="eye-outline" size={20} color="#fff" />
-                <T weight="bold" size={14} style={{ color: '#fff' }}>{t('seenBy')}</T>
-              </Press>
-            ) : (
-              <>
-                <TextInput value={reply} onChangeText={setReply} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} placeholder={t('replyToStory', { name: group.owner.name })}
-                  placeholderTextColor="rgba(255,255,255,0.75)" returnKeyType="send" onSubmitEditing={send} maxLength={500}
+        {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chrome]}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
+              {story.mine ? (
+                <Press onPress={openViewers} style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 6 }} accessibilityLabel={t('activityWord')}>
+                  <Icon name="eye-outline" size={22} color="#fff" />
+                  <T weight="bold" size={14} style={{ color: '#fff' }}>{t('activityWord')}</T>
+                </Press>
+              ) : canReply ? (
+                <TextInput ref={input} value={reply} onChangeText={setReply} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} placeholder={t('sendMessageWord')}
+                  placeholderTextColor="rgba(255,255,255,0.85)" returnKeyType="send" onSubmitEditing={send} maxLength={500}
                   style={{ flex: 1, height: 44, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)', paddingHorizontal: 16, color: '#fff', fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
-                {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><Icon name="paper-plane" size={24} color="#fff" /></Press> : null}
-              </>
-            )}
-          </View>
+              ) : <T size={13} style={{ flex: 1, color: 'rgba(255,255,255,0.6)', textAlign: rtl ? 'right' : 'left' }}>{t('repliesOff')}</T>}
+              {!story.mine && !reply.trim() ? (
+                <Press onPress={like} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('likeWord')}>
+                  <Animated.View style={heartPop}><Icon name={story.liked ? 'heart' : 'heart-outline'} size={28} color={story.liked ? '#ff3040' : '#fff'} /></Animated.View>
+                </Press>
+              ) : null}
+              {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('send')}</T></Press> : null}
+            </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </Animated.View>
 
+      {/* Answering their question sticker. */}
+      {asking ? (
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: 30 }}>
+          <Press onPress={() => { setAsking(null); setAnswer(''); }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
+          <Animated.View entering={ZoomIn.duration(180)} style={{ borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden' }}>
+            <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12, alignItems: 'center', gap: 8 }}>
+              <Avatar name={face.name} uri={face.avatar || undefined} size={36} />
+              <T weight="bold" size={17} style={{ color: '#111', textAlign: 'center' }}>{asking.prompt}</T>
+            </View>
+            <TextInput autoFocus value={answer} onChangeText={setAnswer} placeholder={t('typeSomething')} placeholderTextColor="#9b9b9b" multiline maxLength={300}
+              style={{ marginHorizontal: 12, minHeight: 46, borderRadius: 12, backgroundColor: '#f1f1f1', paddingHorizontal: 14, paddingVertical: 12, color: '#111', fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
+            <Press onPress={sendAnswer} disabled={!answer.trim()} style={{ margin: 12, height: 44, borderRadius: 12, backgroundColor: answer.trim() ? '#ee5a6f' : '#f4b6bf', alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15} style={{ color: '#fff' }}>{t('send')}</T>
+            </Press>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      ) : null}
+
       <DragSheet visible={viewersOpen} onClose={() => setViewersOpen(false)} onGone={() => setViewers(null)} header={(
-        <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
-          <T weight="bold" size={16}>{t('seenBy')}{viewers ? ' · ' + viewers.count : ''}</T>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="eye-outline" size={18} /><T weight="bold" size={15}>{viewers ? viewers.count : '…'}</T></View>
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="heart" size={17} color="#ff3040" /><T weight="bold" size={15}>{viewers ? viewers.likes : '…'}</T></View>
         </View>
       )}>
         {!viewers ? <ActivityIndicator style={{ marginTop: 20 }} /> : !viewers.people.length ? (
           <T muted size={14} style={{ textAlign: 'center', paddingVertical: 30 }}>{t('noViewsYet')}</T>
         ) : viewers.people.map((p) => (
-          <Press key={p.id} onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(p.id) } }), 300); }}
+          <Press key={p.id} onPress={() => { setViewersOpen(false); openProfile({ kind: 'person', id: p.id }); }}
             style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={44} />
             <View style={{ flex: 1 }}>
               <T weight="bold" size={15} numberOfLines={1}>{p.name}</T>
-              {p.username ? <T muted size={13} numberOfLines={1}>@{p.username}</T> : null}
+              <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{ago(p.at)}</T>
             </View>
-            <T muted size={12}>{ago(p.at)}</T>
+            {p.reaction ? <T size={22}>{p.reaction}</T> : null}
+            {p.liked ? <Icon name="heart" size={20} color="#ff3040" /> : null}
           </Press>
         ))}
       </DragSheet>

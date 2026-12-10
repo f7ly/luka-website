@@ -12,8 +12,8 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean };
-type Page = 'private' | 'blocked' | 'close' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
+type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean };
+type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'account-history' | 'language' | 'display';
 type Person = { id: number; name: string; username: string; avatar: string; at?: string };
@@ -46,10 +46,19 @@ export default function WaveSettings() {
     deleted: '/api/app/w/manage/deleted', watch: '/api/app/w/history/watch', 'comment-history': '/api/app/w/history/comments',
     'account-history': '/api/app/w/history/account', devices: '/api/app/w/history/account',
   };
-  const load = () => { const src = page && sources[page]; if (src) api(src, { token: account.token }).then(setData).catch(() => setData({})); };
+  const load = () => {
+    // Hiding your story: the people it's hidden from, and your followers to pick from.
+    if (page === 'story-hide') {
+      Promise.all([api<any>('/api/app/w/stories/hidden', { token: account.token }).catch(() => ({ people: [] })), api<any>(`/api/app/people/${account.listener?.id}/followers`, { token: account.token }).catch(() => ({ people: [] }))])
+        .then(([h, f]) => setData({ people: h.people || [], found: (f.people || []).slice(0, 60) }));
+      return;
+    }
+    const src = page && sources[page]; if (src) api(src, { token: account.token }).then(setData).catch(() => setData({}));
+  };
   useEffect(load, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const titles: Record<Page, string> = {
+    story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
     private: t('privateAccount'), blocked: t('blockedAccounts'), close: tr('Close friends', 'الأصدقاء المقربين'), comments: t('commentsTitle'),
     keywords: tr('Filter keywords', 'فلترة الكلمات'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
     downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), following: tr('Following list', 'قائمة اللي تتابعهم'), viewers: tr('Viewers', 'المشاهدين'),
@@ -181,9 +190,42 @@ export default function WaveSettings() {
           };
           const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? '#20d56b' : colors.faint} /></Press>;
           return <>
-            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{tr('Waves set to Close friends show only to the people here.', 'الموجات اللي تخليها للمقربين تطلع بس للناس اللي هنا.')}</T>
+            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{tr('Waves and stories set to Close friends show only to the people here.', 'الموجات والقصص اللي تخليها للمقربين تطلع بس للناس اللي هنا.')}</T>
             {group(`${data.friends.length} ${tr('selected', 'مختارين')}`, data.friends.length ? data.friends.map((p: Person) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{tr('No one yet', 'ما فيه أحد للحين')}</T>)}
             {data.suggested.length ? group(tr('Suggested', 'مقترحين'), data.suggested.map((p: Person) => personRow(p, tick(false, p)))) : null}
+          </>;
+        }
+        // Stories: who doesn't see them, and who can reply.
+        case 'story': return <>
+          {group(t('viewingWord'), <>
+            {row('eye-off', t('hideStoryFrom'), () => open('story-hide'))}
+            {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
+          </>, t('hideStoryFromHint'))}
+          {choices(t('allowRepliesFrom'), s.story_replies || 'everyone', [['everyone', t('everyone')], ['followers', t('peopleYouFollowOnly')], ['off', t('noOne')]], (k) => save({ story_replies: k }))}
+        </>;
+        case 'story-hide': {
+          if (!data) return spinner;
+          const hidden: Person[] = data.people || [];
+          const set = (p: Person, on: boolean) => {
+            setData({ ...data, people: on ? [p, ...hidden] : hidden.filter((x) => x.id !== p.id) });
+            api(`/api/app/w/stories/hidden/${p.id}`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+          };
+          const tick = (on: boolean, p: Person) => <Press onPress={() => set(p, !on)} hitSlop={8}><Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? '#fe2c55' : colors.faint} /></Press>;
+          const found: Person[] = (data.found || []).filter((p: Person) => !hidden.some((h) => h.id === p.id));
+          const search = (q: string) => {
+            setWord(q);
+            const term = q.trim().replace(/^@/, '');
+            (term ? api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + term), { token: account.token }) : api<any>(`/api/app/people/${account.listener?.id}/followers`, { token: account.token }))
+              .then((r) => setData((d: any) => ({ ...d, found: (r.people || []).filter((p: Person) => p.id !== account.listener?.id).slice(0, 30) }))).catch(() => {});
+          };
+          return <>
+            <T muted size={13} style={{ paddingHorizontal: 24, marginTop: 12 }}>{t('hideStoryFromHint')}</T>
+            <View style={{ marginHorizontal: 12, marginTop: 14, height: 40, borderRadius: 10, backgroundColor: colors.surface, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12 }}>
+              <Icon name="search" size={17} color={colors.muted} />
+              <TextInput value={word} onChangeText={search} placeholder={t('search')} placeholderTextColor={colors.muted} autoCapitalize="none" style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
+            </View>
+            {group(`${hidden.length} ${tr('hidden', 'مخفي عنهم')}`, hidden.length ? hidden.map((p) => personRow(p, tick(true, p))) : <T muted style={{ padding: 16 }}>{tr('No one yet', 'ما فيه أحد للحين')}</T>)}
+            {found.length ? group(word.trim() ? t('search') : tr('Your followers', 'متابعينك'), found.map((p) => personRow(p, tick(false, p)))) : null}
           </>;
         }
         case 'viewers': return <>
@@ -322,6 +364,7 @@ export default function WaveSettings() {
         {group(t('visibility'), <>
           {row('lock-closed', t('privateAccount'), () => open('private'), s.private ? t('on') : t('off'))}
           {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
+          {row('aperture', t('storySettings'), () => open('story'))}
           {row('ban', t('blockedAccounts'), () => open('blocked'))}
         </>)}
         {group(t('interactions'), <>

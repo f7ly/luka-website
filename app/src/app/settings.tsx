@@ -313,6 +313,7 @@ export default function SettingsScreen() {
       { key: 'mentions', icon: 'at-outline', label: t('mentionsTitle'), find: both('mentionsTitle'), value: ws ? whoLabel(ws.mentions) : undefined, go: wave('mentions'), account: true },
       { key: 'blocked', icon: 'ban-outline', label: t('blockedAccounts'), find: both('blockedAccounts') + ' block', go: wave('blocked'), account: true },
       { key: 'close', icon: 'star-outline', label: t('closeFriends'), find: both('closeFriends'), go: wave('close'), account: true },
+      { key: 'story', icon: 'aperture-outline', label: t('storySettings'), find: both('storySettings') + both('hideStoryFrom') + both('allowRepliesFrom') + ' story', go: wave('story'), account: true },
       { key: 'listening', icon: 'eye-off-outline', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
       ...(lockAvailable() ? [{ key: 'lock', icon: 'scan-outline' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', right: toggle(lockSetting[0], (on: boolean) => { lockSetting[1](on); }) }] : []),
     ] },

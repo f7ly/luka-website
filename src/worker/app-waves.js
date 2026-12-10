@@ -8,6 +8,7 @@
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
 import { switchOn } from './app-config.js';
+import { tellLive } from './live-notes.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -206,7 +207,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const live = 'status=eq.live';
   // Privacy, like TikTok: each account's settings, who the viewer follows, and whether a wave may be
   // shown to them (everyone / followers / only me, and private accounts for their followers only).
-  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, safe_mode: true, two_step: false };
+  const DEFAULTS = { private: false, comments: 'everyone', mentions: 'everyone', messages: 'everyone', duets: 'everyone', story_replies: 'everyone', downloads: true, show_liked: false, filter_words: [], filter_spam: true, show_following: true, viewer_history: false, read_status: true, safe_mode: true, two_step: false };
   const settingsOf = async (ids) => {
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     const rows = list.length ? ((await db.select('app_wave_settings', 'select=*&account_id=in.(' + list.join(',') + ')').catch(() => [])) || []) : [];
@@ -681,38 +682,94 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Stories (24 hours), like Instagram ----------
   // From a person, or from an artist page (posted in artist mode). The tray shows the people and
-  // artists you follow (and yours first); a private account's stories are for its followers only.
+  // artists you follow (yours first, people you muted last); a private account's stories are for its
+  // followers; Close friends stories only for the people on that list; "Hide story from" is honoured.
+  // On top of the picture: text and stickers (mention, poll, question, link, hashtag, place, emoji).
   const storyOwner = (s) => (s.artist_id ? 'a' + Number(s.artist_id) : 'p' + Number(s.account_id));
-  const storyOut = (s, seen) => ({
+  const cleanOverlays = (list) => (Array.isArray(list) ? list.slice(0, 15).map((o) => ({
+    text: text(o?.text, 200), x: num(o?.x, 0, 1, 0.5), y: num(o?.y, 0, 1, 0.5),
+    color: /^#[0-9a-f]{6}$/i.test(o?.color || '') ? o.color : '#ffffff',
+    style: ['plain', 'box', 'outline', 'emoji'].includes(o?.style) ? o.style : 'plain',
+    size: num(o?.size, 12, 120, 26), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center',
+  })).filter((o) => o.text) : []);
+  const cleanStickers = async (list, trackId) => {
+    const out = [];
+    for (const k of (Array.isArray(list) ? list : []).slice(0, 6)) {
+      const base = { x: num(k?.x, 0, 1, 0.5), y: num(k?.y, 0, 1, 0.5), scale: num(k?.scale, 0.5, 2.5, 1) };
+      if (k?.type === 'poll') {
+        const options = (Array.isArray(k.options) ? k.options : []).map((o) => text(o, 40)).filter(Boolean).slice(0, 4);
+        if (options.length >= 2) out.push({ ...base, type: 'poll', question: text(k.question, 120), options });
+      } else if (k?.type === 'question') out.push({ ...base, type: 'question', prompt: text(k.prompt, 120) || 'Ask me a question' });
+      else if (k?.type === 'mention') {
+        const handle = text(k.username, 30).replace(/^@/, '').toLowerCase();
+        const who = handle ? ((await db.select('app_listeners', 'select=id,username&username=eq.' + encodeURIComponent(handle) + '&limit=1').catch(() => [])) || [])[0] : null;
+        if (who) out.push({ ...base, type: 'mention', username: who.username, id: Number(who.id) });
+      } else if (k?.type === 'link') {
+        const u = text(k.url, 300);
+        if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(u)) out.push({ ...base, type: 'link', url: u, label: text(k.label, 40) });
+      } else if (k?.type === 'hashtag') { const tag = text(k.tag, 40).replace(/^#/, '').replace(/\s+/g, ''); if (tag) out.push({ ...base, type: 'hashtag', tag }); }
+      else if (k?.type === 'place') { const place = text(k.place, 60); if (place) out.push({ ...base, type: 'place', place }); }
+      else if (k?.type === 'music' && trackId && Number(k.trackId) === trackId && !out.some((x) => x.type === 'music')) out.push({ ...base, type: 'music', trackId });
+    }
+    return out;
+  };
+  const storyOut = (s, seen, extra = {}) => ({
     id: Number(s.id), kind: s.kind, media: publicFile(s.media_path), poster: publicFile(s.poster_path || (s.kind === 'photo' ? s.media_path : '')),
     duration: Number(s.duration) || 0, trackId: s.track_id ? Number(s.track_id) : null, soundStart: Number(s.sound_start) || 0,
     caption: s.caption || '', at: s.created_at, seen: Boolean(seen), mine: Number(s.account_id) === me,
+    overlays: Array.isArray(s.overlays) ? s.overlays : [], stickers: Array.isArray(s.stickers) ? s.stickers : [],
+    closeFriends: s.audience === 'friends', videoMuted: Boolean(s.video_muted), replies: s.allow_replies !== false, filter: s.filter || '',
+    ...extra,
   });
   const storyGroups = async (rows) => {
-    const blocked = await blockedWith();
-    const f = await myFollows();
-    const conf = await settingsOf(rows.map((s) => s.account_id));
+    const [blocked, f] = await Promise.all([blockedWith(), myFollows()]);
+    const owners = [...new Set(rows.map((s) => Number(s.account_id)).filter((x) => x !== me))];
+    const [conf, friendsOf, hiddenFrom, mutes] = await Promise.all([
+      settingsOf(rows.map((s) => s.account_id)),
+      rows.some((s) => s.audience === 'friends' && Number(s.account_id) !== me) && owners.length
+        ? db.select('app_close_friends', 'select=owner_id&friend_id=eq.' + me + '&owner_id=in.(' + owners.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set(),
+      owners.length ? db.select('app_story_hidden', 'select=owner_id&viewer_id=eq.' + me + '&owner_id=in.(' + owners.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set(),
+      db.select('app_story_mutes', 'select=owner_key&account_id=eq.' + me).then((r) => new Set((r || []).map((x) => x.owner_key))).catch(() => new Set()),
+    ]);
     const allowedRows = rows.filter((s) => {
-      if (Number(s.account_id) === me) return true;
-      if (blocked.has(Number(s.account_id))) return false;
-      if (!s.artist_id && conf(s.account_id).private && !f.people.has(Number(s.account_id))) return false;
+      const owner = Number(s.account_id);
+      if (owner === me) return true;
+      if (blocked.has(owner) || hiddenFrom.has(owner)) return false;
+      if (s.audience === 'friends' && !friendsOf.has(owner)) return false;
+      if (!s.artist_id && conf(owner).private && !f.people.has(owner)) return false;
       return true;
     });
     const ids = allowedRows.map((s) => Number(s.id));
-    const seenRows = ids.length ? ((await db.select('app_story_views', 'select=story_id&account_id=eq.' + me + '&story_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
-    const seen = new Set(nums(seenRows, 'story_id'));
+    const [seenRows, voteRows] = ids.length ? await Promise.all([
+      db.select('app_story_views', 'select=story_id,liked,reaction&account_id=eq.' + me + '&story_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
+      db.select('app_story_votes', 'select=story_id,sticker,option&account_id=eq.' + me + '&story_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
+    ]) : [[], []];
+    const seen = new Map(seenRows.map((r) => [Number(r.story_id), r]));
+    const myVotes = new Map(voteRows.map((r) => [Number(r.story_id) + ':' + Number(r.sticker), Number(r.option)]));
+    // Poll results: shown to the owner, and to anyone once they've voted (like Instagram).
+    const pollIds = allowedRows.filter((s) => (s.stickers || []).some((k) => k.type === 'poll')).map((s) => Number(s.id));
+    const tallies = pollIds.length ? ((await db.select('app_story_votes', 'select=story_id,sticker,option&story_id=in.(' + pollIds.join(',') + ')&limit=20000').catch(() => [])) || []) : [];
+    const count = new Map();
+    for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
     const who = await authors(allowedRows);
     const groups = new Map();
     for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
       const key = storyOwner(s);
-      if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: Number(s.account_id) === me, stories: [] });
-      groups.get(key).stories.push(storyOut(s, seen.has(Number(s.id))));
+      const mineNow = Number(s.account_id) === me;
+      const stickers = (s.stickers || []).map((k, i) => {
+        if (k.type !== 'poll') return k;
+        const voted = myVotes.get(Number(s.id) + ':' + i);
+        return { ...k, voted: voted ?? null, results: mineNow || voted != null ? (count.get(Number(s.id) + ':' + i) || [0, 0, 0, 0]).slice(0, k.options.length) : null };
+      });
+      const v = seen.get(Number(s.id));
+      if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: mineNow, muted: mutes.has(key), stories: [] });
+      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked) }));
     }
-    const list = [...groups.values()].map((g) => ({ ...g, allSeen: g.stories.every((x) => x.seen || x.mine), latest: g.stories[g.stories.length - 1].at }));
-    // Yours first, then the ones with something new (newest first), then the rest.
-    return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
+    const list = [...groups.values()].map((g) => ({ ...g, allSeen: g.stories.every((x) => x.seen || x.mine), latest: g.stories[g.stories.length - 1].at, closeFriends: g.stories.some((x) => x.closeFriends && !x.seen) }));
+    // Yours first, then the ones with something new (newest first), then the rest; muted at the end.
+    return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.muted) - Number(b.muted)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
   };
-  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at';
+  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter';
   const liveStories = () => 'status=eq.live&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
   if (path === '/api/app/w/stories' && method === 'GET') {
     const f = await myFollows();
@@ -727,6 +784,27 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const q = storiesOfX[1] === 'artist' ? 'artist_id=eq.' + id : 'artist_id=is.null&account_id=eq.' + id;
     const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&' + q + '&order=created_at.desc&limit=100').catch(() => [])) || [];
     return reply({ groups: await storyGroups(rows) });
+  }
+  // Mute someone's stories (they go to the end of the tray, greyed), or unmute.
+  const muteX = path.match(/^\/api\/app\/w\/stories\/mute\/([ap]\d+)$/);
+  if (muteX && (method === 'POST' || method === 'DELETE')) {
+    if (method === 'POST') await db.upsert('app_story_mutes', [{ account_id: me, owner_key: muteX[1] }], { onConflict: 'account_id,owner_key', returning: false });
+    else await db.remove('app_story_mutes', 'account_id=eq.' + me + '&owner_key=eq.' + muteX[1], { returning: false });
+    return reply({ ok: true });
+  }
+  // Hide your story from people: the list, and adding or taking someone off it.
+  if (path === '/api/app/w/stories/hidden' && method === 'GET') {
+    const rows = (await db.select('app_story_hidden', 'select=viewer_id&owner_id=eq.' + me + '&limit=1000').catch(() => [])) || [];
+    const face = await faces(rows.map((r) => r.viewer_id));
+    return reply({ people: rows.map((r) => face(r.viewer_id)).filter(Boolean) });
+  }
+  const hideX = path.match(/^\/api\/app\/w\/stories\/hidden\/(\d+)$/);
+  if (hideX && (method === 'POST' || method === 'DELETE')) {
+    const other = Number(hideX[1]);
+    if (other === me) return fail('Pick someone else.');
+    if (method === 'POST') await db.upsert('app_story_hidden', [{ owner_id: me, viewer_id: other }], { onConflict: 'owner_id,viewer_id', returning: false });
+    else await db.remove('app_story_hidden', 'owner_id=eq.' + me + '&viewer_id=eq.' + other, { returning: false });
+    return reply({ ok: true });
   }
   if (path === '/api/app/w/stories' && method === 'POST') {
     if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Try again soon.', 503);
@@ -747,41 +825,117 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const tr = ((await db.select('app_tracks', 'select=id,published,private&id=eq.' + trackId + '&limit=1').catch(() => [])) || [])[0];
       if (!tr || !Number(tr.published) || Number(tr.private)) return fail('That song can’t be used.');
     }
+    const stickers = await cleanStickers(data.stickers, trackId);
     const row = {
       account_id: me, artist_id: artistId, kind: photo ? 'photo' : 'video', media_path: media, poster_path: poster, status: 'live',
       duration: num(data.duration, 0, MAX_SECONDS + 5), track_id: trackId, sound_start: num(data.soundStart, 0, 3600), caption: text(data.caption, 300),
+      overlays: cleanOverlays(data.overlays), stickers, audience: data.audience === 'friends' ? 'friends' : 'everyone',
+      video_muted: Boolean(data.videoMuted), allow_replies: data.allowReplies !== false,
+      filter: ['warm', 'cool', 'vivid', 'rose', 'fade', 'night'].includes(data.filter) ? data.filter : '',
       expires_at: new Date(Date.now() + 864e5).toISOString(),
     };
     const rows = await db.insert('app_stories', row);
     const s = Array.isArray(rows) ? rows[0] : rows;
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
-      const hits = await moderate([poster || media], row.caption);
+      const hits = await moderate([poster || media], row.caption + ' ' + row.overlays.map((o) => o.text).join(' '));
       if (!hits.length || !s?.id) return;
       await db.update('app_stories', 'id=eq.' + Number(s.id), { status: 'review' }, { returning: false }).catch(() => {});
       await db.insert('app_alerts', { title: 'LuKa', body: 'Your story was taken down: it doesn’t follow the community rules.', listener_id: me }, { returning: false }).catch(() => {});
     })());
+    // People mentioned on it are told (unless blocked, and for Close friends only if they're on the list).
+    const mentioned = stickers.filter((k) => k.type === 'mention' && k.id !== me).map((k) => k.id);
+    if (mentioned.length) ctx.waitUntil((async () => {
+      const blocked = await blockedWith();
+      const friends = row.audience === 'friends' ? new Set(nums(await db.select('app_close_friends', 'select=friend_id&owner_id=eq.' + me).catch(() => []), 'friend_id')) : null;
+      for (const to of mentioned) {
+        if (blocked.has(to) || (friends && !friends.has(to))) continue;
+        await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: to, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+      }
+    })());
     return reply({ story: storyOut(s || row, false) });
   }
-  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers))?$/);
+  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|like|react|reply|vote|answer|report))?$/);
   if (storyX) {
     const id = Number(storyX[1]);
     const s = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     if (!s || s.status === 'removed') return fail('This story is gone.', 404);
     const mine = Number(s.account_id) === me;
-    if (storyX[2] === 'view' && method === 'POST') {
+    const owner = Number(s.account_id);
+    const canSeeStory = async () => mine || (s.status === 'live' && Date.parse(s.expires_at) > Date.now() && (await storyGroups([s])).length > 0);
+    const act = storyX[2];
+    if (act === 'view' && method === 'POST') {
       if (mine) return reply({ ok: true });
-      if (!(await storyGroups([s])).length) return fail('This story is gone.', 404);
-      await db.upsert('app_story_views', [{ story_id: id, account_id: me }], { onConflict: 'story_id,account_id', returning: false }).catch(() => {});
+      if (!(await canSeeStory())) return fail('This story is gone.', 404);
+      await db.upsert('app_story_views', [{ story_id: id, account_id: me }], { onConflict: 'story_id,account_id', ignoreDuplicates: true, returning: false }).catch(() => {});
       return reply({ ok: true });
     }
-    if (storyX[2] === 'viewers' && method === 'GET') {
+    if (act === 'viewers' && method === 'GET') {
       if (!mine) return fail('Only you can see who saw your story.', 403);
-      const rows = (await db.select('app_story_views', 'select=account_id,created_at&story_id=eq.' + id + '&order=created_at.desc&limit=500').catch(() => [])) || [];
+      const rows = (await db.select('app_story_views', 'select=account_id,created_at,liked,reaction&story_id=eq.' + id + '&order=created_at.desc&limit=500').catch(() => [])) || [];
       const face = await faces(rows.map((r) => r.account_id));
-      return reply({ count: rows.length, people: rows.map((r) => ({ ...face(r.account_id), at: r.created_at })) });
+      // Hearts and reactions first, like Instagram's viewer list.
+      const people = rows.map((r) => ({ ...face(r.account_id), at: r.created_at, liked: Boolean(r.liked), reaction: r.reaction || null }))
+        .sort((a, b) => (Number(b.liked || Boolean(b.reaction)) - Number(a.liked || Boolean(a.reaction))));
+      return reply({ count: rows.length, likes: rows.filter((r) => r.liked).length, people });
     }
-    if (!storyX[2] && method === 'DELETE') {
+    // A heart (or taking it back): the owner sees it in the viewers list.
+    if (act === 'like' && method === 'POST') {
+      if (mine || !(await canSeeStory())) return fail('This story is gone.', 404);
+      const on = (await body(request)).on !== false;
+      await db.upsert('app_story_views', [{ story_id: id, account_id: me, liked: on }], { onConflict: 'story_id,account_id', returning: false });
+      return reply({ ok: true, liked: on });
+    }
+    // Replies and quick reactions go to Messages, if the owner takes replies from you.
+    if ((act === 'reply' || act === 'react' || act === 'answer') && method === 'POST') {
+      if (mine || !(await canSeeStory())) return fail('This story is gone.', 404);
+      const data = await body(request);
+      const rule = ((await db.select('app_wave_settings', 'select=story_replies&account_id=eq.' + owner + '&limit=1').catch(() => [])) || [])[0]?.story_replies || 'everyone';
+      if (s.allow_replies === false || rule === 'off') return fail('Replies are off for this story.', 403);
+      if (rule === 'followers') {
+        const ok = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + owner + '&followee_id=eq.' + me + '&limit=1').catch(() => [])) || []).length > 0;
+        if (!ok) return fail('Only people they follow can reply.', 403);
+      }
+      if (!(await allowed('story-reply', 30, 10))) return fail('Slow down a little.', 429);
+      let message = '';
+      if (act === 'react') {
+        const emoji = text(data.emoji, 8);
+        if (!['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯', '❤️'].includes(emoji)) return fail('Pick a reaction.');
+        await db.upsert('app_story_views', [{ story_id: id, account_id: me, reaction: emoji }], { onConflict: 'story_id,account_id', returning: false }).catch(() => {});
+        message = '↩️ ' + emoji;
+      } else if (act === 'answer') {
+        const k = (s.stickers || [])[Number(data.sticker) || 0];
+        const said = text(data.text, 300);
+        if (!k || k.type !== 'question' || !said) return fail('Write an answer.');
+        message = '❓ ' + (k.prompt || '') + '\n' + said;
+      } else {
+        message = '↩️ ' + text(data.text, 1000);
+        if (message.length < 4) return fail('Write a message.');
+      }
+      await db.insert('app_messages', { from_id: me, to_id: owner, body: message.slice(0, 1000), track_id: null }, { returning: false });
+      tellLive(env, ctx, owner, { t: 'message', from: me });
+      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: (act === 'react' ? 'Reacted to your story ' : act === 'answer' ? 'Answered your question: ' : 'Replied to your story: ') + message.replace(/^↩️ |^❓ /, '').slice(0, 100), listener_id: owner, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
+      return reply({ ok: true });
+    }
+    if (act === 'vote' && method === 'POST') {
+      if (mine || !(await canSeeStory())) return fail('This story is gone.', 404);
+      const data = await body(request);
+      const index = Number(data.sticker) || 0;
+      const k = (s.stickers || [])[index];
+      const option = Number(data.option);
+      if (!k || k.type !== 'poll' || !Number.isInteger(option) || option < 0 || option >= k.options.length) return fail('Pick an answer.');
+      await db.upsert('app_story_votes', [{ story_id: id, account_id: me, sticker: index, option }], { onConflict: 'story_id,account_id,sticker', ignoreDuplicates: true, returning: false });
+      const all = (await db.select('app_story_votes', 'select=option&story_id=eq.' + id + '&sticker=eq.' + index + '&limit=20000').catch(() => [])) || [];
+      const results = k.options.map((_, i) => all.filter((v) => Number(v.option) === i).length);
+      return reply({ ok: true, results });
+    }
+    if (act === 'report' && method === 'POST') {
+      if (mine) return fail('That’s yours.');
+      const reason = text((await body(request)).reason, 40) || 'other';
+      await db.insert('app_story_reports', { story_id: id, reporter_id: me, reason }, { returning: false }).catch(() => {});
+      return reply({ ok: true });
+    }
+    if (!act && method === 'DELETE') {
       if (!mine) return fail('Not yours.', 403);
       await db.update('app_stories', 'id=eq.' + id, { status: 'removed' }, { returning: false });
       return reply({ ok: true });
@@ -917,6 +1071,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.private !== undefined) row.private = Boolean(data.private);
       for (const k of ['comments', 'mentions', 'messages', 'duets']) { const v = pick(data[k], ['everyone', 'followers', 'none', 'off']); if (v) row[k] = v === 'none' && k === 'comments' ? 'off' : v; }
       if (data.downloads !== undefined) row.downloads = Boolean(data.downloads);
+      { const v = pick(data.story_replies, ['everyone', 'followers', 'off']); if (v) row.story_replies = v; }
       if (data.show_liked !== undefined) row.show_liked = Boolean(data.show_liked);
       if (data.filter_spam !== undefined) row.filter_spam = Boolean(data.filter_spam);
       if (data.show_following !== undefined) row.show_following = Boolean(data.show_following);
