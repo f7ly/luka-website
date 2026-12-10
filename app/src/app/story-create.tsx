@@ -78,14 +78,25 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
     setOpening(a.id);
     try {
       const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
-      const uri = info.localUri || a.uri;
+      // The Photos path has an extra part after "#" and can't be read by the upload (it runs
+      // outside the app so it carries on in the background): a copy in the app's own folder is.
+      const from = String(info.localUri || a.uri).split('#')[0];
+      const FS = require('expo-file-system/legacy');
+      const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
       if (a.mediaType === 'video') {
-        const FS = require('expo-file-system/legacy');
-        const file = await FS.getInfoAsync(uri, { size: true }).catch(() => null);
+        const file = await FS.getInfoAsync(from, { size: true }).catch(() => null);
         if (Number(file?.size) > 48 * 1024 * 1024) { setOpening(null); throughTrimmer('big'); return; }
-        onPick({ uri, kind: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
-      } else onPick({ uri, kind: 'photo', width: a.width, height: a.height, duration: 0 });
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+      }
+      const dir = FS.cacheDirectory + 'story-send/';
+      await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+      const uri = dir + Date.now() + '.' + ext;
+      await FS.copyAsync({ from, to: uri });
+      if (a.mediaType === 'video') onPick({ uri, kind: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
+      else onPick({ uri, kind: 'photo', width: a.width, height: a.height, duration: 0 });
+    } catch (problem: any) {
+      require('../lib/errors').reportError(problem, { place: 'story pick' });
+      Alert.alert(t('storyPickFailed'));
+    }
     setOpening(null);
   };
   const fromPicker = async (from: 'camera' | 'library') => {
@@ -297,7 +308,7 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
         main, ext, poster, kind: picked.kind === 'video' ? 'video' : 'photo', duration: picked.duration, trackId: track?.id || null, soundStart: 0,
         caption: caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
         overlays: overlays.filter((o) => o.text.trim()), stickers, audience, videoMuted: muted, allowReplies: replies, filter,
-      }, account.token).catch((problem: any) => Alert.alert(problem?.message || t('storyFailed')));
+      }, account.token).catch((problem: any) => Alert.alert(t('storyFailed'), problem?.message && problem.message !== 'story' ? problem.message : t('storyFailedHint')));
       router.back();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));

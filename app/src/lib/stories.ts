@@ -1,5 +1,6 @@
 // Stories (24 hours), like Instagram: the tray of people and artists you follow (yours first), what
 // you've seen, and posting one (it goes up in the background; the tray shows it on its way).
+import { Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
@@ -99,10 +100,16 @@ export async function postStory(story: NewStory, token: string | null) {
     posting = null; changed();
     await loadStories(token);
     return true;
-  } catch (problem) {
+  } catch (problem: any) {
     posting = 'failed'; changed();
     setTimeout(() => { if (posting === 'failed') { posting = null; changed(); } }, 6000);
-    throw problem;
+    // The phone's own words (with the upload's address in them) go to the error log, not on screen.
+    require('./errors').reportError(problem, { place: 'story upload' });
+    // The server's own reason ("too many today") is shown; anything else gets a plain sentence.
+    throw new Error(problem?.status && problem.status < 500 ? problem.message : 'story');
+  } finally {
+    // The copy made for sending (from the photos) isn't needed any more.
+    if (Platform.OS !== 'web' && /\/story-send\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
   }
 }
 export const storiesVersion = () => version;

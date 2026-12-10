@@ -2,6 +2,7 @@
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
@@ -16,7 +17,9 @@ import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
-import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg } from '../lib/social';
+import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg, type StoryRef } from '../lib/social';
+import { handStories, storiesOf } from '../lib/stories';
+import { STORY_GRADIENT } from '../components/StoryLayers';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
 
@@ -170,8 +173,12 @@ export default function Chat() {
           const waveId = Number(((m.body || '').match(/\/wave\?id=(\d+)\s*$/) || [])[1]) || 0;
           const covered = !waveId && !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
           const last = i === convo.messages.length - 1;
+          // A reaction to a story is just the emoji, big (like Instagram).
+          const bigEmoji = m.story?.kind === 'react';
           return (
-            <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4 }}>
+            <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
+              {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
+              {bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
               <View style={{ gap: 6, padding: 10, borderRadius: 16, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1 }}>
                 {song(m.trackId, m.mine)}
                 {covered ? (
@@ -181,6 +188,7 @@ export default function Chat() {
                   </Press>
                 ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
               </View>
+              )}
               {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
             </View>
           );
@@ -293,6 +301,50 @@ function ReportSheet({ open, onClose, onSend }: { open: boolean; onClose: () => 
 
 /** A wave sent in a message: its cover with who made it; a tap opens it. */
 const waveCache = new Map<number, Wave | null>();
+/** Which story a message was about: who it was to, the story itself (tap to watch it, while it's
+ *  there), or the question that was answered. */
+function StoryAbout({ s, mine, emoji }: { s: StoryRef; mine: boolean; emoji: string }) {
+  const { t, colors } = useSettings();
+  const account = useAccount();
+  const [opening, setOpening] = useState(false);
+  const label = s.kind === 'react' ? (mine ? t('youReactedStory', { e: emoji }) : t('reactedYourStory', { e: emoji }))
+    : s.kind === 'answer' ? (mine ? t('youAnswered') : t('answeredYourQuestion'))
+      : mine ? t('youRepliedStory') : t('repliedYourStory');
+  const watch = async () => {
+    if (!s.id || !s.owner || opening) return;
+    setOpening(true);
+    const groups = await storiesOf(s.owner.kind, s.owner.id, account.token);
+    setOpening(false);
+    const g = groups.find((x) => x.stories.some((y) => y.id === s.id));
+    if (!g) { Alert.alert(t('storyUnavailable')); return; }
+    handStories([g]);
+    router.push({ pathname: '/story', params: { key: g.key, from: 'profile', start: String(s.id) } });
+  };
+  return (
+    <View style={{ gap: 6, alignItems: mine ? 'flex-end' : 'flex-start' }}>
+      <T muted size={12}>{label}</T>
+      {s.kind === 'answer' && s.prompt ? (
+        <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ maxWidth: 220, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 }}>
+          <T weight="bold" size={14} style={{ color: '#fff', textAlign: 'center' }}>{s.prompt}</T>
+        </LinearGradient>
+      ) : null}
+      {s.kind !== 'answer' ? (s.id && s.poster ? (
+        <View style={{ flexDirection: mine ? 'row' : 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+          <Press onPress={watch} scaleTo={0.96} accessibilityLabel={t('watchStory')} style={{ width: 112, height: 199, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.raised }}>
+            <Image source={{ uri: s.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />
+            {opening ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} /> : null}
+          </Press>
+          <View style={{ width: 3, borderRadius: 2, backgroundColor: colors.line }} />
+        </View>
+      ) : (
+        <View style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: colors.line }}>
+          <T muted size={12}>{t('storyUnavailable')}</T>
+        </View>
+      )) : null}
+    </View>
+  );
+}
+
 function WaveLink({ id }: { id: number }) {
   const account = useAccount();
   const { t } = useSettings();
