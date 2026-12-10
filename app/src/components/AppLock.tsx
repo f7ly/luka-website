@@ -28,14 +28,27 @@ export function useAppLockSetting(): [boolean, (on: boolean) => Promise<void>] {
 export function AppLock() {
   const { t, colors } = useSettings();
   const [locked, setLocked] = useState(false);
+  // When the app really went away (to the home screen or another app), and whether Face ID is being
+  // asked right now. The Face ID sheet, Control Center and notifications only make the app inactive
+  // for a moment: those never lock it again.
   const leftAt = useRef(0);
-  const ask = async () => { if (await unlock(t('unlock'))) setLocked(false); };
+  const asking = useRef(false);
+  const ask = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    try { if (await unlock(t('unlock'))) setLocked(false); }
+    finally { setTimeout(() => { asking.current = false; }, 600); }
+  };
   useEffect(() => {
     const check = (on: boolean) => { if (on && canLock()) { setLocked(true); ask(); } };
     AsyncStorage.getItem(KEY).then((v) => check(v === '1')).catch(() => {});
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') leftAt.current = Date.now();
-      if (state === 'active' && lockOn && leftAt.current && Date.now() - leftAt.current > 60000) check(true);
+      if (asking.current) return;
+      if (state === 'background') { leftAt.current = Date.now(); return; }
+      if (state !== 'active') return;
+      const away = leftAt.current ? Date.now() - leftAt.current : 0;
+      leftAt.current = 0;
+      if (lockOn && away > 60000) check(true);
     });
     return () => sub.remove();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
