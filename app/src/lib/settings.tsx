@@ -34,6 +34,12 @@ export const DEFAULT_FLAGS = {
   blackPlayer: false,
   // Notifications for new frequencies and messages from LuKa Studio.
   releaseAlerts: true,
+  // Notifications by kind, like Instagram (shown by this phone; Activity still lists everything).
+  alertMessages: true,
+  alertLikes: true,
+  alertComments: true,
+  alertMentions: true,
+  alertFollowers: true,
 };
 export type Flags = typeof DEFAULT_FLAGS;
 export type FlagKey = keyof Flags;

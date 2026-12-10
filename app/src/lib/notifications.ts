@@ -19,8 +19,37 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-async function alertsOn() {
-  try { const flags = JSON.parse((await AsyncStorage.getItem('luka.flags')) || '{}'); return flags.releaseAlerts !== false; } catch { return true; }
+type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null };
+export type AlertKind = 'support' | 'security' | 'messages' | 'likes' | 'comments' | 'mentions' | 'followers' | 'yours' | 'releases';
+/** What an alert is about, for the switches in Settings › Notifications. */
+export function alertKind(a: Alert): AlertKind {
+  const link = a.link || '';
+  if (a.ticket_id) return 'support';
+  if (link.startsWith('/wave-settings')) return 'security';
+  if (link.startsWith('/chat')) return 'messages';
+  if (a.title === 'You were mentioned') return 'mentions';
+  if (/👤/.test(a.body)) return 'followers';
+  if (link.startsWith('/wave?') && /❤️/.test(a.body)) return 'likes';
+  if (link.startsWith('/wave?') && /comment|reply/i.test(a.title)) return 'comments';
+  if (link) return 'yours';
+  return 'releases';
+}
+const FLAG_OF: Partial<Record<AlertKind, string>> = { messages: 'alertMessages', likes: 'alertLikes', comments: 'alertComments', mentions: 'alertMentions', followers: 'alertFollowers', releases: 'releaseAlerts' };
+// "Pause all", like Instagram: nothing shows on the phone until then (Activity still fills).
+const PAUSE = 'luka.alertsPausedUntil';
+export async function pausedUntil() { return Number(await AsyncStorage.getItem(PAUSE).catch(() => null)) || 0; }
+export async function pauseAlerts(hours: number) { await AsyncStorage.setItem(PAUSE, String(hours > 0 ? Date.now() + hours * 36e5 : 0)).catch(() => {}); }
+async function shownKinds() {
+  let flags: Record<string, boolean> = {};
+  try { flags = JSON.parse((await AsyncStorage.getItem('luka.flags')) || '{}'); } catch { flags = {}; }
+  const paused = (await pausedUntil()) > Date.now();
+  return (kind: AlertKind) => {
+    // Sign-ins on another phone and replies from support always come, even paused.
+    if (kind === 'security' || kind === 'support') return true;
+    if (paused) return false;
+    const key = FLAG_OF[kind];
+    return key ? flags[key] !== false : true;
+  };
 }
 
 // The ticket conversation open on screen right now: its replies already show there, no banner needed.
@@ -43,12 +72,12 @@ export function checkAlerts(): Promise<number> {
       }
       // Signed in: the listener's own alerts come too (LuKa replied to their support ticket).
       const token = await SecureStore.getItemAsync('luka.session').catch(() => null);
-      const { last, alerts: all } = await api<{ last: number; alerts: { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null }[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
+      const { last, alerts: all } = await api<{ last: number; alerts: Alert[] }>(`/api/app/alerts?after=${Number(saved) || 0}`, { token });
       await AsyncStorage.setItem(LAST, String(last || saved));
-      // Replies to a ticket and your own Waves news (likes, comments, follows, mentions, messages)
-      // always show; new releases only while their switch is on.
-      const releasesOn = await alertsOn();
-      const alerts = all.filter((a) => (a.ticket_id ? Number(a.ticket_id) !== openTicket : a.link ? a.link !== openLink : releasesOn));
+      // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
+      // already open on screen gets no banner.
+      const shows = await shownKinds();
+      const alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
       if (!alerts.length) return 0;
       const { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') return 0;
