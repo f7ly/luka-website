@@ -1,7 +1,7 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { useCatalog, type Track } from '../lib/catalog';
 import { toggleHidden, toggleLater, useLists } from '../lib/extras';
@@ -10,7 +10,8 @@ import { toggleRepost } from '../lib/social';
 import { toggleSpotlight } from './ProfileExtras';
 import { downloadProblem, downloadSongs, downloadsSupported, isDownloaded, removeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
-import { Cover, Glass, Icon, Press, T, useRow } from './ui';
+import { Cover, Icon, Press, T, useRow } from './ui';
+import { DragSheet } from './DragSheet';
 
 type Menu = { open: (track: Track, options?: { playlistId?: number }) => void };
 const MenuContext = createContext<Menu>({ open: () => {} });
@@ -47,8 +48,11 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const owner = track ? catalog.artistOf(track) : null;
   const mine = Boolean(track && owner && ((owner.listenerPage && owner.personId === Number(account.listener?.id)) || (account.listener?.artist && owner.id === account.listener.artist.id)));
 
-  const open = useCallback((next: Track, options?: { playlistId?: number }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(false); }, []);
-  const close = () => { setTrack(null); setPicking(false); };
+  // The song stays while the sheet slides away; it is let go once the sheet is gone.
+  const [visible, setVisible] = useState(false);
+  const open = useCallback((next: Track, options?: { playlistId?: number }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(false); setVisible(true); }, []);
+  const close = () => setVisible(false);
+  const shown = track;
 
   const needAccount = () => { close(); router.push('/account'); };
 
@@ -62,68 +66,68 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   return (
     <MenuContext.Provider value={{ open }}>
       {children}
-      <Modal visible={Boolean(track)} transparent animationType="slide" onRequestClose={close}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} onPress={close} />
-        {track && (
-          <Glass radius={28} intensity={70} style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 34, maxHeight: '70%' }}>
-            <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 10 }} />
-            <View style={[row, { gap: 14, padding: 20 }]}>
-              <Cover uri={track.cover} ratio={track.coverRatio} size={52} />
-              <View style={{ flex: 1 }}>
-                <T weight="bold" size={16} numberOfLines={1}>{track.title}</T>
-                <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>
-              </View>
+      {/* Like Spotify: a card on the lower half that follows the finger (up for the whole list, down to close). */}
+      <DragSheet visible={visible} onClose={close} onGone={() => { setTrack(null); setPicking(false); }} header={shown ? (
+        <>
+          <View style={[row, { gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }]}>
+            <Cover uri={shown.cover} ratio={shown.coverRatio} size={52} />
+            <View style={{ flex: 1 }}>
+              <T weight="bold" size={16} numberOfLines={1}>{shown.title}</T>
+              <T muted size={13} numberOfLines={1}>{catalog.artistOf(shown).name}</T>
             </View>
-            <View style={{ height: 1, backgroundColor: colors.line }} />
-            {!picking ? (
-              <ScrollView>
-                {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
-                {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
-                {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
-                {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
-                {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}
-                {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
-                {mine && owner?.listenerPage && action('pin-outline', t('pinTrack'), async () => { close(); const on = await toggleSpotlight(Number(account.listener?.id), track.id, account.token).catch(() => null); if (on !== null) Alert.alert(on ? t('pinTrack') : t('unpinTrack')); })}
-                {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); else if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody')); }); })}
-                {track.kind !== 'video' && track.audioUrl && action('play-forward-outline', t('playNext'), () => { player.addToQueue(track, true); close(); })}
-                {track.kind !== 'video' && track.audioUrl && action('list-outline', t('playLast'), () => { player.addToQueue(track, false); close(); })}
-                {track.kind !== 'video' && action('repeat', t('repost'), async () => { if (!account.listener) { needAccount(); return; } close(); await toggleRepost(track.id, true, account.token).catch(() => {}); Alert.alert(t('reposted')); })}
-                {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
-                {track.kind !== 'video' && action(lists.later.includes(track.id) ? 'time' : 'time-outline', lists.later.includes(track.id) ? t('removeListenLater') : t('listenLater'), () => { if (!account.listener) { needAccount(); return; } toggleLater(track.id); close(); })}
-                {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
-                {action('radio-outline', t('songRadio'), () => {
-                  const id = String(track.id);
-                  close();
-                  if (inPlayer) router.back();
-                  setTimeout(() => router.push({ pathname: '/radio', params: { track: id } }), inPlayer ? 250 : 0);
-                })}
-                {track.kind !== 'video' && action(lists.hidden.includes(track.id) ? 'eye-outline' : 'eye-off-outline', lists.hidden.includes(track.id) ? t('unhideSong') : t('hideSong'), () => {
-                  if (!account.listener) { needAccount(); return; }
-                  const id = track.id;
-                  close();
-                  toggleHidden(id).then((on) => { if (on) Alert.alert(t('songHidden')); });
-                })}
-                {!inPlayer && track.kind !== 'video' && action('chatbubble-outline', t('viewComments'), () => { close(); player.playList([track], track.id); setTimeout(() => router.push('/player'), 200); })}
-                {action('person-outline', t('goToArtist'), () => {
-                  const id = String(catalog.artistOf(track).id);
-                  close();
-                  if (inPlayer) router.back();
-                  setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
-                })}
-              </ScrollView>
-            ) : (
-              <ScrollView>
-                {action('add', t('newPlaylist'), () => askName(t('newPlaylist'), '', async (name) => {
-                  const list = await account.createPlaylist(name);
-                  await account.addToPlaylist(list.id, track.id);
-                  close();
-                }, t))}
-                {account.playlists.map((list) => action('musical-notes-outline', list.name, async () => { await account.addToPlaylist(list.id, track.id); close(); }))}
-              </ScrollView>
-            )}
-          </Glass>
-        )}
-      </Modal>
+          </View>
+          <View style={{ height: 1, backgroundColor: colors.line }} />
+        </>
+      ) : null}>
+        {track ? (
+              !picking ? (
+                <>
+                  {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
+                  {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
+                  {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
+                  {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
+                  {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}
+                  {mine && action('create-outline', t('editTrack'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/edit-track', params: { id } }), inPlayer ? 300 : 50); })}
+                  {mine && owner?.listenerPage && action('pin-outline', t('pinTrack'), async () => { close(); const on = await toggleSpotlight(Number(account.listener?.id), track.id, account.token).catch(() => null); if (on !== null) Alert.alert(on ? t('pinTrack') : t('unpinTrack')); })}
+                  {track.kind !== 'video' && track.audioUrl && downloadsSupported && action(isDownloaded(track.audioUrl) ? 'arrow-down-circle' : 'arrow-down-circle-outline', isDownloaded(track.audioUrl) ? t('removeDownload') : t('download'), () => { const url = track.audioUrl; close(); if (isDownloaded(url)) removeDownloads([url]); else downloadSongs([url]).then((n) => { if (n) Alert.alert(t('downloaded')); else if (downloadProblem() === 'space') Alert.alert(t('noSpaceTitle'), t('noSpaceBody')); }); })}
+                  {track.kind !== 'video' && track.audioUrl && action('play-forward-outline', t('playNext'), () => { player.addToQueue(track, true); close(); })}
+                  {track.kind !== 'video' && track.audioUrl && action('list-outline', t('playLast'), () => { player.addToQueue(track, false); close(); })}
+                  {track.kind !== 'video' && action('repeat', t('repost'), async () => { if (!account.listener) { needAccount(); return; } close(); await toggleRepost(track.id, true, account.token).catch(() => {}); Alert.alert(t('reposted')); })}
+                  {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
+                  {track.kind !== 'video' && action(lists.later.includes(track.id) ? 'time' : 'time-outline', lists.later.includes(track.id) ? t('removeListenLater') : t('listenLater'), () => { if (!account.listener) { needAccount(); return; } toggleLater(track.id); close(); })}
+                  {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
+                  {action('radio-outline', t('songRadio'), () => {
+                    const id = String(track.id);
+                    close();
+                    if (inPlayer) router.back();
+                    setTimeout(() => router.push({ pathname: '/radio', params: { track: id } }), inPlayer ? 250 : 0);
+                  })}
+                  {track.kind !== 'video' && action(lists.hidden.includes(track.id) ? 'eye-outline' : 'eye-off-outline', lists.hidden.includes(track.id) ? t('unhideSong') : t('hideSong'), () => {
+                    if (!account.listener) { needAccount(); return; }
+                    const id = track.id;
+                    close();
+                    toggleHidden(id).then((on) => { if (on) Alert.alert(t('songHidden')); });
+                  })}
+                  {!inPlayer && track.kind !== 'video' && action('chatbubble-outline', t('viewComments'), () => { close(); player.playList([track], track.id); setTimeout(() => router.push('/player'), 200); })}
+                  {action('person-outline', t('goToArtist'), () => {
+                    const id = String(catalog.artistOf(track).id);
+                    close();
+                    if (inPlayer) router.back();
+                    setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
+                  })}
+                </>
+              ) : (
+                <>
+                  {action('add', t('newPlaylist'), () => askName(t('newPlaylist'), '', async (name) => {
+                    const list = await account.createPlaylist(name);
+                    await account.addToPlaylist(list.id, track.id);
+                    close();
+                  }, t))}
+                  {account.playlists.map((list) => action('musical-notes-outline', list.name, async () => { await account.addToPlaylist(list.id, track.id); close(); }))}
+                </>
+              )
+        ) : null}
+      </DragSheet>
     </MenuContext.Provider>
   );
 }

@@ -209,6 +209,7 @@ export default function SettingsScreen() {
           <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginVertical: 8 }} />
           {linkRow(t('website'), 'lukahere.com', () => Linking.openURL('https://lukahere.com'))}
           {linkRow(t('supportLabel'), undefined, () => router.push('/support'))}
+          {linkRow(t('rightsForm'), t('rightsFormSub'), () => Linking.openURL('https://lukahere.com/copyright.html'))}
         </>
       );
       default: return null;

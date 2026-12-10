@@ -7,6 +7,8 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { switchOn } from './app-config.js';
+
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
@@ -863,6 +865,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
 
   if (path === '/api/app/w/waves' && method === 'POST') {
+    if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Your wave is kept as a draft; try again soon.', 503);
     const data = await body(request);
     const videoPath = text(data.video, 200);
     const m = videoPath.match(new RegExp('^waves/' + me + '/[a-z0-9]+\\.(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$'));

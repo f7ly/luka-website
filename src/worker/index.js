@@ -1140,6 +1140,43 @@ export default {
         }
       }
 
+      // --- Copyright takedown (from /copyright.html): a rights owner asks for content on LuKa to come
+      // down. It opens a ticket marked "copyright" for the team, with a link to follow it.
+      if (path === '/api/public/takedown' && request.method === 'POST') {
+        try {
+          if (!sameOrigin(request, url)) return json({ error: 'طلب غير مسموح' }, 403);
+          if (await consumeRateLimit(request, 'takedown', 5, 60 * 60)) return tooManyRequests();
+          const body = await request.json();
+          const name = cleanText(body.name, 120);
+          const email = cleanText(body.email, 254).toLowerCase();
+          const owner = cleanText(body.owner, 200);
+          const work = cleanText(body.work, 3000);
+          const links = cleanText(body.links, 4000);
+          const signature = cleanText(body.signature, 120);
+          if (!name || !owner || !work || !links || !signature) return json({ error: 'Fill in every field. / عبّ كل الخانات.' }, 400);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Enter a valid email. / اكتب إيميل صحيح.' }, 400);
+          if (!/lukahere\.com|\/wave\?id=|\/track\//i.test(links)) return json({ error: 'Add the links to the content on LuKa. / حط روابط المحتوى في LuKa.' }, 400);
+          if (body.goodFaith !== true || body.accurate !== true) return json({ error: 'Confirm both statements. / أكّد الإقرارين.' }, 400);
+          const message = [
+            'Copyright takedown request',
+            'Rights owner: ' + owner,
+            'Sent by: ' + name + ' <' + email + '>',
+            '', 'The work:', work,
+            '', 'Content on LuKa:', links,
+            '', 'Statements: good faith belief the use is not authorised; the information is accurate and the sender is the owner or may act for them.',
+            'Signed: ' + signature,
+          ].join('\n');
+          const now = new Date().toISOString();
+          const inserted = await createSupabase(env).insert('tickets', { name, email, subject: 'copyright', message, image_url: '', status: 'open', created_at: now, updated_at: now });
+          const ticketId = Number(inserted?.[0]?.id || 0);
+          if (!ticketId) return json({ error: 'Not saved. Try again. / ما انحفظ، جرّب مرة ثانية.' }, 500);
+          return json({ ok: true, ticketId, ticketKey: await ticketAccessKey(env, ticketId) });
+        } catch (err) {
+          console.error('Takedown request failed:', String(err?.message || err).slice(0, 180));
+          return json({ error: 'Not saved. Try again. / ما انحفظ، جرّب مرة ثانية.' }, 500);
+        }
+      }
+
       // --- Public Ticket Upload (Image) ---
       if (path === '/api/public/upload' && request.method === 'POST') {
         try {

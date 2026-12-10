@@ -2,6 +2,7 @@
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { ringingAlerts } from './live-notes.js';
+import { readConfig, saveConfig, switchOn } from './app-config.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
 import { handleWaves } from './app-waves.js';
@@ -47,6 +48,9 @@ async function sha256(value) {
 }
 
 async function startSession(db, listenerId) {
+  // A locked account (under 13) gets no new session.
+  const lock = ((await db.select('app_listeners', 'select=locked&id=eq.' + Number(listenerId) + '&limit=1').catch(() => [])) || [])[0]?.locked;
+  if (lock) { const e = new Error('This account can\u2019t be used.'); e.locked = true; throw e; }
   const token = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires });
@@ -59,7 +63,7 @@ async function listenerFrom(request, db) {
   if (!token || token.length > 200) return null;
   const hash = encodeURIComponent(await sha256(token));
   // One trip: the session with its listener joined in (every signed-in request starts here).
-  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
+  const joined = await db.select('app_sessions', 'select=listener_id,expires_at,app_listeners(id,email,name,username,avatar_url,verified,born,locked)&token_hash=eq.' + hash + '&limit=1').catch(() => null);
   // Someone who keeps using the app stays signed in (like big apps): a session used in its last
   // month gets another 90 days.
   const renew = async (session) => {
@@ -70,17 +74,18 @@ async function listenerFrom(request, db) {
     const session = joined[0];
     if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
     const person = Array.isArray(session.app_listeners) ? session.app_listeners[0] : session.app_listeners;
-    if (person) { await renew(session); return person; }
+    if (person) { if (person.locked) return null; await renew(session); return person; }
   }
   const rows = await db.select('app_sessions', 'select=listener_id,expires_at&token_hash=eq.' + hash + '&limit=1');
   const session = rows?.[0];
   if (!session || new Date(session.expires_at).getTime() < Date.now()) return null;
   await renew(session);
-  const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(session.listener_id) + '&limit=1');
-  return people?.[0] || null;
+  const people = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,born,locked&id=eq.' + Number(session.listener_id) + '&limit=1');
+  return people?.[0] && !people[0].locked ? people[0] : null;
 }
 
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)) });
+// `born` only when the row was read with it: true when the birthday was given (the app asks once if false).
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
 const USERNAME_MAX = 10;
@@ -215,8 +220,14 @@ export async function handleAppApi(request, env, url, ctx) {
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // App switches and tests (see app-config.js); phones ask on launch and now and then.
+    if (path === '/api/app/config' && method === 'GET') {
+      const config = await readConfig(db);
+      return new Response(JSON.stringify(config), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+    }
     // Live: the signed-in phone's WebSocket, passed to its account's room.
     if (path === '/api/app/live') {
+      if (!(await switchOn(db, 'live'))) return reply({ error: 'Live is paused.' }, 503);
       if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return reply({ error: 'Expected a WebSocket.' }, 426);
       if (!env.LIVE) return reply({ error: 'Live is off.' }, 503);
       const listener = await listenerFrom(request, db).catch(() => null);
@@ -644,6 +655,7 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Sign up and sign in.
     if (path === '/api/app/signup' && method === 'POST') {
+      if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
       const name = text(data.name, 60);
@@ -1134,6 +1146,27 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     const me = Number(listener.id);
 
+    // Birthday, asked once (month and year). Under 13: the account is locked and signed out
+    // everywhere (nothing is deleted). 13 to 17: private account, messages only from people they
+    // follow, and no downloads of their waves — they can change these later.
+    if (path === '/api/app/me/born' && method === 'PATCH') {
+      if (listener.born) return fail('Your birthday is already set. Contact support to change it.', 409);
+      const data = await body(request);
+      const year = Number(data.year); const month = Number(data.month);
+      const now = new Date();
+      if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < now.getUTCFullYear() - 110 || year > now.getUTCFullYear()) return fail('Pick your birthday.');
+      // Whole years, counting the birthday month as not yet reached (never older than they are).
+      const age = now.getUTCFullYear() - year - (now.getUTCMonth() + 1 <= month ? 1 : 0);
+      const born = `${year}-${String(month).padStart(2, '0')}-01`;
+      if (age < 13) {
+        await db.update('app_listeners', 'id=eq.' + me, { born, locked: 'age' }, { returning: false });
+        await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false }).catch(() => {});
+        return reply({ locked: true });
+      }
+      await db.update('app_listeners', 'id=eq.' + me, { born }, { returning: false });
+      if (age < 18) await db.upsert('app_wave_settings', [{ account_id: me, private: true, messages: 'followers', downloads: false }], { onConflict: 'account_id', returning: false }).catch(() => {});
+      return reply({ ok: true, teen: age < 18 });
+    }
     if (path === '/api/app/me' && method === 'GET') {
       // The account's own artist page, or one whose team it joined (that opens LuKa Studio too).
       const page = await studioArtistOf(db, me);
@@ -1784,6 +1817,7 @@ export async function handleAppApi(request, env, url, ctx) {
 
     return fail('Not found.', 404);
   } catch (error) {
+    if (error?.locked) return fail(error.message, 403);
     console.error('App API failed:', error && error.stack ? error.stack : error);
     later(ctx, logError(db, { source: 'server', message: (error && error.message) || String(error), stack: error && error.stack, place: method + ' ' + placeOf(path) }));
     // Before the app tables exist, say so plainly instead of a vague failure.
@@ -2234,6 +2268,14 @@ export async function handleAppAdmin(request, env, url, role) {
     }
     // LuKa Waves: the latest waves with their reports, for review.
     // Speed from phones over the last 7 days: launch time, crash-free sessions, slowest requests.
+    // App switches: pause parts of the app for everyone, or set a test's share of phones.
+    if (path === '/api/admin/app/config') {
+      if (request.method === 'GET') return json(await readConfig(db));
+      if (request.method === 'PATCH') {
+        if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+        return json(await saveConfig(db, await body(request)));
+      }
+    }
     if (path === '/api/admin/app/speed' && request.method === 'GET') {
       const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
       const [rows, crashes] = await Promise.all([

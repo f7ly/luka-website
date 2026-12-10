@@ -305,3 +305,37 @@ test('Live: a message rings both people at once, typing stays away from blocked 
     assert.equal((await s.call('GET', '/api/app/live', { headers: { upgrade: 'websocket' } })).status, 401);
   } finally { s.done(); }
 });
+
+test('App switches: paused messages and sign-ups are refused, the rest keeps working', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1); await s.person(2);
+    assert.deepEqual((await s.call('GET', '/api/app/config')).data.flags, { live: true, wavesPosting: true, messages: true, signups: true });
+    s.db.seed('settings', [{ key: 'app_config', value: JSON.stringify({ flags: { messages: false, signups: false } }) }]);
+    const { forgetConfig } = await import('../src/worker/app-config.js');
+    forgetConfig();
+    assert.equal((await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hi' } })).status, 503);
+    assert.equal((await s.call('POST', '/api/app/signup', { body: { email: 'new@luka.test', password: 'long-enough-1' } })).status, 503);
+    assert.equal((await s.call('GET', '/api/app/config')).data.flags.live, true);
+  } finally { s.done(); }
+});
+
+test('Birthday: asked once; under 13 locks the account (kept) and signs it out; 13 to 17 get safer settings', async () => {
+  const s = setup();
+  try {
+    const year = new Date().getUTCFullYear();
+    const kid = await s.person(1); const teen = await s.person(2); const adult = await s.person(3);
+    const me = await s.call('GET', '/api/app/me', { token: adult });
+    assert.equal(me.data.listener.born, false, 'not given yet: the app asks');
+    assert.equal((await s.call('PATCH', '/api/app/me/born', { token: kid, body: { year: year - 10, month: 1 } })).data.locked, true);
+    assert.equal(s.db.rows('app_listeners').find((l) => l.id === 1).locked, 'age');
+    assert.equal(s.db.rows('app_sessions').some((x) => x.listener_id === 1), false);
+    assert.equal((await s.call('GET', '/api/app/me', { token: kid })).status, 401);
+    assert.equal((await s.call('PATCH', '/api/app/me/born', { token: teen, body: { year: year - 15, month: 1 } })).data.teen, true);
+    const conf = s.db.rows('app_wave_settings').find((r) => r.account_id === 2);
+    assert.equal(conf.private, true); assert.equal(conf.messages, 'followers'); assert.equal(conf.downloads, false);
+    assert.equal((await s.call('PATCH', '/api/app/me/born', { token: adult, body: { year: year - 30, month: 5 } })).status, 200);
+    assert.equal((await s.call('PATCH', '/api/app/me/born', { token: adult, body: { year: year - 12, month: 5 } })).status, 409, 'only once');
+    assert.equal((await s.call('GET', '/api/app/me', { token: adult })).data.listener.born, true);
+  } finally { s.done(); }
+});
