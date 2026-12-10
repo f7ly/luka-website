@@ -10,6 +10,7 @@ import { Icon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 import { handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { clock, MAX_WAVE_SECONDS } from '../lib/waves';
+import { needsShrink, photoFor, shrinkVideo, sizeOf } from '../lib/videoShrink';
 
 type Tab = 'all' | 'video' | 'photo' | 'drafts';
 type Album = { id: string; title: string; assetCount: number };
@@ -56,24 +57,12 @@ export default function WaveGallery() {
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, tab, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [multi, setMulti] = useState(true);
-  // A video over a minute (or too big to send as it is): the phone's own trimmer opens on it, keeps
-  // up to a minute of it and makes it smaller (720p), then it goes on to the editor.
-  const throughTrimmer = (why: 'long' | 'big') => {
-    Alert.alert(why === 'long' ? t('longVideoTrim') : t('bigVideoShrink'), '', [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('trimIt'), onPress: async () => {
-        try {
-          const IP = require('expo-image-picker');
-          const r = await IP.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: MAX_WAVE_SECONDS, videoExportPreset: IP.VideoExportPreset.H264_1280x720, quality: 1 });
-          const v = r.canceled ? null : r.assets?.[0];
-          if (!v) return;
-          const seconds = Math.min(MAX_WAVE_SECONDS, (Number(v.duration) || 0) / 1000 || MAX_WAVE_SECONDS);
-          handOver([{ uri: v.uri, type: 'video', width: v.width || 720, height: v.height || 1280, duration: seconds }]);
-          router.back();
-        } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-      } },
-    ]);
-  };
+  // Any quality goes in (4K, 120 fps, a long one): the phone makes it 1080p (and trims it to a
+  // minute) as it's picked once more, then it goes on to the editor.
+  const throughTrimmer = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, MAX_WAVE_SECONDS, (v) => {
+    handOver([{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }]);
+    router.back();
+  });
   const pick = (a: any) => {
     // Select multiple off: one tap takes that photo or video straight to the editor, like TikTok.
     if (!multi && tab !== 'drafts') { if (a.mediaType === 'video' && a.duration > MAX_WAVE_SECONDS + 1) { throughTrimmer('long'); return; } setChosen([a]); next([a]); return; }
@@ -96,19 +85,16 @@ export default function WaveGallery() {
       const media: Media[] = [];
       for (const a of list) {
         const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
-        const uri = info.localUri || a.uri;
+        const uri = String(info.localUri || a.uri).split('#')[0];
         if (a.mediaType === 'video') {
-          // Over about 48 MB it won't go up as it is: made smaller through the trimmer first.
-          const FS = require('expo-file-system/legacy');
-          const info = await FS.getInfoAsync(uri, { size: true }).catch(() => null);
-          if (Number(info?.size) > 48 * 1024 * 1024) { setBusy(false); throughTrimmer('big'); return; }
+          // Sharper than 1080p or too heavy to go up as it is: converted by the phone first.
+          const size = await sizeOf(uri);
+          if (needsShrink(a, size, MAX_WAVE_SECONDS)) { setBusy(false); throughTrimmer(Math.max(a.width, a.height) > 1920 ? 'sharp' : 'big'); return; }
           media.push({ uri, type: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
         } else {
+          // Up to 4K on its longest side.
           let out = { uri, width: a.width, height: a.height };
-          try {
-            const IM = require('expo-image-manipulator');
-            out = await IM.manipulateAsync(uri, a.width > 1440 ? [{ resize: { width: 1440 } }] : [], { compress: 0.86, format: IM.SaveFormat.JPEG });
-          } catch { /* sent as it is */ }
+          try { out = await photoFor(uri, a.width, a.height); } catch { /* sent as it is */ }
           media.push({ uri: out.uri, type: 'photo', width: out.width, height: out.height, duration: 0 });
         }
       }

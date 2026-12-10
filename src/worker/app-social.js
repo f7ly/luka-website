@@ -337,7 +337,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       const there = s && s.status === 'live' && (mineStory || Date.parse(s.expires_at) > Date.now());
       const q = s && kind === 'answer' ? (s.stickers || [])[Number(at) || 0] : null;
       return {
-        kind, id: there ? Number(s.id) : null, poster: there ? file(s.poster_path || (s.kind === 'photo' ? s.media_path : '')) : '',
+        kind, id: there ? Number(s.id) : null, poster: there ? file(s.poster_path || (s.kind === 'photo' ? s.media_path : '')) : '', video: Boolean(s && s.kind === 'video'),
         owner: s ? (s.artist_id ? { kind: 'artist', id: Number(s.artist_id) } : { kind: 'person', id: Number(s.account_id) }) : null,
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
