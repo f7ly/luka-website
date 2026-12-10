@@ -1,8 +1,8 @@
 // Screen frame: background, pull to refresh, space for the tab bar and the mini player.
 import { BlurView } from 'expo-blur';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
-import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
+import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
@@ -10,7 +10,7 @@ import { useSettings } from '../lib/settings';
 import { MiniPlayer } from './MiniPlayer';
 
 import { PageScroll, usePagePull } from '../lib/pageScroll';
-import { PullSpinner } from './PullSpinner';
+import { PullSpinner, usePullToRefresh } from './PullSpinner';
 
 /** A long list drawn a part at a time: the first rows at once, more as the page nears the end
  * (pass `more` to the Page's onNearEnd). Long playlists open instantly and scroll smoothly. */
@@ -46,7 +46,8 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
   const reachEnd = useCallback(() => endRef.current?.(), []);
   const wantsEnd = Boolean(onNearEnd);
   const asked = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((e) => {
+  const pull = usePullToRefresh(refresh);
+  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => {
     const before = y.value;
     y.value = e.contentOffset.y;
     if (hasBar && (before > 4) !== (e.contentOffset.y > 4)) runOnJS(setScrolled)(e.contentOffset.y > 4);
@@ -55,22 +56,26 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
       asked.value = e.contentSize.height;
       runOnJS(reachEnd)();
     }
-  }, [hasBar, wantsEnd]);
-  const fill = useAnimatedStyle(() => ({ height: Math.max(0, -y.value) + 2 }));
-  const back = useAnimatedStyle(() => (y.value < 0 ? { height: backdropHeight - y.value, transform: [{ translateY: 0 }] } : { height: backdropHeight, transform: [{ translateY: -y.value }] }) as any);
+    pull.onScroll(e.contentOffset.y);
+  }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } }, [hasBar, wantsEnd]);
+  // How far the page is pulled down (while it loads it's held down too): pictures stretch to fill it.
+  const pulled = useDerivedValue(() => y.value - pull.hold.value);
+  const fill = useAnimatedStyle(() => ({ height: Math.max(0, -pulled.value) + 2 }));
+  const back = useAnimatedStyle(() => (pulled.value < 0 ? { height: backdropHeight - pulled.value, transform: [{ translateY: 0 }] } : { height: backdropHeight, transform: [{ translateY: -pulled.value }] }) as any);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {pullColor ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: pullColor }, fill]} /> : null}
       {backdrop && backdropHeight ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, back]}>{backdrop}</Animated.View> : null}
-      <PageScroll.Provider value={y}>
+      <PageScroll.Provider value={pulled}>
       <Animated.ScrollView
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingTop: bar ? barHeight + 6 : top ? insets.top + 8 : 0, paddingBottom: bottom }}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor="transparent" />}
+        refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={loading} onRefresh={refresh} /> : undefined}
         showsVerticalScrollIndicator={false}
       >
+        <Animated.View style={pull.spacer} />
         {header}
         {children}
       </Animated.ScrollView>
@@ -82,7 +87,7 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
           {bar}
         </View>
       ) : null}
-      <PullSpinner y={y} refreshing={Boolean(loading)} top={bar ? barHeight + 2 : (top ? insets.top + 6 : 8)} light={Boolean(backdrop)} />
+      <PullSpinner y={y} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={bar ? barHeight : (top ? insets.top + 4 : 4)} light={Boolean(backdrop)} />
       {!inTabs && current && (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 4 }}><MiniPlayer /></View>
       )}
