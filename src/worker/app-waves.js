@@ -56,6 +56,17 @@ export async function rankWaves(db) {
   return value;
 }
 
+/** Stories past their 24 hours (and taken down ones), a day later: files and rows removed. Hourly. */
+export async function cleanStories(db, storage) {
+  const before = new Date(Date.now() - 864e5).toISOString();
+  const rows = (await db.select('app_stories', 'select=id,media_path,poster_path&or=(expires_at.lt.' + encodeURIComponent(before) + ',status.eq.removed)&limit=300').catch(() => [])) || [];
+  if (!rows.length) return 0;
+  const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path]).filter(Boolean))];
+  if (files.length) await storage.removeMany(files).catch(() => {});
+  await db.remove('app_stories', 'id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')', { returning: false }).catch(() => {});
+  return rows.length;
+}
+
 /** Forgets the ranking held in memory (tests start each case from nothing). */
 export const forgetRank = () => { rankMemo = { at: 0, value: null }; };
 
@@ -656,6 +667,115 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Signed in ----------
   if (!me) return fail('Sign in first.', 401);
+
+  // ---------- Stories (24 hours), like Instagram ----------
+  // From a person, or from an artist page (posted in artist mode). The tray shows the people and
+  // artists you follow (and yours first); a private account's stories are for its followers only.
+  const storyOwner = (s) => (s.artist_id ? 'a' + Number(s.artist_id) : 'p' + Number(s.account_id));
+  const storyOut = (s, seen) => ({
+    id: Number(s.id), kind: s.kind, media: publicFile(s.media_path), poster: publicFile(s.poster_path || (s.kind === 'photo' ? s.media_path : '')),
+    duration: Number(s.duration) || 0, trackId: s.track_id ? Number(s.track_id) : null, soundStart: Number(s.sound_start) || 0,
+    caption: s.caption || '', at: s.created_at, seen: Boolean(seen), mine: Number(s.account_id) === me,
+  });
+  const storyGroups = async (rows) => {
+    const blocked = await blockedWith();
+    const f = await myFollows();
+    const conf = await settingsOf(rows.map((s) => s.account_id));
+    const allowedRows = rows.filter((s) => {
+      if (Number(s.account_id) === me) return true;
+      if (blocked.has(Number(s.account_id))) return false;
+      if (!s.artist_id && conf(s.account_id).private && !f.people.has(Number(s.account_id))) return false;
+      return true;
+    });
+    const ids = allowedRows.map((s) => Number(s.id));
+    const seenRows = ids.length ? ((await db.select('app_story_views', 'select=story_id&account_id=eq.' + me + '&story_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+    const seen = new Set(nums(seenRows, 'story_id'));
+    const who = await authors(allowedRows);
+    const groups = new Map();
+    for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
+      const key = storyOwner(s);
+      if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: Number(s.account_id) === me, stories: [] });
+      groups.get(key).stories.push(storyOut(s, seen.has(Number(s.id))));
+    }
+    const list = [...groups.values()].map((g) => ({ ...g, allSeen: g.stories.every((x) => x.seen || x.mine), latest: g.stories[g.stories.length - 1].at }));
+    // Yours first, then the ones with something new (newest first), then the rest.
+    return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
+  };
+  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at';
+  const liveStories = () => 'status=eq.live&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
+  if (path === '/api/app/w/stories' && method === 'GET') {
+    const f = await myFollows();
+    const people = [...f.people, me].slice(0, 400); const pages = [...f.artists].slice(0, 400);
+    const or = ['and(artist_id.is.null,account_id.in.(' + people.join(',') + '))', pages.length ? 'artist_id.in.(' + pages.join(',') + ')' : '', 'account_id.eq.' + me].filter(Boolean).join(',');
+    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&or=(' + or + ')&order=created_at.desc&limit=600').catch(() => [])) || [];
+    return reply({ groups: await storyGroups(rows) });
+  }
+  const storiesOfX = path.match(/^\/api\/app\/w\/stories\/of\/(person|artist)\/(\d+)$/);
+  if (storiesOfX && method === 'GET') {
+    const id = Number(storiesOfX[2]);
+    const q = storiesOfX[1] === 'artist' ? 'artist_id=eq.' + id : 'artist_id=is.null&account_id=eq.' + id;
+    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&' + q + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+    return reply({ groups: await storyGroups(rows) });
+  }
+  if (path === '/api/app/w/stories' && method === 'POST') {
+    if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Try again soon.', 503);
+    const data = await body(request);
+    const media = text(data.media, 200);
+    const m = media.match(new RegExp('^waves/' + me + '/[a-z0-9]+\\.(mp4|mov|m4v|jpg|jpeg|png|webp|heic)$'));
+    if (!m) return fail('Send the photo or video first.');
+    const photo = /^(jpg|jpeg|png|webp|heic)$/.test(m[1]);
+    const poster = new RegExp('^waves/' + me + '/[a-z0-9]+-cover\\.jpg$').test(text(data.poster, 200)) ? text(data.poster, 200) : (photo ? media : null);
+    if (!(await allowed('story', 30, 1440))) return fail('That’s a lot of stories today. Try again tomorrow.', 429);
+    let artistId = null;
+    if (data.asArtist) {
+      const page = ((await db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0&limit=1').catch(() => [])) || [])[0];
+      if (page) artistId = Number(page.id);
+    }
+    const trackId = Number(data.trackId) || null;
+    if (trackId) {
+      const tr = ((await db.select('app_tracks', 'select=id,published,private&id=eq.' + trackId + '&limit=1').catch(() => [])) || [])[0];
+      if (!tr || !Number(tr.published) || Number(tr.private)) return fail('That song can’t be used.');
+    }
+    const row = {
+      account_id: me, artist_id: artistId, kind: photo ? 'photo' : 'video', media_path: media, poster_path: poster, status: 'live',
+      duration: num(data.duration, 0, MAX_SECONDS + 5), track_id: trackId, sound_start: num(data.soundStart, 0, 3600), caption: text(data.caption, 300),
+      expires_at: new Date(Date.now() + 864e5).toISOString(),
+    };
+    const rows = await db.insert('app_stories', row);
+    const s = Array.isArray(rows) ? rows[0] : rows;
+    // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
+    ctx.waitUntil((async () => {
+      const hits = await moderate([poster || media], row.caption);
+      if (!hits.length || !s?.id) return;
+      await db.update('app_stories', 'id=eq.' + Number(s.id), { status: 'review' }, { returning: false }).catch(() => {});
+      await db.insert('app_alerts', { title: 'LuKa', body: 'Your story was taken down: it doesn’t follow the community rules.', listener_id: me }, { returning: false }).catch(() => {});
+    })());
+    return reply({ story: storyOut(s || row, false) });
+  }
+  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers))?$/);
+  if (storyX) {
+    const id = Number(storyX[1]);
+    const s = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (!s || s.status === 'removed') return fail('This story is gone.', 404);
+    const mine = Number(s.account_id) === me;
+    if (storyX[2] === 'view' && method === 'POST') {
+      if (mine) return reply({ ok: true });
+      if (!(await storyGroups([s])).length) return fail('This story is gone.', 404);
+      await db.upsert('app_story_views', [{ story_id: id, account_id: me }], { onConflict: 'story_id,account_id', returning: false }).catch(() => {});
+      return reply({ ok: true });
+    }
+    if (storyX[2] === 'viewers' && method === 'GET') {
+      if (!mine) return fail('Only you can see who saw your story.', 403);
+      const rows = (await db.select('app_story_views', 'select=account_id,created_at&story_id=eq.' + id + '&order=created_at.desc&limit=500').catch(() => [])) || [];
+      const face = await faces(rows.map((r) => r.account_id));
+      return reply({ count: rows.length, people: rows.map((r) => ({ ...face(r.account_id), at: r.created_at })) });
+    }
+    if (!storyX[2] && method === 'DELETE') {
+      if (!mine) return fail('Not yours.', 403);
+      await db.update('app_stories', 'id=eq.' + id, { status: 'removed' }, { returning: false });
+      return reply({ ok: true });
+    }
+  }
 
   if (commentsX && method === 'POST') {
     const id = Number(commentsX[1]);

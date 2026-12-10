@@ -20,6 +20,7 @@ import { Avatar, Cover, Glass, GlassIcon, Icon, liquid, Press, T, useRow, Verifi
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer, warmTrack } from '../../lib/player';
+import { StoryTray } from '../../components/StoryTray';
 import { useSettings } from '../../lib/settings';
 
 type Chip = 'all' | 'artists' | 'frequency';
@@ -252,6 +253,9 @@ export default function Home() {
       ) : null}
 
       {catalog.error && !catalog.tracks.length ? <T muted style={{ padding: 24, textAlign: 'center' }}>{t('offline')}</T> : null}
+
+      {/* Stories from the people and artists you follow, like Instagram. */}
+      {chip === 'all' ? <StoryTray /> : null}
 
       {chip === 'artists' ? (
         // Every artist, three to a row, round photos like Spotify's artist list.

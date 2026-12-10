@@ -1,5 +1,5 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
-import { rankWaves } from './app-waves.js';
+import { cleanStories, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
@@ -1967,6 +1967,8 @@ export default {
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(rankWaves(createSupabase(env)).catch(() => {}));
+    // Every hour: stories past their day (and a day more) leave storage.
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(cleanStories(createSupabase(env), createSupabaseStorage(env)).catch(() => {}));
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
     else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));

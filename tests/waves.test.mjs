@@ -339,3 +339,34 @@ test('Birthday: asked once; under 13 locks the account (kept) and signs it out; 
     assert.equal((await s.call('GET', '/api/app/me', { token: adult })).data.listener.born, true);
   } finally { s.done(); }
 });
+
+test('Stories: followers see them in the tray, blocked and non-followers of a private account do not; the owner sees who viewed', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2); const stranger = await s.person(3); const blocked = await s.person(4);
+    s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }, { follower_id: 4, followee_id: 1 }]);
+    const posted = await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/abc123.jpg', caption: 'hi' } });
+    assert.equal(posted.status, 200);
+    const id = posted.data.story.id;
+    // Mine come first in my own tray.
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: maker })).data.groups[0].mine, true);
+    const tray = await s.call('GET', '/api/app/w/stories', { token: fan });
+    assert.equal(tray.data.groups.length, 1);
+    assert.equal(tray.data.groups[0].allSeen, false);
+    // Seen: the tray says so, and the maker sees who.
+    assert.equal((await s.call('POST', '/api/app/w/stories/' + id + '/view', { token: fan })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups[0].allSeen, true);
+    const viewers = await s.call('GET', '/api/app/w/stories/' + id + '/viewers', { token: maker });
+    assert.equal(viewers.data.count, 1); assert.equal(viewers.data.people[0].id, 2);
+    assert.equal((await s.call('GET', '/api/app/w/stories/' + id + '/viewers', { token: fan })).status, 403);
+    // Private account: someone who doesn't follow sees nothing; a blocked person sees nothing.
+    s.db.seed('app_wave_settings', [{ account_id: 1, private: true }]);
+    assert.equal((await s.call('GET', '/api/app/w/stories/of/person/1', { token: stranger })).data.groups.length, 0);
+    s.db.seed('app_message_blocks', [{ blocker_id: 1, blocked_id: 4 }]);
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: blocked })).data.groups.length, 0);
+    // Someone else's file can't be posted; and deleting takes it out of the tray.
+    assert.equal((await s.call('POST', '/api/app/w/stories', { token: fan, body: { media: 'waves/1/abc123.jpg' } })).status, 400);
+    assert.equal((await s.call('DELETE', '/api/app/w/stories/' + id, { token: maker })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups.length, 0);
+  } finally { s.done(); }
+});
