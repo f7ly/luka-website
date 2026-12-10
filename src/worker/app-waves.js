@@ -897,24 +897,26 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (!ok) return fail('Only people they follow can reply.', 403);
       }
       if (!(await allowed('story-reply', 30, 10))) return fail('Slow down a little.', 429);
-      let message = '';
+      // It lands in Messages tied to the story, so the chat shows which story it was about.
+      let message = ''; let note = act;
       if (act === 'react') {
         const emoji = text(data.emoji, 8);
         if (!['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯', '❤️'].includes(emoji)) return fail('Pick a reaction.');
         await db.upsert('app_story_views', [{ story_id: id, account_id: me, reaction: emoji }], { onConflict: 'story_id,account_id', returning: false }).catch(() => {});
-        message = '↩️ ' + emoji;
+        message = emoji;
       } else if (act === 'answer') {
-        const k = (s.stickers || [])[Number(data.sticker) || 0];
-        const said = text(data.text, 300);
-        if (!k || k.type !== 'question' || !said) return fail('Write an answer.');
-        message = '❓ ' + (k.prompt || '') + '\n' + said;
+        const at = Number(data.sticker) || 0;
+        const k = (s.stickers || [])[at];
+        message = text(data.text, 300);
+        if (!k || k.type !== 'question' || !message) return fail('Write an answer.');
+        note = 'answer:' + at;
       } else {
-        message = '↩️ ' + text(data.text, 1000);
-        if (message.length < 4) return fail('Write a message.');
+        message = text(data.text, 1000);
+        if (!message) return fail('Write a message.');
       }
-      await db.insert('app_messages', { from_id: me, to_id: owner, body: message.slice(0, 1000), track_id: null }, { returning: false });
+      await db.insert('app_messages', { from_id: me, to_id: owner, body: message, track_id: null, story_id: id, story_note: note }, { returning: false });
       tellLive(env, ctx, owner, { t: 'message', from: me });
-      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: (act === 'react' ? 'Reacted to your story ' : act === 'answer' ? 'Answered your question: ' : 'Replied to your story: ') + message.replace(/^↩️ |^❓ /, '').slice(0, 100), listener_id: owner, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
+      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: (act === 'react' ? 'Reacted ' + message + ' to your story' : act === 'answer' ? 'Answered your question: ' + message.slice(0, 100) : 'Replied to your story: ' + message.slice(0, 100)), listener_id: owner, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
       return reply({ ok: true });
     }
     if (act === 'vote' && method === 'POST') {

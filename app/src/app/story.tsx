@@ -30,7 +30,7 @@ type Viewer = { id: number; name: string; username: string; avatar: string; veri
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
 export default function StoryScreen() {
-  const { key, from } = useLocalSearchParams<{ key?: string; from?: string }>();
+  const { key, from, start } = useLocalSearchParams<{ key?: string; from?: string; start?: string }>();
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -42,7 +42,12 @@ export default function StoryScreen() {
   const [list, setList] = useState<StoryGroup[]>(() => (from === 'profile' ? handedStories() : storiesNow()).filter((g) => g.stories.length));
   const firstUnseen = (g?: StoryGroup) => { const i = g ? g.stories.findIndex((s) => !s.seen && !s.mine) : -1; return i < 0 ? 0 : i; };
   const [gi, setGi] = useState(() => Math.max(0, list.findIndex((g) => g.key === key)));
-  const [si, setSi] = useState(() => firstUnseen(list[Math.max(0, list.findIndex((g) => g.key === key))]));
+  // Opened on one story (from a chat): that one; else the first you haven't seen.
+  const [si, setSi] = useState(() => {
+    const g = list[Math.max(0, list.findIndex((x) => x.key === key))];
+    const at = start && g ? g.stories.findIndex((s) => s.id === Number(start)) : -1;
+    return at >= 0 ? at : firstUnseen(g);
+  });
   const group = list[gi];
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;

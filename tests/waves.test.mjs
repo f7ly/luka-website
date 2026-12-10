@@ -420,6 +420,14 @@ test('Stories v2: hearts, reactions and replies reach the owner by their rules; 
     assert.equal((await s.call('POST', `/api/app/w/stories/${id}/reply`, { token: fan, body: { text: 'nice' } })).status, 200);
     assert.equal((await s.call('POST', `/api/app/w/stories/${id}/answer`, { token: fan, body: { sticker: 1, text: 'hello?' } })).status, 200);
     assert.equal(s.db.rows('app_messages').filter((m) => m.from_id === 2 && m.to_id === 1).length, 3);
+    // The chat shows which story each one was about (and the question that was answered).
+    const chat = await s.call('GET', '/api/app/s/messages/2', { token: maker });
+    const about = chat.data.messages.filter((m) => m.story);
+    assert.equal(about.length, 3);
+    assert.deepEqual(about.map((m) => m.story.kind).sort(), ['answer', 'react', 'reply']);
+    assert.equal(about.find((m) => m.story.kind === 'answer').story.prompt, 'Ask me');
+    assert.equal(about[0].story.id, id);
+    assert.equal(about.find((m) => m.story.kind === 'react').body, '🔥');
     // Poll: one vote each; the voter sees the results after.
     const vote = await s.call('POST', `/api/app/w/stories/${id}/vote`, { token: fan, body: { sticker: 0, option: 1 } });
     assert.deepEqual(vote.data.results, [0, 1]);

@@ -233,8 +233,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   // Messages: your conversations (newest first), one conversation, sending, and how many are unread.
   if (path === '/api/app/s/inbox' && method === 'GET') {
     const [inbox, sent, archived] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&to_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
-      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at&from_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
+      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note&to_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
+      db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note&from_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => []),
       db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
     ]);
     const hidden = new Map((archived || []).map((a) => [Number(a.other_id), a.archived_at]));
@@ -246,7 +246,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     }
     for (const [other, m] of [...last.entries()]) if (hidden.has(other) && m.created_at <= hidden.get(other)) last.delete(other);
     const who = await people([...last.keys()]);
-    return reply({ threads: [...last.entries()].map(([other, m]) => ({ person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
+    return reply({ threads: [...last.entries()].map(([other, m]) => ({ person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
   }
   if (path === '/api/app/s/unread' && method === 'GET') {
     const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&limit=1000').catch(() => [])) || [];
@@ -306,7 +306,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
     const [rows, who, blocks, confs, iFollow] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       people([other]),
       db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
       db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
@@ -324,7 +324,25 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       tellLive(env, ctx, me, { t: 'read', with: other });
     }
     const lastMine = rows.find((m) => Number(m.from_id) === me);
-    return reply({ seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, at: m.created_at })) });
+    // Replies to a story show the story (while it's there: the replier for its 24 hours, its owner
+    // until it's cleared away); a question's answer shows the question.
+    const storyIds = [...new Set(rows.map((m) => Number(m.story_id)).filter(Boolean))];
+    const stories = new Map(storyIds.length ? ((await db.select('app_stories', 'select=id,account_id,artist_id,kind,media_path,poster_path,status,expires_at,stickers&id=in.(' + storyIds.join(',') + ')').catch(() => [])) || []).map((s) => [Number(s.id), s]) : []);
+    const file = (p) => (p ? new URL(request.url).origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
+    const storyOf = (m) => {
+      if (!m.story_note) return null;
+      const [kind, at] = String(m.story_note).split(':');
+      const s = stories.get(Number(m.story_id));
+      const mineStory = s && Number(s.account_id) === me;
+      const there = s && s.status === 'live' && (mineStory || Date.parse(s.expires_at) > Date.now());
+      const q = s && kind === 'answer' ? (s.stickers || [])[Number(at) || 0] : null;
+      return {
+        kind, id: there ? Number(s.id) : null, poster: there ? file(s.poster_path || (s.kind === 'photo' ? s.media_path : '')) : '',
+        owner: s ? (s.artist_id ? { kind: 'artist', id: Number(s.artist_id) } : { kind: 'person', id: Number(s.account_id) }) : null,
+        prompt: q?.type === 'question' ? q.prompt || '' : '',
+      };
+    };
+    return reply({ seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: storyOf(m), at: m.created_at })) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);
