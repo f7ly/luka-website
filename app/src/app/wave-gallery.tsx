@@ -89,7 +89,7 @@ export default function WaveGallery() {
         if (a.mediaType === 'video') {
           // Sharper than 1080p or too heavy to go up as it is: converted by the phone first.
           const size = await sizeOf(uri);
-          if (needsShrink(a, size, MAX_WAVE_SECONDS)) { setBusy(false); throughTrimmer(Math.max(a.width, a.height) > 1920 ? 'sharp' : 'big'); return; }
+          if (needsShrink(a, size, MAX_WAVE_SECONDS)) { setBusy(false); throughTrimmer('big'); return; }
           media.push({ uri, type: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
         } else {
           // Up to 4K on its longest side.

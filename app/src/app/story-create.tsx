@@ -74,7 +74,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
       const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
       if (a.mediaType === 'video') {
         const size = await sizeOf(from);
-        if (needsShrink(a, size, STORY_SECONDS)) { setOpening(null); shrink(Math.max(a.width, a.height) > 1920 ? 'sharp' : 'big'); return; }
+        if (needsShrink(a, size, STORY_SECONDS)) { setOpening(null); shrink('big'); return; }
       }
       const dir = FS.cacheDirectory + 'story-send/';
       await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});

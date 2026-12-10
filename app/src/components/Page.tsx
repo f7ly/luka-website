@@ -10,6 +10,7 @@ import { useSettings } from '../lib/settings';
 import { MiniPlayer } from './MiniPlayer';
 
 import { PageScroll, usePagePull } from '../lib/pageScroll';
+import { PullSpinner } from './PullSpinner';
 
 /** A long list drawn a part at a time: the first rows at once, more as the page nears the end
  * (pass `more` to the Page's onNearEnd). Long playlists open instantly and scroll smoothly. */
@@ -67,7 +68,7 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
         contentContainerStyle={{ paddingTop: bar ? barHeight + 6 : top ? insets.top + 8 : 0, paddingBottom: bottom }}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={backdrop ? '#fff' : colors.muted} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor="transparent" />}
         showsVerticalScrollIndicator={false}
       >
         {header}
@@ -81,6 +82,7 @@ export function Page({ children, inTabs = true, top = true, header, bar, pullCol
           {bar}
         </View>
       ) : null}
+      <PullSpinner y={y} refreshing={Boolean(loading)} top={bar ? barHeight + 2 : (top ? insets.top + 6 : 8)} light={Boolean(backdrop)} />
       {!inTabs && current && (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 4 }}><MiniPlayer /></View>
       )}
