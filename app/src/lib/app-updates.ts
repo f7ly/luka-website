@@ -1,24 +1,77 @@
-// Over-the-air updates: new app code downloads quietly while the opening plays. If it's ready by
-// the time the opening ends, the app starts on it right there (nothing is on screen yet, so it
-// looks like part of opening); otherwise it's used the next time the app opens. The app never
-// restarts itself once you're using it (a restart in the middle of using it looks like a crash).
+// Over-the-air updates, applied by themselves: no closing and opening the app. New code is looked
+// for when the app opens, when you come back to it, and every minute while it's open. Once it's
+// downloaded the app switches to it at the first quiet moment (straight away if you're away from the
+// app, unless a song is playing there; otherwise when you're not typing, posting or editing) and comes back exactly where
+// you were: the same screen, the song playing on from the same second. The opening isn't played again.
 import * as Updates from 'expo-updates';
-import { AppState, Platform } from 'react-native';
+import { AppState, Keyboard, Platform } from 'react-native';
 import Storage, { readNow } from './storage';
 
 let checking = false;
 let waiting = false;
 let opened = false;
+let switching = false;
+let keyboard = false;
+let retry: ReturnType<typeof setTimeout> | null = null;
 const SKIP_OPENING = 'luka.skipOpeningOnce';
+const BACK_TO = 'luka.update.backTo';
+const before = new Set<() => Promise<unknown> | unknown>();
+let route: { path: string; params: Record<string, string> } = { path: '/', params: {} };
+// Screens where you're in the middle of making something: the switch waits until you leave them.
+const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
+
+/** Something to do just before switching (the player keeps its song and second). */
+export function onBeforeRestart(f: () => Promise<unknown> | unknown) { before.add(f); return () => { before.delete(f); }; }
+/** The screen you're on, so the app comes back to it after switching. */
+export function noteRoute(path: string, params: Record<string, string | string[] | undefined>) {
+  const flat: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params || {})) if (typeof v === 'string' && k !== 'screen' && k !== 'params') flat[k] = v;
+  route = { path, params: flat };
+}
+
+const holds = new Set<() => boolean>();
+/** While this says so, the switch waits (music playing with the app in the background). */
+export function holdUpdatesWhile(f: () => boolean) { holds.add(f); return () => { holds.delete(f); }; }
+
+function busyNow() {
+  if ((keyboard && AppState.currentState === 'active') || MAKING.test(route.path)) return true;
+  for (const f of holds) { try { if (f()) return true; } catch { /* ignore */ } }
+  try { if (require('./stories').storyPostingNow() === 'up') return true; } catch { /* not loaded */ }
+  try { if (require('./waveUpload').uploading()) return true; } catch { /* not loaded */ }
+  return false;
+}
+
+async function switchNow() {
+  if (switching) return;
+  switching = true;
+  try {
+    for (const f of before) { try { await f(); } catch { /* best effort */ } }
+    await Storage.setItem(SKIP_OPENING, '1');
+    await Storage.setItem(BACK_TO, JSON.stringify(route));
+    await Updates.reloadAsync();
+  } catch {
+    switching = false;
+    Storage.removeItem(SKIP_OPENING).catch(() => {});
+    Storage.removeItem(BACK_TO).catch(() => {});
+  }
+}
+
+/** Switch to the downloaded code at the first quiet moment. */
+function applyWhenQuiet() {
+  if (!waiting || !opened || switching) return;
+  if (retry) { clearTimeout(retry); retry = null; }
+  if (!busyNow()) { switchNow(); return; }
+  retry = setTimeout(applyWhenQuiet, 4000);
+}
 
 async function fetchIfNew() {
-  if (checking || Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) return;
+  if (checking || waiting || Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) return;
   checking = true;
   try {
     const found = await Updates.checkForUpdateAsync();
     if (found.isAvailable) {
       const got = await Updates.fetchUpdateAsync();
-      if (got.isNew) waiting = true;
+      if (got.isNew) { waiting = true; applyWhenQuiet(); }
     }
   } catch {
     // Offline or the server is busy: try again next time.
@@ -29,8 +82,14 @@ async function fetchIfNew() {
 
 export function watchForUpdates() {
   fetchIfNew();
-  const sub = AppState.addEventListener('change', (state) => { if (state === 'active') fetchIfNew(); });
-  return () => sub.remove();
+  const every = setInterval(() => { if (AppState.currentState === 'active') fetchIfNew(); }, 60000);
+  const sub = AppState.addEventListener('change', (state) => {
+    if (state === 'active') fetchIfNew();
+    else applyWhenQuiet(); // away from the app: the best moment to switch
+  });
+  const shown = Keyboard.addListener('keyboardDidShow', () => { keyboard = true; });
+  const hidden = Keyboard.addListener('keyboardDidHide', () => { keyboard = false; applyWhenQuiet(); });
+  return () => { clearInterval(every); sub.remove(); shown.remove(); hidden.remove(); if (retry) clearTimeout(retry); };
 }
 
 /** As the opening ends: start on the new code if it's here (the opening isn't played twice), else carry on. */
@@ -46,9 +105,17 @@ export async function openOnNewest(carryOn: () => void) {
   }
 }
 
-/** True once, right after starting on new code from the opening: it isn't played again. */
+/** True once, right after starting on new code: the opening isn't played again. */
 export function openingJustPlayed() {
   const skip = readNow(SKIP_OPENING) === '1';
   if (skip) Storage.removeItem(SKIP_OPENING).catch(() => {});
   return skip;
+}
+
+/** Right after switching to new code: the screen you were on (once). */
+export function screenBeforeUpdate(): { path: string; params: Record<string, string> } | null {
+  const raw = readNow(BACK_TO);
+  if (!raw) return null;
+  Storage.removeItem(BACK_TO).catch(() => {});
+  try { const r = JSON.parse(raw); return r && typeof r.path === 'string' ? r : null; } catch { return null; }
 }

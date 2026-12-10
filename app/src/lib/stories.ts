@@ -24,6 +24,8 @@ const changed = () => { version++; watchers.forEach((w) => w()); };
 const subscribe = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
 
 export const storiesNow = () => groups;
+/** A story going up right now ('up'), just failed, or nothing. */
+export const storyPostingNow = () => posting;
 export const useStories = () => useSyncExternalStore(subscribe, () => groups, () => groups);
 export const useStoryPosting = () => useSyncExternalStore(subscribe, () => posting, () => posting);
 
