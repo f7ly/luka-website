@@ -28,4 +28,4 @@ tag = "live-v1"
 new_sqlite_classes = ["Live"]
 
 [triggers]
-crons = ["0 3 * * *", "17 * * * *"]
+crons = ["0 3 * * *", "17 * * * *", "*/5 * * * *"]

@@ -1,5 +1,5 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
-import { cleanStories, rankWaves } from './app-waves.js';
+import { cleanStories, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
@@ -1963,6 +1963,8 @@ export default {
 
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
+    // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
+    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); return; }
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).

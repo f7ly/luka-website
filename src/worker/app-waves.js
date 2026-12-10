@@ -67,6 +67,17 @@ export async function cleanStories(db, storage) {
   return rows.length;
 }
 
+/** Scheduled waves whose time has come go live (every 5 minutes); each maker is told. */
+export async function publishScheduled(db) {
+  const now = new Date().toISOString();
+  const due = (await db.select('app_waves', 'select=id,account_id&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || [];
+  for (const w of due) {
+    await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.scheduled', { status: 'live', publish_at: null, created_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+    await db.insert('app_alerts', { title: 'LuKa Waves', body: '✅ Your scheduled wave is posted.', listener_id: Number(w.account_id), link: '/wave?id=' + Number(w.id) }, { returning: false }).catch(() => {});
+  }
+  return due.length;
+}
+
 /** Forgets the ranking held in memory (tests start each case from nothing). */
 export const forgetRank = () => { rankMemo = { at: 0, value: null }; };
 
@@ -1018,6 +1029,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (b > a + 0.5) { out.trimStart = a; out.trimEnd = b; }
         return out; })(),
       media: photo && Array.isArray(data.photos) ? data.photos.map((x) => text(x, 200)).filter((x) => new RegExp('^waves/' + me + '/[a-z0-9]+\\.(jpg|jpeg|png|webp)$').test(x)).slice(0, 34) : [],
+      // Post later: between 5 minutes and 30 days from now; it waits as "scheduled" until then.
+      ...(() => {
+        const when = Date.parse(String(data.publishAt || ''));
+        if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return {};
+        return { status: 'scheduled', publish_at: new Date(when).toISOString() };
+      })(),
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 96, 26) })).filter((o) => o.text) : [],
     };
     const rows = await db.insert('app_waves', row);
@@ -1026,12 +1043,37 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     ctx.waitUntil((async () => {
       const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], row.caption);
       if (!hits.length || !w?.id) return;
-      await db.update('app_waves', 'id=eq.' + Number(w.id), { status: 'review' }, { returning: false }).catch(() => {});
+      await db.update('app_waves', 'id=eq.' + Number(w.id), { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
       await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});
       await db.insert('app_alerts', { title: 'LuKa Waves', body: 'Your wave is being reviewed to check it follows the community rules.', listener_id: me, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
     })());
+    if (row.status === 'scheduled') return reply({ wave: (await shape([w]))[0], scheduled: row.publish_at });
     ctx.waitUntil(mentionAlert(row.caption, 'mentioned you in a wave', '/wave?id=' + Number(w?.id)));
     return reply({ wave: (await shape([w]))[0] });
+  }
+  // Waves waiting for their time: the list, post now, a new time, or cancel.
+  if (path === '/api/app/w/scheduled' && method === 'GET') {
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + ',publish_at&account_id=eq.' + me + '&status=eq.scheduled&order=publish_at.asc&limit=100').catch(() => [])) || [];
+    return reply({ waves: rows.map((w) => ({ id: Number(w.id), kind: w.kind, poster: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')), caption: w.title || w.caption || '', publishAt: w.publish_at })) });
+  }
+  const schedX = path.match(/^\/api\/app\/w\/scheduled\/(\d+)$/);
+  if (schedX && (method === 'POST' || method === 'DELETE')) {
+    const id = Number(schedX[1]);
+    const w = ((await db.select('app_waves', 'select=id,account_id,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (!w || Number(w.account_id) !== me || w.status !== 'scheduled') return fail('This wave is not waiting to be posted.', 404);
+    if (method === 'DELETE') {
+      await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString(), publish_at: null }, { returning: false });
+      return reply({ ok: true });
+    }
+    const data = await body(request);
+    if (data.now) {
+      await db.update('app_waves', 'id=eq.' + id, { status: 'live', publish_at: null, created_at: new Date().toISOString() }, { returning: false });
+      return reply({ ok: true, posted: true });
+    }
+    const when = Date.parse(String(data.publishAt || ''));
+    if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return fail('Pick a time between 5 minutes and 30 days from now.');
+    await db.update('app_waves', 'id=eq.' + id, { publish_at: new Date(when).toISOString() }, { returning: false });
+    return reply({ ok: true, publishAt: new Date(when).toISOString() });
   }
 
   // ---------- Settings and privacy pages ----------

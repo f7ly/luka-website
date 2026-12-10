@@ -12,6 +12,8 @@ export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
   id: string; cover: any; progress: number; state: 'up' | 'done' | 'failed';
   wave?: Wave; list?: string; error?: string;
+  /** Posted later: when it goes up. */
+  scheduled?: string;
 };
 type Input = {
   draft: Draft; cover: any; token: string | null; list: string;
@@ -82,19 +84,19 @@ async function run(input: Input) {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-    const r = await api<{ wave: Wave }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
+    const r = await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body,
       video: slots.video.path, poster: input.poster ? slots.poster.path : '',
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } });
     removeDraft(id).catch(() => {});
     last = null;
-    if (input.shareTo) {
+    if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
       const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);
       Linking.openURL(input.shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
     }
-    set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list });
+    set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
     setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
   } catch (problem: any) {
     // Nothing lost: it waits in Drafts, and the card can try again.

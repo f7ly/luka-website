@@ -18,6 +18,7 @@ import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
+import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
 
 type Profile = {
@@ -46,6 +47,13 @@ export default function WaveProfile() {
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
   useEffect(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, [which, id, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
+  const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
+  useEffect(() => {
+    if (!data?.mine) return;
+    listDrafts().then((d) => setWaiting((w) => ({ ...w, drafts: d.length }))).catch(() => {});
+    api<{ waves: unknown[] }>('/api/app/w/scheduled', { token: account.token }).then((r) => setWaiting((w) => ({ ...w, scheduled: r.waves.length }))).catch(() => {});
+  }, [data?.mine, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const watchStories = () => { if (!stories.length) return; handStories(stories); router.push({ pathname: '/story', params: { key: stories[0].key, from: 'profile' } }); };
 
   const a = data?.author;
@@ -216,8 +224,26 @@ export default function WaveProfile() {
             <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
             <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
           </View>
-        ) : list.length ? (
-          <WaveTiles waves={list} list={listKey} width={width} />
+        ) : list.length || (data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled)) ? (
+          <>
+            {data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled) ? (
+              <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
+                {waiting.drafts ? (
+                  <Press onPress={() => router.push({ pathname: '/wave-gallery', params: { tab: 'drafts' } })} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: colors.raised }}>
+                    <Icon name="document-text-outline" size={16} />
+                    <T weight="bold" size={13}>{t('drafts')} · {waiting.drafts}</T>
+                  </Press>
+                ) : null}
+                {waiting.scheduled ? (
+                  <Press onPress={() => router.push('/wave-scheduled')} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: colors.raised }}>
+                    <Icon name="time-outline" size={16} />
+                    <T weight="bold" size={13}>{t('scheduledWaves')} · {waiting.scheduled}</T>
+                  </Press>
+                ) : null}
+              </View>
+            ) : null}
+            {list.length ? <WaveTiles waves={list} list={listKey} width={width} /> : null}
+          </>
         ) : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
             <Icon name="images-outline" size={44} color={colors.muted} />

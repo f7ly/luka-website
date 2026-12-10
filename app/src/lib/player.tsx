@@ -1,7 +1,7 @@
 // The music player: one queue for the whole app, background playback, lock screen,
 // shuffle, repeat, sleep timer and "keep listening" history.
 import AsyncStorage from './storage';
-import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
+import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Linking } from 'react-native';
@@ -43,7 +43,12 @@ type Player = {
   cycleRepeat: () => void;
   setSleep: (minutes: number | 'end' | null) => void;
   clearHistory: () => void;
+  /** Crossfade: seconds the end of a song overlaps the next one (0 = off), like Spotify. */
+  crossfade: number;
+  setCrossfade: (seconds: number) => void;
 };
+
+const CROSSFADE_KEY = 'luka.crossfade';
 
 const HISTORY_KEY = 'luka.history';
 const RECENTS_KEY = 'luka.recents';
@@ -199,6 +204,73 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // "not playing yet" updates are ignored (they made the button flicker back to play).
   const startingUntil = useRef(0);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Crossfade: near the end of a song the next one starts in a second player, the two cross over
+  // (equal loudness all the way), and when the song ends the main player takes over the next one at
+  // the same second, silently, before the second player stops.
+  const [crossfade, setCrossfadeState] = useState(0);
+  const crossfadeRef = useRef(0);
+  type Fade = { player: AudioPlayer; nextIndex: number; trackId: number; secs: number; handing: boolean; since: number };
+  const fadeRef = useRef<Fade | null>(null);
+  useEffect(() => { AsyncStorage.getItem(CROSSFADE_KEY).then((v) => { const n = Number(v) || 0; crossfadeRef.current = n; setCrossfadeState(n); }).catch(() => {}); }, []);
+  const setCrossfade = useCallback((seconds: number) => {
+    const n = Math.max(0, Math.min(12, Math.round(seconds)));
+    crossfadeRef.current = n;
+    setCrossfadeState(n);
+    AsyncStorage.setItem(CROSSFADE_KEY, String(n)).catch(() => {});
+  }, []);
+  const cancelFade = () => {
+    const f = fadeRef.current;
+    fadeRef.current = null;
+    if (playlistRef.current) { try { playlistRef.current.volume = 1; } catch { /* gone */ } }
+    if (f) { try { f.player.pause(); f.player.remove(); } catch { /* gone */ } }
+  };
+  const fadeTick = (playlist: AudioPlaylist, next: AudioPlaylistStatus) => {
+    const f = fadeRef.current;
+    const duration = next.duration ?? 0;
+    const at = next.currentTime ?? 0;
+    if (f) {
+      if (f.handing) {
+        // The next song has loaded in the main player: on at the second the other one has reached.
+        const now = queueRef.current[indexRef.current];
+        if (now?.id === f.trackId && duration > 0) {
+          f.handing = false;
+          fadeRef.current = null;
+          const to = (f.player.currentTime || 0) + 0.06;
+          Promise.resolve(playlist.seekTo(to)).catch(() => {}).finally(() => {
+            try { playlist.volume = 1; } catch { /* gone */ }
+            try { f.player.pause(); f.player.remove(); } catch { /* gone */ }
+          });
+        } else if (Date.now() - f.since > 15000) cancelFade();
+        return;
+      }
+      const p = Math.min(1, Math.max(0, 1 - Math.max(0, duration - at) / f.secs));
+      try { playlist.volume = Math.cos((p * Math.PI) / 2); f.player.volume = Math.sin((p * Math.PI) / 2); } catch { /* gone */ }
+      return;
+    }
+    const secs = crossfadeRef.current;
+    if (!secs || !next.playing || modeRef.current !== 'file' || duration < secs * 2 + 5) return;
+    const left = duration - at;
+    if (left > secs || left < 0.8) return;
+    if (repeatRef.current === 'single' || sleepEndRef.current) return;
+    const nextIndex = indexRef.current + 1;
+    const coming = queueRef.current[nextIndex];
+    if (!coming || !isFile(coming) || !coming.audioUrl) return;
+    try {
+      const other = createAudioPlayer({ uri: localSong(coming.audioUrl) || coming.audioUrl }, { updateInterval: 500 });
+      other.volume = 0;
+      other.play();
+      fadeRef.current = { player: other, nextIndex, trackId: coming.id, secs: left, handing: false, since: Date.now() };
+    } catch { /* no second player: no crossfade this time */ }
+  };
+  /** The song ended into the one already fading in: the main player stays silent until it catches up. */
+  const handOver = (i: number) => {
+    const f = fadeRef.current;
+    if (!f) return;
+    if (i !== f.nextIndex || queueRef.current[i]?.id !== f.trackId) { cancelFade(); return; }
+    f.handing = true;
+    f.since = Date.now();
+    try { f.player.volume = 1; if (playlistRef.current) playlistRef.current.volume = 0; } catch { /* gone */ }
+  };
   // The single audio player, made once and reused for every list.
   const ensurePlaylist = () => {
     if (playlistRef.current) return playlistRef.current;
@@ -209,6 +281,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const starting = !next.playing && !next.didJustFinish && Date.now() < startingUntil.current;
       setStatus({ playing: Boolean(next.playing) || starting, buffering: Boolean(next.isBuffering) || starting });
       setProgress(next.currentTime ?? 0, next.duration ?? 0);
+      fadeTick(playlist, next);
       if (wantSeek && (next.duration ?? 0) > 0 && queueRef.current[indexRef.current]?.id === wantSeek.id) { const to = wantSeek.at; wantSeek = null; playlistRef.current?.seekTo(to); }
       const run = runRef.current;
       if (next.didJustFinish && run) {
@@ -222,6 +295,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!run || Date.now() < quietUntil.current) return;
       const at = run.start + currentIndex;
       if (at === indexRef.current) return;
+      if (fadeRef.current && !fadeRef.current.handing && at === fadeRef.current.nextIndex) handOver(at);
+      else if (fadeRef.current && at !== fadeRef.current.nextIndex) cancelFade();
       indexRef.current = at;
       setIndex(at);
       const playingNow = queueRef.current[at];
@@ -236,6 +311,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const advance = () => {
     const nextIndex = indexRef.current + 1;
+    if (fadeRef.current && !fadeRef.current.handing && nextIndex === fadeRef.current.nextIndex && nextIndex < queueRef.current.length) handOver(nextIndex);
     if (nextIndex < queueRef.current.length) startAt(nextIndex);
     else if (repeatRef.current === 'all' && queueRef.current.length) startAt(0);
     else if (prefs.current.autoplay && queueRef.current.length) {
@@ -280,6 +356,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   };
 
   startAt = (i: number, autoplay = true) => {
+    // Any other start (a tap, skipping, a new list) ends a crossfade on its way.
+    if (!(fadeRef.current?.handing && i === fadeRef.current.nextIndex)) cancelFade();
     const list = queueRef.current;
     const track = list[i];
     if (!track) return;
@@ -376,11 +454,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     startingUntil.current = 0;
     // The button answers at once; the engine's own update follows.
     setStatus((s) => ({ ...s, playing: !pause }));
+    if (pause) cancelFade();
     if (modeRef.current === 'file') { if (pause) playlistRef.current?.pause(); else playlistRef.current?.play(); }
     else if (modeRef.current === 'youtube') { if (pause) ytRef.current?.pause(); else ytRef.current?.play(); }
   }, [status.playing]);
 
   const seek = useCallback((seconds: number) => {
+    cancelFade();
     setProgress(seconds);
     if (modeRef.current === 'file') playlistRef.current?.seekTo(seconds);
     else ytRef.current?.seek(seconds);
@@ -404,6 +484,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const next = useCallback(() => {
+    cancelFade();
     const run = runRef.current;
     if (modeRef.current === 'file' && playlistRef.current && run && indexRef.current < run.end) playlistRef.current.next();
     else advance();
@@ -411,6 +492,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const previous = useCallback(() => {
+    cancelFade();
     // Like music apps: a few seconds in, "previous" starts the song again.
     if (positionRef.current > 3 || indexRef.current === 0) { seek(0); return; }
     const run = runRef.current;
@@ -453,7 +535,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pauseAll = () => { startingUntil.current = 0; playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
+  const pauseAll = () => { cancelFade(); startingUntil.current = 0; playlistRef.current?.pause(); ytRef.current?.pause(); setStatus((s) => ({ ...s, playing: false })); };
 
   // Each account keeps its own player, like other apps: the song that was on, the list, where it
   // was, and what it played lately. Switching accounts puts this one away and brings the other back
@@ -570,7 +652,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     buffering: status.buffering,
     shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
     playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
-  }), [recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
+    crossfade, setCrossfade,
+  }), [crossfade, setCrossfade, recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   return (
     <PlayerContext.Provider value={value}>

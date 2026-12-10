@@ -16,14 +16,14 @@ type Album = { id: string; title: string; assetCount: number };
 const MAX_PHOTOS = 35;
 
 export default function WaveGallery() {
-  const params = useLocalSearchParams<{ sound?: string; caption?: string }>();
+  const params = useLocalSearchParams<{ sound?: string; caption?: string; tab?: string }>();
   const ML = require('expo-media-library/legacy');
   const { t, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const size = Math.floor(width / 3);
   const [perm, askPerm] = ML.usePermissions({ granularPermissions: ['photo', 'video'] });
-  const [tab, setTab] = useState<Tab>('all');
+  const [tab, setTab] = useState<Tab>(params.tab === 'drafts' ? 'drafts' : 'all');
   const [albums, setAlbums] = useState<Album[]>([]);
   const [album, setAlbum] = useState<Album | null>(null);
   const [albumsOpen, setAlbumsOpen] = useState(false);

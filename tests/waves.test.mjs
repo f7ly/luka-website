@@ -370,3 +370,33 @@ test('Stories: followers see them in the tray, blocked and non-followers of a pr
     assert.equal((await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups.length, 0);
   } finally { s.done(); }
 });
+
+test('Scheduled waves wait out of sight, can be moved or posted now, and go live on time with the maker told', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2);
+    const later = new Date(Date.now() + 3600e3).toISOString();
+    const r = await s.call('POST', '/api/app/w/waves', { token: maker, body: { video: 'waves/1/abc.mp4', caption: 'soon', publishAt: later } });
+    assert.equal(r.status, 200);
+    assert.ok(r.data.scheduled);
+    const id = r.data.wave.id;
+    assert.equal(s.db.rows('app_waves').find((w) => w.id === id).status, 'scheduled');
+    // Not in anyone's For You before its time.
+    const feed = await s.call('GET', '/api/app/w/feed?tab=foryou', { token: fan });
+    assert.equal(feed.data.waves.some((w) => w.id === id), false);
+    // The maker sees it waiting, and can move it.
+    assert.equal((await s.call('GET', '/api/app/w/scheduled', { token: maker })).data.waves.length, 1);
+    assert.equal((await s.call('POST', '/api/app/w/scheduled/' + id, { token: maker, body: { publishAt: new Date(Date.now() + 60e3).toISOString() } })).status, 400, 'too soon');
+    assert.equal((await s.call('POST', '/api/app/w/scheduled/' + id, { token: fan, body: { now: true } })).status, 404, 'not theirs');
+    // Its time comes: live, and the maker is told.
+    s.db.rows('app_waves').find((w) => w.id === id).publish_at = new Date(Date.now() - 1000).toISOString();
+    const { publishScheduled } = await import('../src/worker/app-waves.js');
+    const { createSupabase } = await import('../src/worker/supabase-db.js');
+    assert.equal(await publishScheduled(createSupabase(s.env)), 1);
+    assert.equal(s.db.rows('app_waves').find((w) => w.id === id).status, 'live');
+    assert.ok(s.db.rows('app_alerts').some((a) => a.listener_id === 1 && /scheduled/.test(a.body)));
+    // A time too far ahead is ignored: posted now.
+    const far = await s.call('POST', '/api/app/w/waves', { token: maker, body: { video: 'waves/1/def.mp4', publishAt: new Date(Date.now() + 40 * 864e5).toISOString() } });
+    assert.equal(far.data.scheduled, undefined);
+  } finally { s.done(); }
+});
