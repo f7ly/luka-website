@@ -4,13 +4,16 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { openingJustPlayed } from '../lib/app-updates';
 import { fonts } from '../lib/theme';
 
 const SCENE_ONE = 3600;
 const SCENE_TWO = 3200;
 
 export function Intro({ onLeave }: { onLeave: () => void }) {
-  const [gone, setGone] = useState(false);
+  // Just started on new code from the opening: straight into the app.
+  const [skipped] = useState(openingJustPlayed);
+  const [gone, setGone] = useState(skipped);
   // Start only once the disc picture is ready, so the disc and "Music is Life" come in together.
   const [discReady, setDiscReady] = useState(false);
   useEffect(() => { const id = setTimeout(() => setDiscReady(true), 1500); return () => clearTimeout(id); }, []);
@@ -20,7 +23,8 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
   const float = useSharedValue(0);
 
   // The app is put in place behind the intro only now, so it opens fresh as the intro fades away.
-  const leaving = useSharedValue(false);
+  const leaving = useSharedValue(skipped);
+  useEffect(() => { if (skipped) onLeave(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const leave = () => {
     if (leaving.value) return;
     leaving.value = true;

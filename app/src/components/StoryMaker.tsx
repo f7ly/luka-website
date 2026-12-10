@@ -3,18 +3,21 @@
 // hashtag or a place (typed straight into the sticker itself).
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
+import { EMOJI_GROUPS } from '../lib/emojis';
+import Storage, { readNow } from '../lib/storage';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
+import { DragSheet } from './DragSheet';
 import { StickerLook, STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { FONT_STYLES, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
 export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'modern', align: 'center' };
-export const STORY_EMOJIS = ['😂', '😍', '🔥', '❤️', '😭', '🥹', '😎', '🤩', '🥳', '😴', '🤯', '😮', '👏', '🙌', '💯', '✨', '🎶', '🎧', '🎤', '🎸', '🌙', '☀️', '🌸', '🍿', '☕️', '🎉', '💜', '👀', '🫶', '🤍', '⭐️', '🌊'];
+const RECENT_EMOJI = 'luka.emojiRecent';
 
 /** Writing on a story. Tap Done (or outside) to put it on; empty text takes it off. */
 export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number; onDone: (o: Overlay) => void }) {
@@ -101,44 +104,91 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
 
 export type StickerKind = 'mention' | 'poll' | 'question' | 'link' | 'hashtag' | 'place';
 
-/** The stickers tray: the kinds to fill in, then emoji to drop straight on. */
-export function StickerTray({ onPick, onEmoji }: { onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void }) {
-  const { t, colors } = useSettings();
+/** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
+ *  (every one, in its keyboard's groups, with the ones you used last first). */
+export function StickerSheet({ visible, onClose, onPick, onEmoji }: { visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void }) {
+  const { t, colors, font, lang, rtl } = useSettings();
+  const [q, setQ] = useState('');
+  const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
+  const [group, setGroup] = useState(() => (recent.length ? 'recent' : 'people'));
+  const [shown, setShown] = useState(96);
+  useEffect(() => { setShown(96); const id = setTimeout(() => setShown(10000), 60); return () => clearTimeout(id); }, [group, visible]);
+  useEffect(() => { if (!visible) setQ(''); }, [visible]);
+  const pickEmoji = (e: string) => {
+    const next = [e, ...recent.filter((x) => x !== e)].slice(0, 32);
+    setRecent(next);
+    Storage.setItem(RECENT_EMOJI, JSON.stringify(next)).catch(() => {});
+    onEmoji(e);
+  };
+  const term = q.trim().toLowerCase();
+  const list = term
+    ? EMOJI_GROUPS.flatMap((g) => g.emoji.filter((e, i) => e === term || g.names[i].includes(term))).slice(0, 160)
+    : group === 'recent' ? recent : EMOJI_GROUPS.find((g) => g.key === group)?.emoji || [];
+  const groupName = group === 'recent' ? t('recentlyUsed') : (() => { const g = EMOJI_GROUPS.find((x) => x.key === group); return g ? (lang === 'ar' ? g.ar : g.en) : ''; })();
+  const tabs: { key: string; icon: any }[] = [...(recent.length ? [{ key: 'recent', icon: 'time-outline' }] : []), ...EMOJI_GROUPS.map((g) => ({ key: g.key, icon: g.icon }))];
   const samples: [StickerKind, StorySticker][] = [
     ['mention', { type: 'mention', username: t('mentionWord'), x: 0, y: 0 }],
-    ['poll', { type: 'poll', question: '', options: [t('pollWord')], x: 0, y: 0 }],
-    ['question', { type: 'hashtag', tag: t('questionsWord'), x: 0, y: 0 }],
     ['link', { type: 'link', url: '', label: t('linkWord'), x: 0, y: 0 }],
     ['hashtag', { type: 'hashtag', tag: t('hashtagWord'), x: 0, y: 0 }],
     ['place', { type: 'place', place: t('placeWord'), x: 0, y: 0 }],
   ];
+  const tile = { minWidth: 104, height: 52, borderRadius: 14, backgroundColor: colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)', alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 6 };
+  const header = (
+    <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 }}>
+      <View style={{ height: 38, borderRadius: 10, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
+        <Icon name="search" size={17} color={colors.muted} />
+        <TextInput value={q} onChangeText={setQ} placeholder={t('searchEmoji')} placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize="none"
+          style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15, textAlign: rtl ? 'right' : 'left' }} />
+        {q ? <Press onPress={() => setQ('')} hitSlop={8} accessibilityLabel={t('closeWord')}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
+      </View>
+      {!term ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          {tabs.map((x) => (
+            <Press key={x.key} onPress={() => setGroup(x.key)} hitSlop={4} scaleTo={0.85} accessibilityLabel={x.key}
+              style={{ width: 34, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: group === x.key ? (colors.dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)') : 'transparent' }}>
+              <Icon name={x.icon} size={19} color={group === x.key ? colors.text : colors.muted} />
+            </Press>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
   return (
-    <View style={{ paddingHorizontal: 16, paddingBottom: 20, gap: 18 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
-        {samples.map(([kind, s]) => (
-          <Press key={kind} onPress={() => onPick(kind)} scaleTo={0.94} accessibilityLabel={kind}
-            style={{ minWidth: 104, height: 52, borderRadius: 14, backgroundColor: colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
-            {kind === 'poll' ? (
+    <DragSheet visible={visible} onClose={onClose} header={header}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: 20, gap: 16 }}>
+        {!term ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, paddingTop: 4 }}>
+            <Press onPress={() => onPick('poll')} scaleTo={0.94} accessibilityLabel={t('pollWord')} style={tile}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#fff', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}>
                 <Icon name="stats-chart" size={15} color="#ee5a6f" />
                 <T weight="bold" size={14} style={{ color: '#ee5a6f' }}>{t('pollWord').toUpperCase()}</T>
               </View>
-            ) : kind === 'question' ? (
+            </Press>
+            <Press onPress={() => onPick('question')} scaleTo={0.94} accessibilityLabel={t('questionsWord')} style={tile}>
               <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}>
                 <T weight="bold" size={14} style={{ color: '#fff' }}>{t('questionsWord').toUpperCase()}</T>
               </LinearGradient>
-            ) : <View pointerEvents="none"><StickerLook s={s} k={0.68} /></View>}
-          </Press>
-        ))}
+            </Press>
+            {samples.map(([kind, s]) => (
+              <Press key={kind} onPress={() => onPick(kind)} scaleTo={0.94} accessibilityLabel={kind} style={tile}>
+                <View pointerEvents="none"><StickerLook s={s} k={0.68} /></View>
+              </Press>
+            ))}
+          </View>
+        ) : null}
+        <View style={{ gap: 6 }}>
+          {!term ? <T muted weight="bold" size={13} style={{ paddingHorizontal: 6, textAlign: rtl ? 'right' : 'left' }}>{groupName}</T> : null}
+          {term && !list.length ? <T muted size={14} style={{ textAlign: 'center', paddingVertical: 20 }}>{t('noEmojiFound')}</T> : null}
+          {/* Plain text cells (hundreds of them), drawn by the phone's own emoji font. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {list.slice(0, shown).map((e, i) => (
+              <Text key={e + i} onPress={() => pickEmoji(e)} allowFontScaling={false} accessibilityRole="button" accessibilityLabel={e}
+                style={{ width: '12.5%', fontSize: 31, lineHeight: 44, textAlign: 'center' }}>{e}</Text>
+            ))}
+          </View>
+        </View>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
-        {STORY_EMOJIS.map((e) => (
-          <Press key={e} onPress={() => onEmoji(e)} scaleTo={0.85} accessibilityLabel={e} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}>
-            <T size={32}>{e}</T>
-          </Press>
-        ))}
-      </View>
-    </View>
+    </DragSheet>
   );
 }
 
