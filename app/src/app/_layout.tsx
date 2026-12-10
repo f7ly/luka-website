@@ -7,7 +7,8 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname, use
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { setVideoCacheSizeAsync } from 'expo-video';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
@@ -30,6 +31,12 @@ import { primeFeed } from '../lib/waves';
 
 // Errors anywhere in the app are caught and sent to LuKa (System health in LuKa Studio).
 installErrorReporting();
+
+// Room for watched Waves videos kept on the phone (oldest first out). Set before any video opens;
+// the phone keeps it, so once is enough.
+if (Platform.OS !== 'web') {
+  try { setVideoCacheSizeAsync(500 * 1024 * 1024).catch(() => {}); } catch { /* not in this build */ }
+}
 
 // If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {

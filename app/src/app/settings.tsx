@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
+import { clearVideoCacheAsync, getCurrentVideoCacheSize } from 'expo-video';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
@@ -44,7 +45,14 @@ export default function SettingsScreen() {
   const { part } = useLocalSearchParams<{ part?: Part }>();
   // Room the songs take, shown on the storage page (counted when it opens).
   const [space, setSpace] = useState<{ downloads: number; count: number; cache: number } | null>(null);
-  const countSpace = () => { songSpace().then(setSpace).catch(() => {}); };
+  const countSpace = () => {
+    songSpace().then((s) => {
+      // Waves videos kept on the phone count with the quick-start songs.
+      let videos = 0;
+      try { videos = Platform.OS === 'web' ? 0 : Number(getCurrentVideoCacheSize()) || 0; } catch { videos = 0; }
+      setSpace({ ...s, cache: s.cache + videos });
+    }).catch(() => {});
+  };
   useEffect(() => { if (part === 'storage') countSpace(); }, [part]);
   const size = (bytes: number) => (bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(0, Math.round(bytes / 1e6)) + ' MB');
 
@@ -190,7 +198,7 @@ export default function SettingsScreen() {
             { text: t('cancel'), style: 'cancel' },
             { text: t('remove'), style: 'destructive', onPress: async () => { await removeAllDownloads(); countSpace(); } },
           ]) })}
-          {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); countSpace(); Alert.alert(t('cleared')); })}
+          {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); if (Platform.OS !== 'web') { try { await clearVideoCacheAsync(); } catch { /* a video is open: kept */ } } countSpace(); Alert.alert(t('cleared')); })}
           {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
         </>
       );
