@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -20,7 +20,7 @@ import { StoryRing } from '../components/StoryTray';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
-import { PullSpinner } from '../components/PullSpinner';
+import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
 
 type Profile = {
   author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
@@ -112,11 +112,12 @@ export default function WaveProfile() {
   const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
   const pulled = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((e) => { pulled.value = e.contentOffset.y; });
+  const pull = usePullToRefresh(() => load());
+  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { pulled.value = e.contentOffset.y; pull.onScroll(e.contentOffset.y); }, onEndDrag: (e) => { pull.onEnd(e.contentOffset.y); } });
   // The background sits behind the page: it scrolls with it and stretches when pulled down, so there is
   // no empty gap and the system's refresh spinner shows on top of it, like every other app.
   const BG = top + 150;
-  const back = useAnimatedStyle(() => (pulled.value < 0 ? { height: BG - pulled.value, transform: [{ translateY: 0 }] } : { height: BG, transform: [{ translateY: -pulled.value }] }) as any);
+  const back = useAnimatedStyle(() => { const v = pulled.value - pull.hold.value; return (v < 0 ? { height: BG - v, transform: [{ translateY: 0 }] } : { height: BG, transform: [{ translateY: -v }] }) as any; });
   // Still loading: a spinner, not an empty profile with a Follow button.
   if (!data) {
     return (
@@ -136,7 +137,8 @@ export default function WaveProfile() {
           <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 131 }} />
         </Animated.View>
       ) : null}
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={<RefreshControl tintColor="transparent" refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+        <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
         <View style={{ height: top + 60, marginBottom: -10 }} />
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
@@ -257,7 +259,7 @@ export default function WaveProfile() {
           </View>
         ) : null}
       </Animated.ScrollView>
-      <PullSpinner y={pulled} refreshing={busy} top={top + 44} light={Boolean(data?.background)} />
+      <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
       <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />
