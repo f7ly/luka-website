@@ -18,6 +18,7 @@ import { useSettings } from '../lib/settings';
 import { api, peek } from '../lib/api';
 import { translate, type WordKey } from '../lib/i18n';
 import { pauseAlerts, pausedUntil } from '../lib/notifications';
+import { clearMedia, mediaSpace } from '../lib/mediaCache';
 
 type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'devices' | 'storage' | 'about';
 
@@ -59,7 +60,7 @@ export default function SettingsScreen() {
       // Waves videos kept on the phone count with the quick-start songs.
       let videos = 0;
       try { videos = Platform.OS === 'web' ? 0 : Number(getCurrentVideoCacheSize()) || 0; } catch { videos = 0; }
-      setSpace({ ...s, cache: s.cache + videos });
+      setSpace({ ...s, cache: s.cache + videos + mediaSpace() });
     }).catch(() => {});
   };
   useEffect(() => { if (part === 'storage') countSpace(); }, [part]);
@@ -260,7 +261,7 @@ export default function SettingsScreen() {
             { text: t('cancel'), style: 'cancel' },
             { text: t('remove'), style: 'destructive', onPress: async () => { await removeAllDownloads(); countSpace(); } },
           ]) })}
-          {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); if (Platform.OS !== 'web') { try { await clearVideoCacheAsync(); } catch { /* a video is open: kept */ } } countSpace(); Alert.alert(t('cleared')); })}
+          {downloadsSupported && linkRow(t('songCacheLabel') + (space ? ' · ' + size(space.cache) : ''), t('songCacheHint'), async () => { await clearSongCache(); await clearMedia(); if (Platform.OS !== 'web') { try { await clearVideoCacheAsync(); } catch { /* a video is open: kept */ } } countSpace(); Alert.alert(t('cleared')); })}
           {linkRow(t('clearCache'), t('clearCacheHint'), async () => { await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]).catch(() => {}); Alert.alert(t('cleared')); })}
         </>
       );

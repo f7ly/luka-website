@@ -1,7 +1,9 @@
 // Stories (24 hours), like Instagram: the tray of people and artists you follow (yours first), what
 // you've seen, and posting one (it goes up in the background; the tray shows it on its way).
+import { Image } from 'expo-image';
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
+import { keepAhead } from './mediaCache';
 import { put, type File } from './waveUpload';
 
 export type Story = { id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean };
@@ -23,7 +25,25 @@ export function loadStories(token: string | null) {
   if (!token) { groups = []; changed(); return Promise.resolve(); }
   const cached = peek<{ groups: StoryGroup[] }>('/api/app/w/stories', token);
   if (cached && !groups.length) { groups = cached.groups || []; changed(); }
-  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = r.groups || []; changed(); }).catch(() => {});
+  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = r.groups || []; changed(); fetchAhead(groups); }).catch(() => {});
+}
+
+/** Stories you haven't seen, onto the phone ahead of time (pictures and videos), so each one opens
+ *  at once with no loading. Videos are kept until the story's 24 hours are over. */
+export function fetchAhead(list: StoryGroup[], perGroup = 3) {
+  const videos: { url: string; until: number }[] = [];
+  const pictures: string[] = [];
+  for (const g of list) {
+    const unseen = g.stories.filter((s) => !s.seen && !s.mine);
+    for (const s of (unseen.length ? unseen : g.stories.slice(-1)).slice(0, perGroup)) {
+      const until = (Date.parse(s.at) || Date.now()) + 24 * 36e5;
+      if (s.kind === 'video') videos.push({ url: s.media, until });
+      const still = s.kind === 'photo' ? s.media : s.poster;
+      if (still) pictures.push(still);
+    }
+  }
+  if (pictures.length) Image.prefetch(pictures.slice(0, 40), 'memory-disk').catch(() => {});
+  if (videos.length) keepAhead(videos.slice(0, 20));
 }
 
 /** Seen: the ring turns grey at once; the owner is told behind. */
