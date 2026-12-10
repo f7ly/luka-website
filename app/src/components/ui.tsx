@@ -4,7 +4,7 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useEffect, useState, type ReactNode } from 'react';
+import { isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { usePagePull } from '../lib/pageScroll';
@@ -20,6 +20,7 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
   const { colors, font, rtl } = useSettings();
   return (
     <Text
+      maxFontSizeMultiplier={1.5}
       {...props}
       style={[{
         fontFamily: font[weight],
@@ -35,12 +36,33 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** A button that dips when pressed and springs back, like the website's glass buttons. */
+// VoiceOver: a button that shows only an icon is read by what the icon does ("Close", "Share"...),
+// not as a bare "button". Buttons with their own label keep it.
+const ICON_WORDS: Record<string, string> = {
+  close: 'closeWord', 'close-circle': 'closeWord', 'chevron-back': 'back', 'arrow-back': 'back', play: 'play', 'play-circle': 'play', pause: 'pause', 'pause-circle': 'pause',
+  'ellipsis-horizontal': 'more', 'ellipsis-vertical': 'more', share: 'share', 'share-social': 'share', heart: 'like', search: 'search', add: 'add', 'add-circle': 'add',
+  shuffle: 'shuffle', repeat: 'repeat', trash: 'delete', 'play-skip-forward': 'next', 'play-skip-back': 'previous', settings: 'settings', send: 'send', 'arrow-up-circle': 'send',
+  download: 'download', 'arrow-down-circle': 'download', pencil: 'edit', create: 'edit', chatbubble: 'comments', 'chatbubble-ellipses': 'comments', bookmark: 'save',
+  'volume-mute': 'unmuteWord', 'volume-high': 'muteWord', mic: 'recordVoice', camera: 'cameraWord', image: 'photoWord', images: 'photoWord', 'notifications': 'notificationsWord',
+};
+function iconLabel(children: ReactNode, t: (key: any) => string): string | undefined {
+  if (!isValidElement(children)) return undefined;
+  const name = String((children.props as any)?.name || '');
+  if (!name || (children.props as any)?.children) return undefined;
+  const key = ICON_WORDS[name.replace(/-(outline|sharp)$/, '')];
+  return key ? t(key) : undefined;
+}
+
 export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: boolean | 'strong' }) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const { t } = useSettings();
+  const label = props.accessibilityLabel ?? iconLabel(children, t);
   return (
     <AnimatedPressable
+      accessibilityRole="button"
       {...props}
+      accessibilityLabel={label}
       style={[style, animated]}
       onPressIn={(event) => {
         scale.value = withSpring(scaleTo, spring);

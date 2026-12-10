@@ -16,6 +16,8 @@ let tries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let foreground = AppState.currentState === 'active';
+// LuKa Studio can pause live connections for everyone (App switches); the app then checks as before.
+let allowed = true;
 
 /** Called with each note from the server; returns a function that stops listening. */
 export function onLive(listener: (note: LiveNote) => void) {
@@ -52,7 +54,7 @@ function later() {
 }
 
 function open() {
-  if (Platform.OS === 'web' || !token || !foreground || socket) return;
+  if (Platform.OS === 'web' || !token || !foreground || !allowed || socket) return;
   const url = API_BASE.replace(/^http/, 'ws') + '/api/app/live';
   let ws: WebSocket;
   try {
@@ -88,6 +90,13 @@ function open() {
     if (event?.code !== 4000) later();
   };
   ws.onerror = () => { /* onclose follows */ };
+}
+
+/** Whether live connections are allowed (App switches). */
+export function setLiveAllowed(on: boolean) {
+  if (on === allowed) return;
+  allowed = on;
+  if (on) { tries = 0; open(); } else stop();
 }
 
 /** The signed-in account (null when signed out): opens, swaps or closes the connection. */

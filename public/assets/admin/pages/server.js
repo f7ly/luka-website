@@ -9,7 +9,8 @@ import { badge, button, empty, kpi, kpis, pageHeading, panel, table } from '../c
 const working = (value) => (value ? t('Working') : t('Needs attention'));
 
 async function load(view) {
-  const [report, health, caught, updates, speed] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null)]);
+  const [report, health, caught, updates, speed, config] = await Promise.all([api('/api/admin/diagnostics'), api('/api/health'), api('/api/admin/app/errors').catch(() => ({ errors: [] })), api('/api/admin/app/updates').catch(() => null), api('/api/admin/app/speed').catch(() => null), api('/api/admin/app/config').catch(() => null)]);
+  const switches = config?.flags || null;
   const errors = caught.errors || [];
   const kind = (s) => (s === 'app-crash' ? t('App crash') : s === 'server' ? t('Server') : t('App'));
   const checks = report.checks || {};
@@ -46,6 +47,12 @@ async function load(view) {
       </div>
       <p class="text-muted">${t('New updates start at')}: ${[100, 10].map((n) => button(n + '%', { action: 'start', id: n, kind: updates.start === n ? '' : 'ghost' }))}</p>`,
       { note: t('Release a new update to some phones first, or send everyone back to the one before it.') }) : ''}
+    ${switches ? panel(t('App switches'), html`<ul class="media-list">
+      ${[['live', t('Instant messages and alerts'), t('Off: phones check every few seconds instead.')], ['wavesPosting', t('Posting waves'), t('Off: nobody can post a new wave; drafts are kept.')], ['messages', t('Sending messages'), t('Off: nobody can send a message.')], ['signups', t('New accounts'), t('Off: nobody can make a new account.')]].map(([key, name, note]) => html`
+        <li class="media-row"><div class="media-info grow"><b>${name}</b><small>${note}</small></div>
+          <span class="badge ${switches[key] ? 'good' : 'bad'}">${switches[key] ? t('On') : t('Paused')}</span>
+          ${button(switches[key] ? t('Pause') : t('Turn on'), { action: 'flip', id: key, kind: switches[key] ? 'ghost' : '' })}</li>`)}</ul>`,
+      { note: t('Pause part of the app for everyone at once, without an update. Phones pick it up within a few minutes.') }) : ''}
     ${panel(t('App and server errors'), errors.length ? table([t('Error'), t('Where'), t('Times'), t('Last seen'), ''], errors.map((e) => html`
       <tr><td class="start"><span class="badge ${e.source === 'server' || e.source === 'app-crash' ? 'bad' : ''}">${kind(e.source)}</span>
         <details><summary dir="ltr">${e.message}</summary><pre dir="ltr" style="white-space:pre-wrap;max-height:220px;overflow:auto">${e.stack || ''}</pre></details></td>
@@ -74,5 +81,6 @@ export default {
     start: async (n) => { await api('/api/admin/app/updates', { method: 'PATCH', body: { start: Number(n) } }); reload(); },
     rollback: async () => { if (!confirm(t('Send every phone back to the update before this one?'))) return; await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: true } }); reload(); },
     unroll: async () => { await api('/api/admin/app/updates', { method: 'PATCH', body: { rollback: false } }); reload(); },
+    flip: async (key) => { const now = (await api('/api/admin/app/config')).flags?.[key] !== false; if (now && !confirm(t('Pause this for everyone?'))) return; await api('/api/admin/app/config', { method: 'PATCH', body: { flags: { [key]: !now } } }); reload(); },
     refresh: () => reload(), fixed: async (id) => { await api('/api/admin/app/errors/' + Number(id), { method: 'DELETE' }); reload(); } },
 };

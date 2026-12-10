@@ -2,10 +2,12 @@
 import { createFake, FAKE_URL } from './fake-supabase.mjs';
 import { handleAppApi } from '../src/worker/app-api.js';
 import { forgetRank } from '../src/worker/app-waves.js';
+import { forgetConfig } from '../src/worker/app-config.js';
 
 export function setup() {
   const db = createFake();
   forgetRank();
+  forgetConfig();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;

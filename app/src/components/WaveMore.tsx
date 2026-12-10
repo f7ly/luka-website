@@ -112,7 +112,11 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const set = (body: any) => { api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token }).catch(() => {}); };
   const report = (reason: string) => {
     api(`/api/app/w/waves/${wave.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {});
-    close(); onRemoved?.(wave.id); setTimeout(() => Alert.alert(t('reportSent')), 300);
+    close(); onRemoved?.(wave.id);
+    // Someone else's rights: the owner can also send a full copyright request (handled faster).
+    setTimeout(() => (reason === 'rights'
+      ? Alert.alert(t('reportSent'), t('rightsFormHint'), [{ text: t('done'), style: 'cancel' }, { text: t('rightsForm'), onPress: () => Linking.openURL('https://lukahere.com/copyright.html') }])
+      : Alert.alert(t('reportSent'))), 300);
   };
   const tile = ([icon, label, go, color]: [any, string, () => void, string?], solid = false) => (
     <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>

@@ -2,6 +2,7 @@
 // a listener's insights and uploads (private songs too), and who they follow.
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
+import { switchOn } from './app-config.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -332,6 +333,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const message = text(data.body, 1000);
     const track = Number(data.track_id) || null;
     if (!message && !track) return fail('Write a message.');
+    if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
     const blocks = (await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').catch(() => [])) || [];
     if (blocks.length) return fail('You can\'t send messages to this account.', 403);
     // Their "who can message you" setting (Waves privacy).

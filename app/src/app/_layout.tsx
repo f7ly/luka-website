@@ -28,9 +28,13 @@ import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 import { primeFeed } from '../lib/waves';
+import { startConfig } from '../lib/config';
+import { BirthdayGate } from '../components/BirthdayGate';
 
 // Errors anywhere in the app are caught and sent to LuKa (System health in LuKa Studio).
 installErrorReporting();
+// App switches and tests from LuKa Studio.
+startConfig();
 
 // Room for watched Waves videos kept on the phone (oldest first out). Set before any video opens;
 // the phone keeps it, so once is enough.
@@ -149,6 +153,8 @@ function Shell() {
         <Stack.Screen name="join/[code]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
       </ThemeProvider>
+      {/* Asked once per account: month and year of birth (never shown). */}
+      <BirthdayGate />
     </>
   );
 }
