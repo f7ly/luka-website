@@ -2,11 +2,12 @@
 // and the app keeps checking on its own as before.
 export function tellLive(env, ctx, accountId, note) {
   const id = Number(accountId);
-  if (!env?.LIVE || !id) return;
+  if (!env?.LIVE || !id) return Promise.resolve();
   const job = env.LIVE.get(env.LIVE.idFromName('a' + id))
     .fetch('https://live/push', { method: 'POST', body: JSON.stringify({ ...note, at: Date.now() }) })
     .catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(job);
+  return job;
 }
 
 /** The database, but every new alert also rings the person's Live room (their phones check at once). */
