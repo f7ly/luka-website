@@ -71,7 +71,15 @@ export default function WaveEditProfile() {
     try {
       if (f === 'name' && value && value !== me.name) await account.rename(value);
       if (f === 'username' && value !== (me.username || '')) await account.setUsername(value);
-      if (f === 'bio') { setBio(value); await api('/api/app/s/profile', { method: 'PATCH', body: { bio: value }, token: account.token }); }
+      // The bio of the page being edited: your artist page's in artist mode, else your own.
+      if (f === 'bio') {
+        const before = bio;
+        setBio(value);
+        try {
+          if (asArtist && me.artist) await api('/api/app/artist/studio', { method: 'PATCH', body: { bio: value }, token: account.token });
+          else await api('/api/app/s/profile', { method: 'PATCH', body: { bio: value }, token: account.token });
+        } catch (problem) { setBio(before); throw problem; }
+      }
       if (f === 'links') {
         const list = value.split(/\s+/).map((l) => (l && !/^https?:\/\//i.test(l) ? 'https://' + l : l)).filter(Boolean).slice(0, 5);
         setLinks(list);

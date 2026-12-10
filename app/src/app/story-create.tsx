@@ -1,8 +1,10 @@
-// Adding to your story, like Instagram. First your photos and videos (newest first) with Camera,
-// Text and Music at the top; then the editor: words in different styles (drag, pinch, tap to
-// change, drop on the bin), stickers (mention, poll, question, link, hashtag, place, emoji), a song,
-// a filter (swipe across the picture), the video's own sound on or off, save to your phone, who can
-// reply, a caption, then Your story or Close friends. It goes up in the background.
+// Adding to your story, like Instagram. First your photos and videos (newest first; pick an album,
+// or Select several) with Camera, Text and Music at the top. Then the editor: the picture itself can
+// be moved, pinched and turned (it snaps to the middle), with a background behind it (a blurred copy,
+// a colour or a gradient); words in different styles (drag, pinch, tap to change, drop on the bin);
+// stickers (mention, poll, question, link, hashtag, place, emoji, song); a suggested song; filters;
+// the video's own sound on or off; save to your phone; who can reply; a caption; then Your story,
+// Close friends, or the arrow. Several picked at once are each edited on their own and go up in order.
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,17 +12,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, PanResponder, Platform, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SoundPicker } from '../components/SoundPicker';
-import { CLOSE_GREEN, Flash, Placed, StickerLook, STORY_GRADIENT, StoryBin, storyFrame, StoryWord, type StorySticker } from '../components/StoryLayers';
+import { CLOSE_GREEN, firstLayout, Flash, Placed, placedBox, StickerLook, STORY_GRADIENT, StoryBackdrop, StoryBin, storyFrame, StoryWord, type StoryLayout, type StorySticker } from '../components/StoryLayers';
 import { NEW_WORDS, StickerForm, StickerSheet, StoryTextTool, type StickerKind } from '../components/StoryMaker';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { FILTERS, FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
-import type { Track } from '../lib/catalog';
+import { useCatalog, type Track } from '../lib/catalog';
+import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { postStory } from '../lib/stories';
 import type { Overlay } from '../lib/waveDraft';
@@ -28,16 +31,20 @@ import { clock } from '../lib/waves';
 import { needsShrink, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
 
 type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean };
+type Album = { id: string; title: string; assetCount: number };
 const STORY_SECONDS = 60;
+const MAX_PICKED = 10;
 const TEXT_BACKS: string[][] = [[...STORY_GRADIENT], ['#3a7bd5', '#00d2ff'], ['#11998e', '#38ef7d'], ['#ff5f6d', '#ffc371'], ['#8e2de2', '#4a00e0'], ['#232526', '#414345'], ['#0f0f0f', '#0f0f0f']];
+// Backgrounds behind a photo or video: black, white, then the gradients.
+const BACK_COLORS: string[][] = [['#000000'], ['#ffffff'], ...TEXT_BACKS.slice(0, 6)];
 
 export default function StoryCreate() {
-  const [picked, setPicked] = useState<Picked | null>(null);
-  return picked ? <StoryEditor picked={picked} onBack={() => setPicked(null)} /> : <StoryPicker onPick={setPicked} />;
+  const [items, setItems] = useState<Picked[] | null>(null);
+  return items?.length ? <StoryEditor items={items} onBack={() => setItems(null)} /> : <StoryPicker onPick={setItems} />;
 }
 
 // ---------- Your photos, newest first ----------
-function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
+function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
   const { t, rtl } = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -48,45 +55,73 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
   const [after, setAfter] = useState<string | undefined>();
   const [more, setMore] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [album, setAlbum] = useState<Album | null>(null);
+  const [albumsOpen, setAlbumsOpen] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [chosen, setChosen] = useState<any[]>([]);
 
   const load = useCallback(async (fresh: boolean) => {
     if (!ML || !perm?.granted) return;
     try {
-      const page = await ML.getAssetsAsync({ first: 60, after: fresh ? undefined : after, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] });
+      const page = await ML.getAssetsAsync({ first: 60, after: fresh ? undefined : after, album: album?.id, mediaType: ['photo', 'video'], sortBy: [[ML.SortBy.creationTime, false]] });
       setAssets((list) => (fresh ? page.assets : [...list, ...page.assets]));
       setAfter(page.endCursor); setMore(page.hasNextPage);
     } catch { setMore(false); }
-  }, [perm?.granted, after]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [perm?.granted, after, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ML || !perm?.granted) return;
+    ML.getAlbumsAsync({ includeSmartAlbums: true }).then((list: Album[]) => setAlbums(list.filter((a) => a.assetCount > 0).sort((a, b) => b.assetCount - a.assetCount))).catch(() => {});
+  }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Any quality goes in (4K, 120 fps, long ones): the phone makes it 1080p as it's picked once more.
-  const shrink = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, STORY_SECONDS, (v) => onPick({ ...v, kind: 'video' }));
+  const shrink = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, STORY_SECONDS, (v) => onPick([{ ...v, kind: 'video' }]));
+  // A picked photo or video, copied into the app's own folder (the Photos path can't be uploaded from).
+  const ready = async (a: any): Promise<Picked | 'shrink' | 'long'> => {
+    if (a.mediaType === 'video' && a.duration > STORY_SECONDS + 0.5) return 'long';
+    const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
+    const from = String(info.localUri || a.uri).split('#')[0];
+    const FS = require('expo-file-system/legacy');
+    const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
+    if (a.mediaType === 'video' && needsShrink(a, await sizeOf(from), STORY_SECONDS)) return 'shrink';
+    const dir = FS.cacheDirectory + 'story-send/';
+    await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+    const uri = dir + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
+    await FS.copyAsync({ from, to: uri });
+    return { uri, kind: a.mediaType === 'video' ? 'video' : 'photo', width: a.width, height: a.height, duration: a.mediaType === 'video' ? a.duration || 0 : 0 };
+  };
   const take = async (a: any) => {
     if (opening) return;
-    if (a.mediaType === 'video' && a.duration > STORY_SECONDS + 0.5) { shrink('long'); return; }
+    if (selecting) {
+      const has = chosen.some((x) => x.id === a.id);
+      setChosen(has ? chosen.filter((x) => x.id !== a.id) : chosen.length >= MAX_PICKED ? chosen : [...chosen, a]);
+      return;
+    }
     setOpening(a.id);
     try {
-      const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
-      // The Photos path has an extra part after "#" and can't be read by the upload (it runs
-      // outside the app so it carries on in the background): a copy in the app's own folder is.
-      const from = String(info.localUri || a.uri).split('#')[0];
-      const FS = require('expo-file-system/legacy');
-      const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
-      if (a.mediaType === 'video') {
-        const size = await sizeOf(from);
-        if (needsShrink(a, size, STORY_SECONDS)) { setOpening(null); shrink('big'); return; }
-      }
-      const dir = FS.cacheDirectory + 'story-send/';
-      await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
-      const uri = dir + Date.now() + '.' + ext;
-      await FS.copyAsync({ from, to: uri });
-      if (a.mediaType === 'video') onPick({ uri, kind: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
-      else onPick({ uri, kind: 'photo', width: a.width, height: a.height, duration: 0 });
+      const got = await ready(a);
+      if (got === 'long') shrink('long');
+      else if (got === 'shrink') shrink('big');
+      else onPick([got]);
     } catch (problem: any) {
       require('../lib/errors').reportError(problem, { place: 'story pick' });
       Alert.alert(t('storyPickFailed'));
     }
     setOpening(null);
+  };
+  // Several at once: each one is ready to edit on its own; a video too heavy to go up as it is is left out (and said).
+  const takeAll = async () => {
+    if (!chosen.length || opening) return;
+    setOpening('all');
+    const list: Picked[] = [];
+    let skipped = 0;
+    for (const a of chosen) {
+      try { const got = await ready(a); if (typeof got === 'string') skipped += 1; else list.push(got); } catch { skipped += 1; }
+    }
+    setOpening(null);
+    if (skipped) Alert.alert(t('someLeftOut', { n: skipped }), t('someLeftOutHint'));
+    if (list.length) onPick(list);
   };
   const fromPicker = async (from: 'camera' | 'library') => {
     try {
@@ -103,7 +138,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
       const seconds = (a.duration || 0) / 1000;
       if (a.type === 'video' && seconds > STORY_SECONDS + 0.5) { shrink('long'); return; }
       if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { shrink('big'); return; }
-      onPick({ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds });
+      onPick([{ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds }]);
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
   };
 
@@ -111,8 +146,8 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
   const cell = (width - 4) / 3;
   const tiles: { key: string; label: string; node: React.ReactNode; on: () => void; back: string[] }[] = [
     { key: 'camera', label: t('storyFromCamera'), node: <Icon name="camera" size={30} color="#fff" />, on: () => fromPicker('camera'), back: ['#2b2b2b', '#1a1a1a'] },
-    { key: 'text', label: t('textWord'), node: <T weight="bold" size={26} style={{ color: '#fff' }}>Aa</T>, on: () => onPick({ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0 }), back: [...STORY_GRADIENT] },
-    { key: 'music', label: t('musicWord'), node: <Icon name="musical-notes" size={30} color="#fff" />, on: () => onPick({ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }), back: ['#3a7bd5', '#00d2ff'] },
+    { key: 'text', label: t('textWord'), node: <T weight="bold" size={26} style={{ color: '#fff' }}>Aa</T>, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0 }]), back: [...STORY_GRADIENT] },
+    { key: 'music', label: t('musicWord'), node: <Icon name="musical-notes" size={30} color="#fff" />, on: () => onPick([{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }]), back: ['#3a7bd5', '#00d2ff'] },
   ];
   const head = (
     <View style={{ gap: 14, paddingBottom: 12 }}>
@@ -126,7 +161,19 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
           </Press>
         ))}
       </View>
-      {perm?.granted ? <T weight="bold" size={16} style={{ color: '#fff', paddingHorizontal: 14, textAlign: rtl ? 'right' : 'left' }}>{t('recentsWord')}</T> : null}
+      {perm?.granted ? (
+        <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14 }}>
+          {/* The album (Recents by default), like Instagram's "Recents ▾". */}
+          <Press onPress={() => setAlbumsOpen(true)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4, flex: 1 }} accessibilityLabel={t('albumsWord')}>
+            <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{album ? album.title : t('recentsWord')}</T>
+            <Icon name="chevron-down" size={16} color="#fff" />
+          </Press>
+          <Press onPress={() => { setSelecting(!selecting); setChosen([]); }} scaleTo={0.94} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: selecting ? '#fff' : 'rgba(255,255,255,0.14)' }}>
+            <Icon name="copy-outline" size={15} color={selecting ? '#000' : '#fff'} />
+            <T weight="bold" size={13} style={{ color: selecting ? '#000' : '#fff' }}>{t('selectWord')}</T>
+          </Press>
+        </View>
+      ) : null}
     </View>
   );
   return (
@@ -138,14 +185,23 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
       </View>
       {perm?.granted ? (
         <FlatList data={assets} keyExtractor={(a) => a.id} numColumns={3} ListHeaderComponent={head} columnWrapperStyle={{ gap: 2, flexDirection: dir }}
-          contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 20 }} onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={0.6}
-          renderItem={({ item }) => (
-            <Press onPress={() => take(item)} scaleTo={0.97} accessibilityLabel={item.mediaType === 'video' ? t('videoWord') : t('photoWord')} style={{ width: cell, height: cell * 1.6, backgroundColor: '#1a1a1a' }}>
-              <Image source={{ uri: item.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" recyclingKey={item.id} />
-              {item.mediaType === 'video' ? <T weight="bold" size={12} style={{ position: 'absolute', right: 6, bottom: 5, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{clock(Math.round(item.duration || 0))}</T> : null}
-              {opening === item.id ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' }}><ActivityIndicator color="#fff" /></View> : null}
-            </Press>
-          )} />
+          contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + (selecting ? 90 : 20) }} onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={0.6}
+          extraData={[chosen, selecting, opening]}
+          renderItem={({ item }) => {
+            const at = chosen.findIndex((x) => x.id === item.id);
+            return (
+              <Press onPress={() => take(item)} scaleTo={0.97} accessibilityLabel={item.mediaType === 'video' ? t('videoWord') : t('photoWord')} style={{ width: cell, height: cell * 1.6, backgroundColor: '#1a1a1a' }}>
+                <Image source={{ uri: item.uri }} style={{ width: '100%', height: '100%', opacity: selecting && at < 0 && chosen.length >= MAX_PICKED ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
+                {item.mediaType === 'video' ? <T weight="bold" size={12} style={{ position: 'absolute', right: 6, bottom: 5, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{clock(Math.round(item.duration || 0))}</T> : null}
+                {selecting ? (
+                  <View style={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#3797f0' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
+                    {at >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{at + 1}</T> : null}
+                  </View>
+                ) : null}
+                {opening === item.id ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' }}><ActivityIndicator color="#fff" /></View> : null}
+              </Press>
+            );
+          }} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingTop: 8 }}>
           {head}
@@ -162,82 +218,166 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
           </View>
         </ScrollView>
       )}
+      {selecting && chosen.length ? (
+        <View style={{ position: 'absolute', left: 14, right: 14, bottom: insets.bottom + 12 }}>
+          <Press onPress={takeAll} scaleTo={0.97} style={{ height: 50, borderRadius: 25, backgroundColor: '#3797f0', alignItems: 'center', justifyContent: 'center', flexDirection: dir, gap: 8 }}>
+            {opening === 'all' ? <ActivityIndicator color="#fff" /> : null}
+            <T weight="bold" size={15} style={{ color: '#fff' }}>{t('nextWithCount', { n: chosen.length })}</T>
+          </Press>
+        </View>
+      ) : null}
+      <Modal visible={albumsOpen} animationType="slide" transparent onRequestClose={() => setAlbumsOpen(false)}>
+        <Pressable onPress={() => setAlbumsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} />
+        <View style={{ maxHeight: '70%', backgroundColor: '#1c1c1e', borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: insets.bottom + 10 }}>
+          <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', paddingVertical: 14 }}>{t('albumsWord')}</T>
+          <ScrollView>
+            {[null, ...albums].map((a) => (
+              <Pressable key={a?.id || 'recents'} onPress={() => { setAlbum(a); setAlbumsOpen(false); }} style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>
+                <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{a ? a.title : t('recentsWord')}</T>
+                {a ? <T size={13} style={{ color: 'rgba(255,255,255,0.6)' }}>{a.assetCount}</T> : null}
+                {(album?.id || null) === (a?.id || null) ? <Icon name="checkmark" size={18} color="#3797f0" /> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 // ---------- The editor ----------
-function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void }) {
+type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any };
+type Setter<V> = (v: V | ((old: V) => V)) => void;
+
+function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void }) {
   const account = useAccount();
+  const catalog = useCatalog();
+  const player = usePlayer();
   const { t, rtl, lang } = useSettings();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const frame = storyFrame(win.width, win.height, insets);
 
-  const [overlays, setOverlays] = useState<Overlay[]>([]);
-  const [stickers, setStickers] = useState<StorySticker[]>([]);
+  // Each picked photo or video has its own edits.
+  const [drafts, setDrafts] = useState<Draft[]>(() => items.map((p) => ({
+    overlays: [], stickers: [], filter: '', track: null, muted: false, caption: '', back: 0, thumb: null,
+    layout: p.kind === 'text' ? null : firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h),
+  })));
+  const [at, setAt] = useState(0);
+  const picked = items[at];
+  const draft = drafts[at];
+  const field = <K extends keyof Draft>(k: K): Setter<Draft[K]> => (v) => setDrafts((all) => all.map((d, i) => (i === at ? { ...d, [k]: typeof v === 'function' ? (v as (old: Draft[K]) => Draft[K])(d[k]) : v } : d)));
+  const { overlays, stickers, filter, track, muted, caption, layout, back, thumb } = draft;
+  const setOverlays = field('overlays'); const setStickers = field('stickers'); const setFilter = field('filter');
+  const setTrack = field('track'); const setMuted = field('muted'); const setCaption = field('caption'); const setLayout = field('layout'); const setBack = field('back');
+
   const [writing, setWriting] = useState<number | 'new' | null>(picked.kind === 'text' && !picked.music ? 'new' : null);
   const [tray, setTray] = useState(false);
   const [form, setForm] = useState<{ kind: StickerKind; index: number | null } | null>(null);
-  const [filter, setFilter] = useState('');
   const [flash, setFlash] = useState('');
   const [strip, setStrip] = useState(false);
-  const [track, setTrack] = useState<Track | null>(null);
   const [choosing, setChoosing] = useState(Boolean(picked.music));
-  const [muted, setMuted] = useState(false);
   const [replies, setReplies] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [audience, setAudience] = useState<'everyone' | 'friends'>('everyone');
   const [labels, setLabels] = useState(false);
-  const [caption, setCaption] = useState('');
   const [captionOn, setCaptionOn] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
-  const [back, setBack] = useState(0);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
+  const [backMode, setBackMode] = useState<StoryLayout | null>(null); // the layout before, while choosing the background
+  const [moving, setMovingMedia] = useState(false);
+  const [guides, setGuides] = useState({ v: false, h: false });
+  const [noSuggestion, setNoSuggestion] = useState(false);
   const frameRef = useRef<any>(null);
   const backRef = useRef<any>(null);
-  const thumbRef = useRef<any>(null);
-  const [thumb, setThumb] = useState<any>(null);
+  const thumbRefs = useRef<any[]>([]);
 
   const video = useVideoPlayer(picked.kind === 'video' ? picked.uri : null, (p) => { p.loop = true; p.play(); });
   const song = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // A song plays over it (the video goes quiet then); else the video's own sound, unless turned off.
-  useEffect(() => { try { video.muted = muted || Boolean(track); } catch { /* not ready */ } }, [muted, track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { video.muted = muted || Boolean(track); } catch { /* not ready */ } }, [muted, track?.id, at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     try { if (track?.audioUrl) { song.loop = true; song.seekTo(0); song.play(); } else song.pause(); } catch { /* not ready */ }
-  }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [track?.id, at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { song.pause(); video.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // A still from the video for its cover (shown while it loads, and checked before it's public).
+  // A still from each video for its cover (shown while it loads, and checked before it's public).
   useEffect(() => {
-    if (picked.kind !== 'video' || Platform.OS === 'web') return;
-    (video as any).generateThumbnailsAsync?.([Math.min(0.5, picked.duration / 2)]).then((list: any[]) => setThumb(list?.[0] || null)).catch(() => {});
+    // Switching between several: the player takes the new video (and plays it), or rests on a photo.
+    try { if (picked.kind === 'video') video.play(); else video.pause(); } catch { /* not ready */ }
+    if (picked.kind !== 'video' || Platform.OS === 'web' || thumb) return;
+    const which = at;
+    const id = setTimeout(() => {
+      (video as any).generateThumbnailsAsync?.([Math.min(0.5, picked.duration / 2)])
+        .then((list: any[]) => { if (list?.[0]) setDrafts((all) => all.map((d, i) => (i === which ? { ...d, thumb: list[0] } : d))); }).catch(() => {});
+    }, items.length > 1 ? 700 : 0);
+    return () => clearTimeout(id);
   }, [picked.uri]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
 
+  // A song to try, like Instagram's "Suggested audio": what you were listening to, else something from LuKa.
+  const suggestion = useMemo(() => {
+    const now = player.current?.audioUrl ? player.current : null;
+    if (now) return now;
+    const pool = catalog.tracks.filter((x) => x.audioUrl);
+    return pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 30))] : null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const filterName = (key: string) => { const f = FILTERS.find((x) => x.key === key); return f ? (lang === 'ar' ? f.ar : f.en) : ''; };
-  // On the picture itself: a tap writes, a swipe across changes the filter (like Instagram).
-  const live = useRef({ filter, busy: false, rtl });
-  live.current = { filter, busy: Boolean(writing !== null || form || tray || strip || captionOn), rtl };
+  // On the picture: one finger moves it, two pinch and turn it (it snaps to the middle and to
+  // straight); a tap writes on it.
+  const live = useRef({ layout, busy: false, w: frame.w, h: frame.h, kind: picked.kind, setLayout });
+  live.current = { layout, busy: Boolean(writing !== null || form || tray || strip || captionOn || backMode), w: frame.w, h: frame.h, kind: picked.kind, setLayout };
+  const g0 = useRef({ from: null as StoryLayout | null, d0: 0, a0: 0, mx: 0, my: 0, two: false, moved: false, base: { dx: 0, dy: 0 }, snapped: { v: false, h: false, r: false } });
   const surface = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
-    onPanResponderRelease: (_, g) => {
-      const now = live.current;
-      if (Math.abs(g.dx) > 50 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4) {
-        const forward = now.rtl ? g.dx > 0 : g.dx < 0;
-        const i = FILTERS.findIndex((x) => x.key === now.filter);
-        const next = FILTERS[(i + (forward ? 1 : -1) + FILTERS.length) % FILTERS.length];
-        setFilter(next.key); setFlash(filterName(next.key));
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { const s = g0.current; s.from = live.current.layout; s.two = false; s.moved = false; s.base = { dx: 0, dy: 0 }; },
+    onPanResponderMove: (e, g) => {
+      const now = live.current; const s = g0.current;
+      if (now.kind === 'text' || !now.layout || !s.from) return;
+      const touches = e.nativeEvent.touches || [];
+      const snap = (key: 'v' | 'h' | 'r', on: boolean) => { if (on && !s.snapped[key] && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); s.snapped[key] = on; };
+      if (touches.length >= 2) {
+        const [a, b] = [touches[0], touches[1]];
+        const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+        const ang = (Math.atan2(b.pageY - a.pageY, b.pageX - a.pageX) * 180) / Math.PI;
+        const mx = (a.pageX + b.pageX) / 2; const my = (a.pageY + b.pageY) / 2;
+        if (!s.two) { s.two = true; s.from = now.layout; s.d0 = d; s.a0 = ang; s.mx = mx; s.my = my; }
+        if (!s.moved) { s.moved = true; setMovingMedia(true); }
+        let rotate = s.from.rotate + (ang - s.a0);
+        const straight = Math.abs(((rotate % 90) + 90) % 90) < 4 || Math.abs(((rotate % 90) + 90) % 90) > 86;
+        if (straight) rotate = Math.round(rotate / 90) * 90;
+        snap('r', straight);
+        now.setLayout({ ...s.from, scale: Math.max(0.25, Math.min(5, s.from.scale * (d / Math.max(1, s.d0)))), rotate, x: s.from.x + (mx - s.mx) / now.w, y: s.from.y + (my - s.my) / now.h });
         return;
       }
+      if (s.two) { s.two = false; s.from = now.layout; s.base = { dx: g.dx, dy: g.dy }; }
+      const dx = g.dx - s.base.dx; const dy = g.dy - s.base.dy;
+      if (!s.moved && Math.abs(dx) + Math.abs(dy) > 6) { s.moved = true; setMovingMedia(true); }
+      if (!s.moved) return;
+      let x = s.from.x + dx / now.w; let y = s.from.y + dy / now.h;
+      const v = Math.abs(x) < 0.015; const h = Math.abs(y) < 0.012;
+      if (v) x = 0; if (h) y = 0;
+      snap('v', v); snap('h', h);
+      setGuides({ v, h });
+      now.setLayout({ ...s.from, x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) });
+    },
+    onPanResponderRelease: (_, g) => {
+      const s = g0.current;
+      setGuides({ v: false, h: false });
+      if (s.moved) { setMovingMedia(false); return; }
       if (Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) {
-        if (now.busy) { setStrip(false); setCaptionOn(false); return; }
+        if (live.current.busy) { setStrip(false); setCaptionOn(false); return; }
         setWriting('new');
       }
     },
+    onPanResponderTerminate: () => { setGuides({ v: false, h: false }); setMovingMedia(false); },
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const edited = overlays.length || stickers.length || caption.trim() || track || filter;
+  const edited = drafts.some((d) => d.overlays.length || d.stickers.length || d.caption.trim() || d.track || d.filter);
   const leave = () => {
     if (!edited) { onBack(); return; }
     Alert.alert(t('discardStory'), t('discardStoryHint'), [
@@ -262,9 +402,10 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
   };
 
-  const share = async (audience: 'everyone' | 'friends') => {
+  const share = async (who: 'everyone' | 'friends') => {
     if (busy) return;
-    if (audience === 'friends') {
+    setShareOpen(false);
+    if (who === 'friends') {
       const list = await api<{ friends: unknown[] }>('/api/app/w/close-friends', { token: account.token }).catch(() => null);
       if (list && !list.friends?.length) {
         Alert.alert(t('noCloseFriends'), t('noCloseFriendsHint'), [
@@ -278,28 +419,40 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
     try {
       const { captureRef } = Platform.OS === 'web' ? { captureRef: null as any } : require('react-native-view-shot');
       const asFile = (file: string) => (/^(file|https?|data):/.test(file) ? file : 'file://' + file);
-      let main = { uri: picked.uri, type: picked.kind === 'video' ? 'video/mp4' : 'image/jpeg' };
-      let ext = picked.kind === 'video' ? (/\.mov$/i.test(picked.uri) ? 'mov' : 'mp4') : 'jpg';
-      if (ext === 'mov') main = { ...main, type: 'video/quicktime' };
-      if (picked.kind === 'text') {
-        // Text on a colour: the colour goes up as the picture, the words stay words on top.
-        const file = await captureRef(backRef, { format: 'jpg', quality: 0.9, result: 'tmpfile', width: 1080, height: Math.round((1080 * frame.h) / frame.w) });
-        main = { uri: asFile(file), type: 'image/jpeg' }; ext = 'jpg';
-      } else if (picked.kind === 'photo' && Platform.OS !== 'web') {
-        // Up to 4K on its longest side (a 48 MP photo is about 8K).
-        const out = await photoFor(picked.uri, picked.width, picked.height);
-        main = { uri: out.uri, type: 'image/jpeg' }; ext = 'jpg';
-      }
-      let poster: { uri: string; type: string } | null = null;
-      if (picked.kind === 'video' && thumb && thumbRef.current && captureRef) {
-        try { poster = { uri: asFile(await captureRef(thumbRef, { format: 'jpg', quality: 0.8, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
+      // Each one made ready here (pictures sized, covers taken), then they go up in order.
+      const ready = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const p = items[i]; const d = drafts[i];
+        let main = { uri: p.uri, type: p.kind === 'video' ? 'video/mp4' : 'image/jpeg' };
+        let ext = p.kind === 'video' ? (/\.mov$/i.test(p.uri) ? 'mov' : 'mp4') : 'jpg';
+        if (ext === 'mov') main = { ...main, type: 'video/quicktime' };
+        if (p.kind === 'text') {
+          // Text on a colour: the colour goes up as the picture, the words stay words on top.
+          const file = await captureRef(backRef, { format: 'jpg', quality: 0.9, result: 'tmpfile', width: 1080, height: Math.round((1080 * frame.h) / frame.w) });
+          main = { uri: asFile(file), type: 'image/jpeg' }; ext = 'jpg';
+        } else if (p.kind === 'photo' && Platform.OS !== 'web') {
+          const out = await photoFor(p.uri, p.width, p.height);
+          main = { uri: out.uri, type: 'image/jpeg' }; ext = 'jpg';
+        }
+        let poster: { uri: string; type: string } | null = null;
+        if (p.kind === 'video' && d.thumb && thumbRefs.current[i] && captureRef) {
+          try { poster = { uri: asFile(await captureRef(thumbRefs.current[i], { format: 'jpg', quality: 0.8, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
+        }
+        ready.push({
+          main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: p.duration, trackId: d.track?.id || null, soundStart: 0,
+          caption: d.caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
+          overlays: d.overlays.filter((o) => o.text.trim()), stickers: d.stickers, audience: who, videoMuted: d.muted, allowReplies: replies, filter: d.filter, layout: d.layout,
+        });
       }
       try { song.pause(); video.pause(); } catch { /* gone */ }
-      postStory({
-        main, ext, poster, kind: picked.kind === 'video' ? 'video' : 'photo', duration: picked.duration, trackId: track?.id || null, soundStart: 0,
-        caption: caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
-        overlays: overlays.filter((o) => o.text.trim()), stickers, audience, videoMuted: muted, allowReplies: replies, filter,
-      }, account.token).catch((problem: any) => Alert.alert(t('storyFailed'), problem?.message && problem.message !== 'story' ? problem.message : t('storyFailedHint')));
+      (async () => {
+        for (const one of ready) {
+          try { await postStory(one, account.token); } catch (problem: any) {
+            Alert.alert(t('storyFailed'), problem?.message && problem.message !== 'story' ? problem.message : t('storyFailedHint'));
+            return;
+          }
+        }
+      })();
       router.back();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));
@@ -308,16 +461,16 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
   };
 
   const putWords = (o: Overlay) => {
-    const at = writing;
+    const w = writing;
     setWriting(null);
     const filled = o.text.trim().length > 0;
-    if (at === 'new' || at === null) { if (filled) setOverlays((list) => [...list, o]); return; }
-    setOverlays((list) => (filled ? list.map((x, i) => (i === at ? o : x)) : list.filter((_, i) => i !== at)));
+    if (w === 'new' || w === null) { if (filled) setOverlays((list) => [...list, o]); return; }
+    setOverlays((list) => (filled ? list.map((x, i) => (i === w ? o : x)) : list.filter((_, i) => i !== w)));
   };
   const putSticker = (s: StorySticker) => {
-    const at = form?.index ?? null;
+    const i0 = form?.index ?? null;
     setForm(null);
-    setStickers((list) => (at === null ? [...list, s].slice(-6) : list.map((x, i) => (i === at ? s : x))));
+    setStickers((list) => (i0 === null ? [...list, s].slice(-6) : list.map((x, i) => (i === i0 ? s : x))));
   };
   // A song comes with its sticker (like Instagram's), which can be moved, pinched or thrown away.
   const pickSong = (x: Track) => {
@@ -329,34 +482,50 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
     });
   };
   const dropEmoji = (e: string) => { setTray(false); setOverlays((list) => [...list, { ...NEW_WORDS, text: e, style: 'emoji', size: 72, y: 0.4 + Math.random() * 0.15, x: 0.35 + Math.random() * 0.3 }]); };
-  const moving = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); } };
+  const movingWords = { top: frame.top, onDrag: setDragging, onOver: (on: boolean) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); } };
+  const still = picked.kind === 'photo' ? picked.uri : null;
 
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const media = picked.kind !== 'text';
   const tools: ({ key: string; label: string; icon?: any; node?: React.ReactNode; on: () => void } | null)[] = [
     { key: 'text', label: t('textWord'), node: <T weight="bold" size={17} style={{ color: '#fff' }}>Aa</T>, on: () => setWriting('new') },
     { key: 'stickers', label: t('stickersWord'), icon: 'happy-outline', on: () => setTray(true) },
     { key: 'music', label: t('musicWord'), icon: 'musical-notes-outline', on: () => setChoosing(true) },
     { key: 'effects', label: t('effectsWord'), icon: 'color-filter-outline', on: () => setStrip(!strip) },
-    picked.kind === 'text' ? { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) } : null,
+    media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) },
     { key: 'mention', label: t('mentionWord'), icon: 'at', on: () => setForm({ kind: 'mention', index: null }) },
     picked.kind === 'video' ? { key: 'sound', label: muted ? t('soundOffWord') : t('soundOnWord'), icon: muted ? 'volume-mute-outline' : 'volume-high-outline', on: () => setMuted(!muted) } : null,
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && writing === null && !form;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode;
+  const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {/* The story itself: what's in here is what goes up (and what Save keeps). */}
       <View ref={frameRef} collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
-        <View {...surface.panHandlers} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+        <View {...surface.panHandlers} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
           {picked.kind === 'text' ? (
             <View ref={backRef} collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
               <LinearGradient colors={TEXT_BACKS[back] as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
             </View>
-          ) : picked.kind === 'video'
-            ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
-            : <Image source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
+          ) : (
+            <>
+              <StoryBackdrop layout={layout} still={still || null} />
+              {picked.kind === 'video' && thumb && layout?.back.type === 'blur' ? (
+                <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+                  <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" blurRadius={45} />
+                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+                </View>
+              ) : null}
+              <View pointerEvents="none" style={placedBox(layout, frame.w, frame.h)}>
+                {picked.kind === 'video'
+                  ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+                  : <Image source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
+              </View>
+            </>
+          )}
           <FilterTint filter={filter} />
           {picked.kind === 'text' && !overlays.length && writing === null && !track ? (
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '44%', alignItems: 'center' }}>
@@ -365,18 +534,18 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
           ) : null}
         </View>
         {overlays.map((o, i) => (writing === i ? null : (
-          <Placed key={'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30}
-            move={{ ...moving, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
-              onMove: (at) => setOverlays((list) => list.map((x, j) => (j === i ? { ...x, x: at.x, y: at.y, size: Math.round(at.scale * 30) } : x))),
+          <Placed key={at + 'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30}
+            move={{ ...movingWords, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
+              onMove: (p) => setOverlays((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, size: Math.round(p.scale * 30) } : x))),
               onTap: () => { if (o.style !== 'emoji') setWriting(i); },
               onDrop: () => setOverlays((list) => list.filter((_, j) => j !== i)) }}>
             <StoryWord o={o} k={frame.k} />
           </Placed>
         )))}
         {stickers.map((s, i) => (
-          <Placed key={'s' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1}
-            move={{ ...moving, min: 0.5, max: 2.2,
-              onMove: (at) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: at.x, y: at.y, scale: at.scale } : x))),
+          <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1}
+            move={{ ...movingWords, min: 0.5, max: 2.2,
+              onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale } : x))),
               onTap: () => { if (s.type === 'music') setChoosing(true); else setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
               onDrop: () => { if (s.type === 'music') setTrack(null); setStickers((list) => list.filter((_, j) => j !== i)); } }}>
@@ -384,11 +553,19 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
           </Placed>
         ))}
       </View>
-      {thumb ? <View ref={thumbRef} collapsable={false} style={{ position: 'absolute', left: -3000, width: 360, height: Math.round(360 * (picked.height / Math.max(picked.width, 1))) }}><Image source={thumb} style={{ width: '100%', height: '100%' }} /></View> : null}
+      {/* Each video's cover, kept off screen so it can be turned into a picture when posting. */}
+      {items.map((p, i) => (p.kind === 'video' && drafts[i].thumb ? (
+        <View key={'thumb' + i} ref={(r) => { thumbRefs.current[i] = r; }} collapsable={false} style={{ position: 'absolute', left: -3000, width: 360, height: Math.round(360 * (p.height / Math.max(p.width, 1))) }}>
+          <Image source={drafts[i].thumb} style={{ width: '100%', height: '100%' }} />
+        </View>
+      ) : null))}
 
       {/* Over the story, not part of it. */}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h }}>
         {dragging ? <StoryBin over={over} w={frame.w} h={frame.h} /> : null}
+        {/* Lines when the picture sits right in the middle. */}
+        {guides.v ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: frame.w / 2 - 0.5, width: 1, backgroundColor: '#3fb4ff' }} /> : null}
+        {guides.h ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: frame.h / 2 - 0.5, height: 1, backgroundColor: '#3fb4ff' }} /> : null}
         <Flash text={flash} />
         {chrome ? (
           <>
@@ -397,6 +574,19 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
                 <Icon name="close" size={26} color="#fff" />
               </Press>
             </View>
+            {/* A song to try, like Instagram's suggested audio. */}
+            {showSuggestion && suggestion ? (
+              <View style={{ position: 'absolute', top: 12, alignSelf: 'center', alignItems: 'center', gap: 3, maxWidth: frame.w - 150 }}>
+                <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                  <Press onPress={() => pickSong(suggestion)} scaleTo={0.95} style={{ flexDirection: dir, alignItems: 'center', gap: 6, flexShrink: 1 }} accessibilityLabel={t('suggestedAudio')}>
+                    {suggestion.cover ? <Image source={{ uri: suggestion.cover }} style={{ width: 22, height: 22, borderRadius: 4 }} /> : <Icon name="musical-notes" size={16} color="#fff" />}
+                    <T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{catalog.artistOf(suggestion).name} · {suggestion.title}</T>
+                  </Press>
+                  <Press onPress={() => setNoSuggestion(true)} hitSlop={8} accessibilityLabel={t('closeWord')}><Icon name="close-circle" size={16} color="rgba(255,255,255,0.8)" /></Press>
+                </View>
+                <T size={11} style={{ color: 'rgba(255,255,255,0.8)', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{t('suggestedAudio')}</T>
+              </View>
+            ) : null}
             {/* The tools down the side; the arrow shows their names. */}
             <View style={{ position: 'absolute', top: 10, [rtl ? 'left' : 'right']: 10, gap: 10, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
               {tools.filter(Boolean).map((x) => x && (
@@ -412,6 +602,14 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
               </Press>
             </View>
           </>
+        ) : null}
+        {/* Choosing the background: Cancel puts it back as it was. */}
+        {backMode ? (
+          <View style={{ position: 'absolute', top: 12, left: 14, right: 14, flexDirection: dir, alignItems: 'center' }}>
+            <Press onPress={() => { setLayout(backMode); setBackMode(null); }} hitSlop={10}><T size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
+            <T weight="bold" size={16} style={{ color: '#fff', flex: 1, textAlign: 'center' }}>{t('backgroundWord')}</T>
+            <Press onPress={() => setBackMode(null)} hitSlop={10}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('done')}</T></Press>
+          </View>
         ) : null}
         {/* Filters, along the bottom of the picture. */}
         {strip && chrome ? (
@@ -429,6 +627,19 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
             ))}
           </ScrollView>
         ) : null}
+        {/* Several picked: each one, to edit on its own. */}
+        {items.length > 1 && chrome && !strip ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 56 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+            {items.map((p, i) => (
+              <Press key={i} onPress={() => { setAt(i); setWriting(null); }} scaleTo={0.92} accessibilityLabel={String(i + 1)}
+                style={{ width: 38, height: 58, borderRadius: 7, overflow: 'hidden', borderWidth: i === at ? 2 : 0, borderColor: '#fff', backgroundColor: '#333', opacity: i === at ? 1 : 0.75 }}>
+                {p.kind === 'photo' ? <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                  : drafts[i].thumb ? <Image source={drafts[i].thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                    : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={14} color="#fff" /></View>}
+              </Press>
+            ))}
+          </ScrollView>
+        ) : null}
         {toast ? (
           <View pointerEvents="none" style={{ position: 'absolute', bottom: 80, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.75)' }}>
             <T weight="bold" size={14} style={{ color: '#fff' }}>{toast}</T>
@@ -439,7 +650,7 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
       {/* A caption under the picture's words, like Instagram's. */}
       {chrome && !strip ? (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }}>
-          <View style={{ marginBottom: captionOn ? 10 : win.height - (frame.top + frame.h) + 12, paddingHorizontal: 16, alignItems: 'center' }}>
+          <View style={{ marginBottom: captionOn ? 10 : win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 12), paddingHorizontal: 16, alignItems: 'center' }}>
             <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor="rgba(255,255,255,0.85)"
               maxLength={300} returnKeyType="done" blurOnSubmit
               style={{ minWidth: 160, maxWidth: frame.w - 32, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', color: '#fff', fontSize: 15, textAlign: 'center' }} />
@@ -447,18 +658,42 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
         </KeyboardAvoidingView>
       ) : null}
 
-      {/* Who sees it. */}
-      {chrome ? (
-        <View style={{ position: 'absolute', left: 10, right: 10, top: frame.top + frame.h + 8, height: 48, flexDirection: dir, gap: 8 }}>
-          <Press onPress={() => share('everyone')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('shareToStory')} style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
+      {/* Under the story: who sees it, and the arrow; or, while choosing the background, the choices. */}
+      {backMode && layout ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, top: frame.top + frame.h + 8, height: 52 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 14, alignItems: 'center' }}>
+          {/* Fill the frame, or fit inside it. */}
+          <Press onPress={() => setLayout({ ...layout, fit: layout.fit === 'contain' ? 'cover' : 'contain', x: 0, y: 0, scale: 1, rotate: 0 })} scaleTo={0.9} accessibilityLabel={t('fitWord')}
+            style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={layout.fit === 'contain' ? 'expand-outline' : 'contract-outline'} size={20} color="#fff" />
+          </Press>
+          <Press onPress={() => setLayout({ ...layout, back: { type: 'blur' } })} scaleTo={0.9} accessibilityLabel={t('blurWord')}
+            style={{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', borderWidth: layout.back.type === 'blur' ? 3 : 1.5, borderColor: '#fff', backgroundColor: '#444' }}>
+            {still || thumb ? <Image source={still ? { uri: still } : thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" blurRadius={12} /> : null}
+          </Press>
+          {BACK_COLORS.map((c, i) => {
+            const on = layout.back.type === 'color' && layout.back.colors.join() === c.join();
+            return (
+              <Press key={i} onPress={() => setLayout({ ...layout, back: { type: 'color', colors: c } })} scaleTo={0.9} accessibilityLabel={c.join(' ')}
+                style={{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', borderWidth: on ? 3 : 1.5, borderColor: '#fff' }}>
+                <LinearGradient colors={(c.length > 1 ? c : [c[0], c[0]]) as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
+              </Press>
+            );
+          })}
+        </ScrollView>
+      ) : chrome ? (
+        <View style={{ position: 'absolute', left: 10, right: 10, top: frame.top + frame.h + 8, height: 48, flexDirection: dir, gap: 8, alignItems: 'center' }}>
+          <Press onPress={() => share('everyone')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('shareToStory')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
             <Avatar name={me.name} uri={me.avatar || undefined} size={28} />
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('shareToStory')}</T>
           </Press>
-          <Press onPress={() => share('friends')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
+          <Press onPress={() => share('friends')} disabled={busy} scaleTo={0.96} accessibilityLabel={t('closeFriends')} style={{ flex: 1, height: 48, flexDirection: dir, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24, backgroundColor: '#262626', opacity: busy ? 0.6 : 1 }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={15} color="#fff" /></View>
             <T weight="bold" size={14} style={{ color: '#fff' }}>{t('closeFriends')}</T>
           </Press>
-          {busy ? <ActivityIndicator color="#fff" /> : null}
+          {/* The arrow: choose where it goes, then share. */}
+          <Press onPress={() => setShareOpen(true)} disabled={busy} scaleTo={0.9} accessibilityLabel={t('shareWord')} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            {busy ? <ActivityIndicator color="#000" /> : <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={24} color="#000" />}
+          </Press>
         </View>
       ) : null}
 
@@ -466,6 +701,22 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
       <StickerSheet visible={tray} onClose={() => setTray(false)} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
+      <DragSheet visible={shareOpen} onClose={() => setShareOpen(false)}>
+        <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 4 }}>
+          <T weight="bold" size={17} style={{ textAlign: 'center', marginBottom: 10 }}>{t('shareWord')}</T>
+          {([['everyone', t('shareToStory')], ['friends', t('closeFriends')]] as const).map(([key, label]) => (
+            <Press key={key} onPress={() => setAudience(key)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+              {key === 'everyone' ? <Avatar name={me.name} uri={me.avatar || undefined} size={40} />
+                : <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={20} color="#fff" /></View>}
+              <T weight="bold" size={15} style={{ flex: 1 }}>{label}</T>
+              <Icon name={audience === key ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={audience === key ? '#3797f0' : undefined} />
+            </Press>
+          ))}
+          <Press onPress={() => share(audience)} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: '#3797f0', alignItems: 'center', justifyContent: 'center' }}>
+            <T weight="bold" size={16} style={{ color: '#fff' }}>{items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
+          </Press>
+        </View>
+      </DragSheet>
       <DragSheet visible={moreOpen} onClose={() => setMoreOpen(false)}>
         <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 6 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>

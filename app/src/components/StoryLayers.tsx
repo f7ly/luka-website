@@ -29,6 +29,49 @@ export type StorySticker = At & (
   | { type: 'music'; trackId: number }
 );
 
+/** Where the picture sits in a story and what's behind it (like Instagram): filling the frame or
+ *  fitted inside it, moved, zoomed and turned; behind it a blurred copy of it, a colour or a gradient. */
+export type StoryLayout = {
+  fit: 'cover' | 'contain'; ratio: number; x: number; y: number; scale: number; rotate: number;
+  back: { type: 'blur' } | { type: 'color'; colors: string[] };
+};
+
+/** A picture of this shape (width / height): fills the frame if it's about the frame's shape, else fits inside it. */
+export function firstLayout(ratio: number, w: number, h: number): StoryLayout {
+  const close = Math.abs(ratio / (w / h) - 1) < 0.12;
+  return { fit: close ? 'cover' : 'contain', ratio: ratio || w / h, x: 0, y: 0, scale: 1, rotate: 0, back: { type: 'blur' } };
+}
+
+/** The box the picture takes in a w × h frame (its own shape, then moved, turned and zoomed). */
+export function placedBox(l: StoryLayout | null | undefined, w: number, h: number) {
+  const r = l?.ratio || w / h;
+  const cover = !l || l.fit !== 'contain';
+  const wide = r > w / h;
+  const bw = cover ? (wide ? h * r : w) : (wide ? w : h * r);
+  const bh = cover ? (wide ? h : w / r) : (wide ? w / r : h);
+  return {
+    position: 'absolute' as const, left: (w - bw) / 2, top: (h - bh) / 2, width: bw, height: bh,
+    transform: [{ translateX: (l?.x || 0) * w }, { translateY: (l?.y || 0) * h }, { rotate: (l?.rotate || 0) + 'deg' }, { scale: l?.scale || 1 }] as any,
+  };
+}
+
+/** What's behind the picture: a blurred, darkened copy of it, or a colour / gradient. */
+export function StoryBackdrop({ layout, still }: { layout?: StoryLayout | null; still?: string | null }) {
+  const back = layout?.back;
+  const fill = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
+  if (back?.type === 'color') {
+    const c = back.colors.length > 1 ? back.colors : [back.colors[0], back.colors[0]];
+    return <LinearGradient colors={c as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fill} />;
+  }
+  if (!still) return <View style={[fill, { backgroundColor: '#111' }]} />;
+  return (
+    <View style={fill}>
+      <Image source={{ uri: still }} style={fill} contentFit="cover" blurRadius={45} cachePolicy="memory-disk" />
+      <View style={[fill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />
+    </View>
+  );
+}
+
 export function storyFrame(width: number, height: number, insets: EdgeInsets) {
   const room = height - insets.top - Math.max(insets.bottom, 8) - STORY_BAR;
   const h = Math.max(300, Math.min(Math.round((width * 16) / 9), room));

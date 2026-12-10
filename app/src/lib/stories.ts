@@ -7,11 +7,11 @@ import { api, peek } from './api';
 import { keepAhead } from './mediaCache';
 import { put, type File } from './waveUpload';
 import type { Overlay } from './waveDraft';
-import type { StorySticker } from '../components/StoryLayers';
+import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 
 export type Story = {
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
-  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean;
+  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null;
 };
 export type StoryOwner = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
 export type StoryGroup = { key: string; owner: StoryOwner; mine: boolean; stories: Story[]; allSeen: boolean; latest: string; muted?: boolean; closeFriends?: boolean };
@@ -80,7 +80,7 @@ export async function deleteStory(id: number, token: string | null) {
 
 type NewStory = {
   main: File; ext: string; poster: File | null; kind: 'photo' | 'video'; duration: number; trackId: number | null; soundStart: number; caption: string; asArtist: boolean;
-  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends'; videoMuted: boolean; allowReplies: boolean; filter: string;
+  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends'; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
 export async function postStory(story: NewStory, token: string | null) {
@@ -95,7 +95,7 @@ export async function postStory(story: NewStory, token: string | null) {
     await api('/api/app/w/stories', { method: 'POST', token, body: {
       media: slots.video.path, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
-      overlays: story.overlays, stickers: story.stickers, audience: story.audience, videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter,
+      overlays: story.overlays, stickers: story.stickers, audience: story.audience, videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null,
     } });
     posting = null; changed();
     await loadStories(token);
