@@ -3,8 +3,9 @@
 // every two seconds while open.
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -14,6 +15,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
+import { liveOn, onLive, subscribeLive } from '../lib/live';
 import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg } from '../lib/social';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
@@ -45,7 +47,33 @@ export default function Chat() {
     if (pending.current) return; // a message on its way: keep it on screen until it lands
     update(r); setLoaded(true); refreshUnread();
   }).catch(() => setLoaded(true)), [other, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); const timer = setInterval(load, 2000); return () => clearInterval(timer); }, [load]);
+  // New messages, "Seen" and typing come live the moment they happen; the chat also checks every
+  // 2 seconds when the live connection is down (every 20 when it is up, just in case).
+  const live = useSyncExternalStore(subscribeLive, liveOn, liveOn);
+  const [typing, setTyping] = useState(false);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { load(); const timer = setInterval(load, live ? 20000 : 2000); return () => clearInterval(timer); }, [load, live]);
+  useEffect(() => onLive((note) => {
+    if (note.t === 'typing' && note.from === other) {
+      setTyping(true);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      typingTimer.current = setTimeout(() => setTyping(false), 4500);
+      return;
+    }
+    if (note.t === 'message' && (note.from === other || note.to === other)) { if (note.from === other) setTyping(false); load(); }
+    if (note.t === 'seen' && note.by === other) load();
+  }), [other, load]);
+  useEffect(() => () => { if (typingTimer.current) clearTimeout(typingTimer.current); }, []);
+  // Telling them you're typing: at most once every 3 seconds, nothing is stored.
+  const toldTyping = useRef(0);
+  const onDraft = (next: string) => {
+    setDraft(next);
+    const now = Date.now();
+    if (next.trim() && now - toldTyping.current > 3000 && account.token) {
+      toldTyping.current = now;
+      api(`/api/app/s/messages/${other}/typing`, { method: 'POST', token: account.token }).catch(() => {});
+    }
+  };
 
   const send = async (text?: string) => {
     const body = (text ?? draft).trim();
@@ -157,6 +185,7 @@ export default function Chat() {
             </View>
           );
         })}
+        {typing && !shut ? <TypingBubble /> : null}
       </ScrollView>
 
       <View style={{ padding: 10, paddingBottom: insets.bottom + 10, gap: 8, borderTopWidth: 0.5, borderTopColor: colors.line }}>
@@ -174,7 +203,7 @@ export default function Chat() {
             {attach ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{song(attach)}</View><Press onPress={() => setAttach(null)} hitSlop={8}><Icon name="close" size={20} /></Press></View> : null}
             <View style={{ flexDirection: dir, alignItems: 'flex-end', gap: 8 }}>
               <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setPicker(true)} label={t('shareSong')} />
-              <TextInput value={draft} onChangeText={setDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
+              <TextInput value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
                 style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
               {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8}><Icon name="arrow-up-circle" size={40} /></Press> : null}
             </View>
@@ -287,4 +316,22 @@ function WaveLink({ id }: { id: number }) {
       ) : null}
     </Press>
   );
+}
+
+// Three dots rising one after another, like Instagram's "typing" bubble.
+function TypingBubble() {
+  const { colors, t } = useSettings();
+  return (
+    <View accessibilityLabel={t('typingNow')} style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 4, paddingHorizontal: 14, paddingVertical: 13, borderRadius: 16, backgroundColor: colors.raised }}>
+      {[0, 1, 2].map((i) => <TypingDot key={i} delay={i * 160} color={colors.muted} />)}
+    </View>
+  );
+}
+function TypingDot({ delay, color }: { delay: number; color: string }) {
+  const y = useSharedValue(0);
+  useEffect(() => {
+    y.value = withDelay(delay, withRepeat(withSequence(withTiming(-4, { duration: 260 }), withTiming(0, { duration: 260 }), withTiming(0, { duration: 300 })), -1, false));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Animated.View style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }, style]} />;
 }

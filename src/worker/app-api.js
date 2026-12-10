@@ -1,6 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
+import { ringingAlerts } from './live-notes.js';
 import { aiReply, supportAiOn } from './support-ai.js';
 import { handleExtras, studioArtistOf, extrasRound } from './app-extras.js';
 import { handleWaves } from './app-waves.js';
@@ -209,11 +210,19 @@ export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
   const method = request.method;
-  const db = createSupabase(env);
+  const db = ringingAlerts(createSupabase(env), env, ctx);
 
   try {
     // The app checks its own address is reachable before using it.
     if (path === '/api/app/ping') return reply({ ok: true });
+    // Live: the signed-in phone's WebSocket, passed to its account's room.
+    if (path === '/api/app/live') {
+      if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return reply({ error: 'Expected a WebSocket.' }, 426);
+      if (!env.LIVE) return reply({ error: 'Live is off.' }, 503);
+      const listener = await listenerFrom(request, db).catch(() => null);
+      if (!listener) return reply({ error: 'Sign in first.' }, 401);
+      return env.LIVE.get(env.LIVE.idFromName('a' + Number(listener.id))).fetch(request);
+    }
     // Speed measured on phones, summed up (launch time, each kind of request, sessions).
     if (path === '/api/app/metrics' && method === 'POST') {
       const data = await request.json().catch(() => ({}));

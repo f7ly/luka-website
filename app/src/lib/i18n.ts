@@ -898,6 +898,7 @@ const words = {
   friendsCanView: ['Close friends can view this post', 'المقربين بس يشوفونه'],
   safeModeHidden: ['Link hidden by Safe mode. Tap to view.', 'رابط مخفي بالوضع الآمن. اضغط عشان تشوفه.'],
   seen: ['Seen', 'شافها'],
+  typingNow: ['Typing…', 'يكتب…'],
   soundTool: ['Sound', 'الصوت'],
   stickers: ['Stickers', 'ملصقات'],
   filters: ['Filters', 'فلاتر'],
