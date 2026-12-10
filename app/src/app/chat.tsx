@@ -328,10 +328,15 @@ function StoryAbout({ s, mine, emoji }: { s: StoryRef; mine: boolean; emoji: str
           <T weight="bold" size={14} style={{ color: '#fff', textAlign: 'center' }}>{s.prompt}</T>
         </LinearGradient>
       ) : null}
-      {s.kind !== 'answer' ? (s.id && s.poster ? (
+      {s.kind !== 'answer' ? (s.id ? (
         <View style={{ flexDirection: mine ? 'row' : 'row-reverse', gap: 8, alignItems: 'stretch' }}>
           <Press onPress={watch} scaleTo={0.96} accessibilityLabel={t('watchStory')} style={{ width: 112, height: 199, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.raised }}>
-            <Image source={{ uri: s.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />
+            {s.poster ? <Image source={{ uri: s.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : (
+              // A video story without a cover: a tile to tap and watch it.
+              <LinearGradient colors={['#2a2a2e', '#121214']} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={s.video ? 'play' : 'image-outline'} size={30} color="#fff" />
+              </LinearGradient>
+            )}
             {opening ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} /> : null}
           </Press>
           <View style={{ width: 3, borderRadius: 2, backgroundColor: colors.line }} />

@@ -5,7 +5,6 @@
 // reply, a caption, then Your story or Close friends. It goes up in the background.
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
-import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -26,6 +25,7 @@ import { useSettings } from '../lib/settings';
 import { postStory } from '../lib/stories';
 import type { Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
+import { needsShrink, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
 
 type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean };
 const STORY_SECONDS = 60;
@@ -59,22 +59,11 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
   }, [perm?.granted, after]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAssets([]); setAfter(undefined); setMore(true); load(true); }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Over a minute, or too big to send: the phone's own trimmer keeps a minute and makes it smaller.
-  const throughTrimmer = (why: 'long' | 'big') => {
-    Alert.alert(why === 'long' ? t('longVideoTrim') : t('bigVideoShrink'), '', [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('trimIt'), onPress: async () => {
-        try {
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: STORY_SECONDS, videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720, quality: 1 });
-          const v = r.canceled ? null : r.assets?.[0];
-          if (v) onPick({ uri: v.uri, kind: 'video', width: v.width || 720, height: v.height || 1280, duration: Math.min(STORY_SECONDS, (Number(v.duration) || 0) / 1000 || STORY_SECONDS) });
-        } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-      } },
-    ]);
-  };
+  // Any quality goes in (4K, 120 fps, long ones): the phone makes it 1080p as it's picked once more.
+  const shrink = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, STORY_SECONDS, (v) => onPick({ ...v, kind: 'video' }));
   const take = async (a: any) => {
     if (opening) return;
-    if (a.mediaType === 'video' && a.duration > STORY_SECONDS + 0.5) { throughTrimmer('long'); return; }
+    if (a.mediaType === 'video' && a.duration > STORY_SECONDS + 0.5) { shrink('long'); return; }
     setOpening(a.id);
     try {
       const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
@@ -84,8 +73,8 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
       const FS = require('expo-file-system/legacy');
       const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
       if (a.mediaType === 'video') {
-        const file = await FS.getInfoAsync(from, { size: true }).catch(() => null);
-        if (Number(file?.size) > 48 * 1024 * 1024) { setOpening(null); throughTrimmer('big'); return; }
+        const size = await sizeOf(from);
+        if (needsShrink(a, size, STORY_SECONDS)) { setOpening(null); shrink(Math.max(a.width, a.height) > 1920 ? 'sharp' : 'big'); return; }
       }
       const dir = FS.cacheDirectory + 'story-send/';
       await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
@@ -101,7 +90,9 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
   };
   const fromPicker = async (from: 'camera' | 'library') => {
     try {
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images', 'videos'], quality: 1, videoMaxDuration: STORY_SECONDS, allowsEditing: false };
+      // From Photos the phone makes videos 1080p as they're picked; the camera records at its best.
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images', 'videos'], quality: 1, videoMaxDuration: STORY_SECONDS, allowsEditing: false,
+        ...(from === 'library' ? { videoExportPreset: ImagePicker.VideoExportPreset.HEVC_1920x1080 } : { videoQuality: ImagePicker.UIImagePickerControllerQualityType.High }) };
       if (from === 'camera') {
         const ok = await ImagePicker.requestCameraPermissionsAsync();
         if (!ok.granted) { Alert.alert(t('cameraAccess')); return; }
@@ -110,7 +101,8 @@ function StoryPicker({ onPick }: { onPick: (p: Picked) => void }) {
       const a = result.assets?.[0];
       if (result.canceled || !a) return;
       const seconds = (a.duration || 0) / 1000;
-      if (a.type === 'video' && seconds > STORY_SECONDS + 0.5) { Alert.alert(t('storyTooLong')); return; }
+      if (a.type === 'video' && seconds > STORY_SECONDS + 0.5) { shrink('long'); return; }
+      if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { shrink('big'); return; }
       onPick({ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds });
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
   };
@@ -294,9 +286,8 @@ function StoryEditor({ picked, onBack }: { picked: Picked; onBack: () => void })
         const file = await captureRef(backRef, { format: 'jpg', quality: 0.9, result: 'tmpfile', width: 1080, height: Math.round((1080 * frame.h) / frame.w) });
         main = { uri: asFile(file), type: 'image/jpeg' }; ext = 'jpg';
       } else if (picked.kind === 'photo' && Platform.OS !== 'web') {
-        // Phone photos are huge: sized for a phone screen, which is all a story needs.
-        const wide = picked.width > 1440 ? [{ resize: { width: 1440 } }] : [];
-        const out = await ImageManipulator.manipulateAsync(picked.uri, wide as any, { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG });
+        // Up to 4K on its longest side (a 48 MP photo is about 8K).
+        const out = await photoFor(picked.uri, picked.width, picked.height);
         main = { uri: out.uri, type: 'image/jpeg' }; ext = 'jpg';
       }
       let poster: { uri: string; type: string } | null = null;

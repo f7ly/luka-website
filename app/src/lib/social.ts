@@ -52,7 +52,7 @@ export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/
 // Messages kept in memory: the list and each conversation show at once, then refresh behind.
 export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
-export type StoryRef = { kind: string; id: number | null; poster: string; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
+export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
 export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null };
 export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean };
 let inbox: Thread[] | null = null;

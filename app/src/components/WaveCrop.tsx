@@ -61,7 +61,7 @@ export function WaveCrop({ photos, start, onSave, onCancel }: { photos: Photo[] 
       const cw = Math.min(w, Math.round(fw / scale)); const ch = Math.min(h, Math.round(fh / scale));
       const originX = Math.max(0, Math.min(w - cw, Math.round(w / 2 - x.value / scale - cw / 2)));
       const originY = Math.max(0, Math.min(h - ch, Math.round(h / 2 - y.value / scale - ch / 2)));
-      const out = await ImageManipulator.manipulateAsync(photo.uri, [{ crop: { originX, originY, width: cw, height: ch } }, ...(cw > 1440 ? [{ resize: { width: 1440 } }] : [])], { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG });
+      const out = await ImageManipulator.manipulateAsync(photo.uri, [{ crop: { originX, originY, width: cw, height: ch } }, ...(Math.max(cw, ch) > 3840 ? [{ resize: cw >= ch ? { width: 3840 } : { height: 3840 } }] : [])], { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG });
       onSave(index, { uri: out.uri, width: out.width, height: out.height });
     } catch { onCancel(); }
     setBusy(false);
