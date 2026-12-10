@@ -8,7 +8,7 @@ import { AppState, Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver, songSaverOn } from './songCache';
 import { api } from './api';
-import { donate, hidePlaying, setEqualizer, showPlaying } from '../../modules/luka-device';
+import { donate, hidePlaying, setEqualizer } from '../../modules/luka-device';
 import { useEqGains } from './equalizer';
 import { isOnline } from './online';
 import { playsInApp, useCatalog, type Track } from './catalog';
@@ -142,11 +142,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const eq = useEqGains();
   useEffect(() => { setEqualizer(playlistRef.current, eq); }, [eq, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The Live Activity: what's playing on the lock screen and in the Dynamic Island.
-  useEffect(() => {
-    if (!current?.id) { hidePlaying(); return; }
-    showPlaying(current.id, current.title.split(/\s*[|｜]\s*/)[0], artistOf(current).name.split(/\s*[|｜]\s*/)[0], status.playing);
-  }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // No Live Activity for what's playing (the phone's own player on the lock screen is enough):
+  // one left from before is closed when the app opens.
+  useEffect(() => { hidePlaying(); }, []);
 
   useEffect(() => {
     const heard = heardRef.current;
