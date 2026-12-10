@@ -15,8 +15,9 @@ export function PullSpinner({ y, refreshing, top, light }: { y?: SharedValue<num
   const dark = light || colors.dark;
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center', zIndex: 20 }, style]}>
-      <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? 'rgba(40,40,44,0.92)' : 'rgba(255,255,255,0.96)', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } }}>
-        <ActivityIndicator animating={refreshing} hidesWhenStopped={false} color={dark ? '#fff' : '#111'} />
+      {/* Bare, like Instagram's: grey petals in the gap (white over a picture). */}
+      <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator animating={refreshing} hidesWhenStopped={false} color={light ? '#fff' : dark ? '#a8a8a8' : '#8e8e8e'} />
       </View>
     </Animated.View>
   );

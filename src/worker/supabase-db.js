@@ -20,7 +20,7 @@ export function createSupabase(env) {
   } = {}) {
     if (!/^[a-z_][a-z0-9_]*$/i.test(table)) throw new Error('Invalid Supabase table name.');
     const url = baseUrl + '/rest/v1/' + encodeURIComponent(table) + (query ? '?' + query : '');
-    const response = await fetch(url, {
+    const send = (ms) => fetch(url, {
       method,
       headers: {
         apikey: serviceKey,
@@ -29,9 +29,18 @@ export function createSupabase(env) {
         ...(prefer ? { Prefer: prefer } : {}),
         ...headers
       },
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(ms),
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
+    // A read that hangs or drops (the database far away having a slow moment) is asked once more,
+    // with a shorter wait; writes are never sent twice.
+    let response;
+    try {
+      response = await send(method === 'GET' ? 8000 : 12000);
+    } catch (problem) {
+      if (method !== 'GET') throw problem;
+      response = await send(8000);
+    }
 
     const raw = await response.text();
     let data = null;
