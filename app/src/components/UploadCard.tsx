@@ -7,10 +7,11 @@ import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { dismissUpload, retryUpload, useUpload } from '../lib/waveUpload';
+import { whenLabel } from './WhenPicker';
 import { Icon, Press, T } from './ui';
 
 export function UploadCard({ top }: { top: number }) {
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const job = useUpload();
   const shown = useSharedValue(0);
   const fill = useSharedValue(0);
@@ -20,6 +21,7 @@ export function UploadCard({ top }: { top: number }) {
   const bar = useAnimatedStyle(() => ({ height: `${(1 - fill.value) * 100}%` }));
   if (!job) return null;
   const open = () => {
+    if (job.state === 'done' && job.scheduled) { dismissUpload(); router.push('/wave-scheduled'); return; }
     if (job.state === 'done' && job.wave) { dismissUpload(); router.push({ pathname: '/wave', params: { id: String(job.wave.id), list: job.list || '' } }); }
     else if (job.state === 'failed') retryUpload();
   };
@@ -44,7 +46,7 @@ export function UploadCard({ top }: { top: number }) {
         </View>
         {job.state !== 'up' ? (
           <View style={{ gap: 2 }}>
-            <T weight="bold" size={13} style={{ color: '#fff' }}>{job.state === 'done' ? t('wavePosted') : t('wavePostFailed')}</T>
+            <T weight="bold" size={13} style={{ color: '#fff' }}>{job.state === 'done' ? (job.scheduled ? t('scheduledFor', { when: whenLabel(job.scheduled, lang) }) : t('wavePosted')) : t('wavePostFailed')}</T>
             <T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{job.state === 'done' ? t('tapToView') : t('tryAgain')}</T>
           </View>
         ) : null}

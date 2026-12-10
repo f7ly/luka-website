@@ -26,6 +26,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, saveDraft, takeDraft, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
+import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
 
 const PHOTO_SECONDS = 10;
@@ -44,7 +45,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
 
 export default function WavePost() {
   const params = useLocalSearchParams<{ sound?: string; caption?: string; pick?: string }>();
-  const { t, colors, font, rtl } = useSettings();
+  const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const music = usePlayer();
@@ -89,7 +90,9 @@ export default function WavePost() {
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');
   const [posting, setPosting] = useState('');
-  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more'>('');
+  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when'>('');
+  // Post later: the time it goes up (null = now).
+  const [publishAt, setPublishAt] = useState<Date | null>(null);
   const [editing, setEditing] = useState<{ index: number; o: Overlay } | null>(null);
   const [recentPlaces, setRecentPlaces] = useState<string[]>([]);
   const thumbRef = useRef<any>(null);
@@ -284,6 +287,7 @@ export default function WavePost() {
           title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
           allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits,
+          ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
@@ -412,6 +416,7 @@ export default function WavePost() {
             </ScrollView>
           ) : null}
           {row(visIcon, visLabel, '', () => setSheet('visibility'))}
+          {row('time-outline', t('postLater'), publishAt ? whenLabel(publishAt, lang) : '', () => setSheet('when'))}
           {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
             <Icon name="arrow-redo-outline" size={21} />
@@ -437,7 +442,7 @@ export default function WavePost() {
           </Press>
           <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1.3, height: 50, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
             {posting ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up" size={18} color="#fff" />}
-            <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{posting || t('post')}</T>
+            <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{posting || (publishAt ? t('scheduleWord') : t('post'))}</T>
           </Press>
         </View>
         {/* Off screen: the still used for the wave's cover. */}
@@ -445,6 +450,9 @@ export default function WavePost() {
 
         <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
+        </Sheet>
+        <Sheet open={sheet === 'when'} onClose={() => setSheet('')} title={t('postLater')}>
+          <WhenPicker value={publishAt} onPick={(at) => { setPublishAt(at); setSheet(''); }} />
         </Sheet>
         <Sheet open={sheet === 'visibility'} onClose={() => setSheet('')} title={t('whoCanWatch')}>
           <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />

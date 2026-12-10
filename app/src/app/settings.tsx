@@ -164,6 +164,22 @@ export default function SettingsScreen() {
         <>
           {group(t('listeningControls'), true)}
           {switchRow(t('autoplay'), t('autoplayHint'), settings.flags.autoplay, (on) => settings.setFlag('autoplay', on))}
+          {/* Crossfade, like Spotify: how long the end of a song overlaps the next one. */}
+          <View style={{ paddingVertical: 12, gap: 10 }}>
+            <View style={[row, { justifyContent: 'space-between' }]}>
+              <T weight="medium" size={16}>{t('crossfade')}</T>
+              <T muted size={14}>{player.crossfade ? t('secondsShort', { n: player.crossfade }) : t('offWord')}</T>
+            </View>
+            <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+              {[0, 2, 4, 6, 8, 12].map((n) => (
+                <Press key={n} onPress={() => player.setCrossfade(n)} scaleTo={0.94} accessibilityState={{ selected: player.crossfade === n }}
+                  style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: player.crossfade === n ? colors.text : colors.raised }}>
+                  <T weight="bold" size={13} style={{ color: player.crossfade === n ? colors.bg : colors.text }}>{n ? t('secondsShort', { n }) : t('offWord')}</T>
+                </Press>
+              ))}
+            </View>
+            <T muted size={13}>{t('crossfadeHint')}</T>
+          </View>
           {linkRow(t('equalizer'), t('eqHintShort'), () => router.push('/equalizer'))}
           {switchRow(t('blackPlayer'), t('blackPlayerHint'), settings.flags.blackPlayer, (on) => settings.setFlag('blackPlayer', on))}
           {group(t('backgroundGroup'))}
