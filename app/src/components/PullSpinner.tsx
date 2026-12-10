@@ -26,12 +26,12 @@ export function usePullToRefresh(onRefresh?: () => Promise<unknown> | unknown) {
     hold.value = withTiming(HOLD, { duration: 200 });
     const began = Date.now();
     try { await latest.current(); } catch { /* the page shows what it has */ }
-    // Long enough to be seen turning, as in Instagram.
+    // Turning for about a second at least, as in Instagram.
     setTimeout(() => {
       hold.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
       busy.value = 0;
       setRefreshing(false);
-    }, Math.max(0, 700 - (Date.now() - began)));
+    }, Math.max(0, 1000 - (Date.now() - began)));
   };
   const onScroll = (y: number) => {
     'worklet';
