@@ -14,7 +14,7 @@ import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, PanR
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
-import { CLOSE_GREEN, STORY_BAR, storyFrame, StoryLayers } from '../components/StoryLayers';
+import { CLOSE_GREEN, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
@@ -289,13 +289,17 @@ export default function StoryScreen() {
         {/* The story, in its frame (the same frame it was made in). */}
         <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
           <Animated.View key={group.key} entering={FadeIn.duration(180)} style={{ flex: 1 }} {...pan.panHandlers}>
-            {story.kind === 'video' ? (
-              <>
-                {/* The cover first (already on the phone), the video over it once it can play. */}
-                {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-                <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
-              </>
-            ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
+            {/* What's behind the picture, then the picture where its maker put it. */}
+            <StoryBackdrop layout={story.layout} still={story.poster || (story.kind === 'photo' ? story.media : null)} />
+            <View pointerEvents="none" style={placedBox(story.layout, frame.w, frame.h)}>
+              {story.kind === 'video' ? (
+                <>
+                  {/* The cover first (already on the phone), the video over it once it can play. */}
+                  {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                  <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+                </>
+              ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
+            </View>
             <FilterTint filter={story.filter} />
             {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
           </Animated.View>

@@ -406,8 +406,9 @@ test('Stories v2: hearts, reactions and replies reach the owner by their rules; 
   try {
     const maker = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
     s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }]);
-    const posted = await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/abc.jpg', stickers: [{ type: 'poll', question: 'Which?', options: ['A', 'B'] }, { type: 'question', prompt: 'Ask me' }, { type: 'mention', username: 'p2' }] } });
+    const posted = await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/abc.jpg', stickers: [{ type: 'poll', question: 'Which?', options: ['A', 'B'] }, { type: 'question', prompt: 'Ask me' }, { type: 'mention', username: 'p2' }], layout: { fit: 'contain', ratio: 1.33, x: 0.1, scale: 1.2, rotate: 15, back: { type: 'color', colors: ['#ff0000', 'bad'] } } } });
     assert.equal(posted.status, 200);
+    assert.deepEqual(posted.data.story.layout, { fit: 'contain', ratio: 1.33, x: 0.1, y: 0, scale: 1.2, rotate: 15, back: { type: 'color', colors: ['#ff0000'] } });
     const id = posted.data.story.id;
     assert.equal(posted.data.story.stickers.length, 3);
     assert.ok(s.db.rows('app_alerts').some((a) => a.listener_id === 2 && /mentioned you in their story/.test(a.body)), 'the mentioned person is told');
