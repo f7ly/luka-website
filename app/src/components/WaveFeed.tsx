@@ -24,6 +24,7 @@ import { Backdrop, FilterTint, fitFor } from './WaveLook';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
+import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
@@ -50,6 +51,25 @@ type Props = {
   onRefresh?: () => Promise<void> | void;
 };
 
+// Watched waves are kept on the phone (the room is set at launch, oldest first out): scrolling back
+// or seeing one again starts at once with no download.
+const waveSource = (uri: string) => (uri && Platform.OS !== 'web' && /^https?:/.test(uri) && !/\.m3u8(\?|$)/.test(uri) ? { uri, useCaching: true } : uri);
+
+/** What comes next is fetched ahead, like TikTok: the next pictures (cover, photos, the maker's
+ * face) for five waves, and the sound of the next one. The players themselves are made one wave
+ * behind and two ahead, so the next video is already loading while this one plays. */
+function useAhead(list: Wave[], active: number) {
+  const catalog = useCatalog();
+  useEffect(() => {
+    const ahead = list.slice(active + 1, active + 6);
+    const pictures = ahead.flatMap((w) => [w.poster, ...(w.kind === 'photo' ? (w.photos || []).slice(0, 3) : []), w.author?.avatar]).filter((u): u is string => Boolean(u));
+    if (pictures.length) Image.prefetch(pictures, 'memory-disk').catch(() => {});
+    const next = list[active + 1];
+    const sound = next?.trackId ? catalog.byId(next.trackId)?.audioUrl : '';
+    if (sound) keepSong(sound);
+  }, [active, list]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const { height: screen, width } = useWindowDimensions();
@@ -71,6 +91,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     if (first?.index != null) setActive(first.index);
   }).current;
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAhead(list, active);
   if (!list.length) {
     return <View style={{ height, width, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
   }
@@ -81,7 +102,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         data={list}
         keyExtractor={(w) => String(w.id)}
         renderItem={({ item, index }) => (
-          <WavePage wave={item} width={width} height={height} active={focused && index === active} near={Math.abs(index - active) <= 1}
+          <WavePage wave={item} width={width} height={height} active={focused && index === active} near={index >= active - 1 && index <= active + 2}
             bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
         )}
         refreshControl={onRefresh ? <RefreshControl tintColor="#fff" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
@@ -283,9 +304,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
 export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
   const account = useAccount();
   const heard = useSoundOn();
-  const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
-  const player = useVideoPlayer(wave.video, (p) => {
+  // The sound from the phone when it is kept there (starts at once), else from the network.
+  const sound = useAudioPlayer(track?.audioUrl ? { uri: localSong(track.audioUrl) || track.audioUrl } : null);
+  const player = useVideoPlayer(waveSource(wave.video) as any, (p) => {
     p.loop = true;
+    // Starts as soon as the first frames arrive (short videos: a fast start matters more than a
+    // big buffer); the thin line at the bottom shows if it has to wait later.
+    try { if (Platform.OS === 'ios') p.bufferOptions = { ...p.bufferOptions, waitsToMinimizeStalling: false }; } catch { /* older player */ }
     p.volume = wave.videoVolume;
     p.muted = !soundOn || wave.videoVolume <= 0.01;
     p.timeUpdateEventInterval = 0.25;

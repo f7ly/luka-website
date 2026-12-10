@@ -245,3 +245,32 @@ test('deleting an account takes its waves and fixes the counts it added', async 
     assert.ok(s.db.calls.some((c) => c.path.includes('/rpc/app_delete_account')));
   } finally { s.done(); }
 });
+
+test('For You ranks ahead of time: a loved older wave beyond the newest 500 still comes up, and a new one shows at once', async () => {
+  const s = setup();
+  try {
+    const viewer = await s.person(1); await s.person(2); await s.person(3);
+    const old = new Date(Date.now() - 60 * 864e5).toISOString();
+    // The loved one: two months old, watched to the end and liked by most who saw it.
+    s.wave(1, 2, { created_at: old, views: 400, completes: 300, likes: 200, saves: 60, shares: 40, watch_seconds: 3600 });
+    const day = (i) => new Date(Date.now() - (2 + i / 100) * 36e5).toISOString();
+    for (let i = 0; i < 520; i++) s.wave(100 + i, 3, { created_at: day(i), views: 50, completes: 1, watch_seconds: 60 });
+    const { rankWaves } = await import('../src/worker/app-waves.js');
+    const { createSupabase } = await import('../src/worker/supabase-db.js');
+    const rank = await rankWaves(createSupabase(s.env));
+    assert.equal(rank.top[0][0], 1, 'the loved wave ranks first');
+    assert.ok(s.db.rows('settings').some((r) => r.key === 'wave_rank'));
+    const page = await s.call('GET', '/api/app/w/feed?tab=foryou', { token: viewer });
+    assert.equal(page.status, 200);
+    assert.ok(page.data.waves.some((w) => w.id === 1), 'the older loved wave is on the first page');
+    // Posted after the ranking ran: still there straight away.
+    s.wave(900, 2, { created_at: new Date().toISOString() });
+    const ids = new Set();
+    let skip = [];
+    for (let i = 0; i < 8 && !ids.has(900); i++) {
+      const next = await s.call('GET', '/api/app/w/feed?tab=foryou&skip=' + skip.join(','), { token: viewer });
+      next.data.waves.forEach((w) => { ids.add(w.id); skip.push(w.id); });
+    }
+    assert.ok(ids.has(900), 'a brand-new wave reaches For You before the next ranking');
+  } finally { s.done(); }
+});

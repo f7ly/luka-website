@@ -1,9 +1,11 @@
 // Runs the Worker's app API against the in-memory Supabase: no network, nothing real is touched.
 import { createFake, FAKE_URL } from './fake-supabase.mjs';
 import { handleAppApi } from '../src/worker/app-api.js';
+import { forgetRank } from '../src/worker/app-waves.js';
 
 export function setup() {
   const db = createFake();
+  forgetRank();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;

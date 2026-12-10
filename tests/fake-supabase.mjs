@@ -201,6 +201,17 @@ const BUILTIN_RPCS = {
     for (const w of db.rowsOf('app_waves')) { w.likes = db.rowsOf('app_wave_likes').filter((l) => Number(l.wave_id) === Number(w.id)).length; w.comments = db.rowsOf('app_wave_comments').filter((c) => Number(c.wave_id) === Number(w.id)).length; }
     db.tables.set('app_listeners', db.rowsOf('app_listeners').filter((l) => Number(l.id) !== id));
   },
+  app_wave_recent_stats: ({ p_hours }, db) => {
+    const since = Date.now() - Number(p_hours || 24) * 36e5;
+    const out = new Map();
+    for (const v of db.rowsOf('app_wave_views')) {
+      if (Date.parse(v.created_at || 0) < since) continue;
+      const r = out.get(Number(v.wave_id)) || { wave_id: Number(v.wave_id), views: 0, finished: 0, seconds: 0 };
+      r.views += 1; if (v.done) r.finished += 1; r.seconds += Number(v.seconds) || 0;
+      out.set(r.wave_id, r);
+    }
+    return [...out.values()];
+  },
   app_error_log: (a, db) => {
     const rows = db.rowsOf('app_errors');
     const have = rows.find((r) => r.fingerprint === a.p_fingerprint);

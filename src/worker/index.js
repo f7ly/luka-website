@@ -1,4 +1,5 @@
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
+import { rankWaves } from './app-waves.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
@@ -1924,6 +1925,8 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
+    // Every hour: For You's candidates ranked again (rising waves come up within the hour).
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(rankWaves(createSupabase(env)).catch(() => {}));
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
     else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));

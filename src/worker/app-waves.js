@@ -20,6 +20,53 @@ const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,captio
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
+// ---------- For You candidates, ranked ahead of time (every hour) ----------
+// Ranking every wave for every request does not grow with the app: once an hour the best waves of the
+// last 120 days are picked (how people watched them overall, and how they did in the last day, so a
+// rising wave comes up fast), and the newest ones are kept aside so new makers are always seen. Each
+// For You page then ranks only these few hundred for the viewer.
+const RANK_KEY = 'wave_rank';
+let rankMemo = { at: 0, value: null };
+
+export async function rankWaves(db) {
+  const since = new Date(Date.now() - 120 * 864e5).toISOString();
+  const [rows, day] = await Promise.all([
+    db.select('app_waves', 'select=id,views,completes,watch_seconds,likes,comments,saves,shares,duration,created_at&status=eq.live&or=(visibility.is.null,visibility.neq.me)&created_at=gte.' + since + '&order=created_at.desc&limit=5000').then((r) => r || []),
+    db.rpc('app_wave_recent_stats', { p_hours: 24 }).then((r) => r || []).catch(() => []),
+  ]);
+  const lastDay = new Map(day.map((r) => [Number(r.wave_id), r]));
+  const now = Date.now();
+  const round = (n) => Math.round(n * 1000) / 1000;
+  const scored = rows.map((w) => {
+    const id = Number(w.id);
+    const shown = Number(w.views) || 0;
+    const good = (Number(w.completes) || 0) * 3 + (Number(w.likes) || 0) * 4 + (Number(w.saves) || 0) * 5 + (Number(w.shares) || 0) * 6 + (Number(w.comments) || 0) * 3;
+    const quality = (good + 2) / (shown + 6);
+    const watch = shown ? Math.min(1, (Number(w.watch_seconds) || 0) / shown / Math.max(3, Number(w.duration) || 15)) : 0.5;
+    const d = lastDay.get(id);
+    const rising = d ? Math.min(1.5, Math.log1p(Number(d.views) || 0) * 0.25 + ((Number(d.finished) || 0) / Math.max(1, Number(d.views) || 0)) * 0.6) : 0;
+    const days = (now - Date.parse(w.created_at)) / 864e5;
+    return [id, round(quality * 2 + watch * 0.8 + rising + 0.8 / (1 + days / 10)), round(rising)];
+  }).sort((a, b) => b[1] - a[1]);
+  const value = { at: new Date().toISOString(), top: scored.slice(0, 500), fresh: rows.slice(0, 150).map((w) => Number(w.id)) };
+  await db.upsert('settings', [{ key: RANK_KEY, value: JSON.stringify(value) }], { onConflict: 'key', returning: false });
+  rankMemo = { at: Date.now(), value };
+  return value;
+}
+
+/** Forgets the ranking held in memory (tests start each case from nothing). */
+export const forgetRank = () => { rankMemo = { at: 0, value: null }; };
+
+async function readRank(db) {
+  if (rankMemo.value && Date.now() - rankMemo.at < 5 * 60e3) return rankMemo.value;
+  try {
+    const value = JSON.parse(((await db.select('settings', 'select=value&key=eq.' + RANK_KEY + '&limit=1')) || [])[0]?.value || 'null');
+    // Older than a few hours (the hourly run stopped): not used, so For You never goes stale.
+    if (value?.top && Date.now() - Date.parse(value.at) < 6 * 36e5) { rankMemo = { at: Date.now(), value }; return value; }
+  } catch { /* none yet */ }
+  return null;
+}
+
 export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/w/')) return null;
@@ -259,8 +306,23 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const recent = new Date(Date.now() - 3 * 864e5).toISOString();
     const month = new Date(Date.now() - 30 * 864e5).toISOString();
     const viewerQ = me ? 'account_id=eq.' + me : device ? 'device=eq.' + encodeURIComponent(device) : '';
-    const [pool, seen, nope, follows, artistFollows, likedTracks, played, likedWaves, history] = await Promise.all([
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + since + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
+    // The candidates: the waves ranked ahead of time when there is a fresh ranking (the best of the last
+    // months and the newest), else the newest 500.
+    const rank = await readRank(db);
+    if (!rank) ctx?.waitUntil?.(rankWaves(db).catch(() => {}));
+    const rankIds = rank ? [...new Set([...rank.top.map((x) => Number(x[0])), ...rank.fresh])] : [];
+    const rising = new Map(rank ? rank.top.map((x) => [Number(x[0]), Number(x[2]) || 0]) : []);
+    const byIds = async (ids) => {
+      const parts = [];
+      for (let i = 0; i < ids.length; i += 250) parts.push(ids.slice(i, i + 250));
+      return (await Promise.all(parts.map((part) => db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + part.join(',') + ')').then((r) => r || []).catch(() => [])))).flat();
+    };
+    const [candidates, seen, nope, follows, artistFollows, likedTracks, played, likedWaves, history] = await Promise.all([
+      // With a ranking, the waves posted since it ran come too (the newest 60), so a new wave shows at once.
+      rank
+        ? Promise.all([byIds(rankIds), db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&order=created_at.desc&limit=60').then((r) => r || []).catch(() => [])])
+          .then(([ranked, newest]) => { const have = new Set(ranked.map((w) => Number(w.id))); return [...ranked, ...newest.filter((w) => !have.has(Number(w.id)))]; })
+        : db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + since + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
       viewerQ ? db.select('app_wave_views', 'select=wave_id&' + viewerQ + '&created_at=gte.' + recent + '&limit=1500').then((r) => r || []).catch(() => []) : [],
       me ? db.select('app_wave_not_interested', 'select=wave_id&account_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
       me ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me).then((r) => r || []).catch(() => []) : [],
@@ -273,6 +335,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const watched = new Set(nums(seen, 'wave_id'));
     const hidden = new Set(nums(nope, 'wave_id'));
     const fp = new Set(nums(follows, 'followee_id')); const fa = new Set(nums(artistFollows, 'artist_id'));
+    // Also the last month of the people and artists you follow, whatever their ranking.
+    let pool = candidates;
+    if (rank && (fp.size || fa.size)) {
+      const or = [fp.size ? 'and(artist_id.is.null,account_id.in.(' + [...fp].slice(0, 200).join(',') + '))' : '', fa.size ? 'artist_id.in.(' + [...fa].slice(0, 200).join(',') + ')' : ''].filter(Boolean).join(',');
+      const close = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')&created_at=gte.' + month + '&order=created_at.desc&limit=120').catch(() => [])) || [];
+      const have = new Set(pool.map((w) => Number(w.id)));
+      pool = [...pool, ...close.filter((w) => !have.has(Number(w.id)))];
+    }
     const tracksILike = new Set([...nums(likedTracks, 'item_id'), ...nums(played, 'track_id')]);
     const artistsIPlay = new Set(nums(played, 'artist_id'));
     const byId = new Map(pool.map((w) => [Number(w.id), w]));
@@ -320,7 +390,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const session = Math.max(-1.5, Math.min(1.8, (nowPeople[k] || 0) * 0.45))
         + (w.track_id ? Math.max(-0.8, Math.min(1, (nowSounds[String(w.track_id)] || 0) * 0.35)) : 0)
         + Math.max(-0.8, Math.min(1.2, tags.reduce((n, tg) => n + (nowTags[tg] || 0), 0) * 0.25));
-      return quality * 2 + Math.min(1, avgWatch) * 0.8 + fresh + newcomer + close + taste + person + less + topic + session + Math.random() * 0.45;
+      const up = Math.min(1.2, (rising.get(Number(w.id)) || 0) * 0.8);
+      return quality * 2 + Math.min(1, avgWatch) * 0.8 + fresh + newcomer + close + taste + person + less + topic + session + up + Math.random() * 0.45;
     };
     const allowed = (await visible(pool)).filter((w) => !hidden.has(Number(w.id)));
     let open = allowed.filter((w) => !skip.has(Number(w.id)));
