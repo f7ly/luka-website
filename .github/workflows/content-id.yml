@@ -1,0 +1,33 @@
+# Content ID, like TikTok's: prints the songs of the artists who have it on (once each), then listens
+# to every new wave with its own sound and links it to the song it contains. Started by the server when
+# a wave is posted, and every half hour in case one was missed.
+name: Content ID
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11,41 * * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: content-id
+  cancel-in-progress: false
+
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libchromaprint-tools ffmpeg > /dev/null
+      - run: pip install -q numpy
+      # The prints already made are kept between runs, so each song is fetched only once.
+      - uses: actions/cache@v4
+        with:
+          path: prints
+          key: content-id-prints-${{ github.run_id }}
+          restore-keys: content-id-prints-
+      - run: python3 scripts/content-id.py

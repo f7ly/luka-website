@@ -143,6 +143,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const track = wave.trackId ? catalog.byId(wave.trackId) : undefined;
+  // The song Content ID heard in the wave's own sound: shown like its sound (not played on top).
+  const heardSong = track || (wave.matchedTrackId ? catalog.byId(wave.matchedTrackId) : undefined);
   const [paused, setPaused] = useState(false);
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
@@ -245,7 +247,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         <SideButton icon="bookmark" color={wave.saved ? '#facd00' : '#fff'} label={short(wave.saves)} onPress={save} on={wave.saved} />
         <SideButton icon="arrow-redo" label={short(wave.shares) === '0' ? t('share') : short(wave.shares)} onPress={share} />
         <SideButton icon="ellipsis-horizontal" label="" onPress={more} small />
-        {track ? <Disc cover={track.cover} spinning={active && !paused} onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} /> : null}
+        {heardSong ? <Disc cover={heardSong.cover} spinning={active && !paused} onPress={() => router.push({ pathname: '/sound', params: { id: String(heardSong.id) } })} /> : null}
       </View>
 
       {/* Bottom left: name, caption, sound */}
@@ -277,14 +279,14 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             ) : null}
           </View>
         ) : null}
-        {track ? (
-          <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(track.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
+        {heardSong ? (
+          <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(heardSong.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="musical-notes" size={14} color="#fff" />
-            <T size={13} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{track.title} · {catalog.artistOf(track).name}</T>
+            <T size={13} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.title} · {catalog.artistOf(heardSong).name}</T>
           </Press>
         ) : null}
-        {track ? (
-          <Press onPress={() => router.push({ pathname: '/track/[id]', params: { id: String(track.id) } })} scaleTo={0.96} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)' }}>
+        {heardSong ? (
+          <Press onPress={() => router.push({ pathname: '/track/[id]', params: { id: String(heardSong.id) } })} scaleTo={0.96} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)' }}>
             <Icon name="play" size={12} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>
           </Press>
