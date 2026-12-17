@@ -2380,6 +2380,11 @@ export async function handleAppAdmin(request, env, url, role) {
       if (value && !/youtube\.com/.test(value)) return json({ error: 'This does not look like a cookies.txt file from YouTube.' }, 400);
       if (value.length > 200000) return json({ error: 'That file is too big.' }, 400);
       await db.upsert('app_private', [{ key: 'youtube_cookies', value, updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false });
+      // New sign-in: the songs YouTube held back for it ("confirm you're not a bot") go round again now.
+      if (value) {
+        await db.update('app_tracks', 'and=(or(media_url.is.null,media_url.eq.),or(audio_error.ilike.*not%20a%20bot*,audio_error.ilike.*sign%20in*))', { audio_tries: 0, audio_error: '' }, { returning: false }).catch(() => {});
+        await kickWorkflow(env, 'pull-audio.yml').catch(() => {});
+      }
       return json({ ok: true });
     }
     // LuKa Waves: the latest waves with their reports, for review.
