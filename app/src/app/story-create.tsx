@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -377,7 +377,9 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
     if (live.current.busy) { setStrip(false); setCaptionOn(false); return; }
     setWriting('new');
   };
-  const canMove = picked.kind !== 'text' && Boolean(layout);
+  // While a sheet or a tool is open, nothing on the story moves (a drag on the sheet stays the sheet's).
+  const sheetOpen = tray || shareOpen || moreOpen || choosing || Boolean(form) || writing !== null || drawing || trimming;
+  const canMove = picked.kind !== 'text' && Boolean(layout) && !sheetOpen;
   const L = { x: layout?.x || 0, y: layout?.y || 0, rotate: layout?.rotate || 0, w: frame.w, h: frame.h };
   const grab = () => { 'worklet'; if (!held.value) { held.value = 1; runOnJS(mediaStart)(); } };
   const letGo = () => { 'worklet'; if (!held.value) return; held.value = 0; runOnJS(mediaEnd)(mx.value, my.value, ms.value, mr.value); };
@@ -404,7 +406,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
       mr.value = r;
     })
     .onEnd(letGo);
-  const mTap = Gesture.Tap().maxDuration(350).onEnd((_e, ok) => { if (ok) runOnJS(surfaceTap)(); });
+  const mTap = Gesture.Tap().enabled(!sheetOpen).maxDuration(350).onEnd((_e, ok) => { if (ok) runOnJS(surfaceTap)(); });
   const surface = Gesture.Race(Gesture.Simultaneous(mPan, mPinch, mTurn), mTap);
   const box = placedBox(layout, frame.w, frame.h);
   const mediaLook = useAnimatedStyle(() => ({
@@ -548,7 +550,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
   const sheetTop = smallTop + frame.h * small + 14;
   const lift = smallTop - (win.height / 2 + (frame.top - win.height / 2) * small);
   const shrink = useSharedValue(0);
-  useEffect(() => { shrink.value = withSpring(choosing ? 1 : 0, { damping: 22, stiffness: 220 }); }, [choosing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { shrink.value = withTiming(choosing ? 1 : 0, { duration: 280, easing: Easing.out(Easing.cubic) }); }, [choosing]); // eslint-disable-line react-hooks/exhaustive-deps
   const shrinkLook = useAnimatedStyle(() => ({ transform: [{ translateY: lift * shrink.value }, { scale: 1 - (1 - small) * shrink.value }] as any }));
   const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
 
@@ -589,7 +591,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
         </GestureDetector>
         {overlays.map((o, i) => (writing === i ? null : (
           <Placed key={at + 'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30} rotate={o.rotate}
-            move={{ ...movingWords, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
+            move={{ ...movingWords, off: sheetOpen, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
               onMove: (p) => setOverlays((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : x))),
               onTap: () => { if (o.style !== 'emoji') setWriting(i); },
               onDrop: () => setOverlays((list) => list.filter((_, j) => j !== i)) }}>
@@ -602,7 +604,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
         </View>
         {stickers.map((s, i) => (
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1} rotate={s.rotate}
-            move={{ ...movingWords, min: 0.5, max: 2.2,
+            move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2,
               onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale, rotate: p.rotate } : x))),
               onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
