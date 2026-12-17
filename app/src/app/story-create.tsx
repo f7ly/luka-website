@@ -14,7 +14,8 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SoundPicker } from '../components/SoundPicker';
@@ -95,7 +96,6 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
     const FS = require('expo-file-system/legacy');
     const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
     // Long is fine (you choose the part to show); only a file too heavy to send is made smaller.
-    if (a.mediaType === 'video' && needsShrink({}, await sizeOf(from), Infinity)) return 'shrink';
     const dir = FS.cacheDirectory + 'story-send/';
     await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
     const uri = dir + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
@@ -147,7 +147,6 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
       const a = result.assets?.[0];
       if (result.canceled || !a) return;
       const seconds = (a.duration || 0) / 1000;
-      if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { heavyBuzz(); return; }
       onPick([{ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds }]);
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
   };
@@ -300,7 +299,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
   const [moreOpen, setMoreOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [audience, setAudience] = useState<'everyone' | 'friends'>('everyone');
-  const [labels, setLabels] = useState(false);
+  const [labels, setLabels] = useState(true);
   const [captionOn, setCaptionOn] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
@@ -322,6 +321,18 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
     try { if (track?.audioUrl) { song.loop = true; song.seekTo(0); song.play(); } else song.pause(); } catch { /* not ready */ }
   }, [track?.id, at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { song.pause(); video.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back from another app: the video (and its song) carry on where they were, not stopped.
+  const playingRef = useRef({ kind: picked.kind, track: Boolean(track?.audioUrl) });
+  playingRef.current = { kind: picked.kind, track: Boolean(track?.audioUrl) };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      setTimeout(() => {
+        try { if (playingRef.current.kind === 'video') video.play(); if (playingRef.current.track) song.play(); } catch { /* gone */ }
+      }, 150);
+    });
+    return () => sub.remove();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A still from each video for its cover (shown while it loads, and checked before it's public).
   useEffect(() => {
     // Switching between several: the player takes the new video (and plays it), or rests on a photo.
@@ -614,7 +625,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
             </View>
             {/* A song to try, like Instagram's suggested audio. */}
             {showSuggestion && suggestion ? (
-              <View style={{ position: 'absolute', top: 12, alignSelf: 'center', alignItems: 'center', gap: 3, maxWidth: frame.w - 150 }}>
+              <View pointerEvents="box-none" style={{ position: 'absolute', top: 12, alignSelf: 'center', alignItems: 'center', gap: 3, maxWidth: frame.w - 150 }}>
                 <View style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.45)' }}>
                   <Press onPress={() => pickSong(suggestion)} scaleTo={0.95} style={{ flexDirection: dir, alignItems: 'center', gap: 6, flexShrink: 1 }} accessibilityLabel={t('suggestedAudio')}>
                     {suggestion.cover ? <Image source={{ uri: suggestion.cover }} style={{ width: 22, height: 22, borderRadius: 4 }} /> : <Icon name="musical-notes" size={16} color="#fff" />}
@@ -626,7 +637,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
               </View>
             ) : null}
             {/* The tools down the side; the arrow shows their names. */}
-            <View style={{ position: 'absolute', top: 10, [rtl ? 'left' : 'right']: 10, gap: 10, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
+            <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, [rtl ? 'left' : 'right']: 10, gap: 10, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
               {tools.filter(Boolean).map((x) => x && (
                 <Press key={x.key} onPress={x.on} hitSlop={4} scaleTo={0.9} accessibilityLabel={x.label} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
                   {labels ? <T weight="bold" size={14} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{x.label}</T> : null}
@@ -643,7 +654,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
         ) : null}
         {/* Choosing the background: Cancel puts it back as it was. */}
         {backMode ? (
-          <View style={{ position: 'absolute', top: 12, left: 14, right: 14, flexDirection: dir, alignItems: 'center' }}>
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: 12, left: 14, right: 14, flexDirection: dir, alignItems: 'center' }}>
             <Press onPress={() => { setLayout(backMode); setBackMode(null); }} hitSlop={10}><T size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
             <T weight="bold" size={16} style={{ color: '#fff', flex: 1, textAlign: 'center' }}>{t('backgroundWord')}</T>
             <Press onPress={() => setBackMode(null)} hitSlop={10}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('done')}</T></Press>
@@ -687,13 +698,21 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
 
       {/* A caption under the picture's words, like Instagram's. */}
       {chrome && !strip ? (
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }}>
-          <View style={{ marginBottom: captionOn ? 10 : win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 12), paddingHorizontal: 16, alignItems: 'center' }}>
-            <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor="rgba(255,255,255,0.85)"
+        <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }}>
+          {/* Like Instagram: "Add a caption…" on the story; tapped, a bar with your picture rides on the keyboard. */}
+          {captionOn ? <Pressable onPress={() => require('react-native').Keyboard.dismiss()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
+          <View pointerEvents="box-none" style={captionOn
+            ? { flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#1c1c1e', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
+            : { marginBottom: win.height - (frame.top + frame.h) + (items.length > 1 ? 70 : 12), paddingHorizontal: 16, alignItems: 'center' }}>
+            {captionOn ? <Avatar name={me.name} uri={me.avatar || undefined} size={32} /> : null}
+            <TextInput value={caption} onChangeText={setCaption} onFocus={() => setCaptionOn(true)} onBlur={() => setCaptionOn(false)} placeholder={t('addCaption')} placeholderTextColor={captionOn ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.85)'}
               maxLength={300} returnKeyType="done" blurOnSubmit
-              style={{ minWidth: 160, maxWidth: frame.w - 32, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', color: '#fff', fontSize: 15, textAlign: 'center' }} />
+              style={captionOn
+                ? { flex: 1, minHeight: 40, paddingHorizontal: 4, color: '#fff', fontSize: 16, textAlign: rtl ? 'right' : 'left' }
+                : { minWidth: 160, maxWidth: frame.w - 32, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', color: '#fff', fontSize: 15, textAlign: 'center' }} />
+            {captionOn ? <Press onPress={() => require('react-native').Keyboard.dismiss()} hitSlop={8}><T weight="bold" size={15} style={{ color: '#3797f0' }}>{t('done')}</T></Press> : null}
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardSpace>
       ) : null}
 
       {/* Under the story: who sees it, and the arrow; or, while choosing the background, the choices. */}

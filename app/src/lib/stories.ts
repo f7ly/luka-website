@@ -104,18 +104,45 @@ type NewStory = {
   overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends'; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
+// A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it).
+const ONE_FILE = 48 * 1024 * 1024;
+const PIECE = 40 * 1024 * 1024;
+async function bytesOf(uri?: string) {
+  if (Platform.OS === 'web' || !uri || !/^file:/.test(uri)) return 0;
+  try { return Number((await require('expo-file-system/legacy').getInfoAsync(uri, { size: true }))?.size) || 0; } catch { return 0; }
+}
+/** Sends the file in pieces, one at a time: each is cut into a small file, sent, then thrown away. */
+async function putInPieces(uri: string, slots: { url: string }[]) {
+  const FS = require('expo-file-system');
+  const handle = new FS.File(uri).open();
+  try {
+    for (let i = 0; i < slots.length; i++) {
+      const bytes: Uint8Array = typeof handle.readBytes === 'function' ? await handle.readBytes(PIECE) : handle.readBytesSync(PIECE);
+      const piece = new FS.File(FS.Paths.cache, 'story-piece-' + Date.now() + '-' + i);
+      try {
+        piece.create({ overwrite: true });
+        await piece.write(bytes);
+        await put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as any, () => {});
+      } finally { try { piece.delete(); } catch { /* gone */ } }
+    }
+  } finally { try { handle.close(); } catch { /* closed */ } }
+}
+
 export async function postStory(story: NewStory, token: string | null) {
   posting = 'up'; changed();
   try {
     type Slot = { url: string; path: string };
-    const slots = await api<{ video: Slot; poster: Slot; drawing?: Slot | null }>('/api/app/w/upload', { method: 'POST', body: { ext: story.ext, more: 0, drawing: Boolean(story.drawing) }, token });
+    const size = await bytesOf(story.main.uri);
+    const parts = size > ONE_FILE ? Math.ceil(size / PIECE) : 0;
+    const slots = await api<{ video: Slot; poster: Slot; drawing?: Slot | null; parts?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: story.ext, more: 0, drawing: Boolean(story.drawing), parts }, token });
+    if (parts && (slots.parts?.length || 0) < parts) throw new Error('too big');
     await Promise.all([
-      put(slots.video.url, story.main, () => {}),
+      parts ? putInPieces(story.main.uri!, slots.parts!) : put(slots.video.url, story.main, () => {}),
       story.poster ? put(slots.poster.url, story.poster, () => {}) : Promise.resolve(),
       story.drawing && slots.drawing ? put(slots.drawing.url, story.drawing, () => {}) : Promise.resolve(),
     ]);
     await api('/api/app/w/stories', { method: 'POST', token, body: {
-      media: slots.video.path, poster: story.poster ? slots.poster.path : '', duration: story.duration,
+      media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
       overlays: story.overlays, stickers: story.stickers, audience: story.audience, videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
     } });

@@ -10,7 +10,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, PanResponder, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, Linking, PanResponder, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
@@ -144,6 +145,15 @@ export default function StoryScreen() {
       }
     } catch { /* the media is being swapped */ }
   }, [stopped, story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back from another app: it plays on.
+  const stoppedRef = useRef(stopped); stoppedRef.current = stopped;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || stoppedRef.current || !story) return;
+      setTimeout(() => { try { if (story.kind === 'video') video.play(); if (track?.audioUrl) sound.play(); } catch { /* gone */ } }, 150);
+    });
+    return () => sub.remove();
+  }, [story?.id, track?.audioUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   // Holding: the bars and buttons step aside so the picture is all there is.
   useEffect(() => { chromeOn.value = withTiming(held ? 0 : 1, { duration: held ? 260 : 160 }); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -396,7 +406,7 @@ export default function StoryScreen() {
         </Animated.View>
 
         {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chrome]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
               {story.mine ? (
@@ -425,12 +435,12 @@ export default function StoryScreen() {
               {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('send')}</T></Press> : null}
             </View>
           </Animated.View>
-        </KeyboardAvoidingView>
+        </KeyboardSpace>
       </Animated.View>
 
       {/* Answering their question sticker. */}
       {asking ? (
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: 30 }}>
+        <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: 30 }}>
           <Press onPress={() => { setAsking(null); setAnswer(''); }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
           <Animated.View entering={ZoomIn.duration(180)} style={{ borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden' }}>
             <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12, alignItems: 'center', gap: 8 }}>
@@ -443,7 +453,7 @@ export default function StoryScreen() {
               <T weight="bold" size={15} style={{ color: '#fff' }}>{t('send')}</T>
             </Press>
           </Animated.View>
-        </KeyboardAvoidingView>
+        </KeyboardSpace>
       ) : null}
 
       <DragSheet visible={highlightsOpen} onClose={() => setHighlightsOpen(false)}>
