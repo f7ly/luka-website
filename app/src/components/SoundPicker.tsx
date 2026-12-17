@@ -72,6 +72,9 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
   const top = topValue || ownTop;
   const from = useSharedValue(0);
   const [shown, setShown] = useState(open);
+  // The list fills in once the sheet has slid up, so the slide stays smooth.
+  const [settled, setSettled] = useState(inlineTop === undefined);
+  useEffect(() => { if (inlineTop === undefined) return; if (!open) { setSettled(false); return; } const id = setTimeout(() => setSettled(true), 320); return () => clearTimeout(id); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const glide = { duration: 300, easing: Easing.out(Easing.cubic) };
   useEffect(() => {
     if (inlineTop === undefined) return;
@@ -118,7 +121,7 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
           {!data && tab === 'hot' ? <ActivityIndicator color={colors.muted} style={{ marginTop: 24 }} /> : !rows.length ? (
             <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{tab === 'saved' ? t('noSavedSounds') : t('nothingYet')}</T>
-          ) : rows.map((x) => {
+          ) : rows.slice(0, settled ? undefined : 7).map((x) => {
             const on = hearing === x.id || selected === x.id;
             const sounding = quiet ? selected === x.id && playing : hearing === x.id;
             const count = Number(data?.counts?.[String(x.id)] || 0);

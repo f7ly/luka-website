@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -299,7 +299,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
   const [moreOpen, setMoreOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [audience, setAudience] = useState<'everyone' | 'friends'>('everyone');
-  const [labels, setLabels] = useState(true);
+  const [labels, setLabels] = useState(false);
   const [captionOn, setCaptionOn] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
@@ -534,12 +534,12 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
     { key: 'text', label: t('textWord'), node: <T weight="bold" size={17} style={{ color: '#fff' }}>Aa</T>, on: () => setWriting('new') },
     { key: 'stickers', label: t('stickersWord'), icon: 'happy-outline', on: () => setTray(true) },
     { key: 'music', label: t('musicWord'), icon: 'musical-notes-outline', on: () => setChoosing(true) },
-    { key: 'effects', label: t('effectsWord'), icon: 'color-filter-outline', on: () => setStrip(!strip) },
+    { key: 'effects', label: t('effectsWord'), icon: 'sparkles-outline', on: () => setStrip(!strip) },
+    picked.kind === 'video' ? { key: 'sound', label: muted ? t('soundOffWord') : t('soundOnWord'), icon: muted ? 'volume-mute-outline' : 'volume-high-outline', on: () => setMuted(!muted) } : null,
     media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) },
     { key: 'draw', label: t('drawWord'), icon: 'brush-outline', on: () => setDrawing(true) },
     { key: 'mention', label: t('mentionWord'), icon: 'at', on: () => setForm({ kind: 'mention', index: null }) },
     picked.kind === 'video' && picked.duration > 1.5 ? { key: 'trim', label: t('trimWord'), icon: 'cut-outline', on: () => setTrimming(true) } : null,
-    picked.kind === 'video' ? { key: 'sound', label: muted ? t('soundOffWord') : t('soundOnWord'), icon: muted ? 'volume-mute-outline' : 'volume-high-outline', on: () => setMuted(!muted) } : null,
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
@@ -650,17 +650,19 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
                 <T size={11} style={{ color: 'rgba(255,255,255,0.8)', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{t('suggestedAudio')}</T>
               </View>
             ) : null}
-            {/* The tools down the side; the arrow shows their names. */}
-            <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, [rtl ? 'left' : 'right']: 10, gap: 10, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
-              {tools.filter(Boolean).map((x) => x && (
-                <Press key={x.key} onPress={x.on} hitSlop={4} scaleTo={0.9} accessibilityLabel={x.label} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
-                  {labels ? <T weight="bold" size={14} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>{x.label}</T> : null}
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: x.key === 'effects' && strip ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>
-                    {x.node || <Icon name={x.icon} size={22} color={x.key === 'effects' && strip ? '#000' : '#fff'} />}
-                  </View>
-                </Press>
+            {/* The tools down the side, like Instagram: the main five; the arrow opens the rest, with names. */}
+            <View pointerEvents="box-none" style={{ position: 'absolute', top: 6, [rtl ? 'left' : 'right']: 8, gap: 2, alignItems: rtl ? 'flex-start' : 'flex-end' }}>
+              {tools.filter(Boolean).slice(0, labels ? undefined : 5).map((x, i) => x && (
+                <Animated.View key={x.key} entering={i >= 5 ? FadeInUp.duration(180).delay((i - 5) * 25) : undefined} exiting={i >= 5 ? FadeOut.duration(120) : undefined}>
+                  <Press onPress={x.on} hitSlop={4} scaleTo={0.88} accessibilityLabel={x.label} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingVertical: 5 }}>
+                    {labels ? <Animated.View entering={FadeIn.duration(160)}><T weight="bold" size={13} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4 }}>{x.label}</T></Animated.View> : null}
+                    <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: x.key === 'effects' && strip ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } }}>
+                      {x.node || <Icon name={x.icon} size={25} color={x.key === 'effects' && strip ? '#000' : '#fff'} />}
+                    </View>
+                  </Press>
+                </Animated.View>
               ))}
-              <Press onPress={() => setLabels(!labels)} hitSlop={6} accessibilityLabel={t('more')} style={{ width: 40, alignItems: 'center' }}>
+              <Press onPress={() => setLabels(!labels)} hitSlop={8} accessibilityLabel={t('more')} style={{ width: 38, height: 30, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={labels ? 'chevron-up' : 'chevron-down'} size={22} color="#fff" />
               </Press>
             </View>
