@@ -116,7 +116,8 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
   const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
   const [group, setGroup] = useState(() => (recent.length ? 'recent' : 'people'));
   const [shown, setShown] = useState(96);
-  useEffect(() => { setShown(96); const id = setTimeout(() => setShown(10000), 60); return () => clearTimeout(id); }, [group, visible]);
+  // The rest of the emoji come in once the sheet has finished sliding up (so the slide stays smooth).
+  useEffect(() => { setShown(48); const id = setTimeout(() => setShown(10000), visible ? 420 : 60); return () => clearTimeout(id); }, [group, visible]);
   useEffect(() => { if (!visible) setQ(''); }, [visible]);
   const pickEmoji = (e: string) => {
     const next = [e, ...recent.filter((x) => x !== e)].slice(0, 32);

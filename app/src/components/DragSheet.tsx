@@ -2,9 +2,10 @@
 // half, a drag up opens it to the full screen (solid, the whole list scrolls), a drag down or a tap
 // outside closes it. The dark behind it fades in on its own; only the card slides.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, PanResponder, Platform, Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Modal, Platform, Pressable, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, Extrapolation } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Glass } from './ui';
@@ -18,11 +19,9 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
   const [mounted, setMounted] = useState(visible);
   const [full, setFull] = useState(false);
   const fullRef = useRef(false);
-  const atTop = useRef(true);
   const [contentHeight, setContentHeight] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
   const top = useSharedValue(H);
-  const start = useRef(0);
 
   const FULL = insets.top + 6;
   const GAP = 10;
@@ -62,35 +61,39 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
     top.value = withSpring(where === 'full' ? g.FULL : g.HALF, SNAP);
   };
 
-  const pan = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    // Vertical drags belong to the sheet, except while the full list is scrolled down (then the list
-    // scrolls, and a pull down at its top moves the sheet again).
-    onMoveShouldSetPanResponderCapture: (_, g) => {
-      if (Math.abs(g.dy) < 6 || Math.abs(g.dy) < Math.abs(g.dx)) return false;
-      if (!fullRef.current) return true;
-      return atTop.current && g.dy > 0;
-    },
-    onPanResponderGrant: () => { start.current = top.value; },
-    onPanResponderMove: (_, g) => {
-      const { FULL: f, H: h } = geometry.current;
-      let next = start.current + g.dy;
-      // Past the top it pulls back (a little give, like iOS).
-      if (next < f) next = f - Math.sqrt(f - next) * 3;
-      top.value = Math.min(h, next);
-    },
-    onPanResponderRelease: (_, g) => {
-      const { HALF: half, FULL: f } = geometry.current;
-      const now = top.value;
-      if (g.vy > 1.1 || now > half + 110) return snapTo('close');
-      if (fullRef.current) return snapTo(g.vy > 0.5 || now > f + (half - f) * 0.45 ? 'half' : 'full');
-      if (canGrowRef.current && (g.vy < -0.45 || now < half - (half - f) * 0.3)) return snapTo('full');
-      return snapTo('half');
-    },
-    onPanResponderTerminate: () => snapTo(fullRef.current ? 'full' : 'half'),
-  })).current;
-  const canGrowRef = useRef(canGrow);
-  canGrowRef.current = canGrow;
+  // The finger moves the card on the UI thread (no lag): anywhere on it while it's half open; when it's
+  // full, the list scrolls and a pull down from the list's top moves the card again.
+  const scrollY = useSharedValue(0);
+  const isFull = useSharedValue(0);
+  const from = useSharedValue(0);
+  const moving = useSharedValue(0);
+  useEffect(() => { isFull.value = full ? 1 : 0; }, [full]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settle = (where: 'half' | 'full' | 'close') => snapTo(where);
+  const listGesture = Gesture.Native();
+  const drag = Gesture.Pan()
+    .activeOffsetY([-6, 6]).failOffsetX([-16, 16])
+    .simultaneousWithExternalGesture(listGesture)
+    .onStart(() => { moving.value = 0; })
+    .onUpdate((e) => {
+      if (!moving.value) {
+        // Full and the list scrolled (or pushed up): the list's to move, not the card.
+        if (isFull.value && (scrollY.value > 1 || e.translationY < 0)) return;
+        moving.value = 1;
+        from.value = top.value - e.translationY;
+      }
+      let next = from.value + e.translationY;
+      if (next < FULL) next = FULL - Math.sqrt(FULL - next) * 3;
+      top.value = Math.min(H, next);
+    })
+    .onEnd((e) => {
+      if (!moving.value) return;
+      moving.value = 0;
+      const v = e.velocityY, now = top.value;
+      if (v > 1100 || now > HALF + 110) { runOnJS(settle)('close'); return; }
+      if (isFull.value) { runOnJS(settle)(v > 500 || now > FULL + (HALF - FULL) * 0.45 ? 'half' : 'full'); return; }
+      if (canGrow && (v < -450 || now < HALF - (HALF - FULL) * 0.3)) { runOnJS(settle)('full'); return; }
+      runOnJS(settle)('half');
+    });
 
   const sheet = useAnimatedStyle(() => {
     // 0 at half, 1 at full: the card loses its side gaps and turns solid.
@@ -101,29 +104,36 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
   const solid = useAnimatedStyle(() => ({ opacity: interpolate(top.value, [HALF, FULL], [0, 1], Extrapolation.CLAMP) }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(top.value, [H, HALF], [0, 1], Extrapolation.CLAMP) }));
 
+  const onList = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
   if (!mounted) return null;
   const measure = (e: LayoutChangeEvent) => { const h = Math.round(e.nativeEvent.layout.height); if (Math.abs(h - contentHeight) > 4) setContentHeight(h); };
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }, shade]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" />
       </Animated.View>
-      <Animated.View {...pan.panHandlers} style={[{ position: 'absolute' }, sheet]}>
+      <GestureDetector gesture={drag}>
+      <Animated.View style={[{ position: 'absolute' }, sheet]}>
         <Glass radius={30} intensity={70} style={{ flex: 1, overflow: 'hidden' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.dark ? '#2a2a2c' : '#f2f2f4' }, solid]} />
           <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 9 }} />
           <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (Math.abs(h - headerHeight) > 2) setHeaderHeight(h); }}>{header}</View>
-          <ScrollView
-            scrollEnabled={full}
-            bounces={full}
-            onScroll={(e) => { atTop.current = e.nativeEvent.contentOffset.y <= 1; }}
-            scrollEventThrottle={16}
-            contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
-          >
-            <View onLayout={measure}>{children}</View>
-          </ScrollView>
+          <GestureDetector gesture={listGesture}>
+            <Animated.ScrollView
+              scrollEnabled={full}
+              bounces={false}
+              onScroll={onList}
+              scrollEventThrottle={16}
+              contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
+            >
+              <View onLayout={measure}>{children}</View>
+            </Animated.ScrollView>
+          </GestureDetector>
         </Glass>
       </Animated.View>
+      </GestureDetector>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
