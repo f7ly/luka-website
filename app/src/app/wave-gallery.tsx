@@ -91,8 +91,6 @@ export default function WaveGallery() {
         const uri = String(info.localUri || a.uri).split('#')[0];
         if (a.mediaType === 'video') {
           // Sharper than 1080p or too heavy to go up as it is: converted by the phone first.
-          const size = await sizeOf(uri);
-          if (size > UPLOAD_LIMIT) { heavyBuzz(); setHeavy((h) => ({ ...h, [a.id]: true })); setChosen((c) => c.filter((x) => x.id !== a.id)); setBusy(false); return; }
           if ((a.duration || 0) > MAX_WAVE_SECONDS + 1) { setBusy(false); throughTrimmer('long'); return; }
           media.push({ uri, type: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
         } else {

@@ -79,11 +79,11 @@ def main():
             with tempfile.TemporaryDirectory() as work:
                 try:
                     length = shrink(job, work)
-                    call('/bigvideo/done', {'id': job['id'], 'ok': True, 'path': job['out']['path'], 'duration': length})
-                    print('story', job['id'], 'ready', round(length, 1), 's')
+                    call('/bigvideo/done', {'kind': job.get('kind', 'story'), 'id': job['id'], 'ok': True, 'path': job['out']['path'], 'duration': length})
+                    print(job.get('kind'), job['id'], 'ready', round(length, 1), 's')
                 except Exception as problem:  # noqa: BLE001
-                    print('story', job['id'], 'failed:', problem, file=sys.stderr)
-                    call('/bigvideo/done', {'id': job['id'], 'ok': False})
+                    print(job.get('kind'), job['id'], 'failed:', problem, file=sys.stderr)
+                    call('/bigvideo/done', {'kind': job.get('kind', 'story'), 'id': job['id'], 'ok': False})
 
 
 if __name__ == '__main__':

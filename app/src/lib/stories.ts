@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 import { keepAhead } from './mediaCache';
-import { put, type File } from './waveUpload';
+import { ONE_FILE, PIECE, put, putInPieces, type File } from './waveUpload';
 import type { Overlay } from './waveDraft';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 
@@ -104,28 +104,9 @@ type NewStory = {
   overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends'; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
-// A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it).
-const ONE_FILE = 48 * 1024 * 1024;
-const PIECE = 40 * 1024 * 1024;
 async function bytesOf(uri?: string) {
   if (Platform.OS === 'web' || !uri || !/^file:/.test(uri)) return 0;
   try { return Number((await require('expo-file-system/legacy').getInfoAsync(uri, { size: true }))?.size) || 0; } catch { return 0; }
-}
-/** Sends the file in pieces, one at a time: each is cut into a small file, sent, then thrown away. */
-async function putInPieces(uri: string, slots: { url: string }[]) {
-  const FS = require('expo-file-system');
-  const handle = new FS.File(uri).open();
-  try {
-    for (let i = 0; i < slots.length; i++) {
-      const bytes: Uint8Array = typeof handle.readBytes === 'function' ? await handle.readBytes(PIECE) : handle.readBytesSync(PIECE);
-      const piece = new FS.File(FS.Paths.cache, 'story-piece-' + Date.now() + '-' + i);
-      try {
-        piece.create({ overwrite: true });
-        await piece.write(bytes);
-        await put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as any, () => {});
-      } finally { try { piece.delete(); } catch { /* gone */ } }
-    }
-  } finally { try { handle.close(); } catch { /* closed */ } }
 }
 
 export async function postStory(story: NewStory, token: string | null) {

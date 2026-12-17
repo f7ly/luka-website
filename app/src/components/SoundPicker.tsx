@@ -4,6 +4,7 @@
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -16,7 +17,7 @@ type Tab = 'hot' | 'foryou' | 'saved' | 'recent';
 
 /** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
  *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
-export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle }: { open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
+export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle, inlineTop }: { /** Shown in the screen from this height down (no dark cover), like Instagram's story music. */ inlineTop?: number; open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -63,10 +64,8 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
     saveSound(x.id, on, account.token);
   };
   const tabs: [Tab, string][] = [['hot', t('soundsHot')], ['foryou', t('forYou')], ['saved', t('soundsSaved')], ['recent', t('soundsRecent')]];
-  return (
-    <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={{ flex: 1 }} onPress={onClose} />
-      <View style={{ height: '64%', backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>
+  const content = (
+    <>
         <View style={{ alignItems: 'center', paddingTop: 8 }}><View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.faint }} /></View>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 14 }}>
           <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.raised }}>
@@ -110,7 +109,17 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
             );
           })}
         </ScrollView>
-      </View>
+    </>
+  );
+  if (inlineTop !== undefined) {
+    return open ? (
+      <Animated.View entering={SlideInDown.springify().damping(22).stiffness(220)} exiting={SlideOutDown.duration(200)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: inlineTop, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>{content}</Animated.View>
+    ) : null;
+  }
+  return (
+    <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={{ flex: 1 }} onPress={onClose} />
+      <View style={{ height: '64%', backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>{content}</View>
     </Modal>
   );
 }
