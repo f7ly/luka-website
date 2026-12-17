@@ -111,7 +111,18 @@ export default function StoryScreen() {
   const goPrev = () => {
     if (si > 0) { setSi(si - 1); return; }
     if (gi > 0) { setGi(gi - 1); setSi(0); return; }
-    progress.value = 0; run();
+    restart();
+  };
+  // The first story again (a tap on the near side): the bar and the video both from the start.
+  const restart = () => {
+    cancelAnimation(progress);
+    progress.value = 0;
+    endedFor.current = 0;
+    try {
+      if (story?.kind === 'video') { video.currentTime = part?.from || 0; if (!stoppedRef.current) video.play(); }
+      if (track?.audioUrl) sound.seekTo(story?.soundStart || 0);
+    } catch { /* not ready */ }
+    if (!stoppedRef.current) run();
   };
   const nextGroup = () => { if (gi < list.length - 1) { setGi(gi + 1); setSi(firstUnseen(list[gi + 1])); } else close(); };
   const prevGroup = () => { if (gi > 0) { setGi(gi - 1); setSi(0); } };
@@ -121,7 +132,7 @@ export default function StoryScreen() {
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
-  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0; });
+  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; });
   const status = useEvent(video, 'statusChange', { status: video.status } as any);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The app's own music waits while stories play, and comes back after.
@@ -131,7 +142,7 @@ export default function StoryScreen() {
     return () => { if (was) player.toggle(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { endedFor.current = 0; progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
   // Starts at the chosen part's beginning.
   useEffect(() => { if (part && status?.status === 'readyToPlay') { try { video.currentTime = part.from; } catch { /* not ready */ } } }, [story?.id, status?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -152,10 +163,30 @@ export default function StoryScreen() {
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
 
+  const endedFor = useRef(0);
+  const endOnce = () => { if (!story || endedFor.current === story.id) return; endedFor.current = story.id; finished(); };
   const run = () => {
     const left = Math.max(50, (1 - progress.value) * length * 1000);
-    progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(finished)(); });
+    progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(endOnce)(); });
   };
+  // A video drives its own bar (where it really is, so the two never drift apart, and a replay starts
+  // both from the beginning); it moves on when the part chosen (or the video) ends.
+  useEffect(() => {
+    if (story?.kind !== 'video') return;
+    endedFor.current = 0;
+    const from = part?.from || 0;
+    const to = part?.to;
+    const tick = video.addListener('timeUpdate', ({ currentTime }: { currentTime: number }) => {
+      if (stoppedRef.current) return;
+      let full = length;
+      try { if (!to && video.duration > 0) full = video.duration - from; } catch { /* not known yet */ }
+      const at = Math.max(0, Math.min(1, (currentTime - from) / Math.max(0.5, full)));
+      progress.value = withTiming(at, { duration: 110, easing: Easing.linear });
+      if (to && currentTime >= to - 0.08) endOnce();
+    });
+    const end = video.addListener('playToEnd', () => endOnce());
+    return () => { tick.remove(); end.remove(); };
+  }, [story?.id, length]); // eslint-disable-line react-hooks/exhaustive-deps
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
   const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu;
@@ -278,7 +309,17 @@ export default function StoryScreen() {
   const rowOffset = Math.max(0, rowLeft(si) + THUMB.w / 2 - width / 2);
   const thumbCenter = rtl ? width - (rowLeft(si) + THUMB.w / 2) : rowLeft(si) + THUMB.w / 2 - rowOffset;
   const vp = useSharedValue(0);
-  useEffect(() => { vp.value = withTiming(viewersOpen ? 1 : 0, { duration: viewersOpen ? 320 : 260, easing: Easing.out(Easing.cubic) }); }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { vp.value = viewersOpen ? withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }) : 0; }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Closing: the story grows back out of its place (a pull down does it too, following the finger).
+  const shutViewers = () => setViewersOpen(false);
+  const closeViewers = () => { vp.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(shutViewers)(); }); };
+  const viewersDrag = Gesture.Pan().activeOffsetY([-9999, 12]).failOffsetX([-20, 20])
+    .onUpdate((e) => { vp.value = Math.max(0, Math.min(1, 1 - Math.max(0, e.translationY) / 420)); })
+    .onEnd((e) => {
+      if (e.translationY > 120 || e.velocityY > 800) vp.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(shutViewers)(); });
+      else vp.value = withTiming(1, { duration: 200 });
+    });
+  const viewersLook = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (vp.value - 0.6) / 0.4)) }));
   const thumbLook = useAnimatedStyle(() => {
     const k = 1 - (1 - THUMB.w / frame.w) * vp.value;
     const ty = (THUMB.top - (height / 2 + (frame.top - height / 2) * (THUMB.w / frame.w))) * vp.value;
@@ -659,7 +700,7 @@ export default function StoryScreen() {
       ) : null}
 
       {/* Your story's likes float up from Activity, like Instagram's. */}
-      {story.mine && (story.likes || 0) > 0 && !viewersOpen ? <FloatingHearts key={'h' + story.id} count={story.likes || 0} left={rtl ? width - 52 : 22} bottom={below - STORY_BAR / 2 - 4} /> : null}
+      {story.mine && (story.likes || 0) > 0 && !viewersOpen ? <FloatingHearts key={'h' + story.id} count={Math.max(story.likes || 0, Math.min(8, (story.likes || 0) * 2))} faces={story.likers || []} left={rtl ? width - 52 : 22} bottom={below - STORY_BAR / 2 - 4} /> : null}
       {ownMenu ? (
         <>
           <Press onPress={() => setOwnMenu(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
@@ -718,10 +759,12 @@ export default function StoryScreen() {
       {/* Who saw it, like Instagram's: your stories along the top (each with its count), the one
           chosen bigger; then its replies and the people who saw it. */}
       {viewersOpen ? (
-        <Animated.View entering={FadeIn.delay(230).duration(140)} exiting={FadeOut.duration(110)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
+        <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, viewersLook]}>
+          <GestureDetector gesture={viewersDrag}>
+          <View collapsable={false}>
           <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
             <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); }} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
-            <Press onPress={() => { setViewersOpen(false); setViewers(null); }} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+            <Press onPress={closeViewers} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
           </View>
           <ScrollView horizontal style={{ flexGrow: 0 }} contentOffset={{ x: rtl ? 0 : rowOffset, y: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, alignItems: 'center', flexDirection: dir }}>
             {group.stories.map((s, i) => {
@@ -747,6 +790,8 @@ export default function StoryScreen() {
               <Icon name="camera-outline" size={30} color="#fff" />
             </Press>
           </ScrollView>
+          </View>
+          </GestureDetector>
           <View style={{ flex: 1, backgroundColor: '#1c1c1e' }}>
             <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: 'rgba(255,255,255,0.12)' }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: '#fff' }}>
