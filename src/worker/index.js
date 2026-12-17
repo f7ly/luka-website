@@ -1965,6 +1965,9 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); return; }
+    // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
+    // (Two quick calls, so they always go out, even when the heavier work below runs out of time.)
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')]).catch(() => {}));
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).
@@ -1973,6 +1976,7 @@ export default {
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(cleanStories(createSupabase(env), createSupabaseStorage(env)).catch(() => {}));
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
-    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml'), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));
+    // New songs found here are pulled by the next puller (it carries on while songs are waiting).
+    else ctx.waitUntil(syncAllArtists(env).catch(() => {}).finally(() => Promise.all([startAudioPuller(env), spotifyRound(env).catch(() => {}), extrasRound(env, createSupabase(env)).catch(() => {})])));
   }
 };
