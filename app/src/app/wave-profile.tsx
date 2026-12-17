@@ -21,6 +21,7 @@ import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
 import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
+import { StoryHighlights } from '../components/StoryHighlights';
 
 type Profile = {
   author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
@@ -184,6 +185,10 @@ export default function WaveProfile() {
                   <Icon name="add" size={18} /><T weight="bold" size={14}>{t('addBio')}</T>
                 </Press>
               ) : null}
+              {/* Your story archive (only you see it). */}
+              <Press onPress={() => router.push('/story-archive')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }} accessibilityLabel={t('storyArchive')}>
+                <Icon name="time-outline" size={17} /><T weight="bold" size={14}>{t('archiveWord')}</T>
+              </Press>
             </>
           ) : data?.blocked ? (
             // Blocked: no follow or message; the one who blocked can unblock here.
@@ -209,7 +214,9 @@ export default function WaveProfile() {
           )}
         </View>
 
-        <View style={{ flexDirection: dir, marginTop: 18, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
+        {/* Highlights: stories kept on the profile. */}
+        {id ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
+        <View style={{ flexDirection: dir, marginTop: 10, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
           {tabs.map(([k, icon]) => (
             <Press key={k} onPress={() => setTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
               <Icon name={icon} size={22} color={tab === k ? colors.text : colors.muted} />

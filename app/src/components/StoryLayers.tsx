@@ -28,6 +28,7 @@ export type StorySticker = At & (
   | { type: 'place'; place: string }
   | { type: 'music'; trackId: number }
   | { type: 'countdown'; title: string; at: string }
+  | { type: 'wave'; waveId: number; cover?: string; by?: string }
 );
 
 /** Where the picture sits in a story and what's behind it (like Instagram): filling the frame or
@@ -115,6 +116,20 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
     );
   }
   if (s.type === 'countdown') return <CountdownLook s={s} k={k} />;
+  if (s.type === 'wave') {
+    // A wave shared to the story: its cover as a card (tap to watch it), with who made it.
+    return (
+      <Press disabled={!onOpen} onPress={onOpen} scaleTo={0.97} style={{ width: f(190), borderRadius: f(16), overflow: 'hidden', backgroundColor: '#111', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: f(12) }}>
+        <View style={{ width: '100%', aspectRatio: 9 / 16, backgroundColor: '#222' }}>
+          {s.cover ? <Image source={{ uri: s.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+          <View style={{ position: 'absolute', top: f(8), left: f(8), width: f(26), height: f(26), borderRadius: f(13), backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="play" size={f(13)} color="#fff" />
+          </View>
+        </View>
+        {s.by ? <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(13), color: '#fff', padding: f(8) }}>@{s.by}</T> : null}
+      </Press>
+    );
+  }
   if (s.type === 'music') {
     // The song's card: its cover, name and artist (tap it to open the song).
     const tr = catalog.byId(s.trackId);

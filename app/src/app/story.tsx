@@ -10,7 +10,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, PanResponder, Platform, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, PanResponder, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
@@ -24,7 +24,7 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
-import { deleteStory, fetchAhead, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
+import { changeHighlight, deleteStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
@@ -60,6 +60,7 @@ export default function StoryScreen() {
   const [typing, setTyping] = useState(false);
   const [ready, setReady] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
+  const [highlightsOpen, setHighlightsOpen] = useState(false);
   const [viewers, setViewers] = useState<{ count: number; likes: number; people: Viewer[] } | null>(null);
   const [reply, setReply] = useState('');
   const [asking, setAsking] = useState<{ sticker: number; prompt: string } | null>(null);
@@ -128,7 +129,7 @@ export default function StoryScreen() {
     const left = Math.max(50, (1 - progress.value) * length * 1000);
     progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(finished)(); });
   };
-  const stopped = held || typing || viewersOpen || !ready || Boolean(asking) || menu;
+  const stopped = held || typing || viewersOpen || highlightsOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
     try {
@@ -187,6 +188,25 @@ export default function StoryScreen() {
     setViewersOpen(true);
     api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${story.id}/viewers`, { token: account.token }).then(setViewers).catch(() => setViewers({ count: 0, likes: 0, people: [] }));
   };
+  const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
+  const openHighlights = () => {
+    setHighlightsOpen(true);
+    const asArtist = account.asArtist && account.listener?.artist;
+    highlightsOf(asArtist ? 'artist' : 'person', Number(asArtist ? account.listener?.artist?.id : account.listener?.id), account.token).then(setMyHighlights);
+  };
+  const addTo = async (h: Highlight | null) => {
+    if (!story) return;
+    setHighlightsOpen(false);
+    try {
+      if (h) await changeHighlight(h.id, { add: [story.id] }, account.token);
+      else {
+        const name = await new Promise<string | null>((done) => (Alert.prompt ? Alert.prompt(t('newHighlight'), t('highlightNameHint'), [{ text: t('cancel'), style: 'cancel', onPress: () => done(null) }, { text: t('done'), onPress: (v?: string) => done(v || '') }], 'plain-text', t('highlightWord')) : done(t('highlightWord'))));
+        if (name === null) return;
+        await makeHighlight(name.trim(), [story.id], Boolean(account.asArtist), account.token);
+      }
+      say(t('addedToHighlight'));
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+  };
   const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
   const say = (text: string) => setToast(text);
 
@@ -238,6 +258,7 @@ export default function StoryScreen() {
     if (!k) return;
     if (k.type === 'mention' && k.id) openProfile({ kind: 'person', id: k.id });
     else if (k.type === 'hashtag') { close(); setTimeout(() => router.push({ pathname: '/wave-tag', params: { tag: k.tag } }), 250); }
+    else if (k.type === 'wave') { close(); setTimeout(() => router.push({ pathname: '/wave', params: { id: String(k.waveId) } }), 250); }
     else if (k.type === 'music') { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(k.trackId) } }), 250); }
     else if (k.type === 'link') {
       setMenu(true);
@@ -379,10 +400,18 @@ export default function StoryScreen() {
           <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chrome]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
               {story.mine ? (
-                <Press onPress={openViewers} style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 6 }} accessibilityLabel={t('activityWord')}>
-                  <Icon name="eye-outline" size={22} color="#fff" />
-                  <T weight="bold" size={14} style={{ color: '#fff' }}>{t('activityWord')}</T>
-                </Press>
+                <>
+                  <Press onPress={openViewers} style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 6 }} accessibilityLabel={t('activityWord')}>
+                    <Icon name="eye-outline" size={22} color="#fff" />
+                    <T weight="bold" size={14} style={{ color: '#fff' }}>{t('activityWord')}</T>
+                  </Press>
+                  <View style={{ flex: 1 }} />
+                  {/* Keep it on your profile, like Instagram's Highlight. */}
+                  <Press onPress={openHighlights} style={{ alignItems: 'center', gap: 2, paddingHorizontal: 6 }} accessibilityLabel={t('highlightWord')}>
+                    <Icon name="heart-circle-outline" size={24} color="#fff" />
+                    <T size={11} style={{ color: '#fff' }}>{t('highlightWord')}</T>
+                  </Press>
+                </>
               ) : canReply ? (
                 <TextInput ref={input} value={reply} onChangeText={setReply} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} placeholder={t('sendMessageWord')}
                   placeholderTextColor="rgba(255,255,255,0.85)" returnKeyType="send" onSubmitEditing={send} maxLength={500}
@@ -417,6 +446,21 @@ export default function StoryScreen() {
         </KeyboardAvoidingView>
       ) : null}
 
+      <DragSheet visible={highlightsOpen} onClose={() => setHighlightsOpen(false)}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
+          <Press onPress={() => addTo(null)} style={{ alignItems: 'center', gap: 6, width: 70 }} accessibilityLabel={t('newHighlight')}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 1, borderColor: '#999', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={28} /></View>
+            <T size={12}>{t('newWord')}</T>
+          </Press>
+          {(myHighlights || []).map((h) => (
+            <Press key={h.id} onPress={() => addTo(h)} style={{ alignItems: 'center', gap: 6, width: 70 }}>
+              <View style={{ width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: '#333' }}>{h.cover ? <Image source={{ uri: h.cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}</View>
+              <T size={12} numberOfLines={1}>{h.title || ' '}</T>
+            </Press>
+          ))}
+          {!myHighlights ? <ActivityIndicator /> : null}
+        </ScrollView>
+      </DragSheet>
       <DragSheet visible={viewersOpen} onClose={() => setViewersOpen(false)} onGone={() => setViewers(null)} header={(
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="eye-outline" size={18} /><T weight="bold" size={15}>{viewers ? viewers.count : '…'}</T></View>
