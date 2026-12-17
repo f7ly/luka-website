@@ -709,12 +709,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     text: text(o?.text, 200), x: num(o?.x, 0, 1, 0.5), y: num(o?.y, 0, 1, 0.5),
     color: /^#[0-9a-f]{6}$/i.test(o?.color || '') ? o.color : '#ffffff',
     style: ['plain', 'box', 'outline', 'emoji'].includes(o?.style) ? o.style : 'plain',
-    size: num(o?.size, 12, 120, 26), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center',
+    size: num(o?.size, 12, 220, 26), rotate: num(o?.rotate, -180, 180, 0), font: text(o?.font, 30), align: ['left', 'center', 'right'].includes(o?.align) ? o.align : 'center',
   })).filter((o) => o.text) : []);
   const cleanStickers = async (list, trackId) => {
     const out = [];
     for (const k of (Array.isArray(list) ? list : []).slice(0, 6)) {
-      const base = { x: num(k?.x, 0, 1, 0.5), y: num(k?.y, 0, 1, 0.5), scale: num(k?.scale, 0.5, 2.5, 1) };
+      const base = { x: num(k?.x, 0, 1, 0.5), y: num(k?.y, 0, 1, 0.5), scale: num(k?.scale, 0.5, 2.5, 1), rotate: num(k?.rotate, -180, 180, 0) };
       if (k?.type === 'poll') {
         const options = (Array.isArray(k.options) ? k.options : []).map((o) => text(o, 40)).filter(Boolean).slice(0, 4);
         if (options.length >= 2) out.push({ ...base, type: 'poll', question: text(k.question, 120), options });

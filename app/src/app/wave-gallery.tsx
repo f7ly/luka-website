@@ -10,7 +10,7 @@ import { Icon, Press, T } from '../components/ui';
 import { useSettings } from '../lib/settings';
 import { handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { clock, MAX_WAVE_SECONDS } from '../lib/waves';
-import { needsShrink, photoFor, shrinkVideo, sizeOf } from '../lib/videoShrink';
+import { HEAVY_LABEL, heavyBuzz, photoFor, sizeOf, trimVideo, UPLOAD_LIMIT } from '../lib/videoShrink';
 
 type Tab = 'all' | 'video' | 'photo' | 'drafts';
 type Album = { id: string; title: string; assetCount: number };
@@ -59,11 +59,14 @@ export default function WaveGallery() {
   const [multi, setMulti] = useState(true);
   // Any quality goes in (4K, 120 fps, a long one): the phone makes it 1080p (and trims it to a
   // minute) as it's picked once more, then it goes on to the editor.
-  const throughTrimmer = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, MAX_WAVE_SECONDS, (v) => {
+  // Over 48MB: the tile goes dim with its size on it, no message. Longer than a minute: straight to the trimmer.
+  const [heavy, setHeavy] = useState<Record<string, true>>({});
+  const throughTrimmer = (_why: 'long') => trimVideo(MAX_WAVE_SECONDS, (v) => {
     handOver([{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }]);
     router.back();
   });
   const pick = (a: any) => {
+    if (heavy[a.id]) { heavyBuzz(); return; }
     // Select multiple off: one tap takes that photo or video straight to the editor, like TikTok.
     if (!multi && tab !== 'drafts') { if (a.mediaType === 'video' && a.duration > MAX_WAVE_SECONDS + 1) { throughTrimmer('long'); return; } setChosen([a]); next([a]); return; }
     const isVideo = a.mediaType === 'video';
@@ -89,7 +92,8 @@ export default function WaveGallery() {
         if (a.mediaType === 'video') {
           // Sharper than 1080p or too heavy to go up as it is: converted by the phone first.
           const size = await sizeOf(uri);
-          if (needsShrink(a, size, MAX_WAVE_SECONDS)) { setBusy(false); throughTrimmer('big'); return; }
+          if (size > UPLOAD_LIMIT) { heavyBuzz(); setHeavy((h) => ({ ...h, [a.id]: true })); setChosen((c) => c.filter((x) => x.id !== a.id)); setBusy(false); return; }
+          if ((a.duration || 0) > MAX_WAVE_SECONDS + 1) { setBusy(false); throughTrimmer('long'); return; }
           media.push({ uri, type: 'video', width: a.width, height: a.height, duration: a.duration || 0 });
         } else {
           // Up to 4K on its longest side.
@@ -163,7 +167,8 @@ export default function WaveGallery() {
             const n = chosen.findIndex((x) => x.id === item.id);
             return (
               <Pressable onPress={() => pick(item)} style={{ width: size, height: size, padding: 0.5 }}>
-                <Image source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: '#111' }} contentFit="cover" recyclingKey={item.id} />
+                <Image source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: '#111', opacity: heavy[item.id] ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
+                {heavy[item.id] ? <T weight="bold" size={11} style={{ position: 'absolute', left: 6, bottom: 5, color: '#fff' }}>{HEAVY_LABEL}</T> : null}
                 {n >= 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.25)' }} /> : null}
                 <View style={{ display: multi ? 'flex' : 'none', position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: n >= 0 ? '#fe2c55' : 'rgba(0,0,0,0.2)', alignItems: 'center', justifyContent: 'center' }}>
                   {n >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{n + 1}</T> : null}

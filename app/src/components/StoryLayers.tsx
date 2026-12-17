@@ -3,8 +3,10 @@
 // status bar, the bar below it), so a word dragged to a spot is in that spot for everyone.
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, View } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Platform, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -18,7 +20,7 @@ export const STORY_BAR = 64;
 export const STORY_GRADIENT = ['#f7b24a', '#ee5a6f', '#b34fd8'] as const;
 export const CLOSE_GREEN = '#1fbf4f';
 
-type At = { x: number; y: number; scale?: number };
+type At = { x: number; y: number; scale?: number; rotate?: number };
 export type StorySticker = At & (
   | { type: 'poll'; question: string; options: string[]; voted?: number | null; results?: number[] | null }
   | { type: 'question'; prompt: string }
@@ -215,58 +217,98 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
   );
 }
 
-/** One thing on the story, centred on its spot. With `move`, it can be dragged, pinched (its size is
- *  drawn again, so it stays sharp) and tapped. */
-export function Placed({ x, y, w, h, scale = 1, children, move }: {
-  x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; children: ReactNode;
-  move?: { top: number; onMove: (at: { x: number; y: number; scale: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; min?: number; max?: number };
+/** One thing on the story, centred on its spot (turned by `rotate` degrees). With `move`, it follows
+ *  the fingers on the UI thread, like Instagram: drag, pinch and turn at once (two fingers anywhere on
+ *  it), it lifts a little while held, snaps straight with a tick, and drops into the bin with a shrink.
+ *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
+export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move }: {
+  x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
+  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; min?: number; max?: number };
 }) {
   const [height, setHeight] = useState(0);
-  const latest = useRef({ x, y, scale, w, h, move });
-  latest.current = { x, y, scale, w, h, move };
-  const s = useRef({ from: { x, y, scale }, base: { dx: 0, dy: 0 }, d0: 0, moved: false, over: false, two: false });
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => Boolean(latest.current.move),
-    onMoveShouldSetPanResponder: () => Boolean(latest.current.move),
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => {
-      const p = latest.current; const st = s.current;
-      st.from = { x: p.x, y: p.y, scale: p.scale }; st.base = { dx: 0, dy: 0 }; st.d0 = 0; st.moved = false; st.over = false; st.two = false;
-    },
-    onPanResponderMove: (e, g) => {
-      const p = latest.current; const st = s.current; const m = p.move;
-      if (!m) return;
-      const touches = e.nativeEvent.touches || [];
-      if (touches.length >= 2) {
-        const d = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-        if (!st.two) { st.two = true; st.d0 = d; st.from = { x: p.x, y: p.y, scale: p.scale }; }
-        if (!st.moved) { st.moved = true; m.onDrag?.(true); }
-        m.onMove({ x: p.x, y: p.y, scale: Math.max(m.min ?? 0.4, Math.min(m.max ?? 3, st.from.scale * (d / Math.max(1, st.d0)))) });
-        return;
-      }
-      if (st.two) { st.two = false; st.from = { x: p.x, y: p.y, scale: p.scale }; st.base = { dx: g.dx, dy: g.dy }; }
-      const dx = g.dx - st.base.dx; const dy = g.dy - st.base.dy;
-      if (!st.moved && Math.abs(dx) + Math.abs(dy) > 5) { st.moved = true; m.onDrag?.(true); }
-      if (!st.moved) return;
-      // Over the bin at the bottom: let go to throw it away.
-      const over = Math.abs(g.moveX - p.w / 2) < 46 && Math.abs(g.moveY - (m.top + p.h - 60)) < 46;
-      if (over !== st.over) { st.over = over; m.onOver?.(over); }
-      m.onMove({ x: Math.max(0.03, Math.min(0.97, st.from.x + dx / p.w)), y: Math.max(0.04, Math.min(0.96, st.from.y + dy / p.h)), scale: p.scale });
-    },
-    onPanResponderRelease: () => {
-      const m = latest.current.move; const st = s.current;
-      if (!m) return;
-      if (!st.moved) { m.onTap?.(); return; }
-      m.onDrag?.(false);
-      if (st.over) { m.onOver?.(false); m.onDrop?.(); }
-    },
-    onPanResponderTerminate: () => { const m = latest.current.move; if (s.current.moved) { m?.onDrag?.(false); m?.onOver?.(false); } },
-  }), []);
+  if (!move) {
+    return (
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
+        <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} style={{ maxWidth: w * 0.92, transform: [{ rotate: (rotate || 0) + 'deg' }] }}>{children}</View>
+      </View>
+    );
+  }
+  return <Movable x={x} y={y} w={w} h={h} scale={scale} rotate={rotate} move={move} height={height} setHeight={setHeight}>{children}</Movable>;
+}
+
+function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight }: {
+  x: number; y: number; w: number; h: number; scale: number; rotate: number; children: ReactNode; height: number; setHeight: (n: number) => void;
+  move: NonNullable<Parameters<typeof Placed>[0]['move']>;
+}) {
+  const tx = useSharedValue(0), ty = useSharedValue(0), sc = useSharedValue(1), rot = useSharedValue(0);
+  const lift = useSharedValue(1), fade = useSharedValue(1), over = useSharedValue(0), held = useSharedValue(0), straight = useSharedValue(1);
+  const latest = useRef(move); latest.current = move;
+  // Once the new spot is drawn, the finger offsets go back to nothing (no jump).
+  useLayoutEffect(() => { tx.value = 0; ty.value = 0; sc.value = 1; rot.value = 0; }, [x, y, scale, rotate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const drag = (on: boolean) => latest.current.onDrag?.(on);
+  const setOver = (on: boolean) => latest.current.onOver?.(on);
+  const tap = () => latest.current.onTap?.();
+  const drop = () => { const m = latest.current; m.onOver?.(false); m.onDrag?.(false); m.onDrop?.(); };
+  const finish = (dx: number, dy: number, k: number, r: number) => {
+    const m = latest.current;
+    m.onDrag?.(false);
+    let turn = rotate + r; turn = ((turn + 540) % 360) - 180;
+    const size = Math.max(m.min ?? 0.4, Math.min(m.max ?? 3, scale * k));
+    m.onMove({ x: Math.max(0.03, Math.min(0.97, x + dx / w)), y: Math.max(0.04, Math.min(0.96, y + dy / h)), scale: size, rotate: Math.round(turn * 10) / 10 });
+  };
+  const min = move.min ?? 0.4, max = move.max ?? 3, binX = w / 2, binY = move.top + h - 60;
+
+  const start = () => { 'worklet'; if (!held.value) { held.value = 1; lift.value = withSpring(1.06, { damping: 14, stiffness: 260 }); runOnJS(drag)(true); } };
+  const end = () => {
+    'worklet';
+    if (!held.value) return;
+    held.value = 0;
+    lift.value = withSpring(1, { damping: 14, stiffness: 260 });
+    if (over.value) {
+      over.value = 0;
+      fade.value = withTiming(0, { duration: 160 }, (done) => { if (done) runOnJS(drop)(); });
+      return;
+    }
+    runOnJS(finish)(tx.value, ty.value, sc.value, rot.value);
+  };
+  const pan = Gesture.Pan().averageTouches(true).minDistance(3)
+    .onStart(start)
+    .onUpdate((e) => {
+      tx.value = e.translationX; ty.value = e.translationY;
+      const near = Math.abs(e.absoluteX - binX) < 50 && Math.abs(e.absoluteY - binY) < 50 ? 1 : 0;
+      if (near !== over.value) { over.value = near; runOnJS(setOver)(Boolean(near)); }
+    })
+    .onEnd(end);
+  const pinch = Gesture.Pinch()
+    .onStart(start)
+    .onUpdate((e) => { sc.value = Math.max(min / scale, Math.min(max / scale, e.scale)); })
+    .onEnd(end);
+  const turn = Gesture.Rotation()
+    .onStart(start)
+    .onUpdate((e) => {
+      let r = (e.rotation * 180) / Math.PI;
+      const total = rotate + r; const near = Math.round(total / 90) * 90;
+      const snap = Math.abs(total - near) < 4;
+      if (snap) r = near - rotate;
+      if ((snap ? 1 : 0) !== straight.value) { straight.value = snap ? 1 : 0; if (snap) runOnJS(tick)(); }
+      rot.value = r;
+    })
+    .onEnd(end);
+  const press = Gesture.Tap().maxDuration(400).onEnd((_e, ok) => { if (ok) runOnJS(tap)(); });
+  const gesture = Gesture.Race(Gesture.Simultaneous(pan, pinch, turn), press);
+
+  const look = useAnimatedStyle(() => ({
+    opacity: fade.value,
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { rotate: rotate + rot.value + 'deg' }, { scale: sc.value * lift.value * (over.value ? 0.6 : 1) }] as any,
+  }));
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, alignItems: 'center', opacity: height ? 1 : 0, transform: [{ translateX: (x - 0.5) * w }, { translateY: y * h - height / 2 }] }}>
-      <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} {...(move ? pan.panHandlers : {})} style={{ maxWidth: w * 0.92 }}>
-        {children}
-      </View>
+      <GestureDetector gesture={gesture}>
+        <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} hitSlop={14} style={[{ maxWidth: w * 0.92 }, look]}>
+          {children}
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -286,11 +328,11 @@ export function StoryLayers({ overlays, stickers, w, h, k, face, onVote, onAsk, 
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
       {(overlays || []).map((o, i) => (
         <View key={'o' + i} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
-          <Placed x={o.x} y={o.y} w={w} h={h}><StoryWord o={o} k={k} /></Placed>
+          <Placed x={o.x} y={o.y} w={w} h={h} rotate={o.rotate}><StoryWord o={o} k={k} /></Placed>
         </View>
       ))}
       {(stickers || []).map((s, i) => (
-        <Placed key={'s' + i} x={s.x} y={s.y} w={w} h={h}>
+        <Placed key={'s' + i} x={s.x} y={s.y} w={w} h={h} rotate={s.rotate}>
           <StickerLook s={s} k={k * (s.scale || 1)} face={face} onVote={onVote ? (o) => onVote(i, o) : undefined} onAsk={onAsk ? () => onAsk(i) : undefined} onOpen={onOpen ? () => onOpen(i) : undefined} />
         </Placed>
       ))}
