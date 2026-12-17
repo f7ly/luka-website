@@ -10,6 +10,17 @@
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
 
+// A heavy video goes up in at most this many pieces (40 MB each).
+const BIG_PARTS = 16;
+async function kickWorkflowFile(env, file) {
+  if (!env.GITHUB_DISPATCH_TOKEN) return;
+  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/' + file + '/dispatches', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  }).catch(() => {});
+}
+
 // Content ID's check is started at most every few minutes (each run takes every wave waiting).
 let contentIdKicked = 0;
 async function kickContentId(env) {
@@ -878,7 +889,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       layout: cleanLayout(data.layout),
       expires_at: new Date(Date.now() + 864e5).toISOString(),
     };
+    // Sent in pieces: shown once the workflow has joined and shrunk it (a minute or two).
+    const pieces = photo ? 0 : Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
+    if (pieces > 1) { row.status = 'processing'; row.big_parts = pieces; }
     const rows = await db.insert('app_stories', row);
+    if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     const s = Array.isArray(rows) ? rows[0] : rows;
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
@@ -1264,7 +1279,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const extra = Math.max(0, Math.min(34, Number(data.more) || 0));
       const [video, poster, ...more] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg'), ...Array.from({ length: extra }, (_, i) => sign(key + 'p' + (i + 1) + '.jpg'))]);
       const drawing = data.drawing ? { url: await sign(key + '-draw.png'), path: key + '-draw.png' } : null;
-      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing });
+      // A video heavier than one file can be (it goes up in pieces; our workflow joins and shrinks it).
+      const pieces = Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
+      const parts = pieces > 1 ? await Promise.all(Array.from({ length: pieces }, async (_, i) => ({ url: await sign(key + '.' + ext + '.part' + i), path: key + '.' + ext + '.part' + i }))) : [];
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing, parts });
     } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
   }
 

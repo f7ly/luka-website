@@ -1,0 +1,26 @@
+# Heavy story videos: the phone sends them in pieces; this joins them, keeps the part that was
+# chosen, and makes it small enough to keep (1080p, up to 60 fps) so it shows like any other story.
+# Started by the server when one is posted, and every 15 minutes in case one was missed.
+name: Video shrink
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: video-shrink
+  cancel-in-progress: false
+
+jobs:
+  shrink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - run: python3 scripts/video-shrink.py

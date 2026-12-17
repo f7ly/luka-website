@@ -3,7 +3,8 @@
 // hashtag or a place (typed straight into the sticker itself).
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardSpace } from './KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -39,7 +40,7 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
     setO((v) => ({ ...v, size: Math.round(14 + part * 66) }));
   };
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+    <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <View style={{ flex: 1 }} />
         <Press onPress={() => setColors(!colors)} hitSlop={8} accessibilityLabel={t('colourWord')}>
@@ -101,7 +102,7 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
           </>
         )}
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   );
 }
 
@@ -259,7 +260,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   );
   const card = { width: f(270), borderRadius: f(18), backgroundColor: '#fff', padding: f(12), gap: f(8) };
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+    <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
         <Press onPress={onCancel} hitSlop={10}><T size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
         <Press onPress={done} hitSlop={10}><T weight="bold" size={17} style={{ color: '#fff' }}>{t('done')}</T></Press>
@@ -326,6 +327,6 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
         ) : kind === 'hashtag' ? pillInput('#', '#f2762e', t('hashtagWord'))
           : pillInput('', '#8a3ab9', t('placeWord'), 'location')}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   );
 }

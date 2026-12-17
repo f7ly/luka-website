@@ -612,6 +612,47 @@ export async function handleAppApi(request, env, url, ctx) {
       if (items.length) await db.upsert('app_track_prints', items.map((x) => ({ track_id: Number(x.id), print: x.print, seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
       return reply({ ok: true, saved: items.length });
     }
+    // Heavy story videos (workflow): sent in pieces; joined, cut to the chosen part and shrunk to fit.
+    if (path === '/api/app/bigvideo/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1';
+      const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+      const auth = { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' };
+      const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
+      const signPut = async (p) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
+      const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
+      const jobs = [];
+      for (const r of rows) {
+        const out = String(r.media_path).replace(/\.[a-z0-9]+$/, '') + '-1080.mp4';
+        jobs.push({
+          id: Number(r.id), trim: r.layout?.trim || null,
+          parts: await Promise.all(Array.from({ length: Number(r.big_parts) }, (_, i) => signGet(r.media_path + '.part' + i))),
+          out: { path: out, url: await signPut(out) },
+        });
+      }
+      return reply({ jobs });
+    }
+    if (path === '/api/app/bigvideo/done' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const data = await body(request);
+      const id = Number(data.id) || 0;
+      const row = ((await db.select('app_stories', 'select=id,account_id,media_path,big_parts,layout,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+      if (!row) return fail('Not found.', 404);
+      const pieces = Array.from({ length: Number(row.big_parts) || 0 }, (_, i) => row.media_path + '.part' + i);
+      if (data.ok && /^waves\/\d+\/[a-z0-9]+-1080\.mp4$/.test(String(data.path || ''))) {
+        // The part chosen is all the file holds now, so it plays from its start.
+        const layout = row.layout ? { ...row.layout } : null;
+        if (layout?.trim) layout.trim = { from: 0, to: Math.max(1, Number(layout.trim.to) - Number(layout.trim.from)) };
+        const change = { media_path: data.path, big_parts: null, layout, duration: Math.max(0, Math.min(65, Number(data.duration) || 0)) };
+        if (row.status === 'processing') { change.status = 'live'; change.expires_at = new Date(Date.now() + 864e5).toISOString(); }
+        await db.update('app_stories', 'id=eq.' + id, change, { returning: false });
+      } else {
+        await db.update('app_stories', 'id=eq.' + id, { status: 'removed', big_parts: null }, { returning: false });
+        await db.insert('app_alerts', { title: 'LuKa', body: 'Your story video couldn’t be posted. Try it again.', listener_id: Number(row.account_id) }, { returning: false }).catch(() => {});
+      }
+      if (pieces.length) await createSupabaseStorage(env).removeMany(pieces).catch(() => {});
+      return reply({ ok: true });
+    }
     if (path === '/api/app/contentid/results' && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const items = ((await body(request)).items || []).slice(0, 300);
