@@ -11,7 +11,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
@@ -30,7 +32,7 @@ import { useSettings } from '../lib/settings';
 import { postStory } from '../lib/stories';
 import type { Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
-import { needsShrink, photoFor, shrinkVideo, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
+import { HEAVY_LABEL, heavyBuzz, needsShrink, photoFor, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
 
 type Picked = { uri: string; kind: 'photo' | 'video' | 'text'; width: number; height: number; duration: number; music?: boolean };
 type Album = { id: string; title: string; assetCount: number };
@@ -83,7 +85,9 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
   }, [perm?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Any quality goes in (4K, 120 fps, long ones): the phone makes it 1080p as it's picked once more.
-  const shrink = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, STORY_SECONDS, (v) => onPick([{ ...v, kind: 'video' }]));
+  // Over 48MB: the tile goes dim with its size on it; no message.
+  const [heavy, setHeavy] = useState<Record<string, true>>({});
+  const markHeavy = (ids: string[]) => { heavyBuzz(); setHeavy((h) => { const n = { ...h }; ids.forEach((id) => { n[id] = true; }); return n; }); };
   // A picked photo or video, copied into the app's own folder (the Photos path can't be uploaded from).
   const ready = async (a: any): Promise<Picked | 'shrink' | 'long'> => {
     const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
@@ -100,6 +104,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
   };
   const take = async (a: any) => {
     if (opening) return;
+    if (heavy[a.id]) { heavyBuzz(); return; }
     if (selecting) {
       const has = chosen.some((x) => x.id === a.id);
       setChosen(has ? chosen.filter((x) => x.id !== a.id) : chosen.length >= MAX_PICKED ? chosen : [...chosen, a]);
@@ -108,8 +113,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
     setOpening(a.id);
     try {
       const got = await ready(a);
-      if (got === 'long') shrink('long');
-      else if (got === 'shrink') shrink('big');
+      if (typeof got === 'string') markHeavy([a.id]);
       else onPick([got]);
     } catch (problem: any) {
       require('../lib/errors').reportError(problem, { place: 'story pick' });
@@ -122,12 +126,12 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
     if (!chosen.length || opening) return;
     setOpening('all');
     const list: Picked[] = [];
-    let skipped = 0;
+    const left: string[] = [];
     for (const a of chosen) {
-      try { const got = await ready(a); if (typeof got === 'string') skipped += 1; else list.push(got); } catch { skipped += 1; }
+      try { const got = await ready(a); if (typeof got === 'string') left.push(a.id); else list.push(got); } catch { left.push(a.id); }
     }
     setOpening(null);
-    if (skipped) Alert.alert(t('someLeftOut', { n: skipped }), t('someLeftOutHint'));
+    if (left.length) { markHeavy(left); setChosen(chosen.filter((x) => !left.includes(x.id))); }
     if (list.length) onPick(list);
   };
   const fromPicker = async (from: 'camera' | 'library') => {
@@ -143,7 +147,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
       const a = result.assets?.[0];
       if (result.canceled || !a) return;
       const seconds = (a.duration || 0) / 1000;
-      if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { shrink('big'); return; }
+      if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { heavyBuzz(); return; }
       onPick([{ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds }]);
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
   };
@@ -192,12 +196,13 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
       {perm?.granted ? (
         <FlatList data={assets} keyExtractor={(a) => a.id} numColumns={3} ListHeaderComponent={head} columnWrapperStyle={{ gap: 2, flexDirection: dir }}
           contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + (selecting ? 90 : 20) }} onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={0.6}
-          extraData={[chosen, selecting, opening]}
+          extraData={[chosen, selecting, opening, heavy]}
           renderItem={({ item }) => {
             const at = chosen.findIndex((x) => x.id === item.id);
             return (
               <Press onPress={() => take(item)} scaleTo={0.97} accessibilityLabel={item.mediaType === 'video' ? t('videoWord') : t('photoWord')} style={{ width: cell, height: cell * 1.6, backgroundColor: '#1a1a1a' }}>
-                <Image source={{ uri: item.uri }} style={{ width: '100%', height: '100%', opacity: selecting && at < 0 && chosen.length >= MAX_PICKED ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
+                <Image source={{ uri: item.uri }} style={{ width: '100%', height: '100%', opacity: heavy[item.id] || (selecting && at < 0 && chosen.length >= MAX_PICKED) ? 0.4 : 1 }} contentFit="cover" recyclingKey={item.id} />
+                {heavy[item.id] ? <T weight="bold" size={11} style={{ position: 'absolute', left: 6, bottom: 5, color: '#fff' }}>{HEAVY_LABEL}</T> : null}
                 {item.mediaType === 'video' ? <T weight="bold" size={12} style={{ position: 'absolute', right: 6, bottom: 5, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{clock(Math.round(item.duration || 0))}</T> : null}
                 {selecting ? (
                   <View style={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#3797f0' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
@@ -344,52 +349,56 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
   // straight); a tap writes on it.
   const live = useRef({ layout, busy: false, w: frame.w, h: frame.h, kind: picked.kind, setLayout });
   live.current = { layout, busy: Boolean(writing !== null || form || tray || strip || captionOn || backMode), w: frame.w, h: frame.h, kind: picked.kind, setLayout };
-  const g0 = useRef({ from: null as StoryLayout | null, d0: 0, a0: 0, mx: 0, my: 0, two: false, moved: false, base: { dx: 0, dy: 0 }, snapped: { v: false, h: false, r: false } });
-  const surface = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: () => { const s = g0.current; s.from = live.current.layout; s.two = false; s.moved = false; s.base = { dx: 0, dy: 0 }; },
-    onPanResponderMove: (e, g) => {
-      const now = live.current; const s = g0.current;
-      if (now.kind === 'text' || !now.layout || !s.from) return;
-      const touches = e.nativeEvent.touches || [];
-      const snap = (key: 'v' | 'h' | 'r', on: boolean) => { if (on && !s.snapped[key] && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); s.snapped[key] = on; };
-      if (touches.length >= 2) {
-        const [a, b] = [touches[0], touches[1]];
-        const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
-        const ang = (Math.atan2(b.pageY - a.pageY, b.pageX - a.pageX) * 180) / Math.PI;
-        const mx = (a.pageX + b.pageX) / 2; const my = (a.pageY + b.pageY) / 2;
-        if (!s.two) { s.two = true; s.from = now.layout; s.d0 = d; s.a0 = ang; s.mx = mx; s.my = my; }
-        if (!s.moved) { s.moved = true; setMovingMedia(true); }
-        let rotate = s.from.rotate + (ang - s.a0);
-        const straight = Math.abs(((rotate % 90) + 90) % 90) < 4 || Math.abs(((rotate % 90) + 90) % 90) > 86;
-        if (straight) rotate = Math.round(rotate / 90) * 90;
-        snap('r', straight);
-        now.setLayout({ ...s.from, scale: Math.max(0.25, Math.min(5, s.from.scale * (d / Math.max(1, s.d0)))), rotate, x: s.from.x + (mx - s.mx) / now.w, y: s.from.y + (my - s.my) / now.h });
-        return;
+  // The picture follows the fingers on the UI thread (no lag); the new spot is kept when they let go.
+  const mx = useSharedValue(0), my = useSharedValue(0), ms = useSharedValue(1), mr = useSharedValue(0);
+  const held = useSharedValue(0), snapV = useSharedValue(0), snapH = useSharedValue(0), snapR = useSharedValue(0);
+  useLayoutEffect(() => { mx.value = 0; my.value = 0; ms.value = 1; mr.value = 0; }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tick = () => { if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); };
+  const mediaStart = () => setMovingMedia(true);
+  const mediaEnd = (dx: number, dy: number, k: number, r: number) => {
+    const now = live.current;
+    setGuides({ v: false, h: false }); setMovingMedia(false);
+    if (!now.layout) return;
+    const l = now.layout;
+    now.setLayout({ ...l, x: Math.max(-1, Math.min(1, l.x + dx / now.w)), y: Math.max(-1, Math.min(1, l.y + dy / now.h)), scale: Math.max(0.25, Math.min(5, l.scale * k)), rotate: l.rotate + r });
+  };
+  const surfaceTap = () => {
+    if (live.current.busy) { setStrip(false); setCaptionOn(false); return; }
+    setWriting('new');
+  };
+  const canMove = picked.kind !== 'text' && Boolean(layout);
+  const L = { x: layout?.x || 0, y: layout?.y || 0, rotate: layout?.rotate || 0, w: frame.w, h: frame.h };
+  const grab = () => { 'worklet'; if (!held.value) { held.value = 1; runOnJS(mediaStart)(); } };
+  const letGo = () => { 'worklet'; if (!held.value) return; held.value = 0; runOnJS(mediaEnd)(mx.value, my.value, ms.value, mr.value); };
+  const mPan = Gesture.Pan().enabled(canMove).averageTouches(true).minDistance(4)
+    .onStart(grab)
+    .onUpdate((e) => {
+      let dx = e.translationX, dy = e.translationY;
+      const v = Math.abs(L.x + dx / L.w) < 0.015, hz = Math.abs(L.y + dy / L.h) < 0.012;
+      if (v) dx = -L.x * L.w; if (hz) dy = -L.y * L.h;
+      if ((v ? 1 : 0) !== snapV.value || (hz ? 1 : 0) !== snapH.value) {
+        if ((v && !snapV.value) || (hz && !snapH.value)) runOnJS(tick)();
+        snapV.value = v ? 1 : 0; snapH.value = hz ? 1 : 0; runOnJS(setGuides)({ v, h: hz });
       }
-      if (s.two) { s.two = false; s.from = now.layout; s.base = { dx: g.dx, dy: g.dy }; }
-      const dx = g.dx - s.base.dx; const dy = g.dy - s.base.dy;
-      if (!s.moved && Math.abs(dx) + Math.abs(dy) > 6) { s.moved = true; setMovingMedia(true); }
-      if (!s.moved) return;
-      let x = s.from.x + dx / now.w; let y = s.from.y + dy / now.h;
-      const v = Math.abs(x) < 0.015; const h = Math.abs(y) < 0.012;
-      if (v) x = 0; if (h) y = 0;
-      snap('v', v); snap('h', h);
-      setGuides({ v, h });
-      now.setLayout({ ...s.from, x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) });
-    },
-    onPanResponderRelease: (_, g) => {
-      const s = g0.current;
-      setGuides({ v: false, h: false });
-      if (s.moved) { setMovingMedia(false); return; }
-      if (Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) {
-        if (live.current.busy) { setStrip(false); setCaptionOn(false); return; }
-        setWriting('new');
-      }
-    },
-    onPanResponderTerminate: () => { setGuides({ v: false, h: false }); setMovingMedia(false); },
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+      mx.value = dx; my.value = dy;
+    })
+    .onEnd(letGo);
+  const mPinch = Gesture.Pinch().enabled(canMove).onStart(grab).onUpdate((e) => { ms.value = e.scale; }).onEnd(letGo);
+  const mTurn = Gesture.Rotation().enabled(canMove).onStart(grab)
+    .onUpdate((e) => {
+      let r = (e.rotation * 180) / Math.PI;
+      const total = L.rotate + r, near = Math.round(total / 90) * 90, snap = Math.abs(total - near) < 4;
+      if (snap) r = near - L.rotate;
+      if ((snap ? 1 : 0) !== snapR.value) { snapR.value = snap ? 1 : 0; if (snap) runOnJS(tick)(); }
+      mr.value = r;
+    })
+    .onEnd(letGo);
+  const mTap = Gesture.Tap().maxDuration(350).onEnd((_e, ok) => { if (ok) runOnJS(surfaceTap)(); });
+  const surface = Gesture.Race(Gesture.Simultaneous(mPan, mPinch, mTurn), mTap);
+  const box = placedBox(layout, frame.w, frame.h);
+  const mediaLook = useAnimatedStyle(() => ({
+    transform: [{ translateX: L.x * L.w + mx.value }, { translateY: L.y * L.h + my.value }, { rotate: L.rotate + mr.value + 'deg' }, { scale: (layout?.scale || 1) * ms.value }] as any,
+  }));
 
   const edited = drafts.some((d) => d.overlays.length || d.stickers.length || d.caption.trim() || d.track || d.filter);
   const leave = () => {
@@ -528,7 +537,8 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {/* The story itself: what's in here is what goes up (and what Save keeps). */}
       <View ref={frameRef} collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
-        <View {...surface.panHandlers} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
+        <GestureDetector gesture={surface}>
+        <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
           {picked.kind === 'text' ? (
             <View ref={backRef} collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
               <LinearGradient colors={TEXT_BACKS[back] as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />
@@ -542,11 +552,11 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
                   <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
                 </View>
               ) : null}
-              <View pointerEvents="none" style={placedBox(layout, frame.w, frame.h)}>
+              <Animated.View pointerEvents="none" style={[{ position: box.position, left: box.left, top: box.top, width: box.width, height: box.height }, mediaLook]}>
                 {picked.kind === 'video'
                   ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
                   : <Image source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
-              </View>
+              </Animated.View>
             </>
           )}
           <FilterTint filter={filter} />
@@ -556,10 +566,11 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
             </View>
           ) : null}
         </View>
+        </GestureDetector>
         {overlays.map((o, i) => (writing === i ? null : (
-          <Placed key={at + 'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30}
+          <Placed key={at + 'o' + i} x={o.x} y={o.y} w={frame.w} h={frame.h} scale={o.size / 30} rotate={o.rotate}
             move={{ ...movingWords, min: (o.style === 'emoji' ? 20 : 12) / 30, max: (o.style === 'emoji' ? 220 : 110) / 30,
-              onMove: (p) => setOverlays((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, size: Math.round(p.scale * 30) } : x))),
+              onMove: (p) => setOverlays((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : x))),
               onTap: () => { if (o.style !== 'emoji') setWriting(i); },
               onDrop: () => setOverlays((list) => list.filter((_, j) => j !== i)) }}>
             <StoryWord o={o} k={frame.k} />
@@ -570,9 +581,9 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
           {strokes.length && !drawing ? <Drawing strokes={strokes} /> : null}
         </View>
         {stickers.map((s, i) => (
-          <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1}
+          <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1} rotate={s.rotate}
             move={{ ...movingWords, min: 0.5, max: 2.2,
-              onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale } : x))),
+              onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale, rotate: p.rotate } : x))),
               onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
               onDrop: () => { if (s.type === 'music') setTrack(null); setStickers((list) => list.filter((_, j) => j !== i)); } }}>

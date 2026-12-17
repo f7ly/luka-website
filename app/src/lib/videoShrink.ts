@@ -62,6 +62,19 @@ export function shrinkVideo(t: T, why: 'long' | 'big' | 'sharp', maxSeconds: num
   ]);
 }
 
+/** A video longer than allowed (but light enough): straight into the phone's trimmer, no question first. */
+export function trimVideo(maxSeconds: number, done: (v: Picked) => void) {
+  convert(maxSeconds, true, false).then(async (v) => { if (v && (await sizeOf(v.uri)) <= UPLOAD_LIMIT) done(v); }).catch((problem) => require('./errors').reportError(problem, { place: 'video trim' }));
+}
+
+/** Too heavy to go up: no message, just a small buzz (the tile shows it's over the limit). */
+export function heavyBuzz() {
+  try { require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Warning); } catch { /* no buzz */ }
+}
+
+/** The badge drawn on a gallery tile that is over the limit. */
+export const HEAVY_LABEL = '+48MB';
+
 /** A photo sized for posting: up to 4K on its longest side, as a JPEG. */
 export async function photoFor(uri: string, width: number, height: number) {
   if (Platform.OS === 'web') return { uri, width, height };
