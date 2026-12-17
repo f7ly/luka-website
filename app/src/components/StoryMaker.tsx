@@ -15,6 +15,7 @@ import type { Overlay } from '../lib/waveDraft';
 import { DragSheet } from './DragSheet';
 import { WhenPicker } from './WhenPicker';
 import { StickerLook, STORY_GRADIENT, type StorySticker } from './StoryLayers';
+import { findPeopleLocal, rememberPeople } from '../lib/localData';
 import { FONT_STYLES, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -218,9 +219,12 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   useEffect(() => {
     if (kind !== 'mention' || !account.token) return;
     const q = word.replace(/^@/, '').trim();
+    // The people the phone already knows show at once; the server's answer fills in behind.
+    const near = findPeopleLocal(q, 12).filter((p) => p.username);
+    if (near.length) setPeople(near);
     const id = setTimeout(() => {
       (q ? api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + q), { token: account.token }) : api<any>(`/api/app/people/${account.listener?.id}/following`, { token: account.token }))
-        .then((r) => setPeople((r.people || []).filter((p: Person) => p.username).slice(0, 12))).catch(() => setPeople([]));
+        .then((r) => { const got = (r.people || []).filter((p: Person) => p.username); rememberPeople(got.slice(0, 40)); const have = new Set(got.map((p: Person) => p.id)); setPeople([...got, ...near.filter((p) => !have.has(p.id))].slice(0, 12)); }).catch(() => { if (!near.length) setPeople([]); });
     }, 220);
     return () => clearTimeout(id);
   }, [word, kind]); // eslint-disable-line react-hooks/exhaustive-deps

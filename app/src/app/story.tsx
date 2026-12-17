@@ -26,7 +26,8 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
-import { changeHighlight, deleteStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
+import { SendToPeople } from '../components/SendToPeople';
+import { changeHighlight, deleteStory, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
@@ -36,7 +37,7 @@ export default function StoryScreen() {
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const frame = storyFrame(width, height, insets);
@@ -63,6 +64,8 @@ export default function StoryScreen() {
   const [ready, setReady] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [sendTo, setSendTo] = useState<number[]>([]);
   const [viewers, setViewers] = useState<{ count: number; likes: number; people: Viewer[] } | null>(null);
   const [reply, setReply] = useState('');
   const [asking, setAsking] = useState<{ sticker: number; prompt: string } | null>(null);
@@ -133,7 +136,7 @@ export default function StoryScreen() {
   };
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
-  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || !ready || Boolean(asking) || menu;
+  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
     try {
@@ -254,6 +257,16 @@ export default function StoryScreen() {
       }
       say(t('addedToHighlight'));
     } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
+  };
+  // Send it to people in Messages (yours, or one that's for everyone), like Instagram's paper plane.
+  const canSend = Boolean(story && (story.mine || !story.closeFriends));
+  const sendNow = async () => {
+    if (!story || !sendTo.length) return;
+    const to = sendTo;
+    setSendOpen(false); setSendTo([]);
+    if (Platform.OS === 'ios') require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Success).catch(() => {});
+    say(t('sentToN', { n: to.length }));
+    sendStory(story.id, to, account.token).catch((problem: any) => say(problem?.message || t('somethingWrong')));
   };
   const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
   const say = (text: string) => setToast(text);
@@ -483,6 +496,11 @@ export default function StoryScreen() {
                 </Press>
               ) : null}
               {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('send')}</T></Press> : null}
+              {!reply.trim() && canSend ? (
+                <Press onPress={() => setSendOpen(true)} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('sendStoryTo')}>
+                  <Icon name="paper-plane-outline" size={26} color="#fff" />
+                </Press>
+              ) : null}
             </View>
           </Animated.View>
         </KeyboardSpace>
@@ -507,6 +525,16 @@ export default function StoryScreen() {
         </KeyboardSpace>
       ) : null}
 
+      <DragSheet visible={sendOpen} onClose={() => { setSendOpen(false); setSendTo([]); }} header={(
+        <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10 }}>
+          <T weight="bold" size={16} style={{ flex: 1 }}>{t('sendStoryTo')}</T>
+          <Press onPress={sendNow} disabled={!sendTo.length} scaleTo={0.94} style={{ paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.text, opacity: sendTo.length ? 1 : 0.35 }}>
+            <T weight="bold" size={14} style={{ color: colors.bg }}>{sendTo.length > 1 ? t('send') + ' (' + sendTo.length + ')' : t('send')}</T>
+          </Press>
+        </View>
+      )}>
+        {sendOpen ? <SendToPeople chosen={sendTo} onToggle={(p) => setSendTo((x) => (x.includes(p.id) ? x.filter((i) => i !== p.id) : [...x, p.id].slice(0, 32)))} /> : null}
+      </DragSheet>
       <DragSheet visible={highlightsOpen} onClose={() => setHighlightsOpen(false)}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
           <Press onPress={() => addTo(null)} style={{ alignItems: 'center', gap: 6, width: 70 }} accessibilityLabel={t('newHighlight')}>

@@ -12,7 +12,8 @@ export default function Messages() {
   const { t, colors, font, rtl } = useSettings();
   // A reply, reaction or answer to a story reads like Instagram's ("Replied to your story").
   const storyLine = (x: { story?: string | null; mine: boolean; body: string }) =>
-    x.story === 'react' ? (x.mine ? t('youReactedStory', { e: x.body }) : t('reactedYourStory', { e: x.body }))
+    x.story === 'share' ? (x.mine ? t('youSentStory') : t('sentYouStory'))
+    : x.story === 'react' ? (x.mine ? t('youReactedStory', { e: x.body }) : t('reactedYourStory', { e: x.body }))
       : x.story === 'answer' ? (x.mine ? t('youAnswered') : t('answeredYourQuestion') + ': ' + x.body)
         : (x.mine ? t('youRepliedStory') : t('repliedYourStory')) + ': ' + x.body;
   const insets = useSafeAreaInsets();

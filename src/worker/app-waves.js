@@ -784,10 +784,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       owners.length ? db.select('app_story_hidden', 'select=owner_id&viewer_id=eq.' + me + '&owner_id=in.(' + owners.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set(),
       db.select('app_story_mutes', 'select=owner_key&account_id=eq.' + me).then((r) => new Set((r || []).map((x) => x.owner_key))).catch(() => new Set()),
     ]);
+    // Sent to you in Messages: you may watch it even if it isn't for everyone.
+    const sentIds = rows.filter((s) => Number(s.account_id) !== me).map((s) => Number(s.id));
+    const sentToMe = sentIds.length ? new Set(nums(await db.select('app_story_recipients', 'select=story_id&account_id=eq.' + me + '&story_id=in.(' + sentIds.join(',') + ')').catch(() => []), 'story_id')) : new Set();
     const allowedRows = rows.filter((s) => {
       const owner = Number(s.account_id);
       if (owner === me) return true;
       if (blocked.has(owner) || hiddenFrom.has(owner)) return false;
+      if (sentToMe.has(Number(s.id))) return true;
+      if (s.audience === 'direct') return false;
       if (s.audience === 'friends' && !friendsOf.has(owner)) return false;
       if (!s.artist_id && conf(owner).private && !f.people.has(owner)) return false;
       return true;
@@ -828,14 +833,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const f = await myFollows();
     const people = [...f.people, me].slice(0, 400); const pages = [...f.artists].slice(0, 400);
     const or = ['and(artist_id.is.null,account_id.in.(' + people.join(',') + '))', pages.length ? 'artist_id.in.(' + pages.join(',') + ')' : '', 'account_id.eq.' + me].filter(Boolean).join(',');
-    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&or=(' + or + ')&order=created_at.desc&limit=600').catch(() => [])) || [];
+    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&audience=neq.direct&or=(' + or + ')&order=created_at.desc&limit=600').catch(() => [])) || [];
     return reply({ groups: await storyGroups(rows) });
   }
   const storiesOfX = path.match(/^\/api\/app\/w\/stories\/of\/(person|artist)\/(\d+)$/);
   if (storiesOfX && method === 'GET') {
     const id = Number(storiesOfX[2]);
     const q = storiesOfX[1] === 'artist' ? 'artist_id=eq.' + id : 'artist_id=is.null&account_id=eq.' + id;
-    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&' + q + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&' + liveStories() + '&audience=neq.direct&' + q + '&order=created_at.desc&limit=100').catch(() => [])) || [];
     return reply({ groups: await storyGroups(rows) });
   }
   // Mute someone's stories (they go to the end of the tray, greyed), or unmute.
@@ -859,6 +864,28 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     else await db.remove('app_story_hidden', 'owner_id=eq.' + me + '&viewer_id=eq.' + other, { returning: false });
     return reply({ ok: true });
   }
+  // A story sent to people in Messages (like Instagram's send): one message each, with the story on
+  // it; they may watch it from there (also when it isn't on the tray for them, e.g. sent privately).
+  // People who blocked you, or don't take messages from you, are skipped quietly.
+  const sendStoryTo = async (storyId, toList, grant) => {
+    const ids = [...new Set((Array.isArray(toList) ? toList : []).map(Number).filter((x) => x > 0 && x !== me))].slice(0, 32);
+    if (!ids.length) return 0;
+    const [blocks, rules, followsMe] = await Promise.all([
+      db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(and(blocker_id.eq.' + me + ',blocked_id.in.(' + ids.join(',') + ')),and(blocked_id.eq.' + me + ',blocker_id.in.(' + ids.join(',') + ')))').then((r) => r || []).catch(() => []),
+      db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + ids.join(',') + ')').then((r) => new Map((r || []).map((x) => [Number(x.account_id), x.messages || 'everyone']))).catch(() => new Map()),
+      db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'follower_id'))).catch(() => new Set()),
+    ]);
+    const off = new Set(blocks.flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
+    const ok = ids.filter((to) => !off.has(to) && rules.get(to) !== 'none' && (rules.get(to) !== 'followers' || followsMe.has(to)));
+    if (!ok.length) return 0;
+    if (grant) await db.upsert('app_story_recipients', ok.map((to) => ({ story_id: storyId, account_id: to, sent_by: me })), { onConflict: 'story_id,account_id', ignoreDuplicates: true, returning: false }).catch(() => {});
+    await db.insert('app_messages', ok.map((to) => ({ from_id: me, to_id: to, body: '', track_id: null, story_id: storyId, story_note: 'share' })), { returning: false });
+    for (const to of ok) {
+      tellLive(env, ctx, to, { t: 'message', from: me });
+      await db.insert('app_alerts', { title: viewer?.name || 'LuKa', body: 'Sent you a story', listener_id: to, link: '/chat?id=' + me }, { returning: false }).catch(() => {});
+    }
+    return ok.length;
+  };
   if (path === '/api/app/w/stories' && method === 'POST') {
     if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Try again soon.', 503);
     const data = await body(request);
@@ -883,7 +910,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const row = {
       account_id: me, artist_id: artistId, kind: photo ? 'photo' : 'video', media_path: media, poster_path: poster, status: 'live',
       duration: num(data.duration, 0, MAX_SECONDS + 5), track_id: trackId, sound_start: num(data.soundStart, 0, 3600), caption: text(data.caption, 300),
-      overlays: cleanOverlays(data.overlays), stickers, audience: data.audience === 'friends' ? 'friends' : 'everyone',
+      overlays: cleanOverlays(data.overlays), stickers, audience: ['friends', 'direct'].includes(data.audience) ? data.audience : 'everyone',
       video_muted: Boolean(data.videoMuted), allow_replies: data.allowReplies !== false,
       filter: ['warm', 'cool', 'vivid', 'rose', 'fade', 'night'].includes(data.filter) ? data.filter : '', drawing_path: drawing,
       layout: cleanLayout(data.layout),
@@ -893,7 +920,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const pieces = photo ? 0 : Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
     if (pieces > 1) { row.status = 'processing'; row.big_parts = pieces; }
     const rows = await db.insert('app_stories', row);
-    if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
+    if (pieces > 1 || (!photo && !poster)) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     const s = Array.isArray(rows) ? rows[0] : rows;
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
@@ -912,7 +940,19 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: to, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
       }
     })());
+    // Sent to people too (or only to them, when it's "direct"): to their Messages.
+    if (s?.id && Array.isArray(data.to) && data.to.length) await sendStoryTo(Number(s.id), data.to, true).catch(() => 0);
     return reply({ story: storyOut(s || row, false) });
+  }
+  // One story by itself (opened from Messages): for anyone who may watch it.
+  const storyOneX = path.match(/^\/api\/app\/w\/stories\/one\/(\d+)$/);
+  if (storyOneX && method === 'GET') {
+    const r = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + Number(storyOneX[1]) + '&limit=1').catch(() => [])) || [])[0];
+    const mine = r && Number(r.account_id) === me;
+    if (!r || r.status !== 'live' || (!mine && Date.parse(r.expires_at) < Date.now())) return fail('This story is gone.', 404);
+    const groups = await storyGroups([r]);
+    if (!groups.length) return fail('This story is gone.', 404);
+    return reply({ group: groups[0] });
   }
   // Your archive: every story of yours from the last 30 days (and older ones kept in highlights).
   if (path === '/api/app/w/stories/archive' && method === 'GET') {
@@ -984,7 +1024,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (Object.keys(change).length) await db.update('app_story_highlights', 'id=eq.' + id, change, { returning: false });
     return reply({ ok: true });
   }
-  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|like|react|reply|vote|answer|report))?$/);
+  const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|like|react|reply|vote|answer|report|send))?$/);
   if (storyX) {
     const id = Number(storyX[1]);
     const s = ((await db.select('app_stories', 'select=' + storyColumns + '&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
@@ -1015,6 +1055,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const on = (await body(request)).on !== false;
       await db.upsert('app_story_views', [{ story_id: id, account_id: me, liked: on }], { onConflict: 'story_id,account_id', returning: false });
       return reply({ ok: true, liked: on });
+    }
+    // Send this story to people in Messages (yours, or someone's that's for everyone).
+    if (act === 'send' && method === 'POST') {
+      if (!(await canSeeStory())) return fail('This story is gone.', 404);
+      if (!mine && s.audience !== 'everyone') return fail('This story can’t be sent on.', 403);
+      if (!(await allowed('story-send', 60, 60))) return fail('That’s a lot of sending. Try again in a bit.', 429);
+      const n = await sendStoryTo(id, (await body(request)).to, mine);
+      return reply({ ok: true, sent: n });
     }
     // Replies and quick reactions go to Messages, if the owner takes replies from you.
     if ((act === 'reply' || act === 'react' || act === 'answer') && method === 'POST') {

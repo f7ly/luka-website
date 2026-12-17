@@ -54,7 +54,7 @@ export default function StoryArchive() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{highlight ? t('addToHighlight') : selecting ? t('newHighlight') : t('storyArchive')}</T>
         {selecting ? (
           <Press onPress={done} disabled={!chosen.length || busy} hitSlop={10}>
-            {busy ? <ActivityIndicator /> : <T weight="bold" size={16} style={{ color: chosen.length ? '#3797f0' : colors.faint }}>{t('done')}</T>}
+            {busy ? <ActivityIndicator /> : <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('done')}</T>}
           </Press>
         ) : (
           <Press onPress={() => setSelecting(true)} hitSlop={10}><T weight="bold" size={15}>{t('selectWord')}</T></Press>
@@ -80,8 +80,8 @@ export default function StoryArchive() {
                   <T size={9} style={{ color: '#000' }}>{d.m}</T>
                 </View>
                 {selecting ? (
-                  <View style={{ position: 'absolute', bottom: 6, right: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#3797f0' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
-                    {at >= 0 ? <T weight="bold" size={12} style={{ color: '#fff' }}>{at + 1}</T> : null}
+                  <View style={{ position: 'absolute', bottom: 6, right: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#fff' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
+                    {at >= 0 ? <T weight="bold" size={12} style={{ color: '#000' }}>{at + 1}</T> : null}
                   </View>
                 ) : null}
               </Press>

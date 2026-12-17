@@ -18,7 +18,7 @@ import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
 import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg, type StoryRef } from '../lib/social';
-import { handStories, storiesOf } from '../lib/stories';
+import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
@@ -307,15 +307,16 @@ function StoryAbout({ s, mine, emoji }: { s: StoryRef; mine: boolean; emoji: str
   const { t, colors } = useSettings();
   const account = useAccount();
   const [opening, setOpening] = useState(false);
-  const label = s.kind === 'react' ? (mine ? t('youReactedStory', { e: emoji }) : t('reactedYourStory', { e: emoji }))
+  const label = s.kind === 'share' ? (mine ? t('youSentStory') : t('sentYouStory'))
+    : s.kind === 'react' ? (mine ? t('youReactedStory', { e: emoji }) : t('reactedYourStory', { e: emoji }))
     : s.kind === 'answer' ? (mine ? t('youAnswered') : t('answeredYourQuestion'))
       : mine ? t('youRepliedStory') : t('repliedYourStory');
   const watch = async () => {
     if (!s.id || !s.owner || opening) return;
     setOpening(true);
-    const groups = await storiesOf(s.owner.kind, s.owner.id, account.token);
+    // Just that story (it may be one sent to you only, not on their tray).
+    const g = await oneStory(s.id, account.token).catch(() => null) || (await storiesOf(s.owner.kind, s.owner.id, account.token)).find((x) => x.stories.some((y) => y.id === s.id));
     setOpening(false);
-    const g = groups.find((x) => x.stories.some((y) => y.id === s.id));
     if (!g) { Alert.alert(t('storyUnavailable')); return; }
     handStories([g]);
     router.push({ pathname: '/story', params: { key: g.key, from: 'profile', start: String(s.id) } });

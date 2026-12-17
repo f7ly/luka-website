@@ -631,12 +631,23 @@ export async function handleAppApi(request, env, url, ctx) {
           out: { path: out, url: await signPut(out) },
         });
       }
+      // Video stories that went up without a cover (it shows in Messages and as the first frame).
+      const bare = (await db.select('app_stories', 'select=id,media_path,layout&kind=eq.video&status=eq.live&poster_path=is.null&big_parts=is.null&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=id.desc&limit=8').catch(() => [])) || [];
+      for (const r of bare) {
+        const out = String(r.media_path).replace(/\.[a-z0-9]+$/, '') + '-cover.jpg';
+        jobs.push({ kind: 'cover', id: Number(r.id), at: Number(r.layout?.trim?.from) || 0, video: await signGet(r.media_path), out: { path: out, url: await signPut(out) } });
+      }
       return reply({ jobs });
     }
     if (path === '/api/app/bigvideo/done' && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const data = await body(request);
       const id = Number(data.id) || 0;
+      if (data.kind === 'cover') {
+        if (data.ok && /^waves\/\d+\/[a-z0-9-]+-cover\.jpg$/.test(String(data.path || ''))) await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: data.path }, { returning: false });
+        else await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: '' }, { returning: false }).catch(() => {});
+        return reply({ ok: true });
+      }
       if (data.kind === 'wave') {
         const w = ((await db.select('app_waves', 'select=id,account_id,video_path,big_parts,status,publish_at&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
         if (!w) return fail('Not found.', 404);
