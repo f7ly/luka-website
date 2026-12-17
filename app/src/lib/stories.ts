@@ -14,6 +14,7 @@ export type Story = {
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
   overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
   /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;
+  /** Yours: how many saw it, and the last few faces. */ views?: number; viewers?: { name: string; avatar: string }[];
 };
 export type StoryOwner = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
 export type StoryGroup = { key: string; owner: StoryOwner; mine: boolean; stories: Story[]; allSeen: boolean; latest: string; muted?: boolean; closeFriends?: boolean };
@@ -110,6 +111,9 @@ export const deleteHighlight = (id: number, token: string | null) => api(`/api/a
 /** One story by itself (from Messages), as a group of one, or null when it's gone. */
 export const oneStory = (id: number, token: string | null) =>
   api<{ group: StoryGroup }>(`/api/app/w/stories/one/${id}`, { token }).then((r) => r.group || null).catch(() => null);
+/** Yours, from its More menu: replies off or on, archive it now, or mention someone on it. */
+export const changeStory = (id: number, change: { allowReplies?: boolean; archive?: boolean; mention?: { id: number; username: string } }, token: string | null) =>
+  api(`/api/app/w/stories/${id}`, { method: 'PATCH', body: change, token });
 /** Send a story to people in Messages. */
 export const sendStory = (id: number, to: number[], token: string | null) =>
   api<{ sent: number }>(`/api/app/w/stories/${id}/send`, { method: 'POST', body: { to }, token });
