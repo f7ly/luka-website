@@ -70,6 +70,26 @@ def shrink(job, work):
     return length
 
 
+def cover(job, work):
+    """A story video's cover: one frame from where it starts playing."""
+    try:
+        whole = os.path.join(work, 'video')
+        with open(whole, 'wb') as f:
+            fetch_into(job['video'], f)
+        out = os.path.join(work, 'cover.jpg')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(max(0.0, float(job.get('at') or 0)) + 0.3), '-i', whole, '-frames:v', '1',
+                        '-vf', "scale='min(1080,iw)':-2", '-q:v', '3', out], check=True)
+        with open(out, 'rb') as f:
+            body = f.read()
+        req = urllib.request.Request(job['out']['url'], data=body, method='PUT', headers={'content-type': 'image/jpeg', 'user-agent': 'curl/8.5.0', 'x-upsert': 'true'})
+        urllib.request.urlopen(req, timeout=120).read()
+        call('/bigvideo/done', {'kind': 'cover', 'id': job['id'], 'ok': True, 'path': job['out']['path']})
+        print('cover', job['id'], 'ready')
+    except Exception as problem:  # noqa: BLE001
+        print('cover', job['id'], 'failed:', problem, file=sys.stderr)
+        call('/bigvideo/done', {'kind': 'cover', 'id': job['id'], 'ok': False})
+
+
 def main():
     for _ in range(10):
         jobs = call('/bigvideo/pending').get('jobs') or []
@@ -77,6 +97,9 @@ def main():
             return
         for job in jobs:
             with tempfile.TemporaryDirectory() as work:
+                if job.get('kind') == 'cover':
+                    cover(job, work)
+                    continue
                 try:
                     length = shrink(job, work)
                     call('/bigvideo/done', {'kind': job.get('kind', 'story'), 'id': job['id'], 'ok': True, 'path': job['out']['path'], 'duration': length})

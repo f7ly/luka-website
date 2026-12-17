@@ -12,7 +12,9 @@ import { loadStories, retryStories, useStories, useStoryPosting, type StoryGroup
 import { CLOSE_GREEN } from './StoryLayers';
 import { Avatar, Icon, Press, T } from './ui';
 
-export const STORY_RING = ['#f7b24a', '#ee5a6f', '#b34fd8'] as const;
+// The ring in the app's own colours: black and white (white on dark, black on light), with a soft sheen.
+export const STORY_RING = ['#ffffff', '#8e8e8e', '#ffffff'] as const;
+const RING_LIGHT = ['#000000', '#7a7a7a', '#000000'] as const;
 
 /** A face with the story ring around it (coloured: something new; green: new for close friends; grey: all seen). */
 export function StoryRing({ uri, name, size, fresh, close, children, spinning }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
@@ -24,6 +26,7 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value + 'deg' }] }));
   const { colors } = useSettings();
   const ring = Math.max(2, Math.round(size * 0.045));
+  const shades = colors.dark ? STORY_RING : RING_LIGHT;
   const gap = Math.max(2, Math.round(size * 0.04));
   const inner = size - (ring + gap) * 2;
   const face = (
@@ -36,14 +39,14 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
       {spinning ? (
         <>
           <Animated.View style={[{ position: 'absolute', width: size, height: size }, spin]}>
-            <LinearGradient colors={[...STORY_RING, 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} />
+            <LinearGradient colors={[...shades, 'transparent']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2 }} />
           </Animated.View>
           <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         </>
       ) : fresh && close
         ? <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         : fresh
-        ? <LinearGradient colors={[...STORY_RING]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
+        ? <LinearGradient colors={[...shades]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
         : <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
       {children}
     </View>

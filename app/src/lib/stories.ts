@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 import { keepAhead } from './mediaCache';
+import { noteStorySeen, storiesSeenLocal } from './localData';
 import { ONE_FILE, PIECE, put, putInPieces, type File } from './waveUpload';
 import type { Overlay } from './waveDraft';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
@@ -29,11 +30,22 @@ export const storyPostingNow = () => posting;
 export const useStories = () => useSyncExternalStore(subscribe, () => groups, () => groups);
 export const useStoryPosting = () => useSyncExternalStore(subscribe, () => posting, () => posting);
 
+/** What you watched with no connection (still on its way to the server) stays watched. */
+function withLocalSeen(list: StoryGroup[]) {
+  const ids = list.flatMap((g) => g.stories.filter((s) => !s.seen && !s.mine).map((s) => s.id));
+  const local = storiesSeenLocal(ids);
+  if (!local.size) return list;
+  return list.map((g) => {
+    const stories = g.stories.map((s) => (local.has(s.id) ? { ...s, seen: true } : s));
+    return { ...g, stories, allSeen: stories.every((s) => s.seen || s.mine) };
+  });
+}
+
 export function loadStories(token: string | null) {
   if (!token) { groups = []; changed(); return Promise.resolve(); }
   const cached = peek<{ groups: StoryGroup[] }>('/api/app/w/stories', token);
-  if (cached && !groups.length) { groups = cached.groups || []; changed(); }
-  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = r.groups || []; changed(); fetchAhead(groups); }).catch(() => {});
+  if (cached && !groups.length) { groups = withLocalSeen(cached.groups || []); changed(); }
+  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = withLocalSeen(r.groups || []); changed(); fetchAhead(groups); }).catch(() => {});
 }
 
 /** Stories you haven't seen, onto the phone ahead of time (pictures and videos), so each one opens
@@ -64,6 +76,7 @@ export function markSeen(id: number, token: string | null) {
     return { ...g, stories, allSeen: stories.every((s) => s.seen || s.mine) };
   });
   if (hit) changed();
+  noteStorySeen(id);
   api(`/api/app/w/stories/${id}/view`, { method: 'POST', token }).catch(() => {});
 }
 
@@ -93,6 +106,13 @@ export const changeHighlight = (id: number, change: { title?: string; add?: numb
   api(`/api/app/w/highlights/${id}`, { method: 'PATCH', body: change, token });
 export const deleteHighlight = (id: number, token: string | null) => api(`/api/app/w/highlights/${id}`, { method: 'DELETE', token });
 
+/** One story by itself (from Messages), as a group of one, or null when it's gone. */
+export const oneStory = (id: number, token: string | null) =>
+  api<{ group: StoryGroup }>(`/api/app/w/stories/one/${id}`, { token }).then((r) => r.group || null).catch(() => null);
+/** Send a story to people in Messages. */
+export const sendStory = (id: number, to: number[], token: string | null) =>
+  api<{ sent: number }>(`/api/app/w/stories/${id}/send`, { method: 'POST', body: { to }, token });
+
 export async function deleteStory(id: number, token: string | null) {
   groups = groups.map((g) => ({ ...g, stories: g.stories.filter((s) => s.id !== id) })).filter((g) => g.stories.length);
   changed();
@@ -101,7 +121,7 @@ export async function deleteStory(id: number, token: string | null) {
 
 type NewStory = {
   main: File; ext: string; poster: File | null; kind: 'photo' | 'video'; duration: number; trackId: number | null; soundStart: number; caption: string; asArtist: boolean;
-  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends'; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
+  overlays: Overlay[]; stickers: StorySticker[]; audience: 'everyone' | 'friends' | 'direct'; /** Also sent to these people in Messages. */ to?: number[]; videoMuted: boolean; allowReplies: boolean; filter: string; layout?: StoryLayout | null; drawing?: File | null;
 };
 /** Up in the background: the files to their signed addresses, then the story itself. */
 async function bytesOf(uri?: string) {
@@ -125,7 +145,7 @@ export async function postStory(story: NewStory, token: string | null) {
     await api('/api/app/w/stories', { method: 'POST', token, body: {
       media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
-      overlays: story.overlays, stickers: story.stickers, audience: story.audience, videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
+      overlays: story.overlays, stickers: story.stickers, audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
     } });
     posting = null; changed();
     await loadStories(token);
@@ -139,7 +159,7 @@ export async function postStory(story: NewStory, token: string | null) {
 }
 const dropCopy = (story: NewStory) => {
   // The copy made for sending (from the photos) isn't needed any more.
-  if (Platform.OS !== 'web' && /\/story-send\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
+  if (Platform.OS !== 'web' && /\/(story-send|story-drafts)\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
 };
 
 // Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
