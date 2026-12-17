@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -541,11 +541,20 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing;
+  // Choosing a song, like Instagram: the story shrinks to a small preview at the top, the list below it.
+  const small = Math.min(0.36, (win.height * 0.3) / frame.h);
+  const smallTop = insets.top + 12;
+  const sheetTop = smallTop + frame.h * small + 14;
+  const lift = smallTop - (win.height / 2 + (frame.top - win.height / 2) * small);
+  const shrink = useSharedValue(0);
+  useEffect(() => { shrink.value = withSpring(choosing ? 1 : 0, { damping: 22, stiffness: 220 }); }, [choosing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shrinkLook = useAnimatedStyle(() => ({ transform: [{ translateY: lift * shrink.value }, { scale: 1 - (1 - small) * shrink.value }] as any }));
   const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <Animated.View pointerEvents={choosing ? 'none' : 'auto'} style={[{ flex: 1 }, shrinkLook]}>
       {/* The story itself: what's in here is what goes up (and what Save keeps). */}
       <View ref={frameRef} collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
         <GestureDetector gesture={surface}>
@@ -797,7 +806,9 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
           </Press>
         </View>
       </DragSheet>
-      <SoundPicker open={choosing} onClose={() => setChoosing(false)} onPick={pickSong} selected={track?.id || null} />
+      </Animated.View>
+      {choosing ? <Pressable onPress={() => setChoosing(false)} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: sheetTop }} /> : null}
+      <SoundPicker open={choosing} inlineTop={sheetTop} onClose={() => setChoosing(false)} onPick={pickSong} selected={track?.id || null} quiet playing onToggle={() => { try { if (song.playing) song.pause(); else song.play(); } catch { /* gone */ } }} />
     </View>
   );
 }

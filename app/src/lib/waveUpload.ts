@@ -30,6 +30,26 @@ const set = (next: UploadJob | null) => { job = next; watchers.forEach((f) => f(
 export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => job, () => job);
 export const dismissUpload = () => { if (job && job.state !== 'up') set(null); };
 
+/** A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it). */
+export const ONE_FILE = 48 * 1024 * 1024;
+export const PIECE = 40 * 1024 * 1024;
+/** Sends the file in pieces, one at a time: each is cut into a small file, sent, then thrown away. */
+export async function putInPieces(uri: string, slots: { url: string }[], onPart: (part: number) => void = () => {}) {
+  const FS = require('expo-file-system');
+  const handle = new FS.File(uri).open();
+  try {
+    for (let i = 0; i < slots.length; i++) {
+      const bytes: Uint8Array = typeof handle.readBytes === 'function' ? await handle.readBytes(PIECE) : handle.readBytesSync(PIECE);
+      const piece = new FS.File(FS.Paths.cache, 'piece-' + Date.now() + '-' + i);
+      try {
+        piece.create({ overwrite: true });
+        await piece.write(bytes);
+        await put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as File, (p) => onPart((i + p) / slots.length));
+      } finally { try { piece.delete(); } catch { /* gone */ } }
+    }
+  } finally { try { handle.close(); } catch { /* closed */ } }
+}
+
 /** One file up to its signed address, telling how much has gone. */
 export async function put(url: string, file: File, onPart: (part: number) => void) {
   const headers = { 'content-type': file.type, 'x-upsert': 'true' };
@@ -65,7 +85,10 @@ async function run(input: Input) {
   set({ id, cover: input.cover, progress: 0.02, state: 'up' });
   try {
     type Slot = { url: string; path: string };
-    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: input.ext, more: input.extra.length }, token: input.token });
+    const heavy = await sizeOf(input.main);
+    const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
+    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: input.ext, more: input.extra.length, parts }, token: input.token });
+    if (parts && (slots.parts?.length || 0) < parts) throw new Error('This video is too long to post.');
     const files: { file: File; slot: Slot }[] = [
       { file: input.main, slot: slots.video },
       ...input.extra.map((file, i) => ({ file, slot: slots.more![i] })),
@@ -80,13 +103,14 @@ async function run(input: Input) {
     const worker = async () => {
       while (next < files.length) {
         const i = next++;
-        await put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); });
+        if (parts && i === 0) await putInPieces(files[i].file.uri!, slots.parts!, (part) => { done[i] = part; tell(); });
+        else await put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); });
       }
     };
     await Promise.all([worker(), worker(), worker()]);
     const r = await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body,
-      video: slots.video.path, poster: input.poster ? slots.poster.path : '',
+      video: slots.video.path, parts, poster: input.poster ? slots.poster.path : '',
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } });
     removeDraft(id).catch(() => {});

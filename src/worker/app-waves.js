@@ -1328,10 +1328,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       })(),
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 96, 26) })).filter((o) => o.text) : [],
     };
+    // Sent in pieces: it shows once the workflow has joined and shrunk it (then Content ID listens).
+    const pieces = photo ? 0 : Math.max(0, Math.min(BIG_PARTS, Number(data.parts) || 0));
+    if (pieces > 1) { row.big_parts = pieces; if (row.status !== 'scheduled') row.status = 'processing'; }
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
     // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
-    if (!photo) ctx.waitUntil(kickContentId(env));
+    if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    else if (!photo) ctx.waitUntil(kickContentId(env));
     // Checked once it's up; held for review (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
       const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], row.caption);

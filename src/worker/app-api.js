@@ -621,12 +621,13 @@ export async function handleAppApi(request, env, url, ctx) {
       const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
       const signPut = async (p) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
       const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
+      const waves = (await db.select('app_waves', 'select=id,video_path,big_parts&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
       const jobs = [];
-      for (const r of rows) {
-        const out = String(r.media_path).replace(/\.[a-z0-9]+$/, '') + '-1080.mp4';
+      for (const r of [...rows.map((x) => ({ kind: 'story', id: x.id, path: x.media_path, parts: x.big_parts, trim: x.layout?.trim || null })), ...waves.map((x) => ({ kind: 'wave', id: x.id, path: x.video_path, parts: x.big_parts, trim: null }))]) {
+        const out = String(r.path).replace(/\.[a-z0-9]+$/, '') + '-1080.mp4';
         jobs.push({
-          id: Number(r.id), trim: r.layout?.trim || null,
-          parts: await Promise.all(Array.from({ length: Number(r.big_parts) }, (_, i) => signGet(r.media_path + '.part' + i))),
+          kind: r.kind, id: Number(r.id), trim: r.trim,
+          parts: await Promise.all(Array.from({ length: Number(r.parts) }, (_, i) => signGet(r.path + '.part' + i))),
           out: { path: out, url: await signPut(out) },
         });
       }
@@ -636,6 +637,22 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const data = await body(request);
       const id = Number(data.id) || 0;
+      if (data.kind === 'wave') {
+        const w = ((await db.select('app_waves', 'select=id,account_id,video_path,big_parts,status,publish_at&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+        if (!w) return fail('Not found.', 404);
+        const pieces = Array.from({ length: Number(w.big_parts) || 0 }, (_, i) => w.video_path + '.part' + i);
+        if (data.ok && /^waves\/\d+\/[a-z0-9]+-1080\.mp4$/.test(String(data.path || ''))) {
+          const change = { video_path: data.path, big_parts: null };
+          if (w.status === 'processing') change.status = w.publish_at && Date.parse(w.publish_at) > Date.now() ? 'scheduled' : 'live';
+          await db.update('app_waves', 'id=eq.' + id, change, { returning: false });
+          ctx.waitUntil(kickWorkflow(env, 'content-id.yml'));
+        } else {
+          await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString(), big_parts: null }, { returning: false });
+          await db.insert('app_alerts', { title: 'LuKa Waves', body: 'Your wave video couldn’t be posted. It’s still in your phone; try it again.', listener_id: Number(w.account_id) }, { returning: false }).catch(() => {});
+        }
+        if (pieces.length) await createSupabaseStorage(env).removeMany(pieces).catch(() => {});
+        return reply({ ok: true });
+      }
       const row = ((await db.select('app_stories', 'select=id,account_id,media_path,big_parts,layout,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
       if (!row) return fail('Not found.', 404);
       const pieces = Array.from({ length: Number(row.big_parts) || 0 }, (_, i) => row.media_path + '.part' + i);
