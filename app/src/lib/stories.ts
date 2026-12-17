@@ -131,15 +131,48 @@ export async function postStory(story: NewStory, token: string | null) {
     await loadStories(token);
     return true;
   } catch (problem: any) {
-    posting = 'failed'; changed();
-    setTimeout(() => { if (posting === 'failed') { posting = null; changed(); } }, 6000);
     // The phone's own words (with the upload's address in them) go to the error log, not on screen.
     require('./errors').reportError(problem, { place: 'story upload' });
     // The server's own reason ("too many today") is shown; anything else gets a plain sentence.
     throw new Error(problem?.status && problem.status < 500 ? problem.message : 'story');
-  } finally {
-    // The copy made for sending (from the photos) isn't needed any more.
-    if (Platform.OS !== 'web' && /\/story-send\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
   }
+}
+const dropCopy = (story: NewStory) => {
+  // The copy made for sending (from the photos) isn't needed any more.
+  if (Platform.OS !== 'web' && /\/story-send\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
+};
+
+// Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
+// your ring in the tray says so and a tap sends it again, kept on the phone until then.
+let waiting: NewStory[] = [];
+let waitingToken: string | null = null;
+let running = false;
+export async function postStories(list: NewStory[], token: string | null) {
+  waiting = [...waiting, ...list];
+  waitingToken = token;
+  if (running) return;
+  running = true;
+  try { await sendWaiting(token); } finally { running = false; }
+}
+async function sendWaiting(token: string | null) {
+  while (waiting.length) {
+    const one = waiting[0];
+    let ok = false;
+    for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+      try { await postStory(one, token); ok = true; } catch (problem: any) {
+        // The server said no for a reason of its own (a limit): don't keep trying that one.
+        if (problem?.message && problem.message !== 'story') { waiting.shift(); posting = 'failed'; changed(); dropCopy(one); return; }
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
+      }
+    }
+    if (!ok) { posting = 'failed'; changed(); return; }
+    dropCopy(waiting.shift()!);
+  }
+}
+export function retryStories() {
+  if (!waiting.length) { posting = null; changed(); return; }
+  if (running) return;
+  running = true;
+  sendWaiting(waitingToken).finally(() => { running = false; });
 }
 export const storiesVersion = () => version;

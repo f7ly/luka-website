@@ -959,6 +959,7 @@ const words = {
   yourStory: ['Your story', 'قصتك'],
   addStory: ['Add to your story', 'أضف لقصتك'],
   storyFailed: ['Your story wasn’t posted', 'قصتك ما انرفعت'],
+  tapToRetry: ['Tap to retry', 'اضغط عشان تعيد'],
   storyFailedHint: ['Check your connection and try again.', 'تأكد من النت وجرب مرة ثانية.'],
   storyPickFailed: ['Couldn’t open this one. Try again, or pick another.', 'ما قدرت أفتحه. جرب مرة ثانية أو اختر غيره.'],
   deleteStory: ['Delete story', 'احذف القصة'],
