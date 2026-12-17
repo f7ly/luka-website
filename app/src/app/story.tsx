@@ -17,7 +17,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { CLOSE_GREEN, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
-import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, Glass, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -27,6 +27,7 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
+import { FloatingHearts } from '../components/FloatingHearts';
 import { changeHighlight, changeStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
@@ -79,6 +80,12 @@ export default function StoryScreen() {
   const [highlightsOpen, setHighlightsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [ownMenu, setOwnMenu] = useState(false);
+  const menuP = useSharedValue(0);
+  useEffect(() => { menuP.value = ownMenu ? withSpring(1, { damping: 18, stiffness: 260, mass: 0.8 }) : 0; }, [ownMenu]); // eslint-disable-line react-hooks/exhaustive-deps
+  const menuLook = useAnimatedStyle(() => ({
+    opacity: Math.min(1, menuP.value * 1.6),
+    transform: [{ translateX: (1 - menuP.value) * (rtl ? -100 : 100) }, { translateY: (1 - menuP.value) * 140 }, { scale: 0.25 + 0.75 * menuP.value }] as any,
+  }));
   const [mentionOpen, setMentionOpen] = useState(false);
   const [sendTo, setSendTo] = useState<number[]>([]);
   const [viewers, setViewers] = useState<Viewers | null>(null);
@@ -265,6 +272,19 @@ export default function StoryScreen() {
     setViewersOpen(true);
     loadViewers(story.id);
   };
+  // Opening who saw it, like Instagram: the story shrinks into its place in the row at the top.
+  const THUMB = { w: 104, h: 185, small: 82, gap: 10, top: insets.top + 6 + 30 + 14 };
+  const rowLeft = (i: number) => 16 + i * (THUMB.small + THUMB.gap);
+  const rowOffset = Math.max(0, rowLeft(si) + THUMB.w / 2 - width / 2);
+  const thumbCenter = rtl ? width - (rowLeft(si) + THUMB.w / 2) : rowLeft(si) + THUMB.w / 2 - rowOffset;
+  const vp = useSharedValue(0);
+  useEffect(() => { vp.value = withTiming(viewersOpen ? 1 : 0, { duration: viewersOpen ? 320 : 260, easing: Easing.out(Easing.cubic) }); }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const thumbLook = useAnimatedStyle(() => {
+    const k = 1 - (1 - THUMB.w / frame.w) * vp.value;
+    const ty = (THUMB.top - (height / 2 + (frame.top - height / 2) * (THUMB.w / frame.w))) * vp.value;
+    const tx = (thumbCenter - width / 2) * vp.value;
+    return { transform: [{ translateX: tx }, { translateY: ty }, { scale: k }] as any, borderRadius: 14 * vp.value };
+  });
   // In the sheet, like Instagram: your stories in a row at the top; a tap shows who saw that one.
   const viewersFor = (i: number) => { const s = group?.stories[i]; if (!s || s.id < 0) return; setSi(i); latestId.current = s.id; loadViewers(s.id); };
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
@@ -468,6 +488,7 @@ export default function StoryScreen() {
           <Neighbour group={g} frame={frame} dir={dir} />
         </Animated.View>
       ) : null)}
+      <Animated.View style={[{ flex: 1 }, thumbLook]}>
       <Animated.View style={[{ flex: 1, backgroundColor: '#000' }, curLook]}>
         {/* The story, in its frame (the same frame it was made in). */}
         <GestureDetector gesture={touches}>
@@ -617,6 +638,7 @@ export default function StoryScreen() {
         </KeyboardSpace>
       </Animated.View>
       </Animated.View>
+      </Animated.View>
 
       {/* Answering their question sticker. */}
       {asking ? (
@@ -636,11 +658,14 @@ export default function StoryScreen() {
         </KeyboardSpace>
       ) : null}
 
+      {/* Your story's likes float up from Activity, like Instagram's. */}
+      {story.mine && (story.likes || 0) > 0 && !viewersOpen ? <FloatingHearts key={'h' + story.id} count={story.likes || 0} left={rtl ? width - 52 : 22} bottom={below - STORY_BAR / 2 - 4} /> : null}
       {ownMenu ? (
         <>
           <Press onPress={() => setOwnMenu(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
-          <Animated.View entering={ZoomIn.duration(170)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', bottom: insets.bottom + STORY_BAR + 4, [rtl ? 'left' : 'right']: 12, width: 250, borderRadius: 16, overflow: 'hidden' }}>
-            <View style={{ backgroundColor: 'rgba(38,38,42,0.97)', borderRadius: 16, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.08)' }}>
+          {/* Apple's glass menu, growing out of the More button like Instagram's. */}
+          <Animated.View style={[{ position: 'absolute', bottom: below + 6, [rtl ? 'left' : 'right']: 10, width: 254 }, menuLook]}>
+            <Glass scheme="dark" radius={22} intensity={60} style={{ paddingVertical: 6 }}>
               {([
                 ['trash-outline', t('deleteStory'), 'delete'],
                 ['time-outline', t('archiveWord'), 'archive'],
@@ -648,13 +673,13 @@ export default function StoryScreen() {
                 ['download-outline', t('saveDots'), 'save'],
                 ['settings-outline', t('storySettings'), 'settings'],
                 [story.replies === false ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', story.replies === false ? t('turnOnReplies') : t('turnOffReplies'), 'replies'],
-              ] as const).map(([icon, label, what], i) => (
-                <Press key={what} onPress={() => ownAction(what)} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 50, borderTopWidth: i ? 0.5 : 0, borderTopColor: 'rgba(255,255,255,0.08)' }}>
-                  <Icon name={icon} size={22} color={what === 'delete' ? '#ff5a5f' : '#fff'} />
-                  <T size={15} style={{ color: what === 'delete' ? '#ff5a5f' : '#fff' }}>{label}</T>
+              ] as const).map(([icon, label, what]) => (
+                <Press key={what} onPress={() => ownAction(what)} scaleTo={0.97} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 18, height: 46 }}>
+                  <Icon name={icon} size={21} color={what === 'delete' ? '#ff5a5f' : '#fff'} />
+                  <T size={16} style={{ color: what === 'delete' ? '#ff5a5f' : '#fff' }}>{label}</T>
                 </Press>
               ))}
-            </View>
+            </Glass>
           </Animated.View>
         </>
       ) : null}
@@ -693,12 +718,12 @@ export default function StoryScreen() {
       {/* Who saw it, like Instagram's: your stories along the top (each with its count), the one
           chosen bigger; then its replies and the people who saw it. */}
       {viewersOpen ? (
-        <Animated.View entering={SlideInDown.duration(260)} exiting={SlideOutDown.duration(200)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
+        <Animated.View entering={FadeIn.delay(230).duration(140)} exiting={FadeOut.duration(110)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
           <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
             <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); }} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
             <Press onPress={() => { setViewersOpen(false); setViewers(null); }} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
           </View>
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, alignItems: 'center', flexDirection: dir }}>
+          <ScrollView horizontal style={{ flexGrow: 0 }} contentOffset={{ x: rtl ? 0 : rowOffset, y: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, alignItems: 'center', flexDirection: dir }}>
             {group.stories.map((s, i) => {
               const still = s.kind === 'photo' ? s.media : s.poster;
               const on = i === si;

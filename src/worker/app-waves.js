@@ -826,13 +826,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Yours: how many saw each one and the last few faces (Instagram's "Activity" on your story).
     const mineIds = allowedRows.filter((s) => Number(s.account_id) === me).map((s) => Number(s.id));
     if (mineIds.length) {
-      const views = (await db.select('app_story_views', 'select=story_id,account_id&story_id=in.(' + mineIds.join(',') + ')&order=created_at.desc&limit=5000').catch(() => [])) || [];
+      const views = (await db.select('app_story_views', 'select=story_id,account_id,liked&story_id=in.(' + mineIds.join(',') + ')&order=created_at.desc&limit=5000').catch(() => [])) || [];
       const per = new Map();
-      for (const v of views) { const k = Number(v.story_id); const e = per.get(k) || { count: 0, ids: [] }; e.count += 1; if (e.ids.length < 3) e.ids.push(Number(v.account_id)); per.set(k, e); }
+      for (const v of views) { const k = Number(v.story_id); const e = per.get(k) || { count: 0, likes: 0, ids: [] }; e.count += 1; if (v.liked) e.likes += 1; if (e.ids.length < 3) e.ids.push(Number(v.account_id)); per.set(k, e); }
       const face = await faces(views.slice(0, 600).map((v) => v.account_id));
       for (const g of groups.values()) {
         if (!g.mine) continue;
-        g.stories = g.stories.map((x) => { const e = per.get(Number(x.id)); return { ...x, views: e?.count || 0, viewers: (e?.ids || []).map((id) => face(id)).filter(Boolean).map((p) => ({ name: p.name, avatar: p.avatar })) }; });
+        g.stories = g.stories.map((x) => { const e = per.get(Number(x.id)); return { ...x, views: e?.count || 0, likes: e?.likes || 0, viewers: (e?.ids || []).map((id) => face(id)).filter(Boolean).map((p) => ({ name: p.name, avatar: p.avatar })) }; });
       }
     }
     const list = [...groups.values()].map((g) => ({ ...g, allSeen: g.stories.every((x) => x.seen || x.mine), latest: g.stories[g.stories.length - 1].at, closeFriends: g.stories.some((x) => x.closeFriends && !x.seen) }));

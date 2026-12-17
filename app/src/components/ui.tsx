@@ -81,8 +81,9 @@ export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: Pre
 /** Apple's own Liquid Glass (iOS 26 and later); older iPhones get the blurred glass. */
 export const liquid = Platform.OS === 'ios' && (() => { try { return isLiquidGlassAvailable(); } catch { return false; } })();
 
-export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean }) {
-  const { colors } = useSettings();
+export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive, scheme }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean; /** Dark or light whatever the app's look (e.g. over a story: dark). */ scheme?: 'dark' | 'light' }) {
+  const settings = useSettings();
+  const colors = scheme ? { ...settings.colors, dark: scheme === 'dark', glass: scheme === 'dark' ? 'rgba(30,30,34,0.35)' : 'rgba(255,255,255,0.35)', glassEdge: scheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)' } : settings.colors;
   if (liquid) {
     return (
       <GlassView glassEffectStyle="regular" isInteractive={interactive} tintColor={tint} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
