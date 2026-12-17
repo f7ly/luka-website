@@ -9,8 +9,9 @@ import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, Linking, PanResponder, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -130,7 +131,9 @@ export default function StoryScreen() {
     const left = Math.max(50, (1 - progress.value) * length * 1000);
     progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(finished)(); });
   };
-  const stopped = held || typing || viewersOpen || highlightsOpen || !ready || Boolean(asking) || menu;
+  // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
+  const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
+  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
     try {
@@ -157,39 +160,74 @@ export default function StoryScreen() {
   // Holding: the bars and buttons step aside so the picture is all there is.
   useEffect(() => { chromeOn.value = withTiming(held ? 0 : 1, { duration: held ? 260 : 160 }); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Taps, holds and swipes on the picture.
-  const touch = useRef({ at: 0, x: 0, hold: null as ReturnType<typeof setTimeout> | null, holding: false });
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: (e) => {
-      const s = touch.current;
-      s.at = Date.now(); s.x = e.nativeEvent.pageX; s.holding = false;
-      s.hold = setTimeout(() => { s.holding = true; setHeld(true); }, 220);
-    },
-    onPanResponderMove: (_, g) => { if (g.dy > 0 && Math.abs(g.dy) > Math.abs(g.dx)) drop.value = g.dy; },
-    onPanResponderRelease: (_, g) => {
-      const s = touch.current;
-      if (s.hold) clearTimeout(s.hold);
-      const wasHolding = s.holding;
-      s.holding = false;
-      setHeld(false);
-      if (g.dy > 110 || (g.vy > 1 && g.dy > 40)) { close(); return; }
-      drop.value = withTiming(0, { duration: 180 });
-      if (Math.abs(g.dx) > 60 && Math.abs(g.dx) > Math.abs(g.dy)) {
-        // The next person is on the reading side's end.
-        const forward = rtl ? g.dx > 0 : g.dx < 0;
-        if (forward) nextGroup(); else prevGroup();
+  // Taps, holds and swipes on the story, on the UI thread like Instagram: tap a side to step, hold to
+  // pause, drag sideways to turn to the next person (a cube that follows the finger), down to close,
+  // up for who saw it (yours) or to reply (theirs).
+  const dx = useSharedValue(0);
+  const axis = useSharedValue(0);
+  useLayoutEffect(() => { dx.value = 0; }, [gi]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forward = rtl ? 1 : -1; // the drag direction that means "next person"
+  const hasNext = gi < list.length - 1, hasPrev = gi > 0;
+  const stickerAt = useRef(0);
+  const tapAt = (x: number) => {
+    if (Date.now() - stickerAt.current < 450) return; const near = rtl ? x > width * 0.7 : x < width * 0.3; if (near) goPrev(); else goNext(); };
+  const turnTo = (next: boolean) => { if (next) nextGroup(); else prevGroup(); };
+  const swipeUp = () => { if (story?.mine) openViewers(); else if (story && story.replies !== false) input.current?.focus(); };
+  const W = width;
+  const pan = Gesture.Pan().activeOffsetX([-12, 12]).activeOffsetY([-12, 12])
+    .onStart(() => { axis.value = 0; })
+    .onUpdate((e) => {
+      if (!axis.value) {
+        if (Math.max(Math.abs(e.translationX), Math.abs(e.translationY)) < 8) return;
+        axis.value = Math.abs(e.translationX) > Math.abs(e.translationY) ? 1 : 2;
+      }
+      if (axis.value === 1) {
+        const toNext = e.translationX * forward > 0;
+        // Past the last person it gives a little (letting go there closes); before the first, too.
+        dx.value = (toNext ? hasNext : hasPrev) ? e.translationX : e.translationX * 0.3;
+      } else drop.value = e.translationY > 0 ? e.translationY : e.translationY * 0.25;
+    })
+    .onEnd((e) => {
+      if (axis.value === 1) {
+        const toNext = dx.value * forward > 0;
+        const far = Math.abs(dx.value) > W * 0.25 || (Math.abs(e.velocityX) > 650 && e.velocityX * dx.value > 0);
+        if (far && (toNext ? hasNext : hasPrev)) {
+          dx.value = withTiming(Math.sign(dx.value) * W, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(turnTo)(toNext); });
+        } else if (far && toNext) { runOnJS(close)(); }
+        else dx.value = withSpring(0, { damping: 20, stiffness: 220 });
         return;
       }
-      if (wasHolding || Math.abs(g.dx) > 10 || Math.abs(g.dy) > 10) return;
-      const near = rtl ? s.x > width * 0.7 : s.x < width * 0.3;
-      if (near) goPrev(); else goNext();
-    },
-    onPanResponderTerminate: () => { const s = touch.current; if (s.hold) clearTimeout(s.hold); s.holding = false; setHeld(false); drop.value = withTiming(0); },
-  }), [gi, si, rtl, width, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (e.translationY > 110 || (e.velocityY > 800 && e.translationY > 30)) { runOnJS(close)(); return; }
+      if (e.translationY < -50 || e.velocityY < -700) runOnJS(swipeUp)();
+      drop.value = withTiming(0, { duration: 180 });
+    });
+  const tap = Gesture.Tap().maxDuration(200).maxDistance(10).onEnd((e, ok) => { if (ok) runOnJS(tapAt)(e.absoluteX); });
+  const hold = Gesture.LongPress().minDuration(200).maxDistance(4000)
+    .onStart(() => { runOnJS(setHeld)(true); })
+    .onFinalize(() => { runOnJS(setHeld)(false); });
+  // Anywhere on the story, stickers too; a tap that lands on a sticker opens the sticker instead.
+  const touches = Gesture.Simultaneous(hold, Gesture.Race(pan, tap));
+  // The cube: this person turns away on one edge while the next turns in on the other.
+  const cube = (side: 0 | 1 | -1) => () => {
+    'worklet';
+    const p = dx.value / W; // -1..1
+    if (side === 0) {
+      const edge = p < 0 ? W / 2 : -W / 2;
+      return { transform: [{ perspective: 1100 }, { translateX: dx.value }, { translateX: edge }, { rotateY: p * 85 + 'deg' }, { translateX: -edge }] as any };
+    }
+    // side 1 sits to the right (shown while dragging left), -1 to the left.
+    const shown = side === 1 ? p < 0 : p > 0;
+    const q = side === 1 ? 1 + p : p - 1; // 0 when flat on screen
+    const edge = side === 1 ? -W / 2 : W / 2;
+    return { opacity: shown ? 1 : 0, transform: [{ perspective: 1100 }, { translateX: side * W + dx.value }, { translateX: edge }, { rotateY: q * 85 + 'deg' }, { translateX: -edge }] as any };
+  };
+  const curLook = useAnimatedStyle(cube(0));
+  const rightLook = useAnimatedStyle(cube(1));
+  const leftLook = useAnimatedStyle(cube(-1));
 
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
-  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }, { scale: 1 - Math.min(0.12, drop.value / 2500) }] as any }));
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, drop.value) }, { scale: 1 - Math.min(0.14, Math.max(0, drop.value) / 2200) }] as any }));
+  const behind = useAnimatedStyle(() => ({ opacity: 1 - Math.min(0.6, Math.max(0, drop.value) / 500) }));
   const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value }));
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
@@ -215,7 +253,7 @@ export default function StoryScreen() {
         await makeHighlight(name.trim(), [story.id], Boolean(account.asArtist), account.token);
       }
       say(t('addedToHighlight'));
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
   const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
   const say = (text: string) => setToast(text);
@@ -234,7 +272,7 @@ export default function StoryScreen() {
     setBurst({ emoji, n: Date.now() });
     setTimeout(() => setBurst(null), 1400);
     api(`/api/app/w/stories/${story.id}/react`, { method: 'POST', token: account.token, body: { emoji } })
-      .then(() => say(t('sentWord'))).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
+      .then(() => say(t('sentWord'))).catch((problem: any) => say(problem?.message || t('somethingWrong')));
   };
   const send = async () => {
     const text = reply.trim();
@@ -243,7 +281,7 @@ export default function StoryScreen() {
     try {
       await api(`/api/app/w/stories/${story.id}/reply`, { method: 'POST', token: account.token, body: { text } });
       say(t('sentWord'));
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
   const vote = (sticker: number, option: number) => {
     if (!story || story.mine) return;
@@ -261,7 +299,7 @@ export default function StoryScreen() {
     try {
       await api(`/api/app/w/stories/${story.id}/answer`, { method: 'POST', token: account.token, body: { sticker: at, text } });
       say(t('sentWord'));
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
   const openSticker = (i: number) => {
     const k = story?.stickers?.[i];
@@ -319,11 +357,20 @@ export default function StoryScreen() {
   const face = { name: group.owner.name, avatar: group.owner.avatar };
   const canReply = !story.mine && story.replies !== false;
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, behind]} />
       <Animated.View style={[{ flex: 1 }, sheet]}>
+      {/* The people either side, turning in as you drag. */}
+      {[{ side: 1 as const, g: rtl ? list[gi - 1] : list[gi + 1], look: rightLook }, { side: -1 as const, g: rtl ? list[gi + 1] : list[gi - 1], look: leftLook }].map(({ side, g, look }) => g ? (
+        <Animated.View key={'n' + side} pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, width, height, backgroundColor: '#000' }, look]}>
+          <Neighbour group={g} frame={frame} dir={dir} />
+        </Animated.View>
+      ) : null)}
+      <Animated.View style={[{ flex: 1, backgroundColor: '#000' }, curLook]}>
         {/* The story, in its frame (the same frame it was made in). */}
-        <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
-          <Animated.View key={group.key} entering={FadeIn.duration(180)} style={{ flex: 1 }} {...pan.panHandlers}>
+        <GestureDetector gesture={touches}>
+        <View collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+          <Animated.View style={{ flex: 1 }}>
             {/* What's behind the picture, then the picture where its maker put it. */}
             <StoryBackdrop layout={story.layout} still={story.poster || (story.kind === 'photo' ? story.media : null)} />
             <View pointerEvents="none" style={placedBox(story.layout, frame.w, frame.h)}>
@@ -336,12 +383,14 @@ export default function StoryScreen() {
               ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
             </View>
             <FilterTint filter={story.filter} />
-            {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+            {(!ready && slow) || buffering ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
           </Animated.View>
           {story.drawing ? <Image pointerEvents="none" source={{ uri: story.drawing }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
+          <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
           <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face}
             onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
             onOpen={openSticker} />
+          </View>
           {story.caption ? (
             <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: 22, alignItems: 'center' }, chrome]}>
               <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
@@ -370,6 +419,7 @@ export default function StoryScreen() {
             </View>
           ) : null}
         </View>
+        </GestureDetector>
 
         {/* Top: a bar per story, then who posted it. */}
         <Animated.View pointerEvents={held ? 'none' : 'box-none'} style={[{ position: 'absolute', top: frame.top + 8, left: 8, right: 8, gap: 10 }, chrome]}>
@@ -437,6 +487,7 @@ export default function StoryScreen() {
           </Animated.View>
         </KeyboardSpace>
       </Animated.View>
+      </Animated.View>
 
       {/* Answering their question sticker. */}
       {asking ? (
@@ -492,6 +543,21 @@ export default function StoryScreen() {
           </Press>
         ))}
       </DragSheet>
+    </View>
+  );
+}
+
+/** The next (or last) person, as they'll open: their first story you haven't seen, and who they are. */
+function Neighbour({ group, frame, dir }: { group: StoryGroup; frame: { top: number; w: number; h: number }; dir: 'row' | 'row-reverse' }) {
+  const first = group.stories.find((s) => !s.seen && !s.mine) || group.stories[0];
+  const still = first ? (first.kind === 'photo' ? first.media : first.poster) : '';
+  return (
+    <View style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+      {still ? <Image source={{ uri: still }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      <View style={{ position: 'absolute', top: 22, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 8 }}>
+        <Avatar name={group.owner.name} uri={group.owner.avatar || undefined} size={32} />
+        <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff' }}>{group.owner.name}</T>
+      </View>
     </View>
   );
 }

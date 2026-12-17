@@ -30,7 +30,7 @@ import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { postStory } from '../lib/stories';
+import { postStories } from '../lib/stories';
 import type { Overlay } from '../lib/waveDraft';
 import { clock } from '../lib/waves';
 import { HEAVY_LABEL, heavyBuzz, needsShrink, photoFor, sizeOf, UPLOAD_LIMIT } from '../lib/videoShrink';
@@ -435,7 +435,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
         await ML.saveToLibraryAsync(/^file:/.test(file) ? file : 'file://' + file);
       }
       setToast(t('savedWord'));
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { setToast(problem?.message || t('somethingWrong')); }
   };
 
   const share = async (who: 'everyone' | 'friends') => {
@@ -488,14 +488,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
         });
       }
       try { song.pause(); video.pause(); } catch { /* gone */ }
-      (async () => {
-        for (const one of ready) {
-          try { await postStory(one, account.token); } catch (problem: any) {
-            Alert.alert(t('storyFailed'), problem?.message && problem.message !== 'story' ? problem.message : t('storyFailedHint'));
-            return;
-          }
-        }
-      })();
+      postStories(ready, account.token);
       router.back();
     } catch (problem: any) {
       Alert.alert(problem?.message || t('somethingWrong'));
