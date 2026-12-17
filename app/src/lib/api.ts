@@ -164,6 +164,16 @@ async function readOutbox(): Promise<Waiting[]> {
   if (d) { try { return d.getAllSync<Waiting>('SELECT id, method, path, body, token, tries FROM outbox ORDER BY id LIMIT 200'); } catch { return []; } }
   try { return JSON.parse((await AsyncStorage.getItem(OUTBOX)) || '[]'); } catch { return []; }
 }
+/** Things to this address still waiting on the phone to go up (e.g. messages written with no
+ *  connection), oldest first: shown on screen as on their way, even after the app was closed. */
+export function waitingFor(path: string): { id: number; body: any; at: number }[] {
+  const d = sqliteReady ? database() : null;
+  if (!d) return [];
+  try {
+    return d.getAllSync<{ id: number; body: string | null; at: number }>("SELECT id, body, at FROM outbox WHERE path = ? AND method = 'POST' ORDER BY id LIMIT 50", path)
+      .map((r) => { let body: any = null; try { body = r.body ? JSON.parse(r.body) : null; } catch { body = null; } return { id: Number(r.id), body, at: Number(r.at) }; });
+  } catch { return []; }
+}
 async function addToOutbox(w: Waiting) {
   if (quietly((d) => d.runSync('INSERT INTO outbox (method, path, body, token, at, tries) VALUES (?, ?, ?, ?, ?, 0)', w.method, w.path, w.body ?? null, w.token ?? null, Date.now()))) return;
   const list = await readOutbox();

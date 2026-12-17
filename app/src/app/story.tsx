@@ -246,11 +246,24 @@ export default function StoryScreen() {
   const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value }));
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
+  // Who saw it: kept per story while the sheet is open, so moving between your stories is instant.
+  const viewersOf = useRef(new Map<number, { count: number; likes: number; people: Viewer[] }>());
+  const loadViewers = (id: number) => {
+    const had = viewersOf.current.get(id);
+    setViewers(had || null);
+    api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${id}/viewers`, { token: account.token })
+      .then((r) => { viewersOf.current.set(id, r); if (latestId.current === id) setViewers(r); })
+      .catch(() => { if (!had && latestId.current === id) setViewers({ count: 0, likes: 0, people: [] }); });
+  };
+  const latestId = useRef(0);
+  latestId.current = story?.id || 0;
   const openViewers = () => {
     if (!story || story.id < 0) return;
     setViewersOpen(true);
-    api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${story.id}/viewers`, { token: account.token }).then(setViewers).catch(() => setViewers({ count: 0, likes: 0, people: [] }));
+    loadViewers(story.id);
   };
+  // In the sheet, like Instagram: your stories in a row at the top; a tap shows who saw that one.
+  const viewersFor = (i: number) => { const s = group?.stories[i]; if (!s || s.id < 0) return; setSi(i); latestId.current = s.id; loadViewers(s.id); };
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
   const openHighlights = () => {
     if (!story || story.id < 0) return;
@@ -577,9 +590,32 @@ export default function StoryScreen() {
         </ScrollView>
       </DragSheet>
       <DragSheet visible={viewersOpen} onClose={() => setViewersOpen(false)} onGone={() => setViewers(null)} header={(
+        <View>
+        {group.stories.length > 1 || group.mine ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 4, flexDirection: dir, alignItems: 'center' }}>
+            {group.stories.map((s, i) => {
+              const still = s.kind === 'photo' ? s.media : s.poster;
+              const on = i === si;
+              return (
+                <Press key={s.id} onPress={() => viewersFor(i)} scaleTo={0.94} style={{ width: 52, height: 88, borderRadius: 8, overflow: 'hidden', backgroundColor: '#222', borderWidth: on ? 2 : 0, borderColor: colors.text, opacity: on ? 1 : 0.6 }}>
+                  {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={16} color="#fff" /></View>}
+                </Press>
+              );
+            })}
+            {group.mine ? (
+              <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push('/story-create'), 250); }} scaleTo={0.94} accessibilityLabel={t('addStory')}
+                style={{ width: 52, height: 88, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="camera-outline" size={22} />
+              </Press>
+            ) : null}
+          </ScrollView>
+        ) : null}
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="eye-outline" size={18} /><T weight="bold" size={15}>{viewers ? viewers.count : '…'}</T></View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="heart" size={17} color="#ff3040" /><T weight="bold" size={15}>{viewers ? viewers.likes : '…'}</T></View>
+          <View style={{ flex: 1 }} />
+          {story.mine ? <Press onPress={() => { setViewersOpen(false); more(); }} hitSlop={8} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={22} /></Press> : null}
+        </View>
         </View>
       )}>
         {!viewers ? <ActivityIndicator style={{ marginTop: 20 }} /> : !viewers.people.length ? (
