@@ -69,12 +69,17 @@ export async function rankWaves(db) {
   return value;
 }
 
-/** Stories past their 24 hours (and taken down ones), a day later: files and rows removed. Hourly. */
+/** Stories are kept for their maker after their 24 hours (the archive) for 30 days, and for good once
+ *  they're in a highlight; after that (and taken down ones, a day later) files and rows go. Hourly. */
 export async function cleanStories(db, storage) {
-  const before = new Date(Date.now() - 864e5).toISOString();
-  const rows = (await db.select('app_stories', 'select=id,media_path,poster_path&or=(expires_at.lt.' + encodeURIComponent(before) + ',status.eq.removed)&limit=300').catch(() => [])) || [];
+  const removed = new Date(Date.now() - 864e5).toISOString();
+  const archived = new Date(Date.now() - 31 * 864e5).toISOString();
+  let rows = (await db.select('app_stories', 'select=id,media_path,poster_path,drawing_path&or=(expires_at.lt.' + encodeURIComponent(archived) + ',and(status.eq.removed,expires_at.lt.' + encodeURIComponent(removed) + '))&limit=300').catch(() => [])) || [];
   if (!rows.length) return 0;
-  const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path]).filter(Boolean))];
+  const kept = new Set(((await db.select('app_story_highlight_items', 'select=story_id&story_id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')').catch(() => [])) || []).map((r) => Number(r.story_id)));
+  rows = rows.filter((r) => !kept.has(Number(r.id)));
+  if (!rows.length) return 0;
+  const files = [...new Set(rows.flatMap((r) => [r.media_path, r.poster_path, r.drawing_path]).filter(Boolean))];
   if (files.length) await storage.removeMany(files).catch(() => {});
   await db.remove('app_stories', 'id=in.(' + rows.map((r) => Number(r.id)).join(',') + ')', { returning: false }).catch(() => {});
   return rows.length;
@@ -723,6 +728,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(u)) out.push({ ...base, type: 'link', url: u, label: text(k.label, 40) });
       } else if (k?.type === 'hashtag') { const tag = text(k.tag, 40).replace(/^#/, '').replace(/\s+/g, ''); if (tag) out.push({ ...base, type: 'hashtag', tag }); }
       else if (k?.type === 'place') { const place = text(k.place, 60); if (place) out.push({ ...base, type: 'place', place }); }
+      else if (k?.type === 'countdown') { const at = Date.parse(k.at); if (at > Date.now() - 864e5 && at < Date.now() + 366 * 864e5) out.push({ ...base, type: 'countdown', title: text(k.title, 60), at: new Date(at).toISOString() }); }
       else if (k?.type === 'music' && trackId && Number(k.trackId) === trackId && !out.some((x) => x.type === 'music')) out.push({ ...base, type: 'music', trackId });
     }
     return out;
@@ -736,6 +742,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return {
       fit: l.fit === 'contain' ? 'contain' : 'cover', ratio: num(l.ratio, 0.1, 10, 0.5625),
       x: num(l.x, -1, 1, 0), y: num(l.y, -1, 1, 0), scale: num(l.scale, 0.2, 5, 1), rotate: num(l.rotate, -360, 360, 0),
+      // A long video plays just the part chosen (a minute at most).
+      ...(l.trim && typeof l.trim === 'object' && Number(l.trim.to) > Number(l.trim.from) ? { trim: { from: num(l.trim.from, 0, 36000, 0), to: Math.min(num(l.trim.to, 0, 36000, 0), num(l.trim.from, 0, 36000, 0) + MAX_SECONDS + 1) } } : {}),
       back: back.type === 'color' && colors.length ? { type: 'color', colors } : { type: 'blur' },
     };
   };
@@ -744,7 +752,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     duration: Number(s.duration) || 0, trackId: s.track_id ? Number(s.track_id) : null, soundStart: Number(s.sound_start) || 0,
     caption: s.caption || '', at: s.created_at, seen: Boolean(seen), mine: Number(s.account_id) === me,
     overlays: Array.isArray(s.overlays) ? s.overlays : [], stickers: Array.isArray(s.stickers) ? s.stickers : [],
-    closeFriends: s.audience === 'friends', videoMuted: Boolean(s.video_muted), replies: s.allow_replies !== false, filter: s.filter || '', layout: s.layout || null,
+    closeFriends: s.audience === 'friends', videoMuted: Boolean(s.video_muted), replies: s.allow_replies !== false, filter: s.filter || '', layout: s.layout || null, drawing: s.drawing_path ? publicFile(s.drawing_path) : '',
     ...extra,
   });
   const storyGroups = async (rows) => {
@@ -795,7 +803,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Yours first, then the ones with something new (newest first), then the rest; muted at the end.
     return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.muted) - Number(b.muted)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
   };
-  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout';
+  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout,drawing_path';
   const liveStories = () => 'status=eq.live&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
   if (path === '/api/app/w/stories' && method === 'GET') {
     const f = await myFollows();
@@ -852,12 +860,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (!tr || !Number(tr.published) || Number(tr.private)) return fail('That song can’t be used.');
     }
     const stickers = await cleanStickers(data.stickers, trackId);
+    const drawing = new RegExp('^waves/' + me + '/[a-z0-9]+-draw\\.png$').test(text(data.drawing, 200)) ? text(data.drawing, 200) : null;
     const row = {
       account_id: me, artist_id: artistId, kind: photo ? 'photo' : 'video', media_path: media, poster_path: poster, status: 'live',
       duration: num(data.duration, 0, MAX_SECONDS + 5), track_id: trackId, sound_start: num(data.soundStart, 0, 3600), caption: text(data.caption, 300),
       overlays: cleanOverlays(data.overlays), stickers, audience: data.audience === 'friends' ? 'friends' : 'everyone',
       video_muted: Boolean(data.videoMuted), allow_replies: data.allowReplies !== false,
-      filter: ['warm', 'cool', 'vivid', 'rose', 'fade', 'night'].includes(data.filter) ? data.filter : '',
+      filter: ['warm', 'cool', 'vivid', 'rose', 'fade', 'night'].includes(data.filter) ? data.filter : '', drawing_path: drawing,
       layout: cleanLayout(data.layout),
       expires_at: new Date(Date.now() + 864e5).toISOString(),
     };
@@ -1175,7 +1184,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     try {
       const extra = Math.max(0, Math.min(34, Number(data.more) || 0));
       const [video, poster, ...more] = await Promise.all([sign(key + '.' + ext), sign(key + '-cover.jpg'), ...Array.from({ length: extra }, (_, i) => sign(key + 'p' + (i + 1) + '.jpg'))]);
-      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })) });
+      const drawing = data.drawing ? { url: await sign(key + '-draw.png'), path: key + '-draw.png' } : null;
+      return reply({ video: { url: video, path: key + '.' + ext }, poster: { url: poster, path: key + '-cover.jpg' }, more: more.map((u, i) => ({ url: u, path: key + 'p' + (i + 1) + '.jpg' })), drawing });
     } catch (problem) { return fail(problem.message || 'Upload is not ready.', 502); }
   }
 
