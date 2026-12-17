@@ -823,6 +823,18 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: mineNow, muted: mutes.has(key), stories: [] });
       groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked) }));
     }
+    // Yours: how many saw each one and the last few faces (Instagram's "Activity" on your story).
+    const mineIds = allowedRows.filter((s) => Number(s.account_id) === me).map((s) => Number(s.id));
+    if (mineIds.length) {
+      const views = (await db.select('app_story_views', 'select=story_id,account_id&story_id=in.(' + mineIds.join(',') + ')&order=created_at.desc&limit=5000').catch(() => [])) || [];
+      const per = new Map();
+      for (const v of views) { const k = Number(v.story_id); const e = per.get(k) || { count: 0, ids: [] }; e.count += 1; if (e.ids.length < 3) e.ids.push(Number(v.account_id)); per.set(k, e); }
+      const face = await faces(views.slice(0, 600).map((v) => v.account_id));
+      for (const g of groups.values()) {
+        if (!g.mine) continue;
+        g.stories = g.stories.map((x) => { const e = per.get(Number(x.id)); return { ...x, views: e?.count || 0, viewers: (e?.ids || []).map((id) => face(id)).filter(Boolean).map((p) => ({ name: p.name, avatar: p.avatar })) }; });
+      }
+    }
     const list = [...groups.values()].map((g) => ({ ...g, allSeen: g.stories.every((x) => x.seen || x.mine), latest: g.stories[g.stories.length - 1].at, closeFriends: g.stories.some((x) => x.closeFriends && !x.seen) }));
     // Yours first, then the ones with something new (newest first), then the rest; muted at the end.
     return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.muted) - Number(b.muted)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
@@ -1034,6 +1046,27 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const inHighlight = async () => ((await db.select('app_story_highlight_items', 'select=story_id&story_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0;
     const canSeeStory = async () => mine || (s.status === 'live' && (Date.parse(s.expires_at) > Date.now() || (await inHighlight())) && (await storyGroups([s])).length > 0);
     const act = storyX[2];
+    // Yours, from its More menu (like Instagram's): turn replies off or on, archive it now (it leaves
+    // your story and stays in your archive), or mention someone on it after posting.
+    if (!act && method === 'PATCH') {
+      if (!mine) return fail('Only you can change your story.', 403);
+      const data = await body(request);
+      const change = {};
+      if (typeof data.allowReplies === 'boolean') change.allow_replies = data.allowReplies;
+      if (data.archive === true) change.expires_at = new Date().toISOString();
+      if (data.mention && Number(data.mention.id) && Number(data.mention.id) !== me) {
+        const who = Number(data.mention.id);
+        const list = Array.isArray(s.stickers) ? s.stickers : [];
+        if (!list.some((k) => k.type === 'mention' && Number(k.id) === who) && list.length < 10) {
+          const username = text(data.mention.username, 40).replace(/^@/, '');
+          change.stickers = [...list, { type: 'mention', username, id: who, x: 0.5, y: Math.min(0.9, 0.78 + list.filter((k) => k.type === 'mention').length * 0.06), scale: 0.9 }];
+          const blocked = await blockedWith();
+          if (!blocked.has(who)) await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' mentioned you in their story').slice(0, 140), listener_id: who, link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+        }
+      }
+      if (Object.keys(change).length) await db.update('app_stories', 'id=eq.' + id, change, { returning: false });
+      return reply({ ok: true });
+    }
     if (act === 'view' && method === 'POST') {
       if (mine) return reply({ ok: true });
       if (!(await canSeeStory())) return fail('This story is gone.', 404);
@@ -1043,11 +1076,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (act === 'viewers' && method === 'GET') {
       if (!mine) return fail('Only you can see who saw your story.', 403);
       const rows = (await db.select('app_story_views', 'select=account_id,created_at,liked,reaction&story_id=eq.' + id + '&order=created_at.desc&limit=500').catch(() => [])) || [];
-      const face = await faces(rows.map((r) => r.account_id));
       // Hearts and reactions first, like Instagram's viewer list.
+      // Replies to it (in Messages), shown first, like Instagram's "Story replies".
+      const said = (await db.select('app_messages', 'select=from_id,body,created_at,story_note&to_id=eq.' + me + '&story_id=eq.' + id + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+      const talk = said.filter((m) => m.story_note !== 'share' && m.body);
+      const face = await faces([...rows.map((r) => r.account_id), ...talk.map((m) => m.from_id)]);
       const people = rows.map((r) => ({ ...face(r.account_id), at: r.created_at, liked: Boolean(r.liked), reaction: r.reaction || null }))
         .sort((a, b) => (Number(b.liked || Boolean(b.reaction)) - Number(a.liked || Boolean(a.reaction))));
-      return reply({ count: rows.length, likes: rows.filter((r) => r.liked).length, people });
+      const replies = talk.map((m) => ({ ...face(m.from_id), text: String(m.body).slice(0, 300), kind: String(m.story_note || 'reply').split(':')[0], at: m.created_at }));
+      return reply({ count: rows.length, likes: rows.filter((r) => r.liked).length, people, replies });
     }
     // A heart (or taking it back): the owner sees it in the viewers list.
     if (act === 'like' && method === 'POST') {

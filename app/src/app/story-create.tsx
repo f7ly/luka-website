@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -328,6 +328,29 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
   // Like Instagram's share sheet: your story (or close friends), and people to send it to privately.
   const [audience, setAudience] = useState<'everyone' | 'friends' | null>('everyone');
   const [sendTo, setSendTo] = useState<number[]>([]);
+  const [sharePage, setSharePage] = useState<'main' | 'message'>('main');
+  // Each Send waits a moment as "Undo" (like Instagram), then it's "Sent"; Done sends it to them all.
+  const [sentTo, setSentTo] = useState<Record<number, 'undo' | 'sent'>>({});
+  const undoTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const tapSend = (id: number) => {
+    const st = sentTo[id];
+    if (st === 'sent') return;
+    if (st === 'undo') {
+      const timer = undoTimers.current.get(id); if (timer) clearTimeout(timer);
+      undoTimers.current.delete(id);
+      setSentTo((x) => { const n = { ...x }; delete n[id]; return n; });
+      return;
+    }
+    if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
+    setSentTo((x) => ({ ...x, [id]: 'undo' }));
+    undoTimers.current.set(id, setTimeout(() => { undoTimers.current.delete(id); setSentTo((x) => (x[id] ? { ...x, [id]: 'sent' } : x)); }, 3000));
+  };
+  const finishMessage = () => {
+    const to = Object.keys(sentTo).map(Number);
+    if (!to.length) return;
+    undoTimers.current.forEach((timer) => clearTimeout(timer)); undoTimers.current.clear();
+    share(null, to);
+  };
   const [labels, setLabels] = useState(false);
   const [captionOn, setCaptionOn] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -476,9 +499,9 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
     } catch (problem: any) { setToast(problem?.message || t('somethingWrong')); }
   };
 
-  const share = async (picked: 'everyone' | 'friends' | null) => {
+  const share = async (picked: 'everyone' | 'friends' | null, people: number[] = []) => {
     if (busy) return;
-    if (!picked && !sendTo.length) return;
+    if (!picked && !people.length) return;
     // Only to people: it goes to them in Messages and isn't on your story.
     const who: 'everyone' | 'friends' | 'direct' = picked || 'direct';
     setShareOpen(false);
@@ -525,7 +548,7 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
         ready.push({
           main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: d.layout?.trim ? d.layout.trim.to - d.layout.trim.from : p.duration, drawing: drawings[i] || null, trackId: d.track?.id || null, soundStart: 0,
           caption: d.caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
-          overlays: d.overlays.filter((o) => o.text.trim()), stickers: d.stickers, audience: who, to: sendTo, videoMuted: d.muted, allowReplies: replies, filter: d.filter, layout: d.layout,
+          overlays: d.overlays.filter((o) => o.text.trim()), stickers: d.stickers, audience: who, to: people, videoMuted: d.muted, allowReplies: replies, filter: d.filter, layout: d.layout,
         });
       }
       try { song.pause(); video.pause(); } catch { /* gone */ }
@@ -582,7 +605,7 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing && !choosing && !shareOpen;
   // Choosing a song, like Instagram: the story shrinks to a small preview at the top, the list below it.
   const small = Math.min(0.36, (win.height * 0.3) / frame.h);
   const smallTop = insets.top + 12;
@@ -590,8 +613,11 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
   const lift = smallTop - (win.height / 2 + (frame.top - win.height / 2) * small);
   // One motion: the story shrinks exactly as far as the sheet has risen (and grows back as it's pulled down).
   const musicTop = useSharedValue(win.height);
+  // The share sheet shrinks it to the top too, like Instagram's.
+  const shareP = useSharedValue(0);
+  useEffect(() => { shareP.value = withTiming(shareOpen ? 1 : 0, { duration: 280, easing: Easing.out(Easing.cubic) }); }, [shareOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const shrinkLook = useAnimatedStyle(() => {
-    const p = Math.max(0, Math.min(1, (win.height - musicTop.value) / Math.max(1, win.height - sheetTop)));
+    const p = Math.max(shareP.value, Math.min(1, (win.height - musicTop.value) / Math.max(1, win.height - sheetTop)), 0);
     return { transform: [{ translateY: lift * p }, { scale: 1 - (1 - small) * p }] as any };
   });
   const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
@@ -823,26 +849,55 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
       <StickerSheet visible={tray} onClose={() => setTray(false)} onMusic={() => { setTray(false); setTimeout(() => setChoosing(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
-      <DragSheet visible={shareOpen} onClose={() => setShareOpen(false)}>
-        <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 4 }}>
-          <T weight="bold" size={17} style={{ textAlign: 'center', marginBottom: 10 }}>{t('shareWord')}</T>
-          {([['everyone', t('shareToStory')], ['friends', t('closeFriends')]] as const).map(([key, label]) => (
-            <Press key={key} onPress={() => setAudience(audience === key ? null : key)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
-              {key === 'everyone' ? <Avatar name={me.name} uri={me.avatar || undefined} size={40} />
-                : <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={20} color="#fff" /></View>}
-              <T weight="bold" size={15} style={{ flex: 1 }}>{label}</T>
-              <Icon name={audience === key ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={audience === key ? colors.text : undefined} />
+      <DragSheet visible={shareOpen} onClose={() => { setShareOpen(false); setSharePage('main'); }} header={sharePage === 'message' ? (
+        // Like Instagram's "Message": a Send on each person (Undo for a moment, then Sent), Done to finish.
+        <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8 }}>
+          <Press onPress={() => setSharePage('main')} hitSlop={10} accessibilityLabel={t('back')}><Icon name={rtl ? 'chevron-forward' : 'chevron-back'} size={26} /></Press>
+          <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('messageWord')}</T>
+          <Press onPress={finishMessage} hitSlop={10} disabled={!Object.keys(sentTo).length} style={{ opacity: Object.keys(sentTo).length ? 1 : 0.35 }}><T weight="bold" size={15}>{t('done')}</T></Press>
+        </View>
+      ) : undefined}>
+        {sharePage === 'main' ? (
+          <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 2 }}>
+            <T weight="bold" size={17} style={{ textAlign: 'center', marginBottom: 10 }}>{t('shareWord')}</T>
+            {([['everyone', t('shareToStory')], ['friends', t('closeFriends')]] as const).map(([key, label]) => (
+              <Press key={key} onPress={() => setAudience(audience === key ? null : key)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
+                {key === 'everyone' ? <Avatar name={me.name} uri={me.avatar || undefined} size={42} />
+                  : <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}><Icon name="star" size={20} color="#fff" /></View>}
+                <View style={{ flex: 1 }}>
+                  <T weight="bold" size={15}>{label}</T>
+                  {key === 'friends' ? (
+                    <Press onPress={() => { setShareOpen(false); router.push({ pathname: '/wave-settings', params: { page: 'close' } }); }} hitSlop={6}>
+                      <T muted size={12}>{t('addPeopleWord')} ›</T>
+                    </Press>
+                  ) : <T muted size={12}>{t('storyGoesEveryone')}</T>}
+                </View>
+                <Icon name={audience === key ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={audience === key ? colors.text : undefined} />
+              </Press>
+            ))}
+            {/* Send it in Messages instead (not on your story), like Instagram's Message row. */}
+            <Press onPress={() => setSharePage('message')} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }} accessibilityLabel={t('messageWord')}>
+              <View style={{ width: 42, alignItems: 'center' }}><Icon name="paper-plane-outline" size={24} /></View>
+              <T weight="bold" size={15} style={{ flex: 1 }}>{t('messageWord')}</T>
+              <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={colors.muted} />
             </Press>
-          ))}
-          <Press onPress={() => share(audience)} disabled={!audience && !sendTo.length} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: colors.text, opacity: !audience && !sendTo.length ? 0.4 : 1, alignItems: 'center', justifyContent: 'center' }}>
-            <T weight="bold" size={16} style={{ color: colors.bg }}>{!audience && sendTo.length ? t('send') + ' (' + sendTo.length + ')' : items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
-          </Press>
-          {/* Send it to people too (or only to them), in Messages. */}
-          <T weight="bold" size={14} style={{ marginTop: 18, marginBottom: 4, textAlign: rtl ? 'right' : 'left' }}>{t('sendPrivately')}</T>
-        </View>
-        <View style={{ marginHorizontal: -4, paddingBottom: 24 }}>
-          {shareOpen ? <SendToPeople chosen={sendTo} onToggle={(p) => setSendTo((x) => (x.includes(p.id) ? x.filter((i) => i !== p.id) : [...x, p.id].slice(0, 32)))} /> : null}
-        </View>
+            <Press onPress={() => share(audience)} disabled={!audience} scaleTo={0.97} style={{ marginTop: 14, height: 50, borderRadius: 12, backgroundColor: colors.text, opacity: audience ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={16} style={{ color: colors.bg }}>{items.length > 1 ? t('shareCount', { n: items.length }) : t('shareWord')}</T>
+            </Press>
+          </View>
+        ) : (
+          <View style={{ marginHorizontal: -4, paddingBottom: 30 }}>
+            <SendToPeople chosen={[]} onToggle={() => {}} limit={60} action={(p) => {
+              const st = sentTo[p.id];
+              return (
+                <Press onPress={() => tapSend(p.id)} disabled={st === 'sent'} scaleTo={0.94}
+                  style={{ minWidth: 74, height: 32, paddingHorizontal: 14, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: st ? 'transparent' : colors.text, borderWidth: st === 'undo' ? 1 : 0, borderColor: colors.line }}>
+                  <T weight="bold" size={13} style={{ color: st ? (st === 'sent' ? colors.muted : colors.text) : colors.bg }}>{st === 'undo' ? t('undo') : st === 'sent' ? t('sentWord') : t('send')}</T>
+                </Press>
+              );
+            }} />
+          </View>
+        )}
       </DragSheet>
       <DragSheet visible={moreOpen} onClose={() => setMoreOpen(false)}>
         <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 6 }}>

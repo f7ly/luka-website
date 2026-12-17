@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { CLOSE_GREEN, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
@@ -27,9 +27,10 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
-import { changeHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
+import { changeHighlight, changeStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
+type Viewers = { count: number; likes: number; people: Viewer[]; replies?: (Viewer & { text: string; kind: string })[] };
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
 export default function StoryScreen() {
@@ -77,8 +78,10 @@ export default function StoryScreen() {
   const [viewersOpen, setViewersOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [ownMenu, setOwnMenu] = useState(false);
+  const [mentionOpen, setMentionOpen] = useState(false);
   const [sendTo, setSendTo] = useState<number[]>([]);
-  const [viewers, setViewers] = useState<{ count: number; likes: number; people: Viewer[] } | null>(null);
+  const [viewers, setViewers] = useState<Viewers | null>(null);
   const [reply, setReply] = useState('');
   const [asking, setAsking] = useState<{ sticker: number; prompt: string } | null>(null);
   const [answer, setAnswer] = useState('');
@@ -148,7 +151,7 @@ export default function StoryScreen() {
   };
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
-  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || !ready || Boolean(asking) || menu;
+  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
     try {
@@ -247,11 +250,11 @@ export default function StoryScreen() {
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   // Who saw it: kept per story while the sheet is open, so moving between your stories is instant.
-  const viewersOf = useRef(new Map<number, { count: number; likes: number; people: Viewer[] }>());
+  const viewersOf = useRef(new Map<number, Viewers>());
   const loadViewers = (id: number) => {
     const had = viewersOf.current.get(id);
     setViewers(had || null);
-    api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${id}/viewers`, { token: account.token })
+    api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token: account.token })
       .then((r) => { viewersOf.current.set(id, r); if (latestId.current === id) setViewers(r); })
       .catch(() => { if (!had && latestId.current === id) setViewers({ count: 0, likes: 0, people: [] }); });
   };
@@ -293,6 +296,66 @@ export default function StoryScreen() {
     if (Platform.OS === 'ios') require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Success).catch(() => {});
     say(t('sentToN', { n: to.length }));
     sendStory(story.id, to, account.token).catch((problem: any) => say(problem?.message || t('somethingWrong')));
+  };
+  // Your story's More menu (like Instagram's): delete, archive, highlight, save, settings, replies.
+  const fileOf = async (url: string, ext: string) => {
+    if (/^file:/.test(url)) return url;
+    const FS = require('expo-file-system/legacy');
+    const to = FS.cacheDirectory + 'story-' + Date.now() + '.' + ext;
+    return (await FS.downloadAsync(url, to)).uri as string;
+  };
+  const ownAction = async (what: 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
+    setOwnMenu(false);
+    if (!story || story.id < 0 || !group) return;
+    if (what === 'delete') {
+      const ok = await new Promise<boolean>((done) => Alert.alert(t('deleteStoryQ'), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => done(false) }, { text: t('delete'), style: 'destructive', onPress: () => done(true) }]));
+      if (!ok) return;
+      await deleteStory(story.id, account.token);
+      if (group.stories.length <= 1) close(); else { setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g))); setSi(Math.max(0, Math.min(si, group.stories.length - 2))); }
+      return;
+    }
+    if (what === 'archive') {
+      changeStory(story.id, { archive: true }, account.token).catch(() => {});
+      say(t('storyArchived'));
+      deleteStory(story.id, null).catch(() => {}); // off your story on the phone; the server keeps it in the archive
+      if (group.stories.length <= 1) setTimeout(close, 600); else { setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g))); setSi(Math.max(0, Math.min(si, group.stories.length - 2))); }
+      return;
+    }
+    if (what === 'highlight') { openHighlights(); return; }
+    if (what === 'settings') { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); return; }
+    if (what === 'replies') {
+      const on = story.replies === false;
+      patch(story.id, (x) => ({ ...x, replies: on }));
+      changeStory(story.id, { allowReplies: on }, account.token).catch(() => patch(story.id, (x) => ({ ...x, replies: !on })));
+      say(on ? t('repliesOnDone') : t('repliesOffDone'));
+      return;
+    }
+    // Save: the photo or video to your phone's Photos.
+    try {
+      const ML = require('expo-media-library/legacy');
+      const p = await ML.requestPermissionsAsync(true);
+      if (!p.granted) { say(t('photoAccess')); return; }
+      await ML.saveToLibraryAsync(await fileOf(story.media, story.kind === 'video' ? 'mp4' : 'jpg'));
+      say(t('savedWord'));
+    } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
+  };
+  // Share on…: the phone's own share sheet with the photo or video itself.
+  const shareOn = async () => {
+    if (!story) return;
+    setMenu(true);
+    try {
+      const file = await fileOf(story.media, story.kind === 'video' ? 'mp4' : 'jpg');
+      await require('react-native').Share.share({ url: file });
+    } catch { /* closed */ }
+    setMenu(false);
+  };
+  const mentionSomeone = (p: { id: number; username: string; name: string }) => {
+    if (!story || story.id < 0) return;
+    setMentionOpen(false);
+    const sticker = { type: 'mention', username: p.username, id: p.id, x: 0.5, y: 0.8, scale: 0.9 } as any;
+    patch(story.id, (x) => ({ ...x, stickers: [...(x.stickers || []), sticker] }));
+    changeStory(story.id, { mention: { id: p.id, username: p.username } }, account.token).catch(() => {});
+    say(t('mentionedWord'));
   };
   const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
   const say = (text: string) => setToast(text);
@@ -483,7 +546,7 @@ export default function StoryScreen() {
                 <T weight="bold" size={11} style={{ color: '#fff' }}>{t('closeFriends')}</T>
               </View>
             ) : null}
-            <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press>
+            {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={28} color="#fff" /></Press>
           </View>
           {track ? (
@@ -510,17 +573,26 @@ export default function StoryScreen() {
                   <T weight="bold" size={14} style={{ color: '#fff' }}>{t('couldntUploadRetry')}</T>
                 </Press>
               ) : story.mine ? (
-                // Yours, like Instagram: who saw it, keep it as a highlight, send it, and more.
-                <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+                // Yours, like Instagram: Activity (the last faces), Share on…, Mention, Send, More.
+                <View style={{ flex: 1, flexDirection: dir, alignItems: 'center' }}>
+                  <Press onPress={openViewers} scaleTo={0.92} hitSlop={6} accessibilityLabel={t('activityWord')} style={{ alignItems: 'center', gap: 3, minWidth: 74 }}>
+                    <View style={{ flexDirection: 'row', height: 26, alignItems: 'center' }}>
+                      {(story.viewers || []).length ? (story.viewers || []).slice(0, 3).map((v, i) => (
+                        <View key={i} style={{ marginLeft: i ? -9 : 0, borderRadius: 14, borderWidth: 1.5, borderColor: '#000' }}><Avatar name={v.name} uri={v.avatar || undefined} size={24} /></View>
+                      )) : <Icon name="people-outline" size={24} color="#fff" />}
+                    </View>
+                    <T size={11} style={{ color: '#fff' }}>{t('activityWord')}</T>
+                  </Press>
+                  <View style={{ flex: 1 }} />
                   {([
-                    ['people-outline', t('activityWord'), openViewers],
-                    ['heart-circle-outline', t('highlightWord'), openHighlights],
+                    ['share-outline', t('shareOnWord'), shareOn],
+                    ['at', t('mentionWord'), () => setMentionOpen(true)],
                     ['paper-plane-outline', t('send'), () => setSendOpen(true)],
-                    ['ellipsis-horizontal', t('more'), more],
+                    ['ellipsis-horizontal', t('more'), () => setOwnMenu(true)],
                   ] as const).map(([icon, label, on]) => (
-                    <Press key={label} onPress={on} scaleTo={0.88} hitSlop={6} accessibilityLabel={label} style={{ alignItems: 'center', gap: 3, minWidth: 62 }}>
+                    <Press key={label} onPress={on} scaleTo={0.88} hitSlop={6} accessibilityLabel={label} style={{ alignItems: 'center', gap: 3, minWidth: 60 }}>
                       <Icon name={icon} size={24} color="#fff" />
-                      <T size={11} style={{ color: '#fff' }}>{label}</T>
+                      <T size={11} numberOfLines={1} style={{ color: '#fff' }}>{label}</T>
                     </Press>
                   ))}
                 </View>
@@ -564,6 +636,35 @@ export default function StoryScreen() {
         </KeyboardSpace>
       ) : null}
 
+      {ownMenu ? (
+        <>
+          <Press onPress={() => setOwnMenu(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>
+          <Animated.View entering={ZoomIn.duration(170)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', bottom: insets.bottom + STORY_BAR + 4, [rtl ? 'left' : 'right']: 12, width: 250, borderRadius: 16, overflow: 'hidden' }}>
+            <View style={{ backgroundColor: 'rgba(38,38,42,0.97)', borderRadius: 16, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.08)' }}>
+              {([
+                ['trash-outline', t('deleteStory'), 'delete'],
+                ['time-outline', t('archiveWord'), 'archive'],
+                ['heart-circle-outline', t('highlightWord'), 'highlight'],
+                ['download-outline', t('saveDots'), 'save'],
+                ['settings-outline', t('storySettings'), 'settings'],
+                [story.replies === false ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', story.replies === false ? t('turnOnReplies') : t('turnOffReplies'), 'replies'],
+              ] as const).map(([icon, label, what], i) => (
+                <Press key={what} onPress={() => ownAction(what)} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 50, borderTopWidth: i ? 0.5 : 0, borderTopColor: 'rgba(255,255,255,0.08)' }}>
+                  <Icon name={icon} size={22} color={what === 'delete' ? '#ff5a5f' : '#fff'} />
+                  <T size={15} style={{ color: what === 'delete' ? '#ff5a5f' : '#fff' }}>{label}</T>
+                </Press>
+              ))}
+            </View>
+          </Animated.View>
+        </>
+      ) : null}
+      <DragSheet visible={mentionOpen} onClose={() => setMentionOpen(false)} header={<T weight="bold" size={16} style={{ textAlign: 'center', paddingBottom: 10, paddingTop: 4 }}>{t('mentionWord')}</T>}>
+        {mentionOpen ? <SendToPeople chosen={[]} onToggle={(p) => mentionSomeone(p)} action={(p) => (
+          <Press onPress={() => mentionSomeone(p)} scaleTo={0.94} style={{ height: 32, paddingHorizontal: 14, borderRadius: 9, justifyContent: 'center', backgroundColor: colors.text }}>
+            <T weight="bold" size={13} style={{ color: colors.bg }}>@</T>
+          </Press>
+        )} /> : null}
+      </DragSheet>
       <DragSheet visible={sendOpen} onClose={() => { setSendOpen(false); setSendTo([]); }} header={(
         <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10 }}>
           <T weight="bold" size={16} style={{ flex: 1 }}>{t('sendStoryTo')}</T>
@@ -589,50 +690,91 @@ export default function StoryScreen() {
           {!myHighlights ? <ActivityIndicator /> : null}
         </ScrollView>
       </DragSheet>
-      <DragSheet visible={viewersOpen} onClose={() => setViewersOpen(false)} onGone={() => setViewers(null)} header={(
-        <View>
-        {group.stories.length > 1 || group.mine ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 4, flexDirection: dir, alignItems: 'center' }}>
+      {/* Who saw it, like Instagram's: your stories along the top (each with its count), the one
+          chosen bigger; then its replies and the people who saw it. */}
+      {viewersOpen ? (
+        <Animated.View entering={SlideInDown.duration(260)} exiting={SlideOutDown.duration(200)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
+          <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+            <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); }} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
+            <Press onPress={() => { setViewersOpen(false); setViewers(null); }} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+          </View>
+          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, alignItems: 'center', flexDirection: dir }}>
             {group.stories.map((s, i) => {
               const still = s.kind === 'photo' ? s.media : s.poster;
               const on = i === si;
               return (
-                <Press key={s.id} onPress={() => viewersFor(i)} scaleTo={0.94} style={{ width: 52, height: 88, borderRadius: 8, overflow: 'hidden', backgroundColor: '#222', borderWidth: on ? 2 : 0, borderColor: colors.text, opacity: on ? 1 : 0.6 }}>
-                  {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={16} color="#fff" /></View>}
+                <Press key={s.id} onPress={() => viewersFor(i)} scaleTo={0.95} style={{ alignItems: 'center' }}>
+                  <View style={{ width: on ? 104 : 82, height: on ? 185 : 146, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222' }}>
+                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={20} color="#fff" /></View>}
+                    {s.id > 0 ? (
+                      <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <Icon name="people-outline" size={14} color="#fff" />
+                        <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{s.views ?? 0}</T>
+                      </View>
+                    ) : null}
+                  </View>
+                  {on ? <View style={{ width: 0, height: 0, marginTop: 6, borderLeftWidth: 8, borderRightWidth: 8, borderBottomWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#1c1c1e' }} /> : <View style={{ height: 14 }} />}
                 </Press>
               );
             })}
-            {group.mine ? (
-              <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push('/story-create'), 250); }} scaleTo={0.94} accessibilityLabel={t('addStory')}
-                style={{ width: 52, height: 88, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="camera-outline" size={22} />
-              </Press>
-            ) : null}
+            <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push('/story-create'), 250); }} scaleTo={0.95} accessibilityLabel={t('addStory')}
+              style={{ width: 82, height: 146, borderRadius: 10, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+              <Icon name="camera-outline" size={30} color="#fff" />
+            </Press>
           </ScrollView>
-        ) : null}
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="eye-outline" size={18} /><T weight="bold" size={15}>{viewers ? viewers.count : '…'}</T></View>
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="heart" size={17} color="#ff3040" /><T weight="bold" size={15}>{viewers ? viewers.likes : '…'}</T></View>
-          <View style={{ flex: 1 }} />
-          {story.mine ? <Press onPress={() => { setViewersOpen(false); more(); }} hitSlop={8} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={22} /></Press> : null}
-        </View>
-        </View>
-      )}>
-        {!viewers ? <ActivityIndicator style={{ marginTop: 20 }} /> : !viewers.people.length ? (
-          <T muted size={14} style={{ textAlign: 'center', paddingVertical: 30 }}>{t('noViewsYet')}</T>
-        ) : viewers.people.map((p) => (
-          <Press key={p.id} onPress={() => { setViewersOpen(false); openProfile({ kind: 'person', id: p.id }); }}
-            style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 }}>
-            <Avatar name={p.name} uri={p.avatar || undefined} size={44} />
-            <View style={{ flex: 1 }}>
-              <T weight="bold" size={15} numberOfLines={1}>{p.name}</T>
-              <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{ago(p.at)}</T>
+          <View style={{ flex: 1, backgroundColor: '#1c1c1e' }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: 'rgba(255,255,255,0.12)' }}>
+              <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: '#fff' }}>
+                <Icon name="people-outline" size={22} color="#fff" />
+                <T weight="bold" size={15} style={{ color: '#fff' }}>{viewers ? viewers.count : story.views ?? '…'}</T>
+                {viewers?.likes ? <><Icon name="heart" size={15} color="#ff3040" /><T size={13} style={{ color: '#fff' }}>{viewers.likes}</T></> : null}
+              </View>
+              <View style={{ flex: 1 }} />
+              <Press onPress={() => { setViewersOpen(false); openHighlights(); }} hitSlop={8} accessibilityLabel={t('highlightWord')} style={{ paddingHorizontal: 10 }}><Icon name="heart-circle-outline" size={26} color="#fff" /></Press>
+              <Press onPress={() => { setViewersOpen(false); ownAction('delete'); }} hitSlop={8} accessibilityLabel={t('deleteStory')} style={{ paddingLeft: 10 }}><Icon name="trash-outline" size={24} color="#fff" /></Press>
             </View>
-            {p.reaction ? <T size={22}>{p.reaction}</T> : null}
-            {p.liked ? <Icon name="heart" size={20} color="#ff3040" /> : null}
-          </Press>
-        ))}
-      </DragSheet>
+            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}>
+              {!viewers ? <ActivityIndicator color="#fff" style={{ marginTop: 24 }} /> : (
+                <>
+                  {viewers.replies?.length ? (
+                    <>
+                      <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, textAlign: rtl ? 'right' : 'left' }}>{t('storyReplies')}</T>
+                      {viewers.replies.map((r, i) => (
+                        <Press key={'r' + i} onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/chat', params: { id: String(r.id) } }), 250); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+                          <Avatar name={r.name} uri={r.avatar || undefined} size={46} />
+                          <View style={{ flex: 1 }}>
+                            <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff' }}>{r.username || r.name}</T>
+                            <T size={14} numberOfLines={2} style={{ color: 'rgba(255,255,255,0.7)', writingDirection: 'auto' as any }}>{r.text}</T>
+                          </View>
+                        </Press>
+                      ))}
+                    </>
+                  ) : null}
+                  <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, textAlign: rtl ? 'right' : 'left' }}>{t('whoViewed')}</T>
+                  {!viewers.people.length ? <T size={14} style={{ color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: 30 }}>{t('noViewsYet')}</T> : viewers.people.map((p) => (
+                    <Press key={p.id} onPress={() => { setViewersOpen(false); openProfile({ kind: 'person', id: p.id }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+                      <View>
+                        <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
+                        {p.liked ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#ff3040', borderWidth: 2, borderColor: '#1c1c1e', alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={10} color="#fff" /></View> : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff' }}>{p.username || p.name}</T>
+                        {p.username && p.name ? <T size={13} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.6)' }}>{p.name}</T> : null}
+                      </View>
+                      {p.reaction ? <T size={22}>{p.reaction}</T> : null}
+                      <Press onPress={() => Alert.alert(p.username || p.name, undefined, [
+                        { text: t('hideStoryFromName', { name: p.username || p.name }), onPress: () => { api(`/api/app/w/stories/hidden/${p.id}`, { method: 'POST', token: account.token }).catch(() => {}); say(t('done')); } },
+                        { text: t('messageWord'), onPress: () => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/chat', params: { id: String(p.id) } }), 250); } },
+                        { text: t('cancel'), style: 'cancel' },
+                      ])} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={22} color="#fff" /></Press>
+                    </Press>
+                  ))}
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

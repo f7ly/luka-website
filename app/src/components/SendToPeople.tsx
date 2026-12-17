@@ -10,7 +10,7 @@ import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox, type Person } from '../lib/social';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-export function SendToPeople({ chosen, onToggle, dark, limit = 40 }: { chosen: number[]; onToggle: (p: Person) => void; /** On a story (white on black). */ dark?: boolean; limit?: number }) {
+export function SendToPeople({ chosen, onToggle, dark, limit = 40, action }: { chosen: number[]; onToggle: (p: Person) => void; /** On a story (white on black). */ dark?: boolean; limit?: number; /** A button of its own on each row (like Instagram's Send / Undo / Sent) instead of the circle. */ action?: (p: Person) => React.ReactNode }) {
   const account = useAccount();
   const { t, rtl, colors, font } = useSettings();
   const ink = dark ? '#fff' : colors.text;
@@ -71,9 +71,11 @@ export function SendToPeople({ chosen, onToggle, dark, limit = 40 }: { chosen: n
               </View>
               {p.username ? <T size={13} numberOfLines={1} style={{ color: faint }}>@{p.username}</T> : null}
             </View>
-            <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 1.5, borderColor: faint, backgroundColor: on ? ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {on ? <Icon name="checkmark" size={16} color={dark ? '#000' : colors.bg} /> : null}
-            </View>
+            {action ? action(p) : (
+              <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 1.5, borderColor: faint, backgroundColor: on ? ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {on ? <Icon name="checkmark" size={16} color={dark ? '#000' : colors.bg} /> : null}
+              </View>
+            )}
           </Press>
         );
       })}
