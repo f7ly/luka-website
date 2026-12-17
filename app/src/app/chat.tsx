@@ -17,7 +17,7 @@ import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
-import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, type Conversation, type Msg, type StoryRef } from '../lib/social';
+import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
@@ -48,7 +48,7 @@ export default function Chat() {
   const update = (next: Conversation) => { setChat(other, next); setConvo(next); };
   const load = useCallback(() => api<Conversation>(`/api/app/s/messages/${other}`, { token: account.token }).then((r) => {
     if (pending.current) return; // a message on its way: keep it on screen until it lands
-    update(r); setLoaded(true); refreshUnread();
+    update(withWaiting(other, r)); setLoaded(true); refreshUnread();
   }).catch(() => setLoaded(true)), [other, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // New messages, "Seen" and typing come live the moment they happen; the chat also checks every
   // 2 seconds when the live connection is down (every 20 when it is up, just in case).
@@ -90,9 +90,12 @@ export default function Chat() {
     const list = inboxNow();
     if (list && convo.person) setInbox([{ person: convo.person, body: body || '🎵', trackId, at: mine.at, mine: true, unread: 0 }, ...list.filter((x) => x.person.id !== other)]);
     pending.current += 1;
-    try { await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body, track_id: trackId }, token: account.token }); }
+    // With no connection it waits on the phone (and shows here as on its way) until it can go.
+    let queued = false;
+    try { queued = Boolean((await api<any>(`/api/app/s/messages/${other}`, { method: 'POST', body: { body, track_id: trackId }, token: account.token }))?.queued); }
     catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
     finally { pending.current -= 1; }
+    if (queued) return;
     load(); loadInbox();
   };
 
