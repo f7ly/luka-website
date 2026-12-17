@@ -13,6 +13,7 @@ import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 export type Story = {
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
   overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
+  /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;
 };
 export type StoryOwner = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
 export type StoryGroup = { key: string; owner: StoryOwner; mine: boolean; stories: Story[]; allSeen: boolean; latest: string; muted?: boolean; closeFriends?: boolean };
@@ -44,8 +45,8 @@ function withLocalSeen(list: StoryGroup[]) {
 export function loadStories(token: string | null) {
   if (!token) { groups = []; changed(); return Promise.resolve(); }
   const cached = peek<{ groups: StoryGroup[] }>('/api/app/w/stories', token);
-  if (cached && !groups.length) { groups = withLocalSeen(cached.groups || []); changed(); }
-  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = withLocalSeen(r.groups || []); changed(); fetchAhead(groups); }).catch(() => {});
+  if (cached && !groups.length) { groups = withPending(withLocalSeen(cached.groups || [])); changed(); }
+  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = withPending(withLocalSeen(r.groups || [])); changed(); fetchAhead(groups.filter((g) => !g.mine)); }).catch(() => {});
 }
 
 /** Stories you haven't seen, onto the phone ahead of time (pictures and videos), so each one opens
@@ -148,7 +149,6 @@ export async function postStory(story: NewStory, token: string | null) {
       overlays: story.overlays, stickers: story.stickers, audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
     } });
     posting = null; changed();
-    await loadStories(token);
     return true;
   } catch (problem: any) {
     // The phone's own words (with the upload's address in them) go to the error log, not on screen.
@@ -167,7 +167,34 @@ const dropCopy = (story: NewStory) => {
 let waiting: NewStory[] = [];
 let waitingToken: string | null = null;
 let running = false;
-export async function postStories(list: NewStory[], token: string | null) {
+// Like Instagram: what you post is on your story at once, from the phone ("Uploading…"), while it
+// goes up; then the server's copy takes its place.
+const pending = new Map<NewStory, Story>();
+let myOwner: StoryOwner | null = null;
+let localId = -1;
+function withPending(list: StoryGroup[]): StoryGroup[] {
+  const mine = [...pending.values()];
+  if (!mine.length) return list;
+  const at = list.findIndex((g) => g.mine);
+  if (at >= 0) return list.map((g, i) => (i === at ? { ...g, stories: [...g.stories, ...mine], latest: mine[mine.length - 1].at } : g));
+  if (!myOwner) return list;
+  return [{ key: 'me', owner: myOwner, mine: true, stories: mine, allSeen: true, latest: mine[mine.length - 1].at }, ...list];
+}
+function refresh() { groups = withPending(groups.map((g) => ({ ...g, stories: g.stories.filter((s) => s.id > 0) })).filter((g) => g.stories.length || !g.mine)); changed(); }
+function asLocal(n: NewStory): Story {
+  return {
+    id: localId--, kind: n.kind, media: n.main.uri || '', poster: n.poster?.uri || (n.kind === 'photo' ? n.main.uri || '' : ''), duration: n.duration,
+    trackId: n.trackId, soundStart: n.soundStart, caption: n.caption, at: new Date().toISOString(), seen: true, mine: true,
+    overlays: n.overlays, stickers: n.stickers, closeFriends: n.audience === 'friends', videoMuted: n.videoMuted, replies: n.allowReplies, filter: n.filter,
+    layout: n.layout || null, drawing: n.drawing?.uri || '', uploading: true,
+  };
+}
+
+export async function postStories(list: NewStory[], token: string | null, owner?: StoryOwner) {
+  if (owner) myOwner = owner;
+  // Sent only to people (not on your story): nothing to show on the tray.
+  for (const n of list) if (n.audience !== 'direct') pending.set(n, asLocal(n));
+  refresh();
   waiting = [...waiting, ...list];
   waitingToken = token;
   if (running) return;
@@ -181,16 +208,26 @@ async function sendWaiting(token: string | null) {
     for (let attempt = 0; attempt < 2 && !ok; attempt++) {
       try { await postStory(one, token); ok = true; } catch (problem: any) {
         // The server said no for a reason of its own (a limit): don't keep trying that one.
-        if (problem?.message && problem.message !== 'story') { waiting.shift(); posting = 'failed'; changed(); dropCopy(one); return; }
+        if (problem?.message && problem.message !== 'story') { waiting.shift(); pending.delete(one); posting = 'failed'; refresh(); dropCopy(one); return; }
         if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
       }
     }
-    if (!ok) { posting = 'failed'; changed(); return; }
-    dropCopy(waiting.shift()!);
+    if (!ok) {
+      // Kept on your story, marked: a tap on it (or on your ring) sends it again.
+      for (const n of waiting) { const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: false, failed: true }); }
+      posting = 'failed'; refresh(); return;
+    }
+    waiting.shift();
+    pending.delete(one);
+    await loadStories(token);
+    // The file stays a moment (the story may be playing from it right now).
+    setTimeout(() => dropCopy(one), 60000);
   }
 }
 export function retryStories() {
   if (!waiting.length) { posting = null; changed(); return; }
+  for (const n of waiting) { const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: true, failed: false }); }
+  refresh();
   if (running) return;
   running = true;
   sendWaiting(waitingToken).finally(() => { running = false; });

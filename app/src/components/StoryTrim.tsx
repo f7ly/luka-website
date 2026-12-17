@@ -4,6 +4,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Press, T } from './ui';
@@ -21,18 +22,20 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
   const [range, setRange] = useState(start);
   const [frames, setFrames] = useState<any[]>([]);
   const [moving, setMoving] = useState(false);
+  // Where it's playing now: a thin line runs along the strip, like Instagram's.
+  const head = useSharedValue(start.from);
   const live = useRef(range);
   live.current = range;
   const sec = (px: number) => (px / W) * duration;
   // Frames along the strip.
   useEffect(() => {
-    const times = Array.from({ length: 9 }, (_, i) => (duration * (i + 0.5)) / 9);
+    const times = Array.from({ length: 12 }, (_, i) => (duration * (i + 0.5)) / 12);
     player?.generateThumbnailsAsync?.(times).then((list: any[]) => setFrames(list || [])).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Plays the part chosen, over and over.
   useEffect(() => {
     try { player.currentTime = range.from; player.play(); } catch { /* not ready */ }
-    const id = setInterval(() => { try { if (player.currentTime >= live.current.to || player.currentTime < live.current.from - 0.5) player.currentTime = live.current.from; } catch { /* gone */ } }, 120);
+    const id = setInterval(() => { try { if (player.currentTime >= live.current.to || player.currentTime < live.current.from - 0.5) player.currentTime = live.current.from; head.value = withTiming(player.currentTime, { duration: 60, easing: Easing.linear }); } catch { /* gone */ } }, 60);
     return () => clearInterval(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = (which: 'from' | 'to' | 'both') => {
@@ -57,6 +60,7 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
   const panFrom = useMemo(() => drag('from'), []); // eslint-disable-line react-hooks/exhaustive-deps
   const panTo = useMemo(() => drag('to'), []); // eslint-disable-line react-hooks/exhaustive-deps
   const panBoth = useMemo(() => drag('both'), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const headLook = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.max(0, Math.min(duration, head.value)) / duration) * W - 1 }] }));
   const left = (range.from / duration) * W;
   const right = (range.to / duration) * W;
   return (
@@ -77,6 +81,7 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
         {/* Dimmed outside the part chosen. */}
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: left, height: 52, backgroundColor: 'rgba(0,0,0,0.6)', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 }} />
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: right, right: 0, height: 52, backgroundColor: 'rgba(0,0,0,0.6)', borderTopRightRadius: 8, borderBottomRightRadius: 8 }} />
+        {!moving ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -4, left: 0, width: 2.5, height: 60, borderRadius: 2, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 2 }, headLook]} /> : null}
         <View {...panBoth.panHandlers} style={{ position: 'absolute', top: 0, left, width: Math.max(0, right - left), height: 52, borderTopWidth: 3, borderBottomWidth: 3, borderColor: '#fff' }} />
         <View {...panFrom.panHandlers} hitSlop={{ left: 14, right: 6, top: 10, bottom: 10 }} style={{ position: 'absolute', top: 0, left: left - 6, width: 14, height: 52, borderTopLeftRadius: 6, borderBottomLeftRadius: 6, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 2, height: 16, borderRadius: 1, backgroundColor: '#888' }} />
