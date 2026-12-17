@@ -3,7 +3,7 @@
 // hashtag or a place (typed straight into the sticker itself).
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, Text, TextInput, View, Pressable } from 'react-native';
 import { KeyboardSpace } from './KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -70,12 +70,13 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
           <View style={{ width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 220, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: 'rgba(255,255,255,0.45)' }} />
           <View pointerEvents="none" style={{ position: 'absolute', top: (1 - (o.size - 14) / 66) * 220 - 9, width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' }} />
         </View>
-        <View style={{ flex: 1, alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center', paddingHorizontal: 18 }}>
+        {/* A tap around the words puts them on, like Instagram's. */}
+        <Pressable onPress={() => onDone(o)} style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center', paddingHorizontal: 18 }}>
           <OverlayText o={{ ...o, size: o.size * k }} input={(style) => (
             <TextInput autoFocus value={o.text} onChangeText={(text) => setO((v) => ({ ...v, text }))} multiline maxLength={200} placeholder={t('typeSomething')} placeholderTextColor="rgba(255,255,255,0.6)"
               style={[style, { minWidth: 40, maxWidth: '100%', writingDirection: 'auto' }] as any} />
           )} />
-        </View>
+        </Pressable>
       </View>
 
       <View style={{ paddingBottom: 12, gap: 10 }}>
