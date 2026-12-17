@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardSpace } from '../components/KeyboardSpace';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -549,9 +549,12 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
   const smallTop = insets.top + 12;
   const sheetTop = smallTop + frame.h * small + 14;
   const lift = smallTop - (win.height / 2 + (frame.top - win.height / 2) * small);
-  const shrink = useSharedValue(0);
-  useEffect(() => { shrink.value = withTiming(choosing ? 1 : 0, { duration: 280, easing: Easing.out(Easing.cubic) }); }, [choosing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shrinkLook = useAnimatedStyle(() => ({ transform: [{ translateY: lift * shrink.value }, { scale: 1 - (1 - small) * shrink.value }] as any }));
+  // One motion: the story shrinks exactly as far as the sheet has risen (and grows back as it's pulled down).
+  const musicTop = useSharedValue(win.height);
+  const shrinkLook = useAnimatedStyle(() => {
+    const p = Math.max(0, Math.min(1, (win.height - musicTop.value) / Math.max(1, win.height - sheetTop)));
+    return { transform: [{ translateY: lift * p }, { scale: 1 - (1 - small) * p }] as any };
+  });
   const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
 
   return (
@@ -810,7 +813,7 @@ function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () =>
       </DragSheet>
       </Animated.View>
       {choosing ? <Pressable onPress={() => setChoosing(false)} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: sheetTop }} /> : null}
-      <SoundPicker open={choosing} inlineTop={sheetTop} onClose={() => setChoosing(false)} onPick={pickSong} selected={track?.id || null} quiet playing onToggle={() => { try { if (song.playing) song.pause(); else song.play(); } catch { /* gone */ } }} />
+      <SoundPicker open={choosing} inlineTop={sheetTop} topValue={musicTop} onClose={() => setChoosing(false)} onPick={pickSong} selected={track?.id || null} quiet playing onToggle={() => { try { if (song.playing) song.pause(); else song.play(); } catch { /* gone */ } }} />
     </View>
   );
 }

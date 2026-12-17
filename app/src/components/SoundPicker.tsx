@@ -3,9 +3,9 @@
 // Only LuKa trdds can be picked, so every sound is one the artist agreed to.
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -18,7 +18,7 @@ type Tab = 'hot' | 'foryou' | 'saved' | 'recent';
 
 /** Like TikTok: a tap picks the sound at once and it plays (no trimming step); the sheet stays open to
  *  try others. `selected` is the sound in use; `quiet` when the screen behind already plays it. */
-export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle, inlineTop }: { /** Shown in the screen from this height down (no dark cover), like Instagram's story music. */ inlineTop?: number; open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
+export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = true, onToggle, inlineTop, topValue }: { /** The sheet's top, shared with the screen behind (so it moves with it). */ topValue?: SharedValue<number>; /** Shown in the screen from this height down (no dark cover), like Instagram's story music. */ inlineTop?: number; open: boolean; onClose: () => void; onPick: (track: Track) => void; selected?: number | null; quiet?: boolean; /** When the screen behind plays the sound: is it playing, and pause/play it. */ playing?: boolean; onToggle?: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -67,16 +67,24 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
   const tabs: [Tab, string][] = [['hot', t('soundsHot')], ['foryou', t('forYou')], ['saved', t('soundsSaved')], ['recent', t('soundsRecent')]];
   // Inline (story music): its top follows the finger; let go and it settles full, back, or closes.
   const fullTop = insets.top + 6;
-  const top = useSharedValue(inlineTop ?? 0);
+  const { height: H } = useWindowDimensions();
+  const ownTop = useSharedValue(H);
+  const top = topValue || ownTop;
   const from = useSharedValue(0);
-  useEffect(() => { if (open && inlineTop !== undefined) top.value = inlineTop; }, [open, inlineTop]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [shown, setShown] = useState(open);
+  const glide = { duration: 300, easing: Easing.out(Easing.cubic) };
+  useEffect(() => {
+    if (inlineTop === undefined) return;
+    if (open) { setShown(true); top.value = withTiming(inlineTop, glide); }
+    else top.value = withTiming(H, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(setShown)(false); });
+  }, [open, inlineTop]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => onClose();
   const drag = Gesture.Pan()
     .onStart(() => { from.value = top.value; })
     .onUpdate((e) => { const next = from.value + e.translationY; top.value = next < fullTop ? fullTop - Math.sqrt(fullTop - next) * 2 : next; })
     .onEnd((e) => {
       const half = inlineTop ?? 0;
-      const ease = { duration: 240, easing: Easing.out(Easing.cubic) };
+      const ease = { duration: 260, easing: Easing.out(Easing.cubic) };
       if (e.velocityY > 900 || top.value > half + 110) { runOnJS(close)(); return; }
       const goFull = e.velocityY < -600 || top.value < half - (half - fullTop) * 0.35;
       top.value = withTiming(goFull ? fullTop : half, ease);
@@ -135,8 +143,8 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
     </>
   );
   if (inlineTop !== undefined) {
-    return open ? (
-      <Animated.View entering={SlideInDown.duration(280)} exiting={SlideOutDown.duration(200)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, place]}>{content}</Animated.View>
+    return shown ? (
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, place]}>{content}</Animated.View>
     ) : null;
   }
   return (
