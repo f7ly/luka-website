@@ -223,7 +223,7 @@ function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }
  *  The new spot is handed back once, when the fingers let go (then it's drawn again at its size, sharp). */
 export function Placed({ x, y, w, h, scale = 1, rotate = 0, children, move }: {
   x: number; y: number; w: number; h: number; /** Its size, for pinching (1 = as made). */ scale?: number; rotate?: number; children: ReactNode;
-  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; min?: number; max?: number };
+  move?: { top: number; onMove: (at: { x: number; y: number; scale: number; rotate: number }) => void; onTap?: () => void; onDrag?: (on: boolean) => void; onOver?: (over: boolean) => void; onDrop?: () => void; min?: number; max?: number; /** Hold still (a sheet is open over it). */ off?: boolean };
 }) {
   const [height, setHeight] = useState(0);
   if (!move) {
@@ -296,7 +296,8 @@ function Movable({ x, y, w, h, scale, rotate, move, children, height, setHeight 
     })
     .onEnd(end);
   const press = Gesture.Tap().maxDuration(400).onEnd((_e, ok) => { if (ok) runOnJS(tap)(); });
-  const gesture = Gesture.Race(Gesture.Simultaneous(pan, pinch, turn), press);
+  const on = !move.off;
+  const gesture = Gesture.Race(Gesture.Simultaneous(pan.enabled(on), pinch.enabled(on), turn.enabled(on)), press.enabled(on));
 
   const look = useAnimatedStyle(() => ({
     opacity: fade.value,

@@ -113,7 +113,7 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
   );
   if (inlineTop !== undefined) {
     return open ? (
-      <Animated.View entering={SlideInDown.springify().damping(22).stiffness(220)} exiting={SlideOutDown.duration(200)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: inlineTop, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>{content}</Animated.View>
+      <Animated.View entering={SlideInDown.duration(280)} exiting={SlideOutDown.duration(200)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: inlineTop, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }}>{content}</Animated.View>
     ) : null;
   }
   return (
