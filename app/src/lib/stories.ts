@@ -74,6 +74,25 @@ export const handedStories = () => handed;
 export const storiesOf = (kind: 'person' | 'artist', id: number, token: string | null) =>
   api<{ groups: StoryGroup[] }>(`/api/app/w/stories/of/${kind}/${id}`, { token }).then((r) => r.groups || []).catch(() => [] as StoryGroup[]);
 
+// ---------- Highlights and the archive ----------
+export type Highlight = { id: number; title: string; count: number; cover: string };
+export type ArchivedStory = Story & { expired?: boolean };
+export const highlightsOf = (kind: 'person' | 'artist', id: number, token: string | null) =>
+  api<{ highlights: Highlight[] }>(`/api/app/w/highlights/of/${kind}/${id}`, { token }).then((r) => r.highlights || []).catch(() => [] as Highlight[]);
+/** A highlight opened in the story viewer (its stories, oldest first). */
+export async function watchHighlight(id: number, token: string | null) {
+  const r = await api<{ group: StoryGroup }>(`/api/app/w/highlights/${id}`, { token });
+  handed = [r.group];
+  return r.group.key;
+}
+export const loadArchive = (token: string | null) =>
+  api<{ stories: ArchivedStory[] }>('/api/app/w/stories/archive', { token }).then((r) => r.stories || []);
+export const makeHighlight = (title: string, storyIds: number[], asArtist: boolean, token: string | null) =>
+  api<{ highlight: { id: number; title: string } }>('/api/app/w/highlights', { method: 'POST', body: { title, storyIds, asArtist }, token }).then((r) => r.highlight);
+export const changeHighlight = (id: number, change: { title?: string; add?: number[]; remove?: number[]; cover?: number }, token: string | null) =>
+  api(`/api/app/w/highlights/${id}`, { method: 'PATCH', body: change, token });
+export const deleteHighlight = (id: number, token: string | null) => api(`/api/app/w/highlights/${id}`, { method: 'DELETE', token });
+
 export async function deleteStory(id: number, token: string | null) {
   groups = groups.map((g) => ({ ...g, stories: g.stories.filter((s) => s.id !== id) })).filter((g) => g.stories.length);
   changed();

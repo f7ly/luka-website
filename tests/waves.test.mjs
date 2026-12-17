@@ -451,3 +451,31 @@ test('Stories v2: hearts, reactions and replies reach the owner by their rules; 
     assert.equal((await s.call('GET', '/api/app/w/stories', { token: fan })).data.groups[0].muted, true);
   } finally { s.done(); }
 });
+
+test('Story highlights and archive: kept on the profile past 24 hours, only your own stories, privacy kept', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2);
+    const a = (await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/aa.jpg' } })).data.story.id;
+    const b = (await s.call('POST', '/api/app/w/stories', { token: fan, body: { media: 'waves/2/bb.jpg' } })).data.story.id;
+    // Only your own stories go in.
+    assert.equal((await s.call('POST', '/api/app/w/highlights', { token: maker, body: { title: 'Trips', storyIds: [b] } })).status, 400);
+    const made = await s.call('POST', '/api/app/w/highlights', { token: maker, body: { title: 'Trips', storyIds: [a, b] } });
+    assert.equal(made.status, 200);
+    const hid = made.data.highlight.id;
+    // Past its 24 hours: still in the highlight, and the archive.
+    s.db.rows('app_stories').find((x) => x.id === a).expires_at = new Date(Date.now() - 3600e3).toISOString();
+    const circles = await s.call('GET', '/api/app/w/highlights/of/person/1', { token: fan });
+    assert.equal(circles.data.highlights.length, 1);
+    assert.equal(circles.data.highlights[0].count, 1);
+    const opened = await s.call('GET', `/api/app/w/highlights/${hid}`, { token: fan });
+    assert.equal(opened.data.group.stories.length, 1);
+    assert.equal((await s.call('POST', `/api/app/w/stories/${a}/like`, { token: fan, body: { on: true } })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/stories/archive', { token: maker })).data.stories.length, 1);
+    // Someone else can't change it; its maker can rename and delete it.
+    assert.equal((await s.call('PATCH', `/api/app/w/highlights/${hid}`, { token: fan, body: { title: 'x' } })).status, 403);
+    assert.equal((await s.call('PATCH', `/api/app/w/highlights/${hid}`, { token: maker, body: { title: 'Summer' } })).status, 200);
+    assert.equal((await s.call('DELETE', `/api/app/w/highlights/${hid}`, { token: maker })).status, 200);
+    assert.equal((await s.call('GET', '/api/app/w/highlights/of/person/1', { token: fan })).data.highlights.length, 0);
+  } finally { s.done(); }
+});

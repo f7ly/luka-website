@@ -84,6 +84,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                 <>
                   {/* Same order as Spotify: share first, then liking and playlists, then the artist. */}
                   {action('share-outline', t('share'), () => { close(); setTimeout(() => shareTrack(track), 350); })}
+                  {track.kind !== 'video' && account.listener && action('add-circle-outline', t('addToStory'), () => { const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/story-create', params: { song: id } }), inPlayer ? 300 : 50); })}
                   {action('gift-outline', t('gift'), () => { if (!account.listener) { needAccount(); return; } const id = String(track.id); close(); if (inPlayer) router.back(); setTimeout(() => router.push({ pathname: '/gift', params: { id } }), inPlayer ? 300 : 50); })}
                   {track.kind !== 'video' && action(account.isLiked(track.id) ? 'heart' : 'heart-outline', t('like'), () => { account.toggleLike(track.id); close(); })}
                   {/* Your own upload (or your artist page's song): edit it, like SoundCloud. */}

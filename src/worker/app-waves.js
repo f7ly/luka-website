@@ -728,6 +728,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(u)) out.push({ ...base, type: 'link', url: u, label: text(k.label, 40) });
       } else if (k?.type === 'hashtag') { const tag = text(k.tag, 40).replace(/^#/, '').replace(/\s+/g, ''); if (tag) out.push({ ...base, type: 'hashtag', tag }); }
       else if (k?.type === 'place') { const place = text(k.place, 60); if (place) out.push({ ...base, type: 'place', place }); }
+      else if (k?.type === 'wave') {
+        // A wave shared to a story: its cover and who made it, kept with the sticker.
+        const wv = (await db.select('app_waves', 'select=id,account_id,artist_id,poster_path,status,visibility&id=eq.' + (Number(k.waveId) || 0) + '&limit=1').catch(() => []))?.[0];
+        if (wv && wv.status === 'live' && (!wv.visibility || wv.visibility === 'everyone')) {
+          const who = (await authors([wv]))(wv);
+          out.push({ ...base, type: 'wave', waveId: Number(wv.id), cover: publicFile(wv.poster_path), by: who?.name || '' });
+        }
+      }
       else if (k?.type === 'countdown') { const at = Date.parse(k.at); if (at > Date.now() - 864e5 && at < Date.now() + 366 * 864e5) out.push({ ...base, type: 'countdown', title: text(k.title, 60), at: new Date(at).toISOString() }); }
       else if (k?.type === 'music' && trackId && Number(k.trackId) === trackId && !out.some((x) => x.type === 'music')) out.push({ ...base, type: 'music', trackId });
     }
@@ -891,6 +899,76 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     })());
     return reply({ story: storyOut(s || row, false) });
   }
+  // Your archive: every story of yours from the last 30 days (and older ones kept in highlights).
+  if (path === '/api/app/w/stories/archive' && method === 'GET') {
+    const rows = (await db.select('app_stories', 'select=' + storyColumns + '&account_id=eq.' + me + '&status=eq.live&order=created_at.desc&limit=400').catch(() => [])) || [];
+    return reply({ stories: rows.map((x) => storyOut(x, true, { expired: Date.parse(x.expires_at) < Date.now() })) });
+  }
+  // Highlights on a profile: the circles, then one opened (its stories, for anyone who may see them).
+  const hlOf = path.match(/^\/api\/app\/w\/highlights\/of\/(person|artist)\/(\d+)$/);
+  if (hlOf && method === 'GET') {
+    const id = Number(hlOf[2]);
+    const q = hlOf[1] === 'artist' ? 'artist_id=eq.' + id : 'artist_id=is.null&account_id=eq.' + id;
+    const list = (await db.select('app_story_highlights', 'select=id,account_id,title,cover_story_id,position,created_at&' + q + '&order=position.asc,created_at.asc&limit=100').catch(() => [])) || [];
+    if (!list.length) return reply({ highlights: [] });
+    const items = (await db.select('app_story_highlight_items', 'select=highlight_id,story_id&highlight_id=in.(' + list.map((h) => Number(h.id)).join(',') + ')&order=added_at.asc&limit=5000').catch(() => [])) || [];
+    const storyIds = [...new Set(items.map((r) => Number(r.story_id)))];
+    const stories = storyIds.length ? (await db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + storyIds.join(',') + ')&status=eq.live').catch(() => [])) || [] : [];
+    const allowed = new Set((await storyGroups(stories)).flatMap((g) => g.stories.map((x) => x.id)));
+    const byId = new Map(stories.map((x) => [Number(x.id), x]));
+    return reply({ highlights: list.map((h) => {
+      const mineIds = items.filter((r) => Number(r.highlight_id) === Number(h.id)).map((r) => Number(r.story_id)).filter((x) => allowed.has(x));
+      const cover = byId.get(Number(h.cover_story_id)) && allowed.has(Number(h.cover_story_id)) ? byId.get(Number(h.cover_story_id)) : byId.get(mineIds[0]);
+      return { id: Number(h.id), title: h.title || '', count: mineIds.length, cover: cover ? publicFile(cover.poster_path || (cover.kind === 'photo' ? cover.media_path : '')) : '' };
+    }).filter((h) => h.count) });
+  }
+  const hlX = path.match(/^\/api\/app\/w\/highlights(?:\/(\d+))?$/);
+  if (hlX && hlX[1] && method === 'GET') {
+    const id = Number(hlX[1]);
+    const h = (await db.select('app_story_highlights', 'select=id,title&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
+    if (!h) return fail('This highlight is gone.', 404);
+    const ids = ((await db.select('app_story_highlight_items', 'select=story_id&highlight_id=eq.' + id + '&order=added_at.asc&limit=200').catch(() => [])) || []).map((r) => Number(r.story_id));
+    const rows = ids.length ? (await db.select('app_stories', 'select=' + storyColumns + '&id=in.(' + ids.join(',') + ')&status=eq.live').catch(() => [])) || [] : [];
+    const groups = await storyGroups(rows);
+    const g = groups[0];
+    if (!g) return fail('This highlight is gone.', 404);
+    // In the order they were added, every one counted as seen (no unseen ring here).
+    const order = new Map(ids.map((x, i) => [x, i]));
+    const stories = groups.flatMap((x) => x.stories).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return reply({ group: { ...g, key: 'h' + id, stories, allSeen: true, title: h.title || '' } });
+  }
+  if (hlX && !hlX[1] && method === 'POST') {
+    const data = await body(request);
+    const ids = (Array.isArray(data.storyIds) ? data.storyIds : []).map(Number).filter(Boolean).slice(0, 100);
+    const own = ids.length ? ((await db.select('app_stories', 'select=id,artist_id&account_id=eq.' + me + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+    if (!own.length) return fail('Pick at least one story.');
+    const count = ((await db.select('app_story_highlights', 'select=id&account_id=eq.' + me + '&limit=101').catch(() => [])) || []).length;
+    if (count >= 100) return fail('That’s a lot of highlights.');
+    const artistId = data.asArtist && own[0].artist_id ? Number(own[0].artist_id) : null;
+    const rows = await db.insert('app_story_highlights', { account_id: me, artist_id: artistId, title: text(data.title, 30), cover_story_id: Number(own[0].id), position: count });
+    const h = Array.isArray(rows) ? rows[0] : rows;
+    await db.upsert('app_story_highlight_items', own.map((x) => ({ highlight_id: Number(h.id), story_id: Number(x.id) })), { onConflict: 'highlight_id,story_id', ignoreDuplicates: true, returning: false });
+    return reply({ highlight: { id: Number(h.id), title: h.title || '' } });
+  }
+  if (hlX && hlX[1] && (method === 'PATCH' || method === 'DELETE')) {
+    const id = Number(hlX[1]);
+    const h = (await db.select('app_story_highlights', 'select=id,account_id&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
+    if (!h || Number(h.account_id) !== me) return fail('Not yours.', 403);
+    if (method === 'DELETE') { await db.remove('app_story_highlights', 'id=eq.' + id, { returning: false }); return reply({ ok: true }); }
+    const data = await body(request);
+    const change = {};
+    if (typeof data.title === 'string') change.title = text(data.title, 30);
+    const add = (Array.isArray(data.add) ? data.add : []).map(Number).filter(Boolean).slice(0, 100);
+    if (add.length) {
+      const own = ((await db.select('app_stories', 'select=id&account_id=eq.' + me + '&id=in.(' + add.join(',') + ')').catch(() => [])) || []).map((x) => Number(x.id));
+      if (own.length) await db.upsert('app_story_highlight_items', own.map((x) => ({ highlight_id: id, story_id: x })), { onConflict: 'highlight_id,story_id', ignoreDuplicates: true, returning: false });
+    }
+    const remove = (Array.isArray(data.remove) ? data.remove : []).map(Number).filter(Boolean).slice(0, 100);
+    if (remove.length) await db.remove('app_story_highlight_items', 'highlight_id=eq.' + id + '&story_id=in.(' + remove.join(',') + ')', { returning: false });
+    if (Number(data.cover)) change.cover_story_id = Number(data.cover);
+    if (Object.keys(change).length) await db.update('app_story_highlights', 'id=eq.' + id, change, { returning: false });
+    return reply({ ok: true });
+  }
   const storyX = path.match(/^\/api\/app\/w\/stories\/(\d+)(?:\/(view|viewers|like|react|reply|vote|answer|report))?$/);
   if (storyX) {
     const id = Number(storyX[1]);
@@ -898,7 +976,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!s || s.status === 'removed') return fail('This story is gone.', 404);
     const mine = Number(s.account_id) === me;
     const owner = Number(s.account_id);
-    const canSeeStory = async () => mine || (s.status === 'live' && Date.parse(s.expires_at) > Date.now() && (await storyGroups([s])).length > 0);
+    const inHighlight = async () => ((await db.select('app_story_highlight_items', 'select=story_id&story_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0;
+    const canSeeStory = async () => mine || (s.status === 'live' && (Date.parse(s.expires_at) > Date.now() || (await inHighlight())) && (await storyGroups([s])).length > 0);
     const act = storyX[2];
     if (act === 'view' && method === 'POST') {
       if (mine) return reply({ ok: true });

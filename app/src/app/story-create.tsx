@@ -9,7 +9,7 @@ import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
@@ -40,9 +40,14 @@ const TEXT_BACKS: string[][] = [[...STORY_GRADIENT], ['#3a7bd5', '#00d2ff'], ['#
 // Backgrounds behind a photo or video: black, white, then the gradients.
 const BACK_COLORS: string[][] = [['#000000'], ['#ffffff'], ...TEXT_BACKS.slice(0, 6)];
 
+type Preset = { song?: number; wave?: { id: number; cover: string; by: string } };
+
 export default function StoryCreate() {
-  const [items, setItems] = useState<Picked[] | null>(null);
-  return items?.length ? <StoryEditor items={items} onBack={() => setItems(null)} /> : <StoryPicker onPick={setItems} />;
+  // "Add to story" from a song or a wave: straight to the editor with it on a colour.
+  const params = useLocalSearchParams<{ song?: string; wave?: string; cover?: string; by?: string }>();
+  const preset: Preset | null = params.song ? { song: Number(params.song) } : params.wave ? { wave: { id: Number(params.wave), cover: String(params.cover || ''), by: String(params.by || '') } } : null;
+  const [items, setItems] = useState<Picked[] | null>(() => (preset ? [{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }] : null));
+  return items?.length ? <StoryEditor items={items} preset={preset} onBack={() => (preset ? router.back() : setItems(null))} /> : <StoryPicker onPick={setItems} />;
 }
 
 // ---------- Your photos, newest first ----------
@@ -250,7 +255,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
 type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any; strokes: Stroke[] };
 type Setter<V> = (v: V | ((old: V) => V)) => void;
 
-function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void }) {
+function StoryEditor({ items, onBack, preset }: { items: Picked[]; onBack: () => void; preset?: Preset | null }) {
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -261,7 +266,11 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
 
   // Each picked photo or video has its own edits.
   const [drafts, setDrafts] = useState<Draft[]>(() => items.map((p) => ({
-    overlays: [], stickers: [], filter: '', track: null, muted: false, caption: '', back: 0, thumb: null, strokes: [],
+    overlays: [], filter: '', muted: false, caption: '', thumb: null, strokes: [],
+    track: preset?.song ? catalog.byId(preset.song) || null : null,
+    back: preset?.wave ? 5 : 0,
+    stickers: preset?.song ? [{ type: 'music', trackId: preset.song, x: 0.5, y: 0.5, scale: 1.5 } as StorySticker]
+      : preset?.wave ? [{ type: 'wave', waveId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker] : [],
     layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
   })));
   const [at, setAt] = useState(0);
@@ -281,7 +290,7 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
   const [form, setForm] = useState<{ kind: StickerKind; index: number | null } | null>(null);
   const [flash, setFlash] = useState('');
   const [strip, setStrip] = useState(false);
-  const [choosing, setChoosing] = useState(Boolean(picked.music));
+  const [choosing, setChoosing] = useState(Boolean(picked.music) && !preset);
   const [replies, setReplies] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -564,7 +573,7 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1}
             move={{ ...movingWords, min: 0.5, max: 2.2,
               onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale } : x))),
-              onTap: () => { if (s.type === 'music') setChoosing(true); else setForm({ kind: s.type, index: i }); },
+              onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
               onDrop: () => { if (s.type === 'music') setTrack(null); setStickers((list) => list.filter((_, j) => j !== i)); } }}>
             <View pointerEvents="none"><StickerLook s={s} k={frame.k * (s.scale || 1)} face={me} editing /></View>

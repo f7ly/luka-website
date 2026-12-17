@@ -71,6 +71,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     ['logo-whatsapp', 'WhatsApp', () => { close(); Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }, '#25d366'],
     ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
     ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
+    ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
     ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
   ];
   const download = async () => {
