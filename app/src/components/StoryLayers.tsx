@@ -27,12 +27,14 @@ export type StorySticker = At & (
   | { type: 'hashtag'; tag: string }
   | { type: 'place'; place: string }
   | { type: 'music'; trackId: number }
+  | { type: 'countdown'; title: string; at: string }
 );
 
 /** Where the picture sits in a story and what's behind it (like Instagram): filling the frame or
  *  fitted inside it, moved, zoomed and turned; behind it a blurred copy of it, a colour or a gradient. */
 export type StoryLayout = {
   fit: 'cover' | 'contain'; ratio: number; x: number; y: number; scale: number; rotate: number;
+  /** A long video plays just this part (seconds). */ trim?: { from: number; to: number };
   back: { type: 'blur' } | { type: 'color'; colors: string[] };
 };
 
@@ -112,6 +114,7 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
       </Press>
     );
   }
+  if (s.type === 'countdown') return <CountdownLook s={s} k={k} />;
   if (s.type === 'music') {
     // The song's card: its cover, name and artist (tap it to open the song).
     const tr = catalog.byId(s.trackId);
@@ -167,6 +170,33 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
       })}
       {shown && total ? <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(12), color: '#8e8e8e', textAlign: 'center' }}>{t('votesCount', { n: total })}</T> : null}
     </View>
+  );
+}
+
+/** A countdown, like Instagram's: its name and the days, hours and minutes left (counting down live). */
+function CountdownLook({ s, k }: { s: { title: string; at: string }; k: number }) {
+  const { t, font } = useSettings();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id); }, []);
+  const f = (n: number) => Math.round(n * k * 10) / 10;
+  const left = Math.max(0, Date.parse(s.at) - now);
+  const parts = [[Math.floor(left / 864e5), t('daysShort')], [Math.floor((left % 864e5) / 36e5), t('hoursShort')], [Math.floor((left % 36e5) / 6e4), t('minutesShort')]] as const;
+  return (
+    <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: f(260), borderRadius: f(18), padding: f(14), gap: f(10), alignItems: 'center' }}>
+      <T allowFontScaling={false} numberOfLines={2} style={{ fontFamily: font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }}>{s.title || t('countdownWord')}</T>
+      {left > 0 ? (
+        <View style={{ flexDirection: 'row', gap: f(8) }}>
+          {parts.map(([n, label]) => (
+            <View key={label} style={{ alignItems: 'center', gap: f(2) }}>
+              <View style={{ minWidth: f(54), paddingVertical: f(6), borderRadius: f(10), backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center' }}>
+                <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(24), color: '#111' }}>{String(n).padStart(2, '0')}</T>
+              </View>
+              <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(11), color: '#fff' }}>{label}</T>
+            </View>
+          ))}
+        </View>
+      ) : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(15), color: '#fff' }}>{t('countdownDone')}</T>}
+    </LinearGradient>
   );
 }
 

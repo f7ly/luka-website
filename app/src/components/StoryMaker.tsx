@@ -12,12 +12,15 @@ import Storage, { readNow } from '../lib/storage';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
 import { DragSheet } from './DragSheet';
+import { WhenPicker } from './WhenPicker';
 import { StickerLook, STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { FONT_STYLES, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
 export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'modern', align: 'center' };
 const RECENT_EMOJI = 'luka.emojiRecent';
+// Arabic searched loosely: أ إ آ as ا, ة as ه, ى as ي, no diacritics.
+const fold = (v: string) => v.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
 /** Writing on a story. Tap Done (or outside) to put it on; empty text takes it off. */
 export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number; onDone: (o: Overlay) => void }) {
@@ -102,11 +105,11 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
   );
 }
 
-export type StickerKind = 'mention' | 'poll' | 'question' | 'link' | 'hashtag' | 'place';
+export type StickerKind = 'mention' | 'poll' | 'question' | 'link' | 'hashtag' | 'place' | 'countdown';
 
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
-export function StickerSheet({ visible, onClose, onPick, onEmoji }: { visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void }) {
+export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { visible: boolean; onClose: () => void; onPick: (kind: StickerKind) => void; onEmoji: (emoji: string) => void; onMusic?: () => void }) {
   const { t, colors, font, lang, rtl } = useSettings();
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(readNow(RECENT_EMOJI) || '[]'); } catch { return []; } });
@@ -122,17 +125,20 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji }: { visible: b
   };
   const term = q.trim().toLowerCase();
   const list = term
-    ? EMOJI_GROUPS.flatMap((g) => g.emoji.filter((e, i) => e === term || g.names[i].includes(term))).slice(0, 160)
+    ? EMOJI_GROUPS.flatMap((g) => g.emoji.filter((e, i) => e === term || g.names[i].includes(term) || fold(g.namesAr[i]).includes(fold(term)))).slice(0, 160)
     : group === 'recent' ? recent : EMOJI_GROUPS.find((g) => g.key === group)?.emoji || [];
   const groupName = group === 'recent' ? t('recentlyUsed') : (() => { const g = EMOJI_GROUPS.find((x) => x.key === group); return g ? (lang === 'ar' ? g.ar : g.en) : ''; })();
   const tabs: { key: string; icon: any }[] = [...(recent.length ? [{ key: 'recent', icon: 'time-outline' }] : []), ...EMOJI_GROUPS.map((g) => ({ key: g.key, icon: g.icon }))];
-  const samples: [StickerKind, StorySticker][] = [
-    ['mention', { type: 'mention', username: t('mentionWord'), x: 0, y: 0 }],
-    ['link', { type: 'link', url: '', label: t('linkWord'), x: 0, y: 0 }],
-    ['hashtag', { type: 'hashtag', tag: t('hashtagWord'), x: 0, y: 0 }],
-    ['place', { type: 'place', place: t('placeWord'), x: 0, y: 0 }],
+  const chips: { kind: StickerKind | 'music'; icon: any; label: string; color: string }[] = [
+    { kind: 'place', icon: 'location', label: t('placeWord'), color: '#8a3ab9' },
+    { kind: 'mention', icon: 'at', label: t('mentionWord'), color: '#c2399b' },
+    { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#ee5a6f' },
+    { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#ee5a6f' },
+    { kind: 'question', icon: 'help-circle', label: t('questionsWord'), color: '#b34fd8' },
+    { kind: 'countdown', icon: 'timer-outline', label: t('countdownWord'), color: '#f2762e' },
+    { kind: 'link', icon: 'link', label: t('linkWord'), color: '#2f6fde' },
+    { kind: 'hashtag', icon: 'pricetag', label: '#' + t('hashtagWord'), color: '#f2762e' },
   ];
-  const tile = { minWidth: 104, height: 52, borderRadius: 14, backgroundColor: colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)', alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 6 };
   const header = (
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 }}>
       <View style={{ height: 38, borderRadius: 10, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
@@ -157,21 +163,13 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji }: { visible: b
     <DragSheet visible={visible} onClose={onClose} header={header}>
       <View style={{ paddingHorizontal: 12, paddingBottom: 20, gap: 16 }}>
         {!term ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, paddingTop: 4 }}>
-            <Press onPress={() => onPick('poll')} scaleTo={0.94} accessibilityLabel={t('pollWord')} style={tile}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#fff', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}>
-                <Icon name="stats-chart" size={15} color="#ee5a6f" />
-                <T weight="bold" size={14} style={{ color: '#ee5a6f' }}>{t('pollWord').toUpperCase()}</T>
-              </View>
-            </Press>
-            <Press onPress={() => onPick('question')} scaleTo={0.94} accessibilityLabel={t('questionsWord')} style={tile}>
-              <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}>
-                <T weight="bold" size={14} style={{ color: '#fff' }}>{t('questionsWord').toUpperCase()}</T>
-              </LinearGradient>
-            </Press>
-            {samples.map(([kind, s]) => (
-              <Press key={kind} onPress={() => onPick(kind)} scaleTo={0.94} accessibilityLabel={kind} style={tile}>
-                <View pointerEvents="none"><StickerLook s={s} k={0.68} /></View>
+          // Like Instagram's: a chip for each kind, wrapping in rows.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
+            {chips.map((c) => (
+              <Press key={c.kind} onPress={() => (c.kind === 'music' ? onMusic?.() : onPick(c.kind))} scaleTo={0.94} accessibilityLabel={c.label}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}>
+                <Icon name={c.icon} size={16} color={c.color} />
+                <T weight="bold" size={14} style={{ color: c.color }}>{c.label}</T>
               </Press>
             ))}
           </View>
@@ -199,7 +197,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   kind: StickerKind; start?: StorySticker | null; k: number; face?: { name: string; avatar?: string | null };
   onDone: (s: StorySticker) => void; onCancel: () => void;
 }) {
-  const { t, font } = useSettings();
+  const { t, font, colors } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const at = { x: start?.x ?? 0.5, y: start?.y ?? 0.45, scale: start?.scale ?? 1 };
@@ -208,6 +206,8 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   const [prompt, setPrompt] = useState(start?.type === 'question' ? start.prompt : t('askMeQuestion'));
   const [word, setWord] = useState(start?.type === 'mention' ? start.username : start?.type === 'hashtag' ? start.tag : start?.type === 'place' ? start.place : start?.type === 'link' ? start.url : '');
   const [label, setLabel] = useState(start?.type === 'link' ? start.label || '' : '');
+  const [when, setWhen] = useState<Date | null>(start?.type === 'countdown' ? new Date(start.at) : null);
+  const [title, setTitle] = useState(start?.type === 'countdown' ? start.title : '');
   const [people, setPeople] = useState<Person[]>([]);
   const [picked, setPicked] = useState<Person | null>(null);
 
@@ -226,6 +226,9 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
     if (kind === 'poll') {
       const list = options.map((o) => o.trim()).map((o, i) => o || (i === 0 ? t('yesWord') : i === 1 ? t('noWord') : '')).filter(Boolean);
       onDone({ ...at, type: 'poll', question: question.trim(), options: list.slice(0, 4) });
+    } else if (kind === 'countdown') {
+      if (!when) return;
+      onDone({ ...at, type: 'countdown', title: title.trim(), at: when.toISOString() });
     } else if (kind === 'question') onDone({ ...at, type: 'question', prompt: prompt.trim() || t('askMeQuestion') });
     else if (kind === 'mention') {
       const name = (picked?.username || word).replace(/^@/, '').trim();
@@ -279,6 +282,16 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
                 <T weight="bold" size={14} style={{ color: '#ee5a6f' }}>+ {t('addOption')}</T>
               </Press>
             ) : null}
+          </View>
+        ) : kind === 'countdown' ? (
+          <View style={{ width: '100%', alignItems: 'center', gap: 16 }}>
+            <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: f(260), borderRadius: f(18), padding: f(14) }}>
+              <TextInput autoFocus value={title} onChangeText={setTitle} placeholder={t('countdownName')} placeholderTextColor="rgba(255,255,255,0.7)" maxLength={60}
+                style={{ fontFamily: font.bold, fontSize: f(17), color: '#fff', textAlign: 'center' }} />
+            </LinearGradient>
+            <View style={{ width: '100%', paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.bg, paddingVertical: 10 }}>
+              <WhenPicker value={when} onPick={setWhen} />
+            </View>
           </View>
         ) : kind === 'question' ? (
           <View style={{ width: f(260), alignItems: 'center' }}>

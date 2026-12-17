@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { SoundPicker } from '../components/SoundPicker';
 import { CLOSE_GREEN, firstLayout, Flash, Placed, placedBox, StickerLook, STORY_GRADIENT, StoryBackdrop, StoryBin, storyFrame, StoryWord, type StoryLayout, type StorySticker } from '../components/StoryLayers';
+import { Drawing, DrawTool, type Stroke } from '../components/StoryDraw';
+import { StoryTrim } from '../components/StoryTrim';
 import { NEW_WORDS, StickerForm, StickerSheet, StoryTextTool, type StickerKind } from '../components/StoryMaker';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { FILTERS, FilterTint } from '../components/WaveLook';
@@ -79,12 +81,12 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
   const shrink = (why: 'long' | 'big' | 'sharp') => shrinkVideo(t, why, STORY_SECONDS, (v) => onPick([{ ...v, kind: 'video' }]));
   // A picked photo or video, copied into the app's own folder (the Photos path can't be uploaded from).
   const ready = async (a: any): Promise<Picked | 'shrink' | 'long'> => {
-    if (a.mediaType === 'video' && a.duration > STORY_SECONDS + 0.5) return 'long';
     const info = await ML.getAssetInfoAsync(a, { shouldDownloadFromNetwork: true });
     const from = String(info.localUri || a.uri).split('#')[0];
     const FS = require('expo-file-system/legacy');
     const ext = ((a.filename || from).match(/\.([a-z0-9]+)$/i)?.[1] || (a.mediaType === 'video' ? 'mov' : 'jpg')).toLowerCase();
-    if (a.mediaType === 'video' && needsShrink(a, await sizeOf(from), STORY_SECONDS)) return 'shrink';
+    // Long is fine (you choose the part to show); only a file too heavy to send is made smaller.
+    if (a.mediaType === 'video' && needsShrink({}, await sizeOf(from), Infinity)) return 'shrink';
     const dir = FS.cacheDirectory + 'story-send/';
     await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
     const uri = dir + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
@@ -136,7 +138,6 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
       const a = result.assets?.[0];
       if (result.canceled || !a) return;
       const seconds = (a.duration || 0) / 1000;
-      if (a.type === 'video' && seconds > STORY_SECONDS + 0.5) { shrink('long'); return; }
       if (a.type === 'video' && (await sizeOf(a.uri)) > UPLOAD_LIMIT) { shrink('big'); return; }
       onPick([{ uri: a.uri, kind: a.type === 'video' ? 'video' : 'photo', width: a.width || 1080, height: a.height || 1920, duration: seconds }]);
     } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
@@ -246,7 +247,7 @@ function StoryPicker({ onPick }: { onPick: (p: Picked[]) => void }) {
 }
 
 // ---------- The editor ----------
-type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any };
+type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any; strokes: Stroke[] };
 type Setter<V> = (v: V | ((old: V) => V)) => void;
 
 function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void }) {
@@ -260,18 +261,22 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
 
   // Each picked photo or video has its own edits.
   const [drafts, setDrafts] = useState<Draft[]>(() => items.map((p) => ({
-    overlays: [], stickers: [], filter: '', track: null, muted: false, caption: '', back: 0, thumb: null,
-    layout: p.kind === 'text' ? null : firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h),
+    overlays: [], stickers: [], filter: '', track: null, muted: false, caption: '', back: 0, thumb: null, strokes: [],
+    layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
   })));
   const [at, setAt] = useState(0);
   const picked = items[at];
   const draft = drafts[at];
   const field = <K extends keyof Draft>(k: K): Setter<Draft[K]> => (v) => setDrafts((all) => all.map((d, i) => (i === at ? { ...d, [k]: typeof v === 'function' ? (v as (old: Draft[K]) => Draft[K])(d[k]) : v } : d)));
-  const { overlays, stickers, filter, track, muted, caption, layout, back, thumb } = draft;
+  const { overlays, stickers, filter, track, muted, caption, layout, back, thumb, strokes } = draft;
   const setOverlays = field('overlays'); const setStickers = field('stickers'); const setFilter = field('filter');
-  const setTrack = field('track'); const setMuted = field('muted'); const setCaption = field('caption'); const setLayout = field('layout'); const setBack = field('back');
+  const setStrokes = field('strokes'); const setTrack = field('track'); const setMuted = field('muted'); const setCaption = field('caption'); const setLayout = field('layout'); const setBack = field('back');
 
   const [writing, setWriting] = useState<number | 'new' | null>(picked.kind === 'text' && !picked.music ? 'new' : null);
+  // A long video: choose its part first (like Instagram), and again from the scissors.
+  const [trimming, setTrimming] = useState(picked.kind === 'video' && picked.duration > STORY_SECONDS + 0.5);
+  const [drawing, setDrawing] = useState(false);
+  const drawRef = useRef<any>(null);
   const [tray, setTray] = useState(false);
   const [form, setForm] = useState<{ kind: StickerKind; index: number | null } | null>(null);
   const [flash, setFlash] = useState('');
@@ -419,6 +424,13 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
     try {
       const { captureRef } = Platform.OS === 'web' ? { captureRef: null as any } : require('react-native-view-shot');
       const asFile = (file: string) => (/^(file|https?|data):/.test(file) ? file : 'file://' + file);
+      // Drawings become see-through pictures (each one shown in turn to be captured).
+      const drawings: Record<number, { uri: string; type: string } | null> = {};
+      for (let i = 0; i < items.length; i += 1) {
+        if (!drafts[i].strokes.length || !captureRef) continue;
+        if (i !== at) { setAt(i); await new Promise((r) => setTimeout(r, 180)); }
+        try { drawings[i] = { uri: asFile(await captureRef(drawRef.current, { format: 'png', result: 'tmpfile' })), type: 'image/png' }; } catch { drawings[i] = null; }
+      }
       // Each one made ready here (pictures sized, covers taken), then they go up in order.
       const ready = [];
       for (let i = 0; i < items.length; i += 1) {
@@ -439,7 +451,7 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
           try { poster = { uri: asFile(await captureRef(thumbRefs.current[i], { format: 'jpg', quality: 0.8, result: 'tmpfile' })), type: 'image/jpeg' }; } catch { poster = null; }
         }
         ready.push({
-          main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: p.duration, trackId: d.track?.id || null, soundStart: 0,
+          main, ext, poster, kind: (p.kind === 'video' ? 'video' : 'photo') as 'video' | 'photo', duration: d.layout?.trim ? d.layout.trim.to - d.layout.trim.from : p.duration, drawing: drawings[i] || null, trackId: d.track?.id || null, soundStart: 0,
           caption: d.caption.trim(), asArtist: Boolean(account.asArtist && account.listener?.artist),
           overlays: d.overlays.filter((o) => o.text.trim()), stickers: d.stickers, audience: who, videoMuted: d.muted, allowReplies: replies, filter: d.filter, layout: d.layout,
         });
@@ -493,12 +505,14 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
     { key: 'music', label: t('musicWord'), icon: 'musical-notes-outline', on: () => setChoosing(true) },
     { key: 'effects', label: t('effectsWord'), icon: 'color-filter-outline', on: () => setStrip(!strip) },
     media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) },
+    { key: 'draw', label: t('drawWord'), icon: 'brush-outline', on: () => setDrawing(true) },
     { key: 'mention', label: t('mentionWord'), icon: 'at', on: () => setForm({ kind: 'mention', index: null }) },
+    picked.kind === 'video' && picked.duration > 1.5 ? { key: 'trim', label: t('trimWord'), icon: 'cut-outline', on: () => setTrimming(true) } : null,
     picked.kind === 'video' ? { key: 'sound', label: muted ? t('soundOffWord') : t('soundOnWord'), icon: muted ? 'volume-mute-outline' : 'volume-high-outline', on: () => setMuted(!muted) } : null,
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
-  const chrome = !dragging && !moving && writing === null && !form && !backMode;
+  const chrome = !dragging && !moving && writing === null && !form && !backMode && !trimming && !drawing;
   const showSuggestion = chrome && !track && !noSuggestion && suggestion && !strip;
 
   return (
@@ -542,6 +556,10 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
             <StoryWord o={o} k={frame.k} />
           </Placed>
         )))}
+        {/* The drawing, under the stickers (kept as a see-through picture when it goes up). */}
+        <View ref={drawRef} collapsable={false} pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
+          {strokes.length && !drawing ? <Drawing strokes={strokes} /> : null}
+        </View>
         {stickers.map((s, i) => (
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1}
             move={{ ...movingWords, min: 0.5, max: 2.2,
@@ -697,10 +715,16 @@ function StoryEditor({ items, onBack }: { items: Picked[]; onBack: () => void })
         </View>
       ) : null}
 
+      {drawing ? <DrawTool top={frame.top} w={frame.w} h={frame.h} start={strokes} onDone={(list) => { setStrokes(list); setDrawing(false); }} /> : null}
+      {trimming && picked.kind === 'video' ? (
+        <StoryTrim player={video} duration={picked.duration} start={layout?.trim || { from: 0, to: Math.min(STORY_SECONDS, picked.duration) }} top={frame.top + frame.h + 14}
+          onBack={() => { if (layout?.trim && !edited && items.length === 1 && picked.duration > STORY_SECONDS + 0.5) onBack(); else setTrimming(false); }}
+          onDone={(trim) => { setLayout((l) => (l ? { ...l, trim } : l)); setTrimming(false); }} />
+      ) : null}
       {writing !== null ? <StoryTextTool start={writing === 'new' ? NEW_WORDS : overlays[writing]} k={frame.k} onDone={putWords} /> : null}
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}
 
-      <StickerSheet visible={tray} onClose={() => setTray(false)} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
+      <StickerSheet visible={tray} onClose={() => setTray(false)} onMusic={() => { setTray(false); setTimeout(() => setChoosing(true), 250); }} onPick={(kind) => { setTray(false); setTimeout(() => setForm({ kind, index: null }), 250); }} onEmoji={dropEmoji} />
       <DragSheet visible={shareOpen} onClose={() => setShareOpen(false)}>
         <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 4 }}>
           <T weight="bold" size={17} style={{ textAlign: 'center', marginBottom: 10 }}>{t('shareWord')}</T>

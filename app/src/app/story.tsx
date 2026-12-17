@@ -51,7 +51,9 @@ export default function StoryScreen() {
   const group = list[gi];
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
-  const length = story ? (story.kind === 'video' ? Math.max(1, Math.min(60, story.duration || 15)) : track ? 15 : 6) : 6;
+  // A long video plays just the part its maker chose.
+  const part = story?.kind === 'video' ? story.layout?.trim : undefined;
+  const length = story ? (story.kind === 'video' ? Math.max(1, Math.min(61, part ? part.to - part.from : story.duration || 15)) : track ? 15 : 6) : 6;
   const patch = (id: number, change: (s: Story) => Story) => setList((l) => l.map((g) => ({ ...g, stories: g.stories.map((s) => (s.id === id ? change(s) : s)) })));
 
   const [held, setHeld] = useState(false);
@@ -103,6 +105,8 @@ export default function StoryScreen() {
 
   useEffect(() => { progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
+  // Starts at the chosen part's beginning.
+  useEffect(() => { if (part && status?.status === 'readyToPlay') { try { video.currentTime = part.from; } catch { /* not ready */ } } }, [story?.id, status?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // While this one plays, the next ones come onto the phone.
   useEffect(() => {
     if (!group) return;
@@ -303,6 +307,7 @@ export default function StoryScreen() {
             <FilterTint filter={story.filter} />
             {!ready && slow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
           </Animated.View>
+          {story.drawing ? <Image pointerEvents="none" source={{ uri: story.drawing }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
           <StoryLayers overlays={story.overlays} stickers={story.stickers} w={frame.w} h={frame.h} k={frame.k} face={face}
             onVote={story.mine ? undefined : vote} onAsk={story.mine ? undefined : (i) => { const k = story.stickers?.[i]; if (k?.type === 'question') setAsking({ sticker: i, prompt: k.prompt }); }}
             onOpen={openSticker} />
