@@ -311,7 +311,10 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
 
   const [writing, setWriting] = useState<number | 'new' | null>(picked.kind === 'text' && !picked.music && !saved ? 'new' : null);
   // A long video: choose its part first (like Instagram), and again from the scissors.
-  const [trimming, setTrimming] = useState(picked.kind === 'video' && picked.duration > STORY_SECONDS + 0.5 && !saved);
+  // Like Instagram: a video opens on its trimmer first (photos don't); each video once, as you get to it.
+  const [trimming, setTrimming] = useState(picked.kind === 'video' && !saved);
+  const trimmed = useRef(new Set<number>(saved ? items.map((_, i) => i) : []));
+  useEffect(() => { if (items[at]?.kind === 'video' && !trimmed.current.has(at)) setTrimming(true); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drawing, setDrawing] = useState(false);
   const drawRef = useRef<any>(null);
   const [tray, setTray] = useState(false);
@@ -526,7 +529,11 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
         });
       }
       try { song.pause(); video.pause(); } catch { /* gone */ }
-      postStories(ready, account.token);
+      const asArtist = Boolean(account.asArtist && account.listener?.artist);
+      const l = account.listener;
+      postStories(ready, account.token, l ? (asArtist && l.artist
+        ? { id: l.id, artistId: Number(l.artist.id), name: l.artist.name, username: (l.artist as any).username || l.username || '', avatar: l.artist.avatar || '', verified: true }
+        : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: Boolean((l as any).verified) }) : undefined);
       // A draft that's now posted leaves the drafts (its files go once they're up).
       if (saved) deleteStoryDraft(saved.id, false);
       router.back();
@@ -572,7 +579,6 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
     media ? { key: 'background', label: t('backgroundWord'), icon: 'image-outline', on: () => { setStrip(false); setBackMode(layout); } } : { key: 'back', label: t('backgroundWord'), icon: 'color-palette-outline', on: () => setBack((back + 1) % TEXT_BACKS.length) },
     { key: 'draw', label: t('drawWord'), icon: 'brush-outline', on: () => setDrawing(true) },
     { key: 'mention', label: t('mentionWord'), icon: 'at', on: () => setForm({ kind: 'mention', index: null }) },
-    picked.kind === 'video' && picked.duration > 1.5 ? { key: 'trim', label: t('trimWord'), icon: 'cut-outline', on: () => setTrimming(true) } : null,
     { key: 'save', label: t('saveWord'), icon: 'download-outline', on: save },
     { key: 'more', label: t('more'), icon: 'ellipsis-horizontal', on: () => setMoreOpen(true) },
   ];
@@ -806,8 +812,12 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
       {drawing ? <DrawTool top={frame.top} w={frame.w} h={frame.h} start={strokes} onDone={(list) => { setStrokes(list); setDrawing(false); }} /> : null}
       {trimming && picked.kind === 'video' ? (
         <StoryTrim player={video} duration={picked.duration} start={layout?.trim || { from: 0, to: Math.min(STORY_SECONDS, picked.duration) }} top={frame.top + frame.h + 14}
-          onBack={() => { if (layout?.trim && !edited && items.length === 1 && picked.duration > STORY_SECONDS + 0.5) onBack(); else setTrimming(false); }}
-          onDone={(trim) => { setLayout((l) => (l ? { ...l, trim } : l)); setTrimming(false); }} />
+          onBack={() => {
+            // Back from the first trim of a lone video goes back to your photos, like Instagram.
+            if (!trimmed.current.has(at) && items.length === 1 && !edited) { onBack(); return; }
+            trimmed.current.add(at); setTrimming(false);
+          }}
+          onDone={(trim) => { trimmed.current.add(at); setLayout((l) => (l ? { ...l, trim } : l)); setTrimming(false); }} />
       ) : null}
       {writing !== null ? <StoryTextTool start={writing === 'new' ? NEW_WORDS : overlays[writing]} k={frame.k} onDone={putWords} /> : null}
       {form ? <StickerForm kind={form.kind} start={form.index !== null ? stickers[form.index] : null} k={frame.k} face={me} onDone={putSticker} onCancel={() => setForm(null)} /> : null}

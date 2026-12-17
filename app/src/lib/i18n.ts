@@ -962,6 +962,8 @@ const words = {
   tapToRetry: ['Tap to retry', 'اضغط عشان تعيد'],
   sentYouStory: ['Sent you a story', 'أرسل لك قصة'],
   deleteDraftQ: ['Delete this draft?', 'تحذف هالمسودة؟'],
+  uploadingWord: ['Uploading…', 'جاري الرفع…'],
+  couldntUploadRetry: ['Couldn’t upload · Tap to retry', 'ما انرفعت · اضغط عشان تعيد'],
   youSentStory: ['You sent a story', 'أرسلت قصة'],
   sendStoryTo: ['Send to', 'إرسال إلى'],
   sendPrivately: ['Send privately', 'إرسال خاص'],

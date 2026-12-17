@@ -27,7 +27,7 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
-import { changeHighlight, deleteStory, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup } from '../lib/stories';
+import { changeHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
 type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
@@ -52,6 +52,18 @@ export default function StoryScreen() {
     return at >= 0 ? at : firstUnseen(g);
   });
   const group = list[gi];
+  // Your story going up: when it's done (or fails), yours here follow, but never under the one being
+  // watched right now (that waits until you move on, so nothing restarts).
+  const latest = useStories();
+  useEffect(() => {
+    const mineNow = latest.find((g) => g.mine);
+    const at = list.findIndex((g) => g.mine);
+    if (!mineNow || at < 0 || from === 'profile') return;
+    const showing = gi === at ? list[at].stories[si] : null;
+    if (showing && showing.id < 0 && !mineNow.stories.some((x) => x.id === showing.id)) return;
+    if (mineNow.stories.map((x) => x.id + ':' + x.uploading + ':' + x.failed).join() === list[at].stories.map((x) => x.id + ':' + x.uploading + ':' + x.failed).join()) return;
+    setList((l) => l.map((g, i) => (i === at ? { ...g, stories: mineNow.stories } : g)));
+  }, [latest, si, gi]); // eslint-disable-line react-hooks/exhaustive-deps
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
   // A long video plays just the part its maker chose.
@@ -235,12 +247,13 @@ export default function StoryScreen() {
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   const openViewers = () => {
-    if (!story) return;
+    if (!story || story.id < 0) return;
     setViewersOpen(true);
     api<{ count: number; likes: number; people: Viewer[] }>(`/api/app/w/stories/${story.id}/viewers`, { token: account.token }).then(setViewers).catch(() => setViewers({ count: 0, likes: 0, people: [] }));
   };
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
   const openHighlights = () => {
+    if (!story || story.id < 0) return;
     setHighlightsOpen(true);
     const asArtist = account.asArtist && account.listener?.artist;
     highlightsOf(asArtist ? 'artist' : 'person', Number(asArtist ? account.listener?.artist?.id : account.listener?.id), account.token).then(setMyHighlights);
@@ -259,7 +272,7 @@ export default function StoryScreen() {
     } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
   // Send it to people in Messages (yours, or one that's for everyone), like Instagram's paper plane.
-  const canSend = Boolean(story && (story.mine || !story.closeFriends));
+  const canSend = Boolean(story && story.id > 0 && (story.mine || !story.closeFriends));
   const sendNow = async () => {
     if (!story || !sendTo.length) return;
     const to = sendTo;
@@ -331,7 +344,7 @@ export default function StoryScreen() {
   };
 
   const more = () => {
-    if (!story || !group) return;
+    if (!story || !group || story.id < 0) return;
     setMenu(true);
     const done = () => setMenu(false);
     if (story.mine) {
@@ -472,19 +485,32 @@ export default function StoryScreen() {
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chrome]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
-              {story.mine ? (
-                <>
-                  <Press onPress={openViewers} style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 6 }} accessibilityLabel={t('activityWord')}>
-                    <Icon name="eye-outline" size={22} color="#fff" />
-                    <T weight="bold" size={14} style={{ color: '#fff' }}>{t('activityWord')}</T>
-                  </Press>
-                  <View style={{ flex: 1 }} />
-                  {/* Keep it on your profile, like Instagram's Highlight. */}
-                  <Press onPress={openHighlights} style={{ alignItems: 'center', gap: 2, paddingHorizontal: 6 }} accessibilityLabel={t('highlightWord')}>
-                    <Icon name="heart-circle-outline" size={24} color="#fff" />
-                    <T size={11} style={{ color: '#fff' }}>{t('highlightWord')}</T>
-                  </Press>
-                </>
+              {story.mine && story.uploading ? (
+                // Still going up (playing from the phone meanwhile), like Instagram's "Uploading…".
+                <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
+                  <ActivityIndicator color="#fff" size="small" />
+                  <T weight="bold" size={14} style={{ color: '#fff' }}>{t('uploadingWord')}</T>
+                </View>
+              ) : story.mine && story.failed ? (
+                <Press onPress={() => { retryStories(); patch(story.id, (s) => ({ ...s, failed: false, uploading: true })); }} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }} accessibilityLabel={t('tapToRetry')}>
+                  <Icon name="alert-circle" size={22} color="#ff3040" />
+                  <T weight="bold" size={14} style={{ color: '#fff' }}>{t('couldntUploadRetry')}</T>
+                </Press>
+              ) : story.mine ? (
+                // Yours, like Instagram: who saw it, keep it as a highlight, send it, and more.
+                <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+                  {([
+                    ['people-outline', t('activityWord'), openViewers],
+                    ['heart-circle-outline', t('highlightWord'), openHighlights],
+                    ['paper-plane-outline', t('send'), () => setSendOpen(true)],
+                    ['ellipsis-horizontal', t('more'), more],
+                  ] as const).map(([icon, label, on]) => (
+                    <Press key={label} onPress={on} scaleTo={0.88} hitSlop={6} accessibilityLabel={label} style={{ alignItems: 'center', gap: 3, minWidth: 62 }}>
+                      <Icon name={icon} size={24} color="#fff" />
+                      <T size={11} style={{ color: '#fff' }}>{label}</T>
+                    </Press>
+                  ))}
+                </View>
               ) : canReply ? (
                 <TextInput ref={input} value={reply} onChangeText={setReply} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} placeholder={t('sendMessageWord')}
                   placeholderTextColor="rgba(255,255,255,0.85)" returnKeyType="send" onSubmitEditing={send} maxLength={500}
@@ -496,7 +522,7 @@ export default function StoryScreen() {
                 </Press>
               ) : null}
               {reply.trim() ? <Press onPress={send} hitSlop={8} accessibilityLabel={t('send')}><T weight="bold" size={16} style={{ color: '#fff' }}>{t('send')}</T></Press> : null}
-              {!reply.trim() && canSend ? (
+              {!reply.trim() && canSend && !story.mine ? (
                 <Press onPress={() => setSendOpen(true)} hitSlop={8} scaleTo={0.85} accessibilityLabel={t('sendStoryTo')}>
                   <Icon name="paper-plane-outline" size={26} color="#fff" />
                 </Press>
