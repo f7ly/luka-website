@@ -10,6 +10,18 @@
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
 
+// Content ID's check is started at most every few minutes (each run takes every wave waiting).
+let contentIdKicked = 0;
+async function kickContentId(env) {
+  if (!env.GITHUB_DISPATCH_TOKEN || Date.now() - contentIdKicked < 3 * 60e3) return;
+  contentIdKicked = Date.now();
+  await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/content-id.yml/dispatches', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  }).catch(() => {});
+}
+
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
@@ -19,7 +31,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -177,6 +189,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       poster: publicFile(w.poster_path),
       caption: w.caption || '',
       trackId: w.track_id ? Number(w.track_id) : null,
+      // Found by Content ID: the song heard in the wave's own sound (shown, not played on top).
+      matchedTrackId: !w.track_id && w.matched_track_id ? Number(w.matched_track_id) : null,
       soundStart: Number(w.sound_start) || 0,
       soundVolume: Number(w.sound_volume ?? 1),
       videoVolume: Number(w.video_volume ?? 1),
@@ -533,7 +547,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const listX = path.match(/^\/api\/app\/w\/(person|artist|sound)\/(\d+)$/);
   if (listX && method === 'GET') {
     const id = Number(listX[2]);
-    const filter = listX[1] === 'person' ? 'account_id=eq.' + id + '&artist_id=is.null' : listX[1] === 'artist' ? 'artist_id=eq.' + id : 'track_id=eq.' + id;
+    const filter = listX[1] === 'person' ? 'account_id=eq.' + id + '&artist_id=is.null' : listX[1] === 'artist' ? 'artist_id=eq.' + id : 'or=(track_id.eq.' + id + ',matched_track_id.eq.' + id + ')';
     const mine = listX[1] === 'person' && id === me;
     const [rows, count] = await Promise.all([
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + (listX[1] === 'sound' ? '&order=created_at.desc' : '&order=pinned_at.desc.nullslast,created_at.desc') + '&limit=120').then((r) => r || []).catch(() => []),
@@ -1209,6 +1223,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     };
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
+    // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
+    if (!photo) ctx.waitUntil(kickContentId(env));
     // Checked once it's up; held for review (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
       const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], row.caption);

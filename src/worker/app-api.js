@@ -583,6 +583,62 @@ export async function handleAppApi(request, env, url, ctx) {
       for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { color: item.color.toLowerCase() }, { returning: false });
       return reply({ saved: items.length });
     }
+    // Content ID (workflow), like TikTok's: songs to print (artists with it on), the prints already
+    // made, and waves still to check; then the prints and what each wave turned out to contain.
+    if (path === '/api/app/contentid/pending' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const artists = ((await db.select('app_artists', 'select=id&content_id=eq.true&limit=200').catch(() => [])) || []).map((r) => Number(r.id));
+      const [songs, printed, waves] = await Promise.all([
+        artists.length ? db.select('app_tracks', 'select=id,media_url&published=eq.1&media_url=like.%2Fmedia%2Faudio%2F*&artist_id=in.(' + artists.join(',') + ')&order=id.desc&limit=3000').then((r) => r || []) : [],
+        db.select('app_track_prints', 'select=track_id&limit=20000').then((r) => r || []).catch(() => []),
+        db.select('app_waves', 'select=id,video_path&kind=eq.video&content_checked_at=is.null&status=in.(live,scheduled)&order=id.desc&limit=150').then((r) => r || []).catch(() => []),
+      ]);
+      const done = new Set(printed.map((r) => Number(r.track_id)));
+      return reply({
+        songs: songs.filter((x) => !done.has(Number(x.id))).slice(0, 400).map((x) => ({ id: Number(x.id), url: mediaUrl(env, url, x.media_url) })),
+        printed: [...done],
+        waves: waves.map((w) => ({ id: Number(w.id), url: url.origin + '/media/' + String(w.video_path).split('/').map(encodeURIComponent).join('/') })),
+      });
+    }
+    if (path === '/api/app/contentid/prints' && method === 'GET') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 300);
+      const rows = ids.length ? (await db.select('app_track_prints', 'select=track_id,print,seconds&track_id=in.(' + ids.join(',') + ')').catch(() => [])) || [] : [];
+      return reply({ prints: rows.map((r) => ({ id: Number(r.track_id), print: r.print, seconds: Number(r.seconds) || 0 })) });
+    }
+    if (path === '/api/app/contentid/prints' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).slice(0, 200).filter((x) => Number(x.id) && typeof x.print === 'string' && x.print.length < 200000);
+      if (items.length) await db.upsert('app_track_prints', items.map((x) => ({ track_id: Number(x.id), print: x.print, seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
+      return reply({ ok: true, saved: items.length });
+    }
+    if (path === '/api/app/contentid/results' && method === 'POST') {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      const items = ((await body(request)).items || []).slice(0, 300);
+      let linked = 0;
+      for (const it of items) {
+        const id = Number(it.waveId);
+        if (!id) continue;
+        const wave = (await db.select('app_waves', 'select=id,account_id,track_id,matched_track_id&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
+        if (!wave) continue;
+        const trackId = Number(it.trackId) || null;
+        const change = { content_checked_at: new Date().toISOString() };
+        // Already using that song as its sound: nothing to link. A new song found: linked and its artist told.
+        if (trackId && Number(wave.track_id) !== trackId) {
+          Object.assign(change, { matched_track_id: trackId, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0 });
+        }
+        await db.update('app_waves', 'id=eq.' + id, change, { returning: false }).catch(() => {});
+        if (change.matched_track_id && Number(wave.matched_track_id) !== trackId) {
+          linked++;
+          const track = (await db.select('app_tracks', 'select=title,artist_id&id=eq.' + trackId + '&limit=1').catch(() => []))?.[0];
+          const artist = track ? (await db.select('app_artists', 'select=account_id&id=eq.' + Number(track.artist_id) + '&limit=1').catch(() => []))?.[0] : null;
+          if (artist?.account_id && Number(artist.account_id) !== Number(wave.account_id)) {
+            await db.insert('app_alerts', { title: 'Content ID', body: ('Your song “' + String(track.title || '').split('|')[0].trim() + '” was found in a wave').slice(0, 140), listener_id: Number(artist.account_id), link: '/wave?id=' + id }, { returning: false }).catch(() => {});
+          }
+        }
+      }
+      return reply({ ok: true, linked });
+    }
     // Fast start (workflow): audio files whose index is at the end are rewritten with it at the front,
     // so the iPhone starts playing after the first few kilobytes.
     if (path === '/api/app/audio/fast/pending' && method === 'GET') {

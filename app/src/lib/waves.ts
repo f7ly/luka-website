@@ -5,7 +5,7 @@ import { api, peek } from './api';
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean };
 export type Wave = {
   id: number; kind?: 'video' | 'photo'; video: string; poster: string; caption: string;
-  trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
+  trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; soundStart: number; soundVolume: number; videoVolume: number;
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
