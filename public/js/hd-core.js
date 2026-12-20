@@ -184,13 +184,13 @@
       info.audio = { codec: 'AAC', channels: u16(ae.d, ae.o + 24), rate: u16(ae.d, ae.o + 32) };
       if (info.audio.channels !== 2) info.notes.push('mono');
     }
-    // A file that already went through this: say so instead of doing it twice.
+    // A file that already went through this is still taken; it just doesn't get the sound frames twice.
     const udta = kid(moov, 'udta');
     if (udta) {
       const raw = serialize(udta);
       let text = '';
       for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
-      if (text.includes('"transType":"1","te_is_reencode":"0"')) info.problems.push('already');
+      if (text.includes('"transType":"1","te_is_reencode":"0"')) { info.prepared = true; info.notes.push('already'); }
     }
     info.movieScale = movieScale;
     return info;
@@ -296,7 +296,8 @@
     // 2) Sound: four tiny frames after the end.
     const traks = moov.kids.filter((k) => k.type === 'trak');
     const audio = traks.find((t) => handler(t) === 'soun' && (entry(t) || {}).type === 'mp4a');
-    addTail(audio);
+    const withTail = !info.prepared;
+    if (withTail) addTail(audio);
     // 3) Layout: ftyp, moov, wide, then the original file (its old moov left as free space), then the tail.
     const ftyp = new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0, 0, 2, 0, 0x71, 0x74, 0x20, 0x20]);
     const wide = new Uint8Array([0, 0, 0, 8, 0x77, 0x69, 0x64, 0x65]);
@@ -305,15 +306,14 @@
     // Placeholder offsets first, so the index has its final size.
     const offsets = new Map();
     for (const t of traks) { const stbl = path(t, 'mdia', 'minf', 'stbl'); offsets.set(t, chunkOffsets(stbl).list); }
-    const audioList = offsets.get(audio).concat([0]);
-    offsets.set(audio, audioList);
+    if (withTail) offsets.set(audio, offsets.get(audio).concat([0]));
     for (const t of traks) setChunkOffsets(path(t, 'mdia', 'minf', 'stbl'), offsets.get(t), wideOffsets);
     const moovSize = sizeOf(moov);
     const shift = ftyp.length + moovSize + wide.length - keepFrom;
     const bodyEnd = ftyp.length + moovSize + wide.length + (blob.size - keepFrom);
     for (const t of traks) {
       const list = offsets.get(t).map((v) => v + shift);
-      if (t === audio) list[list.length - 1] = bodyEnd + 8;
+      if (t === audio && withTail) list[list.length - 1] = bodyEnd + 8;
       if (!wideOffsets && list.some((v) => v > 4294967295)) throw new Problem('too-big');
       setChunkOffsets(path(t, 'mdia', 'minf', 'stbl'), list, wideOffsets);
     }
@@ -339,7 +339,7 @@
     const tail = new Uint8Array(8 + TAIL_FRAME.length * TAIL_FRAMES);
     put32(tail, 0, tail.length); tail.set(enc.encode('mdat'), 4);
     for (let i = 0; i < TAIL_FRAMES; i++) tail.set(TAIL_FRAME, 8 + i * TAIL_FRAME.length);
-    parts.push(tail);
+    if (withTail) parts.push(tail);
     return new Blob(parts, { type: 'video/mp4' });
   }
 

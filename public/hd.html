@@ -66,7 +66,7 @@
     /* A strip of light that sweeps across the picture now and then. */
     .avatar::after { content: ""; position: absolute; z-index: 2; top: -40%; bottom: -40%; width: 38%; left: -70%; transform: rotate(18deg); pointer-events: none;
       background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sweep 4.2s 1.2s ease-in-out infinite; }
-    .tilt { flex: none; transition: transform .35s ease-out; }
+    .tilt { flex: none; transition: transform .9s ease-out; }
     @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-1deg); } }
     @keyframes halo { 0%, 100% { box-shadow: 0 20px 60px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.18), 0 0 40px rgba(255,255,255,.06); } 50% { box-shadow: 0 28px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.3), 0 0 70px rgba(255,255,255,.16); } }
     @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.14) translate(-3%, 2%); } }
@@ -344,6 +344,39 @@
     .step.ok .ring .nb { opacity: 0; }
     .step.ok .ring .tick { stroke-dashoffset: 0; }
     .ring .nb { transition: opacity .25s; }
+    /* Soft motion: everything moves, but slowly and only a little. */
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(-2deg); } }
+    @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05) translate(-1%, 1%); } }
+    @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+    @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+    @keyframes point { 50% { transform: translateX(-2px); } }
+    @keyframes nudgeL { 50% { transform: translateX(-2px); } }
+    @keyframes wiggle { 0%, 86%, 100% { transform: rotate(0); } 91% { transform: rotate(-5deg); } 96% { transform: rotate(3deg); } }
+    @keyframes hop { 0% { transform: none; } 45% { transform: translateY(-3px) scale(1.05); } 100% { transform: none; } }
+    @keyframes ringpop { 0% { transform: scale(.92); } 60% { transform: scale(1.08); } 100% { transform: scale(1.04); } }
+    @keyframes glint { 0%, 78% { left: -60%; } 100% { left: 130%; } }
+    @keyframes up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(4px); } to { opacity: 1; transform: none; } }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes wander { 0% { transform: translate(-50px, -30px); } 50% { transform: translate(40px, 10px); } 100% { transform: translate(-15px, 30px); } }
+    @keyframes tap { to { transform: scale(40); opacity: 0; } }
+    .avatar { animation-duration: 9s; }
+    .avatar img { animation-duration: 20s; }
+    .avatar::after { animation-duration: 9s; opacity: .6; }
+    .fact, .pill, .app img, .shead img, .pick .ic { animation-duration: 7s; }
+    .pick .ic svg path:first-child, .arrow, .app svg { animation-duration: 3s; }
+    #upload .tiktok { animation-duration: 7s; }
+    .pill.on::after, .btn-white::after, .seg .thumb::after, .choice::after, .step.now::after { animation-duration: 8s; opacity: .7; }
+    .msg.wait::after { animation-duration: 2.2s; }
+    .pick::before { animation-duration: 10s; opacity: .7; }
+    .ring::after { animation-duration: 12s; }
+    .rail b { animation-duration: 4s; }
+    .pick .glowspot { animation-duration: 16s; }
+    .bgfx::before, .bgfx::after { animation-duration: 40s; }
+    .tap { background: rgba(255,255,255,.18); animation-duration: 1s; }
+    .choice { animation: up .9s var(--ease) both, floaty 7s 1.4s ease-in-out infinite; }
+    .step { transition: opacity .8s var(--ease) calc(var(--i) * .08s), transform 1s var(--ease) calc(var(--i) * .08s), background .5s, box-shadow .5s; transform: translateY(8px); }
+    .reveal { transform: translateY(12px); transition: opacity .9s var(--ease), transform 1s var(--ease); }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal, .step { opacity: 1; transform: none; } }
     @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
   </style>
@@ -450,7 +483,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261220-3"></script>
+  <script src="/js/hd-core.js?v=20261220-4"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -538,6 +571,7 @@
         'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 يطلع أنعم بكثير.',
         'vfr': 'الفريمات في المقطع مو ثابتة. الأفضل تصدّره من CapCut على 60 فريم.',
         'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.',
+        'already': 'المقطع متجهّز من قبل، وجهّزناه لك من جديد.',
         'cut': 'الملف ناقص من آخره، غالباً التحميل ما كمل. يمشي، بس آخر لحظة فيه ممكن تخرب. لو تقدر حمّله من جديد.'
       };
 
@@ -657,7 +691,7 @@
           $('specline').textContent = res(i.video) + ' · ' + Math.round(i.video.fps) + ' fps · ' + codecName(i.video.codec) + (i.audio ? ' · AAC' : '') + ' · ' + (i.fileSize / 1e6).toFixed(1) + ' MB';
         }
         $('msgs').replaceChildren();
-        if (i.problems.length) { if (i.problems.includes('already')) { $('msgs').append(msg(words.already, 'calm')); return; } i.problems.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
+        if (i.problems.length) { i.problems.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
         setStep(3);
         let out;
         try { out = LukaHD.build(file, scan); }
@@ -665,7 +699,7 @@
         $('aDur').textContent = $('bDur').textContent;
         count($('aFrames'), i.video.fps * i.video.seconds);
         $('msgs').append(msg('جاهز ✓ ارفعه زي ما هو، وتيك توك بيعرضه بجودته الأصلية.', 'good'));
-        i.notes.forEach((n) => { const t = notes[n]; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, 'warn')); });
+        i.notes.forEach((n) => { const t = notes[n]; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, n === 'already' ? 'calm' : 'warn')); });
         const name = (file.name.replace(/\.[^.]+$/, '') || 'video') + '_LuKaHD.mp4';
         outFile = new File([out], name, { type: 'video/mp4' });
         url = URL.createObjectURL(outFile);
@@ -673,6 +707,7 @@
         $('save').setAttribute('download', name);
         $('ready').hidden = false;
         $('ready').classList.add('pop');
+        armExpiry();
         setStep(4);
       }
 
@@ -697,15 +732,17 @@
         setStep(plat === 'insta' ? 4 : 5);
       });
       // Once saved, the made clip is dropped from the page after a short wait.
-      function letGo() {
-        clearTimeout(dropTimer);
-        dropTimer = setTimeout(() => {
-          release();
-          $('save').classList.add('gone'); $('saveFiles').classList.add('gone');
-          $('saveText').textContent = 'تم الحفظ ✓ · لمقطع ثاني اختر «مقطع ثاني»';
-          $('saveFiles').hidden = true;
-        }, 45000);
+      // Saved: drop it a minute later. Made but never saved: drop it after five minutes.
+      function expire(saved) {
+        release();
+        $('save').classList.add('gone'); $('saveFiles').classList.add('gone');
+        $('saveText').textContent = saved ? 'تم الحفظ ✓ · لمقطع ثاني اختر «مقطع ثاني»' : 'انحذف المقطع · اختره مرة ثانية';
+        $('saveFiles').hidden = true;
       }
+      function letGo() { clearTimeout(dropTimer); dropTimer = setTimeout(() => expire(true), 60000); }
+      function armExpiry() { clearTimeout(dropTimer); dropTimer = setTimeout(() => expire(false), 300000); }
+      // Leaving the page lets everything go straight away.
+      addEventListener('pagehide', () => { release(); });
       $('saveFiles').addEventListener('click', async (e) => {
         if (!outFile) { e.preventDefault(); return; }
         // Files: through the same iPhone menu, where «حفظ في الملفات» lets them pick the folder.
@@ -738,7 +775,7 @@
 
       // The picture leans a little with the phone's tilt, or toward the mouse.
       const tilt = $('tilt');
-      const lean = (x, y) => { tilt.style.transform = 'perspective(600px) rotateX(' + (-y * 14).toFixed(2) + 'deg) rotateY(' + (x * 14).toFixed(2) + 'deg)'; };
+      const lean = (x, y) => { tilt.style.transform = 'perspective(600px) rotateX(' + (-y * 6).toFixed(2) + 'deg) rotateY(' + (x * 6).toFixed(2) + 'deg)'; };
       window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') lean(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
       window.addEventListener('deviceorientation', (e) => { if (e.gamma != null && e.beta != null) lean(Math.max(-1, Math.min(1, e.gamma / 40)) / 2, Math.max(-1, Math.min(1, (e.beta - 45) / 40)) / 2); }, { passive: true });
 
@@ -830,6 +867,7 @@
         $('saveFiles').setAttribute('download', outFile.name);
         $('ready').hidden = false;
         $('ready').classList.add('pop');
+        armExpiry();
         setStep(3);
       }
 
