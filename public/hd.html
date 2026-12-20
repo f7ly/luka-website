@@ -788,7 +788,7 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-4')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-5')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}
@@ -837,14 +837,17 @@
           try { r = await LukaInsta.video(file, tick); }
           catch (e) {
             // A hiccup on the phone: start again once from scratch before telling the person.
+            // Second go through the browser's own player, which handles HDR and every iPhone format.
             if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
             await new Promise((ok) => setTimeout(ok, 400));
             if (me !== run) return;
-            r = await LukaInsta.video(file, tick);
+            r = await LukaInsta.video(file, tick, { player: true });
           }
         } catch (e) {
           if (me !== run) return;
-          $('msgs').replaceChildren(msg(words[e && e.message] || words.broken, 'bad'));
+          // A short code at the end helps tell what happened if someone sends a screenshot.
+          const code = (e && e.message && words[e.message]) ? e.message : 'x:' + String(e && (e.name || e.message) || '?').slice(0, 24);
+          $('msgs').replaceChildren(msg((words[e && e.message] || words.broken) + ' [' + code + ']', 'bad'));
           return;
         }
         if (me !== run) return;
@@ -854,6 +857,7 @@
         $('aFrames').textContent = (r.blob.size / 1e6).toFixed(1) + ' MB';
         if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · H.264 · ' + Math.round(r.after.bitrate / 1e6) + ' Mbps';
         $('msgs').replaceChildren(msg(isImage ? 'جاهزة ✓ احفظها وانشرها بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
+        if (r.before.hdr) $('msgs').append(msg('المقطع HDR، حوّلنا ألوانه للعادية عشان يطلع مضبوط في الانستا.', 'calm'));
         if (!isImage && r.before.fps < 50) $('msgs').append(msg('المقطع ' + r.before.fps + ' فريم. يمشي، بس 60 يطلع أنعم.', 'warn'));
         const base = (file.name.replace(/\.[^.]+$/, '') || (isImage ? 'photo' : 'video')) + '_LuKaHD';
         outFile = new File([r.blob], base + (isImage ? '.jpg' : '.mp4'), { type: isImage ? 'image/jpeg' : 'video/mp4' });

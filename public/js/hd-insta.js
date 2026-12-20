@@ -174,7 +174,8 @@
     });
   }
 
-  async function video(file, onProgress) {
+  async function video(file, onProgress, opts) {
+    opts = opts || {};
     if (!supported()) throw new Problem('old-browser');
     if (!root.MP4Box || !root.Mp4Muxer) throw new Problem('broken');
 
@@ -222,8 +223,12 @@
     const srcFps = Math.round(total / seconds);
     const fps = Math.min(60, Math.max(1, srcFps));
 
+    // HDR / 10-bit (iPhone's default camera setting) and Dolby Vision clips.
+    const entryType = setup.entry && setup.entry.type;
+    const hdr = /^(dvh1|dvhe)/.test(setup.codec) || /^(dvh1|dvhe)/.test(entryType || '') || /^(hvc1|hev1)\.2\./.test(setup.codec)
+      || !!(setup.entry && (setup.entry.dvvC || setup.entry.dvcC));
     let dcfg = null;
-    for (const c of decodeConfigs(setup, cw, ch)) {
+    for (const c of (opts.player ? [] : decodeConfigs(setup, cw, ch))) {
       const r = await root.VideoDecoder.isConfigSupported(c).catch(() => ({ supported: false }));
       if (r.supported) { dcfg = c; break; }
     }
@@ -346,7 +351,7 @@
     if (onProgress) onProgress(1);
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
     target = null;
-    return { blob, before: { w: srcW, h: srcH, fps: srcFps, seconds, codec: setup.codec }, after: { w: size.w, h: size.h, fps, bitrate } };
+    return { blob, before: { w: srcW, h: srcH, fps: srcFps, seconds, codec: setup.codec, hdr }, after: { w: size.w, h: size.h, fps, bitrate } };
   }
 
   root.LukaInsta = { supported, video, photo, Problem };
