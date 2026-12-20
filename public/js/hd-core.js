@@ -183,6 +183,14 @@
       info.audio = { codec: 'AAC', channels: u16(ae.d, ae.o + 24), rate: u16(ae.d, ae.o + 32) };
       if (info.audio.channels !== 2) info.notes.push('mono');
     }
+    // A file that already went through this: say so instead of doing it twice.
+    const udta = kid(moov, 'udta');
+    if (udta) {
+      const raw = serialize(udta);
+      let text = '';
+      for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
+      if (text.includes('"transType":"1","te_is_reencode":"0"')) info.problems.push('already');
+    }
     info.movieScale = movieScale;
     return info;
   }
