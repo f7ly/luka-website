@@ -519,6 +519,7 @@
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
+        'unreadable': 'الجوال ما سمح نقرأ المقطع. اختره مرة ثانية من الألبوم.',
         'fragmented': 'الملف محفوظ بطريقة ما تمشي هنا. صدّره من جديد من الكاميرا أو CapCut.',
         'too-big': 'الملف كبير مرة.',
         'no-video': 'ما لقينا فيديو داخل الملف.',
@@ -625,7 +626,6 @@
       function reset() {
         run++;
         release();
-        $('file').value = '';
         $('stageWork').hidden = true; $('stagePick').hidden = false; $('ready').hidden = true;
         $('saveText').textContent = '1 · احفظ المقطع';
         $('save').classList.remove('done');
@@ -728,6 +728,9 @@
       });
       $('again').addEventListener('click', reset);
       $('file').addEventListener('change', () => take($('file').files && $('file').files[0]));
+      // Clear the old pick only when the picker opens again, so the same clip can be chosen twice
+      // and the clip being worked on is never pulled away mid-way.
+      $('file').addEventListener('click', () => { $('file').value = ''; });
       const drop = $('drop');
       ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
       ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
@@ -748,7 +751,7 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-3')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-4')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}

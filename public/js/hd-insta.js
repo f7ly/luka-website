@@ -54,50 +54,6 @@
   }
 
   // ---- video ---------------------------------------------------------------------------------
-  function readAll(file, onProgress) {
-    // Read the whole file with mp4box and keep every sample of the first video and audio tracks.
-    return new Promise((resolve, reject) => {
-      const mp4 = root.MP4Box.createFile();
-      const out = { info: null, video: null, audio: null, vs: [], as: [] };
-      mp4.onError = () => reject(new Problem('broken'));
-      mp4.onReady = (info) => {
-        out.info = info;
-        out.video = info.videoTracks && info.videoTracks[0];
-        out.audio = info.audioTracks && info.audioTracks[0];
-        if (!out.video) return reject(new Problem('no-video'));
-        mp4.setExtractionOptions(out.video.id, 'v', { nbSamples: 400 });
-        if (out.audio) mp4.setExtractionOptions(out.audio.id, 'a', { nbSamples: 400 });
-        mp4.start();
-      };
-      mp4.onSamples = (id, user, samples) => {
-        const list = user === 'v' ? out.vs : out.as;
-        for (const s of samples) list.push({ data: new Uint8Array(s.data), cts: s.cts, dts: s.dts, dur: s.duration, ts: s.timescale, key: s.is_sync });
-        mp4.releaseUsedSamples(id, samples[samples.length - 1].number + 1);
-      };
-      (async () => {
-        try {
-          const CH = 4 * 1024 * 1024;
-          // mp4box says where it wants to read next. When the index sits at the end of the file
-          // (most phone videos), it asks to go back to the start of the picture data once it has read it.
-          let pos = 0, seen = 0, rounds = 0;
-          const limit = Math.ceil(file.size / CH) * 3 + 20;
-          while (pos < file.size && rounds++ < limit) {
-            const buf = await file.slice(pos, Math.min(file.size, pos + CH)).arrayBuffer();
-            buf.fileStart = pos;
-            const next = mp4.appendBuffer(buf);
-            pos = typeof next === 'number' && next !== pos ? next : pos + buf.byteLength;
-            seen = Math.max(seen, Math.min(pos, file.size));
-            if (onProgress) onProgress(0.15 * (seen / file.size));
-          }
-          mp4.flush();
-          if (!out.info) return reject(new Problem('not-video'));
-          out.mp4 = mp4;
-          resolve(out);
-        } catch (e) { reject(e instanceof Problem ? e : new Problem('broken')); }
-      })();
-    });
-  }
-
   function boxBytes(box) {
     const ds = new root.DataStream(undefined, 0, root.DataStream.BIG_ENDIAN);
     box.write(ds);
@@ -135,25 +91,146 @@
     return ((deg % 360) + 360) % 360;
   }
 
+  // The ways a phone may name its HEVC / H.264 type; browsers are picky about the spelling.
+  function decodeConfigs(setup, cw, ch) {
+    const list = [], seen = new Set();
+    const add = (codec, withDesc = true) => {
+      const key = codec + withDesc;
+      if (seen.has(key)) return; seen.add(key);
+      const d = { codec, codedWidth: cw, codedHeight: ch };
+      if (withDesc && setup.description) d.description = setup.description;
+      list.push(d);
+    };
+    const c = setup.codec;
+    add(c);
+    if (/^(hvc1|hev1|dvh1|dvhe)/.test(c)) {
+      const parts = c.split('.'); parts[0] = 'hvc1';
+      const level = parts[3] || 'L153';
+      add(parts.map((x, i) => (i >= 4 ? x.toUpperCase() : x)).join('.'));
+      add(parts.slice(0, 4).join('.') + '.B0');
+      add('hvc1.1.6.' + level + '.B0');
+      add('hvc1.2.4.' + level + '.B0');
+      add('hev1.' + parts.slice(1, 4).join('.') + '.B0');
+    }
+    if (/^avc3/.test(c)) add(c.replace(/^avc3/, 'avc1'));
+    return list;
+  }
+
+  // Can this browser's own player show the file? (Safari plays iPhone HEVC this way.)
+  function canPlay(file, codec) {
+    if (typeof document === 'undefined') return false;
+    const v = document.createElement('video');
+    if (!('requestVideoFrameCallback' in v)) return false;
+    return !!(v.canPlayType(file.type || 'video/mp4') || v.canPlayType('video/mp4; codecs="' + codec + '"') || v.canPlayType('video/mp4; codecs="hvc1"'));
+  }
+
+  // Play the clip silently in a hidden player and take every picture it shows, in order.
+  function playThrough(file, seconds, fps, onPicture, onProgress, backlog) {
+    return new Promise((resolve, reject) => {
+      const v = document.createElement('video');
+      const url = URL.createObjectURL(file);
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+      v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+      document.body.appendChild(v);
+      let last = -1, finished = false, stall = 0, slow = false;
+      const end = (err) => {
+        if (finished) return; finished = true;
+        clearInterval(watch);
+        try { v.pause(); } catch (e) {}
+        v.removeAttribute('src'); try { v.load(); } catch (e) {}
+        v.remove(); URL.revokeObjectURL(url);
+        err ? reject(err) : resolve();
+      };
+      const onFrame = (now, meta) => {
+        if (finished) return;
+        if (meta.mediaTime > last) {
+          // A gap bigger than one picture means the phone skipped some: go back a bit and play slower.
+          if (!slow && last >= 0 && meta.mediaTime - last > 1.6 / fps) {
+            slow = true; v.playbackRate = 0.5;
+            v.currentTime = last; v.requestVideoFrameCallback(onFrame); return;
+          }
+          last = meta.mediaTime;
+          onPicture(v, Math.round(meta.mediaTime * 1e6));
+          onProgress(Math.min(1, meta.mediaTime / (seconds || v.duration || 1)));
+          // If the encoder falls behind, slow the player a little so no picture is skipped.
+          v.playbackRate = slow || backlog() > 8 ? 0.5 : 1;
+        }
+        v.requestVideoFrameCallback(onFrame);
+      };
+      // Safety net: a player that stops moving for a long time means something went wrong.
+      let lastSeen = -1;
+      const watch = setInterval(() => {
+        if (v.ended) return end();
+        if (last === lastSeen && !v.paused) { if (++stall > 20) end(new Problem('cant-decode')); }
+        else { stall = 0; lastSeen = last; }
+        if (v.paused && !v.ended && !finished) v.play().catch(() => {});
+      }, 1000);
+      v.onended = () => end();
+      v.onerror = () => end(new Problem('cant-decode'));
+      v.src = url;
+      v.requestVideoFrameCallback(onFrame);
+      v.play().catch(() => end(new Problem('cant-decode')));
+    });
+  }
+
   async function video(file, onProgress) {
     if (!supported()) throw new Problem('old-browser');
     if (!root.MP4Box || !root.Mp4Muxer) throw new Problem('broken');
-    const all = await readAll(file, onProgress);
-    const vt = all.video;
-    if (!all.vs.length) throw new Problem('broken');
-    const setup = codecSetup(all.mp4, vt);
+
+    // Read the file in pieces and decode as it comes, so a long 4K clip never sits whole in memory.
+    const mp4 = root.MP4Box.createFile();
+    const vq = [], aq = [];
+    let info = null, parseErr = null, keepVideo = true;
+    mp4.onError = () => { parseErr = new Problem('broken'); };
+    mp4.onReady = (i) => { info = i; };
+    mp4.onSamples = (id, user, samples) => {
+      const list = user === 'v' ? vq : aq;
+      if (user === 'v' && !keepVideo) { mp4.releaseUsedSamples(id, samples[samples.length - 1].number + 1); return; }
+      for (const x of samples) list.push({ data: x.data, cts: x.cts, dts: x.dts, dur: x.duration, ts: x.timescale, key: x.is_sync });
+      mp4.releaseUsedSamples(id, samples[samples.length - 1].number + 1);
+    };
+    const CH = 4 * 1024 * 1024;
+    let pos = 0, rounds = 0;
+    const limit = Math.ceil(file.size / CH) * 3 + 20;
+    const more = () => pos < file.size && rounds < limit;
+    const pump = async () => {
+      rounds++;
+      let buf;
+      try { buf = await file.slice(pos, Math.min(file.size, pos + CH)).arrayBuffer(); }
+      catch (e) { throw new Problem('unreadable'); }
+      buf.fileStart = pos;
+      const next = mp4.appendBuffer(buf);
+      pos = typeof next === 'number' && next !== pos ? next : pos + buf.byteLength;
+      if (parseErr) throw parseErr;
+    };
+
+    while (!info && more()) await pump();
+    if (!info) { mp4.flush(); if (!info) throw new Problem('not-video'); }
+    const vt = info.videoTracks && info.videoTracks[0];
+    const at = info.audioTracks && info.audioTracks[0];
+    if (!vt) throw new Problem('no-video');
+
+    const setup = codecSetup(mp4, vt);
     const turn = turnOf(vt);
     const cw = vt.video ? vt.video.width : vt.track_width, ch = vt.video ? vt.video.height : vt.track_height;
     const sideways = turn === 90 || turn === 270;
     const srcW = sideways ? ch : cw, srcH = sideways ? cw : ch;
     const size = fit(srcW, srcH);
-    const seconds = vt.duration / vt.timescale || (all.vs.length ? (all.vs[all.vs.length - 1].cts / vt.timescale) : 0);
-    const fps = Math.min(60, Math.max(1, Math.round(all.vs.length / (seconds || 1))));
+    const total = vt.nb_samples || 1;
+    const seconds = (vt.samples_duration || vt.duration) / vt.timescale || 1;
+    const srcFps = Math.round(total / seconds);
+    const fps = Math.min(60, Math.max(1, srcFps));
 
-    const dcfg = { codec: setup.codec, codedWidth: cw, codedHeight: ch };
-    if (setup.description) dcfg.description = setup.description;
-    const dsup = await root.VideoDecoder.isConfigSupported(dcfg).catch(() => ({ supported: false }));
-    if (!dsup.supported) throw new Problem('cant-decode');
+    let dcfg = null;
+    for (const c of decodeConfigs(setup, cw, ch)) {
+      const r = await root.VideoDecoder.isConfigSupported(c).catch(() => ({ supported: false }));
+      if (r.supported) { dcfg = c; break; }
+    }
+    // No decoder for this type here (often iPhone HEVC): let the browser's own player decode it.
+    const viaPlayer = !dcfg;
+    if (viaPlayer && !canPlay(file, setup.codec)) throw new Problem('cant-decode');
+    keepVideo = !viaPlayer;
 
     const bitrate = Math.round(Math.min(20e6, Math.max(9e6, size.w * size.h * fps * 0.11)));
     const level = fps > 30 ? '2A' : '28'; // High profile, level 4.2 / 4.0
@@ -162,10 +239,14 @@
     if (!esup.supported) { ecfg.codec = 'avc1.4D0028'; esup = await root.VideoEncoder.isConfigSupported(ecfg).catch(() => ({ supported: false })); }
     if (!esup.supported) throw new Problem('cant-encode');
 
-    const aset = all.audio ? audioSetup(all.mp4, all.audio) : null;
-    if (all.audio && !aset) throw new Problem('audio-codec');
+    const aset = at ? audioSetup(mp4, at) : null;
+    if (at && !aset) throw new Problem('audio-codec');
 
-    const target = new root.Mp4Muxer.ArrayBufferTarget();
+    mp4.setExtractionOptions(vt.id, 'v', { nbSamples: 30 });
+    if (aset) mp4.setExtractionOptions(at.id, 'a', { nbSamples: 100 });
+    mp4.start();
+
+    let target = new root.Mp4Muxer.ArrayBufferTarget();
     const muxer = new root.Mp4Muxer.Muxer({
       target,
       video: { codec: 'avc', width: size.w, height: size.h, frameRate: fps },
@@ -184,71 +265,88 @@
     const canvas = new root.OffscreenCanvas(size.w, size.h);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const t0 = all.vs.reduce((m, s) => Math.min(m, s.cts), Infinity);
     const keyEvery = Math.round(fps * 2);
-    let done = 0, encoded = 0;
-    const total = all.vs.length;
+    let done = 0, encoded = 0, t0 = null;
 
-    const decoder = new root.VideoDecoder({
+    // Draw one picture upright and fitted, then hand it to the encoder.
+    const put = (src, timestamp, duration, rot) => {
+      ctx.save();
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size.w, size.h);
+      ctx.translate(size.w / 2, size.h / 2);
+      const side = rot === 90 || rot === 270;
+      if (rot) ctx.rotate(rot * Math.PI / 180);
+      const dw = side ? size.h : size.w, dh = side ? size.w : size.h;
+      ctx.drawImage(src, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+      const out = new root.VideoFrame(canvas, { timestamp, duration: duration || undefined });
+      encoder.encode(out, { keyFrame: encoded % keyEvery === 0 });
+      out.close();
+      encoded++;
+    };
+
+    const decoder = viaPlayer ? null : new root.VideoDecoder({
       output: (frame) => {
-        try {
-          ctx.save();
-          ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size.w, size.h);
-          ctx.translate(size.w / 2, size.h / 2);
-          ctx.rotate(turn * Math.PI / 180);
-          const dw = sideways ? size.h : size.w, dh = sideways ? size.w : size.h;
-          ctx.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
-          ctx.restore();
-          const out = new root.VideoFrame(canvas, { timestamp: frame.timestamp, duration: frame.duration || undefined });
-          encoder.encode(out, { keyFrame: encoded % keyEvery === 0 });
-          out.close();
-          encoded++;
-        } catch (e) { failed = e; }
+        try { put(frame, frame.timestamp, frame.duration, turn); } catch (e) { failed = e; }
         frame.close();
         done++;
-        if (onProgress) onProgress(0.15 + 0.8 * (done / total));
+        if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * (done / total)));
       },
       error: (e) => { failed = e; }
     });
-    decoder.configure(dcfg);
+    if (decoder) decoder.configure(dcfg);
 
     const wait = () => new Promise((r) => setTimeout(r, 0));
-    // Feed in decode order; keep the queues short so memory stays low on phones.
-    const order = all.vs.slice().sort((a, b) => a.dts - b.dts);
-    try {
-      for (const s of order) {
-        if (failed) break;
-        while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (failed) break; }
-        decoder.decode(new root.EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: Math.round((s.cts - t0) * 1e6 / s.ts), duration: Math.round(s.dur * 1e6 / s.ts), data: s.data }));
-        s.data = null; // handed to the decoder; let the memory go
+    const feed = async () => {
+      while (vq.length && !failed) {
+        while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (failed) return; }
+        const x = vq.shift();
+        if (t0 === null) t0 = x.cts;
+        decoder.decode(new root.EncodedVideoChunk({ type: x.key ? 'key' : 'delta', timestamp: Math.round((x.cts - t0) * 1e6 / x.ts), duration: Math.round(x.dur * 1e6 / x.ts), data: x.data }));
       }
-      if (!failed) await decoder.flush().catch((e) => { failed = e; });
+    };
+
+    try {
+      if (viaPlayer) {
+        // Pull the sound out first (the picture bytes are dropped as they pass), then play the clip.
+        while (more()) await pump();
+        mp4.flush();
+        await playThrough(file, seconds, srcFps || fps, (src, ts) => { if (failed) return; try { put(src, ts, Math.round(1e6 / fps), 0); } catch (e) { failed = e; } }, (k) => { if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * k)); }, () => encoder.encodeQueueSize);
+        if (!failed && !encoded) failed = new Problem('cant-decode');
+      } else {
+        await feed();
+        while (more() && !failed) { await pump(); await feed(); }
+        mp4.flush();
+        await feed();
+        if (!failed && t0 === null) failed = new Problem('broken');
+        if (!failed) await decoder.flush().catch((e) => { failed = e; });
+      }
       if (!failed) await encoder.flush().catch((e) => { failed = e; });
     } catch (e) { failed = failed || e; }
     finally {
       // Always give the phone's decoder and encoder back, even after a failure,
       // so the next clip starts with nothing left over from this one.
-      try { if (decoder.state !== 'closed') decoder.close(); } catch (e) {}
+      try { if (decoder && decoder.state !== 'closed') decoder.close(); } catch (e) {}
       try { if (encoder.state !== 'closed') encoder.close(); } catch (e) {}
-      order.length = 0; all.vs.length = 0; all.mp4 = null;
+      vq.length = 0;
+      try { mp4.stop(); } catch (e) {}
       canvas.width = canvas.height = 1;
     }
-    if (failed) { all.as.length = 0; throw new Problem('cant-encode'); }
+    if (failed) { aq.length = 0; if (root.__lukaDebug) console.log("LUKA", failed && (failed.message || failed), failed && failed.stack); throw failed instanceof Problem ? failed : new Problem("cant-encode"); }
 
     // The sound goes in exactly as it was.
-    if (aset) {
-      const a0 = all.as.reduce((m, s) => Math.min(m, s.cts), Infinity);
-      all.as.forEach((s, i) => {
+    if (aset && aq.length) {
+      const a0 = aq.reduce((m, x) => Math.min(m, x.cts), Infinity);
+      aq.forEach((x, i) => {
         const meta = i === 0 ? { decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: aset.channels, sampleRate: aset.rate, description: aset.asc } } : undefined;
-        muxer.addAudioChunkRaw(s.data, 'key', Math.round((s.cts - a0) * 1e6 / s.ts), Math.round(s.dur * 1e6 / s.ts), meta);
+        muxer.addAudioChunkRaw(x.data, 'key', Math.round((x.cts - a0) * 1e6 / x.ts), Math.round(x.dur * 1e6 / x.ts), meta);
       });
     }
-    all.as.length = 0;
+    aq.length = 0;
     muxer.finalize();
     if (onProgress) onProgress(1);
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
-    target.buffer = null;
-    return { blob, before: { w: srcW, h: srcH, fps: Math.round(total / (seconds || 1)), seconds, codec: setup.codec }, after: { w: size.w, h: size.h, fps, bitrate } };
+    target = null;
+    return { blob, before: { w: srcW, h: srcH, fps: srcFps, seconds, codec: setup.codec }, after: { w: size.w, h: size.h, fps, bitrate } };
   }
 
   root.LukaInsta = { supported, video, photo, Problem };
