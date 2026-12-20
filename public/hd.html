@@ -765,11 +765,9 @@
       setPlat(plat);
       setOs(os);
 
-      // Welcome screen: once per visit (not again on reload), and not when the link already says where (#tiktok / #insta).
+      // Welcome screen: every time the page opens or reloads, unless the link already says where (#tiktok / #insta).
       (() => {
-        let seen = false;
-        try { seen = sessionStorage.getItem('lukahd_seen') === '1'; } catch {}
-        if (seen || location.hash === '#tiktok' || location.hash === '#insta') return;
+        if (location.hash === '#tiktok' || location.hash === '#insta') return;
         const box = $('intro');
         box.hidden = false;
         document.body.classList.add('locked');
@@ -780,7 +778,6 @@
           $('choices').classList.add('done');
           if (navigator.vibrate) navigator.vibrate(12);
           setPlat(c.dataset.plat);
-          try { sessionStorage.setItem('lukahd_seen', '1'); } catch {}
           setTimeout(() => {
             box.classList.add('out');
             document.body.classList.remove('locked');
