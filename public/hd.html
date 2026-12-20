@@ -397,6 +397,7 @@
         <div id="msgs"></div>
         <div id="ready" hidden>
           <a class="btn btn-white" id="save" href="#" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span id="saveText">1 · احفظ المقطع</span></a>
+          <a class="btn btn-glass" id="saveFiles" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveFilesText">حفظ في الملفات</span></a>
           <p class="hint" id="saveHint"></p>
           <a class="btn btn-glass" id="upload" href="https://www.tiktok.com/tiktokstudio/upload" target="_blank" rel="noopener"><svg class="tiktok" id="uploadIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg><svg class="tiktok" id="uploadIconIG" hidden viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg><span><span class="n">2</span> · <span id="uploadText">ارفعه على تيك توك</span></span></a>
           <p class="note" id="noteTT">يفتح صفحة الرفع في موقع تيك توك مباشرة. خلّ الخصوصية <b>«الجميع»</b>، ولا تضيف صوت أو تقص من تيك توك. إذا فتح التطبيق بدلها: <button type="button" id="copy">انسخ الرابط</button> والصقه في المتصفح.</p>
@@ -507,7 +508,7 @@
           ['انشره بوست', 'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.']
         ]
       };
-      const saveHintsIG = { apple: 'من القائمة اختر «حفظ الفيديو» أو «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
+      const saveHintsIG = { apple: '«حفظ على الجهاز» يحطه في الصور، اختر من القائمة «حفظ الفيديو». و«حفظ في الملفات» ينزّله في الملفات.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
@@ -613,6 +614,7 @@
         $('stageWork').hidden = true; $('stagePick').hidden = false; $('ready').hidden = true;
         $('saveText').textContent = '1 · احفظ المقطع';
         $('save').classList.remove('done');
+        $('saveFiles').hidden = true; $('saveFiles').classList.remove('done'); $('saveFilesText').textContent = 'حفظ في الملفات';
         setStep(1);
       }
 
@@ -666,6 +668,12 @@
         $('saveText').textContent = 'تم الحفظ ✓';
         $('save').classList.add('done');
         setStep(plat === 'insta' ? 4 : 5);
+      });
+      $('saveFiles').addEventListener('click', () => {
+        if (!outFile) return;
+        $('saveFilesText').textContent = 'انحفظ في الملفات ✓';
+        $('saveFiles').classList.add('done');
+        setStep(4);
       });
       $('upload').addEventListener('click', () => setStep(5));
       $('copy').addEventListener('click', async () => {
@@ -756,7 +764,11 @@
         url = URL.createObjectURL(outFile);
         $('save').href = url;
         $('save').setAttribute('download', outFile.name);
-        $('saveText').textContent = isImage ? '1 · احفظ الصورة' : '1 · احفظ المقطع';
+        const two = os === 'apple';
+        $('saveText').textContent = two ? '1 · حفظ على الجهاز' : '1 · احفظ المقطع';
+        $('saveFiles').hidden = !two;
+        $('saveFiles').href = url;
+        $('saveFiles').setAttribute('download', outFile.name);
         $('ready').hidden = false;
         $('ready').classList.add('pop');
         setStep(3);
