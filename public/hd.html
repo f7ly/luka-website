@@ -182,8 +182,8 @@
     .app svg { width: 22px; height: 22px; fill: none; stroke: rgba(255,255,255,.6); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     footer { margin-top: 26px; text-align: center; color: rgba(255,255,255,.28); font: 500 13px "Space Grotesk", sans-serif; }
 
-    .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 5; padding: 10px 18px; border-radius: 99px; color: #000; background: #fff; font-weight: 700; font-size: 15px;
-      opacity: 0; visibility: hidden; transform: translate(-50%, 30px); transition: transform .5s var(--spring), opacity .3s, visibility .3s; }
+    .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); z-index: 60; padding: 10px 18px; border-radius: 99px; color: #000; background: #fff; font-weight: 700; font-size: 15px;
+      opacity: 0; visibility: hidden; transform: translate(-50%, -30px); transition: transform .5s var(--spring), opacity .3s, visibility .3s; }
     .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
     .pop { animation: pop .55s var(--spring) both; }
     @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
@@ -515,7 +515,7 @@
           ['انشره بوست', 'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.']
         ]
       };
-      const saveHintsIG = { apple: '«حفظ على الجهاز» يحطه في الصور، اختر من القائمة «حفظ الفيديو». و«حفظ في الملفات» ينزّله في الملفات.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
+      const saveHintsIG = { apple: '«حفظ على الجهاز»: من القائمة اختر «حفظ الفيديو» وينحفظ في الصور. «حفظ في الملفات»: اختر «حفظ في الملفات» وحدد المجلد.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
@@ -540,7 +540,7 @@
         'cut': 'الملف ناقص من آخره، غالباً التحميل ما كمل. يمشي، بس آخر لحظة فيه ممكن تخرب. لو تقدر حمّله من جديد.'
       };
 
-      function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }
+      function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3200); }
       function msg(text, kind) { const d = document.createElement('div'); d.className = 'msg pop ' + kind; d.textContent = text; return d; }
       const fmtDur = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       const fmtNum = (n) => Math.round(n).toLocaleString('en-US');
@@ -680,8 +680,16 @@
         if (!outFile) { e.preventDefault(); return; }
         const canShare = os === 'apple' && navigator.canShare && navigator.canShare({ files: [outFile] });
         if (canShare) {
+          // iPhone: a website can't drop a video in Photos by itself; it goes through this menu.
           e.preventDefault();
-          try { await navigator.share({ files: [outFile] }); } catch (err) { if (err && err.name === 'AbortError') return; location.href = url; }
+          if (plat === 'insta') toast('من القائمة اختر «حفظ الفيديو»');
+          try { await navigator.share({ files: [outFile] }); }
+          catch (err) {
+            if (err && err.name === 'AbortError') return;
+            // Never fall back to a download here: that lands in Files, not Photos.
+            toast('ما انفتحت قائمة الحفظ، اضغط مرة ثانية');
+            return;
+          }
         }
         $('saveText').textContent = 'تم الحفظ ✓';
         $('save').classList.add('done');
@@ -698,8 +706,16 @@
           $('saveFiles').hidden = true;
         }, 45000);
       }
-      $('saveFiles').addEventListener('click', (e) => {
+      $('saveFiles').addEventListener('click', async (e) => {
         if (!outFile) { e.preventDefault(); return; }
+        // Files: through the same iPhone menu, where «حفظ في الملفات» lets them pick the folder.
+        // Only if that menu isn't there does it fall back to a plain download.
+        if (navigator.canShare && navigator.canShare({ files: [outFile] })) {
+          e.preventDefault();
+          toast('من القائمة اختر «حفظ في الملفات»');
+          try { await navigator.share({ files: [outFile] }); }
+          catch (err) { if (err && err.name === 'AbortError') return; location.href = url; }
+        }
         $('saveFilesText').textContent = 'انحفظ في الملفات ✓';
         $('saveFiles').classList.add('done');
         letGo();
