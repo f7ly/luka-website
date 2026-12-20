@@ -294,7 +294,8 @@
     .intro .in { width: min(100%, 460px); text-align: center; transition: transform .7s var(--ease), filter .7s; }
     .intro.out .in { transform: scale(1.08); filter: blur(8px); }
     .intro .hero { margin: 0 auto; }
-    .intro h1 { margin-top: 26px; }
+    .intro h1 { margin-top: 26px; font-size: clamp(24px, 7vw, 42px); text-wrap: balance; }
+    .intro h1 span { white-space: normal; }
     .intro .ask { margin: 26px 0 0; color: var(--muted); font-size: 18px; font-weight: 700; animation: up .7s .35s var(--ease) both; }
     .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
     .choice { position: relative; display: grid; justify-items: center; gap: 8px; padding: 22px 12px 18px; border: 0; border-radius: 26px; color: #fff; cursor: pointer; overflow: hidden;
