@@ -287,6 +287,35 @@
     .plats button.hop svg { animation: hop .6s var(--spring); }
     .msg .pct { font-family: "Space Grotesk", sans-serif; direction: ltr; display: inline-block; min-width: 3ch; }
 
+    /* ---- Welcome: where are you posting? ---- */
+    .intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto;
+      background: rgba(0,0,0,.82); -webkit-backdrop-filter: blur(26px) saturate(1.4); backdrop-filter: blur(26px) saturate(1.4); transition: opacity .6s var(--ease), visibility .6s; }
+    .intro.out { opacity: 0; visibility: hidden; }
+    .intro .in { width: min(100%, 460px); text-align: center; transition: transform .7s var(--ease), filter .7s; }
+    .intro.out .in { transform: scale(1.08); filter: blur(8px); }
+    .intro .hero { margin: 0 auto; }
+    .intro h1 { margin-top: 26px; }
+    .intro .ask { margin: 26px 0 0; color: var(--muted); font-size: 18px; font-weight: 700; animation: up .7s .35s var(--ease) both; }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .choice { position: relative; display: grid; justify-items: center; gap: 8px; padding: 22px 12px 18px; border: 0; border-radius: 26px; color: #fff; cursor: pointer; overflow: hidden;
+      background: linear-gradient(155deg, rgba(255,255,255,.12), rgba(255,255,255,.03) 50%, rgba(255,255,255,.06)), rgba(40,42,48,.55);
+      box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.2), inset 0 0 0 1px rgba(255,255,255,.12);
+      animation: up .8s var(--spring) both, floaty 4.5s 1.4s ease-in-out infinite; transition: transform .5s var(--spring), box-shadow .4s, opacity .4s; }
+    .choice:nth-child(1) { animation-delay: .45s, 1.4s; } .choice:nth-child(2) { animation-delay: .58s, 2.1s; }
+    .choice::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.14), transparent); animation: glint 3.6s 1.6s ease-in-out infinite; pointer-events: none; }
+    .choice:nth-child(2)::after { animation-delay: 2.4s; }
+    .choice:hover { box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.3), 0 0 40px rgba(255,255,255,.1); }
+    .choice:active { transform: scale(.95); }
+    .choice .logo { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 20px; color: #000; background: #fff; box-shadow: 0 12px 34px rgba(255,255,255,.22); transition: transform .6s var(--spring); }
+    .choice:hover .logo { transform: rotate(-8deg) scale(1.06); }
+    .choice .logo svg { width: 30px; height: 30px; fill: currentColor; }
+    .choice b { font-size: 20px; font-weight: 800; line-height: 1.3; }
+    .choice small { color: var(--faint); font-size: 13.5px; line-height: 1.4; }
+    .choice.picked { transform: scale(1.06); box-shadow: 0 0 0 2px #fff, 0 0 60px rgba(255,255,255,.3); }
+    .choice.picked .logo { animation: hop .6s var(--spring); }
+    .choices.done .choice:not(.picked) { opacity: .25; transform: scale(.94); }
+    body.locked { overflow: hidden; }
+
     /* Steps: a rail runs down the numbers and fills up to the current one; a light travels along it. */
     .steplist { position: relative; }
     .rail { position: absolute; right: 37px; width: 2px; margin-right: -1px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 0; }
@@ -396,6 +425,20 @@
     </a>
     <footer>LuKa</footer>
   </div>
+  <div class="intro" id="intro" role="dialog" aria-modal="true" aria-labelledby="introAsk" hidden>
+    <div class="in">
+      <header class="hero">
+        <div class="tilt"><div class="avatar"><img src="/assets/hd/luka.jpg" alt="" width="128" height="128"></div></div>
+        <div class="names"><b>لوكا</b><span>LuKa</span></div>
+      </header>
+      <h1><span>ارفع مقطعك على أي منصة</span><em>بأعلى جودة</em></h1>
+      <p class="ask" id="introAsk">وين حاب ترفع مقطعك؟</p>
+      <div class="choices" id="choices">
+        <button type="button" class="choice" data-plat="tiktok"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg></span><b>تيك توك</b><small>بدون ضغط · حتى 4K</small></button>
+        <button type="button" class="choice" data-plat="insta"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg></span><b>انستا</b><small>بوست · ريلز</small></button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/js/hd-core.js?v=20261220-3"></script>
@@ -442,28 +485,28 @@
       };
       const stepsIG = {
         apple: [
-          ['اختر المقطع أو الصورة', 'من تصفح ← <b>الملفات</b>، أو من الصور مباشرة.'],
-          ['جهّزه', 'المقطع ياخذ تقريباً طوله، يعني 30 ثانية تاخذ نص دقيقة. الصورة ثانية وحدة.', 'تلقائي'],
-          ['احفظه', 'اختر <b>حفظ في الصور</b> أو <b>حفظ في الملفات</b>.'],
+          ['اختر المقطع', 'من تصفح ← <b>الملفات</b>، أو من الصور مباشرة.'],
+          ['جهّزه', 'ياخذ تقريباً طول المقطع، يعني 30 ثانية تاخذ نص دقيقة.', 'تلقائي'],
+          ['احفظه', 'اختر <b>حفظ الفيديو</b> أو <b>حفظ في الملفات</b>.'],
           ['شغّل الجودة العالية', 'في الانستا: الإعدادات ← <b>جودة الوسائط</b> ← شغّل <b>«رفع بأعلى جودة»</b>. مرة وحدة بس.'],
-          ['ارفعه ستوري', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
+          ['انشره بوست', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
         ],
         android: [
-          ['اختر المقطع أو الصورة', 'من <b>مدير الملفات</b> أو المعرض.'],
-          ['جهّزه', 'المقطع ياخذ تقريباً طوله. الصورة ثانية وحدة.', 'تلقائي'],
+          ['اختر المقطع', 'من <b>مدير الملفات</b> أو المعرض.'],
+          ['جهّزه', 'ياخذ تقريباً طول المقطع.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['شغّل الجودة العالية', 'في الانستا: الإعدادات ← <b>جودة الوسائط</b> ← شغّل <b>«رفع بأعلى جودة»</b>.'],
-          ['ارفعه ستوري', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
+          ['انشره بوست', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
         ],
         pc: [
-          ['اختر المقطع أو الصورة', 'اسحبه للمربع أو اضغط واختره.'],
-          ['جهّزه', 'المقطع ياخذ تقريباً طوله. الصورة ثانية وحدة.', 'تلقائي'],
+          ['اختر المقطع', 'اسحبه للمربع أو اضغط واختره.'],
+          ['جهّزه', 'ياخذ تقريباً طول المقطع.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['انقله للجوال', 'بـAirDrop أو قوقل درايف، مو واتساب لأنه يضغطه.'],
-          ['ارفعه ستوري', 'من الانستا في الجوال، مع «رفع بأعلى جودة» شغّال.']
+          ['انشره بوست', 'من الانستا في الجوال، مع «رفع بأعلى جودة» شغّال.']
         ]
       };
-      const saveHintsIG = { apple: 'من القائمة اختر «حفظ الفيديو» أو «حفظ الصورة».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
+      const saveHintsIG = { apple: 'من القائمة اختر «حفظ الفيديو» أو «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
@@ -650,19 +693,19 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-1')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-2')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}
         const ig = plat === 'insta';
         document.querySelectorAll('.plats button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plat === plat)));
         $('pthumb').style.transform = ig ? 'translateX(-100%)' : 'none';
-        $('headLine').textContent = ig ? 'ارفع ستوريك على الانستا' : 'ارفع مقطعك على تيك توك';
+        $('headLine').textContent = ig ? 'ارفع بوستك على الانستا' : 'ارفع مقطعك على تيك توك';
         $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
-        $('f3').textContent = ig ? 'صور' : '0%'; $('f3s').textContent = ig ? 'ومقاطع' : 'ضغط';
+        $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
         $('lead').innerHTML = ig ? 'نجهّز الملف بالشكل اللي يحبه الانستا<br>فيطلع أنظف بعد ما يضغطه.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
-        $('file').accept = ig ? 'video/mp4,video/quicktime,.mp4,.mov,.m4v,image/*,.heic,.heif' : 'video/mp4,video/quicktime,.mp4,.mov,.m4v';
-        $('pickTitle').textContent = ig ? 'اختر مقطع أو صورة' : 'اختر الفيديو';
+        $('file').accept = 'video/mp4,video/quicktime,.mp4,.mov,.m4v';
+        $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
         $('noteTT').hidden = ig; $('noteIG').hidden = !ig;
@@ -680,7 +723,11 @@
       }));
 
       async function takeInsta(file) {
-        const isImage = /^image\//.test(file.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name);
+        if (/^image\//.test(file.type) || /\.(heic|heif|jpe?g|png|webp|gif)$/i.test(file.name)) {
+          $('msgs').replaceChildren(msg('هذي صورة. الأداة للمقاطع بس، اختر فيديو.', 'bad'));
+          return;
+        }
+        const isImage = false;
         document.querySelectorAll('.l1').forEach((el) => { el.textContent = 'الدقة'; });
         document.querySelectorAll('.l2').forEach((el) => { el.textContent = 'الحجم'; });
         $('specline').textContent = file.name + ' · ' + (file.size / 1e6).toFixed(1) + ' MB';
@@ -701,7 +748,7 @@
         $('bFrames').textContent = (file.size / 1e6).toFixed(1) + ' MB';
         $('aFrames').textContent = (r.blob.size / 1e6).toFixed(1) + ' MB';
         if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · H.264 · ' + Math.round(r.after.bitrate / 1e6) + ' Mbps';
-        $('msgs').replaceChildren(msg(isImage ? 'جاهزة ✓ احفظها وارفعها ستوري.' : 'جاهز ✓ احفظه وارفعه ستوري.', 'good'));
+        $('msgs').replaceChildren(msg(isImage ? 'جاهزة ✓ احفظها وانشرها بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
         if (!isImage && r.before.fps < 50) $('msgs').append(msg('المقطع ' + r.before.fps + ' فريم. يمشي، بس 60 يطلع أنعم.', 'warn'));
         const base = (file.name.replace(/\.[^.]+$/, '') || (isImage ? 'photo' : 'video')) + '_LuKaHD';
         outFile = new File([r.blob], base + (isImage ? '.jpg' : '.mp4'), { type: isImage ? 'image/jpeg' : 'video/mp4' });
@@ -716,6 +763,30 @@
 
       setPlat(plat);
       setOs(os);
+
+      // Welcome screen: once per visit (not again on reload), and not when the link already says where (#tiktok / #insta).
+      (() => {
+        let seen = false;
+        try { seen = sessionStorage.getItem('lukahd_seen') === '1'; } catch {}
+        if (seen || location.hash === '#tiktok' || location.hash === '#insta') return;
+        const box = $('intro');
+        box.hidden = false;
+        document.body.classList.add('locked');
+        box.querySelectorAll('.choice').forEach((c) => c.addEventListener('click', () => {
+          if (box.dataset.busy) return;
+          box.dataset.busy = '1';
+          c.classList.add('picked');
+          $('choices').classList.add('done');
+          if (navigator.vibrate) navigator.vibrate(12);
+          setPlat(c.dataset.plat);
+          try { sessionStorage.setItem('lukahd_seen', '1'); } catch {}
+          setTimeout(() => {
+            box.classList.add('out');
+            document.body.classList.remove('locked');
+            setTimeout(() => { box.hidden = true; }, 650);
+          }, 520);
+        }));
+      })();
 
       const seen = new IntersectionObserver((list) => list.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); seen.unobserve(en.target); } }), { threshold: .15 });
       document.querySelectorAll('.steps, .faq, details, .app').forEach((el) => { el.classList.add('reveal'); seen.observe(el); });

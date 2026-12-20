@@ -77,14 +77,17 @@
       (async () => {
         try {
           const CH = 4 * 1024 * 1024;
-          let pos = 0;
-          while (pos < file.size) {
+          // mp4box says where it wants to read next. When the index sits at the end of the file
+          // (most phone videos), it asks to go back to the start of the picture data once it has read it.
+          let pos = 0, seen = 0, rounds = 0;
+          const limit = Math.ceil(file.size / CH) * 3 + 20;
+          while (pos < file.size && rounds++ < limit) {
             const buf = await file.slice(pos, Math.min(file.size, pos + CH)).arrayBuffer();
             buf.fileStart = pos;
             const next = mp4.appendBuffer(buf);
-            pos += buf.byteLength;
-            if (typeof next === 'number' && next > pos) pos = next;
-            if (onProgress) onProgress(0.15 * Math.min(1, pos / file.size));
+            pos = typeof next === 'number' && next !== pos ? next : pos + buf.byteLength;
+            seen = Math.max(seen, Math.min(pos, file.size));
+            if (onProgress) onProgress(0.15 * (seen / file.size));
           }
           mp4.flush();
           if (!out.info) return reject(new Problem('not-video'));
