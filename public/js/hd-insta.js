@@ -215,15 +215,25 @@
     const wait = () => new Promise((r) => setTimeout(r, 0));
     // Feed in decode order; keep the queues short so memory stays low on phones.
     const order = all.vs.slice().sort((a, b) => a.dts - b.dts);
-    for (const s of order) {
-      if (failed) break;
-      while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (failed) break; }
-      decoder.decode(new root.EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: Math.round((s.cts - t0) * 1e6 / s.ts), duration: Math.round(s.dur * 1e6 / s.ts), data: s.data }));
+    try {
+      for (const s of order) {
+        if (failed) break;
+        while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (failed) break; }
+        decoder.decode(new root.EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: Math.round((s.cts - t0) * 1e6 / s.ts), duration: Math.round(s.dur * 1e6 / s.ts), data: s.data }));
+        s.data = null; // handed to the decoder; let the memory go
+      }
+      if (!failed) await decoder.flush().catch((e) => { failed = e; });
+      if (!failed) await encoder.flush().catch((e) => { failed = e; });
+    } catch (e) { failed = failed || e; }
+    finally {
+      // Always give the phone's decoder and encoder back, even after a failure,
+      // so the next clip starts with nothing left over from this one.
+      try { if (decoder.state !== 'closed') decoder.close(); } catch (e) {}
+      try { if (encoder.state !== 'closed') encoder.close(); } catch (e) {}
+      order.length = 0; all.vs.length = 0; all.mp4 = null;
+      canvas.width = canvas.height = 1;
     }
-    if (!failed) await decoder.flush().catch((e) => { failed = e; });
-    if (!failed) await encoder.flush().catch((e) => { failed = e; });
-    decoder.close(); encoder.close();
-    if (failed) throw new Problem('cant-encode');
+    if (failed) { all.as.length = 0; throw new Problem('cant-encode'); }
 
     // The sound goes in exactly as it was.
     if (aset) {
@@ -233,9 +243,11 @@
         muxer.addAudioChunkRaw(s.data, 'key', Math.round((s.cts - a0) * 1e6 / s.ts), Math.round(s.dur * 1e6 / s.ts), meta);
       });
     }
+    all.as.length = 0;
     muxer.finalize();
     if (onProgress) onProgress(1);
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
+    target.buffer = null;
     return { blob, before: { w: srcW, h: srcH, fps: Math.round(total / (seconds || 1)), seconds, codec: setup.codec }, after: { w: size.w, h: size.h, fps, bitrate } };
   }
 

@@ -216,6 +216,7 @@
     .btn-white { overflow: hidden; }
     .btn-white::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.95), transparent); animation: glint 3.2s .6s ease-in-out infinite; }
     .btn.done::after { display: none; }
+    .btn.gone { pointer-events: none; opacity: .75; }
     @keyframes glint { 0%, 60% { left: -50%; } 100% { left: 130%; } }
     #upload .tiktok { animation: wiggle 3s ease-in-out infinite; transform-origin: 50% 80%; }
     @keyframes wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-14deg); } 90% { transform: rotate(12deg); } 95% { transform: rotate(-6deg); } }
@@ -613,13 +614,22 @@
         $('drop').appendChild(t); setTimeout(() => t.remove(), 750);
       });
 
-      function reset() {
+      // Nothing is kept: each clip is made, handed over, then let go.
+      let run = 0, dropTimer = 0;
+      function release() {
+        clearTimeout(dropTimer);
         if (url) URL.revokeObjectURL(url);
         url = ''; outFile = null;
+        ['save', 'saveFiles'].forEach((id) => { $(id).href = '#'; $(id).removeAttribute('download'); });
+      }
+      function reset() {
+        run++;
+        release();
         $('file').value = '';
         $('stageWork').hidden = true; $('stagePick').hidden = false; $('ready').hidden = true;
         $('saveText').textContent = '1 · احفظ المقطع';
         $('save').classList.remove('done');
+        $('save').classList.remove('gone'); $('saveFiles').classList.remove('gone');
         $('saveFiles').hidden = true; $('saveFiles').classList.remove('done'); $('saveFilesText').textContent = 'حفظ في الملفات';
         setStep(1);
       }
@@ -628,7 +638,8 @@
         if (!file) return;
         reset();
         $('stagePick').hidden = true; $('stageWork').hidden = false;
-        if (plat === 'insta') return takeInsta(file);
+        if (plat === 'insta') return takeInsta(file, run);
+        const me = run;
         document.querySelectorAll('.l1').forEach((el) => { el.textContent = 'المدة'; });
         document.querySelectorAll('.l2').forEach((el) => { el.textContent = 'الفريمات'; });
         $('msgs').replaceChildren(msg('نقرأ المقطع…', 'wait'));
@@ -637,7 +648,8 @@
         setStep(2);
         let scan;
         try { scan = await LukaHD.inspect(file); }
-        catch (e) { $('msgs').replaceChildren(msg(words[e && e.message] || words.broken, 'bad')); return; }
+        catch (e) { if (me !== run) return; $('msgs').replaceChildren(msg(words[e && e.message] || words.broken, 'bad')); return; }
+        if (me !== run) return;
         const i = scan.info;
         if (i.video) {
           $('bDur').textContent = fmtDur(i.video.seconds);
@@ -673,12 +685,24 @@
         }
         $('saveText').textContent = 'تم الحفظ ✓';
         $('save').classList.add('done');
+        letGo();
         setStep(plat === 'insta' ? 4 : 5);
       });
-      $('saveFiles').addEventListener('click', () => {
-        if (!outFile) return;
+      // Once saved, the made clip is dropped from the page after a short wait.
+      function letGo() {
+        clearTimeout(dropTimer);
+        dropTimer = setTimeout(() => {
+          release();
+          $('save').classList.add('gone'); $('saveFiles').classList.add('gone');
+          $('saveText').textContent = 'تم الحفظ ✓ · لمقطع ثاني اختر «مقطع ثاني»';
+          $('saveFiles').hidden = true;
+        }, 45000);
+      }
+      $('saveFiles').addEventListener('click', (e) => {
+        if (!outFile) { e.preventDefault(); return; }
         $('saveFilesText').textContent = 'انحفظ في الملفات ✓';
         $('saveFiles').classList.add('done');
+        letGo();
         setStep(4);
       });
       $('upload').addEventListener('click', () => setStep(5));
@@ -708,7 +732,7 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-2')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-3')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}
@@ -737,7 +761,7 @@
         if (navigator.vibrate) navigator.vibrate(8);
       }));
 
-      async function takeInsta(file) {
+      async function takeInsta(file, me) {
         if (/^image\//.test(file.type) || /\.(heic|heif|jpe?g|png|webp|gif)$/i.test(file.name)) {
           $('msgs').replaceChildren(msg('هذي صورة. الأداة للمقاطع بس، اختر فيديو.', 'bad'));
           return;
@@ -753,11 +777,21 @@
         try {
           await ensureInsta();
           const pct = wait.querySelector('.pct');
-          r = isImage ? await LukaInsta.photo(file) : await LukaInsta.video(file, (k) => { if (pct) pct.textContent = Math.round(k * 100) + '%'; });
+          const tick = (k) => { if (pct && me === run) pct.textContent = Math.round(k * 100) + '%'; };
+          try { r = await LukaInsta.video(file, tick); }
+          catch (e) {
+            // A hiccup on the phone: start again once from scratch before telling the person.
+            if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
+            await new Promise((ok) => setTimeout(ok, 400));
+            if (me !== run) return;
+            r = await LukaInsta.video(file, tick);
+          }
         } catch (e) {
+          if (me !== run) return;
           $('msgs').replaceChildren(msg(words[e && e.message] || words.broken, 'bad'));
           return;
         }
+        if (me !== run) return;
         $('bDur').textContent = r.before.w + '×' + r.before.h;
         $('aDur').textContent = r.after.w + '×' + r.after.h;
         $('bFrames').textContent = (file.size / 1e6).toFixed(1) + ' MB';
