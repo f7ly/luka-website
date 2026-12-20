@@ -37,6 +37,8 @@
     /* Background: a faint grid and a soft white light at the top. */
     .bgfx { position: fixed; inset: 0; z-index: -1; pointer-events: none;
       background:
+        radial-gradient(620px 420px at 50% -60px, rgba(255,255,255,.13), transparent 70%),
+        radial-gradient(520px 520px at 110% 40%, rgba(150,155,165,.07), transparent 70%),
         linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 44px 44px,
         linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 44px 44px,
         #000; }
@@ -79,7 +81,7 @@
     h1 em { display: block; font-size: 1.12em; font-style: normal; color: rgba(255,255,255,.55); }
     .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 22px; animation: up .7s .12s var(--ease) both; }
     .pill { padding: 6px 13px; border-radius: 99px; font-weight: 700; font-size: 14px; white-space: nowrap; color: rgba(255,255,255,.82); background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-    .pill.on { color: #000; background: #fff; box-shadow: none; }
+    .pill.on { color: #000; background: #fff; box-shadow: 0 8px 30px rgba(255,255,255,.22); }
     .lead { margin: 18px auto 0; max-width: 340px; text-align: center; color: var(--muted); font-size: 17px; animation: up .7s .18s var(--ease) both; }
 
     /* Main card */
@@ -92,7 +94,7 @@
       font: 700 17px "Space Grotesk", sans-serif; cursor: pointer; transition: color .3s; }
     .seg button[aria-pressed="true"] { color: #fff; }
     .seg button svg { width: 20px; height: 20px; fill: currentColor; }
-    .seg button .dot { position: absolute; top: 9px; right: 12px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: none; opacity: 0; transition: opacity .3s; }
+    .seg button .dot { position: absolute; top: 9px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; opacity: 0; transition: opacity .3s; }
     .seg button[aria-pressed="true"] .dot { opacity: 1; }
     .detected { margin: 12px 0 0; text-align: center; color: var(--faint); font-size: 14px; }
     .detected b { color: var(--muted); }
@@ -102,14 +104,14 @@
     .pick:hover, .pick.over { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); background: rgba(255,255,255,.04); }
     .pick:active { transform: scale(.98); }
     .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-    .pick .ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #fff; color: #000; box-shadow: none; }
+    .pick .ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #fff; color: #000; box-shadow: 0 12px 34px rgba(255,255,255,.2); }
     .pick .ic svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .pick b { margin-top: 6px; font-size: 20px; font-weight: 800; }
     .pick small { color: var(--faint); font-size: 14px; }
 
     .compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-top: 16px; }
     .box { padding: 14px 16px; border-radius: 20px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px var(--line); }
-    .box.after { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+    .box.after { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 0 30px rgba(255,255,255,.06); }
     .box h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
     .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; color: var(--muted); }
     .row .num { color: #fff; font: 500 19px "Space Grotesk", sans-serif; direction: ltr; }
@@ -126,7 +128,7 @@
       font: 800 20px Cairo, sans-serif; text-decoration: none; cursor: pointer; transition: transform .5s var(--spring), box-shadow .3s, background .3s; }
     .btn:active { transform: scale(.96); transition-duration: .12s; }
     .btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .btn-white { color: #000; background: #fff; box-shadow: none; }
+    .btn-white { color: #000; background: linear-gradient(180deg, #fff, #e6e7ea); box-shadow: 0 14px 40px rgba(255,255,255,.16), inset 0 -2px 0 rgba(0,0,0,.08); }
     .btn-glass { color: #fff; background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.14); }
     .btn .n { font-family: "Space Grotesk", sans-serif; }
     .btn.done { background: linear-gradient(180deg, #fff, #dcdde1); }
@@ -152,7 +154,7 @@
     .step p b { color: #fff; }
     .tag { padding: 1px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
     .step.now { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
-    .step.now .ring { color: #000; background: #fff; box-shadow: none; }
+    .step.now .ring { color: #000; background: #fff; box-shadow: 0 0 0 6px rgba(255,255,255,.08), 0 10px 30px rgba(255,255,255,.25); transform: scale(1.06); }
     .step.ok .ring { color: #000; background: rgba(255,255,255,.75); }
 
     /* Questions */
