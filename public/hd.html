@@ -515,7 +515,7 @@
           ['انشره بوست', 'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.']
         ]
       };
-      const saveHintsIG = { apple: '«حفظ على الجهاز»: من القائمة اختر «حفظ الفيديو» وينحفظ في الصور. «حفظ في الملفات»: اختر «حفظ في الملفات» وحدد المجلد.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
+      const saveHintsIG = { apple: '«حفظ في ألبوم الكاميرا»: من القائمة اختر «حفظ الفيديو» وينحفظ في ألبوم الكاميرا. «حفظ في الملفات»: اختر «حفظ في الملفات» وحدد المجلد.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
@@ -821,7 +821,7 @@
         $('save').href = url;
         $('save').setAttribute('download', outFile.name);
         const two = os === 'apple';
-        $('saveText').textContent = two ? '1 · حفظ على الجهاز' : '1 · احفظ المقطع';
+        $('saveText').textContent = two ? '1 · حفظ في ألبوم الكاميرا' : '1 · احفظ المقطع';
         $('saveFiles').hidden = !two;
         $('saveFiles').href = url;
         $('saveFiles').setAttribute('download', outFile.name);
