@@ -382,7 +382,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261220-2"></script>
+  <script src="/js/hd-core.js?v=20261220-3"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -435,7 +435,8 @@
         'hevc': 'الفيديو HEVC. يمشي، بس H.264 أضمن. في CapCut اختر H.264 قبل التصدير.',
         'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 يطلع أنعم بكثير.',
         'vfr': 'الفريمات في المقطع مو ثابتة. الأفضل تصدّره من CapCut على 60 فريم.',
-        'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.'
+        'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.',
+        'cut': 'الملف ناقص من آخره، غالباً التحميل ما كمل. يمشي، بس آخر لحظة فيه ممكن تخرب. لو تقدر حمّله من جديد.'
       };
 
       function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }

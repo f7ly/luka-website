@@ -33,7 +33,8 @@
       if (size === 1) { size = u64(h, 8); hdr = 16; }
       else if (size === 0) size = blob.size - pos;
       if (size < hdr || pos + size > blob.size) {
-        if (type === 'mdat' && pos + hdr <= blob.size) { list.push({ type, start: pos, size: blob.size - pos, hdr }); break; }
+        // A download that stopped early: the picture data runs past the end of the file.
+        if (type === 'mdat' && pos + hdr <= blob.size) { list.push({ type, start: pos, size: blob.size - pos, hdr, cut: true }); break; }
         throw new Problem('broken');
       }
       list.push({ type, start: pos, size, hdr });
@@ -268,6 +269,9 @@
   }
 
   async function inspect(blob) {
+    // Not a video at all (a photo, a document…): say so plainly.
+    const first = await readBytes(blob, 0, Math.min(12, blob.size));
+    if (first.length < 8 || !['ftyp', 'wide', 'mdat', 'moov', 'free', 'skip', 'pnot', 'uuid'].includes(type4(first, 4))) throw new Problem('not-video');
     const tops = await topBoxes(blob);
     const moovs = tops.filter((b) => b.type === 'moov');
     if (moovs.length !== 1 || !tops.some((b) => b.type === 'mdat')) throw new Problem('not-video');
@@ -276,7 +280,9 @@
     const raw = await readBytes(blob, m.start, m.start + m.size);
     const moov = { type: 'moov', kids: parse(raw, m.hdr, raw.length) };
     if (moov.kids.some((k) => k.type === 'mvex')) throw new Problem('fragmented');
-    return { tops, moovBox: m, moov, info: describe(moov, blob.size) };
+    const info = describe(moov, blob.size);
+    if (tops.some((b) => b.cut)) info.notes.push('cut');
+    return { tops, moovBox: m, moov, info };
   }
 
   function build(blob, scan) {
@@ -314,15 +320,22 @@
     const moovBytes = serialize(moov);
     if (moovBytes.length !== moovSize) throw new Problem('broken');
     // The old index stays where it was, renamed to free space, so nothing in the file moves.
+    // Copy the original file after its ftyp untouched, except two headers: the old index becomes
+    // free space (so nothing moves), and a cut-short mdat gets its real length.
+    const patches = [];
+    const head = (type, size, len) => {
+      const h = new Uint8Array(len);
+      if (len === 16) { put32(h, 0, 1); put64(h, 8, size); } else put32(h, 0, size);
+      h.set(enc.encode(type), 4);
+      return h;
+    };
+    if (moovBox.start >= keepFrom) patches.push({ pos: moovBox.start, bytes: head('free', moovBox.size, moovBox.hdr) });
+    for (const b of tops) if (b.cut && b.start >= keepFrom) patches.push({ pos: b.start, bytes: head('mdat', b.size, b.hdr) });
+    patches.sort((a, b) => a.pos - b.pos);
     const parts = [ftyp, moovBytes, wide];
-    const mStart = moovBox.start, mHdr = moovBox.hdr;
-    if (mStart >= keepFrom) {
-      parts.push(blob.slice(keepFrom, mStart));
-      const h = new Uint8Array(mHdr);
-      if (mHdr === 16) { put32(h, 0, 1); h.set(enc.encode('free'), 4); put64(h, 8, moovBox.size); }
-      else { put32(h, 0, moovBox.size); h.set(enc.encode('free'), 4); }
-      parts.push(h, blob.slice(mStart + mHdr, mStart + moovBox.size), blob.slice(mStart + moovBox.size));
-    } else parts.push(blob.slice(keepFrom));
+    let cursor = keepFrom;
+    for (const pt of patches) { parts.push(blob.slice(cursor, pt.pos), pt.bytes); cursor = pt.pos + pt.bytes.length; }
+    parts.push(blob.slice(cursor));
     const tail = new Uint8Array(8 + TAIL_FRAME.length * TAIL_FRAMES);
     put32(tail, 0, tail.length); tail.set(enc.encode('mdat'), 4);
     for (let i = 0; i < TAIL_FRAMES; i++) tail.set(TAIL_FRAME, 8 + i * TAIL_FRAME.length);
