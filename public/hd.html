@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070809">
+  <title>HD — LuKa</title>
+  <meta name="description" content="جهّز مقطعك قبل ما ترفعه على تيك توك عشان يطلع بجودته. Prepare your video so TikTok keeps its quality.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/ticket.css?v=20261201-glass-01">
+  <style>
+    .shell { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+    .hd { display: grid; gap: 16px; margin-top: 18px; }
+    .hd section { padding: 22px; border-radius: 24px; display: grid; gap: 12px; animation: rise .5s both; }
+    .hd h1 { font-size: clamp(26px, 6vw, 34px); line-height: 1.25; letter-spacing: -.3px; }
+    .hd h2 { font-size: 17px; font-weight: 650; }
+    .hd p, .hd li { color: #c9ccd2; font-size: 15px; line-height: 1.8; }
+    .hd .en { direction: ltr; text-align: left; font-family: Manrope, sans-serif; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .pick { position: relative; display: grid; place-items: center; gap: 8px; min-height: 170px; border: 1.5px dashed rgba(255,255,255,.22); border-radius: 20px; text-align: center; cursor: pointer; transition: border-color .25s, background .25s, transform .45s var(--spring); }
+    .pick:hover, .pick.over { border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.04); }
+    .pick:active { transform: scale(.98); }
+    .pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .pick svg { width: 38px; height: 38px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .pick b { font-size: 17px; }
+    .pick small { color: var(--muted); font-size: 13px; }
+    .tip { display: block; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 14px; line-height: 1.7; color: #d8dade; }
+    .tip.warn { background: rgba(240,173,78,.08); border-color: rgba(240,173,78,.28); color: #f3e2bf; }
+    .tip.bad { background: rgba(239,102,102,.09); border-color: rgba(239,102,102,.3); color: #ffc9c9; }
+    .tip.good { background: rgba(85,217,138,.08); border-color: rgba(85,217,138,.28); color: #d4efdd; }
+    .file-name { font-weight: 600; overflow-wrap: anywhere; direction: ltr; text-align: right; unicode-bidi: plaintext; }
+    .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+    .spec { padding: 12px 14px; border-radius: 16px; background: rgba(0,0,0,.25); border: 1px solid var(--line); }
+    .spec span { display: block; font-size: 12px; color: var(--muted); }
+    .spec b { display: block; margin-top: 2px; font: 700 17px Manrope, "IBM Plex Sans Arabic", sans-serif; direction: ltr; text-align: right; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .actions .btn { flex: 1 1 160px; justify-content: center; }
+    .steps { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; }
+    .bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 6px; transition: width .4s ease; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="shell">
+    <header class="top glass">
+      <a class="brand" href="/">LuKa</a>
+      <div class="status"><span>HD</span></div>
+      <a href="/" class="btn">الرئيسية</a>
+    </header>
+
+    <main class="hd">
+      <section class="glass">
+        <h1>ارفع مقاطعك على تيك توك بجودتها</h1>
+        <p>اختر المقطع، ونجهّزه لك عشان تيك توك يعرضه مثل ما هو بدون ما يضغطه. كل شي يصير على جوالك، والمقطع ما ينرفع لأي مكان.</p>
+        <p class="en">Pick your video and we prepare it so TikTok shows it as it is. Everything happens on your phone; the video is never uploaded anywhere.</p>
+      </section>
+
+      <section class="glass" id="pickCard">
+        <label class="pick" id="drop">
+          <input type="file" id="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <b>اختر المقطع</b>
+          <small>MP4 · MOV</small>
+        </label>
+        <div class="tip">اختره من تطبيق <b>الملفات</b> مو من الصور، لأن الصور ممكن يحوّل المقطع لـ30 فريم. إذا هو في الصور: افتحه، اضغط مشاركة، واختر "حفظ في الملفات".</div>
+      </section>
+
+      <section class="glass" id="infoCard" hidden>
+        <h2>المقطع</h2>
+        <div class="file-name" id="fileName"></div>
+        <div class="specs" id="specs"></div>
+        <div id="notes" style="display:grid;gap:8px"></div>
+        <div class="actions">
+          <button class="btn btn-main btn-text" id="go" type="button">جهّز المقطع · Prepare</button>
+          <button class="btn btn-text" id="again" type="button">مقطع ثاني</button>
+        </div>
+      </section>
+
+      <section class="glass" id="doneCard" hidden>
+        <h2>جاهز</h2>
+        <div class="tip good" id="doneText"></div>
+        <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+        <div class="actions">
+          <a class="btn btn-main btn-text" id="save" download>حفظ المقطع · Save</a>
+          <button class="btn btn-text" id="share" type="button" hidden>حفظ في الملفات</button>
+        </div>
+      </section>
+
+      <section class="glass">
+        <h2>بعدها، كيف ترفعه</h2>
+        <ol class="steps">
+          <li>ارفعه من موقع تيك توك (tiktok.com) مو من التطبيق. في الجوال افتح الموقع في كروم أو سفاري واختر "عرض سطح المكتب".</li>
+          <li>لا تضيف صوت ولا تقص ولا تحط فلتر داخل تيك توك، لأن أي تعديل هناك يخليه يضغط المقطع من جديد.</li>
+          <li>خلّ الخصوصية على "الجميع".</li>
+        </ol>
+        <p class="en">Upload it from tiktok.com (on a phone: desktop site in Chrome or Safari). Don't add sound, trim or filter inside TikTok, and keep it public.</p>
+      </section>
+
+      <section class="glass">
+        <h2>عشان يطلع بأحسن شكل</h2>
+        <ul class="steps">
+          <li>صوّر أو صدّر على 60 فريم، وبدقة 1080p أو 4K.</li>
+          <li>من CapCut صدّر بترميز H.264 وخلّ معدل البت على أعلى شي.</li>
+          <li>لازم يكون في المقطع صوت. المقطع الصامت ما ينفع.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>LuKa</footer>
+  </div>
+
+  <script src="/js/hd-core.js?v=20261220-1"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const input = $('file'), drop = $('drop');
+      let current = null, scan = null, url = '';
+
+      const words = {
+        'not-video': 'الملف هذا مو مقطع MP4 أو MOV.',
+        'broken': 'الملف فيه خلل وما قدرنا نقرأه. صدّره من جديد وجرّب.',
+        'fragmented': 'الملف محفوظ بطريقة ما تنفع هنا. صدّره من جديد من الكاميرا أو CapCut.',
+        'too-big': 'الملف كبير مرة.',
+        'no-video': 'ما لقينا فيديو داخل الملف.',
+        'no-audio': 'المقطع لازم يكون فيه صوت. حط له صوت (ولو خفيف) من CapCut وصدّره من جديد.',
+        'audio-codec': 'نوع الصوت في المقطع ما يمشي هنا. صدّره من CapCut أو من الكاميرا، وبيطلع الصوت بالنوع الصحيح (AAC).',
+        'codec': 'نوع الفيديو ما يمشي هنا. لازم يكون H.264 أو HEVC.'
+      };
+      const notes = {
+        'hevc': 'الفيديو HEVC. يمشي، بس H.264 أضمن. في CapCut اختر H.264 قبل التصدير.',
+        'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 فريم يطلع أنعم.',
+        'vfr': 'عدد الفريمات في المقطع متغيّر. الأفضل تصدّره من CapCut على 60 فريم ثابتة.',
+        'mono': 'الصوت مونو. يمشي، بس الستيريو أضمن.'
+      };
+      const mb = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
+      const codecName = (c) => (c === 'avc1' || c === 'avc3') ? 'H.264' : (c === 'hvc1' || c === 'hev1') ? 'HEVC' : c;
+      const res = (v) => { const s = Math.min(v.width, v.height); return s >= 2100 ? '4K' : s >= 1400 ? '2K' : s >= 1000 ? '1080p' : s >= 700 ? '720p' : s + 'p'; };
+
+      function tip(text, kind) { const d = document.createElement('div'); d.className = 'tip ' + (kind || ''); d.textContent = text; return d; }
+      function spec(label, value) { const d = document.createElement('div'); d.className = 'spec'; const s = document.createElement('span'); s.textContent = label; const b = document.createElement('b'); b.textContent = value; d.append(s, b); return d; }
+
+      function reset() {
+        if (url) URL.revokeObjectURL(url);
+        url = ''; current = null; scan = null; input.value = '';
+        $('infoCard').hidden = true; $('doneCard').hidden = true; $('pickCard').hidden = false;
+      }
+
+      async function take(file) {
+        if (!file) return;
+        reset();
+        current = file;
+        $('pickCard').hidden = true;
+        $('infoCard').hidden = false;
+        $('fileName').textContent = file.name;
+        $('specs').replaceChildren();
+        $('notes').replaceChildren(tip('نقرأ المقطع…'));
+        $('go').disabled = true;
+        try {
+          scan = await LukaHD.inspect(file);
+          const i = scan.info;
+          $('notes').replaceChildren();
+          if (i.video) {
+            $('specs').append(
+              spec('الدقة', res(i.video) + ' · ' + i.video.width + '×' + i.video.height),
+              spec('الفريمات', Math.round(i.video.fps) + ' fps'),
+              spec('الفيديو', codecName(i.video.codec)),
+              spec('الحجم', mb(i.fileSize))
+            );
+          }
+          if (i.audio) $('specs').append(spec('الصوت', 'AAC · ' + (i.audio.channels === 2 ? 'Stereo' : i.audio.channels === 1 ? 'Mono' : i.audio.channels + 'ch')));
+          for (const p of i.problems) $('notes').append(tip(words[p] || words.broken, 'bad'));
+          for (const n of i.notes) { const t = notes[n]; $('notes').append(tip(typeof t === 'function' ? t(i) : t, 'warn')); }
+          $('go').disabled = i.problems.length > 0;
+          if (!i.problems.length && !i.notes.length) $('notes').append(tip('المقطع ممتاز وجاهز.', 'good'));
+        } catch (e) {
+          $('notes').replaceChildren(tip(words[e && e.message] || words.broken, 'bad'));
+        }
+      }
+
+      $('go').addEventListener('click', async () => {
+        if (!current || !scan) return;
+        $('go').disabled = true;
+        $('doneCard').hidden = false;
+        $('bar').style.width = '35%';
+        $('doneText').className = 'tip good';
+        $('doneText').textContent = 'نجهّز المقطع…';
+        try {
+          const out = LukaHD.build(current, scan);
+          const base = current.name.replace(/\.[^.]+$/, '') || 'video';
+          const name = base + '_LuKaHD.mp4';
+          url = URL.createObjectURL(out);
+          $('save').href = url;
+          $('save').download = name;
+          $('bar').style.width = '100%';
+          $('doneText').textContent = 'جاهز. احفظه وارفعه على تيك توك مثل ما هو.';
+          const file = new File([out], name, { type: 'video/mp4' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            $('share').hidden = false;
+            $('share').onclick = async () => { try { await navigator.share({ files: [file] }); } catch {} };
+          }
+          $('doneCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (e) {
+          $('bar').style.width = '0';
+          $('doneText').className = 'tip bad';
+          $('doneText').textContent = words[e && e.message] || words.broken;
+        }
+      });
+      $('again').addEventListener('click', reset);
+      input.addEventListener('change', () => take(input.files && input.files[0]));
+      ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+      ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); take(e.dataTransfer.files && e.dataTransfer.files[0]); });
+    })();
+  </script>
+</body>
+</html>
