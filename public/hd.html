@@ -503,7 +503,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261221-1"></script>
+  <script src="/js/hd-core.js?v=20261221-2"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -588,6 +588,7 @@
       };
       const notes = {
         'hevc': 'الفيديو HEVC. يمشي، بس H.264 أضمن. في CapCut اختر H.264 قبل التصدير.',
+        'hdr': 'المقطع HDR.',
         'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 يطلع أنعم بكثير.',
         'vfr': 'الفريمات في المقطع مو ثابتة. الأفضل تصدّره من CapCut على 60 فريم.',
         'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.',
@@ -717,6 +718,41 @@
           $('msgs').append(msg('ألبوم الكاميرا عطانا نسخة أخف (' + Math.round(i.video.fps) + ' فريم). لو مقطعك الأصلي 60، احفظه في الملفات واختره من هناك.', 'warn'));
           i.notes = i.notes.filter((n) => n !== 'low-fps');
         }
+        // HDR / Dolby Vision: TikTok squeezes these hard. Turn it into a clean normal-colour file first,
+        // at the same size and frame rate, then prepare that.
+        if (i.video && i.video.hdr) {
+          const wait = msg('', 'wait');
+          wait.innerHTML = 'المقطع HDR، نحوّله لألوان عادية عشان تيك توك ما يضغطه… <span class="pct">0%</span>';
+          $('msgs').append(wait);
+          const pct = wait.querySelector('.pct');
+          const tick = (k) => { if (me === run) pct.textContent = Math.round(k * 100) + '%'; };
+          let r;
+          try {
+            await ensureInsta();
+            try { r = await LukaInsta.video(file, tick, { tiktok: true }); }
+            catch (e) {
+              if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
+              await new Promise((ok) => setTimeout(ok, 400));
+              if (me !== run) return;
+              r = await LukaInsta.video(file, tick, { tiktok: true, player: true });
+            }
+          } catch (e) {
+            if (me !== run) return;
+            wait.remove();
+            const code = (e && e.message && words[e.message]) ? e.message : 'x:' + String(e && (e.name || e.message) || '?').slice(0, 24);
+            $('msgs').append(msg('ما قدرنا نحوّل الـ HDR. صدّره من CapCut بدون HDR وجرّب. [' + code + ']', 'bad'));
+            return;
+          }
+          if (me !== run) return;
+          wait.remove();
+          file = new File([r.blob], file.name.replace(/\.[^.]+$/, '') + '.mp4', { type: 'video/mp4' });
+          try { scan = await LukaHD.inspect(file); } catch (e) { $('msgs').append(msg(words.broken, 'bad')); return; }
+          const keepNotes = i.notes.filter((n) => n === 'already');
+          Object.assign(i, scan.info);
+          i.notes = scan.info.notes.filter((n) => n !== 'hdr' && n !== 'low-fps').concat(keepNotes.filter((n) => !scan.info.notes.includes(n)));
+          scan.info = i;
+          $('msgs').append(msg('حوّلنا الـ HDR لألوان عادية: ' + r.after.w + '×' + r.after.h + ' · ' + r.after.fps + ' فريم.', 'calm'));
+        }
         setStep(3);
         let out;
         try { out = LukaHD.build(file, scan); }
@@ -813,7 +849,7 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261220-5')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261221-1')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}

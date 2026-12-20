@@ -13,6 +13,12 @@
   }
 
   // Fit inside 1080×1920 (or 1920×1080 when wide) without cropping, never larger than the source.
+  function fitBig(w, h) {
+    const portrait = h >= w;
+    const maxW = portrait ? 2160 : 3840, maxH = portrait ? 3840 : 2160;
+    const k = Math.min(1, maxW / w, maxH / h);
+    return { w: Math.round(w * k / 2) * 2, h: Math.round(h * k / 2) * 2 };
+  }
   function fit(w, h) {
     const portrait = h >= w;
     const boxW = portrait ? MAX_W : MAX_H, boxH = portrait ? MAX_H : MAX_W;
@@ -217,7 +223,8 @@
     const cw = vt.video ? vt.video.width : vt.track_width, ch = vt.video ? vt.video.height : vt.track_height;
     const sideways = turn === 90 || turn === 270;
     const srcW = sideways ? ch : cw, srcH = sideways ? cw : ch;
-    const size = fit(srcW, srcH);
+    // TikTok: keep the full size (up to 4K); Instagram: fit 1080.
+    const size = opts.tiktok ? fitBig(srcW, srcH) : fit(srcW, srcH);
     const total = vt.nb_samples || 1;
     const seconds = (vt.samples_duration || vt.duration) / vt.timescale || 1;
     const srcFps = Math.round(total / seconds);
@@ -237,10 +244,19 @@
     if (viaPlayer && !canPlay(file, setup.codec)) throw new Problem('cant-decode');
     keepVideo = !viaPlayer;
 
-    const bitrate = Math.round(Math.min(20e6, Math.max(9e6, size.w * size.h * fps * 0.11)));
-    const level = fps > 30 ? '2A' : '28'; // High profile, level 4.2 / 4.0
+    const big = size.w * size.h > 1920 * 1088;
+    const bitrate = opts.tiktok
+      ? Math.round(Math.min(big ? 80e6 : 30e6, Math.max(12e6, size.w * size.h * fps * 0.2)))
+      : Math.round(Math.min(20e6, Math.max(9e6, size.w * size.h * fps * 0.11)));
+    const level = big ? (fps > 30 ? '34' : '33') : (fps > 30 ? '2A' : '28'); // High profile, 5.2 / 5.1 / 4.2 / 4.0
     const ecfg = { codec: 'avc1.6400' + level, width: size.w, height: size.h, bitrate, framerate: fps, latencyMode: 'quality', avc: { format: 'avc' } };
     let esup = await root.VideoEncoder.isConfigSupported(ecfg).catch(() => ({ supported: false }));
+    if (!esup.supported && big) {
+      // Phone can't encode 4K H.264: come down to 1080 rather than fail.
+      const s2 = fit(srcW, srcH); size.w = s2.w; size.h = s2.h;
+      Object.assign(ecfg, { width: size.w, height: size.h, codec: 'avc1.6400' + (fps > 30 ? '2A' : '28'), bitrate: Math.min(ecfg.bitrate, 30e6) });
+      esup = await root.VideoEncoder.isConfigSupported(ecfg).catch(() => ({ supported: false }));
+    }
     if (!esup.supported) { ecfg.codec = 'avc1.4D0028'; esup = await root.VideoEncoder.isConfigSupported(ecfg).catch(() => ({ supported: false })); }
     if (!esup.supported) throw new Problem('cant-encode');
 

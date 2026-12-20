@@ -145,6 +145,23 @@
     return { type: type4(d, 12), d, o: 8 };
   }
 
+  // HDR: Dolby Vision boxes, a PQ/HLG colour tag, or 10-bit HEVC (how iPhone records HDR).
+  function isHdr(ve) {
+    if (!ve) return false;
+    if (['dvh1', 'dvhe', 'dvav', 'dva1'].includes(ve.type)) return true;
+    const d = ve.d, end = ve.o + u32(d, ve.o);
+    let p = ve.o + 86;
+    while (p + 8 <= end && p + 8 <= d.length) {
+      const size = u32(d, p), t = type4(d, p + 4);
+      if (size < 8) break;
+      if (t === 'dvvC' || t === 'dvcC' || t === 'dvwC') return true;
+      if (t === 'colr' && type4(d, p + 8) === 'nclx') { const tr = u16(d, p + 14); if (tr === 16 || tr === 18) return true; }
+      if (t === 'hvcC' && (d[p + 9] & 0x1f) === 2) return true;
+      p += size;
+    }
+    return false;
+  }
+
   function describe(moov, fileSize) {
     const mvhd = kid(moov, 'mvhd');
     const movieScale = mvhd ? (mvhd.data[0] === 1 ? u32(mvhd.data, 20) : u32(mvhd.data, 12)) : 1000;
@@ -170,9 +187,12 @@
       fps: seconds ? frames / seconds : 0,
       steadyFps: deltas.size <= 1,
       seconds,
-      bitrate: seconds ? (bytes * 8) / seconds : 0
+      bitrate: seconds ? (bytes * 8) / seconds : 0,
+      hdr: isHdr(ve)
     };
-    if (!['avc1', 'avc3', 'hvc1', 'hev1'].includes(info.video.codec)) info.problems.push('codec');
+    if (info.video.hdr) info.notes.push('hdr');
+    if (info.video.hdr && ['dvh1', 'dvhe'].includes(info.video.codec)) { /* converted before preparing */ }
+    else if (!['avc1', 'avc3', 'hvc1', 'hev1'].includes(info.video.codec)) info.problems.push('codec');
     else if (info.video.codec !== 'avc1' && info.video.codec !== 'avc3') info.notes.push('hevc');
     if (info.video.fps && Math.round(info.video.fps) < 50) info.notes.push('low-fps');
     if (!info.video.steadyFps) info.notes.push('vfr');
