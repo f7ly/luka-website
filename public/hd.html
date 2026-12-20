@@ -81,6 +81,12 @@
     .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 22px; animation: up .7s .12s var(--ease) both; }
     .pill { padding: 6px 13px; border-radius: 99px; font-weight: 700; font-size: 14px; white-space: nowrap; color: rgba(255,255,255,.82); background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
     .pill.on { color: #000; background: #fff; box-shadow: 0 8px 30px rgba(255,255,255,.22); }
+    .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; padding: 14px 4px; border-radius: 22px; animation: up .7s .12s var(--ease) both; }
+    .fact { position: relative; text-align: center; animation: floaty 4s ease-in-out infinite; }
+    .fact:nth-child(2) { animation-delay: .5s; } .fact:nth-child(3) { animation-delay: 1s; } .fact:nth-child(4) { animation-delay: 1.5s; }
+    .fact + .fact::before { content: ""; position: absolute; right: 0; top: 14%; bottom: 14%; width: 1px; background: rgba(255,255,255,.12); }
+    .fact b { display: block; font: 700 22px/1.2 "Space Grotesk", Cairo, sans-serif; letter-spacing: -.4px; direction: ltr; text-shadow: 0 0 18px rgba(255,255,255,.35); }
+    .fact span { display: block; color: var(--faint); font-size: 13px; }
     .lead { margin: 18px auto 0; max-width: 420px; text-align: center; color: var(--muted); font-size: 17px; animation: up .7s .18s var(--ease) both; }
 
     /* Main card */
@@ -248,11 +254,11 @@
     </header>
 
     <h1><span>ارفع مقطعك على تيك توك</span><em>بأعلى جودة</em></h1>
-    <div class="pills">
-      <span class="pill on">مجاناً <span dir="ltr">100%</span></span>
-      <span class="pill">حتى 4K</span>
-      <span class="pill">60 فريم</span>
-      <span class="pill">بدون ضغط</span>
+    <div class="facts glass">
+      <div class="fact"><b>4K</b><span>أعلى دقة</span></div>
+      <div class="fact"><b>60</b><span>فريم</span></div>
+      <div class="fact"><b>0%</b><span>ضغط</span></div>
+      <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
     <p class="lead">تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.</p>
 
