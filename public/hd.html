@@ -448,7 +448,7 @@
 
       <div id="stagePick">
         <label class="pick" id="drop"><span class="glowspot" aria-hidden="true"></span>
-          <input type="file" id="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v">
+          <input type="file" id="file" accept="video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
           <b id="pickTitle">اختر الفيديو</b>
           <small id="pickHint"></small>
@@ -487,7 +487,7 @@
     </section>
 
     <section class="faq glass">
-      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>غالباً اخترته من الصور، والصور أحياناً تعطي نسخة أخف منه. احفظه في الملفات واختره من هناك. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
+      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. الأداة تنبهك لو صار كذا، وساعتها اختره من الملفات: الصور ← مشاركة ← حفظ في الملفات. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
       <details><summary>ليش ما يقبل المقطع اللي بدون صوت؟</summary><p>لأن الطريقة كلها تعتمد على الصوت اللي داخل الملف. حط أي صوت حتى لو واطي، وصدّره من جديد.</p></details>
       <details><summary>وين يروح المقطع؟</summary><p>ما يروح مكان. يتجهز داخل جوالك وما ينرسل لأحد، وعشان كذا يخلص بسرعة.</p></details>
       <details><summary>كم سعرها؟</summary><p>ولا شي. ما تحتاج حساب، وجهّز كل اللي تبيه.</p></details>
@@ -507,7 +507,7 @@
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
-      const UPLOAD_URL = 'https://www.tiktok.com/tiktokstudio/upload';
+      const UPLOAD_URL = 'https://www.tiktok.com/tiktokstudio/upload?from=webapp';
       const ua = navigator.userAgent || '';
       const isApple = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       const isAndroid = /Android/i.test(ua);
@@ -520,19 +520,19 @@
       if (plat !== 'insta') plat = 'tiktok';
 
       const names = { apple: 'آيفون / آيباد', android: 'أندرويد', pc: 'كمبيوتر' };
-      const pickHints = { apple: 'من «تصفح» ← «الملفات»', android: 'من مدير الملفات أو التنزيلات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
+      const pickHints = { apple: 'من ألبوم الكاميرا أو الملفات', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
       const saveHints = { apple: 'من القائمة اختر «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في مجلد التنزيلات.' };
       const stepsTT = {
         apple: [
           ['صدّر 60 فريم وفيه صوت', 'من الكاميرا أو CapCut، بصيغة <b>H.264</b>.'],
-          ['اختر الفيديو هنا', 'من تصفح ← <b>الملفات</b>. احفظه هناك أول: الصور ← مشاركة ← حفظ في الملفات.'],
+          ['اختر الفيديو هنا', 'من <b>ألبوم الكاميرا</b> أو <b>الملفات</b>، اللي يناسبك.'],
           ['جهّزه', 'يصير لحاله، وبثواني.', 'تلقائي'],
           ['احفظه', 'اختر <b>حفظ في الملفات</b>.'],
           ['ارفعه على تيك توك', 'زر «ارفعه على تيك توك» يفتح صفحة الرفع. اختر الملف، خلّ الخصوصية <b>«الجميع»</b>، وانشره زي ما هو. لا تضيف صوت ولا تقص من تيك توك، أي تعديل هناك يرجّع الضغط.']
         ],
         android: [
           ['صدّر 60 فريم وفيه صوت', 'من الكاميرا أو CapCut، بصيغة <b>H.264</b>.'],
-          ['اختر الفيديو هنا', 'من <b>مدير الملفات</b> أو التنزيلات، مو من المعرض إذا قدرت.'],
+          ['اختر الفيديو هنا', 'من <b>المعرض</b> أو <b>مدير الملفات</b>.'],
           ['جهّزه', 'يصير لحاله، وبثواني.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['ارفعه على تيك توك', 'افتح موقع تيك توك في كروم واختر <b>«موقع سطح المكتب»</b>، وارفع الملف. خلّ الخصوصية «الجميع»، ولا تضيف صوت ولا تقص من تيك توك.']
@@ -712,6 +712,11 @@
         }
         $('msgs').replaceChildren();
         if (i.problems.length) { i.problems.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
+        // iPhone: a copy made the moment it was picked, at 30 fps or less, is the camera roll's lighter copy.
+        if (os === 'apple' && i.video && i.video.fps < 50 && (Date.now() - (file.lastModified || 0) < 3 * 60 * 1000 || /^trim\./i.test(file.name))) {
+          $('msgs').append(msg('ألبوم الكاميرا عطانا نسخة أخف (' + Math.round(i.video.fps) + ' فريم). لو مقطعك الأصلي 60، احفظه في الملفات واختره من هناك.', 'warn'));
+          i.notes = i.notes.filter((n) => n !== 'low-fps');
+        }
         setStep(3);
         let out;
         try { out = LukaHD.build(file, scan); }
@@ -819,7 +824,7 @@
         $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
         $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
         $('lead').innerHTML = ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
-        $('file').accept = 'video/mp4,video/quicktime,.mp4,.mov,.m4v';
+        $('file').accept = 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
         $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
