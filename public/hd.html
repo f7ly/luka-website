@@ -241,7 +241,28 @@
     .app svg { animation: nudgeL 1.8s ease-in-out infinite; }
     @keyframes nudgeL { 50% { transform: translateX(-4px); } }
     .app img, .shead img { animation: floaty 4.5s ease-in-out infinite; }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } }
+
+    /* Steps: a rail runs down the numbers and fills up to the current one; a light travels along it. */
+    .steplist { position: relative; }
+    .rail { position: absolute; right: 37px; width: 2px; margin-right: -1px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 0; }
+    .rail i { position: absolute; top: 0; right: 0; width: 2px; height: 0; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.7); transition: height .8s var(--spring); }
+    .rail b { position: absolute; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #fff; animation: travel 2.4s ease-in-out infinite; }
+    @keyframes travel { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+    #stepList { position: relative; z-index: 1; }
+    .step { opacity: 0; transform: translateX(-26px) scale(.97); transition: opacity .6s var(--ease) calc(var(--i) * .09s), transform .8s var(--spring) calc(var(--i) * .09s), background .4s, box-shadow .4s; overflow: hidden; position: relative; }
+    .step.shown { opacity: 1; transform: none; }
+    .step.now { transform: scale(1.02); }
+    .step.now::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255,255,255,.09), transparent); animation: glint 2.4s ease-in-out infinite; }
+    .step.pulse .ring { animation: ringpop .7s var(--spring); }
+    @keyframes ringpop { 0% { transform: scale(.7); } 60% { transform: scale(1.18); } 100% { transform: scale(1.06); } }
+    .step h3, .step p { transition: color .4s; }
+    .step:not(.now):not(.ok) h3 { color: rgba(255,255,255,.78); }
+    .step:not(.now) p { color: rgba(255,255,255,.5); }
+    .ring .tick { position: absolute; width: 20px; height: 20px; fill: none; stroke: #000; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .5s .15s var(--ease); }
+    .step.ok .ring .nb { opacity: 0; }
+    .step.ok .ring .tick { stroke-dashoffset: 0; }
+    .ring .nb { transition: opacity .25s; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal, .step { opacity: 1; transform: none; } }
     @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
   </style>
 </head>
@@ -306,7 +327,7 @@
 
     <section class="steps glass">
       <div class="shead"><img src="/assets/hd/luka.jpg" alt="" width="54" height="54"><div><h2 id="stepsTitle">الطريقة من جوالك</h2><p>خمس خطوات بس</p></div></div>
-      <div id="stepList"></div>
+      <div class="steplist"><span class="rail" aria-hidden="true"><i id="railFill"></i><b></b></span><div id="stepList"></div></div>
     </section>
 
     <section class="faq glass">
@@ -396,13 +417,44 @@
         requestAnimationFrame(tick);
       }
 
+      // Steps are drawn once per device; moving between them only swaps classes, so nothing jumps.
+      // Before a clip is picked, the steps play through on their own like a short walk-through.
+      let demo = null, demoAt = 1, live = false, stepsSeen = false;
       function renderSteps() {
         $('stepsTitle').textContent = os === 'pc' ? 'الطريقة من الكمبيوتر' : 'الطريقة من جوالك';
         $('stepList').innerHTML = steps[os].map((s, i) =>
-          '<div class="step reveal in' + (i + 1 === step ? ' now' : i + 1 < step ? ' ok' : '') + '"><span class="ring">' + (i + 1) + '</span><div><h3>' + s[0] + (s[2] ? '<span class="tag">' + s[2] + '</span>' : '') + '</h3><p>' + s[1] + '</p></div></div>'
+          '<div class="step" style="--i:' + i + '"><span class="ring"><span class="nb">' + (i + 1) + '</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><h3>' + s[0] + (s[2] ? '<span class="tag">' + s[2] + '</span>' : '') + '</h3><p>' + s[1] + '</p></div></div>'
         ).join('');
+        paint(live ? step : demoAt);
+        if (stepsSeen) requestAnimationFrame(() => $('stepList').querySelectorAll('.step').forEach((el) => el.classList.add('shown')));
       }
-      function setStep(n) { step = n; renderSteps(); }
+      function paint(n) {
+        const list = $('stepList').querySelectorAll('.step');
+        list.forEach((el, i) => {
+          const now = i + 1 === n;
+          if (now && !el.classList.contains('now')) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+          el.classList.toggle('now', now);
+          el.classList.toggle('ok', live && i + 1 < n);
+        });
+        const first = list[0], cur = list[n - 1], last = list[list.length - 1];
+        if (first && cur && last) {
+          const top = first.offsetTop + 37, end = last.offsetTop + 37;
+          $('railFill').style.height = Math.max(0, cur.offsetTop + 37 - top) + 'px';
+          $('railFill').parentElement.style.top = top + 'px';
+          $('railFill').parentElement.style.height = Math.max(0, end - top) + 'px';
+        }
+      }
+      function startDemo() {
+        live = false; clearInterval(demo); demoAt = 1; paint(1);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        demo = setInterval(() => { demoAt = demoAt % 5 + 1; paint(demoAt); }, 2400);
+      }
+      function setStep(n) {
+        step = n;
+        if (n <= 1) { startDemo(); return; }
+        live = true; clearInterval(demo); paint(n);
+      }
+      addEventListener('resize', () => paint(live ? step : demoAt));
       function setOs(next) {
         os = next;
         const idx = ['apple', 'android', 'pc'].indexOf(os);
@@ -495,9 +547,10 @@
 
       const seen = new IntersectionObserver((list) => list.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); seen.unobserve(en.target); } }), { threshold: .15 });
       document.querySelectorAll('.steps, .faq, details, .app').forEach((el) => { el.classList.add('reveal'); seen.observe(el); });
-      // Steps drawn before they scrolled into view start hidden too, then come in together with their card.
+      // The steps slide in one by one when you reach them.
       const stepsCard = document.querySelector('.steps');
-      new IntersectionObserver((l, o) => l.forEach((en) => { if (en.isIntersecting) { stepsCard.querySelectorAll('.step').forEach((st) => st.classList.add('in')); o.disconnect(); } }), { threshold: .15 }).observe(stepsCard);
+      new IntersectionObserver((l, o) => l.forEach((en) => { if (en.isIntersecting) { stepsSeen = true; stepsCard.querySelectorAll('.step').forEach((st) => st.classList.add('shown')); setTimeout(() => paint(live ? step : demoAt), 700); o.disconnect(); } }), { threshold: .12 }).observe(stepsCard);
+      startDemo();
     })();
   </script>
 </body>
