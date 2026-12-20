@@ -701,7 +701,7 @@
         const ig = plat === 'insta';
         document.querySelectorAll('.plats button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plat === plat)));
         $('pthumb').style.transform = ig ? 'translateX(-100%)' : 'none';
-        $('headLine').textContent = ig ? 'ارفع بوستك على الانستا' : 'ارفع مقطعك على تيك توك';
+        $('headLine').textContent = ig ? 'ارفع البوست على الانستا' : 'ارفع مقطعك على تيك توك';
         $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
         $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
         $('lead').innerHTML = ig ? 'نجهّز الملف بالشكل اللي يحبه الانستا<br>فيطلع أنظف بعد ما يضغطه.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
