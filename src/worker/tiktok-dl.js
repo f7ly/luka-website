@@ -1,0 +1,212 @@
+// TikTok download for lukahere.com/dl.
+// GET /api/dl/tiktok?url=<link>  → what the clip is and the best copy TikTok keeps of it.
+// GET /api/dl/file?t=<token>      → that copy, passed straight through (nothing is stored here).
+// The token is signed, so the pass-through only ever opens TikTok's own files.
+
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const TOKEN_LIFE = 60 * 60 * 3; // links TikTok hands out expire after a few hours anyway
+const FILE_HOSTS = /(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|tiktokv\.eu|ibytedtos\.com|byteoversea\.com|ibyteimg\.com|muscdn\.com|tikwm\.com)$/i;
+
+const enc = new TextEncoder();
+const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+async function hmacKey(env) {
+  const secret = env.DL_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || 'luka-dl';
+  return crypto.subtle.importKey('raw', enc.encode('luka-dl:' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+async function sign(env, data) {
+  const body = enc.encode(JSON.stringify({ ...data, x: Math.floor(Date.now() / 1000) + TOKEN_LIFE }));
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(env), body));
+  return b64u(body) + '.' + b64u(mac.slice(0, 16));
+}
+async function unsign(env, token) {
+  const [a, b] = String(token || '').split('.');
+  if (!a || !b) return null;
+  const body = unb64u(a);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(env), body)).slice(0, 16);
+  if (b64u(mac) !== b) return null;
+  const data = JSON.parse(new TextDecoder().decode(body));
+  if (!data.x || data.x < Date.now() / 1000) return null;
+  return data;
+}
+
+const out = (data, status = 200) => new Response(JSON.stringify(data), {
+  status,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+});
+const fail = (code, status = 400) => out({ ok: false, code }, status);
+
+// ---- finding the clip --------------------------------------------------------------------------
+
+function cleanLink(raw) {
+  const m = String(raw || '').match(/https?:\/\/[^\s"'<>]+/i);
+  let s = (m ? m[0] : String(raw || '')).trim();
+  if (!/^https?:\/\//i.test(s) && /tiktok\.com/i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    if (!/(^|\.)tiktok\.com$/i.test(u.hostname)) return null;
+    return u;
+  } catch { return null; }
+}
+
+function idFrom(u) {
+  const m = u.pathname.match(/\/(?:video|photo|v)\/(\d{8,25})/) || u.search.match(/[?&](?:item_id|share_item_id)=(\d{8,25})/);
+  return m ? m[1] : null;
+}
+
+// Short links (vm./vt./tiktok.com/t/…) lead to the full one.
+async function resolve(u) {
+  let id = idFrom(u);
+  if (id) return id;
+  let cur = u.toString();
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA } });
+    const loc = r.headers.get('location');
+    if (!loc) {
+      const html = r.status === 200 ? await r.text() : '';
+      const m = html.match(/\/(?:video|photo)\/(\d{8,25})/);
+      return m ? m[1] : null;
+    }
+    const next = new URL(loc, cur);
+    id = idFrom(next);
+    if (id) return id;
+    cur = next.toString();
+  }
+  return null;
+}
+
+function cookiesOf(res) {
+  const all = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : (res.headers.get('set-cookie') || '').split(/,(?=\s*[A-Za-z0-9_-]+=)/);
+  return all.map((c) => c.split(';')[0].trim()).filter(Boolean).join('; ');
+}
+
+// The web page carries the clip's data, with every copy TikTok keeps.
+async function fromWeb(id) {
+  const page = 'https://www.tiktok.com/@i/video/' + id;
+  const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const m = html.match(/<script[^>]+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  let data;
+  try { data = JSON.parse(m[1]); } catch { return null; }
+  const item = data?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct;
+  if (!item || !item.id) return null;
+  const cookie = cookiesOf(res);
+  const v = item.video || {};
+  const copies = [];
+  for (const b of v.bitrateInfo || []) {
+    const pa = b.PlayAddr || {};
+    const urls = pa.UrlList || [];
+    if (!urls.length) continue;
+    copies.push({
+      url: urls[urls.length - 1] || urls[0], alt: urls,
+      w: pa.Width || v.width || 0, h: pa.Height || v.height || 0,
+      bitrate: b.Bitrate || 0, size: Number(pa.DataSize) || 0,
+      codec: /bytevc1|h265|hevc/i.test(b.CodecType || '') ? 'HEVC' : 'H.264', name: b.GearName || ''
+    });
+  }
+  if (!copies.length && v.playAddr) copies.push({ url: v.playAddr, alt: [v.playAddr], w: v.width || 0, h: v.height || 0, bitrate: Number(v.bitrate) || 0, size: 0, codec: /bytevc1/i.test(v.codecType || '') ? 'HEVC' : 'H.264', name: 'play' });
+  const images = (item.imagePost?.images || []).map((im) => {
+    const list = im.imageURL?.urlList || [];
+    return { url: list[0], w: im.imageWidth || 0, h: im.imageHeight || 0 };
+  }).filter((x) => x.url);
+  return {
+    id: String(item.id),
+    desc: item.desc || '',
+    author: item.author?.uniqueId || '', authorName: item.author?.nickname || '',
+    cover: v.originCover || v.cover || item.imagePost?.cover?.imageURL?.urlList?.[0] || '',
+    seconds: v.duration || 0,
+    copies, images,
+    music: item.music?.playUrl ? { url: item.music.playUrl, title: item.music.title || '' } : null,
+    cookie, referer: 'https://www.tiktok.com/'
+  };
+}
+
+// Second source when TikTok's page doesn't answer this server.
+async function fromBackup(id) {
+  const res = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@i/video/' + id), { headers: { 'user-agent': UA, accept: 'application/json' } });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const d = j && j.code === 0 && j.data;
+  if (!d) return null;
+  const abs = (s) => (!s ? '' : /^https?:/.test(s) ? s : 'https://www.tikwm.com' + s);
+  const copies = [];
+  if (d.hdplay) copies.push({ url: abs(d.hdplay), alt: [abs(d.hdplay)], w: 0, h: 0, bitrate: 0, size: Number(d.hd_size) || 0, codec: '', name: 'hd' });
+  if (d.play) copies.push({ url: abs(d.play), alt: [abs(d.play)], w: 0, h: 0, bitrate: 0, size: Number(d.size) || 0, codec: '', name: 'play' });
+  return {
+    id: String(d.id || id), desc: d.title || '',
+    author: d.author?.unique_id || '', authorName: d.author?.nickname || '',
+    cover: abs(d.origin_cover || d.cover), seconds: d.duration || 0,
+    copies, images: (d.images || []).map((u) => ({ url: u, w: 0, h: 0 })),
+    music: d.music ? { url: abs(d.music), title: d.music_info?.title || '' } : null,
+    cookie: '', referer: ''
+  };
+}
+
+// The best copy: the biggest picture, then the most data per second (closest to what was uploaded).
+function best(copies) {
+  return copies.slice().sort((a, b) => (b.w * b.h - a.w * a.h) || (b.bitrate - a.bitrate) || (b.size - a.size))[0] || null;
+}
+
+const safeName = (s) => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+export async function handleTikTok(request, env, url) {
+  if (url.pathname === '/api/dl/file') return passThrough(request, env, url);
+  const link = cleanLink(url.searchParams.get('url'));
+  if (!link) return fail('link');
+  let id;
+  try { id = await resolve(link); } catch { id = null; }
+  if (!id) return fail('link');
+  let clip = null;
+  try { clip = await fromWeb(id); } catch { clip = null; }
+  if (!clip || (!clip.copies.length && !clip.images.length)) {
+    try { clip = (await fromBackup(id)) || clip; } catch {}
+  }
+  if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 404);
+
+  const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
+  const tok = (u, name, type) => sign(env, { u, c: clip.cookie, r: clip.referer, n: name, t: type });
+  const top = best(clip.copies);
+  const result = {
+    ok: true, id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
+    cover: clip.cover ? await tok(clip.cover, base + '.jpg', 'image/jpeg') : '',
+    seconds: clip.seconds,
+    video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4') } : null,
+    audio: clip.music ? { title: clip.music.title, token: await tok(clip.music.url, base + '.mp3', 'audio/mpeg') } : null,
+    images: await Promise.all(clip.images.slice(0, 35).map((im, i) => tok(im.url, base + '_' + (i + 1) + '.jpg', 'image/jpeg')))
+  };
+  return out(result);
+}
+
+async function passThrough(request, env, url) {
+  let t = null;
+  try { t = await unsign(env, url.searchParams.get('t')); } catch { t = null; }
+  if (!t || !t.u) return fail('expired', 410);
+  const list = (Array.isArray(t.u) ? t.u : [t.u]).map((x) => { try { return new URL(x); } catch { return null; } })
+    .filter((x) => x && x.protocol === 'https:' && FILE_HOSTS.test(x.hostname));
+  if (!list.length) return fail('host', 403);
+  const headers = { 'user-agent': DESKTOP_UA, accept: '*/*' };
+  if (t.c) headers.cookie = t.c;
+  if (t.r) headers.referer = t.r;
+  const range = request.headers.get('range');
+  if (range) headers.range = range;
+  // TikTok lists the same file on a few servers: take the first that answers.
+  let res = null;
+  for (const target of list) {
+    try { res = await fetch(target.toString(), { headers, redirect: 'follow' }); } catch { res = null; }
+    if (res && (res.ok || res.status === 206)) break;
+  }
+  if (!res || (!res.ok && res.status !== 206)) return fail('source', 502);
+  const h = new Headers();
+  for (const k of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) { const v = res.headers.get(k); if (v) h.set(k, v); }
+  h.set('content-type', t.t || res.headers.get('content-type') || 'application/octet-stream');
+  const name = t.n || 'tiktok.mp4';
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_');
+  h.set('content-disposition', (url.searchParams.get('inline') ? 'inline' : 'attachment') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(name));
+  h.set('cache-control', 'private, no-store');
+  h.set('x-content-type-options', 'nosniff');
+  return new Response(res.body, { status: res.status, headers: h });
+}

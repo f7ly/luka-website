@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>LuKa — حمّل مقطع تيك توك بجودته الأصلية</title>
+  <meta name="description" content="حمّل مقاطع تيك توك بدون علامة مائية وبأعلى نسخة محفوظة لها. مجاناً وبدون حساب.">
+  <meta property="og:title" content="LuKa — حمّل مقطع تيك توك بجودته الأصلية">
+  <meta property="og:description" content="بدون علامة مائية، وبأعلى نسخة محفوظة في تيك توك.">
+  <meta property="og:image" content="/assets/hd/luka.jpg">
+  <link rel="icon" href="/assets/hd/luka.jpg">
+  <link rel="apple-touch-icon" href="/assets/hd/luka.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000;
+      --text: #fff;
+      --muted: rgba(255,255,255,.62);
+      --faint: rgba(255,255,255,.38);
+      --line: rgba(255,255,255,.1);
+      --glass: rgba(40,42,48,.55);
+      --spring: cubic-bezier(.34,1.56,.64,1);
+      --ease: cubic-bezier(.22,1,.36,1);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html { background: var(--bg); }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text); background: transparent;
+      font: 500 16px/1.7 Cairo, "Space Grotesk", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    /* Background: a faint grid and a soft white light at the top. */
+    .bgfx { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(620px 420px at 50% -60px, rgba(255,255,255,.13), transparent 70%),
+        radial-gradient(520px 520px at 110% 40%, rgba(150,155,165,.07), transparent 70%),
+        linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px) 0 0 / 44px 44px,
+        linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px) 0 0 / 44px 44px,
+        #000; }
+    .wrap { width: min(100% - 32px, 560px); margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 0 calc(36px + env(safe-area-inset-bottom)); }
+
+    /* Glass */
+    .glass {
+      position: relative; border-radius: 28px;
+      background: linear-gradient(150deg, rgba(255,255,255,.09), rgba(255,255,255,.025) 50%, rgba(255,255,255,.05)), var(--glass);
+      -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+      box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.16), inset 0 -14px 34px rgba(0,0,0,.25);
+    }
+    .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+      background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.04) 38%, rgba(255,255,255,.02) 62%, rgba(255,255,255,.2));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+    /* Hero */
+    .hero { display: flex; align-items: center; justify-content: center; gap: 18px; animation: up .7s var(--ease) both; }
+    .avatar { position: relative; width: 128px; height: 128px; flex: none; border-radius: 34px; overflow: hidden; transform: rotate(-4deg);
+      box-shadow: 0 20px 50px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.18);
+      animation: bob 5.5s ease-in-out infinite; will-change: transform; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) contrast(1.08); animation: zoom 11s ease-in-out infinite alternate; }
+    .avatar::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(160deg, rgba(255,255,255,.26), transparent 45%); pointer-events: none; }
+    /* A strip of light that sweeps across the picture now and then. */
+    .avatar::after { content: ""; position: absolute; z-index: 2; top: -40%; bottom: -40%; width: 38%; left: -70%; transform: rotate(18deg); pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sweep 4.2s 1.2s ease-in-out infinite; }
+    .tilt { flex: none; transition: transform .9s ease-out; }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-1deg); } }
+    @keyframes halo { 0%, 100% { box-shadow: 0 20px 60px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.18), 0 0 40px rgba(255,255,255,.06); } 50% { box-shadow: 0 28px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.3), 0 0 70px rgba(255,255,255,.16); } }
+    @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.14) translate(-3%, 2%); } }
+    @keyframes sweep { 0%, 55% { left: -70%; } 100% { left: 140%; } }
+    .names { text-align: center; }
+    .names b { display: block; font: 800 clamp(44px, 13vw, 64px)/1 Cairo, sans-serif; letter-spacing: -.5px; }
+    .names span { display: block; margin-top: 6px; font: 700 clamp(26px, 8vw, 38px)/1 "Space Grotesk", sans-serif; letter-spacing: -1px; direction: ltr; text-align: center;
+      color: rgba(255,255,255,.55); }
+
+    h1 { margin: 34px 0 0; text-align: center; font: 800 clamp(27px, 7.9vw, 48px)/1.3 Cairo, sans-serif; letter-spacing: -.3px; animation: up .7s .06s var(--ease) both; }
+    h1 span { white-space: nowrap; }
+    h1 em { display: block; font-size: 1.12em; font-style: normal; color: rgba(255,255,255,.55); }
+    .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 22px; animation: up .7s .12s var(--ease) both; }
+    .pill { padding: 6px 13px; border-radius: 99px; font-weight: 700; font-size: 14px; white-space: nowrap; color: rgba(255,255,255,.82); background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+    .pill.on { color: #000; background: #fff; box-shadow: 0 8px 30px rgba(255,255,255,.22); }
+    .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; padding: 14px 4px; border-radius: 22px; animation: up .7s .12s var(--ease) both; }
+    .fact { position: relative; text-align: center; animation: floaty 4s ease-in-out infinite; }
+    .fact:nth-child(2) { animation-delay: .5s; } .fact:nth-child(3) { animation-delay: 1s; } .fact:nth-child(4) { animation-delay: 1.5s; }
+    .fact + .fact::before { content: ""; position: absolute; right: 0; top: 14%; bottom: 14%; width: 1px; background: rgba(255,255,255,.12); }
+    .fact b { display: block; font: 700 22px/1.2 "Space Grotesk", Cairo, sans-serif; letter-spacing: -.4px; direction: ltr; text-shadow: 0 0 18px rgba(255,255,255,.35); }
+    .fact span { display: block; color: var(--faint); font-size: 13px; }
+    .lead { margin: 18px auto 0; max-width: 420px; text-align: center; color: var(--muted); font-size: 17px; animation: up .7s .18s var(--ease) both; }
+
+    /* Main card */
+    .card { margin-top: 26px; padding: 18px; animation: up .8s .24s var(--ease) both; }
+    .seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 22px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--line); }
+    .seg .thumb { position: absolute; top: 5px; bottom: 5px; width: calc((100% - 10px) / 3); right: 5px; border-radius: 17px;
+      background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.18), 0 8px 24px rgba(0,0,0,.4), 0 0 28px rgba(255,255,255,.16);
+      transition: transform .55s var(--spring); }
+    .seg button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; border: 0; background: none; color: rgba(255,255,255,.5);
+      font: 700 17px "Space Grotesk", sans-serif; cursor: pointer; transition: color .3s; }
+    .seg button[aria-pressed="true"] { color: #fff; }
+    .seg button svg { width: 20px; height: 20px; fill: currentColor; }
+    .detected { margin: 12px 0 0; text-align: center; color: var(--faint); font-size: 14px; }
+    .detected b { color: var(--muted); }
+
+    .pick { position: relative; display: grid; place-items: center; gap: 6px; margin-top: 16px; min-height: 200px; padding: 20px; border-radius: 22px; text-align: center; cursor: pointer;
+      background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); transition: box-shadow .3s, background .3s, transform .5s var(--spring); }
+    .pick:hover, .pick.over { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); background: rgba(255,255,255,.04); }
+    .pick:active { transform: scale(.98); }
+    .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .pick .ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #fff; color: #000; box-shadow: 0 12px 34px rgba(255,255,255,.2); }
+    .pick .ic svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pick b { margin-top: 6px; font-size: 20px; font-weight: 800; }
+    .pick small { color: var(--faint); font-size: 14px; }
+
+    .compare { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; margin-top: 16px; }
+    .box { min-width: 0; padding: 12px 12px; border-radius: 20px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px var(--line); }
+    .box.after { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 0 30px rgba(255,255,255,.06); }
+    .box h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 14.5px; color: var(--muted); white-space: nowrap; }
+    .row .num { color: #fff; font: 500 17px "Space Grotesk", sans-serif; direction: ltr; }
+    .arrow { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+    .specline { margin: 10px 4px 0; color: var(--faint); font-size: 13.5px; text-align: center; direction: ltr; font-family: "Space Grotesk", sans-serif; overflow-wrap: anywhere; }
+
+    .msg { margin-top: 12px; padding: 14px 16px; border-radius: 18px; font-size: 16px; line-height: 1.75; }
+    .msg.good { color: #d9f7e5; background: rgba(110,231,160,.07); box-shadow: inset 0 0 0 1px rgba(110,231,160,.25); }
+    .msg.warn { color: #f8e6c2; background: rgba(245,197,107,.07); box-shadow: inset 0 0 0 1px rgba(245,197,107,.26); }
+    .msg.bad { color: #ffd2d2; background: rgba(255,107,107,.08); box-shadow: inset 0 0 0 1px rgba(255,107,107,.3); }
+    .msg.calm { color: #e8e8e8; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+    .msg.wait { color: var(--muted); background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); }
+
+    .btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; margin-top: 12px; padding: 0 20px; border: 0; border-radius: 20px;
+      font: 800 20px Cairo, sans-serif; text-decoration: none; cursor: pointer; transition: transform .5s var(--spring), box-shadow .3s, background .3s; }
+    .btn:active { transform: scale(.96); transition-duration: .12s; }
+    .btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .btn-white { color: #000; background: linear-gradient(180deg, #fff, #e6e7ea); box-shadow: 0 14px 40px rgba(255,255,255,.16), inset 0 -2px 0 rgba(0,0,0,.08); }
+    .btn-glass { color: #fff; background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.14); }
+    .btn .n { font-family: "Space Grotesk", sans-serif; }
+    .btn.done { background: linear-gradient(180deg, #fff, #dcdde1); }
+    .btn .tiktok { fill: currentColor; stroke: none; }
+    .btn svg[hidden] { display: none; }
+    .hint { margin: 10px 0 0; text-align: center; color: var(--faint); font-size: 14.5px; }
+    .note { margin: 12px 4px 0; color: var(--faint); font-size: 14.5px; line-height: 1.8; }
+    .note b { color: var(--muted); }
+    .note button { padding: 0; border: 0; background: none; color: #fff; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .again { display: block; margin: 12px auto 0; padding: 6px 12px; border: 0; background: none; color: var(--muted); font: 600 15px Cairo, sans-serif; cursor: pointer; }
+
+    /* Steps */
+    .steps { margin-top: 18px; padding: 20px 18px; animation: up .8s .3s var(--ease) both; }
+    .shead { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .shead img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; filter: grayscale(1); box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+    .shead h2 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.3; }
+    .shead p { margin: 0; color: var(--faint); font-size: 15px; }
+    .step { display: flex; gap: 14px; align-items: flex-start; margin-top: 10px; padding: 14px; border-radius: 20px; background: rgba(0,0,0,.26); box-shadow: inset 0 0 0 1px var(--line); transition: background .4s, box-shadow .4s; }
+    .ring { position: relative; display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; font: 700 18px "Space Grotesk", sans-serif; color: rgba(255,255,255,.7);
+      background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); transition: all .5s var(--spring); }
+    .ring::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: rgba(255,255,255,.28); border-left-color: rgba(255,255,255,.1); }
+    .step h3 { margin: 2px 0 0; font-size: 18px; font-weight: 800; line-height: 1.5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .step p { margin: 2px 0 0; color: var(--muted); font-size: 15px; line-height: 1.75; }
+    .step p b { color: #fff; }
+    .tag { padding: 1px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+    .step.now { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+    .step.now .ring { color: #000; background: #fff; box-shadow: 0 0 0 6px rgba(255,255,255,.08), 0 10px 30px rgba(255,255,255,.25); transform: scale(1.06); }
+    .step.ok .ring { color: #000; background: rgba(255,255,255,.75); }
+
+    /* Questions */
+    .faq { margin-top: 18px; padding: 6px 18px; animation: up .8s .36s var(--ease) both; }
+    details { border-bottom: 1px solid var(--line); }
+    details:last-child { border-bottom: 0; }
+    summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 2px; list-style: none; cursor: pointer; font-size: 17.5px; font-weight: 700; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; flex: none; font: 500 24px/1 "Space Grotesk", sans-serif; color: rgba(255,255,255,.75); transition: transform .45s var(--spring); }
+    details[open] summary::after { transform: rotate(45deg); }
+    details p { margin: -6px 2px 16px; color: var(--muted); font-size: 15.5px; line-height: 1.85; }
+
+    .app { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 16px 18px; color: inherit; text-decoration: none; animation: up .8s .42s var(--ease) both; transition: transform .5s var(--spring); }
+    .app:active { transform: scale(.98); }
+    .app img { width: 58px; height: 58px; border-radius: 16px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+    .app div { flex: 1; min-width: 0; }
+    .app b { display: block; font-size: 18px; font-weight: 800; }
+    .app span { display: block; color: var(--faint); font: 500 15px "Space Grotesk", sans-serif; direction: ltr; text-align: right; }
+    .app svg { width: 22px; height: 22px; fill: none; stroke: rgba(255,255,255,.6); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    footer { margin-top: 26px; text-align: center; color: rgba(255,255,255,.28); font: 500 13px "Space Grotesk", sans-serif; }
+
+    .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); z-index: 60; padding: 10px 18px; border-radius: 99px; color: #000; background: #fff; font-weight: 700; font-size: 15px;
+      opacity: 0; visibility: hidden; transform: translate(-50%, -30px); transition: transform .5s var(--spring), opacity .3s, visibility .3s; }
+    .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+    .pop { animation: pop .55s var(--spring) both; }
+    @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* ---- Motion everywhere ---- */
+    /* Background: the light spots drift, the grid slides slowly. */
+    .bgfx::before { content: ""; position: absolute; width: 520px; height: 520px; top: 20%; left: -200px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.07), transparent 70%); animation: roam 26s ease-in-out infinite alternate; }
+    @keyframes roam { to { transform: translate(260px, 180px) scale(1.25); } }
+    /* Badges float one after the other, with a light passing over the white one. */
+    .pill { animation: floaty 4s ease-in-out infinite; }
+    .pill:nth-child(2) { animation-delay: .5s; } .pill:nth-child(3) { animation-delay: 1s; } .pill:nth-child(4) { animation-delay: 1.5s; }
+    .pill.on { position: relative; overflow: hidden; }
+    .pill.on::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(0,0,0,.14), transparent); animation: glint 3.6s 1s ease-in-out infinite; }
+    @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    /* Heading: each line comes up on its own. */
+    h1 span, h1 em { display: block; animation: up .8s var(--ease) both; }
+    h1 span { animation-delay: .1s; } h1 em { animation-delay: .25s; }
+    /* Upload box: the icon bobs and its arrow points up; a light runs around the edge. */
+    .pick::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+      background: conic-gradient(from var(--a, 0deg), transparent 0 62%, rgba(255,255,255,.08) 72%, rgba(255,255,255,.35) 86%, rgba(255,255,255,.85) 97%, transparent 100%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: around 4.5s linear infinite; }
+    @property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+    @keyframes around { to { --a: 360deg; } }
+    .pick .ic { animation: floaty 3s ease-in-out infinite; }
+    .pick .ic svg path:first-child { animation: nudge 1.6s ease-in-out infinite; }
+    @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+    /* Device tabs: the dot breathes. */
+    /* Buttons: a light passes over the white one; the TikTok mark wiggles now and then. */
+    .btn-white { overflow: hidden; }
+    .btn-white::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.95), transparent); animation: glint 3.2s .6s ease-in-out infinite; }
+    .btn.done::after { display: none; }
+    .btn.gone { pointer-events: none; opacity: .75; }
+    @keyframes glint { 0%, 60% { left: -50%; } 100% { left: 130%; } }
+    #upload .tiktok { animation: wiggle 3s ease-in-out infinite; transform-origin: 50% 80%; }
+    @keyframes wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-14deg); } 90% { transform: rotate(12deg); } 95% { transform: rotate(-6deg); } }
+    /* Before → after arrow keeps pointing. */
+    .arrow { animation: point 1.6s ease-in-out infinite; }
+    @keyframes point { 50% { transform: translateX(-5px); } }
+    /* Steps: the ring around the current number turns. */
+    .ring::after { animation: turn 6s linear infinite; }
+    .step.now .ring::after { border-top-color: rgba(255,255,255,.9); border-left-color: rgba(255,255,255,.35); animation-duration: 1.4s; }
+    @keyframes turn { to { transform: rotate(360deg); } }
+    /* Things further down slide in when you reach them. */
+    .reveal { opacity: 0; transform: translateY(22px) scale(.98); transition: opacity .7s var(--ease), transform .8s var(--spring); }
+    .reveal.in { opacity: 1; transform: none; }
+    .step.reveal:nth-child(2) { transition-delay: .07s; } .step.reveal:nth-child(3) { transition-delay: .14s; } .step.reveal:nth-child(4) { transition-delay: .21s; } .step.reveal:nth-child(5) { transition-delay: .28s; }
+    details.reveal:nth-child(2) { transition-delay: .06s; } details.reveal:nth-child(3) { transition-delay: .12s; } details.reveal:nth-child(4) { transition-delay: .18s; } details.reveal:nth-child(5) { transition-delay: .24s; }
+    /* Answers open smoothly. */
+    details[open] p { animation: open .45s var(--ease) both; }
+    @keyframes open { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    summary { transition: transform .4s var(--spring); }
+    summary:active { transform: scale(.98); }
+    /* App card: the arrow nudges, the picture floats. */
+    .app svg { animation: nudgeL 1.8s ease-in-out infinite; }
+    @keyframes nudgeL { 50% { transform: translateX(-4px); } }
+    .app img, .shead img { animation: floaty 4.5s ease-in-out infinite; }
+
+    /* ---- Tool card ---- */
+    /* Tabs: the chosen one has a light passing over it, and its icon hops when picked. */
+    .seg .thumb { overflow: hidden; }
+    .seg .thumb::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.22), transparent); animation: glint 3.4s .4s ease-in-out infinite; }
+    .seg button svg { transition: transform .5s var(--spring); }
+    .seg button:active svg { transform: scale(.8); }
+    .seg button.hop svg { animation: hop .6s var(--spring); }
+    @keyframes hop { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-6px) scale(1.15); } 100% { transform: none; } }
+    .detected { transition: opacity .3s; }
+    .detected.swap { animation: swap .45s var(--ease); }
+    @keyframes swap { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+    /* Upload box: the border is quieter so the moving light reads clean; a soft light wanders inside. */
+    .pick { box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); overflow: hidden; isolation: isolate; }
+    .pick .glowspot { position: absolute; z-index: -1; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.08), transparent 70%); animation: wander 9s ease-in-out infinite alternate; pointer-events: none; }
+    @keyframes wander { 0% { transform: translate(-90px, -50px); } 50% { transform: translate(80px, 20px); } 100% { transform: translate(-30px, 60px); } }
+    .pick b, .pick small { transition: transform .5s var(--spring); }
+    .pick:hover b { transform: translateY(-2px); }
+    .pick.over { transform: scale(1.02); }
+    .pick.over .ic { transform: scale(1.12); }
+    .pick:focus-within { box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+    .tap { position: absolute; z-index: 0; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: rgba(255,255,255,.35); pointer-events: none; animation: tap .7s var(--ease) forwards; }
+    @keyframes tap { to { transform: scale(60); opacity: 0; } }
+    /* Reading: a light runs through the message while it works. */
+    .msg.wait { position: relative; overflow: hidden; }
+    .msg.wait::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.12), transparent); animation: glint 1.2s ease-in-out infinite; }
+    /* Before / after come in one after the other. */
+    #stageWork:not([hidden]) .box { animation: pop .6s var(--spring) both; }
+    #stageWork:not([hidden]) .box.after { animation-delay: .18s; }
+    #stageWork:not([hidden]) .specline { animation: up .6s .1s var(--ease) both; }
+    /* Ready: the buttons rise one by one. */
+    #ready:not([hidden]) > * { animation: up .6s var(--ease) both; }
+    #ready:not([hidden]) > :nth-child(2) { animation-delay: .08s; }
+    #ready:not([hidden]) > :nth-child(3) { animation-delay: .16s; }
+    #ready:not([hidden]) > :nth-child(4) { animation-delay: .24s; }
+    .btn.done svg { animation: hop .6s var(--spring); }
+    .again { transition: color .25s; }
+    .again:hover { color: #fff; }
+
+    /* Where it goes: TikTok or Instagram. */
+    .plats { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 5px; margin-bottom: 10px; border-radius: 22px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--line); }
+    .plats .pthumb { position: absolute; top: 5px; bottom: 5px; right: 5px; width: calc((100% - 10px) / 2); border-radius: 17px; background: #fff; box-shadow: 0 8px 26px rgba(255,255,255,.22); transition: transform .55s var(--spring); }
+    .plats button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border: 0; background: none; color: rgba(255,255,255,.6); font: 800 17px Cairo, sans-serif; cursor: pointer; transition: color .35s; }
+    .plats button[aria-pressed="true"] { color: #000; }
+    .plats button svg { width: 20px; height: 20px; fill: currentColor; transition: transform .5s var(--spring); }
+    .plats button.hop svg { animation: hop .6s var(--spring); }
+    .msg .pct { font-family: "Space Grotesk", sans-serif; direction: ltr; display: inline-block; min-width: 3ch; }
+
+    /* ---- Welcome: where are you posting? ---- */
+    .intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto;
+      background: rgba(0,0,0,.82); -webkit-backdrop-filter: blur(26px) saturate(1.4); backdrop-filter: blur(26px) saturate(1.4); transition: opacity .6s var(--ease), visibility .6s; }
+    .intro.out { opacity: 0; visibility: hidden; }
+    .intro .in { width: min(100%, 460px); text-align: center; transition: transform .7s var(--ease), filter .7s; }
+    .intro.out .in { transform: scale(1.08); filter: blur(8px); }
+    .intro .hero { margin: 0 auto; }
+    .intro h1 { margin-top: 26px; font-size: clamp(24px, 7vw, 42px); text-wrap: balance; }
+    .intro h1 span { white-space: normal; }
+    .intro .ask { margin: 26px 0 0; color: var(--muted); font-size: 18px; font-weight: 700; animation: up .7s .35s var(--ease) both; }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .choice { position: relative; display: grid; justify-items: center; gap: 8px; padding: 22px 12px 18px; border: 0; border-radius: 26px; color: #fff; cursor: pointer; overflow: hidden;
+      background: linear-gradient(155deg, rgba(255,255,255,.12), rgba(255,255,255,.03) 50%, rgba(255,255,255,.06)), rgba(40,42,48,.55);
+      box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.2), inset 0 0 0 1px rgba(255,255,255,.12);
+      animation: up .8s var(--spring) both, floaty 4.5s 1.4s ease-in-out infinite; transition: transform .5s var(--spring), box-shadow .4s, opacity .4s; }
+    .choice:nth-child(1) { animation-delay: .45s, 1.4s; } .choice:nth-child(2) { animation-delay: .58s, 2.1s; }
+    .choice::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.14), transparent); animation: glint 3.6s 1.6s ease-in-out infinite; pointer-events: none; }
+    .choice:nth-child(2)::after { animation-delay: 2.4s; }
+    .choice:hover { box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.3), 0 0 40px rgba(255,255,255,.1); }
+    .choice:active { transform: scale(.95); }
+    .choice .logo { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 20px; color: #000; background: #fff; box-shadow: 0 12px 34px rgba(255,255,255,.22); transition: transform .6s var(--spring); }
+    .choice:hover .logo { transform: rotate(-8deg) scale(1.06); }
+    .choice .logo svg { width: 30px; height: 30px; fill: currentColor; }
+    .choice b { font-size: 20px; font-weight: 800; line-height: 1.3; }
+    .choice small { color: var(--faint); font-size: 13.5px; line-height: 1.4; }
+    .choice.picked { transform: scale(1.06); box-shadow: 0 0 0 2px #fff, 0 0 60px rgba(255,255,255,.3); }
+    .choice.picked .logo { animation: hop .6s var(--spring); }
+    .choices.done .choice:not(.picked) { opacity: .25; transform: scale(.94); }
+    /* While the welcome screen is up the page behind stays out of sight, so nothing flashes on load. */
+    html.welcome, html.welcome body { overflow: hidden; }
+    html.welcome .wrap { visibility: hidden; }
+    html:not(.welcome) .intro:not(.out) { display: none; }
+    .wrap.enter { animation: pageIn .8s var(--ease) both; }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+
+    /* Steps: a rail runs down the numbers and fills up to the current one; a light travels along it. */
+    .steplist { position: relative; }
+    .rail { position: absolute; right: 37px; width: 2px; margin-right: -1px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 0; }
+    .rail i { position: absolute; top: 0; right: 0; width: 2px; height: 0; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.7); transition: height .8s var(--spring); }
+    .rail b { position: absolute; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #fff; animation: travel 2.4s ease-in-out infinite; }
+    @keyframes travel { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+    #stepList { position: relative; z-index: 1; }
+    .step { opacity: 0; transform: translateX(-26px) scale(.97); transition: opacity .6s var(--ease) calc(var(--i) * .09s), transform .8s var(--spring) calc(var(--i) * .09s), background .4s, box-shadow .4s; overflow: hidden; position: relative; }
+    .step.shown { opacity: 1; transform: none; }
+    .step.now { transform: scale(1.02); }
+    .step.now::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255,255,255,.09), transparent); animation: glint 2.4s ease-in-out infinite; }
+    .step.pulse .ring { animation: ringpop .7s var(--spring); }
+    @keyframes ringpop { 0% { transform: scale(.7); } 60% { transform: scale(1.18); } 100% { transform: scale(1.06); } }
+    .step h3, .step p { transition: color .4s; }
+    .step:not(.now):not(.ok) h3 { color: rgba(255,255,255,.78); }
+    .step:not(.now) p { color: rgba(255,255,255,.5); }
+    .ring .tick { position: absolute; width: 20px; height: 20px; fill: none; stroke: #000; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .5s .15s var(--ease); }
+    .step.ok .ring .nb { opacity: 0; }
+    .step.ok .ring .tick { stroke-dashoffset: 0; }
+    .ring .nb { transition: opacity .25s; }
+    /* Soft motion: everything moves, but slowly and only a little. */
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(-2deg); } }
+    @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05) translate(-1%, 1%); } }
+    @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+    @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+    @keyframes point { 50% { transform: translateX(-2px); } }
+    @keyframes nudgeL { 50% { transform: translateX(-2px); } }
+    @keyframes wiggle { 0%, 86%, 100% { transform: rotate(0); } 91% { transform: rotate(-5deg); } 96% { transform: rotate(3deg); } }
+    @keyframes hop { 0% { transform: none; } 45% { transform: translateY(-3px) scale(1.05); } 100% { transform: none; } }
+    @keyframes ringpop { 0% { transform: scale(.92); } 60% { transform: scale(1.08); } 100% { transform: scale(1.04); } }
+    @keyframes glint { 0%, 78% { left: -60%; } 100% { left: 130%; } }
+    @keyframes up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(4px); } to { opacity: 1; transform: none; } }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes wander { 0% { transform: translate(-50px, -30px); } 50% { transform: translate(40px, 10px); } 100% { transform: translate(-15px, 30px); } }
+    @keyframes tap { to { transform: scale(40); opacity: 0; } }
+    .avatar { animation-duration: 9s; }
+    .avatar img { animation-duration: 20s; }
+    .avatar::after { animation-duration: 9s; opacity: .6; }
+    .fact, .pill, .app img, .shead img, .pick .ic { animation-duration: 7s; }
+    .pick .ic svg path:first-child, .arrow, .app svg { animation-duration: 3s; }
+    #upload .tiktok { animation-duration: 7s; }
+    .pill.on::after, .btn-white::after, .seg .thumb::after, .choice::after, .step.now::after { animation-duration: 8s; opacity: .7; }
+    .msg.wait::after { animation-duration: 2.2s; }
+    .pick::before { animation-duration: 10s; opacity: .7; }
+    .ring::after { animation-duration: 12s; }
+    .rail b { animation-duration: 4s; }
+    .pick .glowspot { animation-duration: 16s; }
+    .bgfx::before, .bgfx::after { animation-duration: 40s; }
+    .tap { background: rgba(255,255,255,.18); animation-duration: 1s; }
+    .choice { animation: up .9s var(--ease) both, floaty 7s 1.4s ease-in-out infinite; }
+    .step { transition: opacity .8s var(--ease) calc(var(--i) * .08s), transform 1s var(--ease) calc(var(--i) * .08s), background .5s, box-shadow .5s; transform: translateY(8px); }
+    .reveal { transform: translateY(12px); transition: opacity .9s var(--ease), transform 1s var(--ease); }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal, .step { opacity: 1; transform: none; } }
+    @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
+      /* ---- download page ---- */
+    .paste { position: relative; isolation: isolate; overflow: hidden; margin: -2px; padding: 2px; border-radius: 24px; }
+    .paste .glowspot { position: absolute; z-index: -1; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.07), transparent 70%); animation: wander 16s ease-in-out infinite alternate; }
+    .field { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 10px 0 16px; border-radius: 20px; background: rgba(0,0,0,.32); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); transition: box-shadow .4s; }
+    .field:focus-within { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 0 30px rgba(255,255,255,.08); }
+    .field .lk { width: 22px; height: 22px; flex: none; fill: none; stroke: rgba(255,255,255,.55); stroke-width: 2; stroke-linecap: round; }
+    .field input { flex: 1; min-width: 0; height: 60px; border: 0; outline: 0; background: none; color: #fff; font: 500 16px "Space Grotesk", sans-serif; text-align: left; }
+    .field input::placeholder { color: rgba(255,255,255,.3); }
+    .pastebtn { flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 14px; color: #000; background: #fff; font: 800 15px Cairo, sans-serif; cursor: pointer; transition: transform .4s var(--spring); }
+    .pastebtn:active { transform: scale(.93); }
+    .clip { display: flex; gap: 14px; align-items: stretch; margin-top: 4px; padding: 12px; border-radius: 22px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--line); animation: pop .7s var(--ease) both; }
+    .cover { position: relative; flex: none; width: 96px; aspect-ratio: 9 / 16; border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.06); }
+    .cover img { width: 100%; height: 100%; object-fit: cover; display: block; animation: zoom 20s ease-in-out infinite alternate; }
+    .cover .dur { position: absolute; left: 6px; bottom: 6px; padding: 2px 7px; border-radius: 8px; background: rgba(0,0,0,.6); font: 600 12px "Space Grotesk", sans-serif; direction: ltr; }
+    .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .meta b { font: 700 17px "Space Grotesk", sans-serif; direction: ltr; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .meta p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .spec { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+    .spec span { padding: 4px 9px; border-radius: 10px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--line); font: 600 12.5px "Space Grotesk", sans-serif; direction: ltr; }
+    .spec span.top { color: #000; background: #fff; }
+    .pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .pics a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.06); }
+    .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
+    .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
+    #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
+    .btn.busy { pointer-events: none; opacity: .8; }
+  </style>
+</head>
+<body>
+  <div class="bgfx" aria-hidden="true"></div>
+  <div class="wrap">
+    <header class="hero">
+      <div class="tilt" id="tilt"><div class="avatar"><img src="/assets/hd/luka.jpg" alt="" width="128" height="128"></div></div>
+      <div class="names"><b>لوكا</b><span>LuKa</span></div>
+    </header>
+
+    <h1><span>حمّل مقطع تيك توك</span><em>بجودته الأصلية</em></h1>
+    <div class="facts glass">
+      <div class="fact"><b>HD</b><span>أعلى نسخة</span></div>
+      <div class="fact"><b>0</b><span>علامة مائية</span></div>
+      <div class="fact"><b>MP3</b><span>الصوت بروحه</span></div>
+      <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
+    </div>
+    <p class="lead">الصق رابط المقطع، ونجيب لك<br>أعلى نسخة محفوظة له في تيك توك.</p>
+
+    <main class="card glass" id="card">
+      <form class="paste" id="form" autocomplete="off">
+        <span class="glowspot" aria-hidden="true"></span>
+        <label class="field">
+          <svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
+          <input id="link" type="url" inputmode="url" dir="ltr" placeholder="https://www.tiktok.com/…" aria-label="رابط مقطع تيك توك">
+          <button type="button" class="pastebtn" id="pasteBtn">لصق</button>
+        </label>
+        <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>جيب المقطع</span></button>
+      </form>
+      <div id="msgs"></div>
+
+      <div id="result" hidden>
+        <div class="clip">
+          <div class="cover"><img id="cover" alt=""><span class="dur" id="dur"></span></div>
+          <div class="meta">
+            <b id="author"></b>
+            <p id="desc"></p>
+            <div class="spec" id="spec"></div>
+          </div>
+        </div>
+        <div id="saveBox">
+          <a class="btn btn-white" id="saveVideo" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span id="saveVideoText">تحميل المقطع</span></a>
+          <a class="btn btn-glass" id="saveFiles" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveFilesText">حفظ في الملفات</span></a>
+          <a class="btn btn-glass" id="saveAudio" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>تحميل الصوت MP3</span></a>
+          <div class="pics" id="pics" hidden></div>
+          <p class="hint" id="saveHint"></p>
+          <a class="btn btn-glass" id="toHd" href="/hd#tiktok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5"/><path d="M5 4h14"/></svg><span>جهّزه وارفعه بأعلى جودة</span></a>
+        </div>
+        <button class="again" type="button" id="again">مقطع ثاني</button>
+      </div>
+    </main>
+
+    <section class="steps glass">
+      <div class="shead"><img src="/assets/hd/luka.jpg" alt="" width="54" height="54"><div><h2>الطريقة</h2><p>ثلاث خطوات بس</p></div></div>
+      <div class="steplist" id="stepList"></div>
+    </section>
+
+    <section class="faq glass">
+      <details><summary>وش يعني بجودته الأصلية؟</summary><p>تيك توك يحفظ لكل مقطع كذا نسخة بجودات مختلفة، ويعرض لك في التطبيق نسخة مضغوطة. الأداة تجيب أعلى نسخة عنده، وجودتها تكون على حسب ما رفعها صاحب المقطع.</p></details>
+      <details><summary>ينحفظ المقطع عندكم؟</summary><p>لا. المقطع يمر من الموقع لجوالك على طول، وما ينحفظ عندنا ولا شي.</p></details>
+      <details><summary>ليش أحياناً ما يجيب المقطع؟</summary><p>لو الحساب خاص، أو المقطع انحذف، أو تيك توك مقفله، ما نقدر نوصله. جرّب مرة ثانية بعد شوي.</p></details>
+      <details><summary>أقدر أحمّل منشورات الصور؟</summary><p>إيه، تطلع لك الصور وتحفظها وحدة وحدة، والصوت بروحه.</p></details>
+    </section>
+
+    <a class="app glass" href="/hd">
+      <img src="/assets/hd/luka.jpg" alt="" width="54" height="54">
+      <div><b>ارفع مقطعك بأعلى جودة</b><span>تيك توك والانستا</span></div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    </a>
+    <p class="fine">الأداة لتحميل مقاطعك، أو مقاطع عندك إذن تستخدمها. مو تابعة لتيك توك.</p>
+    <footer>LuKa</footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const ua = navigator.userAgent;
+      const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'apple' : /Android/i.test(ua) ? 'android' : 'pc';
+      const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
+      const msg = (text, kind) => { const p = document.createElement('p'); p.className = 'msg pop ' + kind; p.textContent = text; return p; };
+      const words = {
+        link: 'الرابط هذا مو رابط مقطع تيك توك. انسخه من زر «مشاركة» ← «نسخ الرابط».',
+        notfound: 'ما قدرنا نوصل للمقطع. يمكن الحساب خاص أو المقطع انحذف. جرّب مرة ثانية بعد شوي.',
+        net: 'النت فيه مشكلة. تأكد منه وجرّب مرة ثانية.',
+        expired: 'الرابط انتهى. اضغط «جيب المقطع» من جديد.'
+      };
+
+      // Steps
+      const steps = [
+        ['انسخ الرابط', 'في تيك توك اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
+        ['الصقه هنا', 'اضغط <b>لصق</b>، وبعدها <b>جيب المقطع</b>.'],
+        ['حمّله', os === 'apple' ? 'اختر <b>حفظ في ألبوم الكاميرا</b> أو <b>حفظ في الملفات</b>.' : 'اضغط <b>تحميل المقطع</b>، وينزل في التنزيلات.']
+      ];
+      $('stepList').innerHTML = steps.map((s, i) => '<div class="step" style="--i:' + i + '"><span class="ring"><span class="nb">' + (i + 1) + '</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><h3>' + s[0] + '</h3><p>' + s[1] + '</p></div></div>').join('');
+      let at = 0;
+      const paintStep = (n, done) => $('stepList').querySelectorAll('.step').forEach((el, i) => { el.classList.toggle('now', i + 1 === n); el.classList.toggle('ok', !!done && i + 1 < n); });
+      let demo = setInterval(() => { at = at % 3 + 1; paintStep(at); }, 3200);
+      const setStep = (n) => { clearInterval(demo); paintStep(n, true); };
+
+      // Paste
+      $('pasteBtn').addEventListener('click', async () => {
+        try {
+          const t = await navigator.clipboard.readText();
+          if (t) { $('link').value = t.trim(); go(); return; }
+        } catch {}
+        $('link').focus();
+        toast('اضغط مطولاً في المربع واختر «لصق»');
+      });
+      $('link').addEventListener('paste', () => setTimeout(() => { if (/tiktok\.com/i.test($('link').value)) go(); }, 50));
+
+      // Fetch the clip
+      let current = null, blobUrl = '', dropTimer = 0, busy = false;
+      const fileUrl = (token, inline) => '/api/dl/file?t=' + encodeURIComponent(token) + (inline ? '&inline=1' : '');
+      const fmt = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      function release() {
+        clearTimeout(dropTimer);
+        ready = null;
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        blobUrl = '';
+      }
+      function reset() {
+        release(); current = null;
+        $('result').hidden = true; $('form').hidden = false; $('msgs').replaceChildren();
+        ['saveVideo', 'saveFiles', 'saveAudio'].forEach((id) => $(id).classList.remove('done', 'busy'));
+        $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
+        $('saveFilesText').textContent = 'حفظ في الملفات';
+        $('link').value = ''; setStep(1);
+      }
+      $('again').addEventListener('click', () => { reset(); $('link').focus(); });
+
+      async function go() {
+        if (busy) return;
+        const link = $('link').value.trim();
+        if (!link) { $('link').focus(); return; }
+        if (!/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
+        busy = true; $('go').classList.add('busy');
+        const wait = msg('نجيب المقطع…', 'wait');
+        $('msgs').replaceChildren(wait); setStep(2);
+        let j;
+        try {
+          const r = await fetch('/api/dl/tiktok?url=' + encodeURIComponent(link));
+          j = await r.json();
+        } catch { j = { ok: false, code: 'net' }; }
+        busy = false; $('go').classList.remove('busy');
+        if (!j || !j.ok) { $('msgs').replaceChildren(msg(words[j && j.code] || words.notfound, 'bad')); setStep(1); return; }
+        show(j);
+      }
+      $('form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
+
+      function show(j) {
+        release(); current = j;
+        $('msgs').replaceChildren();
+        $('form').hidden = true; $('result').hidden = false;
+        $('cover').src = j.cover ? fileUrl(j.cover, true) : '/assets/hd/luka.jpg';
+        $('dur').textContent = j.seconds ? fmt(j.seconds) : '';
+        $('dur').hidden = !j.seconds;
+        $('author').textContent = j.author ? '@' + j.author : 'TikTok';
+        $('desc').textContent = j.desc || '';
+        const v = j.video, spec = [];
+        if (v) {
+          if (v.w && v.h) spec.push('<span class="top">' + Math.min(v.w, v.h) + 'p</span>', '<span>' + v.w + '×' + v.h + '</span>');
+          if (v.codec) spec.push('<span>' + v.codec + '</span>');
+          if (v.bitrate) spec.push('<span>' + (v.bitrate / 1e6).toFixed(1) + ' Mbps</span>');
+          if (v.size) spec.push('<span>' + (v.size / 1e6).toFixed(1) + ' MB</span>');
+        } else if (j.images.length) spec.push('<span class="top">' + j.images.length + ' صور</span>');
+        $('spec').innerHTML = spec.join('');
+
+        const vid = !!v;
+        $('saveVideo').hidden = !vid;
+        $('saveVideo').href = vid ? fileUrl(v.token) : '#';
+        $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
+        $('saveFiles').hidden = !(vid && os === 'apple');
+        $('saveFiles').href = vid ? fileUrl(v.token) : '#';
+        $('saveAudio').hidden = !j.audio;
+        $('saveAudio').href = j.audio ? fileUrl(j.audio.token) : '#';
+        $('toHd').hidden = !vid;
+        $('pics').hidden = !j.images.length;
+        $('pics').innerHTML = j.images.map((t, i) => '<a href="' + fileUrl(t) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(t, true) + '" alt=""></a>').join('');
+        $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.'
+          : os === 'apple' ? '«حفظ في ألبوم الكاميرا»: من القائمة اختر «حفظ الفيديو». «حفظ في الملفات»: ينزل في الملفات على طول.'
+          : 'ينزل في التنزيلات.';
+        setStep(3);
+        // Nothing is kept: whatever was fetched for saving goes after five minutes.
+        dropTimer = setTimeout(release, 300000);
+      }
+
+      // iPhone camera roll: fetch the clip, then hand it to the iPhone menu («حفظ الفيديو»).
+      // The menu only opens straight from a tap, so if fetching took long, the next tap opens it.
+      let ready = null;
+      const openMenu = async () => {
+        toast('من القائمة اختر «حفظ الفيديو»');
+        try { await navigator.share({ files: [ready] }); ready = null; done('saveVideo'); }
+        catch (er) {
+          if (er && er.name === 'AbortError') return;
+          $('saveVideoText').textContent = 'اضغط للحفظ في ألبوم الكاميرا';
+        }
+      };
+      $('saveVideo').addEventListener('click', async (e) => {
+        if (!current || !current.video) { e.preventDefault(); return; }
+        if (os !== 'apple' || !navigator.canShare) { done('saveVideo'); return; }
+        e.preventDefault();
+        if (ready) return openMenu();
+        const b = $('saveVideo');
+        if (b.classList.contains('busy')) return;
+        b.classList.add('busy'); $('saveVideoText').textContent = 'نجهّزه…';
+        try {
+          const r = await fetch(fileUrl(current.video.token));
+          if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
+          const blob = await r.blob();
+          ready = new File([blob], (current.author || 'tiktok') + '_' + current.id + '.mp4', { type: 'video/mp4' });
+        } catch (err) {
+          b.classList.remove('busy'); $('saveVideoText').textContent = 'حفظ في ألبوم الكاميرا';
+          $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));
+          return;
+        }
+        b.classList.remove('busy');
+        if (!navigator.canShare({ files: [ready] })) { ready = null; location.href = fileUrl(current.video.token); done('saveVideo'); return; }
+        $('saveVideoText').textContent = 'جاهز · اضغط للحفظ';
+        openMenu();
+      });
+      $('saveFiles').addEventListener('click', () => done('saveFiles'));
+      $('saveAudio').addEventListener('click', () => done('saveAudio'));
+      function done(id) {
+        const b = $(id); b.classList.add('done');
+        const t = b.querySelector('span');
+        if (t) t.textContent = id === 'saveAudio' ? 'تم تحميل الصوت ✓' : 'تم الحفظ ✓';
+        clearTimeout(dropTimer); dropTimer = setTimeout(release, 60000);
+      }
+
+      // Link straight in the address (lukahere.com/dl?url=…): fetch at once.
+      const q = new URLSearchParams(location.search).get('url');
+      if (q) { $('link').value = q; go(); }
+
+      // Avatar leans a little with the phone / pointer.
+      const tilt = $('tilt');
+      const lean = (x, y) => { tilt.style.transform = 'perspective(600px) rotateX(' + (-y * 6).toFixed(2) + 'deg) rotateY(' + (x * 6).toFixed(2) + 'deg)'; };
+      addEventListener('pointermove', (e) => lean(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5), { passive: true });
+
+      const seen = new IntersectionObserver((list) => list.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); en.target.querySelectorAll('.step').forEach((s) => s.classList.add('shown')); seen.unobserve(en.target); } }), { threshold: .15 });
+      document.querySelectorAll('.steps, .faq, details, .app').forEach((el) => { el.classList.add('reveal'); seen.observe(el); });
+    })();
+  </script>
+</body>
+</html>
