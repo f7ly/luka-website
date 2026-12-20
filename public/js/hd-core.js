@@ -301,7 +301,12 @@
     // 3) Layout: ftyp, moov, wide, then the original file (its old moov left as free space), then the tail.
     const ftyp = new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0, 0, 2, 0, 0x71, 0x74, 0x20, 0x20]);
     const wide = new Uint8Array([0, 0, 0, 8, 0x77, 0x69, 0x64, 0x65]);
-    const keepFrom = tops[0].type === 'ftyp' ? tops[0].size : 0;
+    // Like Michael's: the old ftyp and any filler before the data are dropped, so there is one wide only.
+    let keepFrom = 0;
+    for (const b of tops) {
+      if (b.start !== keepFrom || !['ftyp', 'wide', 'free', 'skip'].includes(b.type)) break;
+      keepFrom = b.start + b.size;
+    }
     const wideOffsets = blob.size > 3.9e9;
     // Placeholder offsets first, so the index has its final size.
     const offsets = new Map();
