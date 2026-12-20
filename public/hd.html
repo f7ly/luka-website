@@ -182,7 +182,63 @@
     .pop { animation: pop .55s var(--spring) both; }
     @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
     @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+    /* ---- Motion everywhere ---- */
+    /* Background: the light spots drift, the grid slides slowly. */
+    .bgfx { animation: gridmove 40s linear infinite; }
+    .bgfx::before { content: ""; position: absolute; width: 520px; height: 520px; top: 20%; left: -200px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.07), transparent 70%); animation: roam 26s ease-in-out infinite alternate; }
+    @keyframes gridmove { to { background-position: 0 0, 0 0, 0 44px, 44px 0, 0 0; } }
+    @keyframes roam { to { transform: translate(260px, 180px) scale(1.25); } }
+    /* Badges float one after the other, with a light passing over the white one. */
+    .pill { animation: floaty 4s ease-in-out infinite; }
+    .pill:nth-child(2) { animation-delay: .5s; } .pill:nth-child(3) { animation-delay: 1s; } .pill:nth-child(4) { animation-delay: 1.5s; }
+    .pill.on { position: relative; overflow: hidden; }
+    .pill.on::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(0,0,0,.14), transparent); animation: glint 3.6s 1s ease-in-out infinite; }
+    @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    /* Heading: each line comes up on its own. */
+    h1 span, h1 em { display: block; animation: up .8s var(--ease) both; }
+    h1 span { animation-delay: .1s; } h1 em { animation-delay: .25s; }
+    /* Upload box: the icon bobs and its arrow points up; a light runs around the edge. */
+    .pick::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+      background: conic-gradient(from var(--a, 0deg), rgba(255,255,255,.55), transparent 20%, transparent 55%, rgba(255,255,255,.35) 70%, transparent 85%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: around 5s linear infinite; }
+    @property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+    @keyframes around { to { --a: 360deg; } }
+    .pick .ic { animation: floaty 3s ease-in-out infinite; }
+    .pick .ic svg path:first-child { animation: nudge 1.6s ease-in-out infinite; }
+    @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+    /* Device tabs: the dot breathes. */
+    .seg button[aria-pressed="true"] .dot { animation: beat 1.8s ease-in-out infinite; }
+    @keyframes beat { 50% { transform: scale(1.5); opacity: .55; } }
+    /* Buttons: a light passes over the white one; the TikTok mark wiggles now and then. */
+    .btn-white { overflow: hidden; }
+    .btn-white::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.95), transparent); animation: glint 3.2s .6s ease-in-out infinite; }
+    .btn.done::after { display: none; }
+    @keyframes glint { 0%, 60% { left: -50%; } 100% { left: 130%; } }
+    #upload .tiktok { animation: wiggle 3s ease-in-out infinite; transform-origin: 50% 80%; }
+    @keyframes wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-14deg); } 90% { transform: rotate(12deg); } 95% { transform: rotate(-6deg); } }
+    /* Before → after arrow keeps pointing. */
+    .arrow { animation: point 1.6s ease-in-out infinite; }
+    @keyframes point { 50% { transform: translateX(-5px); } }
+    /* Steps: the ring around the current number turns. */
+    .ring::after { animation: turn 6s linear infinite; }
+    .step.now .ring::after { border-top-color: rgba(255,255,255,.9); border-left-color: rgba(255,255,255,.35); animation-duration: 1.4s; }
+    @keyframes turn { to { transform: rotate(360deg); } }
+    /* Things further down slide in when you reach them. */
+    .reveal { opacity: 0; transform: translateY(22px) scale(.98); transition: opacity .7s var(--ease), transform .8s var(--spring); }
+    .reveal.in { opacity: 1; transform: none; }
+    .step.reveal:nth-child(2) { transition-delay: .07s; } .step.reveal:nth-child(3) { transition-delay: .14s; } .step.reveal:nth-child(4) { transition-delay: .21s; } .step.reveal:nth-child(5) { transition-delay: .28s; }
+    details.reveal:nth-child(2) { transition-delay: .06s; } details.reveal:nth-child(3) { transition-delay: .12s; } details.reveal:nth-child(4) { transition-delay: .18s; } details.reveal:nth-child(5) { transition-delay: .24s; }
+    /* Answers open smoothly. */
+    details[open] p { animation: open .45s var(--ease) both; }
+    @keyframes open { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    summary { transition: transform .4s var(--spring); }
+    summary:active { transform: scale(.98); }
+    /* App card: the arrow nudges, the picture floats. */
+    .app svg { animation: nudgeL 1.8s ease-in-out infinite; }
+    @keyframes nudgeL { 50% { transform: translateX(-4px); } }
+    .app img, .shead img { animation: floaty 4.5s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } }
     @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
   </style>
 </head>
@@ -263,7 +319,7 @@
       <div><b>تطبيقنا LuKaMusic</b><span>app.lukahere.com</span></div>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
     </a>
-    <footer>LuKa®</footer>
+    <footer>LuKa</footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -330,10 +386,17 @@
       const codecName = (c) => (c === 'avc1' || c === 'avc3') ? 'H.264' : (c === 'hvc1' || c === 'hev1') ? 'HEVC' : c;
       const res = (v) => { const s = Math.min(v.width, v.height); return s >= 2100 ? '4K' : s >= 1400 ? '2K' : s >= 1000 ? '1080p' : s >= 700 ? '720p' : s + 'p'; };
 
+      // Numbers count up instead of just appearing.
+      function count(el, to) {
+        const start = performance.now(), len = 700;
+        const tick = (t) => { const k = Math.min(1, (t - start) / len), e = 1 - Math.pow(1 - k, 3); el.textContent = fmtNum(to * e); if (k < 1) requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      }
+
       function renderSteps() {
         $('stepsTitle').textContent = os === 'pc' ? 'الطريقة من الكمبيوتر' : 'الطريقة من جوالك';
         $('stepList').innerHTML = steps[os].map((s, i) =>
-          '<div class="step' + (i + 1 === step ? ' now' : i + 1 < step ? ' ok' : '') + '"><span class="ring">' + (i + 1) + '</span><div><h3>' + s[0] + (s[2] ? '<span class="tag">' + s[2] + '</span>' : '') + '</h3><p>' + s[1] + '</p></div></div>'
+          '<div class="step reveal in' + (i + 1 === step ? ' now' : i + 1 < step ? ' ok' : '') + '"><span class="ring">' + (i + 1) + '</span><div><h3>' + s[0] + (s[2] ? '<span class="tag">' + s[2] + '</span>' : '') + '</h3><p>' + s[1] + '</p></div></div>'
         ).join('');
       }
       function setStep(n) { step = n; renderSteps(); }
@@ -373,7 +436,7 @@
         const i = scan.info;
         if (i.video) {
           $('bDur').textContent = fmtDur(i.video.seconds);
-          $('bFrames').textContent = fmtNum(i.video.fps * i.video.seconds);
+          count($('bFrames'), i.video.fps * i.video.seconds);
           $('specline').textContent = res(i.video) + ' · ' + Math.round(i.video.fps) + ' fps · ' + codecName(i.video.codec) + (i.audio ? ' · AAC' : '') + ' · ' + (i.fileSize / 1e6).toFixed(1) + ' MB';
         }
         $('msgs').replaceChildren();
@@ -383,7 +446,7 @@
         try { out = LukaHD.build(file, scan); }
         catch (e) { $('msgs').append(msg(words[e && e.message] || words.broken, 'bad')); return; }
         $('aDur').textContent = $('bDur').textContent;
-        $('aFrames').textContent = $('bFrames').textContent;
+        count($('aFrames'), i.video.fps * i.video.seconds);
         $('msgs').append(msg('جاهز ✓ ارفعه زي ما هو، وتيك توك بيعرضه بجودته الأصلية.', 'good'));
         i.notes.forEach((n) => { const t = notes[n]; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, 'warn')); });
         const name = (file.name.replace(/\.[^.]+$/, '') || 'video') + '_LuKaHD.mp4';
@@ -426,6 +489,12 @@
       window.addEventListener('deviceorientation', (e) => { if (e.gamma != null && e.beta != null) lean(Math.max(-1, Math.min(1, e.gamma / 40)) / 2, Math.max(-1, Math.min(1, (e.beta - 45) / 40)) / 2); }, { passive: true });
 
       setOs(os);
+
+      const seen = new IntersectionObserver((list) => list.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); seen.unobserve(en.target); } }), { threshold: .15 });
+      document.querySelectorAll('.steps, .faq, details, .app').forEach((el) => { el.classList.add('reveal'); seen.observe(el); });
+      // Steps drawn before they scrolled into view start hidden too, then come in together with their card.
+      const stepsCard = document.querySelector('.steps');
+      new IntersectionObserver((l, o) => l.forEach((en) => { if (en.isIntersecting) { stepsCard.querySelectorAll('.step').forEach((st) => st.classList.add('in')); o.disconnect(); } }), { threshold: .15 }).observe(stepsCard);
     })();
   </script>
 </body>
