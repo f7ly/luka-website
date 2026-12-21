@@ -79,6 +79,7 @@ export async function handleStoryTest(request, env, url) {
   if (key !== gate) return out({ ok: false, why: 'not-found' }, 404);
   const user = (url.searchParams.get('user') || '').trim().replace(/^@/, '');
   if (!/^[A-Za-z0-9._]{1,30}$/.test(user)) return out({ ok: false, why: 'bad-username' }, 400);
+  if (url.searchParams.get('probe') === '1') return out({ ok: true, tokenSet: !!env.APIFY_TOKEN, actor: env.APIFY_STORY_ACTOR || 'data-slayer~instagram-stories-scraper' });
   const provider = discoverStoryProvider(env);
   if (!provider) return out({ ok: false, why: 'no-provider: set APIFY_TOKEN' }, 503);
   let stories;
