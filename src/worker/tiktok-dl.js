@@ -278,6 +278,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
   if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
   if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
+  if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   const link = snapLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let r;
@@ -400,6 +401,26 @@ async function snapStory(env, { user, sid, page: given }) {
       });
     }
     if (!items.length) return fail('tech', 200, 'story items had no media');
+    if (env.__probe3) {
+      // Fetch every video part and read its header: size, length, codec and decoder settings.
+      const rows = [];
+      for (const it of items) {
+        if (it.type !== 'video') { rows.push({ order: it.order, type: 'image' }); continue; }
+        const t = await unsign(env, it.token);
+        const r = await fetch(t.u, { headers: { 'user-agent': DESKTOP_UA, referer: t.r } });
+        const b = new Uint8Array(await r.arrayBuffer());
+        const find = (tag) => { for (let i = 4; i < b.length - 4; i++) if (b[i] === tag.charCodeAt(0) && b[i + 1] === tag.charCodeAt(1) && b[i + 2] === tag.charCodeAt(2) && b[i + 3] === tag.charCodeAt(3)) return i - 4; return -1; };
+        const u32 = (o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+        const mv = find('mvhd'); const ver = mv >= 0 ? b[mv + 8] : 0;
+        const scale = mv >= 0 ? u32(mv + (ver ? 28 : 20)) : 0, dur = mv >= 0 ? (ver ? u32(mv + 36) : u32(mv + 24)) : 0;
+        const sd = find('stsd'); const sdSize = sd >= 0 ? u32(sd) : 0;
+        const stsd = sd >= 0 ? b.slice(sd, sd + sdSize) : new Uint8Array();
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', stsd))).slice(0, 6).map((x) => x.toString(16).padStart(2, '0')).join('');
+        const tk = find('tkhd'); const tv = tk >= 0 ? b[tk + 8] : 0; const wOff = tk + (tv ? 88 : 76);
+        rows.push({ order: it.order, type: 'video', status: r.status, bytes: b.length, seconds: scale ? +(dur / scale).toFixed(3) : 0, codec: sd >= 0 ? String.fromCharCode(...b.slice(sd + 20, sd + 24)) : '', stsd: hash, w: tk >= 0 ? u32(wOff) >>> 16 : 0, h: tk >= 0 ? u32(wOff + 4) >>> 16 : 0 });
+      }
+      return out({ ok: true, probe3: true, rows });
+    }
     if (env.__probe) {
       const t0 = await unsign(env, items[0].token);
       const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
