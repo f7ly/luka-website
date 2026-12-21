@@ -239,16 +239,17 @@ export async function handleIg(request, env, url) {
     const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
     const dec = sid.replace(/%3A/gi, ':');
     const tries = [];
+    const C = { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/' };
     const targets = [
-      ['web_profile_info+full', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/natgeo/' }],
-      ['web_profile_info+decoded', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${dec}; ds_user_id=${dsid}` }],
-      ['accounts/edit (self)', 'https://www.instagram.com/api/v1/accounts/edit/web_form_data/', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}` }]
+      ['topsearch natgeo', 'https://www.instagram.com/web/search/topsearch/?query=natgeo&context=blended', C],
+      ['reels_media natgeo(787132)', 'https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', C],
+      ['user story natgeo (i.ig)', 'https://i.instagram.com/api/v1/feed/user/787132/story/', C]
     ];
     for (const [name, u, h] of targets) {
       try {
         const r = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, accept: '*/*', 'accept-language': 'en-US,en;q=0.9', ...h }, redirect: 'manual' });
         const t = await r.text();
-        tries.push({ name, status: r.status, loc: r.headers.get('location') || '', json: t.trim().startsWith('{'), loggedOut: /not-logged-in|accounts\/login|"require_login"/.test(t), hasUser: /"username"/.test(t), len: t.length });
+        tries.push({ name, status: r.status, json: t.trim().startsWith('{'), loggedOut: /not-logged-in|accounts\/login|"require_login"/.test(t), hasItems: /"items"|"reels_media"|"reel"/.test(t), hasUser: /"username"|"pk"/.test(t), len: t.length, start: t.slice(0, 80) });
       } catch (e) { tries.push({ name, err: String(e && e.message || e) }); }
     }
     return out({ shape: { len: sid.length, prefix: dsid.slice(0, 4), enc: sid.includes('%3A') }, tries });
