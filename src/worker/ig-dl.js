@@ -210,6 +210,12 @@ export async function handleIg(request, env, url) {
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }
   if (url.searchParams.get('probe') === '1') return igProbe(url);
+  if (url.searchParams.get('probe') === '7') {
+    const code = url.searchParams.get('code') || 'DfXO8fYIZVk';
+    const r = await fetch('https://www.instagram.com/p/' + code + '/?__a=1&__d=dis', { redirect: 'manual', headers: { 'user-agent': PHONE_UA, accept: '*/*', 'x-ig-app-id': '936619743392459' } });
+    const t = await r.text();
+    return out({ status: r.status, loc: r.headers.get('location'), len: t.length, json: t.trim().startsWith('{'), has: { video_versions: t.includes('video_versions'), dash: t.includes('video_dash_manifest'), require_login: t.includes('require_login') }, start: t.slice(0, 120) });
+  }
   if (url.searchParams.get('probe') === '3') {
     const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
     const html = await r.text();
