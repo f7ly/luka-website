@@ -605,7 +605,7 @@
       const fmtDur = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       const fmtNum = (n) => Math.round(n).toLocaleString('en-US');
       const codecName = (c) => (c === 'avc1' || c === 'avc3') ? 'H.264' : (c === 'hvc1' || c === 'hev1') ? 'HEVC' : c;
-      const res = (v) => { const s = Math.min(v.width, v.height); return s >= 2100 ? '4K' : s >= 1400 ? '2K' : s >= 1000 ? '1080p' : s >= 700 ? '720p' : s + 'p'; };
+      const res = (v) => { const s = Math.min(v.width, v.height), long = Math.max(v.width, v.height); return s >= 2100 || long >= 3800 ? '4K' : s >= 1400 ? '2K' : s >= 1000 ? '1080p' : s >= 700 ? '720p' : s + 'p'; };
 
       // Numbers count up instead of just appearing.
       function count(el, to) {
