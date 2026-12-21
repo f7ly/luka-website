@@ -419,7 +419,14 @@
     .pics a::after { z-index: 1; width: 22px !important; height: 22px !important; font-size: 13px !important; left: 5px !important; bottom: 5px !important; }
     .pics a .part { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
     .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .pics a .res, .pics a .part { color: #fff; }
+    .pics a .res { color: #fff; }
+    .pics a .part { color: #000; }
+    .pics a.parttile { display: none; }
+    .pics.showparts a.parttile { display: block; }
+    .pics a.joined { box-shadow: 0 0 0 2px #fff; }
+    .pics a .part.whole { left: 6px; right: auto; top: auto; bottom: 46px; color: #000; background: #fff; }
+    .pics a.busy { opacity: .6; pointer-events: none; }
+    .partsBtn { display: block; margin: 10px auto 0; }
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
@@ -553,7 +560,7 @@
       }
       function reset() {
         release(); current = null;
-        $('groups').replaceChildren();
+        $('groups').replaceChildren(); document.querySelectorAll('.partsBtn').forEach((x) => x.remove()); $('pics').classList.remove('showparts');
         $('result').hidden = true; $('form').hidden = false; $('msgs').replaceChildren();
         ['saveVideo', 'saveFiles', 'saveAudio'].forEach((id) => $(id).classList.remove('done', 'busy'));
         $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
@@ -688,109 +695,154 @@
           d.innerHTML = '<h4>صورة البروفايل</h4><img class="pfp" alt="" src="' + fileUrl(p.token, true) + '"><p><bdi dir="ltr">' + p.w + '×' + p.h + ' · ' + (p.format || '') + ' · ' + sizeText(p.bytes) + '</bdi></p><a class="btn btn-glass" href="' + fileUrl(p.token) + '" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل صورة البروفايل</span></a>';
           box.appendChild(d);
         }
-        // Everything in the stories at once.
-        if (j.items && j.items.length > 1) {
-          const d = document.createElement('div'); d.className = 'group';
-          const n = j.items.length, v = j.items.filter((x) => x.type === 'video').length;
-          d.innerHTML = '<h4>' + (j.stories > 1 ? j.stories + ' ستوريات · ' : '') + n + ' عناصر</h4><p>' + (v ? v + ' فيديو' : '') + (v && n - v ? ' و' : '') + (n - v ? (n - v) + ' صورة' : '') + '، كلها بملفاتها الأصلية.</p><a class="btn btn-glass" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الكل</span></a>';
-          const btn = d.querySelector('.btn'), label = btn.querySelector('span');
-          let files = null, busyAll = false;
-          btn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            if (files) return saveFiles(files, btn, label, 'تم ✓');
-            if (busyAll) return; busyAll = true; btn.classList.add('busy');
-            const got = []; let missing = 0;
-            for (let k = 0; k < j.items.length; k++) {
-              label.textContent = 'نجيب ' + (k + 1) + ' من ' + n + '…';
-              const it = j.items[k];
-              try { const r = await fetch(fileUrl(it.token)); if (!r.ok) throw 0; const b = await r.blob(); got.push(new File([b], 'snap_' + (j.author || 'story') + '_' + String(k + 1).padStart(2, '0') + (it.type === 'video' ? '.mp4' : '.jpg'), { type: b.type || (it.type === 'video' ? 'video/mp4' : 'image/jpeg') })); }
-              catch (err) { missing++; }
-            }
-            busyAll = false; btn.classList.remove('busy');
-            if (!got.length) { label.textContent = 'تحميل الكل'; $('msgs').replaceChildren(msg('ما قدرنا نجيب الملفات من سناب. جرّب بعد شوي.', 'bad')); return; }
-            if (missing) $('msgs').replaceChildren(msg('جبنا ' + got.length + ' من ' + n + '. ' + missing + ' ما قدرنا نجيبها من سناب.', 'warn'));
-            files = got;
-            label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الكل';
-            saveFiles(files, btn, label, 'تم ✓ (' + got.length + ')');
-          });
-          box.appendChild(d);
+      }
+
+      // ---- Joining: the site's server first (same files, no re-encoding), the browser as fallback ----
+      async function joinParts(token, parts, onStep) {
+        if (token) {
+          onStep && onStep('نجمع ' + parts.length + ' أجزاء…');
+          const r = await fetch('/api/dl/snap/merge?t=' + encodeURIComponent(token));
+          if (r.ok) return { blob: await r.blob(), seconds: Number(r.headers.get('x-merge-seconds')) || 0, size: r.headers.get('x-merge-size') || '' };
+          const j2 = await r.json().catch(() => ({}));
+          if (j2.code === 'part') throw Object.assign(new Error('part'), { part: Number((String(j2.why || '').match(/part (\d+)/) || [])[1]) || '?' });
+          if (j2.code === 'mismatch') throw Object.assign(new Error('mismatch'), { code: 'mismatch' });
         }
+        await ensureMerge();
+        const bufs = [];
+        for (let k = 0; k < parts.length; k++) {
+          onStep && onStep('نجيب الجزء ' + (k + 1) + ' من ' + parts.length + '…');
+          const r = await fetch(fileUrl(parts[k].token));
+          if (!r.ok) throw Object.assign(new Error('part'), { part: k + 1 });
+          bufs.push(await r.arrayBuffer());
+        }
+        onStep && onStep('نجمع الأجزاء…');
+        const out = await LukaMerge.merge(bufs);
+        return { blob: out.blob, seconds: out.seconds, size: out.w + 'x' + out.h };
       }
+      const joinError = (err) => err && err.part ? 'الجزء ' + err.part + ' ما قدرنا نجيبه من سناب، فما سوينا الفيديو عشان ما يطلع ناقص.'
+        : err && err.code === 'mismatch' ? 'الأجزاء مختلفة في طريقة تصويرها، وجمعها يحتاج ضغط. عشان ما تنقص الجودة، حمّلها منفصلة.'
+        : 'ما قدرنا نجمع الأجزاء. حمّلها منفصلة.';
+
+      // The story, in order: split videos shown as ONE joined video; every other snap as it is.
+      let entries = [];
       function showGroups(items, serverGroups) {
-        const box = $('groups'); box.replaceChildren();
+        const box = $('groups'); box.replaceChildren(); document.querySelectorAll('.partsBtn').forEach((x) => x.remove()); $('pics').classList.remove('showparts');
         extras(current);
-        // Real lengths read from each part on the server.
-        // Real details read from each file on the server: no guessing, no "HD" label.
+        const j = current, pics = $('pics');
+        const byOrder = (o) => items.find((x) => x.order === o);
+        const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : [];
+        const tokens = j.groupTokens || [];
+        const inGroup = new Map(); groups.forEach((g, gi) => g.forEach((v, k) => inGroup.set(v.order, { gi, k })));
+        const tiles = Array.from(pics.children);
+        const label = (hd) => (hd && hd.w && hd.h ? hd.w + '×' + hd.h + '\n' : '') + (hd && hd.bytes ? sizeText(hd.bytes) : '');
+        entries = [];
         items.forEach((it, i) => {
-          const a = $('pics').children[i], hd = it.head;
-          if (!a || !hd || !hd.ok) return;
+          const a = tiles[i];
+          if (!a) return;
+          const hd = it.head;
           const tag = a.querySelector('.res');
-          if (tag && it.type === 'video' && hd.seconds) tag.textContent = '▶\uFE0E ' + fmt(hd.seconds);
-          const m = document.createElement('span'); m.className = 'dims';
-          m.textContent = (hd.w && hd.h ? hd.w + '×' + hd.h + '\n' : '') + (hd.bytes ? (hd.bytes / 1e6 >= 1 ? (hd.bytes / 1e6).toFixed(1) + ' MB' : Math.round(hd.bytes / 1e3) + ' KB') : '');
-          if (m.textContent) a.appendChild(m);
-          a.title = (it.type === 'video' ? 'فيديو ' + (hd.codec || '') : 'صورة ' + (hd.format || '')) + ' · ' + m.textContent.replace('\n', ' · ');
-        });
-        const byOrder = (o) => { const i = items.findIndex((x) => x.order === o); return i < 0 ? null : { ...items[i], i }; };
-        const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : findGroups(items);
-        const tokens = (current && current.groupTokens) || [];
-        groups.forEach((g, gi) => {
-          g.forEach((v, k) => { const a = $('pics').children[v.i]; if (a) { const b = document.createElement('span'); b.className = 'part'; b.textContent = 'جزء ' + (k + 1) + '/' + g.length; a.appendChild(b); } });
-          const d = document.createElement('div'); d.className = 'group';
-          const secs = g.reduce((t, v) => t + ((v.head && v.head.seconds) || 0), 0);
-          d.innerHTML = '<h4>فيديو من ' + g.length + ' أجزاء' + (secs ? ' · <bdi dir="ltr">' + fmt(secs) + '</bdi>' : '') + '</h4><p>نجمعها بالترتيب في فيديو واحد، بنفس الجودة والصوت بدون أي ضغط. والأجزاء موجودة تحت لو تبيها منفصلة.</p>'
-            + '<a class="btn btn-white" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الفيديو كامل</span></a>';
-          const btn = d.querySelector('.btn'), label = btn.querySelector('span');
-          let file = null, busyJoin = false;
-          btn.addEventListener('click', async (e) => {
+          if (tag && it.type === 'video' && hd && hd.ok && hd.seconds) tag.textContent = '▶\uFE0E ' + fmt(hd.seconds);
+          if (hd && hd.ok) { const m = document.createElement('span'); m.className = 'dims'; m.textContent = label(hd); a.appendChild(m); }
+          const at = inGroup.get(it.order);
+          if (!at) { entries.push({ type: it.type, single: it }); return; }
+          // a part: keep it (shown under «الأجزاء منفصلة») and put one joined tile in the first part's place
+          a.classList.add('parttile');
+          const pb = document.createElement('span'); pb.className = 'part'; pb.textContent = 'جزء ' + (at.k + 1) + '/' + groups[at.gi].length; a.appendChild(pb);
+          if (at.k !== 0) return;
+          const g = groups[at.gi];
+          const secs = g.reduce((t, v) => t + ((v.head && v.head.seconds) || 0), 0), bytes = g.reduce((t, v) => t + ((v.head && v.head.bytes) || 0), 0);
+          const t = document.createElement('a'); t.href = '#'; t.className = 'video joined';
+          t.innerHTML = (it.preview ? '<img loading="lazy" src="' + fileUrl(it.preview, true) + '" alt="">' : '') + '<span class="res">▶\uFE0E ' + fmt(secs) + '</span><span class="part whole">كامل · ' + g.length + ' أجزاء</span><span class="dims">' + label({ w: hd && hd.w, h: hd && hd.h, bytes }) + '</span>';
+          const entry = { type: 'video', group: g, token: tokens[at.gi], file: null, tile: t };
+          t.addEventListener('click', async (e) => {
             e.preventDefault();
-            if (file) return saveJoined(file, btn, label);
-            if (busyJoin) return; busyJoin = true; btn.classList.add('busy');
+            if (t.classList.contains('busy')) return;
             try {
-              // First choice: joined on the site's server (same files, no re-encoding).
-              if (tokens[gi]) {
-                label.textContent = 'نجمع ' + g.length + ' أجزاء…';
-                const r = await fetch('/api/dl/snap/merge?t=' + encodeURIComponent(tokens[gi]));
-                if (r.ok) {
-                  const blob = await r.blob();
-                  file = new File([blob], 'snap_' + (current.author || 'story') + '_' + g.length + 'parts.mp4', { type: 'video/mp4' });
-                  const secs = Number(r.headers.get('x-merge-seconds')) || 0, size = r.headers.get('x-merge-size') || '';
-                  d.querySelector('p').innerHTML = 'جاهز: ' + (r.headers.get('x-merge-parts') || g.length) + ' أجزاء · <bdi dir="ltr">' + fmt(secs) + ' · ' + size.replace('x', '×') + ' · ' + (r.headers.get('x-merge-codec') || '') + ' · ' + (file.size / 1e6).toFixed(1) + ' MB</bdi>';
-                  label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الفيديو كامل';
-                  busyJoin = false; btn.classList.remove('busy');
-                  return saveJoined(file, btn, label);
-                }
-                const j2 = await r.json().catch(() => ({}));
-                if (j2.code === 'part') throw Object.assign(new Error('part'), { part: Number((String(j2.why || '').match(/part (\d+)/) || [])[1]) || '?' });
-                if (j2.code === 'mismatch') throw Object.assign(new Error('mismatch'), { code: 'mismatch' });
-                // too big for the server (or it failed): join here in the browser instead.
+              if (!entry.file) {
+                t.classList.add('busy'); toast('نجمع ' + g.length + ' أجزاء في فيديو واحد…');
+                const r = await joinParts(entry.token, g);
+                entry.file = new File([r.blob], 'snap_' + (j.author || 'story') + '_' + g[0].order + '.mp4', { type: 'video/mp4' });
+                t.classList.remove('busy');
+                if (os === 'apple') { toast('جاهز · اضغط عليه مرة ثانية للحفظ'); return; }
               }
-              await ensureMerge();
-              const bufs = [];
-              for (let k = 0; k < g.length; k++) {
-                label.textContent = 'نجيب الجزء ' + (k + 1) + ' من ' + g.length + '…';
-                const r = await fetch(fileUrl(g[k].token));
-                if (!r.ok) throw Object.assign(new Error('part'), { part: k + 1 });
-                bufs.push(await r.arrayBuffer());
-              }
-              label.textContent = 'نجمع الأجزاء…';
-              const out = await LukaMerge.merge(bufs);
-              file = new File([out.blob], 'snap_' + (current.author || 'story') + '_' + g.length + 'parts.mp4', { type: 'video/mp4' });
-              d.querySelector('p').innerHTML = 'جاهز: ' + out.parts + ' أجزاء · <bdi dir="ltr">' + fmt(out.seconds) + ' · ' + out.w + '×' + out.h + ' · ' + out.codec + ' · ' + (file.size / 1e6).toFixed(1) + ' MB</bdi>';
-              label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الفيديو كامل';
-              saveJoined(file, btn, label);
-            } catch (err) {
-              const why = err && err.part ? 'الجزء ' + err.part + ' ما قدرنا نجيبه من سناب، فما سوينا الفيديو عشان ما يطلع ناقص. حمّل الأجزاء منفصلة.'
-                : err && err.code === 'mismatch' ? 'الأجزاء مختلفة في طريقة تصويرها، وجمعها يحتاج ضغط. عشان ما تنقص الجودة، حمّلها منفصلة.'
-                : 'ما قدرنا نجمع الأجزاء. حمّلها منفصلة من تحت.';
-              $('msgs').replaceChildren(msg(why, 'bad'));
-              label.textContent = 'تحميل الفيديو كامل';
-            }
-            busyJoin = false; btn.classList.remove('busy');
+              saveFiles([entry.file], t, { set textContent(v) {} }, '');
+            } catch (err) { t.classList.remove('busy'); $('msgs').replaceChildren(msg(joinError(err), 'bad')); }
           });
-          box.appendChild(d);
+          a.before(t);
+          entries.push(entry);
         });
+        // separate parts, on request
+        if (groups.length) {
+          const n = groups.reduce((t, g) => t + g.length, 0);
+          const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'again partsBtn'; sw.textContent = 'عرض الأجزاء منفصلة (' + n + ')';
+          sw.addEventListener('click', () => { const on = pics.classList.toggle('showparts'); sw.textContent = on ? 'إخفاء الأجزاء' : 'عرض الأجزاء منفصلة (' + n + ')'; });
+          pics.after(sw);
+        }
+        storyCard(j, items);
+        allCard(j);
       }
+
+      // The whole story as one video (only when every video in it has the same format).
+      function storyCard(j, items) {
+        const info = j.storyInfo;
+        if (!info || info.videos < 2) return;
+        const d = document.createElement('div'); d.className = 'group';
+        if (!info.joinable) {
+          d.innerHTML = '<h4>الستوري كامل في فيديو واحد</h4><p>مقاطع هالستوري مصوّرة بإعدادات مختلفة، وجمعها كلها في فيديو واحد يحتاج ضغط يقلل الجودة. المقاطع المقسومة مجموعة لك تحت، كل واحد في فيديو كامل.</p>';
+          $('groups').appendChild(d); return;
+        }
+        const vids = items.filter((x) => x.type === 'video');
+        d.innerHTML = '<h4>الستوري كامل في فيديو واحد · <bdi dir="ltr">' + fmt(info.seconds) + '</bdi></h4><p>' + vids.length + ' مقاطع بالترتيب، بنفس الجودة والصوت بدون ضغط.' + (items.length > vids.length ? ' الصور تتحمل لحالها.' : '') + '</p><a class="btn btn-white" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الستوري كامل</span></a>';
+        const btn = d.querySelector('.btn'), lab = btn.querySelector('span');
+        let file = null, busy2 = false;
+        btn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          if (file) return saveFiles([file], btn, lab, 'تم الحفظ ✓');
+          if (busy2) return; busy2 = true; btn.classList.add('busy');
+          try {
+            const r = await joinParts(j.storyToken, vids, (t) => { lab.textContent = t; });
+            file = new File([r.blob], 'snap_' + (j.author || 'story') + '_story.mp4', { type: 'video/mp4' });
+            d.querySelector('p').innerHTML = 'جاهز: ' + vids.length + ' مقاطع · <bdi dir="ltr">' + fmt(r.seconds) + ' · ' + r.size.replace('x', '×') + ' · ' + sizeText(file.size) + '</bdi>';
+            lab.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الستوري كامل';
+            if (os !== 'apple') saveFiles([file], btn, lab, 'تم التحميل ✓');
+          } catch (err) { lab.textContent = 'تحميل الستوري كامل'; $('msgs').replaceChildren(msg(joinError(err), 'bad')); }
+          busy2 = false; btn.classList.remove('busy');
+        });
+        $('groups').appendChild(d);
+      }
+
+      // Everything, in order: joined videos as one file each, and every other snap.
+      function allCard(j) {
+        if (!entries.length || entries.length < 2) return;
+        const d = document.createElement('div'); d.className = 'group';
+        const v = entries.filter((x) => x.type === 'video').length, n = entries.length;
+        d.innerHTML = '<h4>' + (j.stories > 1 ? j.stories + ' ستوريات · ' : '') + n + ' عناصر</h4><p>' + (v ? v + ' فيديو' : '') + (v && n - v ? ' و' : '') + (n - v ? (n - v) + ' صورة' : '') + ' بالترتيب، والفيديو المقسوم مجموع.</p><a class="btn btn-glass" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الكل</span></a>';
+        const btn = d.querySelector('.btn'), lab = btn.querySelector('span');
+        let files = null, busyAll = false;
+        btn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          if (files) return saveFiles(files, btn, lab, 'تم ✓');
+          if (busyAll) return; busyAll = true; btn.classList.add('busy');
+          const got = []; const missing = [];
+          for (let k = 0; k < entries.length; k++) {
+            const en = entries[k];
+            lab.textContent = 'نجهّز ' + (k + 1) + ' من ' + n + '…';
+            const name = 'snap_' + (j.author || 'story') + '_' + String(k + 1).padStart(2, '0') + (en.type === 'video' ? '.mp4' : '.jpg');
+            try {
+              if (en.group) { if (!en.file) { const r = await joinParts(en.token, en.group); en.file = new File([r.blob], name, { type: 'video/mp4' }); } got.push(en.file); }
+              else { const r = await fetch(fileUrl(en.single.token)); if (!r.ok) throw 0; const b = await r.blob(); got.push(new File([b], name, { type: b.type || (en.type === 'video' ? 'video/mp4' : 'image/jpeg') })); }
+            } catch (err) { missing.push(k + 1); }
+          }
+          busyAll = false; btn.classList.remove('busy');
+          if (!got.length) { lab.textContent = 'تحميل الكل'; $('msgs').replaceChildren(msg('ما قدرنا نجيب الملفات من سناب. جرّب بعد شوي.', 'bad')); return; }
+          if (missing.length) $('msgs').replaceChildren(msg('جهّزنا ' + got.length + ' من ' + n + '. ما قدرنا نجيب: ' + missing.join('، ') + '.', 'warn'));
+          files = got;
+          lab.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الكل';
+          if (os !== 'apple') saveFiles(files, btn, lab, 'تم ✓ (' + got.length + ')');
+        });
+        $('groups').appendChild(d);
+      }
+
       async function saveJoined(file, btn, label) {
         if (os === 'apple' && navigator.canShare && navigator.canShare({ files: [file] })) {
           toast('من القائمة اختر «حفظ الفيديو» أو «حفظ في الملفات»');

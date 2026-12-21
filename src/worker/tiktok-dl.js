@@ -566,6 +566,11 @@ async function snapStory(env, { user, sid, page: given }) {
       catch (e) { it.head = { ok: false, error: String(e && e.message) }; }
     }));
     const groups = storyGroups(items);
+    // The whole story as one video: only when every video in it has the same format (no re-encoding).
+    const vids = items.filter((x) => x.type === 'video' && x.head && x.head.ok);
+    const sameAll = vids.length > 1 && vids.length === items.filter((x) => x.type === 'video').length && vids.every((v) => v.head.cfg === vids[0].head.cfg && v.head.codec === vids[0].head.codec && v.head.w === vids[0].head.w && v.head.h === vids[0].head.h);
+    const storyToken = sameAll ? await sign(env, { parts: vids.map((v) => v.src), r: 'https://www.snapchat.com/', n: safeName('snap ' + user + ' story') + '.mp4', bytes: vids.reduce((t, v) => t + (v.head.bytes || 0), 0) }) : '';
+    const storyInfo = { videos: items.filter((x) => x.type === 'video').length, joinable: sameAll, seconds: +vids.reduce((t, v) => t + (v.head.seconds || 0), 0).toFixed(3) };
     const groupTokens = await Promise.all(groups.map((g) => sign(env, { parts: g.map((o) => { const it = items.find((x) => x.order === o); return it.src; }), r: 'https://www.snapchat.com/', n: safeName('snap ' + user + ' ' + g.join('-')) + '.mp4', bytes: g.reduce((t, o) => t + ((items.find((x) => x.order === o).head || {}).bytes || 0), 0) })));
     if (env.__probe) {
       const t0 = await unsign(env, items[0].token);
@@ -577,7 +582,7 @@ async function snapStory(env, { user, sid, page: given }) {
     if (env.__debug5) return out({ ok: false, debug: true, profile });
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
     items.forEach((x) => { delete x.src; });
-    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, exact: !!own, linkMissing, profile, stories: chosen.length });
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, storyToken, storyInfo, exact: !!own, linkMissing, profile, stories: chosen.length });
   }
 
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.
