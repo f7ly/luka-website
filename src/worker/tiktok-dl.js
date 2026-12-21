@@ -229,10 +229,17 @@ function snapLink(raw) {
   try { const u = new URL(s); return /(^|\.)snapchat\.com$/i.test(u.hostname) ? u : null; } catch { return null; }
 }
 const spotId = (u) => { const m = u.pathname.match(/\/spotlight\/([A-Za-z0-9_-]{6,})/); return m ? m[1] : null; };
+// Public profile story: /add/<user>[/<snapId>] or /@<user>[/…]
+const storyOf = (u) => {
+  const m = u.pathname.match(/^\/(?:add|@)\/?([A-Za-z0-9._-]{2,30})(?:\/([A-Za-z0-9_-]{6,}))?/);
+  return m ? { user: m[1], sid: m[2] || null } : null;
+};
 
 async function snapResolve(u) {
   let id = spotId(u);
   if (id) return { id };
+  const st0 = storyOf(u);
+  if (st0) return { story: st0 };
   // Share links: t.snapchat.com/… or snapchat.com/t/… lead to the real page.
   if (!/^t\.snapchat\.com$/i.test(u.hostname) && !/^\/t\//.test(u.pathname)) return { id: null, story: true, to: u.pathname };
   // Share links answer phones; try as a phone first, then as a computer, and on both share hosts.
@@ -246,9 +253,11 @@ async function snapResolve(u) {
   const final = new URL(res.url || u.toString());
   id = spotId(final);
   if (id) return { id };
+  const st1 = storyOf(final);
+  if (st1) return { story: st1 };
   const html = await res.text().catch(() => '');
   const og = (html.match(/property="og:url" content="([^"]+)"/) || html.match(/rel="canonical" href="([^"]+)"/) || [])[1] || '';
-  if (og) { try { const o = new URL(og.replace(/&amp;/g, '&')); const oid = spotId(o); if (oid) return { id: oid }; } catch {} }
+  if (og) { try { const o = new URL(og.replace(/&amp;/g, '&')); const oid = spotId(o); if (oid) return { id: oid }; const so = storyOf(o); if (so) return { story: so }; } catch {} }
   const m = html.match(/snapchat\.com\/spotlight\/([A-Za-z0-9_-]{6,})/) || html.match(/"\/spotlight\/([A-Za-z0-9_-]{6,})/);
   if (m) return { id: m[1] };
   const p = final.pathname;
@@ -270,6 +279,7 @@ async function handleSnap(request, env, url) {
   if (!link) return fail('link');
   let r;
   try { r = await snapResolve(link); } catch { r = { id: null }; }
+  if (r.story && typeof r.story === 'object') return snapStory(env, r.story);
   if (!r.id) return fail(r.story ? 'spotonly' : 'link', 200, r.to || '');
   const why = [];
   const res = await fetch('https://www.snapchat.com/spotlight/' + r.id, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
@@ -305,4 +315,38 @@ async function handleSnap(request, env, url) {
     video: { w: Number(meta && meta.width) || 0, h: Number(meta && meta.height) || 0, bitrate: 0, size: 0, codec: '', token: await tok(video, base + '.mp4', 'video/mp4') },
     audio: null, images: []
   });
+}
+
+// Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
+async function snapStory(env, { user, sid }) {
+  const why = [];
+  const page = 'https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : '');
+  const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+  why.push('profile ' + res.status);
+  if (!res.ok) return fail('notpublic', 200, why.join(' | '));
+  const html = await res.text();
+  const nd = html.match(/<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
+  if (!nd) return fail('notfound', 200, 'no data');
+  let data; try { data = JSON.parse(nd[1]); } catch { return fail('notfound', 200, 'bad json'); }
+  const pp = data?.props?.pageProps || {};
+  let list = pp.story?.snapList || [];
+  if (!list.length) return fail('nostory', 200, why.join(' | '));
+  if (sid) { const one = list.filter((x) => x?.snapId?.value === sid); if (one.length) list = one; }
+  const name = pp.userProfile?.publicProfileInfo?.title || pp.userProfile?.userInfo?.displayName || user;
+  const items = [];
+  for (const [i, x] of list.slice(0, 60).entries()) {
+    const media = x?.snapUrls?.mediaUrl;
+    if (!media) continue;
+    const photo = x.snapMediaType === 0;
+    const ts = x?.timestampInSec?.value || '';
+    const base = safeName('snap ' + user + ' ' + (ts || i + 1)) || 'snap';
+    const preview = photo ? media : (x?.snapUrls?.mediaPreviewUrl?.value || '');
+    items.push({
+      type: photo ? 'image' : 'video',
+      token: await sign(env, { u: media, c: '', r: 'https://www.snapchat.com/', n: base + (photo ? '.jpg' : '.mp4'), t: photo ? 'image/jpeg' : 'video/mp4' }),
+      preview: preview ? await sign(env, { u: preview, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }) : ''
+    });
+  }
+  if (!items.length) return fail('nostory', 200, 'empty');
+  return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: name, desc: '', cover: items[0].preview || (items[0].type === 'image' ? items[0].token : ''), seconds: 0, video: null, audio: null, images: [], items });
 }

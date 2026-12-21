@@ -406,6 +406,7 @@
     .pics a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.06); }
     .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
+    .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
@@ -420,14 +421,14 @@
       <div class="names"><b>لوكا</b><span>LuKa</span></div>
     </header>
 
-    <h1><span>حمّل مقطع سناب</span><em>بجودته الأصلية</em></h1>
+    <h1><span>حمّل من سناب</span><em>بجودته الأصلية</em></h1>
     <div class="facts glass">
       <div class="fact"><b>HD</b><span>أعلى نسخة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
       <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
-    <p class="lead">الصق رابط المقطع،<br>ونجيب لك أعلى نسخة محفوظة له في سناب.</p>
+    <p class="lead">الصق رابط المقطع أو الستوري العام،<br>ونجيب لك أعلى نسخة محفوظة له في سناب.</p>
 
     <main class="card glass" id="card">
       <form class="paste" id="form" autocomplete="off">
@@ -470,6 +471,7 @@
     <section class="faq glass">
       <details><summary>وش يعني بجودته الأصلية؟</summary><p>سناب يحفظ لكل مقطع نسخة أصلية، ويعرض لك في التطبيق نسخة مضغوطة. الأداة تجيب أعلى نسخة عنده، وجودتها تكون على حسب ما رفعها صاحب المقطع.</p></details>
       <details><summary>ينحفظ المقطع عندكم؟</summary><p>لا. المقطع يمر من الموقع لجوالك على طول، وما ينحفظ عندنا ولا شي.</p></details>
+      <details><summary>أي ستوري أقدر أحمّل؟</summary><p>الستوري العام بس، يعني ستوري الحسابات العامة اللي سناب يعرضه على موقعه لأي أحد بدون تسجيل دخول. ستوري الأصدقاء والحسابات الخاصة ما يوصله أحد.</p></details>
       <details><summary>ليش أحياناً ما يجيب المقطع؟</summary><p>لو المقطع انحذف أو صاحبه مخليه خاص، ما نقدر نوصله. جرّب مرة ثانية بعد شوي.</p></details>
       </section>
 
@@ -492,7 +494,9 @@
       const words = {
         link: 'الرابط هذا مو رابط مقطع سناب. انسخه من زر «مشاركة» ← «نسخ الرابط».',
         other: 'هذا رابط تيك توك. حمّله من قسم تيك توك: lukahere.com/dl',
-        spotonly: 'الرابط هذا ما يودّي لمقطع نقدر نحمّله. انسخ رابط المقطع نفسه من زر «مشاركة».',
+        spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
+        notpublic: 'الحساب هذا مو عام، أو سناب ما يعرض ستوريه على الويب. نحمّل بس اللي سناب يعرضه لأي أحد.',
+        nostory: 'ما عنده ستوري عام منشور الحين.',
         notfound: 'ما قدرنا نوصل للمقطع. يمكن الحساب خاص أو المقطع انحذف. جرّب مرة ثانية بعد شوي.',
         net: 'النت فيه مشكلة. تأكد منه وجرّب مرة ثانية.',
         expired: 'الرابط انتهى. اضغط «جيب المقطع» من جديد.'
@@ -500,7 +504,7 @@
 
       // Steps
       const steps = [
-        ['انسخ الرابط', 'افتح المقطع في سناب، واضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
+        ['انسخ الرابط', 'افتح المقطع أو الستوري في سناب، واضغط <b>مشاركة</b> أو <b>…</b> ← <b>نسخ الرابط</b>.'],
         ['الصقه هنا', 'اضغط <b>لصق</b>، وبعدها <b>جيب المقطع</b>.'],
         ['حمّله', os === 'apple' ? 'اختر <b>حفظ في ألبوم الكاميرا</b> أو <b>حفظ في الملفات</b>.' : 'اضغط <b>تحميل المقطع</b>، وينزل في التنزيلات.']
       ];
@@ -588,6 +592,7 @@
         $('spec').innerHTML = spec.join('');
 
         const vid = !!v;
+        if (j.items && j.items.length) { $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true; }
         $('saveVideo').hidden = !vid;
         $('saveVideo').href = vid ? fileUrl(v.token) : '#';
         $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
@@ -596,6 +601,22 @@
         $('saveAudio').hidden = !j.audio;
         $('saveAudio').href = j.audio ? fileUrl(j.audio.token) : '#';
         $('toHd').hidden = !vid;
+        // A story: every snap in it, each with its own preview and download.
+        if (j.items && j.items.length) {
+          $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true;
+          $('spec').innerHTML = '<span class="top">ستوري</span><span>' + j.items.length + (j.items.length > 1 ? ' سنابات' : ' سناب') + '</span>';
+          $('desc').textContent = j.authorName && j.authorName !== j.author ? j.authorName : '';
+          j.images = [];
+          $('pics').innerHTML = j.items.map((it, i) => '<a href="' + fileUrl(it.token) + '" download class="' + it.type + '" aria-label="' + (it.type === 'video' ? 'فيديو ' : 'صورة ') + (i + 1) + '">'
+            + (it.preview ? '<img loading="lazy" src="' + fileUrl(it.preview, true) + '" alt="">' : (it.type === 'video' ? '<video muted playsinline preload="metadata" src="' + fileUrl(it.token, true) + '#t=0.1"></video>' : ''))
+            + '<span class="res">' + (it.type === 'video' ? '▶ فيديو' : 'صورة') + '</span></a>').join('');
+          $('pics').hidden = false;
+          $('saveHint').textContent = 'اضغط على أي سناب عشان تحمّله بجودته الأصلية.';
+          $('toHd').hidden = !j.items.some((x) => x.type === 'video');
+          setStep(3);
+          dropTimer = setTimeout(release, 300000);
+          return;
+        }
         $('pics').hidden = !j.images.length;
         j.images = j.images.map((im) => (typeof im === 'string' ? { token: im } : im));
         $('pics').innerHTML = j.images.map((im, i) => '<a href="' + fileUrl(im.token) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(im.token, true) + '" alt="">' + (im.w ? '<span class="res">' + im.w + '×' + im.h + '</span>' : '') + '</a>').join('');
