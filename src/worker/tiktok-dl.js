@@ -325,10 +325,46 @@ async function snapStory(env, { user, sid }) {
   why.push('profile ' + res.status);
   if (!res.ok) return fail('notpublic', 200, why.join(' | '));
   const html = await res.text();
-  const nd = html.match(/<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
-  if (!nd) return fail('notfound', 200, 'no data');
-  let data; try { data = JSON.parse(nd[1]); } catch { return fail('notfound', 200, 'bad json'); }
-  const pp = data?.props?.pageProps || {};
+  // The story sits in one of the page's JSON blocks; find the object that holds a snapList.
+  const findList = (o, d = 0) => {
+    if (!o || typeof o !== 'object' || d > 14) return null;
+    if (Array.isArray(o.snapList) && o.snapList.length && o.snapList[0] && o.snapList[0].snapUrls) return o;
+    for (const k of Object.keys(o)) { const r = findList(o[k], d + 1); if (r) return r; }
+    return null;
+  };
+  const findProfile = (o, d = 0) => {
+    if (!o || typeof o !== 'object' || d > 14) return null;
+    if (o.publicProfileInfo || (o.userInfo && o.userInfo.displayName)) return o;
+    for (const k of Object.keys(o)) { const r = findProfile(o[k], d + 1); if (r) return r; }
+    return null;
+  };
+  let storyObj = null, prof = null, blocks = 0;
+  for (const m of html.matchAll(/<script[^>]*type="application\/(?:ld\+)?json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    blocks++;
+    let j; try { j = JSON.parse(m[1]); } catch { continue; }
+    // Prefer the open story over saved highlights: look under a "story" key first.
+    storyObj = storyObj || (j && findList(j?.props?.pageProps?.story || null)) || null;
+    if (!storyObj) { const any = findList(j); if (any && !/highlight/i.test(JSON.stringify(Object.keys(any)).slice(0, 200))) storyObj = any; }
+    prof = prof || findProfile(j);
+  }
+  // Pages built with streamed data: the JSON sits inside script text, escaped.
+  if (!storyObj) {
+    for (const m of html.matchAll(/self\.__next_f\.push\(\[1,"([\s\S]*?)"\]\)/g)) {
+      const txt = m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      const at = txt.indexOf('"snapList"');
+      if (at < 0) continue;
+      const start = txt.lastIndexOf('{', at);
+      for (let end = txt.indexOf('}', at); end > 0 && end < txt.length; end = txt.indexOf('}', end + 1)) {
+        try { const o = JSON.parse(txt.slice(start, end + 1)); if (o.snapList) { storyObj = o; break; } } catch {}
+      }
+      if (storyObj) break;
+    }
+  }
+  if (!storyObj) {
+    const marks = ['__NEXT_DATA__', '__next_f', 'snapList', 'snapUrls', 'mediaUrl', 'ld+json', 'publicProfileInfo', 'spotlightHighlights', 'curatedHighlights'].filter((k) => html.includes(k));
+    return fail(html.includes('publicProfileInfo') || html.includes('userInfo') ? 'nostory' : 'notpublic', 200, 'blocks ' + blocks + ', found: ' + (marks.join(',') || 'none') + ', ' + html.length + 'b');
+  }
+  const pp = { story: storyObj, userProfile: prof || {} };
   let list = pp.story?.snapList || [];
   if (!list.length) return fail('nostory', 200, why.join(' | '));
   if (sid) { const one = list.filter((x) => x?.snapId?.value === sid); if (one.length) list = one; }
