@@ -283,6 +283,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
   if (url.searchParams.get('debug') === '3') env = Object.assign(Object.create(env), { __debug3: true });
   if (url.searchParams.get('debug') === '4') env = Object.assign(Object.create(env), { __debug4: true });
+  if (url.searchParams.get('debug') === '5') env = Object.assign(Object.create(env), { __debug5: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const raw = String(url.searchParams.get('url') || '').trim();
@@ -443,20 +444,24 @@ function storyGroups(items) {
 
 // Profile picture: Snapchat shows it through a resizing proxy (/aps/bolt/<base64 of the original>);
 // take the original it points to, and keep whichever of the two is really bigger.
-async function snapProfile(env, flight, user, title) {
+async function snapProfile(env, flight, user, title, html) {
   const pick = (k) => { const m = flight.match(new RegExp('"' + k + '":"(https:[^"]+)"')); return m ? m[1] : ''; };
-  const urls = [pick('profilePictureUrl'), pick('squareHeroImageUrl')].filter(Boolean);
+  const og = ((html || '').match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/) || [])[1] || '';
+  const urls = [pick('profilePictureUrl'), og.replace(/&amp;/g, '&')].filter(Boolean);
   const candidates = [];
   for (const u of urls) {
     candidates.push(u);
     const m = u.match(/\/aps\/bolt(?:_web)?\/([A-Za-z0-9_-]+)/);
     if (m) { try { const inner = atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[1].length + 3) % 4)); if (/^https:\/\/[a-z0-9.-]*sc-cdn\.net\//.test(inner)) candidates.unshift(inner.replace(/[?&]bo=[^&]*/, '').replace(/\?$/, '')); } catch {} }
   }
-  let best = null;
+  let best = null; const tried = [];
   for (const u of [...new Set(candidates)]) {
     let h; try { h = await imageHeader(u, 'https://www.snapchat.com/'); } catch { h = null; }
-    if (h && h.ok && (!best || h.w * h.h > best.head.w * best.head.h)) best = { u, head: h };
+    tried.push({ u: u.slice(0, 140), w: h && h.w, h: h && h.h, bytes: h && h.bytes, format: h && h.format, status: h && h.status });
+    // A real picture, biggest in pixels, then in bytes (more detail at the same size).
+    if (h && h.ok && (!best || h.w * h.h > best.head.w * best.head.h || (h.w * h.h === best.head.w * best.head.h && h.bytes > best.head.bytes))) best = { u, head: h };
   }
+  if (env.__debug5) return { tried, raw: { profilePictureUrl: pick('profilePictureUrl').slice(0, 200), squareHero: pick('squareHeroImageUrl').slice(0, 200), og: og.slice(0, 200) } };
   const name = title || user;
   if (!best) return { name };
   const ext = best.head.format === 'PNG' ? 'png' : best.head.format === 'WebP' ? 'webp' : 'jpg';
@@ -543,7 +548,8 @@ async function snapStory(env, { user, sid, page: given }) {
       return out({ ok: true, probe: true, count: items.length, kinds: items.map((x) => x.type[0]).join(''), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname), own: !!own });
     }
     if (env.__test) return mergeTest(env, items, groups);
-    const profile = await snapProfile(env, flight, user, chosen[0] && chosen[0].title);
+    const profile = await snapProfile(env, flight, user, chosen[0] && chosen[0].title, html);
+    if (env.__debug5) return out({ ok: false, debug: true, profile });
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
     items.forEach((x) => { delete x.src; });
     return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, exact: !!own, profile, stories: chosen.length });
