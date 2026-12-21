@@ -415,9 +415,11 @@
     .group .btn { width: 100%; }
     .group .pfp { display: block; width: 100%; max-height: 300px; object-fit: contain; margin: 6px 0 10px; border-radius: 16px; background: rgba(255,255,255,.04); }
     .cover img.contain { object-fit: contain; animation: none; }
-    .pics a .dims { position: absolute; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.65); font: 600 10.5px "Space Grotesk", sans-serif; direction: ltr; }
+    .pics a .dims { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 6px 6px 30px; background: linear-gradient(transparent, rgba(0,0,0,.85)); font: 600 10px/1.25 "Space Grotesk", sans-serif; color: #fff; direction: ltr; text-align: right; white-space: pre-line; }
+    .pics a::after { z-index: 1; width: 22px !important; height: 22px !important; font-size: 13px !important; left: 5px !important; bottom: 5px !important; }
     .pics a .part { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
     .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .pics a .res, .pics a .part { color: #fff; }
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
@@ -440,7 +442,7 @@
       <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
-    <p class="lead">الصق رابط المقطع أو الستوري العام،<br>ونجيب لك أعلى نسخة محفوظة له في سناب.</p>
+    <p class="lead">اكتب يوزر الحساب أو الصق رابط من سناب،<br>ونجيب لك الستوري العام والمقاطع بملفاتها الأصلية.</p>
 
     <main class="card glass" id="card">
       <form class="paste" id="form" autocomplete="off">
@@ -450,7 +452,7 @@
           <input id="link" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" placeholder="الصق الرابط أو اكتب اليوزر" aria-label="رابط سناب أو اسم المستخدم">
           <button type="button" class="pastebtn" id="pasteBtn">لصق</button>
         </label>
-        <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>جيب المقطع</span></button>
+        <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>بحث</span></button>
       </form>
       <div id="msgs"></div>
 
@@ -459,7 +461,7 @@
           <div class="cover"><img id="cover" alt=""><span class="dur" id="dur"></span></div>
           <div class="meta">
             <b id="author"></b>
-            <p id="desc"></p>
+            <p id="desc" dir="auto"></p>
             <div class="spec" id="spec"></div>
           </div>
         </div>
@@ -472,7 +474,7 @@
           <p class="hint" id="saveHint"></p>
           <a class="btn btn-glass" id="toHd" href="/hd#tiktok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5"/><path d="M5 4h14"/></svg><span>جهّزه وارفعه بأعلى جودة</span></a>
         </div>
-        <button class="again" type="button" id="again">مقطع ثاني</button>
+        <button class="again" type="button" id="again">بحث جديد</button>
       </div>
     </main>
 
@@ -518,9 +520,9 @@
 
       // Steps
       const steps = [
-        ['انسخ الرابط', 'افتح المقطع أو الستوري في سناب، واضغط <b>مشاركة</b> أو <b>…</b> ← <b>نسخ الرابط</b>.'],
-        ['الصقه هنا', 'اضغط <b>لصق</b>، وبعدها <b>جيب المقطع</b>.'],
-        ['حمّله', os === 'apple' ? 'اختر <b>حفظ في ألبوم الكاميرا</b> أو <b>حفظ في الملفات</b>.' : 'اضغط <b>تحميل المقطع</b>، وينزل في التنزيلات.']
+        ['اكتب اليوزر أو انسخ الرابط', 'اكتب يوزر الحساب، أو من سناب اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
+        ['ابحث', 'اضغط <b>بحث</b>، ويطلع لك كل الستوري العام وصورة البروفايل.'],
+        ['حمّل', 'اضغط على أي سناب لحاله، أو <b>تحميل الكل</b>، أو <b>تحميل الفيديو كامل</b> للفيديو المقسوم.']
       ];
       $('stepList').innerHTML = steps.map((s, i) => '<div class="step" style="--i:' + i + '"><span class="ring"><span class="nb">' + (i + 1) + '</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><h3>' + s[0] + '</h3><p>' + s[1] + '</p></div></div>').join('');
       let at = 0;
@@ -626,7 +628,7 @@
           j.images = [];
           $('pics').innerHTML = j.items.map((it, i) => '<a href="' + fileUrl(it.token) + '" download class="' + it.type + '" aria-label="' + (it.type === 'video' ? 'فيديو ' : 'صورة ') + (i + 1) + '">'
             + (it.preview ? '<img loading="lazy" src="' + fileUrl(it.preview, true) + '" alt="">' : (it.type === 'video' ? '<video muted playsinline preload="metadata" src="' + fileUrl(it.token, true) + '#t=0.1"></video>' : ''))
-            + '<span class="res">' + (it.type === 'video' ? '▶ فيديو' : 'صورة') + '</span></a>').join('');
+            + '<span class="res">' + (it.type === 'video' ? '▶\uFE0E فيديو' : 'صورة') + '</span></a>').join('');
           $('pics').hidden = false;
           $('saveHint').textContent = 'اضغط على أي سناب عشان تحمّله بجودته الأصلية.';
           showGroups(j.items, j.groups);
@@ -690,7 +692,7 @@
         if (j.items && j.items.length > 1) {
           const d = document.createElement('div'); d.className = 'group';
           const n = j.items.length, v = j.items.filter((x) => x.type === 'video').length;
-          d.innerHTML = '<h4>' + (j.stories > 1 ? j.stories + ' ستوريات · ' : '') + n + ' عناصر</h4><p>' + v + ' فيديو و' + (n - v) + ' صورة، كلها بملفاتها الأصلية.</p><a class="btn btn-glass" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الكل</span></a>';
+          d.innerHTML = '<h4>' + (j.stories > 1 ? j.stories + ' ستوريات · ' : '') + n + ' عناصر</h4><p>' + (v ? v + ' فيديو' : '') + (v && n - v ? ' و' : '') + (n - v ? (n - v) + ' صورة' : '') + '، كلها بملفاتها الأصلية.</p><a class="btn btn-glass" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الكل</span></a>';
           const btn = d.querySelector('.btn'), label = btn.querySelector('span');
           let files = null, busyAll = false;
           btn.addEventListener('click', async (e) => {
@@ -723,11 +725,11 @@
           const a = $('pics').children[i], hd = it.head;
           if (!a || !hd || !hd.ok) return;
           const tag = a.querySelector('.res');
-          if (tag && it.type === 'video' && hd.seconds) tag.textContent = '▶ ' + fmt(hd.seconds);
+          if (tag && it.type === 'video' && hd.seconds) tag.textContent = '▶\uFE0E ' + fmt(hd.seconds);
           const m = document.createElement('span'); m.className = 'dims';
-          m.textContent = (hd.w && hd.h ? hd.w + '×' + hd.h + ' · ' : '') + (hd.bytes ? (hd.bytes / 1e6 >= 1 ? (hd.bytes / 1e6).toFixed(1) + ' MB' : Math.round(hd.bytes / 1e3) + ' KB') : '');
+          m.textContent = (hd.w && hd.h ? hd.w + '×' + hd.h + '\n' : '') + (hd.bytes ? (hd.bytes / 1e6 >= 1 ? (hd.bytes / 1e6).toFixed(1) + ' MB' : Math.round(hd.bytes / 1e3) + ' KB') : '');
           if (m.textContent) a.appendChild(m);
-          a.title = (it.type === 'video' ? 'فيديو ' + (hd.codec || '') : 'صورة ' + (hd.format || '')) + ' · ' + m.textContent;
+          a.title = (it.type === 'video' ? 'فيديو ' + (hd.codec || '') : 'صورة ' + (hd.format || '')) + ' · ' + m.textContent.replace('\n', ' · ');
         });
         const byOrder = (o) => { const i = items.findIndex((x) => x.order === o); return i < 0 ? null : { ...items[i], i }; };
         const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : findGroups(items);
