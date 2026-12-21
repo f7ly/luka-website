@@ -439,6 +439,29 @@ function storyGroups(items) {
   return groups;
 }
 
+
+// Profile picture: Snapchat shows it through a resizing proxy (/aps/bolt/<base64 of the original>);
+// take the original it points to, and keep whichever of the two is really bigger.
+async function snapProfile(env, flight, user, title) {
+  const pick = (k) => { const m = flight.match(new RegExp('"' + k + '":"(https:[^"]+)"')); return m ? m[1] : ''; };
+  const urls = [pick('profilePictureUrl'), pick('squareHeroImageUrl')].filter(Boolean);
+  const candidates = [];
+  for (const u of urls) {
+    candidates.push(u);
+    const m = u.match(/\/aps\/bolt(?:_web)?\/([A-Za-z0-9_-]+)/);
+    if (m) { try { const inner = atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[1].length + 3) % 4)); if (/^https:\/\/[a-z0-9.-]*sc-cdn\.net\//.test(inner)) candidates.unshift(inner.replace(/[?&]bo=[^&]*/, '').replace(/\?$/, '')); } catch {} }
+  }
+  let best = null;
+  for (const u of [...new Set(candidates)]) {
+    let h; try { h = await imageHeader(u, 'https://www.snapchat.com/'); } catch { h = null; }
+    if (h && h.ok && (!best || h.w * h.h > best.head.w * best.head.h)) best = { u, head: h };
+  }
+  const name = title || user;
+  if (!best) return { name };
+  const ext = best.head.format === 'PNG' ? 'png' : best.head.format === 'WebP' ? 'webp' : 'jpg';
+  return { name, avatar: { token: await sign(env, { u: best.u, c: '', r: 'https://www.snapchat.com/', n: safeName('snap ' + user + ' profile') + '.' + ext, t: best.head.type || 'image/jpeg' }), w: best.head.w, h: best.head.h, bytes: best.head.bytes, format: best.head.format } };
+}
+
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
 async function snapStory(env, { user, sid, page: given }) {
   const why = [];
@@ -486,8 +509,9 @@ async function snapStory(env, { user, sid, page: given }) {
     if (sid && !own && /^[A-Za-z0-9_-]{30,}$/.test(sid) && !plays.some((p) => p.sequence.items.some((x) => String(x.id || '').slice(0, 22) === sid.slice(0, 22)))) {
       return fail('expired', 200, 'link snap not in any public story');
     }
-    const play = own || plays[0];
-    const seq = play.sequence.items;
+    // A story link: that story. A username / profile link: every public story the page offers now.
+    const chosen = own ? [own] : (sid ? [plays[0]] : plays);
+    const seq = chosen.flatMap((p) => p.sequence.items.map((x) => ({ ...x, __story: p.title || '' })));
     const items = [];
     for (const [i, x] of seq.entries()) {
       const src = x.src || x.url || x.media?.src || x.mediaUrl;
@@ -497,7 +521,7 @@ async function snapStory(env, { user, sid, page: given }) {
       const ts = Number(x.timestamp || x.createdAt || x.createTime || x.ts || 0);
       const base = safeName('snap ' + user + ' ' + (i + 1)) || 'snap';
       items.push({
-        type: video ? 'video' : 'image', id: x.id || '', order: i + 1,
+        type: video ? 'video' : 'image', id: x.id || '', order: i + 1, story: x.__story || '',
         ts: ts > 1e12 ? Math.round(ts / 1000) : ts, dur: Number(x.duration || x.durationMs / 1000 || 0) || 0, w: Number(x.width) || 0, h: Number(x.height) || 0,
         token: await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + (video ? '.mp4' : '.jpg'), t: video ? 'video/mp4' : 'image/jpeg' }),
         preview: poster ? await sign(env, { u: poster, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }) : (video ? '' : await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }))
@@ -517,8 +541,9 @@ async function snapStory(env, { user, sid, page: given }) {
       return out({ ok: true, probe: true, count: items.length, kinds: items.map((x) => x.type[0]).join(''), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname), own: !!own });
     }
     if (env.__test) return mergeTest(env, items, groups);
+    const profile = await snapProfile(env, flight, user, chosen[0] && chosen[0].title);
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
-    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: user, desc: '', cover: items[0].preview || '', seconds: 0, video: null, audio: null, images: [], items, groups, exact: !!own });
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, exact: !!own, profile, stories: chosen.length });
   }
 
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.

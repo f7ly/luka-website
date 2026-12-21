@@ -441,7 +441,7 @@
         <span class="glowspot" aria-hidden="true"></span>
         <label class="field">
           <svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
-          <input id="link" type="url" inputmode="url" dir="ltr" placeholder="الصق الرابط هنا" aria-label="رابط المقطع">
+          <input id="link" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" placeholder="الصق الرابط أو اكتب اليوزر" aria-label="رابط سناب أو اسم المستخدم">
           <button type="button" class="pastebtn" id="pasteBtn">لصق</button>
         </label>
         <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>جيب المقطع</span></button>
@@ -499,7 +499,7 @@
       const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
       const msg = (text, kind) => { const p = document.createElement('p'); p.className = 'msg pop ' + kind; p.textContent = text; return p; };
       const words = {
-        link: 'الرابط هذا مو رابط مقطع سناب. انسخه من زر «مشاركة» ← «نسخ الرابط».',
+        link: 'اكتب يوزر الحساب، أو الصق رابط من سناب (مشاركة ← نسخ الرابط).',
         other: 'هذا رابط تيك توك. حمّله من قسم تيك توك: lukahere.com/dl',
         spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
         notpublic: 'الحساب هذا مو عام، أو سناب ما يعرض ستوريه على الويب. نحمّل بس اللي سناب يعرضه لأي أحد.',
@@ -560,7 +560,8 @@
         if (!link) { $('link').focus(); return; }
         const snap = true;
         if (/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.other, 'bad')); return; }
-        if (!/snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
+        const isUser = /^@?[A-Za-z][A-Za-z0-9._-]{1,29}$/.test(link);
+        if (!isUser && !/snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
         busy = true; $('go').classList.add('busy');
         const wait = msg('نجيب المقطع…', 'wait');
         $('msgs').replaceChildren(wait); setStep(2);
@@ -654,8 +655,60 @@
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
       const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')));
+      const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
+      async function saveFiles(files, btn, label, doneText) {
+        if (os === 'apple' && navigator.canShare && navigator.canShare({ files })) {
+          toast(files.length > 1 ? 'من القائمة اختر «حفظ» للكل' : 'من القائمة اختر «حفظ الصورة» أو «حفظ الفيديو»');
+          try { await navigator.share({ files }); label.textContent = doneText; btn.classList.add('done'); } catch (e) {}
+          return;
+        }
+        for (const f of files) {
+          const u = URL.createObjectURL(f);
+          const a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(u), 60000);
+          await new Promise((ok) => setTimeout(ok, 400));
+        }
+        label.textContent = doneText; btn.classList.add('done');
+      }
+      function extras(j) {
+        const box = $('groups');
+        // Profile picture at its full size (real size read on the server).
+        if (j.profile && j.profile.avatar) {
+          const p = j.profile.avatar, d = document.createElement('div'); d.className = 'group';
+          d.innerHTML = '<h4>صورة البروفايل</h4><p><bdi dir="ltr">' + p.w + '×' + p.h + ' · ' + (p.format || '') + ' · ' + sizeText(p.bytes) + '</bdi></p><a class="btn btn-glass" href="' + fileUrl(p.token) + '" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل صورة البروفايل</span></a>';
+          box.appendChild(d);
+        }
+        // Everything in the stories at once.
+        if (j.items && j.items.length > 1) {
+          const d = document.createElement('div'); d.className = 'group';
+          const n = j.items.length, v = j.items.filter((x) => x.type === 'video').length;
+          d.innerHTML = '<h4>' + (j.stories > 1 ? j.stories + ' ستوريات · ' : '') + n + ' عناصر</h4><p>' + v + ' فيديو و' + (n - v) + ' صورة، كلها بملفاتها الأصلية.</p><a class="btn btn-glass" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الكل</span></a>';
+          const btn = d.querySelector('.btn'), label = btn.querySelector('span');
+          let files = null, busyAll = false;
+          btn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            if (files) return saveFiles(files, btn, label, 'تم ✓');
+            if (busyAll) return; busyAll = true; btn.classList.add('busy');
+            const got = []; let missing = 0;
+            for (let k = 0; k < j.items.length; k++) {
+              label.textContent = 'نجيب ' + (k + 1) + ' من ' + n + '…';
+              const it = j.items[k];
+              try { const r = await fetch(fileUrl(it.token)); if (!r.ok) throw 0; const b = await r.blob(); got.push(new File([b], 'snap_' + (j.author || 'story') + '_' + String(k + 1).padStart(2, '0') + (it.type === 'video' ? '.mp4' : '.jpg'), { type: b.type || (it.type === 'video' ? 'video/mp4' : 'image/jpeg') })); }
+              catch (err) { missing++; }
+            }
+            busyAll = false; btn.classList.remove('busy');
+            if (!got.length) { label.textContent = 'تحميل الكل'; $('msgs').replaceChildren(msg('ما قدرنا نجيب الملفات من سناب. جرّب بعد شوي.', 'bad')); return; }
+            if (missing) $('msgs').replaceChildren(msg('جبنا ' + got.length + ' من ' + n + '. ' + missing + ' ما قدرنا نجيبها من سناب.', 'warn'));
+            files = got;
+            label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الكل';
+            saveFiles(files, btn, label, 'تم ✓ (' + got.length + ')');
+          });
+          box.appendChild(d);
+        }
+      }
       function showGroups(items, serverGroups) {
         const box = $('groups'); box.replaceChildren();
+        extras(current);
         // Real lengths read from each part on the server.
         // Real details read from each file on the server: no guessing, no "HD" label.
         items.forEach((it, i) => {
