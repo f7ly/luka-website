@@ -281,6 +281,7 @@ async function handleSnap(request, env, url) {
   let r;
   try { r = await snapResolve(link); } catch { r = { id: null }; }
   if (r.story && typeof r.story === 'object') return snapStory(env, r.story);
+  if (!r.id && /^404 /.test(r.to || '')) return fail('apponly', 200, r.to);
   if (!r.id) return fail(r.story ? 'spotonly' : 'link', 200, r.to || '');
   const why = [];
   const res = await fetch('https://www.snapchat.com/spotlight/' + r.id, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
