@@ -162,7 +162,6 @@ async function igPost(env, code, type) {
 }
 
 // The request Instagram's own web page makes for a logged-out visitor opening a post: no cookie, no account.
-const WEB_APP_ID = '936619743392459';
 async function igGraph(code, report) {
   const u = new URL('https://www.instagram.com/api/graphql');
   u.searchParams.set('variables', JSON.stringify({ shortcode: code }));
