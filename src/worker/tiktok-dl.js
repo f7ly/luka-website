@@ -280,6 +280,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
   if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
   if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
+  if (url.searchParams.get('debug') === '3') env = Object.assign(Object.create(env), { __debug3: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const link = snapLink(url.searchParams.get('url'));
@@ -461,6 +462,12 @@ async function snapStory(env, { user, sid, page: given }) {
   // Current pages: the story is a "playback" of kind "story" with its items in order.
   const flight = nextFlight(html);
   const plays = objectsAfter(flight, 'playback').filter((p) => p && p.kind === 'story' && p.sequence && Array.isArray(p.sequence.items) && p.sequence.items.length);
+  if (env.__debug3) {
+    // Every field of every story item, and every Snapchat media address anywhere in the page, to see all versions offered.
+    const urls = [...new Set((flight + html).match(/https:\/\/[a-z0-9.-]*sc-cdn\.net\/[^"'\\\s<>]+/g) || [])];
+    return out({ ok: false, debug: true, items: plays.flatMap((p) => p.sequence.items.map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 90) : v])))),
+      playbackKeys: plays.map((p) => Object.keys(p)), urls: urls.map((u) => u.slice(0, 110)), urlCount: urls.length });
+  }
   if (env.__debug2) return out({ ok: false, debug: true, flightLen: flight.length, playbacks: plays.length, first: plays[0] ? { keys: Object.keys(plays[0]), n: plays[0].sequence.items.length, item: Object.fromEntries(Object.entries(plays[0].sequence.items[0]).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 60) : v])) } : null, ids: plays.map((p) => p.sequence.items.map((x) => (x.id || '').slice(-12))) });
   if (plays.length) {
     // The link's own story: the playback that holds the snap the link points to; otherwise the first story.
