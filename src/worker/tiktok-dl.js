@@ -446,13 +446,23 @@ function storyGroups(items) {
 // take the original it points to, and keep whichever of the two is really bigger.
 async function snapProfile(env, flight, user, title, html) {
   const pick = (k) => { const m = flight.match(new RegExp('"' + k + '":"(https:[^"]+)"')); return m ? m[1] : ''; };
-  const og = ((html || '').match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/) || [])[1] || '';
-  const urls = [pick('profilePictureUrl'), og.replace(/&amp;/g, '&')].filter(Boolean);
+  // The page gives the profile picture through Snapchat's image proxy with a resize to 90 px
+  // (…/aps/bolt/<base64 of the original>._RS0,90_FMjpeg). Ask for the same picture without the
+  // shrink, and the original it points to; then keep whichever is really biggest.
+  // (The og:image "preview/facebook.jpg" is a share card, not the profile picture: not used.)
+  const raw = pick('profilePictureUrl');
   const candidates = [];
-  for (const u of urls) {
-    candidates.push(u);
-    const m = u.match(/\/aps\/bolt(?:_web)?\/([A-Za-z0-9_-]+)/);
-    if (m) { try { const inner = atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[1].length + 3) % 4)); if (/^https:\/\/[a-z0-9.-]*sc-cdn\.net\//.test(inner)) candidates.unshift(inner.replace(/[?&]bo=[^&]*/, '').replace(/\?$/, '')); } catch {} }
+  if (raw) {
+    const m = raw.match(/^(.*\/aps\/bolt(?:_web)?\/[A-Za-z0-9_-]+)(\._[^?]*)?(\?.*)?$/);
+    if (m) {
+      try {
+        const b64 = m[1].split('/').pop();
+        const inner = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4));
+        if (/^https:\/\/[a-z0-9.-]*sc-cdn\.net\//.test(inner)) candidates.push(inner);
+      } catch {}
+      candidates.push(m[1] + '._FMjpeg' + (m[3] || ''), m[1] + '._RS0,2048_FMjpeg' + (m[3] || ''), m[1] + (m[3] || ''));
+    }
+    candidates.push(raw);
   }
   let best = null; const tried = [];
   for (const u of [...new Set(candidates)]) {
