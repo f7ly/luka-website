@@ -128,6 +128,13 @@ async function igPost(env, code, type) {
 
 export async function handleIg(request, env, url) {
   if (url.searchParams.get('probe') === '1') return igProbe(url);
+  if (url.searchParams.get('probe') === '3') {
+    const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
+    const html = await r.text();
+    const ctx = contextOf(html);
+    const shape = (o, d = 0) => { if (Array.isArray(o)) return [o.length, o.length ? shape(o[0], d + 1) : null]; if (!o || typeof o !== 'object' || d > 6) return typeof o === 'string' ? 'str:' + o.slice(0, 40) : typeof o; const r = {}; for (const k of Object.keys(o).slice(0, 40)) r[k] = shape(o[k], d + 1); return r; };
+    return out({ ok: true, status: r.status, ctx: ctx ? shape(ctx) : null });
+  }
   if (url.searchParams.get('probe') === '2') {
     const { status, html } = await embedPage(url.searchParams.get('code') || 'CGcQt34ge_S');
     const ctx = contextOf(html);
