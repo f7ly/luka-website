@@ -19,7 +19,8 @@ export async function igProbe(url) {
     page: 'https://www.instagram.com/p/' + code + '/',
     profileApi: 'https://www.instagram.com/api/v1/users/web_profile_info/?username=' + encodeURIComponent(user),
     profilePage: 'https://www.instagram.com/' + encodeURIComponent(user) + '/',
-    stories: 'https://www.instagram.com/stories/' + encodeURIComponent(user) + '/'
+    stories: 'https://www.instagram.com/stories/' + encodeURIComponent(user) + '/',
+    profileEmbed: 'https://www.instagram.com/' + encodeURIComponent(user) + '/embed/'
   };
   const res = {};
   for (const [k, u] of Object.entries(tries)) {
@@ -31,7 +32,7 @@ export async function igProbe(url) {
       const t = await r.text();
       const has = (s) => t.includes(s);
       res[k] = { status: r.status, location: r.headers.get('location') || '', len: t.length,
-        marks: ['video_url', 'display_url', 'display_resources', 'profile_pic_url_hd', 'biography', 'edge_owner_to_timeline_media', 'srcset', 'EmbeddedMediaImage', 'contextJSON', 'gql_data', '.mp4', 'login', 'require_login', 'xdt_api', 'is_video', 'video_versions', 'image_versions2'].filter(has),
+        marks: ['video_url', 'display_url', 'display_resources', 'profile_pic_url_hd', 'biography', 'edge_owner_to_timeline_media', 'srcset', 'EmbeddedMediaImage', 'contextJSON', 'gql_data', '.mp4', 'login', 'require_login', 'xdt_api', 'is_video', 'video_versions', 'image_versions2', 'EmbedProfile', 'Avatar', 'ProfileImage', 'shortcode', 'edge_followed_by', 'full_name'].filter(has),
         head: t.slice(0, 160) };
     } catch (e) { res[k] = { error: String(e && e.message) }; }
   }
