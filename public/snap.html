@@ -406,6 +406,11 @@
     .pics a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.06); }
     .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
+    .group { margin-top: 12px; padding: 14px; border-radius: 20px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--line); animation: up .7s var(--ease) both; }
+    .group h4 { margin: 0 0 4px; font-size: 17px; }
+    .group p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .group .btn { width: 100%; }
+    .pics a .part { position: absolute; right: 6px; bottom: 8px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
     .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
@@ -455,6 +460,7 @@
           <a class="btn btn-white" id="saveVideo" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span id="saveVideoText">تحميل المقطع</span></a>
           <a class="btn btn-glass" id="saveFiles" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveFilesText">حفظ في الملفات</span></a>
           <a class="btn btn-glass" id="saveAudio" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>تحميل الصوت MP3</span></a>
+          <div id="groups"></div>
           <div class="pics" id="pics" hidden></div>
           <p class="hint" id="saveHint"></p>
           <a class="btn btn-glass" id="toHd" href="/hd#tiktok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5"/><path d="M5 4h14"/></svg><span>جهّزه وارفعه بأعلى جودة</span></a>
@@ -538,6 +544,7 @@
       }
       function reset() {
         release(); current = null;
+        $('groups').replaceChildren();
         $('result').hidden = true; $('form').hidden = false; $('msgs').replaceChildren();
         ['saveVideo', 'saveFiles', 'saveAudio'].forEach((id) => $(id).classList.remove('done', 'busy'));
         $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
@@ -613,6 +620,7 @@
             + '<span class="res">' + (it.type === 'video' ? '▶ فيديو' : 'صورة') + '</span></a>').join('');
           $('pics').hidden = false;
           $('saveHint').textContent = 'اضغط على أي سناب عشان تحمّله بجودته الأصلية.';
+          showGroups(j.items);
           $('toHd').hidden = !j.items.some((x) => x.type === 'video');
           setStep(3);
           dropTimer = setTimeout(release, 300000);
@@ -627,6 +635,75 @@
         setStep(3);
         // Nothing is kept: whatever was fetched for saving goes after five minutes.
         dropTimer = setTimeout(release, 300000);
+      }
+
+      // ---- Story parts: a long video that Snapchat cut into pieces, joined back into one MP4 ----
+      // Parts of one post are posted together, so they carry (almost) the same time.
+      function findGroups(items) {
+        const vids = items.map((it, i) => ({ ...it, i })).filter((x) => x.type === 'video' && x.ts > 0).sort((a, b) => a.ts - b.ts);
+        const groups = []; let cur = [];
+        for (const v of vids) {
+          const last = cur[cur.length - 1];
+          if (last && v.ts - last.ts <= Math.max(15, (last.dur || 60) + 15)) cur.push(v);
+          else { if (cur.length > 1) groups.push(cur); cur = [v]; }
+        }
+        if (cur.length > 1) groups.push(cur);
+        return groups;
+      }
+      function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
+      let mergeReady = null;
+      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')));
+      function showGroups(items) {
+        const box = $('groups'); box.replaceChildren();
+        const groups = findGroups(items);
+        groups.forEach((g, gi) => {
+          g.forEach((v, k) => { const a = $('pics').children[v.i]; if (a) { const b = document.createElement('span'); b.className = 'part'; b.textContent = 'جزء ' + (k + 1) + '/' + g.length; a.appendChild(b); } });
+          const d = document.createElement('div'); d.className = 'group';
+          d.innerHTML = '<h4>فيديو من ' + g.length + ' أجزاء</h4><p>نجمعها بالترتيب في فيديو واحد، بنفس الجودة والصوت بدون أي ضغط. والأجزاء موجودة تحت لو تبيها منفصلة.</p>'
+            + '<a class="btn btn-white" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الفيديو كامل</span></a>';
+          const btn = d.querySelector('.btn'), label = btn.querySelector('span');
+          let file = null, busyJoin = false;
+          btn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            if (file) return saveJoined(file, btn, label);
+            if (busyJoin) return; busyJoin = true; btn.classList.add('busy');
+            try {
+              await ensureMerge();
+              const bufs = [];
+              for (let k = 0; k < g.length; k++) {
+                label.textContent = 'نجيب الجزء ' + (k + 1) + ' من ' + g.length + '…';
+                const r = await fetch(fileUrl(g[k].token));
+                if (!r.ok) throw Object.assign(new Error('part'), { part: k + 1 });
+                bufs.push(await r.arrayBuffer());
+              }
+              label.textContent = 'نجمع الأجزاء…';
+              const out = await LukaMerge.merge(bufs);
+              file = new File([out.blob], 'snap_' + (current.author || 'story') + '_' + g.length + 'parts.mp4', { type: 'video/mp4' });
+              d.querySelector('p').innerHTML = 'جاهز: ' + out.parts + ' أجزاء · <bdi dir="ltr">' + fmt(out.seconds) + ' · ' + out.w + '×' + out.h + ' · ' + out.codec + ' · ' + (file.size / 1e6).toFixed(1) + ' MB</bdi>';
+              label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الفيديو كامل';
+              saveJoined(file, btn, label);
+            } catch (err) {
+              const why = err && err.part ? 'الجزء ' + err.part + ' ما قدرنا نجيبه من سناب، فما سوينا الفيديو عشان ما يطلع ناقص. حمّل الأجزاء منفصلة.'
+                : err && err.code === 'mismatch' ? 'الأجزاء مختلفة في طريقة تصويرها، وجمعها يحتاج ضغط. عشان ما تنقص الجودة، حمّلها منفصلة.'
+                : 'ما قدرنا نجمع الأجزاء. حمّلها منفصلة من تحت.';
+              $('msgs').replaceChildren(msg(why, 'bad'));
+              label.textContent = 'تحميل الفيديو كامل';
+            }
+            busyJoin = false; btn.classList.remove('busy');
+          });
+          box.appendChild(d);
+        });
+      }
+      async function saveJoined(file, btn, label) {
+        if (os === 'apple' && navigator.canShare && navigator.canShare({ files: [file] })) {
+          toast('من القائمة اختر «حفظ الفيديو» أو «حفظ في الملفات»');
+          try { await navigator.share({ files: [file] }); label.textContent = 'تم الحفظ ✓'; btn.classList.add('done'); } catch (e) {}
+          return;
+        }
+        const u = URL.createObjectURL(file);
+        const a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 60000);
+        label.textContent = 'تم التحميل ✓'; btn.classList.add('done');
       }
 
       // iPhone camera roll: fetch the clip, then hand it to the iPhone menu («حفظ الفيديو»).
