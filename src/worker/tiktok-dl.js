@@ -277,6 +277,7 @@ function findVideo(o, depth = 0) {
 async function handleSnap(request, env, url) {
   if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
   if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
+  if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
   const link = snapLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let r;
@@ -320,6 +321,32 @@ async function handleSnap(request, env, url) {
   });
 }
 
+
+// Snapchat's current pages stream their data in self.__next_f.push([1,"…"]) chunks (escaped JS strings).
+function nextFlight(html) {
+  let txt = '';
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) {
+    try { txt += JSON.parse('"' + m[1] + '"'); } catch {}
+  }
+  return txt;
+}
+// Pull every JSON object that starts at `"key":{` out of a text, by matching braces.
+function objectsAfter(txt, key) {
+  const outList = [];
+  let at = 0;
+  while ((at = txt.indexOf('"' + key + '":{', at)) >= 0) {
+    let i = txt.indexOf('{', at), depth = 0, inStr = false, esc = false, j = i;
+    for (; j < txt.length; j++) {
+      const c = txt[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}') { depth--; if (depth === 0) break; }
+    }
+    try { outList.push(JSON.parse(txt.slice(i, j + 1))); } catch {}
+    at = j;
+  }
+  return outList;
+}
+
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
 async function snapStory(env, { user, sid, page: given }) {
   const why = [];
@@ -338,10 +365,49 @@ async function snapStory(env, { user, sid, page: given }) {
   }
   // A story link is opened exactly where Snapchat points it; a profile link opens the profile.
   const page = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : ''));
-  const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+  let res;
+  try { res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } }); }
+  catch (e) { return fail('tech', 200, 'fetch failed: ' + (e && e.message)); }
   why.push('profile ' + res.status);
+  if (res.status >= 500) return fail('tech', 200, why.join(' | '));
   if (!res.ok) return fail('notpublic', 200, why.join(' | '));
   const html = await res.text();
+  // Current pages: the story is a "playback" of kind "story" with its items in order.
+  const flight = nextFlight(html);
+  const plays = objectsAfter(flight, 'playback').filter((p) => p && p.kind === 'story' && p.sequence && Array.isArray(p.sequence.items) && p.sequence.items.length);
+  if (env.__debug2) return out({ ok: false, debug: true, flightLen: flight.length, playbacks: plays.length, first: plays[0] ? { keys: Object.keys(plays[0]), n: plays[0].sequence.items.length, item: Object.fromEntries(Object.entries(plays[0].sequence.items[0]).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 60) : v])) } : null, ids: plays.map((p) => p.sequence.items.map((x) => (x.id || '').slice(-12))) });
+  if (plays.length) {
+    // The link's own story: the playback that holds the snap the link points to; otherwise the first story.
+    const own = (sid && plays.find((p) => p.sequence.items.some((x) => x.id === sid))) || null;
+    if (sid && !own && /^[A-Za-z0-9_-]{30,}$/.test(sid) && !plays.some((p) => p.sequence.items.some((x) => String(x.id || '').slice(0, 22) === sid.slice(0, 22)))) {
+      return fail('expired', 200, 'link snap not in any public story');
+    }
+    const play = own || plays[0];
+    const seq = play.sequence.items;
+    const items = [];
+    for (const [i, x] of seq.entries()) {
+      const src = x.src || x.url || x.media?.src || x.mediaUrl;
+      if (!src) continue;
+      const video = /video/i.test(x.kind || x.type || '');
+      const poster = x.poster || x.thumbnail || x.preview || x.posterSrc || '';
+      const ts = Number(x.timestamp || x.createdAt || x.createTime || x.ts || 0);
+      const base = safeName('snap ' + user + ' ' + (i + 1)) || 'snap';
+      items.push({
+        type: video ? 'video' : 'image', id: x.id || '', order: i + 1,
+        ts: ts > 1e12 ? Math.round(ts / 1000) : ts, dur: Number(x.duration || x.durationMs / 1000 || 0) || 0, w: Number(x.width) || 0, h: Number(x.height) || 0,
+        token: await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + (video ? '.mp4' : '.jpg'), t: video ? 'video/mp4' : 'image/jpeg' }),
+        preview: poster ? await sign(env, { u: poster, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }) : (video ? '' : await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }))
+      });
+    }
+    if (!items.length) return fail('tech', 200, 'story items had no media');
+    if (env.__probe) {
+      const t0 = await unsign(env, items[0].token);
+      const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
+      return out({ ok: true, probe: true, count: items.length, kinds: items.map((x) => x.type[0]).join(''), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname), own: !!own });
+    }
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: user, desc: '', cover: items[0].preview || '', seconds: 0, video: null, audio: null, images: [], items, exact: !!own });
+  }
+
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.
   const findList = (o, d = 0) => {
     if (!o || typeof o !== 'object' || d > 14) return null;
