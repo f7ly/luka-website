@@ -219,6 +219,12 @@ export async function handleIgDashTest(request, env, url) {
     // The Shortcut opens this address in Safari.
     return text(url.origin + '/api/dl/igdash/report?t=' + encodeURIComponent(view));
   }
+  // The request body for Instagram, built from whatever link the Shortcut was shared (reel / post / tv).
+  if (path === '/api/dl/igdash/body' && request.method === 'GET') {
+    const m = String(url.searchParams.get('url') || '').match(/instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/);
+    if (!m) return text('send a reel or post link', 400);
+    return text(new URLSearchParams({ av: '0', __d: 'www', __user: '0', __a: '1', __comet_req: '7', lsd: 'AVrqPT0gJDo', jazoest: '2946', fb_api_caller_class: 'RelayModern', fb_api_req_friendly_name: 'PolarisPostActionLoadPostQueryQuery', variables: JSON.stringify({ shortcode: m[1], fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true', doc_id: '8845758582119845' }).toString());
+  }
   if (path === '/api/dl/igdash/report' && request.method === 'GET') {
     const d = await unsign(env, url.searchParams.get('t'));
     if (!d) return text('expired or bad link', 400);
