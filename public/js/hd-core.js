@@ -191,7 +191,7 @@
       hdr: isHdr(ve)
     };
     if (info.video.hdr) info.notes.push('hdr');
-    if (info.video.hdr && ['dvh1', 'dvhe'].includes(info.video.codec)) { /* converted before preparing */ }
+    if (info.video.hdr && ['dvh1', 'dvhe'].includes(info.video.codec)) { /* passed through; Profile 5 is converted by the page */ }
     else if (!['avc1', 'avc3', 'hvc1', 'hev1'].includes(info.video.codec)) info.problems.push('codec');
     else if (info.video.codec !== 'avc1' && info.video.codec !== 'avc3') info.notes.push('hevc');
     if (info.video.fps && Math.round(info.video.fps) < 50) info.notes.push('low-fps');
@@ -390,7 +390,7 @@
     const traks = moov.kids.filter((k) => k.type === 'trak');
     const video = traks.find((t) => handler(t) === 'vide');
     const ve = entry(video), d = ve.d, end = Math.min(d.length, ve.o + u32(d, ve.o));
-    const f = { codec: ve.type, bytes: blob.size, fps: v.fps, bitrate: v.bitrate, seconds: v.seconds, bits: 8, prim: null, trc: null, mtx: null, dv: null };
+    const f = { codec: ve.type, bytes: blob.size, fps: v.fps, bitrate: v.bitrate, seconds: v.seconds, bits: /^(avc|hvc|hev|dv)/.test(ve.type) ? 8 : null, prim: null, trc: null, mtx: null, dv: null };
     for (let p = ve.o + 86; p + 8 <= end;) {
       const n = u32(d, p), t = type4(d, p + 4), q = p + 8;
       if (n < 8) break;
@@ -405,6 +405,9 @@
     f.primName = f.prim === null ? null : PRIM[f.prim] || String(f.prim);
     f.trcName = f.trc === null ? null : TRC[f.trc] || String(f.trc);
     f.mtxName = f.mtx === null ? null : MTX[f.mtx] || String(f.mtx);
+    // Smart conversion is only for what can't be handed over as it is. Null = pass the original through.
+    f.needs = !['avc1', 'avc3', 'hvc1', 'hev1', 'dvh1', 'dvhe'].includes(ve.type) ? 'codec'
+      : f.dv && /^Profile 5\b/.test(f.dv) ? 'dv5' : null; // Profile 5 has no normal picture under it; iPhone's 8.4 does.
     // Shown size: a quarter turn in the track's matrix swaps the sides.
     const tk = kid(video, 'tkhd').data, m = tk.length - 44;
     const turned = u32(tk, m) === 0 && u32(tk, m + 4) !== 0;

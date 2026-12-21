@@ -502,6 +502,7 @@
 
     <section class="faq glass">
       <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. بعد ما تختار المقطع شف عدد الفريمات تحته، ولو طلع 30 اختره من الملفات: الصور ← مشاركة ← حفظ في الملفات. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
+      <details><summary>هل ينحفظ الـ HDR؟</summary><p>إيه، المقطع يمر بأصله: HEVC و10-bit وDolby Vision ما ينلمسون. بس من الآيفون اختره من الملفات، لأن ألبوم الكاميرا ممكن يعطي الموقع نسخة محوّلة. وشكله بعد النشر يرجع للتطبيق نفسه.</p></details>
       <details><summary>ليش ما يقبل المقطع اللي بدون صوت؟</summary><p>لأن الطريقة كلها تعتمد على الصوت اللي داخل الملف. حط أي صوت حتى لو واطي، وصدّره من جديد.</p></details>
       <details><summary>وين يروح المقطع؟</summary><p>ما يروح مكان. يتجهز داخل جوالك وما ينرسل لأحد، وعشان كذا يخلص بسرعة.</p></details>
       <details><summary>كم سعرها؟</summary><p>ولا شي. ما تحتاج حساب، وجهّز كل اللي تبيه.</p></details>
@@ -517,7 +518,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261221-4"></script>
+  <script src="/js/hd-core.js?v=20261221-5"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -534,25 +535,25 @@
       if (plat !== 'insta') plat = 'tiktok';
 
       const names = { apple: 'آيفون / آيباد', android: 'أندرويد', pc: 'كمبيوتر' };
-      const pickHints = { apple: 'من ألبوم الكاميرا أو الملفات', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
+      const pickHints = { apple: 'عشان ينحفظ الـ HDR اختره من الملفات', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
       const saveHints = { apple: 'من القائمة اختر «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في مجلد التنزيلات.' };
       const stepsTT = {
         apple: [
-          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا أو CapCut، بصيغة <b>H.264</b>.'],
+          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا مثل ما هو، أو من CapCut.'],
           ['اختر الفيديو هنا', 'من <b>ألبوم الكاميرا</b> أو <b>الملفات</b>، اللي يناسبك.'],
           ['جهّزه', 'يصير لحاله، وبثواني.', 'تلقائي'],
           ['احفظه', 'اختر <b>حفظ في الملفات</b>.'],
           ['ارفعه على تيك توك', 'زر «ارفعه على تيك توك» يفتح صفحة الرفع. اختر الملف، خلّ الخصوصية <b>«الجميع»</b>، وانشره زي ما هو. لا تضيف صوت ولا تقص من تيك توك، أي تعديل هناك يرجّع الضغط.']
         ],
         android: [
-          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا أو CapCut، بصيغة <b>H.264</b>.'],
+          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا مثل ما هو، أو من CapCut.'],
           ['اختر الفيديو هنا', 'من <b>المعرض</b> أو <b>مدير الملفات</b>.'],
           ['جهّزه', 'يصير لحاله، وبثواني.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['ارفعه على تيك توك', 'افتح موقع تيك توك في كروم واختر <b>«موقع سطح المكتب»</b>، وارفع الملف. خلّ الخصوصية «الجميع»، ولا تضيف صوت ولا تقص من تيك توك.']
         ],
         pc: [
-          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا أو CapCut، بصيغة <b>H.264</b>.'],
+          ['صدّر 60 فريم وفيه صوت', 'من الكاميرا مثل ما هو، أو من CapCut.'],
           ['اختر الفيديو هنا', 'اسحبه للمربع أو اضغط واختره.'],
           ['جهّزه', 'يصير لحاله، وبثواني.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
@@ -562,21 +563,21 @@
       const stepsIG = {
         apple: [
           ['اختر المقطع', 'من تصفح ← <b>الملفات</b>، أو من الصور مباشرة.'],
-          ['جهّزه', 'ياخذ تقريباً طول المقطع، يعني 30 ثانية تاخذ نص دقيقة.', 'تلقائي'],
+          ['جهّزه', 'أغلب المقاطع بثواني. اللي أكبر من 1080 ياخذ تقريباً طوله.', 'تلقائي'],
           ['احفظه', 'اختر <b>حفظ الفيديو</b> أو <b>حفظ في الملفات</b>.'],
           ['شغّل الجودة العالية', 'في الانستا: الإعدادات ← <b>جودة الوسائط</b> ← شغّل <b>«رفع بأعلى جودة»</b>. مرة وحدة بس.'],
           ['انشره بوست', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
         ],
         android: [
           ['اختر المقطع', 'من <b>مدير الملفات</b> أو المعرض.'],
-          ['جهّزه', 'ياخذ تقريباً طول المقطع.', 'تلقائي'],
+          ['جهّزه', 'أغلب المقاطع بثواني. اللي أكبر من 1080 ياخذ تقريباً طوله.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['شغّل الجودة العالية', 'في الانستا: الإعدادات ← <b>جودة الوسائط</b> ← شغّل <b>«رفع بأعلى جودة»</b>.'],
           ['انشره بوست', 'من الانستا، وأنت على <b>واي فاي</b>. لا تقصه ولا تحط عليه فلتر هناك.']
         ],
         pc: [
           ['اختر المقطع', 'اسحبه للمربع أو اضغط واختره.'],
-          ['جهّزه', 'ياخذ تقريباً طول المقطع.', 'تلقائي'],
+          ['جهّزه', 'أغلب المقاطع بثواني. اللي أكبر من 1080 ياخذ تقريباً طوله.', 'تلقائي'],
           ['احفظه', 'ينحفظ في <b>التنزيلات</b>.'],
           ['افتح الانستا', 'من <b>instagram.com</b> في المتصفح، واضغط <b>إنشاء</b>.'],
           ['انشره بوست', 'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.']
@@ -592,7 +593,7 @@
         'no-video': 'ما لقينا فيديو داخل الملف.',
         'no-audio': 'المقطع ما فيه صوت. حط له صوت (ولو خفيف) من CapCut وصدّره من جديد.',
         'audio-codec': 'نوع الصوت ما يمشي هنا. صدّره من CapCut أو من الكاميرا وجرّب.',
-        'codec': 'نوع الفيديو ما يمشي هنا. صدّره بصيغة H.264.',
+        'codec': 'نوع الفيديو ما يمشي هنا. صدّره بصيغة HEVC أو H.264.',
         'old-browser': 'المتصفح هذا قديم وما يقدر يجهّز المقاطع. حدّث جوالك، وجرّب من سفاري أو كروم.',
         'cant-decode': 'المتصفح هذا ما يقدر يقرأ نوع الفيديو. جرّب من سفاري، أو صدّره من CapCut بصيغة H.264.',
         'cant-encode': 'صار خطأ وقت التجهيز. جرّب مرة ثانية، أو من متصفح ثاني.',
@@ -600,9 +601,13 @@
         'load': 'ما قدرنا نحمّل أداة التجهيز. تأكد من النت وجرّب مرة ثانية.',
         'already': 'هذا المقطع متجهّز من قبل. ارفعه مثل ما هو.'
       };
+      const whyText = {
+        codec: 'صيغة الفيديو الأصلية مو H.264 ولا HEVC، فما تنرفع مثل ما هي.',
+        dv5: 'Dolby Vision من نوع Profile 5، وهذا ألوانه تخرب في أي مشغّل ما يدعمه.',
+        size: 'المقطع أكبر من 1080، والانستا يعرض 1080 كحد أعلى، فصغّرناه بجودة عالية بدل ما يصغّره هو.',
+        wrapper: 'الملف محفوظ بشكل ما ينقرأ مثل ما هو، فسوينا له نسخة سليمة.'
+      };
       const notes = {
-        'hevc': 'الفيديو HEVC. يمشي، بس H.264 أضمن. في CapCut اختر H.264 قبل التصدير.',
-        'hdr': 'المقطع HDR.',
         'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 يطلع أنعم بكثير.',
         'vfr': 'الفريمات في المقطع مو ثابتة. الأفضل تصدّره من CapCut على 60 فريم.',
         'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.',
@@ -714,7 +719,7 @@
           ['Codec', cod(a), cod(b)], ['الدقة', a.w + '×' + a.h, b.w + '×' + b.h], ['الفريمات', a.fps.toFixed(2), b.fps.toFixed(2)],
           ['HDR / SDR', a.hdr === '?' ? none : a.hdr, b.hdr === '?' ? none : b.hdr],
           ['Color primaries', a.primName || none, b.primName || none], ['Transfer', a.trcName || none, b.trcName || none], ['Color space', a.mtxName || none, b.mtxName || none],
-          ['Bit depth', a.bits + '-bit', b.bits + '-bit'], ['Dolby Vision', a.dv || 'لا يوجد', b.dv || 'لا يوجد'],
+          ['Bit depth', a.bits ? a.bits + '-bit' : none, b.bits ? b.bits + '-bit' : none], ['Dolby Vision', a.dv || 'لا يوجد', b.dv || 'لا يوجد'],
           ['الحجم', mb(a.bytes), mb(b.bytes), 1], ['Bitrate', br(a.bitrate), br(b.bitrate), 1], ['بصمة الصورة', a.print || '—', b.print || '—']
         ];
         const box = $('cmp'); box.replaceChildren();
@@ -757,24 +762,27 @@
           $('specline').textContent = res(i.video) + ' · ' + Math.round(i.video.fps) + ' fps · ' + codecName(i.video.codec) + (i.audio ? ' · AAC' : '') + ' · ' + (i.fileSize / 1e6).toFixed(1) + ' MB';
         }
         $('msgs').replaceChildren();
-        if (i.problems.length) { i.problems.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
-        // iPhone: no frame-rate remark on camera roll clips; the line above already shows the real number.
+        // Two paths. Original passthrough: the picture is never touched (HEVC, HDR, 10-bit, Dolby Vision, fps all stay).
+        // Smart conversion: only when the original can't be handed over as it is, and the reason is shown.
+        let why = null;
+        try { why = (await LukaHD.facts(file)).needs; } catch (e) {}
+        if (me !== run) return;
+        const stop = i.problems.filter((p) => p !== 'codec');
+        if (stop.length) { stop.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
         if (os === 'apple') i.notes = i.notes.filter((n) => n !== 'low-fps');
-        // HDR / Dolby Vision: TikTok squeezes these hard. Turn it into a clean normal-colour file first,
-        // at the same size and frame rate, then prepare that.
-        if (i.video && i.video.hdr) {
+        if (why) {
           const wait = msg('', 'wait');
-          wait.innerHTML = 'المقطع HDR، نحوّله لألوان عادية عشان تيك توك ما يضغطه… <span class="pct">0%</span>';
+          wait.innerHTML = 'نحوّل المقطع… <span class="pct">0%</span>';
           $('msgs').append(wait);
           const pct = wait.querySelector('.pct');
           const tick = (k) => { if (me === run) pct.textContent = Math.round(k * 100) + '%'; };
-          let r;
           const alive = () => me === run;
+          let r;
           try {
             await ensureInsta();
             try { r = await LukaInsta.video(file, tick, { tiktok: true, alive }); }
             catch (e) {
-              if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
+              if (me !== run || (e && /^(load|audio-codec|old-browser|unreadable)$/.test(e.message))) throw e;
               await new Promise((ok) => setTimeout(ok, 400));
               if (me !== run) return;
               r = await LukaInsta.video(file, tick, { tiktok: true, player: true, alive });
@@ -782,20 +790,18 @@
           } catch (e) {
             if (me !== run) return;
             wait.remove();
-            const code = (e && e.message && words[e.message]) ? e.message : 'x:' + String(e && (e.name || e.message) || '?').slice(0, 24);
-            $('msgs').append(msg('ما قدرنا نحوّل الـ HDR. صدّره من CapCut بدون HDR وجرّب. [' + code + ']', 'bad'));
+            $('msgs').append(msg(e && /^(load|old-browser|unreadable|audio-codec)$/.test(e.message) ? words[e.message] : words.codec, 'bad'));
             return;
           }
           if (me !== run) return;
           wait.remove();
           file = new File([r.blob], file.name.replace(/\.[^.]+$/, '') + '.mp4', { type: 'video/mp4' });
           try { scan = await LukaHD.inspect(file); } catch (e) { $('msgs').append(msg(words.broken, 'bad')); return; }
-          const keepNotes = i.notes.filter((n) => n === 'already');
-          Object.assign(i, scan.info);
-          i.notes = scan.info.notes.filter((n) => n !== 'hdr' && n !== 'low-fps').concat(keepNotes.filter((n) => !scan.info.notes.includes(n)));
+          if (me !== run) return;
+          Object.assign(i, scan.info, { notes: scan.info.notes.filter((n) => n !== 'low-fps') });
           scan.info = i;
           converted = true;
-          $('msgs').append(msg('المقطع كان HDR وصار ألوان عادية (SDR)، والصورة انعاد ترميزها.', 'calm'));
+          $('msgs').append(msg('حوّلنا المقطع. السبب: ' + whyText[why], 'calm'));
         }
         setStep(3);
         let out;
@@ -803,8 +809,8 @@
         catch (e) { $('msgs').append(msg(words[e && e.message] || words.broken, 'bad')); return; }
         $('aDur').textContent = $('bDur').textContent;
         count($('aFrames'), i.video.fps * i.video.seconds);
-        $('msgs').append(msg(converted ? 'جاهز ✓ ارفعه زي ما هو.' : 'جاهز ✓ ارفعه زي ما هو، وتيك توك بيعرضه بجودته الأصلية.', 'good'));
-        i.notes.forEach((n) => { const t = notes[n]; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, n === 'already' ? 'calm' : 'warn')); });
+        $('msgs').append(msg(converted ? 'جاهز ✓ ارفعه زي ما هو.' : 'جاهز ✓ هذا مقطعك الأصلي، ما انعاد ترميزه. ارفعه زي ما هو.', 'good'));
+        i.notes.forEach((n) => { const t = notes[n]; if (!t) return; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, n === 'already' ? 'calm' : 'warn')); });
         const name = (file.name.replace(/\.[^.]+$/, '') || 'video') + '_LuKaHD.mp4';
         outFile = new File([out], name, { type: 'video/mp4' });
         url = URL.createObjectURL(outFile);
@@ -908,7 +914,7 @@
         $('lead').innerHTML = ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
         // iPhone: with video types only, Safari asks the camera roll for its lighter "compatible" copy.
         // Allowing image/* too makes it ask for the clip as it is (WebKit: _preferredAssetRepresentationMode).
-        $('file').accept = (isApple ? 'image/*,' : '') + 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
+        $('file').accept = (isApple && !/[?&]pick=video/.test(location.search) ? 'image/*,' : '') + 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
         $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
@@ -937,12 +943,19 @@
         document.querySelectorAll('.l1').forEach((el) => { el.textContent = 'الدقة'; });
         document.querySelectorAll('.l2').forEach((el) => { el.textContent = 'الحجم'; });
         $('specline').textContent = file.name + ' · ' + (file.size / 1e6).toFixed(1) + ' MB';
+        // Original passthrough: Instagram takes H.264 and HEVC, HDR and Dolby Vision included. HDR is never turned into SDR here.
+        let f0 = null, why = null;
+        try { f0 = await LukaHD.facts(file); } catch (e) {}
+        if (me !== run) return;
+        if (!f0) why = 'wrapper';
+        else why = f0.needs || (/^HDR|\?/.test(f0.hdr) || (Math.min(f0.w, f0.h) <= 1080 && Math.max(f0.w, f0.h) <= 1920) ? null : 'size');
         const wait = msg('', 'wait'); wait.innerHTML = (isImage ? 'نجهّز الصورة…' : 'نجهّز المقطع… <span class="pct">0%</span>');
         $('msgs').replaceChildren(wait);
         setStep(2);
         let r;
         const alive = () => me === run;
-        try {
+        if (!why) r = { blob: file, same: true, before: { w: f0.w, h: f0.h, fps: Math.round(f0.fps) }, after: { w: f0.w, h: f0.h, fps: Math.round(f0.fps), bitrate: f0.bitrate } };
+        else try {
           await ensureInsta();
           const pct = wait.querySelector('.pct');
           const tick = (k) => { if (pct && me === run) pct.textContent = Math.round(k * 100) + '%'; };
@@ -967,12 +980,13 @@
         $('aDur').textContent = r.after.w + '×' + r.after.h;
         $('bFrames').textContent = (file.size / 1e6).toFixed(1) + ' MB';
         $('aFrames').textContent = (r.blob.size / 1e6).toFixed(1) + ' MB';
-        if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · H.264 · ' + Math.round(r.after.bitrate / 1e6) + ' Mbps';
-        $('msgs').replaceChildren(msg(isImage ? 'جاهزة ✓ احفظها وانشرها بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
-        if (r.before.hdr) $('msgs').append(msg('المقطع HDR، حوّلنا ألوانه للعادية عشان يطلع مضبوط في الانستا.', 'calm'));
-        if (!isImage && r.before.fps < 50) $('msgs').append(msg('المقطع ' + r.before.fps + ' فريم. يمشي، بس 60 يطلع أنعم.', 'warn'));
+        if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · ' + (r.same ? codecName(f0.codec) : 'H.264') + ' · ' + (r.after.bitrate / 1e6).toFixed(r.after.bitrate < 1e7 ? 1 : 0) + ' Mbps';
+        $('msgs').replaceChildren(msg(r.same ? 'جاهز ✓ مقطعك مناسب للانستا مثل ما هو، وما لمسناه. انشره بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
+        if (why) $('msgs').append(msg('حوّلنا المقطع. السبب: ' + whyText[why], 'calm'));
+        if (os !== 'apple' && r.before.fps < 50) $('msgs').append(msg('المقطع ' + r.before.fps + ' فريم. يمشي، بس 60 يطلع أنعم.', 'warn'));
         const base = (file.name.replace(/\.[^.]+$/, '') || (isImage ? 'photo' : 'video')) + '_LuKaHD';
-        outFile = new File([r.blob], base + (isImage ? '.jpg' : '.mp4'), { type: isImage ? 'image/jpeg' : 'video/mp4' });
+        const ext = r.same ? ((file.name.match(/\.(mp4|mov|m4v)$/i) || [])[0] || '.mp4') : '.mp4';
+        outFile = new File([r.blob], base + ext, { type: r.same && /^video\//.test(file.type) ? file.type : 'video/mp4' });
         url = URL.createObjectURL(outFile);
         $('save').href = url;
         $('save').setAttribute('download', outFile.name);
