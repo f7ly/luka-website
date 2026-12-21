@@ -237,21 +237,24 @@ export async function handleIg(request, env, url) {
     const sid = env.IG_SESSIONID;
     if (!sid) return out({ noSecret: true });
     const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
-    const dec = sid.replace(/%3A/gi, ':');
+    const H = { 'user-agent': DESKTOP_UA, 'x-ig-app-id': '936619743392459', 'x-asbd-id': '129477', 'x-requested-with': 'XMLHttpRequest', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, origin: 'https://www.instagram.com', referer: 'https://www.instagram.com/' };
     const tries = [];
-    const C = { 'x-ig-app-id': '936619743392459', 'x-requested-with': 'XMLHttpRequest', 'x-asbd-id': '129477', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/' };
-    const targets = [
-      ['web_profile_info+xrw', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', C],
-      ['reels_media+xrw(787132)', 'https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', C]
-    ];
-    for (const [name, u, h] of targets) {
-      try {
-        const r = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, accept: '*/*', 'accept-language': 'en-US,en;q=0.9', ...h }, redirect: 'manual' });
-        const t = await r.text();
-        tries.push({ name, status: r.status, json: t.trim().startsWith('{'), loggedOut: /not-logged-in|accounts\/login|"require_login"/.test(t), hasItems: /"items"|"reels_media"|"reel"/.test(t), hasUser: /"username"|"pk"/.test(t), len: t.length, start: t.slice(0, 80) });
-      } catch (e) { tries.push({ name, err: String(e && e.message || e) }); }
-    }
-    return out({ shape: { len: sid.length, prefix: dsid.slice(0, 4), enc: sid.includes('%3A') }, tries });
+    // 1) graphql with the session: a post, for dash_info
+    try {
+      const body = new URLSearchParams({ av: dsid, __d: 'www', __user: '0', __a: '1', __comet_req: '7', doc_id: '8845758582119845', variables: JSON.stringify({ shortcode: url.searchParams.get('code') || 'DfXO8fYIZVk', fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true' });
+      const r = await fetch('https://www.instagram.com/graphql/query', { method: 'POST', body, headers: { ...H, 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+      const t = await r.text();
+      let j = null; try { j = JSON.parse(t); } catch {}
+      const m = j && j.data && (j.data.xdt_shortcode_media || j.data.shortcode_media);
+      tries.push({ name: 'graphql post', status: r.status, json: !!j, hasMedia: !!m, dash: !!(m && m.dash_info && m.dash_info.video_dash_manifest), err: j && j.errors && j.errors[0] && (j.errors[0].code + ' ' + j.errors[0].message), start: t.slice(0, 70) });
+    } catch (e) { tries.push({ name: 'graphql post', err: String(e && e.message || e) }); }
+    // 2) reels_media with accept: application/json
+    try {
+      const r = await fetch('https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', { headers: { ...H, accept: 'application/json' }, redirect: 'manual' });
+      const t = await r.text();
+      tries.push({ name: 'reels_media json', status: r.status, json: t.trim().startsWith('{'), hasItems: t.includes('"items"'), len: t.length, start: t.slice(0, 70) });
+    } catch (e) { tries.push({ name: 'reels_media json', err: String(e && e.message || e) }); }
+    return out({ tries });
   }
   if (url.searchParams.get('probe') === 'dash') {
     const code = url.searchParams.get('code') || '';
