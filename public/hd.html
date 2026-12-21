@@ -717,11 +717,8 @@
         }
         $('msgs').replaceChildren();
         if (i.problems.length) { i.problems.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
-        // iPhone: a copy made the moment it was picked, at 30 fps or less, is the camera roll's lighter copy.
-        if (os === 'apple' && i.video && i.video.fps < 50 && (Date.now() - (file.lastModified || 0) < 3 * 60 * 1000 || /^trim\./i.test(file.name))) {
-          $('msgs').append(msg('ألبوم الكاميرا عطانا نسخة أخف (' + Math.round(i.video.fps) + ' فريم). لو مقطعك الأصلي 60، احفظه في الملفات واختره من هناك.', 'warn'));
-          i.notes = i.notes.filter((n) => n !== 'low-fps');
-        }
+        // iPhone: no frame-rate remark on camera roll clips; the line above already shows the real number.
+        if (os === 'apple') i.notes = i.notes.filter((n) => n !== 'low-fps');
         // HDR / Dolby Vision: TikTok squeezes these hard. Turn it into a clean normal-colour file first,
         // at the same size and frame rate, then prepare that.
         if (i.video && i.video.hdr) {
@@ -864,7 +861,9 @@
         $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
         $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
         $('lead').innerHTML = ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
-        $('file').accept = 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
+        // iPhone: with video types only, Safari asks the camera roll for its lighter "compatible" copy.
+        // Allowing image/* too makes it ask for the clip as it is (WebKit: _preferredAssetRepresentationMode).
+        $('file').accept = (isApple ? 'image/*,' : '') + 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
         $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
