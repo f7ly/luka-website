@@ -277,10 +277,20 @@ async function handleSnap(request, env, url) {
   if (!res.ok) return fail('notfound', 200, why.join(' | '));
   const html = await res.text();
   let meta = null;
-  const nd = html.match(/<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
-  if (nd) { try { meta = findVideo(JSON.parse(nd[1])); } catch { why.push('bad json'); } } else why.push('no data');
+  // The clip's record can sit in any JSON block on the page (page data or schema.org VideoObject).
+  for (const m of html.matchAll(/<script[^>]*type="application\/(?:ld\+)?json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    try { meta = findVideo(JSON.parse(m[1])); } catch {}
+    if (meta) break;
+  }
+  if (!meta) why.push('no record');
   let video = meta && meta.contentUrl;
   if (!video) { const m = html.match(/rel="preload" href="([^"]+)" as="video"/); if (m) video = m[1].replace(/&amp;/g, '&'); }
+  if (!video) { const m = html.match(/"contentUrl"\s*:\s*"([^"]+)"/); if (m) video = m[1].replace(/\\u002F/g, '/').replace(/\\\//g, '/'); }
+  if (!video) { const m = html.match(/<meta[^>]+property="og:video(?::secure_url)?"[^>]+content="([^"]+)"/); if (m) video = m[1].replace(/&amp;/g, '&'); }
+  if (!video) {
+    const marks = ['__NEXT_DATA__', 'ld+json', 'contentUrl', 'sc-cdn.net', 'og:video', '.mp4'].filter((k) => html.includes(k));
+    why.push('found: ' + (marks.join(',') || 'none') + ', ' + html.length + 'b');
+  }
   if (!video) return fail('notfound', 200, why.join(' | '));
   const creator = meta && (meta.creator?.personCreator?.username || meta.creator?.username || meta.creator?.name) || '';
   const dur = meta && /PT([\d.]+)S/.exec(meta.duration || '');
