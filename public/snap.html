@@ -571,7 +571,7 @@
         const isUser = /^@?[A-Za-z][A-Za-z0-9._-]{1,29}$/.test(link);
         if (!isUser && !/snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
         busy = true; $('go').classList.add('busy');
-        const wait = msg('نجيب المقطع…', 'wait');
+        const wait = msg(/snapchat\.com/i.test(link) ? 'نفتح الرابط ونجيب الستوري…' : 'نبحث عن الحساب ونجيب الستوري…', 'wait');
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {
