@@ -233,6 +233,26 @@ export async function handleIg(request, env, url) {
     const keysWith = (o, re, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 8) return acc; for (const k of Object.keys(o)) { if (re.test(k)) acc.push(path + k); keysWith(o[k], re, path + k + '.', acc, d + 1); } return acc; };
     return out({ ok: true, status, dashKeys: ctx ? keysWith(ctx, /dash|manifest|video_versions|bitrate/i) : [], htmlHas: { dash: html.includes('dash'), manifest: html.includes('manifest'), mpd: html.includes('MPD') }, videos: (() => { const flat = html.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&'); const tags = {}; for (const m of flat.matchAll(/efg=([A-Za-z0-9_%=-]+)/g)) { try { const e = decodeURIComponent(m[1]); const j = JSON.parse(atob(e.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((e.length + 3) % 4))); tags[j.vencode_tag || '?'] = (tags[j.vencode_tag || '?'] || 0) + 1; } catch {} } return { mp4: (flat.match(/\.mp4/g) || []).length, tags }; })(), dashNear: (() => { const out2 = []; for (const k of ['video_dash_manifest', 'dash_manifest', 'dash_info', 'BaseURL', 'dash']) { const i = html.indexOf(k); out2.push(k + ': ' + (i < 0 ? '-' : html.slice(Math.max(0, i - 60), i + 120).replace(/https?:[^"\\ ]{30,}/g, 'URL'))); } return out2; })(), video_url: media && media.video_url ? media.video_url.slice(0, 120) : null, dims: media && media.dimensions });
   }
+  if (url.searchParams.get('probe') === 'diag') {
+    const sid = env.IG_SESSIONID;
+    if (!sid) return out({ noSecret: true });
+    const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
+    const dec = sid.replace(/%3A/gi, ':');
+    const tries = [];
+    const targets = [
+      ['web_profile_info+full', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/natgeo/' }],
+      ['web_profile_info+decoded', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${dec}; ds_user_id=${dsid}` }],
+      ['accounts/edit (self)', 'https://www.instagram.com/api/v1/accounts/edit/web_form_data/', { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}` }]
+    ];
+    for (const [name, u, h] of targets) {
+      try {
+        const r = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, accept: '*/*', 'accept-language': 'en-US,en;q=0.9', ...h }, redirect: 'manual' });
+        const t = await r.text();
+        tries.push({ name, status: r.status, loc: r.headers.get('location') || '', json: t.trim().startsWith('{'), loggedOut: /not-logged-in|accounts\/login|"require_login"/.test(t), hasUser: /"username"/.test(t), len: t.length });
+      } catch (e) { tries.push({ name, err: String(e && e.message || e) }); }
+    }
+    return out({ shape: { len: sid.length, prefix: dsid.slice(0, 4), enc: sid.includes('%3A') }, tries });
+  }
   if (url.searchParams.get('probe') === 'dash') {
     const code = url.searchParams.get('code') || '';
     const d = await igDash(code);
