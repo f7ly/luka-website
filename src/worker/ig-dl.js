@@ -11,7 +11,7 @@ const out = (data, status = 200) => new Response(JSON.stringify(data), { status,
 
 // ?probe=1: what Instagram answers this server, for each public way in.
 import { findMpds, parseMpd, best, muxAV, grab } from './ig-dash.js';
-import { sessionState, storyFeed, mediaInfo } from './ig-auth.js';
+import { sessionState, storyFeed, mediaInfo, rawProbe } from './ig-auth.js';
 
 // One request, the same one Instagram's own page makes for a logged-out visitor opening a post
 // (no account, no cookies). If Instagram answers with the post's DASH list, /ig offers its highest
@@ -212,6 +212,7 @@ export async function handleIg(request, env, url) {
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }
   if (url.searchParams.get('probe') === 'session') return out(await sessionState(env, url.searchParams.get('fresh') === '1'));
+  if (url.searchParams.get('probe') === 'raw') return out(await rawProbe(env, url.searchParams.get('user')));
   if (url.searchParams.get('probe') === 'story') { try { const r = await storyFeed(env, url.searchParams.get('user') || 'natgeo'); return out({ ok: r.ok || false, code: r.code || '', kind: r.kind, n: (r.items || []).length, first: (r.items || [])[0] && r.items[0].head, author: r.author }); } catch (e) { return out({ err: String(e && e.message || e) }); } }
   if (url.searchParams.get('probe') === 'media') { try { const r = await mediaInfo(env, url.searchParams.get('code') || 'DfXO8fYIZVk', 'reel'); return out({ ok: r.ok || false, code: r.code || '', kind: r.kind, n: (r.items || []).length, heads: (r.items || []).map((x) => x.head), author: r.author }); } catch (e) { return out({ err: String(e && e.message || e) }); } }
   if (url.searchParams.get('probe') === '1') return igProbe(url);

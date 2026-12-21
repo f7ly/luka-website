@@ -47,6 +47,17 @@ async function getSession(env) {
   } catch (e) { return null; }
 }
 
+export async function rawProbe(env, user) {
+  try {
+    const sid = await getSession(env);
+    if (!sid) return { noSession: true };
+    const shape = { len: sid.length, head: sid.slice(0, 6), hasColon: sid.includes(':'), hasPct: sid.includes('%'), hasCsrf: sid.includes('csrftoken') };
+    const r = await authed(env, 'https://www.instagram.com/api/v1/users/web_profile_info/?username=' + encodeURIComponent(user || 'natgeo'));
+    const t = await r.text();
+    return { shape, status: r.status, ct: r.headers.get('content-type'), isJson: t.trim().startsWith('{'), start: t.slice(0, 140) };
+  } catch (e) { return { err: String(e && e.message || e) }; }
+}
+
 export async function sessionState(env, fresh) {
   if (!env.IG_SESSIONID && !env.IG_USER) return { set: false, hasUser: !!env.IG_USER, hasPass: !!env.IG_PASS };
   if (fresh) CACHE = null;
