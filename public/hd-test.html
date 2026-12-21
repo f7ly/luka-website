@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>فحص الأصل · LuKa</title>
+<link rel="icon" href="/assets/hd/luka.jpg">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f3f3f5; font: 16px/1.7 -apple-system, "SF Arabic", system-ui, sans-serif; }
+  main { max-width: 620px; margin: auto; padding: calc(24px + env(safe-area-inset-top)) 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } .lead { margin: 0 0 18px; color: #b9b9c2; }
+  .slot { background: #17171b; border: 1px solid #2a2a31; border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+  .slot h2 { font-size: 17px; margin: 0; } .slot p { margin: 4px 0 10px; font-size: 14.5px; color: #b9b9c2; }
+  label, button { display: block; width: 100%; min-height: 48px; border: 0; border-radius: 13px; background: #f3f3f5; color: #0b0b0d; font: 700 16px/48px inherit; font-family: inherit; text-align: center; cursor: pointer; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  label:focus-within, button:focus-visible { outline: 2px solid #7aa7ff; outline-offset: 3px; }
+  .state { margin: 10px 0 0; font-size: 14.5px; } .good { color: #8fe0ad; } .mid { color: #f5c56b; } .bad { color: #ff9b91; }
+  .wide { overflow-x: auto; margin: 18px 0; } table { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+  th, td { padding: 8px; border-top: 1px solid #2a2a31; text-align: right; vertical-align: top; } td bdi { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+  tbody th { color: #b9b9c2; font-weight: 600; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>فحص الأصل</h1>
+  <p class="lead">اختر نفس المقطع في كل خطوة. كل شي داخل جوالك، وما ينرفع شي.</p>
+  <div id="slots"></div>
+  <div class="wide"><table id="t" hidden></table></div>
+  <button id="copy" type="button" hidden>انسخ النتيجة</button>
+</main>
+<script src="/js/hd-core.js?v=20261222-1"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SLOTS = [
+    { id: 'ref', name: 'المرجع', title: '1 · الأصل من الملفات', how: 'من الصور: مشاركة ← خيارات ← «الحالية» ← حفظ في الملفات. وبعدها اختره من هنا عن طريق «اختيار ملف».' },
+    { id: 'auto', name: 'الألبوم', title: '2 · من الألبوم مثل ما هو', how: 'مكتبة الصور ← اختر المقطع. لا تغيّر شي في الخيارات (خلها «تلقائي»).' },
+    { id: 'cur', name: 'الحالية', title: '3 · من الألبوم بعد «الحالية»', how: 'مكتبة الصور ← خيارات ← الصيغة «الحالية» ← اختر المقطع. الخيارات في iOS 26 تحت •••، وفي 17 و18 زر صغير تحت.' },
+    { id: 'again', name: 'مرة ثانية', title: '4 · هل يتذكر اختيارك؟', how: 'سكّر الصفحة وافتحها، واختره من مكتبة الصور بدون ما تفتح الخيارات.' }
+  ];
+  // Only the results are remembered (text), so step 4 can be compared after reopening. The clips never are.
+  let got = {}; try { got = JSON.parse(localStorage.getItem('lukahd_test') || '{}'); } catch (e) {}
+  const save = () => { try { localStorage.setItem('lukahd_test', JSON.stringify(got)); } catch (e) {} };
+  const cod = { avc1: 'H.264', avc3: 'H.264', hvc1: 'HEVC', hev1: 'HEVC', dvh1: 'HEVC (DV)', dvhe: 'HEVC (DV)' };
+  const ROWS = [
+    ['SHA-256 للملف', (g) => g.file && g.file.slice(0, 12)], ['SHA-256 للصورة', (g) => g.pic && g.pic.slice(0, 12)], ['SHA-256 للصوت', (g) => g.snd && g.snd.slice(0, 12)],
+    ['Codec', (g) => cod[g.codec] || g.codec], ['HDR', (g) => g.hdr], ['Dolby Vision', (g) => g.dv || 'لا يوجد'], ['Bit depth', (g) => g.bits && g.bits + '-bit'],
+    ['Color profile', (g) => [g.prim, g.trc, g.mtx].map((x) => x || '؟').join(' / ')], ['الدقة', (g) => g.w + '×' + g.h], ['الفريمات', (g) => g.fps], ['الحجم', (g) => (g.bytes / 1e6).toFixed(2) + ' MB'], ['Bitrate', (g) => g.mbps + ' Mbps'],
+    ['بيانات الكاميرا', (g) => g.sensor ? 'موجودة' : 'لا'], ['الجهاز', (g) => g.model], ['اسم الملف', (g) => g.name]
+  ];
+  function verdict(g) {
+    const r = got.ref;
+    if (g === r) return g.sensor ? ['good', 'تمام، هذا المرجع وفيه بيانات الكاميرا الأصلية.'] : ['mid', 'انحفظ كمرجع، بس ما فيه بيانات الكاميرا، فممكن يكون معدّل أو مو من الكاميرا.'];
+    if (!r) return ['mid', 'انقرأ. اختر المرجع (الخطوة 1) عشان نقارن.'];
+    if (g.file && g.file === r.file) return ['good', 'هذا الأصل بالضبط، بايت ببايت.'];
+    if (g.pic && g.pic === r.pic) return ['good', 'الصورة هي الأصل بدون إعادة ترميز. الفرق في بيانات الملف بس.'];
+    return ['bad', 'نسخة محوّلة، الصورة انعاد ترميزها' + (r.hdr !== g.hdr ? '، وتغيّر الـ HDR: ' + r.hdr + ' ← ' + g.hdr : '') + '.'];
+  }
+  SLOTS.forEach((s) => {
+    const box = document.createElement('section'); box.className = 'slot';
+    box.innerHTML = '<h2></h2><p></p><label><span>اختر المقطع</span><input type="file" accept="video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc"></label><div class="state" role="status"></div>';
+    box.querySelector('h2').textContent = s.title; box.querySelector('p').textContent = s.how;
+    s.state = box.querySelector('.state'); s.input = box.querySelector('input'); s.input.id = s.id; s.run = 0;
+    s.input.addEventListener('change', () => read(s, s.input.files[0]));
+    $('slots').append(box);
+  });
+  async function read(s, file) {
+    if (!file) return;
+    const me = ++s.run; if (s.w) s.w.terminate();
+    delete got[s.id]; paint(); s.state.className = 'state'; s.state.textContent = 'نقرأ المقطع…';
+    try {
+      const f = await LukaHD.facts(file), v = await LukaHD.ranges(file, 'vide'), a = await LukaHD.ranges(file, 'soun');
+      if (me !== s.run) return;
+      const w = s.w = new Worker('/js/hd-sha.js?v=20261222-1');
+      const hash = (ranges, part, parts) => new Promise((ok, no) => {
+        w.onerror = no; w.onmessage = ({ data }) => { if ('hex' in data) ok(data.hex); else s.state.textContent = 'نحسب SHA-256… ' + Math.round((part + data.at) / parts * 100) + '%'; };
+        w.postMessage({ id: 1, blob: file, ranges });
+      });
+      const whole = await hash(null, 0, 2), pic = await hash(v.list, 1, 2), snd = a ? await hash(a.list, 1, 1) : null;
+      w.terminate(); if (me !== s.run) return;
+      got[s.id] = { file: whole, pic, snd, codec: f.codec, hdr: f.hdr === '?' ? 'غير مكتوب' : f.hdr, dv: f.dv, bits: f.bits, prim: f.primName, trc: f.trcName, mtx: f.mtxName, w: f.w, h: f.h, fps: f.fps.toFixed(2), bytes: f.bytes, mbps: (f.bitrate / 1e6).toFixed(1), sensor: f.sensorTracks, model: f.model, name: file.name };
+      save(); paint();
+    } catch (e) { if (me === s.run) { s.state.className = 'state bad'; s.state.textContent = 'ما قدرنا نقرأ الملف. اختره مرة ثانية.'; } }
+    s.input.value = '';
+  }
+  function paint() {
+    const has = SLOTS.filter((s) => got[s.id]);
+    has.forEach((s) => { const [k, t] = verdict(got[s.id]); s.state.className = 'state ' + k; s.state.textContent = t; });
+    const t = $('t'); t.hidden = $('copy').hidden = !has.length; t.replaceChildren(); if (!has.length) return;
+    const row = (p, k, list, cell) => { const tr = document.createElement('tr'), h = document.createElement('th'); h.textContent = k; tr.append(h); list.forEach((x) => { const c = document.createElement(cell), b = document.createElement('bdi'); b.textContent = x.v; c.className = x.c || ''; c.append(b); tr.append(c); }); p.append(tr); };
+    const hd = document.createElement('thead'), bd = document.createElement('tbody'); t.append(hd, bd);
+    row(hd, '', has.map((s) => ({ v: s.name })), 'th');
+    ROWS.forEach(([k, f]) => row(bd, k, has.map((s) => { const v = f(got[s.id]) || '—'; return { v, c: s.id !== 'ref' && got.ref ? (v === (f(got.ref) || '—') ? 'good' : 'mid') : '' }; }), 'td'));
+  }
+  $('copy').addEventListener('click', async () => {
+    const text = ['LuKa HD test', navigator.userAgent].concat(SLOTS.filter((s) => got[s.id]).map((s) => '\n[' + s.id + '] ' + verdict(got[s.id])[1] + '\n' + Object.entries(got[s.id]).map(([k, v]) => k + ': ' + v).join('\n'))).join('\n');
+    try { await navigator.clipboard.writeText(text); $('copy').textContent = 'انسخت ✓ الصقها لي'; } catch (e) { prompt('انسخ:', text); }
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

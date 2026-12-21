@@ -501,8 +501,8 @@
     </section>
 
     <section class="faq glass">
-      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. بعد ما تختار المقطع شف عدد الفريمات تحته، ولو طلع 30 اختره من الملفات: الصور ← مشاركة ← حفظ في الملفات. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
-      <details><summary>هل ينحفظ الـ HDR؟</summary><p>إيه، المقطع يمر بأصله: HEVC و10-bit وDolby Vision ما ينلمسون. بس من الآيفون اختره من الملفات، لأن ألبوم الكاميرا ممكن يعطي الموقع نسخة محوّلة. وشكله بعد النشر يرجع للتطبيق نفسه.</p></details>
+      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. بعد ما تختار المقطع شف عدد الفريمات تحته، ولو طلع 30 ارجع للألبوم من هنا واضغط «خيارات» ← «الحالية». وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
+      <details><summary>هل ينحفظ الـ HDR؟</summary><p>إيه، المقطع يمر بأصله: HEVC و10-bit وDolby Vision ما ينلمسون. بس الآيفون ممكن يعطي المواقع نسخة محوّلة من ألبوم الكاميرا. أول مرة تفتح الألبوم من هنا اضغط «خيارات» واختر الصيغة «الحالية» (في iOS 26 تلقاها تحت ••• وفي iOS 17 و18 زر الإعدادات الصغير). وشكل الـ HDR بعد النشر يرجع للتطبيق نفسه.</p></details>
       <details><summary>ليش ما يقبل المقطع اللي بدون صوت؟</summary><p>لأن الطريقة كلها تعتمد على الصوت اللي داخل الملف. حط أي صوت حتى لو واطي، وصدّره من جديد.</p></details>
       <details><summary>وين يروح المقطع؟</summary><p>ما يروح مكان. يتجهز داخل جوالك وما ينرسل لأحد، وعشان كذا يخلص بسرعة.</p></details>
       <details><summary>كم سعرها؟</summary><p>ولا شي. ما تحتاج حساب، وجهّز كل اللي تبيه.</p></details>
@@ -518,7 +518,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261221-5"></script>
+  <script src="/js/hd-core.js?v=20261222-1"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -535,7 +535,7 @@
       if (plat !== 'insta') plat = 'tiktok';
 
       const names = { apple: 'آيفون / آيباد', android: 'أندرويد', pc: 'كمبيوتر' };
-      const pickHints = { apple: 'عشان ينحفظ الـ HDR اختره من الملفات', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
+      const pickHints = { apple: 'أول مرة بس: داخل الألبوم «خيارات» ← «الحالية»، عشان يجي بجودته الأصلية', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
       const saveHints = { apple: 'من القائمة اختر «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في مجلد التنزيلات.' };
       const stepsTT = {
         apple: [
@@ -699,6 +699,7 @@
       }
       function reset() {
         run++;
+        if (hashing) hashing.end();
         release();
         $('stageWork').hidden = true; $('stagePick').hidden = false; $('ready').hidden = true; $('cmp').hidden = true;
         $('saveText').textContent = '1 · احفظ المقطع';
@@ -720,7 +721,7 @@
           ['HDR / SDR', a.hdr === '?' ? none : a.hdr, b.hdr === '?' ? none : b.hdr],
           ['Color primaries', a.primName || none, b.primName || none], ['Transfer', a.trcName || none, b.trcName || none], ['Color space', a.mtxName || none, b.mtxName || none],
           ['Bit depth', a.bits ? a.bits + '-bit' : none, b.bits ? b.bits + '-bit' : none], ['Dolby Vision', a.dv || 'لا يوجد', b.dv || 'لا يوجد'],
-          ['الحجم', mb(a.bytes), mb(b.bytes), 1], ['Bitrate', br(a.bitrate), br(b.bitrate), 1], ['بصمة الصورة', a.print || '—', b.print || '—']
+          ['الحجم', mb(a.bytes), mb(b.bytes), 1], ['Bitrate', br(a.bitrate), br(b.bitrate), 1], ['SHA-256 للملف', '…', '…', 1], ['SHA-256 للصورة', '…', '…', 1], ['SHA-256 للصوت', '…', '…', 1]
         ];
         const box = $('cmp'); box.replaceChildren();
         const el = (t, x, p) => { const n = document.createElement(t); if (x != null) n.textContent = x; if (p) p.append(n); return n; };
@@ -732,10 +733,34 @@
         if (os === 'apple') {
           // A website can't be told by iOS whether it handed over the original; these are only clues.
           el('p', a.sensorTracks ? 'المقطع اللي وصلنا: غالباً الأصلي، فيه بيانات الكاميرا' + (a.model ? ' (' + a.model + ')' : '') + '.'
-            : a.model ? 'المقطع اللي وصلنا: غالباً نسخة محوّلة أو معدّلة، بيانات حركة الكاميرا مو موجودة (' + a.model + ').'
+            : a.model ? 'المقطع اللي وصلنا: غالباً نسخة محوّلة أو معدّلة (' + a.model + '). للأصل: داخل الألبوم «خيارات» ← «الحالية».'
             : 'المقطع اللي وصلنا: ما فيه بيانات كاميرا، فما نقدر نحدد هل هو الأصلي.', box);
         }
         box.hidden = false;
+        // The full hashes come in after the table, in their own thread; picking another clip stops them.
+        const trs = [...body.children].slice(-3), hash = hasher();
+        const put = (n, x, y) => { if (me !== run) return; const td = trs[n].querySelectorAll('td bdi'); [x, y].forEach((v, k) => { td[k].textContent = v ? v.slice(0, 12) : '—'; td[k].title = v || ''; }); trs[n].className = x && x === y ? 'same' : ''; };
+        try {
+          const [va, vb, sa, sb] = await Promise.all([LukaHD.ranges(from, 'vide'), LukaHD.ranges(to, 'vide'), LukaHD.ranges(from, 'soun'), LukaHD.ranges(to, 'soun')]);
+          const pic = [await hash(from, va && va.list), from === to ? null : await hash(to, vb && vb.list)]; if (from === to) pic[1] = pic[0];
+          put(1, ...pic);
+          // The sound is compared up to where the original ends: a few silent frames are added after it.
+          const most = sa && sb ? Math.min(sa.count, sb.count) : 0;
+          if (most) put(2, await hash(from, (await LukaHD.ranges(from, 'soun', most)).list), await hash(to, (await LukaHD.ranges(to, 'soun', most)).list)); else put(2, null, null);
+          const whole = await hash(from); put(0, whole, from === to ? whole : await hash(to));
+        } catch (e) {}
+        hash.end();
+      }
+      // One thread per comparison. hash(blob) = the whole file, hash(blob, ranges) = only those bytes.
+      let hashing = null;
+      function hasher() {
+        if (hashing) hashing.end();
+        const w = new Worker('/js/hd-sha.js?v=20261222-1'), waiting = new Map(); let n = 0;
+        w.onmessage = ({ data }) => { if ('hex' in data) { waiting.get(data.id)(data.hex); waiting.delete(data.id); } };
+        w.onerror = () => { waiting.forEach((ok) => ok(null)); waiting.clear(); };
+        const hash = (blob, ranges) => new Promise((ok) => { const id = ++n; waiting.set(id, ok); w.postMessage({ id, blob, ranges }); });
+        hash.end = () => { w.terminate(); waiting.forEach((ok) => ok(null)); waiting.clear(); if (hashing === hash) hashing = null; };
+        return hashing = hash;
       }
 
       async function take(file) {
@@ -912,9 +937,10 @@
         $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
         $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
         $('lead').innerHTML = ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
-        // iPhone: with video types only, Safari asks the camera roll for its lighter "compatible" copy.
-        // Allowing image/* too makes it ask for the clip as it is (WebKit: _preferredAssetRepresentationMode).
-        $('file').accept = (isApple && !/[?&]pick=video/.test(location.search) ? 'image/*,' : '') + 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
+        // Video types only, on iPhone too. With image/* added, Safari 17.4–17.6 exports the clip again by itself before
+        // handing it over; from iOS 18 image/* changes nothing (WKFileUploadPanel.mm, PhotoPickerPrefersOriginalImageFormat).
+        // What does decide it is the picker's own Options > Format > Current, which the page can't set.
+        $('file').accept = 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
         $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;

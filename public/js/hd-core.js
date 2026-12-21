@@ -430,5 +430,23 @@
     return f;
   }
 
-  root.LukaHD = { inspect, build, facts, Problem };
+  // Where the picture (or sound) bytes sit in the file, in playing order: lets the page hash the picture alone.
+  async function ranges(blob, kind, most) {
+    const { moov } = await inspect(blob);
+    const t = moov.kids.filter((k) => k.type === 'trak').find((x) => handler(x) === kind);
+    if (!t) return null;
+    const stbl = path(t, 'mdia', 'minf', 'stbl'), co = chunkOffsets(stbl).list, sizes = sampleSizes(stbl), runs = readTable(kid(stbl, 'stsc'), 3);
+    const list = [], count = Math.min(sizes.length, most || Infinity);
+    for (let i = 0, r = 0, n = 0; i < co.length && n < count; i++) {
+      if (r + 1 < runs.length && runs[r + 1][0] === i + 1) r++;
+      let end = co[i];
+      for (let k = 0; k < runs[r][1] && n < count; k++) end += sizes[n++];
+      end = Math.min(end, blob.size);
+      const last = list[list.length - 1];
+      if (last && last[1] === co[i]) last[1] = end; else if (end > co[i]) list.push([co[i], end]);
+    }
+    return { list, count: sizes.length };
+  }
+
+  root.LukaHD = { inspect, build, facts, ranges, Problem };
 })(typeof window !== 'undefined' ? window : globalThis);
