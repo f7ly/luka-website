@@ -2,6 +2,8 @@
 // No login, no account, nothing stored: files are passed through /api/dl/file like the other tools.
 
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+import { sign, imageHeader, partHeader, safeName } from './tiktok-dl.js';
+
 // The id instagram.com's own web page sends with its public requests (visible in any browser).
 const WEB_APP_ID = '936619743392459';
 
@@ -46,6 +48,67 @@ function contextOf(html) {
   if (!m) return null;
   try { return JSON.parse(JSON.parse('"' + m[1] + '"')); } catch { return null; }
 }
+// What the box holds: a post / reel code, or something Instagram only shows to logged-in visitors.
+function parseInput(raw) {
+  const t = String(raw || '').trim();
+  const m = t.match(/https?:\/\/[^\s"'<>]+/i);
+  let u = null;
+  try { u = new URL(m ? m[0] : (/instagram\.com|instagr\.am/i.test(t) ? 'https://' + t.replace(/^\/+/, '') : '')); } catch { u = null; }
+  if (u && /(^|\.)(instagram\.com|instagr\.am)$/i.test(u.hostname)) {
+    const p = u.pathname.replace(/\/+$/, '');
+    let mm;
+    if ((mm = p.match(/^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/))) return { kind: 'post', code: mm[2], type: mm[1] };
+    if (/^\/stories\//.test(p)) return { kind: 'story' };
+    if (/^\/share\//.test(p)) return { kind: 'share', url: u.toString() };
+    if ((mm = p.match(/^\/([A-Za-z0-9._]{1,30})$/)) && !['explore', 'accounts', 'direct', 'reels'].includes(mm[1])) return { kind: 'profile', user: mm[1] };
+    return { kind: 'bad' };
+  }
+  if (/^@?[A-Za-z0-9._]{1,30}$/.test(t)) return { kind: 'profile', user: t.replace(/^@/, '') };
+  return { kind: 'bad' };
+}
+const fail = (code, why) => out({ ok: false, code, why: why || '' });
+
+async function igPost(env, code, type) {
+  let page;
+  try { page = await embedPage(code); } catch (e) { return fail('tech', 'fetch failed'); }
+  if (page.status >= 500) return fail('tech', 'instagram ' + page.status);
+  if (page.status === 404) return fail('notfound');
+  if (page.status !== 200) return fail('notpublic', 'embed ' + page.status);
+  const ctx = contextOf(page.html);
+  const media = ctx && ctx.gql_data && ctx.gql_data.shortcode_media;
+  if (!media) {
+    // The post exists but Instagram doesn't share it through its embed (private, removed, or embedding turned off).
+    return fail(ctx && ctx.context && ctx.context.copyright_blocked ? 'blocked' : 'notpublic', 'no media in embed');
+  }
+  const nodes = (media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges || []).map((e) => e.node);
+  const list = nodes.length ? nodes : [media];
+  const owner = (media.owner && media.owner.username) || '';
+  const items = [];
+  let missingVideo = 0;
+  for (const [i, n] of list.entries()) {
+    const video = !!n.is_video;
+    const res = (n.display_resources || []).slice().sort((a, b) => (b.config_width * b.config_height) - (a.config_width * a.config_height));
+    const picture = (res[0] && res[0].src) || n.display_url || '';
+    const src = video ? n.video_url : picture;
+    if (!src) { if (video) missingVideo++; continue; }
+    const base = safeName('ig ' + owner + ' ' + code + (list.length > 1 ? ' ' + (i + 1) : '')) || 'instagram';
+    const tok = (u, name, t) => sign(env, { u, c: '', r: 'https://www.instagram.com/', n: name, t });
+    let head = null;
+    try { head = video ? await partHeader(src, 'https://www.instagram.com/') : await imageHeader(src, 'https://www.instagram.com/'); } catch (e) { head = { ok: false }; }
+    items.push({ type: video ? 'video' : 'image', order: i + 1, token: await tok(src, base + (video ? '.mp4' : '.jpg'), video ? 'video/mp4' : 'image/jpeg'), preview: picture ? await tok(picture, base + '.jpg', 'image/jpeg') : '', head });
+  }
+  if (!items.length) return fail(missingVideo ? 'novideo' : 'notpublic', 'no files');
+  let profile = { name: owner };
+  const pic = media.owner && media.owner.profile_pic_url;
+  if (pic) {
+    let h = null; try { h = await imageHeader(pic, 'https://www.instagram.com/'); } catch {}
+    if (h && h.ok) profile.avatar = { token: await sign(env, { u: pic, c: '', r: 'https://www.instagram.com/', n: safeName('ig ' + owner + ' profile') + '.jpg', t: h.type || 'image/jpeg' }), w: h.w, h: h.h, bytes: h.bytes, format: h.format };
+  }
+  const cap = media.edge_media_to_caption && media.edge_media_to_caption.edges && media.edge_media_to_caption.edges[0] && media.edge_media_to_caption.edges[0].node.text || '';
+  const kind = nodes.length ? 'carousel' : (media.product_type === 'clips' || type === 'reel' || type === 'reels') ? 'reel' : media.is_video ? 'video' : 'photo';
+  return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo });
+}
+
 export async function handleIg(request, env, url) {
   if (url.searchParams.get('probe') === '1') return igProbe(url);
   if (url.searchParams.get('probe') === '2') {
@@ -55,5 +118,14 @@ export async function handleIg(request, env, url) {
     const imgs = [...html.matchAll(/class="EmbeddedMediaImage"[^>]*>/g)].map((m) => m[0].slice(0, 400));
     return out({ ok: true, status, ctx: ctx ? shape(ctx) : null, imgs: imgs.slice(0, 2) });
   }
-  return out({ ok: false, code: 'soon' });
+  const what = parseInput(url.searchParams.get('url'));
+  if (what.kind === 'share') {
+    // instagram.com/share/… links lead to the post: follow them.
+    try { const r = await fetch(what.url, { headers: { 'user-agent': PHONE_UA }, redirect: 'manual' }); const loc = r.headers.get('location'); const w2 = loc ? parseInput(new URL(loc, what.url).toString()) : null; if (w2 && w2.kind === 'post') return igPost(env, w2.code, w2.type); } catch {}
+    return fail('bad');
+  }
+  if (what.kind === 'post') return igPost(env, what.code, what.type);
+  if (what.kind === 'story') return fail('login-story');
+  if (what.kind === 'profile') return fail('login-profile');
+  return fail('bad');
 }
