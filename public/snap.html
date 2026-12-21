@@ -410,7 +410,8 @@
     .group h4 { margin: 0 0 4px; font-size: 17px; }
     .group p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
     .group .btn { width: 100%; }
-    .pics a .part { position: absolute; right: 6px; bottom: 8px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
+    .pics a .dims { position: absolute; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.65); font: 600 10.5px "Space Grotesk", sans-serif; direction: ltr; }
+    .pics a .part { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
     .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
@@ -428,7 +429,7 @@
 
     <h1><span>حمّل من سناب</span><em>بجودته الأصلية</em></h1>
     <div class="facts glass">
-      <div class="fact"><b>HD</b><span>أعلى نسخة</span></div>
+      <div class="fact"><b>الأصل</b><span>أعلى نسخة متاحة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
       <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
@@ -656,9 +657,16 @@
       function showGroups(items, serverGroups) {
         const box = $('groups'); box.replaceChildren();
         // Real lengths read from each part on the server.
+        // Real details read from each file on the server: no guessing, no "HD" label.
         items.forEach((it, i) => {
-          const a = $('pics').children[i];
-          if (a && it.head && it.head.ok && it.head.seconds) { const tag = a.querySelector('.res'); if (tag) tag.textContent = '▶ ' + fmt(it.head.seconds); }
+          const a = $('pics').children[i], hd = it.head;
+          if (!a || !hd || !hd.ok) return;
+          const tag = a.querySelector('.res');
+          if (tag && it.type === 'video' && hd.seconds) tag.textContent = '▶ ' + fmt(hd.seconds);
+          const m = document.createElement('span'); m.className = 'dims';
+          m.textContent = (hd.w && hd.h ? hd.w + '×' + hd.h + ' · ' : '') + (hd.bytes ? (hd.bytes / 1e6 >= 1 ? (hd.bytes / 1e6).toFixed(1) + ' MB' : Math.round(hd.bytes / 1e3) + ' KB') : '');
+          if (m.textContent) a.appendChild(m);
+          a.title = (it.type === 'video' ? 'فيديو ' + (hd.codec || '') : 'صورة ' + (hd.format || '')) + ' · ' + m.textContent;
         });
         const byOrder = (o) => { const i = items.findIndex((x) => x.order === o); return i < 0 ? null : { ...items[i], i }; };
         const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : findGroups(items);

@@ -386,6 +386,37 @@ async function partHeader(u, referer) {
   }
   return { ok: true, seconds: scale ? +(dur / scale).toFixed(3) : 0, codec, w, h, cfg: hash, bytes: total };
 }
+// Read a picture's real size from its first bytes (JPEG / PNG / WebP / HEIC box), plus its file size.
+async function imageHeader(u, referer) {
+  const r = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, referer, range: 'bytes=0-131071' } });
+  if (!r.ok && r.status !== 206) return { ok: false, status: r.status };
+  const b = new Uint8Array(await r.arrayBuffer());
+  const total = Number((r.headers.get('content-range') || '').split('/')[1]) || Number(r.headers.get('content-length')) || b.length;
+  const type = r.headers.get('content-type') || '';
+  const u16 = (o) => (b[o] << 8) | b[o + 1], u32 = (o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  let w = 0, h = 0, format = '';
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    format = 'JPEG';
+    for (let i = 2; i < b.length - 9;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) { h = u16(i + 5); w = u16(i + 7); break; }
+      i += 2 + u16(i + 2);
+    }
+  } else if (b[0] === 0x89 && b[1] === 0x50) { format = 'PNG'; w = u32(16); h = u32(20); }
+  else if (String.fromCharCode(...b.slice(8, 12)) === 'WEBP') {
+    format = 'WebP';
+    const kind = String.fromCharCode(...b.slice(12, 16));
+    if (kind === 'VP8 ') { w = (b[26] | (b[27] << 8)) & 0x3fff; h = (b[28] | (b[29] << 8)) & 0x3fff; }
+    else if (kind === 'VP8L') { const v = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); w = (v & 0x3fff) + 1; h = ((v >> 14) & 0x3fff) + 1; }
+    else if (kind === 'VP8X') { w = 1 + (b[24] | (b[25] << 8) | (b[26] << 16)); h = 1 + (b[27] | (b[28] << 8) | (b[29] << 16)); }
+  } else {
+    // HEIC/AVIF: the 'ispe' box holds the size
+    for (let i = 4; i < b.length - 16; i++) if (b[i] === 0x69 && b[i + 1] === 0x73 && b[i + 2] === 0x70 && b[i + 3] === 0x65) { w = u32(i + 8); h = u32(i + 12); format = 'HEIF'; break; }
+  }
+  return { ok: !!w, w, h, format, type, bytes: total };
+}
+
 // Snapchat cuts a long video into parts of a fixed length (about 10 s, or 60 s); the parts follow
 // each other and share the same encoder settings. A part shorter than the cut length ends the video.
 function storyGroups(items) {
@@ -456,9 +487,10 @@ async function snapStory(env, { user, sid, page: given }) {
     }
     if (!items.length) return fail('tech', 200, 'story items had no media');
     // Real details of each video part, read from the file itself.
+    // Real details of every item, read from the file itself (videos: length/codec/size; pictures: size/format).
     await Promise.all(items.map(async (it) => {
-      if (it.type !== 'video') return;
-      try { const t = await unsign(env, it.token); it.head = await partHeader(t.u, t.r); } catch (e) { it.head = { ok: false, error: String(e && e.message) }; }
+      try { const t = await unsign(env, it.token); it.head = it.type === 'video' ? await partHeader(t.u, t.r) : await imageHeader(t.u, t.r); }
+      catch (e) { it.head = { ok: false, error: String(e && e.message) }; }
     }));
     const groups = storyGroups(items);
     if (env.__probe) {
