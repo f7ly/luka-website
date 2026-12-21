@@ -518,6 +518,8 @@
         link: 'اكتب يوزر الحساب، أو الصق رابط منشور أو ريلز من الانستا.',
         other: 'هذا رابط من تيك توك أو سناب. حمّله من قسمه: lukahere.com/dl أو lukahere.com/snap',
         spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
+        'nostory': 'الحساب ما عنده ستوري الحين، أو ستوريه مو عام.',
+        'nouser': 'ما لقينا حساب بهاليوزر، أو الحساب خاص.',
         'login-story': 'الستوري في الانستا ما يفتحه الانستا إلا لمسجّل دخول، فما نقدر نحمّله. نحمّل المنشورات والريلز العامة.',
         'login-profile': 'صفحات الحسابات في الانستا ما تنفتح إلا بتسجيل دخول. الصق رابط منشور أو ريلز من الحساب بدلها.',
         blocked: 'صاحب المنشور أو الانستا قافل مشاركته، فما نقدر نوصله.',
@@ -637,9 +639,12 @@
         // A story: every snap in it, each with its own preview and download.
         if (j.items && j.items.length) {
           $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true;
-          $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة', profile: 'حساب' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length === 1 ? ' عنصر' : ' عناصر') + '</span>';
+          $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة', profile: 'حساب', story: 'ستوري' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length === 1 ? ' عنصر' : ' عناصر') + '</span>';
           if (j.qualities && j.qualities.length > 1) {
             $('msgs').replaceChildren(msg('الجودات المتاحة: ' + j.qualities.map((q) => q.w + '×' + q.h + (q.fps ? ' ' + Math.round(q.fps) + 'fps' : '') + (q.kbps ? ' ' + q.kbps + 'kbps' : '')).join(' · ') + '. التحميل بأعلاها، والصوت مدموج معها.', 'calm'));
+          }
+          if (j.kind === 'story') {
+            $('msgs').replaceChildren(msg('ستوري الحساب الحين، بالترتيب وبجودته الأصلية. الستوري يروح بعد ٢٤ ساعة من نشره.', 'calm'));
           }
           if (j.kind === 'profile' && j.profile) {
             const st = [];

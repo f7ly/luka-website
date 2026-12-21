@@ -11,6 +11,7 @@ const out = (data, status = 200) => new Response(JSON.stringify(data), { status,
 
 // ?probe=1: what Instagram answers this server, for each public way in.
 import { findMpds, parseMpd, best, muxAV, grab } from './ig-dash.js';
+import { sessionState, storyFeed, mediaInfo } from './ig-auth.js';
 
 // One request, the same one Instagram's own page makes for a logged-out visitor opening a post
 // (no account, no cookies). If Instagram answers with the post's DASH list, /ig offers its highest
@@ -210,6 +211,7 @@ export async function handleIg(request, env, url) {
     const inline = url.searchParams.get('inline') === '1';
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }
+  if (url.searchParams.get('probe') === 'session') return out(await sessionState(env));
   if (url.searchParams.get('probe') === '1') return igProbe(url);
   if (url.searchParams.get('probe') === '7') {
     const code = url.searchParams.get('code') || 'DfXO8fYIZVk';
@@ -239,10 +241,19 @@ export async function handleIg(request, env, url) {
     try { const r = await fetch(what.url, { headers: { 'user-agent': PHONE_UA }, redirect: 'manual' }); const loc = r.headers.get('location'); const w2 = loc ? parseInput(new URL(loc, what.url).toString()) : null; if (w2 && w2.kind === 'post') return igPost(env, w2.code, w2.type); } catch {}
     return fail('bad');
   }
-  if (what.kind === 'post') return igPost(env, what.code, what.type);
-  // A story link: Instagram shows stories only to signed-in people, so show the account's public posts instead, with a note.
+  if (what.kind === 'post') {
+    const st = await sessionState(env);
+    if (st.set && st.ok) { try { const r = await mediaInfo(env, what.code, what.type); if (r.ok) return out(r); } catch (e) {} }
+    return igPost(env, what.code, what.type);
+  }
+  // A story link.
   if (what.kind === 'story') {
     if (!what.user) return fail('login-story');
+    const st = await sessionState(env);
+    if (st.set && st.ok) {
+      try { const r = await storyFeed(env, what.user); if (r.ok) return out(r); if (r.code === 'nostory') { const pf = await igProfile(env, what.user); try { const j = await pf.clone().json(); if (j.ok) { j.fromStory = true; j.storyEmpty = true; return out(j); } } catch {} return fail('nostory'); } if (r.code === 'nouser') return fail('nouser'); } catch (e) {}
+    }
+    // No session (or it failed): fall back to the account's public posts, with a note.
     const res = await igProfile(env, what.user);
     try { const j = await res.clone().json(); if (j.ok) { j.fromStory = true; return out(j); } } catch {}
     return fail('login-story');
