@@ -140,7 +140,9 @@ export async function handleIg(request, env, url) {
     const ctx = contextOf(html);
     const shape = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return typeof o; const r = {}; for (const k of Object.keys(o).slice(0, 40)) r[k] = shape(o[k], d + 1); return r; };
     const imgs = [...html.matchAll(/class="EmbeddedMediaImage"[^>]*>/g)].map((m) => m[0].slice(0, 400));
-    return out({ ok: true, status, ctx: ctx ? shape(ctx) : null, imgs: imgs.slice(0, 2) });
+    const media = ctx && ctx.gql_data && ctx.gql_data.shortcode_media;
+    const keysWith = (o, re, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 8) return acc; for (const k of Object.keys(o)) { if (re.test(k)) acc.push(path + k); keysWith(o[k], re, path + k + '.', acc, d + 1); } return acc; };
+    return out({ ok: true, status, dashKeys: ctx ? keysWith(ctx, /dash|manifest|video_versions|bitrate/i) : [], htmlHas: { dash: html.includes('dash'), manifest: html.includes('manifest'), mpd: html.includes('MPD') }, video_url: media && media.video_url ? media.video_url.slice(0, 120) : null, dims: media && media.dimensions });
   }
   const what = parseInput(url.searchParams.get('url'));
   if (what.kind === 'share') {
