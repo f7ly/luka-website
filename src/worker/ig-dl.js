@@ -77,6 +77,22 @@ async function igPost(env, code, type) {
   const ctx = contextOf(page.html);
   const media = ctx && ctx.gql_data && ctx.gql_data.shortcode_media;
   if (!media) {
+    // Older embed form: the picture is in the page's <img class="EmbeddedMediaImage" srcset="…">; take its biggest size.
+    const tag = (page.html.match(/<img[^>]+class="EmbeddedMediaImage"[^>]*>/) || [])[0];
+    if (tag) {
+      const unesc = (x) => x.replace(/&amp;/g, '&');
+      const set = ((tag.match(/srcset="([^"]+)"/) || [])[1] || '').split(',').map((x) => x.trim().split(/\s+/)).filter((x) => x[0]).map(([u, w]) => ({ u: unesc(u), w: parseInt(w) || 0 }));
+      const src = (set.sort((a, b) => b.w - a.w)[0] || {}).u || unesc((tag.match(/src="([^"]+)"/) || [])[1] || '');
+      const owner = ((page.html.match(/class="UsernameText"[^>]*>([^<]+)</) || [])[1] || (page.html.match(/instagram\.com\/([A-Za-z0-9._]+)\/\?utm_source=ig_embed/) || [])[1] || '').trim();
+      if (src) {
+        let head = null; try { head = await imageHeader(src, 'https://www.instagram.com/'); } catch { head = { ok: false }; }
+        const name = safeName('ig ' + owner + ' ' + code) || 'instagram';
+        const token = await sign(env, { u: src, c: '', r: 'https://www.instagram.com/', n: name + '.jpg', t: 'image/jpeg' });
+        const isVideo = /class="[^"]*(?:Embed|Video)[^"]*Video/i.test(page.html) || /"is_video":true/.test(page.html);
+        return out({ ok: true, source: 'ig', kind: isVideo ? 'video' : 'photo', id: code, author: owner, authorName: owner, desc: '', cover: token, seconds: 0, video: null, audio: null, images: [],
+          items: [{ type: 'image', order: 1, token, preview: token, head }], groups: [], groupTokens: [], profile: { name: owner }, stories: 0, missingVideo: isVideo ? 1 : 0, note: isVideo ? 'poster-only' : '' });
+      }
+    }
     // The post exists but Instagram doesn't share it through its embed (private, removed, or embedding turned off).
     return fail(ctx && ctx.context && ctx.context.copyright_blocked ? 'blocked' : 'notpublic', 'no media in embed');
   }
