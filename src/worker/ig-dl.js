@@ -69,6 +69,55 @@ function parseInput(raw) {
 }
 const fail = (code, why) => out({ ok: false, code, why: why || '' });
 
+// The files of one post (single picture, video, or every item of a carousel), with real details.
+async function mediaItems(env, media, owner, code, startOrder = 1) {
+  const nodes = (media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges || []).map((e) => e.node);
+  const list = nodes.length ? nodes : [media];
+  const items = []; let missingVideo = 0;
+  await Promise.all(list.map(async (n, i) => {
+    const video = !!n.is_video;
+    const res = (n.display_resources || []).slice().sort((a, b) => (b.config_width * b.config_height) - (a.config_width * a.config_height));
+    const picture = (res[0] && res[0].src) || n.display_url || '';
+    const src = video ? n.video_url : picture;
+    if (!src) { if (video) missingVideo++; return; }
+    const base = safeName('ig ' + owner + ' ' + code + (list.length > 1 ? ' ' + (i + 1) : '')) || 'instagram';
+    const tok = (u, name, t) => sign(env, { u, c: '', r: 'https://www.instagram.com/', n: name, t });
+    let head = null;
+    try { head = video ? await partHeader(src, 'https://www.instagram.com/') : await imageHeader(src, 'https://www.instagram.com/'); } catch (e) { head = { ok: false }; }
+    items[i] = { type: video ? 'video' : 'image', order: startOrder + i, post: code, token: await tok(src, base + (video ? '.mp4' : '.jpg'), video ? 'video/mp4' : 'image/jpeg'), preview: picture ? await tok(picture, base + '.jpg', 'image/jpeg') : '', head };
+  }));
+  return { items: items.filter(Boolean), missingVideo, carousel: nodes.length > 0 };
+}
+
+async function picOf(env, pic, owner) {
+  if (!pic) return null;
+  let h = null; try { h = await imageHeader(pic, 'https://www.instagram.com/'); } catch {}
+  if (!h || !h.ok) return null;
+  return { token: await sign(env, { u: pic, c: '', r: 'https://www.instagram.com/', n: safeName('ig ' + owner + ' profile') + '.jpg', t: h.type || 'image/jpeg' }), w: h.w, h: h.h, bytes: h.bytes, format: h.format };
+}
+
+// A public account through Instagram's public profile embed: name, picture, counts and its recent posts.
+async function igProfile(env, user) {
+  let r;
+  try { r = await fetch('https://www.instagram.com/' + encodeURIComponent(user) + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' }); }
+  catch (e) { return fail('tech', 'fetch failed'); }
+  if (r.status >= 500) return fail('tech', 'instagram ' + r.status);
+  if (r.status === 404) return fail('nouser');
+  if (r.status !== 200) return fail('notpublic', 'profile embed ' + r.status);
+  const ctx = contextOf(await r.text());
+  const c = ctx && ctx.context;
+  if (!c || !c.username) return fail('nouser', 'no profile in embed');
+  const list = (c.graphql_media || []).map((x) => x && (x.shortcode_media || x)).filter((m) => m && m.shortcode);
+  const items = []; let missingVideo = 0, order = 1;
+  for (const m of list.slice(0, 12)) {
+    const got = await mediaItems(env, m, c.username, m.shortcode, order);
+    items.push(...got.items); missingVideo += got.missingVideo; order += 20;
+  }
+  const profile = { name: c.full_name || c.username, avatar: await picOf(env, c.profile_pic_url, c.username), posts: c.posts_count ?? null, followers: c.followers_count ?? null, verified: !!(c.is_verified || c.verified), hasStory: !!c.has_public_story };
+  if (!items.length) return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items: [], groups: [], groupTokens: [], profile, posts: 0, empty: true });
+  return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, posts: list.length, missingVideo });
+}
+
 async function igPost(env, code, type) {
   let page;
   try { page = await embedPage(code); } catch (e) { return fail('tech', 'fetch failed'); }
@@ -97,30 +146,12 @@ async function igPost(env, code, type) {
     // The post exists but Instagram doesn't share it through its embed (private, removed, or embedding turned off).
     return fail(ctx && ctx.context && ctx.context.copyright_blocked ? 'blocked' : 'notpublic', 'no media in embed');
   }
-  const nodes = (media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges || []).map((e) => e.node);
-  const list = nodes.length ? nodes : [media];
   const owner = (media.owner && media.owner.username) || '';
-  const items = [];
-  let missingVideo = 0;
-  for (const [i, n] of list.entries()) {
-    const video = !!n.is_video;
-    const res = (n.display_resources || []).slice().sort((a, b) => (b.config_width * b.config_height) - (a.config_width * a.config_height));
-    const picture = (res[0] && res[0].src) || n.display_url || '';
-    const src = video ? n.video_url : picture;
-    if (!src) { if (video) missingVideo++; continue; }
-    const base = safeName('ig ' + owner + ' ' + code + (list.length > 1 ? ' ' + (i + 1) : '')) || 'instagram';
-    const tok = (u, name, t) => sign(env, { u, c: '', r: 'https://www.instagram.com/', n: name, t });
-    let head = null;
-    try { head = video ? await partHeader(src, 'https://www.instagram.com/') : await imageHeader(src, 'https://www.instagram.com/'); } catch (e) { head = { ok: false }; }
-    items.push({ type: video ? 'video' : 'image', order: i + 1, token: await tok(src, base + (video ? '.mp4' : '.jpg'), video ? 'video/mp4' : 'image/jpeg'), preview: picture ? await tok(picture, base + '.jpg', 'image/jpeg') : '', head });
-  }
+  const { items, missingVideo, carousel } = await mediaItems(env, media, owner, code);
+  const nodes = carousel ? [1] : [];
   if (!items.length) return fail(missingVideo ? 'novideo' : 'notpublic', 'no files');
-  let profile = { name: owner };
-  const pic = media.owner && media.owner.profile_pic_url;
-  if (pic) {
-    let h = null; try { h = await imageHeader(pic, 'https://www.instagram.com/'); } catch {}
-    if (h && h.ok) profile.avatar = { token: await sign(env, { u: pic, c: '', r: 'https://www.instagram.com/', n: safeName('ig ' + owner + ' profile') + '.jpg', t: h.type || 'image/jpeg' }), w: h.w, h: h.h, bytes: h.bytes, format: h.format };
-  }
+  const avatar = await picOf(env, media.owner && media.owner.profile_pic_url, owner);
+  const profile = { name: owner, avatar };
   const cap = media.edge_media_to_caption && media.edge_media_to_caption.edges && media.edge_media_to_caption.edges[0] && media.edge_media_to_caption.edges[0].node.text || '';
   const kind = nodes.length ? 'carousel' : (media.product_type === 'clips' || type === 'reel' || type === 'reels') ? 'reel' : media.is_video ? 'video' : 'photo';
   return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo });
@@ -152,6 +183,6 @@ export async function handleIg(request, env, url) {
   }
   if (what.kind === 'post') return igPost(env, what.code, what.type);
   if (what.kind === 'story') return fail('login-story');
-  if (what.kind === 'profile') return fail('login-profile');
+  if (what.kind === 'profile') return igProfile(env, what.user);
   return fail('bad');
 }

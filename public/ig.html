@@ -449,14 +449,14 @@
       <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
-    <p class="lead">الصق رابط منشور أو ريلز من الانستا،<br>ونجيب لك الصور والمقاطع بملفاتها الأصلية.</p>
+    <p class="lead">اكتب يوزر الحساب أو الصق رابط منشور أو ريلز،<br>ونجيب لك الصور والمقاطع بالملفات اللي يعطيها الانستا.</p>
 
     <main class="card glass" id="card">
       <form class="paste" id="form" autocomplete="off">
         <span class="glowspot" aria-hidden="true"></span>
         <label class="field">
           <svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
-          <input id="link" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" placeholder="الصق رابط المنشور أو الريلز" aria-label="رابط من الانستا">
+          <input id="link" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" placeholder="اكتب اليوزر أو الصق رابط المنشور" aria-label="يوزر أو رابط من الانستا">
           <button type="button" class="pastebtn" id="pasteBtn">لصق</button>
         </label>
         <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>بحث</span></button>
@@ -492,7 +492,8 @@
 
     <section class="faq glass">
       <details><summary>وش أقدر أحمّل من الانستا؟</summary><p>المنشورات العامة: الصور، والفيديو، والريلز، والمنشورات اللي فيها أكثر من صورة أو مقطع. كل عنصر بملفه الأصلي اللي يعطيه الانستا.</p></details>
-      <details><summary>والستوري وصفحة الحساب؟</summary><p>الانستا ما يعرضها إلا لمسجّل دخول، والأداة ما تسجّل دخول ولا تتجاوز هالشي. عشان كذا نحمّل المنشورات والريلز العامة بس.</p></details>
+      <details><summary>أقدر أبحث باليوزر؟</summary><p>إيه، تطلع لك صورة الحساب وعدد المنشورات والمتابعين، وآخر المنشورات اللي يعرضها الانستا للعامة.</p></details>
+      <details><summary>والستوري؟</summary><p>الانستا ما يعرض الستوري إلا لمسجّل دخول، والأداة ما تسجّل دخول ولا تتجاوز هالشي.</p></details>
       <details><summary>ينحفظ شي عندكم؟</summary><p>لا. الملف يمر من الموقع لجوالك على طول، وما ينحفظ عندنا ولا شي.</p></details>
       <details><summary>ليش أحياناً ما يجيب المنشور؟</summary><p>لو الحساب خاص، أو المنشور انحذف، أو صاحبه قافل المشاركة، ما نقدر نوصله.</p></details>
     </section>
@@ -514,7 +515,7 @@
       const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
       const msg = (text, kind) => { const p = document.createElement('p'); p.className = 'msg pop ' + kind; p.textContent = text; return p; };
       const words = {
-        link: 'الصق رابط منشور أو ريلز من الانستا (مشاركة ← نسخ الرابط).',
+        link: 'اكتب يوزر الحساب، أو الصق رابط منشور أو ريلز من الانستا.',
         other: 'هذا رابط من تيك توك أو سناب. حمّله من قسمه: lukahere.com/dl أو lukahere.com/snap',
         spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
         'login-story': 'الستوري في الانستا ما يفتحه الانستا إلا لمسجّل دخول، فما نقدر نحمّله. نحمّل المنشورات والريلز العامة.',
@@ -522,6 +523,7 @@
         blocked: 'صاحب المنشور أو الانستا قافل مشاركته، فما نقدر نوصله.',
         novideo: 'الانستا ما أعطى ملف الفيديو لهالمنشور، فما نقدر نحمّله.',
         bad: 'الرابط هذا مو لمنشور أو ريلز من الانستا.',
+        nouser: 'ما لقينا حساب بهاليوزر، أو الحساب خاص.',
         notpublic: 'المنشور هذا مو عام، أو انحذف، أو الانستا ما يسمح بعرضه برا التطبيق.',
         nostory: 'وصلنا للحساب، بس سناب ما يعرض له ستوري للعامة الحين. يمكن الستوري انتهى، أو صاحبه مخليه لأصدقائه بس.',
         apponly: 'الرابط هذا سناب ما يفتحه إلا داخل التطبيق لأصحاب الحساب، فما نقدر نوصله. نوصل بس للي سناب يعرضه لأي أحد.',
@@ -532,7 +534,7 @@
 
       // Steps
       const steps = [
-        ['انسخ الرابط', 'في الانستا اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b> على المنشور أو الريلز.'],
+        ['اكتب اليوزر أو انسخ الرابط', 'اكتب يوزر الحساب، أو في الانستا اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
         ['ابحث', 'الصقه هنا واضغط <b>بحث</b>، ويطلع لك كل صورة ومقطع فيه.'],
         ['حمّل', 'اضغط على أي عنصر لحاله، أو <b>تحميل الكل</b>.']
       ];
@@ -635,7 +637,16 @@
         // A story: every snap in it, each with its own preview and download.
         if (j.items && j.items.length) {
           $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true;
-          $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length > 1 ? ' عناصر' : ' عنصر') + '</span>';
+          $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة', profile: 'حساب' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length === 1 ? ' عنصر' : ' عناصر') + '</span>';
+          if (j.kind === 'profile' && j.profile) {
+            const st = [];
+            if (j.profile.posts != null) st.push(j.profile.posts.toLocaleString('en') + ' منشور');
+            if (j.profile.followers != null) st.push(j.profile.followers.toLocaleString('en') + ' متابع');
+            $('desc').textContent = (j.authorName && j.authorName !== j.author ? j.authorName + ' · ' : '') + st.join(' · ');
+            const notes = ['هذي آخر ' + (j.posts || 0) + ' منشورات يعرضها الانستا للعامة.'];
+            if (j.profile.hasStory) notes.push('الحساب عنده ستوري، بس الانستا ما يعرضه إلا لمسجّل دخول.');
+            $('msgs').replaceChildren(msg(notes.join(' '), 'calm'));
+          }
           $('desc').textContent = j.desc || (j.authorName && j.authorName !== j.author ? j.authorName : '');
           j.images = [];
           $('pics').innerHTML = j.items.map((it, i) => '<a href="' + fileUrl(it.token) + '" download class="' + it.type + '" aria-label="' + (it.type === 'video' ? 'فيديو ' : 'صورة ') + (i + 1) + '">'
