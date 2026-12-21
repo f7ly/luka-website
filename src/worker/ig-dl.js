@@ -36,7 +36,24 @@ export async function igProbe(url) {
   return out({ ok: true, probe: true, code, user, res });
 }
 
+const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+async function embedPage(code) {
+  const r = await fetch('https://www.instagram.com/p/' + code + '/embed/captioned/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
+  return { status: r.status, html: await r.text() };
+}
+function contextOf(html) {
+  const m = html.match(/"contextJSON":"((?:[^"\\]|\\.)*)"/);
+  if (!m) return null;
+  try { return JSON.parse(JSON.parse('"' + m[1] + '"')); } catch { return null; }
+}
 export async function handleIg(request, env, url) {
   if (url.searchParams.get('probe') === '1') return igProbe(url);
+  if (url.searchParams.get('probe') === '2') {
+    const { status, html } = await embedPage(url.searchParams.get('code') || 'CGcQt34ge_S');
+    const ctx = contextOf(html);
+    const shape = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return typeof o; const r = {}; for (const k of Object.keys(o).slice(0, 40)) r[k] = shape(o[k], d + 1); return r; };
+    const imgs = [...html.matchAll(/class="EmbeddedMediaImage"[^>]*>/g)].map((m) => m[0].slice(0, 400));
+    return out({ ok: true, status, ctx: ctx ? shape(ctx) : null, imgs: imgs.slice(0, 2) });
+  }
   return out({ ok: false, code: 'soon' });
 }
