@@ -410,6 +410,8 @@
     .group h4 { margin: 0 0 4px; font-size: 17px; }
     .group p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
     .group .btn { width: 100%; }
+    .group .pfp { display: block; width: 100%; max-height: 300px; object-fit: contain; margin: 6px 0 10px; border-radius: 16px; background: rgba(255,255,255,.04); }
+    .cover img.contain { object-fit: contain; animation: none; }
     .pics a .dims { position: absolute; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.65); font: 600 10.5px "Space Grotesk", sans-serif; direction: ltr; }
     .pics a .part { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 7px; color: #000; background: #fff; font: 800 11px Cairo, sans-serif; }
     .pics video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
@@ -584,6 +586,7 @@
         $('msgs').replaceChildren();
         $('form').hidden = true; $('result').hidden = false;
         $('cover').src = j.cover ? fileUrl(j.cover, true) : '/assets/hd/luka.jpg';
+        $('cover').classList.toggle('contain', !!(j.profile && j.profile.avatar));
         $('dur').textContent = j.seconds ? fmt(j.seconds) : '';
         $('dur').hidden = !j.seconds;
         $('author').textContent = j.author ? '@' + j.author : (j.source === 'snap' ? 'سناب' : 'تيك توك');
@@ -675,7 +678,7 @@
         // Profile picture at its full size (real size read on the server).
         if (j.profile && j.profile.avatar) {
           const p = j.profile.avatar, d = document.createElement('div'); d.className = 'group';
-          d.innerHTML = '<h4>صورة البروفايل</h4><p><bdi dir="ltr">' + p.w + '×' + p.h + ' · ' + (p.format || '') + ' · ' + sizeText(p.bytes) + '</bdi></p><a class="btn btn-glass" href="' + fileUrl(p.token) + '" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل صورة البروفايل</span></a>';
+          d.innerHTML = '<h4>صورة البروفايل</h4><img class="pfp" alt="" src="' + fileUrl(p.token, true) + '"><p><bdi dir="ltr">' + p.w + '×' + p.h + ' · ' + (p.format || '') + ' · ' + sizeText(p.bytes) + '</bdi></p><a class="btn btn-glass" href="' + fileUrl(p.token) + '" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل صورة البروفايل</span></a>';
           box.appendChild(d);
         }
         // Everything in the stories at once.
