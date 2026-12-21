@@ -13,6 +13,7 @@ export async function igProbe(url) {
   const user = url.searchParams.get('user') || 'natgeo';
   const tries = {
     embed: 'https://www.instagram.com/p/' + code + '/embed/captioned/',
+    embedPlain: 'https://www.instagram.com/p/' + code + '/embed/',
     page: 'https://www.instagram.com/p/' + code + '/',
     profileApi: 'https://www.instagram.com/api/v1/users/web_profile_info/?username=' + encodeURIComponent(user),
     profilePage: 'https://www.instagram.com/' + encodeURIComponent(user) + '/',
@@ -21,7 +22,8 @@ export async function igProbe(url) {
   const res = {};
   for (const [k, u] of Object.entries(tries)) {
     try {
-      const headers = { 'user-agent': DESKTOP_UA, accept: k === 'profileApi' ? 'application/json' : 'text/html', 'accept-language': 'en-US,en;q=0.9' };
+      const ua = url.searchParams.get('ua') === 'phone' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1' : DESKTOP_UA;
+      const headers = { 'user-agent': ua, accept: k === 'profileApi' ? 'application/json' : 'text/html', 'accept-language': 'en-US,en;q=0.9' };
       if (k === 'profileApi') { headers['x-ig-app-id'] = WEB_APP_ID; headers.referer = 'https://www.instagram.com/' + user + '/'; }
       const r = await fetch(u, { headers, redirect: 'manual' });
       const t = await r.text();
