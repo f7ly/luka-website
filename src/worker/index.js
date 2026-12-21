@@ -853,7 +853,7 @@ export default {
       }
 
       // lukahere.com/dl: TikTok clips at the best quality TikTok keeps (passed through, never stored).
-      if (path === '/api/dl/ig' && request.method === 'GET') return await handleIg(request, env, url);
+      if ((path === '/api/dl/ig' || path === '/api/dl/ig/merge') && request.method === 'GET') return await handleIg(request, env, url);
       if ((path === '/api/dl/tiktok' || path === '/api/dl/snap' || path === '/api/dl/snap/merge' || path === '/api/dl/file') && ['GET', 'HEAD'].includes(request.method)) return await handleTikTok(request, env, url);
 
       // --- Secure Admin Authentication ---

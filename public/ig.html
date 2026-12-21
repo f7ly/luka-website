@@ -557,7 +557,7 @@
 
       // Fetch the clip
       let current = null, blobUrl = '', dropTimer = 0, busy = false;
-      const fileUrl = (token, inline) => '/api/dl/file?t=' + encodeURIComponent(token) + (inline ? '&inline=1' : '');
+      const fileUrl = (token, inline) => String(token).startsWith('m:') ? '/api/dl/ig/merge?t=' + encodeURIComponent(token.slice(2)) + (inline ? '&inline=1' : '') : '/api/dl/file?t=' + encodeURIComponent(token) + (inline ? '&inline=1' : '');
       const fmt = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       function release() {
         clearTimeout(dropTimer);
@@ -638,6 +638,9 @@
         if (j.items && j.items.length) {
           $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true;
           $('spec').innerHTML = '<span class="top">' + ({ reel: 'ريلز', carousel: 'منشور متعدد', video: 'فيديو', photo: 'صورة', profile: 'حساب' }[j.kind] || 'منشور') + '</span><span>' + j.items.length + (j.items.length === 1 ? ' عنصر' : ' عناصر') + '</span>';
+          if (j.qualities && j.qualities.length > 1) {
+            $('msgs').replaceChildren(msg('الجودات المتاحة: ' + j.qualities.map((q) => q.w + '×' + q.h + (q.fps ? ' ' + Math.round(q.fps) + 'fps' : '') + (q.kbps ? ' ' + q.kbps + 'kbps' : '')).join(' · ') + '. التحميل بأعلاها، والصوت مدموج معها.', 'calm'));
+          }
           if (j.kind === 'profile' && j.profile) {
             const st = [];
             if (j.profile.posts != null) st.push(j.profile.posts.toLocaleString('en') + ' منشور');
@@ -750,7 +753,7 @@
         const tokens = j.groupTokens || [];
         const inGroup = new Map(); groups.forEach((g, gi) => g.forEach((v, k) => inGroup.set(v.order, { gi, k })));
         const tiles = Array.from(pics.children);
-        const label = (hd) => (hd && hd.w && hd.h ? hd.w + '×' + hd.h + '\n' : '') + (hd && hd.bytes ? sizeText(hd.bytes) : '');
+        const label = (hd) => (hd && hd.w && hd.h ? hd.w + '×' + hd.h + (hd.fps > 31 ? ' · ' + Math.round(hd.fps) + 'fps' : '') + '\n' : '') + (hd && hd.bytes ? (hd.dash ? '≈ ' : '') + sizeText(hd.bytes) : '');
         entries = [];
         items.forEach((it, i) => {
           const a = tiles[i];

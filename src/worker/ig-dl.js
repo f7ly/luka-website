@@ -2,7 +2,7 @@
 // No login, no account, nothing stored: files are passed through /api/dl/file like the other tools.
 
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-import { sign, imageHeader, partHeader, safeName } from './tiktok-dl.js';
+import { sign, unsign, imageHeader, partHeader, safeName } from './tiktok-dl.js';
 
 // The id instagram.com's own web page sends with its public requests (visible in any browser).
 const WEB_APP_ID = '936619743392459';
@@ -10,6 +10,25 @@ const WEB_APP_ID = '936619743392459';
 const out = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 // ?probe=1: what Instagram answers this server, for each public way in.
+import { findMpds, parseMpd, best, muxAV, grab } from './ig-dash.js';
+
+// One request, the same one Instagram's own page makes for a logged-out visitor opening a post
+// (no account, no cookies). If Instagram answers with the post's DASH list, /ig offers its highest
+// version; if it refuses (it often rate-limits server addresses), nothing is retried and the usual file stays.
+async function igDash(code) {
+  const body = new URLSearchParams({ av: '0', __d: 'www', __user: '0', __a: '1', __comet_req: '7', lsd: 'AVrqPT0gJDo', jazoest: '2946', fb_api_caller_class: 'RelayModern', fb_api_req_friendly_name: 'PolarisPostActionLoadPostQueryQuery', variables: JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true', doc_id: '8845758582119845' });
+  try {
+    const r = await fetch('https://www.instagram.com/graphql/query', { method: 'POST', body, redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', accept: '*/*', 'content-type': 'application/x-www-form-urlencoded', 'x-ig-app-id': '1217981644879628', 'x-fb-lsd': 'AVrqPT0gJDo', 'x-fb-friendly-name': 'PolarisPostActionLoadPostQueryQuery', 'sec-fetch-site': 'same-origin', referer: 'https://www.instagram.com/p/' + code + '/' } });
+    if (r.status !== 200) return { why: 'status ' + r.status };
+    const raw = await r.text();
+    if (raw.length > 4e6) return { why: 'too big' };
+    const { json, mpds } = findMpds(raw);
+    const err = json && json.errors && json.errors[0];
+    if (!mpds.length) return { why: err ? err.code + ' ' + err.message : 'no dash' };
+    return { lists: mpds.map((x) => parseMpd(x)) };
+  } catch (e) { return { why: 'fetch' }; }
+}
+
 export async function igProbe(url) {
   const code = url.searchParams.get('code') || 'CGcQt34ge_S';
   const user = url.searchParams.get('user') || 'natgeo';
@@ -154,14 +173,42 @@ async function igPost(env, code, type) {
   const { items, missingVideo, carousel } = await mediaItems(env, media, owner, code);
   const nodes = carousel ? [1] : [];
   if (!items.length) return fail(missingVideo ? 'novideo' : 'notpublic', 'no files');
+  let qualities = [], dashWhy = '';
+  if (items.some((x) => x.type === 'video')) {
+    const d = await igDash(code);
+    if (d.lists) {
+      const vids = items.filter((x) => x.type === 'video');
+      // One DASH list per video, in post order.
+      for (let i = 0; i < vids.length && i < d.lists.length; i++) {
+        const list = d.lists[i].reps.filter((r) => r.cdnOk);
+        const bv = best(list.filter((r) => r.kind === 'video')), ba = best(list.filter((r) => r.kind === 'audio'));
+        const it = vids[i];
+        const cur = (it.head && it.head.w * it.head.h) || 0;
+        if (!bv || bv.width * bv.height < cur || (bv.width * bv.height === cur && !(bv.fps > 31))) continue;
+        it.token = 'm:' + await sign(env, { v: bv.url, a: ba ? ba.url : '', n: safeName('ig ' + owner + ' ' + code + (vids.length > 1 ? ' ' + (i + 1) : '')) + '.mp4' });
+        it.head = { ok: true, kind: 'video', w: bv.width, h: bv.height, fps: bv.fps, seconds: d.lists[i].seconds || (it.head && it.head.seconds) || 0, bytes: (bv.bytes || 0) + (ba && ba.bytes || 0) || null, codec: (bv.codecs || '').split('.')[0], dash: true };
+        if (i === 0) qualities = list.filter((r) => r.kind === 'video').sort((x, y) => y.width * y.height - x.width * x.height || (y.bandwidth || 0) - (x.bandwidth || 0)).map((r) => ({ w: r.width, h: r.height, fps: r.fps, kbps: r.bandwidth ? Math.round(r.bandwidth / 1000) : null, bytes: r.bytes }));
+      }
+    } else dashWhy = d.why;
+  }
   const avatar = await picOf(env, media.owner && media.owner.profile_pic_url, owner);
   const profile = { name: owner, avatar };
   const cap = media.edge_media_to_caption && media.edge_media_to_caption.edges && media.edge_media_to_caption.edges[0] && media.edge_media_to_caption.edges[0].node.text || '';
   const kind = nodes.length ? 'carousel' : (media.product_type === 'clips' || type === 'reel' || type === 'reels') ? 'reel' : media.is_video ? 'video' : 'photo';
-  return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo });
+  return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo, qualities, dashWhy });
 }
 
 export async function handleIg(request, env, url) {
+  if (url.pathname === '/api/dl/ig/merge') {
+    const d = await unsign(env, url.searchParams.get('t'));
+    if (!d || !d.v) return fail('expired');
+    for (const u of [d.v, d.a].filter(Boolean)) { const h = new URL(u); if (h.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/i.test(h.hostname)) return fail('host'); }
+    let res;
+    try { const [vb, ab] = await Promise.all([grab(d.v), d.a ? grab(d.a) : null]); res = muxAV(vb, ab); }
+    catch (e) { return fail('tech', String(e && e.message || e)); }
+    const inline = url.searchParams.get('inline') === '1';
+    return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
+  }
   if (url.searchParams.get('probe') === '1') return igProbe(url);
   if (url.searchParams.get('probe') === '3') {
     const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
