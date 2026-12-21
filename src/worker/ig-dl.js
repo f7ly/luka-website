@@ -211,7 +211,7 @@ export async function handleIg(request, env, url) {
     const inline = url.searchParams.get('inline') === '1';
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }
-  if (url.searchParams.get('probe') === 'session') return out(await sessionState(env));
+  if (url.searchParams.get('probe') === 'session') return out(await sessionState(env, url.searchParams.get('fresh') === '1'));
   if (url.searchParams.get('probe') === '1') return igProbe(url);
   if (url.searchParams.get('probe') === '7') {
     const code = url.searchParams.get('code') || 'DfXO8fYIZVk';

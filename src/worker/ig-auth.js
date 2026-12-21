@@ -36,15 +36,16 @@ async function getSession(env) {
     const j = await r.json().catch(() => ({}));
     const sid = cookieFrom(r, 'sessionid');
     if (j.authenticated && sid) { CACHE = { sid, at: Date.now() }; return sid; }
-    CACHE = { sid: null, at: Date.now(), why: j.two_factor_required ? '2fa' : j.checkpoint_url ? 'checkpoint' : j.message || 'login failed' };
+    CACHE = { sid: null, at: Date.now(), why: j.two_factor_required ? '2fa' : (j.checkpoint_url || j.checkpoint_required) ? 'checkpoint' : (j.message || (j.spam ? 'rate/spam' : (j.user === false ? 'no such user' : (j.authenticated === false ? 'wrong password' : 'login failed')))), diag: { status: r.status, hadCsrf: csrf !== 'missing', authenticated: j.authenticated ?? null, user: j.user ?? null, two_factor: !!j.two_factor_required, checkpoint: !!(j.checkpoint_url || j.checkpoint_required), spam: !!j.spam, gotSid: !!sid, msg: (j.message || '').slice(0, 80) } };
     return null;
   } catch (e) { return null; }
 }
 
-export async function sessionState(env) {
-  if (!env.IG_SESSIONID && !env.IG_USER) return { set: false };
+export async function sessionState(env, fresh) {
+  if (!env.IG_SESSIONID && !env.IG_USER) return { set: false, hasUser: !!env.IG_USER, hasPass: !!env.IG_PASS };
+  if (fresh) CACHE = null;
   const sid = await getSession(env);
-  return { set: true, ok: !!sid, why: sid ? '' : (CACHE && CACHE.why) || 'no session' };
+  return { set: true, ok: !!sid, why: sid ? '' : (CACHE && CACHE.why) || 'no session', diag: sid ? null : (CACHE && CACHE.diag) || null, hasPass: !!env.IG_PASS };
 }
 
 async function authed(env, url) {
