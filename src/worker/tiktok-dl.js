@@ -371,13 +371,17 @@ async function snapStory(env, { user, sid, page: given }) {
       if (Array.isArray(o)) { o.forEach((x) => walk(x, d + 1)); return; }
       const t = String(o['@type'] || ''); if (t) types.add(t);
       const url = typeof o.contentUrl === 'string' ? o.contentUrl : '';
-      if (url && /sc-cdn\.net|snapchat/.test(url)) media.push({ type: /image/i.test(t) || /image/i.test(o.encodingFormat || '') ? 'image' : 'video', url, thumb: (Array.isArray(o.thumbnailUrl) ? o.thumbnailUrl[0] : o.thumbnailUrl) || '' });
+      if (url && /sc-cdn\.net|snapchat/.test(url)) {
+        const dm = /PT(?:(\d+)M)?([\d.]+)S/.exec(o.duration || '');
+        media.push({ type: /image/i.test(t) || /image/i.test(o.encodingFormat || '') ? 'image' : 'video', url, thumb: (Array.isArray(o.thumbnailUrl) ? o.thumbnailUrl[0] : o.thumbnailUrl) || '',
+          ts: o.uploadDate ? Math.round(Date.parse(o.uploadDate) / 1000) || 0 : 0, dur: dm ? (Number(dm[1] || 0) * 60 + Number(dm[2])) : 0, w: Number(o.width) || 0, h: Number(o.height) || 0 });
+      }
       for (const k of Object.keys(o)) walk(o[k], d + 1);
     };
     for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) { try { walk(JSON.parse(m[1])); } catch {} }
     const seen = new Set(); const uniq = media.filter((x) => !seen.has(x.url) && seen.add(x.url));
     if (uniq.length) {
-      storyObj = { snapList: uniq.map((x) => ({ snapMediaType: x.type === 'image' ? 0 : 1, snapUrls: { mediaUrl: x.url, mediaPreviewUrl: { value: x.thumb } } })) };
+      storyObj = { snapList: uniq.map((x) => ({ snapMediaType: x.type === 'image' ? 0 : 1, snapUrls: { mediaUrl: x.url, mediaPreviewUrl: { value: x.thumb } }, timestampInSec: { value: x.ts }, dur: x.dur, w: x.w, h: x.h })) };
     } else why.push('ld types: ' + ([...types].join(',') || 'none'));
   }
   if (!storyObj) {
@@ -400,6 +404,7 @@ async function snapStory(env, { user, sid, page: given }) {
     const preview = photo ? media : (x?.snapUrls?.mediaPreviewUrl?.value || '');
     items.push({
       type: photo ? 'image' : 'video',
+      ts: Number(x?.timestampInSec?.value) || 0, dur: Number(x.dur) || 0, w: x.w || 0, h: x.h || 0,
       token: await sign(env, { u: media, c: '', r: 'https://www.snapchat.com/', n: base + (photo ? '.jpg' : '.mp4'), t: photo ? 'image/jpeg' : 'video/mp4' }),
       preview: preview ? await sign(env, { u: preview, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }) : ''
     });
@@ -409,7 +414,7 @@ async function snapStory(env, { user, sid, page: given }) {
   if (env.__probe) {
     const t0 = await unsign(env, items[0].token);
     const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
-    return out({ ok: true, probe: true, count: items.length, status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname) });
+    return out({ ok: true, probe: true, count: items.length, times: items.map((x) => [x.type[0], x.ts, x.dur, x.w + 'x' + x.h]), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname) });
   }
   return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: name, desc: '', cover: items[0].preview || (items[0].type === 'image' ? items[0].token : ''), seconds: 0, video: null, audio: null, images: [], items });
 }
