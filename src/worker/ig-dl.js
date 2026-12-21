@@ -78,6 +78,7 @@ function parseInput(raw) {
     const p = u.pathname.replace(/\/+$/, '');
     let mm;
     if ((mm = p.match(/^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/))) return { kind: 'post', code: mm[2], type: mm[1] };
+    if ((mm = p.match(/^\/stories\/([A-Za-z0-9._]{1,30})(?:\/|$)/)) && mm[1] !== 'highlights') return { kind: 'story', user: mm[1] };
     if (/^\/stories\//.test(p)) return { kind: 'story' };
     if (/^\/share\//.test(p)) return { kind: 'share', url: u.toString() };
     if ((mm = p.match(/^\/([A-Za-z0-9._]{1,30})$/)) && !['explore', 'accounts', 'direct', 'reels'].includes(mm[1])) return { kind: 'profile', user: mm[1] };
@@ -239,7 +240,13 @@ export async function handleIg(request, env, url) {
     return fail('bad');
   }
   if (what.kind === 'post') return igPost(env, what.code, what.type);
-  if (what.kind === 'story') return fail('login-story');
+  // A story link: Instagram shows stories only to signed-in people, so show the account's public posts instead, with a note.
+  if (what.kind === 'story') {
+    if (!what.user) return fail('login-story');
+    const res = await igProfile(env, what.user);
+    try { const j = await res.clone().json(); if (j.ok) { j.fromStory = true; return out(j); } } catch {}
+    return fail('login-story');
+  }
   if (what.kind === 'profile') return igProfile(env, what.user);
   return fail('bad');
 }

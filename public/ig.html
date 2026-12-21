@@ -647,7 +647,8 @@
             if (j.profile.followers != null) st.push(j.profile.followers.toLocaleString('en') + ' متابع');
             $('desc').textContent = (j.authorName && j.authorName !== j.author ? j.authorName + ' · ' : '') + st.join(' · ');
             const notes = ['هذي آخر ' + (j.posts || 0) + ' منشورات يعرضها الانستا للعامة.'];
-            if (j.profile.hasStory) notes.push('الحساب عنده ستوري، بس الانستا ما يعرضه إلا لمسجّل دخول.');
+            if (j.fromStory) notes.unshift('الستوري نفسه ما يفتحه الانستا إلا لمسجّل دخول، فجبنا لك منشورات الحساب.');
+            else if (j.profile.hasStory) notes.push('الحساب عنده ستوري، بس الانستا ما يعرضه إلا لمسجّل دخول.');
             $('msgs').replaceChildren(msg(notes.join(' '), 'calm'));
           }
           $('desc').textContent = j.desc || (j.authorName && j.authorName !== j.author ? j.authorName : '');
