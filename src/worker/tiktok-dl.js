@@ -234,19 +234,17 @@ async function snapResolve(u) {
   let id = spotId(u);
   if (id) return { id };
   // Share links: t.snapchat.com/… or snapchat.com/t/… lead to the real page.
-  if (!/^t\.snapchat\.com$/i.test(u.hostname) && !/^\/t\//.test(u.pathname)) return { id: null, story: true };
-  let cur = u.toString();
-  for (let i = 0; i < 5; i++) {
-    const r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA } });
-    const loc = r.headers.get('location');
-    if (!loc) return { id: null };
-    const next = new URL(loc, cur);
-    id = spotId(next);
-    if (id) return { id };
-    if (/(^|\.)snapchat\.com$/i.test(next.hostname) && !/^t\./i.test(next.hostname) && !/^\/t\//.test(next.pathname)) return { id: null, story: true, to: next.pathname.split('/').slice(0, 3).join('/') };
-    cur = next.toString();
-  }
-  return { id: null };
+  if (!/^t\.snapchat\.com$/i.test(u.hostname) && !/^\/t\//.test(u.pathname)) return { id: null, story: true, to: u.pathname };
+  const res = await fetch(u.toString(), { redirect: 'follow', headers: { 'user-agent': DESKTOP_UA, accept: 'text/html' } });
+  const final = new URL(res.url || u.toString());
+  id = spotId(final);
+  if (id) return { id };
+  const html = res.ok ? await res.text() : '';
+  const m = html.match(/snapchat\.com\/spotlight\/([A-Za-z0-9_-]{6,})/) || html.match(/"\/spotlight\/([A-Za-z0-9_-]{6,})/);
+  if (m) return { id: m[1] };
+  const p = final.pathname;
+  if (/^\/(add|p|s|discover|lens|unlock|story)\b/i.test(p) || /(^|\.)story\.snapchat\.com$/i.test(final.hostname)) return { id: null, story: true, to: final.hostname + p.split('/').slice(0, 3).join('/') };
+  return { id: null, to: res.status + ' ' + final.hostname + p.slice(0, 40) };
 }
 
 // Walk the page data for the clip's own record (the one with a contentUrl).
