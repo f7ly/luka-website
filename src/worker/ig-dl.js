@@ -233,6 +233,13 @@ export async function handleIg(request, env, url) {
     const keysWith = (o, re, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 8) return acc; for (const k of Object.keys(o)) { if (re.test(k)) acc.push(path + k); keysWith(o[k], re, path + k + '.', acc, d + 1); } return acc; };
     return out({ ok: true, status, dashKeys: ctx ? keysWith(ctx, /dash|manifest|video_versions|bitrate/i) : [], htmlHas: { dash: html.includes('dash'), manifest: html.includes('manifest'), mpd: html.includes('MPD') }, videos: (() => { const flat = html.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&'); const tags = {}; for (const m of flat.matchAll(/efg=([A-Za-z0-9_%=-]+)/g)) { try { const e = decodeURIComponent(m[1]); const j = JSON.parse(atob(e.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((e.length + 3) % 4))); tags[j.vencode_tag || '?'] = (tags[j.vencode_tag || '?'] || 0) + 1; } catch {} } return { mp4: (flat.match(/\.mp4/g) || []).length, tags }; })(), dashNear: (() => { const out2 = []; for (const k of ['video_dash_manifest', 'dash_manifest', 'dash_info', 'BaseURL', 'dash']) { const i = html.indexOf(k); out2.push(k + ': ' + (i < 0 ? '-' : html.slice(Math.max(0, i - 60), i + 120).replace(/https?:[^"\\ ]{30,}/g, 'URL'))); } return out2; })(), video_url: media && media.video_url ? media.video_url.slice(0, 120) : null, dims: media && media.dimensions });
   }
+  if (url.searchParams.get('probe') === 'dash') {
+    const code = url.searchParams.get('code') || '';
+    const d = await igDash(code);
+    if (!d.lists) return out({ code, why: d.why });
+    const l = d.lists[0];
+    return out({ code, lists: d.lists.length, seconds: l.seconds, reps: l.reps.filter((r) => r.cdnOk).map((r) => ({ kind: r.kind, w: r.width, h: r.height, fps: r.fps, kbps: r.bandwidth ? Math.round(r.bandwidth / 1000) : null })) });
+  }
   const what = parseInput(url.searchParams.get('url'));
   if (what.kind === 'share') {
     // instagram.com/share/… links lead to the post: follow them.
