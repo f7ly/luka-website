@@ -547,7 +547,7 @@ async function snapStory(env, { user, sid, page: given }) {
       const src = x.src || x.url || x.media?.src || x.mediaUrl;
       if (!src) continue;
       const video = /video/i.test(x.kind || x.type || '');
-      const poster = x.poster || x.thumbnail || x.preview || x.posterSrc || '';
+      const poster = x.posterSrc || x.poster || x.thumbnail || x.preview || '';
       const ts = Number(x.timestamp || x.createdAt || x.createTime || x.ts || 0);
       const base = safeName('snap ' + user + ' ' + (i + 1)) || 'snap';
       items.push({
