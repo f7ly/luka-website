@@ -284,6 +284,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('debug') === '3') env = Object.assign(Object.create(env), { __debug3: true });
   if (url.searchParams.get('debug') === '4') env = Object.assign(Object.create(env), { __debug4: true });
   if (url.searchParams.get('debug') === '5') env = Object.assign(Object.create(env), { __debug5: true });
+  if (url.searchParams.get('debug') === '6') env = Object.assign(Object.create(env), { __debug6: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const raw = String(url.searchParams.get('url') || '').trim();
@@ -512,6 +513,13 @@ async function snapStory(env, { user, sid, page: given }) {
   // Current pages: the story is a "playback" of kind "story" with its items in order.
   const flight = nextFlight(html);
   const plays = objectsAfter(flight, 'playback').filter((p) => p && p.kind === 'story' && p.sequence && Array.isArray(p.sequence.items) && p.sequence.items.length);
+  if (env.__debug6) {
+    // Every "playback" on the page whatever its kind, and every key that sounds like a story list.
+    const all = objectsAfter(flight, 'playback');
+    const keys = {};
+    for (const k of ['storyList', 'curatedHighlights', 'spotlightHighlights', 'savedStories', 'highlights', 'publicStories', 'snapList', 'stories', 'expir', 'ttl', 'endTime', 'expiresAt']) keys[k] = (flight.match(new RegExp('"' + k, 'g')) || []).length;
+    return out({ ok: false, debug: true, page, playbacks: all.map((p) => ({ kind: p.kind, title: p.title, dateMs: p.dateMs, n: p.sequence && p.sequence.items ? p.sequence.items.length : 0, itemKeys: p.sequence && p.sequence.items && p.sequence.items[0] ? Object.keys(p.sequence.items[0]) : [], base: p.snapPathBase })), keys, flightLen: flight.length });
+  }
   if (env.__debug4) {
     const keys = ['profilePictureUrl', 'profilePicture', 'squareHeroImageUrl', 'heroImage', 'bitmoji', 'avatar', 'snapcodeImageUrl', 'displayName', 'subscriberCount', 'publicProfileInfo', 'title', 'dateMs'];
     const near = {};
