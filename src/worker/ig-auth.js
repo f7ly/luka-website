@@ -29,8 +29,14 @@ async function getSession(env) {
   if (env.IG_SESSIONID) { CACHE = { sid: env.IG_SESSIONID, at: Date.now() }; return CACHE.sid; }
   if (!env.IG_USER || !env.IG_PASS) return null;
   try {
-    const home = await fetch('https://www.instagram.com/accounts/login/', { headers: { 'user-agent': DESKTOP_UA, accept: 'text/html' } });
-    const csrf = cookieFrom(home, 'csrftoken') || 'missing';
+    let csrf = null;
+    for (const u of ['https://www.instagram.com/api/v1/web/data/shared_data/', 'https://www.instagram.com/accounts/login/']) {
+      const h = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, accept: '*/*', 'x-ig-app-id': APP_ID } });
+      const t = await h.text();
+      csrf = cookieFrom(h, 'csrftoken') || (t.match(/"csrf_token":"([A-Za-z0-9]+)"/) || [])[1] || null;
+      if (csrf) break;
+    }
+    csrf = csrf || 'missing';
     const body = new URLSearchParams({ username: env.IG_USER, enc_password: `#PWD_INSTAGRAM_BROWSER:0:${Math.floor(Date.now() / 1000)}:${env.IG_PASS}`, queryParams: '{}', optIntoOneTap: 'false' });
     const r = await fetch('https://www.instagram.com/api/v1/web/accounts/login/ajax/', { method: 'POST', body, headers: { 'user-agent': DESKTOP_UA, 'content-type': 'application/x-www-form-urlencoded', 'x-csrftoken': csrf, 'x-ig-app-id': APP_ID, referer: 'https://www.instagram.com/accounts/login/', origin: 'https://www.instagram.com', cookie: `csrftoken=${csrf}` } });
     const j = await r.json().catch(() => ({}));
