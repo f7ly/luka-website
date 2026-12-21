@@ -233,7 +233,8 @@ const spotId = (u) => { const m = u.pathname.match(/\/spotlight\/([A-Za-z0-9_-]{
 async function snapResolve(u) {
   let id = spotId(u);
   if (id) return { id };
-  if (!/^t\.snapchat\.com$/i.test(u.hostname)) return { id: null, story: true };
+  // Share links: t.snapchat.com/… or snapchat.com/t/… lead to the real page.
+  if (!/^t\.snapchat\.com$/i.test(u.hostname) && !/^\/t\//.test(u.pathname)) return { id: null, story: true };
   let cur = u.toString();
   for (let i = 0; i < 5; i++) {
     const r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA } });
@@ -242,7 +243,7 @@ async function snapResolve(u) {
     const next = new URL(loc, cur);
     id = spotId(next);
     if (id) return { id };
-    if (/(^|\.)snapchat\.com$/i.test(next.hostname) && !/^t\./i.test(next.hostname)) return { id: null, story: true };
+    if (/(^|\.)snapchat\.com$/i.test(next.hostname) && !/^t\./i.test(next.hostname) && !/^\/t\//.test(next.pathname)) return { id: null, story: true, to: next.pathname.split('/').slice(0, 3).join('/') };
     cur = next.toString();
   }
   return { id: null };
@@ -261,7 +262,7 @@ async function handleSnap(request, env, url) {
   if (!link) return fail('link');
   let r;
   try { r = await snapResolve(link); } catch { r = { id: null }; }
-  if (!r.id) return fail(r.story ? 'spotonly' : 'link');
+  if (!r.id) return fail(r.story ? 'spotonly' : 'link', 200, r.to || '');
   const why = [];
   const res = await fetch('https://www.snapchat.com/spotlight/' + r.id, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
   why.push('page ' + res.status);
