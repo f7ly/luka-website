@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <title>LuKa — حمّل مقطع تيك توك بجودته الأصلية</title>
+  <title>LuKa — حمّل من تيك توك وسناب بجودته الأصلية</title>
   <meta name="description" content="حمّل مقاطع تيك توك بدون علامة مائية وبأعلى نسخة محفوظة لها. مجاناً وبدون حساب.">
   <meta property="og:title" content="LuKa — حمّل مقطع تيك توك بجودته الأصلية">
   <meta property="og:description" content="بدون علامة مائية، وبأعلى نسخة محفوظة في تيك توك.">
@@ -420,21 +420,21 @@
       <div class="names"><b>لوكا</b><span>LuKa</span></div>
     </header>
 
-    <h1><span>حمّل مقطع تيك توك</span><em>بجودته الأصلية</em></h1>
+    <h1><span>حمّل المقطع</span><em>بجودته الأصلية</em></h1>
     <div class="facts glass">
       <div class="fact"><b>HD</b><span>أعلى نسخة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
       <div class="fact"><b>MP3</b><span>الصوت بروحه</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
-    <p class="lead">الصق رابط المقطع، ونجيب لك<br>أعلى نسخة محفوظة له في تيك توك.</p>
+    <p class="lead">الصق رابط من <b>تيك توك</b> أو <b>سبوتلايت سناب</b>،<br>ونجيب لك أعلى نسخة محفوظة له.</p>
 
     <main class="card glass" id="card">
       <form class="paste" id="form" autocomplete="off">
         <span class="glowspot" aria-hidden="true"></span>
         <label class="field">
           <svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
-          <input id="link" type="url" inputmode="url" dir="ltr" placeholder="https://www.tiktok.com/…" aria-label="رابط مقطع تيك توك">
+          <input id="link" type="url" inputmode="url" dir="ltr" placeholder="الصق الرابط هنا" aria-label="رابط المقطع">
           <button type="button" class="pastebtn" id="pasteBtn">لصق</button>
         </label>
         <button class="btn btn-white" id="go" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span>جيب المقطع</span></button>
@@ -471,6 +471,7 @@
       <details><summary>وش يعني بجودته الأصلية؟</summary><p>تيك توك يحفظ لكل مقطع كذا نسخة بجودات مختلفة، ويعرض لك في التطبيق نسخة مضغوطة. الأداة تجيب أعلى نسخة عنده، وجودتها تكون على حسب ما رفعها صاحب المقطع.</p></details>
       <details><summary>ينحفظ المقطع عندكم؟</summary><p>لا. المقطع يمر من الموقع لجوالك على طول، وما ينحفظ عندنا ولا شي.</p></details>
       <details><summary>ليش أحياناً ما يجيب المقطع؟</summary><p>لو الحساب خاص، أو المقطع انحذف، أو تيك توك مقفله، ما نقدر نوصله. جرّب مرة ثانية بعد شوي.</p></details>
+      <details><summary>وش أقدر أحمّل من سناب؟</summary><p>مقاطع السبوتلايت، وهي اللي ينشرها أصحابها للعامة. الستوريات ما نحمّلها.</p></details>
       <details><summary>أقدر أحمّل منشورات الصور؟</summary><p>إيه، تطلع لك الصور وتحفظها وحدة وحدة، والصوت بروحه.</p></details>
     </section>
 
@@ -479,7 +480,7 @@
       <div><b>ارفع مقطعك بأعلى جودة</b><span>تيك توك والانستا</span></div>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
     </a>
-    <p class="fine">الأداة لتحميل مقاطعك، أو مقاطع عندك إذن تستخدمها. مو تابعة لتيك توك.</p>
+    <p class="fine">الأداة لتحميل مقاطعك، أو مقاطع عندك إذن تستخدمها. مو تابعة لتيك توك ولا سناب.</p>
     <footer>LuKa</footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -491,7 +492,8 @@
       const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
       const msg = (text, kind) => { const p = document.createElement('p'); p.className = 'msg pop ' + kind; p.textContent = text; return p; };
       const words = {
-        link: 'الرابط هذا مو رابط مقطع تيك توك. انسخه من زر «مشاركة» ← «نسخ الرابط».',
+        link: 'الرابط هذا مو رابط مقطع من تيك توك أو سبوتلايت سناب. انسخه من زر «مشاركة» ← «نسخ الرابط».',
+        spotonly: 'من سناب نحمّل مقاطع السبوتلايت بس. انسخ رابط المقطع من السبوتلايت.',
         notfound: 'ما قدرنا نوصل للمقطع. يمكن الحساب خاص أو المقطع انحذف. جرّب مرة ثانية بعد شوي.',
         net: 'النت فيه مشكلة. تأكد منه وجرّب مرة ثانية.',
         expired: 'الرابط انتهى. اضغط «جيب المقطع» من جديد.'
@@ -499,7 +501,7 @@
 
       // Steps
       const steps = [
-        ['انسخ الرابط', 'في تيك توك اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
+        ['انسخ الرابط', 'في تيك توك أو سبوتلايت سناب اضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
         ['الصقه هنا', 'اضغط <b>لصق</b>، وبعدها <b>جيب المقطع</b>.'],
         ['حمّله', os === 'apple' ? 'اختر <b>حفظ في ألبوم الكاميرا</b> أو <b>حفظ في الملفات</b>.' : 'اضغط <b>تحميل المقطع</b>، وينزل في التنزيلات.']
       ];
@@ -518,7 +520,7 @@
         $('link').focus();
         toast('اضغط مطولاً في المربع واختر «لصق»');
       });
-      $('link').addEventListener('paste', () => setTimeout(() => { if (/tiktok\.com/i.test($('link').value)) go(); }, 50));
+      $('link').addEventListener('paste', () => setTimeout(() => { if (/tiktok\.com|snapchat\.com/i.test($('link').value)) go(); }, 50));
 
       // Fetch the clip
       let current = null, blobUrl = '', dropTimer = 0, busy = false;
@@ -544,13 +546,14 @@
         if (busy) return;
         const link = $('link').value.trim();
         if (!link) { $('link').focus(); return; }
-        if (!/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
+        const snap = /snapchat\.com/i.test(link);
+        if (!snap && !/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
         busy = true; $('go').classList.add('busy');
         const wait = msg('نجيب المقطع…', 'wait');
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {
-          const r = await fetch('/api/dl/tiktok?url=' + encodeURIComponent(link));
+          const r = await fetch('/api/dl/' + (snap ? 'snap' : 'tiktok') + '?url=' + encodeURIComponent(link));
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
         busy = false; $('go').classList.remove('busy');
@@ -569,7 +572,7 @@
         $('cover').src = j.cover ? fileUrl(j.cover, true) : '/assets/hd/luka.jpg';
         $('dur').textContent = j.seconds ? fmt(j.seconds) : '';
         $('dur').hidden = !j.seconds;
-        $('author').textContent = j.author ? '@' + j.author : 'TikTok';
+        $('author').textContent = j.author ? '@' + j.author : (j.source === 'snap' ? 'سناب' : 'تيك توك');
         $('desc').textContent = j.desc || '';
         const v = j.video, spec = [];
         if (v) {
@@ -627,7 +630,7 @@
           const r = await fetch(fileUrl(current.video.token));
           if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
           const blob = await r.blob();
-          ready = new File([blob], (current.author || 'tiktok') + '_' + current.id + '.mp4', { type: 'video/mp4' });
+          ready = new File([blob], (current.source === 'snap' ? 'snap_' : '') + (current.author || 'tiktok') + '_' + String(current.id).slice(0, 14) + '.mp4', { type: 'video/mp4' });
         } catch (err) {
           b.classList.remove('busy'); $('saveVideoText').textContent = 'حفظ في ألبوم الكاميرا';
           $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));

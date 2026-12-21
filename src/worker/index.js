@@ -852,7 +852,7 @@ export default {
       }
 
       // lukahere.com/dl: TikTok clips at the best quality TikTok keeps (passed through, never stored).
-      if ((path === '/api/dl/tiktok' || path === '/api/dl/file') && ['GET', 'HEAD'].includes(request.method)) return await handleTikTok(request, env, url);
+      if ((path === '/api/dl/tiktok' || path === '/api/dl/snap' || path === '/api/dl/file') && ['GET', 'HEAD'].includes(request.method)) return await handleTikTok(request, env, url);
 
       // --- Secure Admin Authentication ---
       // Lightweight public diagnostic: confirms this domain reaches the expected Worker and bindings.

@@ -6,7 +6,7 @@
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const TOKEN_LIFE = 60 * 60 * 3; // links TikTok hands out expire after a few hours anyway
-const FILE_HOSTS = /(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|tiktokv\.eu|ibytedtos\.com|byteoversea\.com|ibyteimg\.com|muscdn\.com|tikwm\.com)$/i;
+const FILE_HOSTS = /(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|tiktokv\.eu|ibytedtos\.com|byteoversea\.com|ibyteimg\.com|muscdn\.com|tikwm\.com|sc-cdn\.net|snapchat\.com)$/i;
 
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -159,6 +159,7 @@ const safeName = (s) => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').rep
 
 export async function handleTikTok(request, env, url) {
   if (url.pathname === '/api/dl/file') return passThrough(request, env, url);
+  if (url.pathname === '/api/dl/snap') return handleSnap(request, env, url);
   const link = cleanLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let id;
@@ -217,4 +218,72 @@ async function passThrough(request, env, url) {
   h.set('cache-control', 'private, no-store');
   h.set('x-content-type-options', 'nosniff');
   return new Response(res.body, { status: res.status, headers: h });
+}
+
+// ---- Snapchat Spotlight (public clips only; stories are not handled) ----------------------------
+
+function snapLink(raw) {
+  const m = String(raw || '').match(/https?:\/\/[^\s"'<>]+/i);
+  let s = (m ? m[0] : String(raw || '')).trim();
+  if (!/^https?:\/\//i.test(s) && /snapchat\.com/i.test(s)) s = 'https://' + s;
+  try { const u = new URL(s); return /(^|\.)snapchat\.com$/i.test(u.hostname) ? u : null; } catch { return null; }
+}
+const spotId = (u) => { const m = u.pathname.match(/\/spotlight\/([A-Za-z0-9_-]{6,})/); return m ? m[1] : null; };
+
+async function snapResolve(u) {
+  let id = spotId(u);
+  if (id) return { id };
+  if (!/^t\.snapchat\.com$/i.test(u.hostname)) return { id: null, story: true };
+  let cur = u.toString();
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA } });
+    const loc = r.headers.get('location');
+    if (!loc) return { id: null };
+    const next = new URL(loc, cur);
+    id = spotId(next);
+    if (id) return { id };
+    if (/(^|\.)snapchat\.com$/i.test(next.hostname) && !/^t\./i.test(next.hostname)) return { id: null, story: true };
+    cur = next.toString();
+  }
+  return { id: null };
+}
+
+// Walk the page data for the clip's own record (the one with a contentUrl).
+function findVideo(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 12) return null;
+  if (typeof o.contentUrl === 'string' && /sc-cdn\.net|snapchat/.test(o.contentUrl)) return o;
+  for (const k of Object.keys(o)) { const r = findVideo(o[k], depth + 1); if (r) return r; }
+  return null;
+}
+
+async function handleSnap(request, env, url) {
+  const link = snapLink(url.searchParams.get('url'));
+  if (!link) return fail('link');
+  let r;
+  try { r = await snapResolve(link); } catch { r = { id: null }; }
+  if (!r.id) return fail(r.story ? 'spotonly' : 'link');
+  const why = [];
+  const res = await fetch('https://www.snapchat.com/spotlight/' + r.id, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+  why.push('page ' + res.status);
+  if (!res.ok) return fail('notfound', 200, why.join(' | '));
+  const html = await res.text();
+  let meta = null;
+  const nd = html.match(/<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
+  if (nd) { try { meta = findVideo(JSON.parse(nd[1])); } catch { why.push('bad json'); } } else why.push('no data');
+  let video = meta && meta.contentUrl;
+  if (!video) { const m = html.match(/rel="preload" href="([^"]+)" as="video"/); if (m) video = m[1].replace(/&amp;/g, '&'); }
+  if (!video) return fail('notfound', 200, why.join(' | '));
+  const creator = meta && (meta.creator?.personCreator?.username || meta.creator?.username || meta.creator?.name) || '';
+  const dur = meta && /PT([\d.]+)S/.exec(meta.duration || '');
+  const base = safeName('snap ' + (creator ? creator + ' ' : '') + r.id.slice(0, 12)) || 'snap';
+  const tok = (u, name, type) => sign(env, { u, c: '', r: 'https://www.snapchat.com/', n: name, t: type });
+  return out({
+    ok: true, source: 'snap', id: r.id,
+    desc: String(meta && (meta.description || meta.name) || '').slice(0, 300),
+    author: creator, authorName: '',
+    cover: meta && meta.thumbnailUrl ? await tok(meta.thumbnailUrl, base + '.jpg', 'image/jpeg') : '',
+    seconds: dur ? Number(dur[1]) : 0,
+    video: { w: Number(meta && meta.width) || 0, h: Number(meta && meta.height) || 0, bitrate: 0, size: 0, codec: '', token: await tok(video, base + '.mp4', 'video/mp4') },
+    audio: null, images: []
+  });
 }
