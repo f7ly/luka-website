@@ -461,7 +461,13 @@ async function snapProfile(env, flight, user, title, html) {
     // A real picture, biggest in pixels, then in bytes (more detail at the same size).
     if (h && h.ok && (!best || h.w * h.h > best.head.w * best.head.h || (h.w * h.h === best.head.w * best.head.h && h.bytes > best.head.bytes))) best = { u, head: h };
   }
-  if (env.__debug5) return { tried, raw: { profilePictureUrl: pick('profilePictureUrl').slice(0, 200), squareHero: pick('squareHeroImageUrl').slice(0, 200), og: og.slice(0, 200) } };
+  if (env.__debug5) {
+    const raw = pick('profilePictureUrl');
+    const m = raw.match(/\/aps\/bolt(?:_web)?\/([A-Za-z0-9_-]+)(.*)$/);
+    let inner = ''; try { inner = m ? atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[1].length + 3) % 4)) : ''; } catch {}
+    return { tried, full: raw, afterBase64: m ? m[2] : '', inner };
+  }
+  if (false) return { tried, raw: { profilePictureUrl: pick('profilePictureUrl').slice(0, 200), squareHero: pick('squareHeroImageUrl').slice(0, 200), og: og.slice(0, 200) } };
   const name = title || user;
   if (!best) return { name };
   const ext = best.head.format === 'PNG' ? 'png' : best.head.format === 'WebP' ? 'webp' : 'jpg';
