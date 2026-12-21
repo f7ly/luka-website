@@ -233,42 +233,6 @@ export async function handleIg(request, env, url) {
     const keysWith = (o, re, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 8) return acc; for (const k of Object.keys(o)) { if (re.test(k)) acc.push(path + k); keysWith(o[k], re, path + k + '.', acc, d + 1); } return acc; };
     return out({ ok: true, status, dashKeys: ctx ? keysWith(ctx, /dash|manifest|video_versions|bitrate/i) : [], htmlHas: { dash: html.includes('dash'), manifest: html.includes('manifest'), mpd: html.includes('MPD') }, videos: (() => { const flat = html.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&'); const tags = {}; for (const m of flat.matchAll(/efg=([A-Za-z0-9_%=-]+)/g)) { try { const e = decodeURIComponent(m[1]); const j = JSON.parse(atob(e.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((e.length + 3) % 4))); tags[j.vencode_tag || '?'] = (tags[j.vencode_tag || '?'] || 0) + 1; } catch {} } return { mp4: (flat.match(/\.mp4/g) || []).length, tags }; })(), dashNear: (() => { const out2 = []; for (const k of ['video_dash_manifest', 'dash_manifest', 'dash_info', 'BaseURL', 'dash']) { const i = html.indexOf(k); out2.push(k + ': ' + (i < 0 ? '-' : html.slice(Math.max(0, i - 60), i + 120).replace(/https?:[^"\\ ]{30,}/g, 'URL'))); } return out2; })(), video_url: media && media.video_url ? media.video_url.slice(0, 120) : null, dims: media && media.dimensions });
   }
-  if (url.searchParams.get('probe') === 'diag') {
-    const sid = env.IG_SESSIONID;
-    if (!sid) return out({ noSecret: true });
-    const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
-    const ck = `sessionid=${sid}; ds_user_id=${dsid}`;
-    const baseH = { 'user-agent': DESKTOP_UA, cookie: ck };
-    // tokens from a logged-in page
-    const r0 = await fetch('https://www.instagram.com/accounts/edit/', { headers: { ...baseH, accept: 'text/html,application/xhtml+xml' } });
-    const pg = await r0.text();
-    const lsd = (pg.match(/"LSD",\[\],\{"token":"([^"]+)"/) || pg.match(/\\"lsd\\":\\"([^"\\]+)/) || [])[1] || '';
-    const csrf = (pg.match(/"csrf_token":"([^"]+)"/) || [])[1] || '';
-    const claim = (pg.match(/"claim":"([^"]*)"/) || [])[1] || '0';
-    const dtsg = (pg.match(/"dtsg":\{"token":"([^"]+)"/) || pg.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/) || [])[1] || '';
-    const tokens = { lsd: lsd.length, csrf: csrf.length, claimLen: claim === '0' ? 0 : claim.length, dtsg: dtsg.length, loggedIn: /class="[^"]*\blogged-in\b/.test(pg), status0: r0.status };
-    const tries = [];
-    const H = { ...baseH, 'x-ig-app-id': '936619743392459', 'x-asbd-id': '129477', 'x-csrftoken': csrf, 'x-fb-lsd': lsd, 'x-ig-www-claim': claim, 'x-requested-with': 'XMLHttpRequest', origin: 'https://www.instagram.com', referer: 'https://www.instagram.com/', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
-    const code = url.searchParams.get('code') || 'DfXO8fYIZVk';
-    for (const [name, extra] of [['graphql POST', {}]]) {
-      try {
-        const body = new URLSearchParams({ av: dsid, __a: '1', __comet_req: '7', lsd, fb_dtsg: dtsg, doc_id: '8845758582119845', variables: JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true', ...extra });
-        const r = await fetch('https://www.instagram.com/graphql/query', { method: 'POST', body, headers: H, redirect: 'manual' });
-        const t = await r.text();
-        let j = null; try { j = JSON.parse(t); } catch {}
-        const m = j && j.data && (j.data.xdt_shortcode_media || j.data.shortcode_media);
-        tries.push({ name, status: r.status, loc: (r.headers.get('location') || '').slice(0, 50), json: !!j, hasMedia: !!m, dash: !!(m && m.dash_info && m.dash_info.video_dash_manifest), err: j && j.errors && j.errors[0] && (j.errors[0].code + ''), start: t.slice(0, 55) });
-      } catch (e) { tries.push({ name, err: String(e && e.message || e) }); }
-    }
-    return out({ tokens, tries });
-  }
-  if (url.searchParams.get('probe') === 'dash') {
-    const code = url.searchParams.get('code') || '';
-    const d = await igDash(code);
-    if (!d.lists) return out({ code, why: d.why });
-    const l = d.lists[0];
-    return out({ code, lists: d.lists.length, seconds: l.seconds, reps: l.reps.filter((r) => r.cdnOk).map((r) => ({ kind: r.kind, w: r.width, h: r.height, fps: r.fps, kbps: r.bandwidth ? Math.round(r.bandwidth / 1000) : null })) });
-  }
   const what = parseInput(url.searchParams.get('url'));
   if (what.kind === 'share') {
     // instagram.com/share/… links lead to the post: follow them.
