@@ -406,6 +406,7 @@
     .pics a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.06); }
     .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
+    .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
     .btn.busy { pointer-events: none; opacity: .8; }
@@ -553,7 +554,10 @@
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
         busy = false; $('go').classList.remove('busy');
-        if (!j || !j.ok) { $('msgs').replaceChildren(msg(words[j && j.code] || words.notfound, 'bad')); setStep(1); return; }
+        if (!j || !j.ok) {
+          if (j && j.why) console.log('dl:', j.why);
+          $('msgs').replaceChildren(msg(words[j && j.code] || words.notfound, 'bad')); setStep(1); return;
+        }
         show(j);
       }
       $('form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
@@ -573,7 +577,11 @@
           if (v.codec) spec.push('<span>' + v.codec + '</span>');
           if (v.bitrate) spec.push('<span>' + (v.bitrate / 1e6).toFixed(1) + ' Mbps</span>');
           if (v.size) spec.push('<span>' + (v.size / 1e6).toFixed(1) + ' MB</span>');
-        } else if (j.images.length) spec.push('<span class="top">' + j.images.length + ' صور</span>');
+        } else if (j.images.length) {
+          spec.push('<span class="top">' + j.images.length + ' صور</span>');
+          const big = j.images.reduce((m, x) => Math.max(m, Math.min(x.w || 0, x.h || 0)), 0);
+          if (big) spec.push('<span>' + big + 'p</span>');
+        }
         $('spec').innerHTML = spec.join('');
 
         const vid = !!v;
@@ -586,7 +594,7 @@
         $('saveAudio').href = j.audio ? fileUrl(j.audio.token) : '#';
         $('toHd').hidden = !vid;
         $('pics').hidden = !j.images.length;
-        $('pics').innerHTML = j.images.map((t, i) => '<a href="' + fileUrl(t) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(t, true) + '" alt=""></a>').join('');
+        $('pics').innerHTML = j.images.map((im, i) => '<a href="' + fileUrl(im.token) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(im.token, true) + '" alt="">' + (im.w ? '<span class="res">' + im.w + '×' + im.h + '</span>' : '') + '</a>').join('');
         $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.'
           : os === 'apple' ? '«حفظ في ألبوم الكاميرا»: من القائمة اختر «حفظ الفيديو». «حفظ في الملفات»: ينزل في الملفات على طول.'
           : 'ينزل في التنزيلات.';

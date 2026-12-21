@@ -36,7 +36,7 @@ const out = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
 });
-const fail = (code, status = 400) => out({ ok: false, code }, status);
+const fail = (code, status = 200, why) => out({ ok: false, code, why }, status);
 
 // ---- finding the clip --------------------------------------------------------------------------
 
@@ -83,17 +83,19 @@ function cookiesOf(res) {
 }
 
 // The web page carries the clip's data, with every copy TikTok keeps.
-async function fromWeb(id) {
+async function fromWeb(id, why) {
   const page = 'https://www.tiktok.com/@i/video/' + id;
-  const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+  const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml', 'sec-fetch-mode': 'navigate' } });
+  why.push('web ' + res.status);
   if (!res.ok) return null;
   const html = await res.text();
   const m = html.match(/<script[^>]+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) return null;
+  if (!m) { why.push('no data block, ' + html.length + ' bytes'); return null; }
   let data;
-  try { data = JSON.parse(m[1]); } catch { return null; }
-  const item = data?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct;
-  if (!item || !item.id) return null;
+  try { data = JSON.parse(m[1]); } catch { why.push('bad json'); return null; }
+  const detail = data?.__DEFAULT_SCOPE__?.['webapp.video-detail'];
+  const item = detail?.itemInfo?.itemStruct;
+  if (!item || !item.id) { why.push('no item, status ' + (detail?.statusCode ?? '?')); return null; }
   const cookie = cookiesOf(res);
   const v = item.video || {};
   const copies = [];
@@ -110,14 +112,15 @@ async function fromWeb(id) {
   }
   if (!copies.length && v.playAddr) copies.push({ url: v.playAddr, alt: [v.playAddr], w: v.width || 0, h: v.height || 0, bitrate: Number(v.bitrate) || 0, size: 0, codec: /bytevc1/i.test(v.codecType || '') ? 'HEVC' : 'H.264', name: 'play' });
   const images = (item.imagePost?.images || []).map((im) => {
-    const list = im.imageURL?.urlList || [];
-    return { url: list[0], w: im.imageWidth || 0, h: im.imageHeight || 0 };
+    const list = [...(im.imageURL?.urlList || []), ...(im.displayImage?.urlList || []), ...(im.originImage?.urlList || [])];
+    const pick = list.find((u) => /origin|photomode-image\.jpe?g|\.jpe?g(\?|$)/i.test(u)) || list.find((u) => !/\.webp/i.test(u)) || list[0];
+    return { url: pick, alt: list, w: im.imageWidth || 0, h: im.imageHeight || 0 };
   }).filter((x) => x.url);
   return {
     id: String(item.id),
     desc: item.desc || '',
     author: item.author?.uniqueId || '', authorName: item.author?.nickname || '',
-    cover: v.originCover || v.cover || item.imagePost?.cover?.imageURL?.urlList?.[0] || '',
+    cover: v.originCover || v.dynamicCover || v.cover || item.imagePost?.cover?.imageURL?.urlList?.[0] || '',
     seconds: v.duration || 0,
     copies, images,
     music: item.music?.playUrl ? { url: item.music.playUrl, title: item.music.title || '' } : null,
@@ -126,12 +129,13 @@ async function fromWeb(id) {
 }
 
 // Second source when TikTok's page doesn't answer this server.
-async function fromBackup(id) {
+async function fromBackup(id, why) {
   const res = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@i/video/' + id), { headers: { 'user-agent': UA, accept: 'application/json' } });
+  why.push('backup ' + res.status);
   if (!res.ok) return null;
   const j = await res.json().catch(() => null);
   const d = j && j.code === 0 && j.data;
-  if (!d) return null;
+  if (!d) { why.push('backup said ' + (j && (j.msg || j.code))); return null; }
   const abs = (s) => (!s ? '' : /^https?:/.test(s) ? s : 'https://www.tikwm.com' + s);
   const copies = [];
   if (d.hdplay) copies.push({ url: abs(d.hdplay), alt: [abs(d.hdplay)], w: 0, h: 0, bitrate: 0, size: Number(d.hd_size) || 0, codec: '', name: 'hd' });
@@ -158,14 +162,15 @@ export async function handleTikTok(request, env, url) {
   const link = cleanLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let id;
-  try { id = await resolve(link); } catch { id = null; }
-  if (!id) return fail('link');
+  try { id = await resolve(link); } catch (e) { id = null; }
+  if (!id) return fail('link', 200, 'no id from ' + link.hostname);
+  const why = [];
   let clip = null;
-  try { clip = await fromWeb(id); } catch { clip = null; }
+  try { clip = await fromWeb(id, why); } catch (e) { why.push('web error ' + (e && e.message)); clip = null; }
   if (!clip || (!clip.copies.length && !clip.images.length)) {
-    try { clip = (await fromBackup(id)) || clip; } catch {}
+    try { clip = (await fromBackup(id, why)) || clip; } catch (e) { why.push('backup error ' + (e && e.message)); }
   }
-  if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 404);
+  if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 200, why.join(' | '));
 
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
   const tok = (u, name, type) => sign(env, { u, c: clip.cookie, r: clip.referer, n: name, t: type });
@@ -176,7 +181,7 @@ export async function handleTikTok(request, env, url) {
     seconds: clip.seconds,
     video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4') } : null,
     audio: clip.music ? { title: clip.music.title, token: await tok(clip.music.url, base + '.mp3', 'audio/mpeg') } : null,
-    images: await Promise.all(clip.images.slice(0, 35).map((im, i) => tok(im.url, base + '_' + (i + 1) + '.jpg', 'image/jpeg')))
+    images: await Promise.all(clip.images.slice(0, 35).map(async (im, i) => ({ token: await tok(im.alt && im.alt.length ? [im.url, ...im.alt.filter((u) => u !== im.url)] : [im.url], base + '_' + (i + 1) + '.jpg', 'image/jpeg'), w: im.w, h: im.h })))
   };
   return out(result);
 }
