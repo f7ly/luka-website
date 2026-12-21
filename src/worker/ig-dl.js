@@ -239,11 +239,10 @@ export async function handleIg(request, env, url) {
     const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
     const dec = sid.replace(/%3A/gi, ':');
     const tries = [];
-    const C = { 'x-ig-app-id': '936619743392459', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/' };
+    const C = { 'x-ig-app-id': '936619743392459', 'x-requested-with': 'XMLHttpRequest', 'x-asbd-id': '129477', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, referer: 'https://www.instagram.com/' };
     const targets = [
-      ['topsearch natgeo', 'https://www.instagram.com/web/search/topsearch/?query=natgeo&context=blended', C],
-      ['reels_media natgeo(787132)', 'https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', C],
-      ['user story natgeo (i.ig)', 'https://i.instagram.com/api/v1/feed/user/787132/story/', C]
+      ['web_profile_info+xrw', 'https://www.instagram.com/api/v1/users/web_profile_info/?username=natgeo', C],
+      ['reels_media+xrw(787132)', 'https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', C]
     ];
     for (const [name, u, h] of targets) {
       try {
