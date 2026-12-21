@@ -161,8 +161,30 @@ async function igPost(env, code, type) {
   return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo });
 }
 
+// The request Instagram's own web page makes for a logged-out visitor opening a post: no cookie, no account.
+const WEB_APP_ID = '936619743392459';
+async function igGraph(code, report) {
+  const u = new URL('https://www.instagram.com/api/graphql');
+  u.searchParams.set('variables', JSON.stringify({ shortcode: code }));
+  u.searchParams.set('doc_id', '10015901848480474');
+  u.searchParams.set('lsd', 'AVqbxe3J_YA');
+  let r, txt = '';
+  try {
+    r = await fetch(u, { method: 'POST', headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'content-type': 'application/x-www-form-urlencoded', 'x-ig-app-id': WEB_APP_ID, 'x-fb-lsd': 'AVqbxe3J_YA', 'x-asbd-id': '129477', 'sec-fetch-site': 'same-origin', referer: 'https://www.instagram.com/p/' + code + '/' } });
+    txt = await r.text();
+  } catch (e) { return { ok: false, why: 'fetch ' + e }; }
+  let j = null; try { j = JSON.parse(txt); } catch {}
+  const m = j && j.data && (j.data.xdt_shortcode_media || j.data.shortcode_media);
+  if (!report) return m || null;
+  const d = m && m.dash_info;
+  const mpd = d && d.video_dash_manifest || '';
+  const reps = [...mpd.matchAll(/<Representation[^>]*>/g)].map((x) => x[0].replace(/\s+/g, ' ').slice(0, 260));
+  return { ok: !!m, status: r.status, head: m ? null : txt.slice(0, 300), keys: m ? Object.keys(m).slice(0, 80) : [], video_url: m && !!m.video_url, dims: m && m.dimensions, dash: d ? { eligible: d.is_dash_eligible, qualities: d.number_of_qualities, mpdLen: mpd.length } : null, reps };
+}
+
 export async function handleIg(request, env, url) {
   if (url.searchParams.get('probe') === '1') return igProbe(url);
+  if (url.searchParams.get('probe') === '4') return out(await igGraph(url.searchParams.get('code') || 'DMNbY-TRBlZ', true));
   if (url.searchParams.get('probe') === '3') {
     const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
     const html = await r.text();
