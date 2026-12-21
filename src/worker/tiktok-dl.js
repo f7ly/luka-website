@@ -246,12 +246,15 @@ async function snapResolve(u) {
   const final = new URL(res.url || u.toString());
   id = spotId(final);
   if (id) return { id };
-  const html = res.ok ? await res.text() : '';
+  const html = await res.text().catch(() => '');
+  const og = (html.match(/property="og:url" content="([^"]+)"/) || html.match(/rel="canonical" href="([^"]+)"/) || [])[1] || '';
+  if (og) { try { const o = new URL(og.replace(/&amp;/g, '&')); const oid = spotId(o); if (oid) return { id: oid }; } catch {} }
   const m = html.match(/snapchat\.com\/spotlight\/([A-Za-z0-9_-]{6,})/) || html.match(/"\/spotlight\/([A-Za-z0-9_-]{6,})/);
   if (m) return { id: m[1] };
   const p = final.pathname;
   if (/^\/(add|p|s|discover|lens|unlock|story)\b/i.test(p) || /(^|\.)story\.snapchat\.com$/i.test(final.hostname)) return { id: null, story: true, to: final.hostname + p.split('/').slice(0, 3).join('/') };
-  return { id: null, to: res.status + ' ' + final.hostname + p.slice(0, 40) };
+  const title = (html.match(/<title>([^<]{0,80})/) || [])[1] || '';
+  return { id: null, to: res.status + ' ' + final.hostname + p.slice(0, 40) + ' | og ' + og.slice(0, 80) + ' | title ' + title + ' | ' + html.length + 'b' };
 }
 
 // Walk the page data for the clip's own record (the one with a contentUrl).
