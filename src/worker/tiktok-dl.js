@@ -281,9 +281,14 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
   if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
   if (url.searchParams.get('debug') === '3') env = Object.assign(Object.create(env), { __debug3: true });
+  if (url.searchParams.get('debug') === '4') env = Object.assign(Object.create(env), { __debug4: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
-  const link = snapLink(url.searchParams.get('url'));
+  const raw = String(url.searchParams.get('url') || '').trim();
+  // A username on its own (with or without @): the public profile and its public stories.
+  const uname = raw.replace(/^@/, '');
+  if (!/[\/.:]/.test(raw.replace(/^@/, '').replace(/[._-]/g, '')) && /^[A-Za-z][A-Za-z0-9._-]{1,29}$/.test(uname)) return snapStory(env, { user: uname, sid: null });
+  const link = snapLink(raw);
   if (!link) return fail('link');
   let r;
   try { r = await snapResolve(link); } catch { r = { id: null }; }
@@ -462,6 +467,12 @@ async function snapStory(env, { user, sid, page: given }) {
   // Current pages: the story is a "playback" of kind "story" with its items in order.
   const flight = nextFlight(html);
   const plays = objectsAfter(flight, 'playback').filter((p) => p && p.kind === 'story' && p.sequence && Array.isArray(p.sequence.items) && p.sequence.items.length);
+  if (env.__debug4) {
+    const keys = ['profilePictureUrl', 'profilePicture', 'squareHeroImageUrl', 'heroImage', 'bitmoji', 'avatar', 'snapcodeImageUrl', 'displayName', 'subscriberCount', 'publicProfileInfo', 'title', 'dateMs'];
+    const near = {};
+    for (const k of keys) { const i = flight.indexOf('"' + k); near[k] = i < 0 ? null : flight.slice(i, i + 200).replace(/https?:\/\/[^"\\ ]{30,}/g, (m) => m.slice(0, 70) + '…'); }
+    return out({ ok: false, debug: true, page, flightLen: flight.length, plays: plays.map((p) => ({ title: p.title, dateMs: p.dateMs, n: p.sequence.items.length, kinds: p.sequence.items.map((x) => x.kind[0]).join(''), base: p.snapPathBase })), near });
+  }
   if (env.__debug3) {
     // Every field of every story item, and every Snapchat media address anywhere in the page, to see all versions offered.
     const urls = [...new Set((flight + html).match(/https:\/\/[a-z0-9.-]*sc-cdn\.net\/[^"'\\\s<>]+/g) || [])];
