@@ -108,11 +108,15 @@ async function igProfile(env, user) {
   const c = ctx && ctx.context;
   if (!c || !c.username) return fail('nouser', 'no profile in embed');
   const list = (c.graphql_media || []).map((x) => x && (x.shortcode_media || x)).filter((m) => m && m.shortcode);
-  const items = []; let missingVideo = 0, order = 1;
-  for (const m of list.slice(0, 12)) {
-    const got = await mediaItems(env, m, c.username, m.shortcode, order);
-    items.push(...got.items); missingVideo += got.missingVideo; order += 20;
-  }
+  // The profile embed lists the posts but leaves out videos and carousel items; each post's own
+  // embed has them, so read every post from there (falling back to what the list gives).
+  const items = []; let missingVideo = 0;
+  const per = await Promise.all(list.slice(0, 12).map(async (m, k) => {
+    let full = null;
+    try { const pg = await embedPage(m.shortcode); const cx = pg.status === 200 ? contextOf(pg.html) : null; full = cx && cx.gql_data && cx.gql_data.shortcode_media; } catch {}
+    return mediaItems(env, full || m, c.username, m.shortcode, 1 + k * 20);
+  }));
+  for (const got of per) { items.push(...got.items); missingVideo += got.missingVideo; }
   const profile = { name: c.full_name || c.username, avatar: await picOf(env, c.profile_pic_url, c.username), posts: c.posts_count ?? null, followers: c.followers_count ?? null, verified: !!(c.is_verified || c.verified), hasStory: !!c.has_public_story };
   if (!items.length) return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items: [], groups: [], groupTokens: [], profile, posts: 0, empty: true });
   return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, posts: list.length, missingVideo });
