@@ -626,6 +626,7 @@
           $('pics').hidden = false;
           $('saveHint').textContent = 'اضغط على أي سناب عشان تحمّله بجودته الأصلية.';
           showGroups(j.items, j.groups);
+          if (j.linkMissing) $('msgs').replaceChildren(msg('السناب اللي في الرابط ما يعرضه سناب للعامة (انتهى أو للأصدقاء بس). هذي الستوريات العامة الموجودة للحساب الحين.', 'warn'));
           $('toHd').hidden = !j.items.some((x) => x.type === 'video');
           setStep(3);
           dropTimer = setTimeout(release, 300000);

@@ -536,9 +536,9 @@ async function snapStory(env, { user, sid, page: given }) {
   if (plays.length) {
     // The link's own story: the playback that holds the snap the link points to; otherwise the first story.
     const own = (sid && plays.find((p) => p.sequence.items.some((x) => x.id === sid))) || null;
-    if (sid && !own && /^[A-Za-z0-9_-]{30,}$/.test(sid) && !plays.some((p) => p.sequence.items.some((x) => String(x.id || '').slice(0, 22) === sid.slice(0, 22)))) {
-      return fail('expired', 200, 'link snap not in any public story');
-    }
+    // The link's own snap isn't shown to the public (ended, or friends only), but the account has
+    // other public stories: show those, and say so, instead of stopping.
+    const linkMissing = !!(sid && !own && /^[A-Za-z0-9_-]{30,}$/.test(sid));
     // A story link: that story. A username / profile link: every public story the page offers now.
     // Every public story on the page; the one the link points to comes first.
     const chosen = own ? [own, ...plays.filter((p) => p !== own)] : plays;
@@ -577,7 +577,7 @@ async function snapStory(env, { user, sid, page: given }) {
     if (env.__debug5) return out({ ok: false, debug: true, profile });
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
     items.forEach((x) => { delete x.src; });
-    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, exact: !!own, profile, stories: chosen.length });
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, exact: !!own, linkMissing, profile, stories: chosen.length });
   }
 
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.
