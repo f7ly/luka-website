@@ -540,7 +540,8 @@ async function snapStory(env, { user, sid, page: given }) {
       return fail('expired', 200, 'link snap not in any public story');
     }
     // A story link: that story. A username / profile link: every public story the page offers now.
-    const chosen = own ? [own] : (sid ? [plays[0]] : plays);
+    // Every public story on the page; the one the link points to comes first.
+    const chosen = own ? [own, ...plays.filter((p) => p !== own)] : plays;
     const seq = chosen.flatMap((p) => p.sequence.items.map((x) => ({ ...x, __story: p.title || '' })));
     const items = [];
     for (const [i, x] of seq.entries()) {
