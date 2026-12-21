@@ -275,6 +275,7 @@ function findVideo(o, depth = 0) {
 }
 
 async function handleSnap(request, env, url) {
+  if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
   const link = snapLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let r;
@@ -401,5 +402,11 @@ async function snapStory(env, { user, sid }) {
     });
   }
   if (!items.length) return fail('nostory', 200, 'empty');
+  // ?probe=1: check that the first file really comes through (used for testing).
+  if (env.__probe) {
+    const t0 = await unsign(env, items[0].token);
+    const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
+    return out({ ok: true, probe: true, count: items.length, status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname) });
+  }
   return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: name, desc: '', cover: items[0].preview || (items[0].type === 'image' ? items[0].token : ''), seconds: 0, video: null, audio: null, images: [], items });
 }
