@@ -3,6 +3,8 @@
 // GET /api/dl/file?t=<token>      → that copy, passed straight through (nothing is stored here).
 // The token is signed, so the pass-through only ever opens TikTok's own files.
 
+import { LukaMerge, MP4Box } from './media-merge.js';
+
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const TOKEN_LIFE = 60 * 60 * 3; // links TikTok hands out expire after a few hours anyway
@@ -279,6 +281,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
   if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
+  if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const link = snapLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let r;
@@ -463,6 +466,7 @@ async function snapStory(env, { user, sid, page: given }) {
       const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
       return out({ ok: true, probe: true, count: items.length, kinds: items.map((x) => x.type[0]).join(''), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname), own: !!own });
     }
+    if (env.__test) return mergeTest(env, items, groups);
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
     return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: user, desc: '', cover: items[0].preview || '', seconds: 0, video: null, audio: null, images: [], items, groups, exact: !!own });
   }
@@ -556,4 +560,64 @@ async function snapStory(env, { user, sid, page: given }) {
     return out({ ok: true, probe: true, count: items.length, times: items.map((x) => [x.type[0], x.ts, x.dur, x.w + 'x' + x.h]), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname) });
   }
   return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: name, desc: '', cover: items[0].preview || (items[0].type === 'image' ? items[0].token : ''), seconds: 0, video: null, audio: null, images: [], items });
+}
+
+// ---- Production self-test: join a real public story's parts here, then measure the result ----
+function inspectMp4(buf) {
+  const mp4 = MP4Box.createFile();
+  let info = null; const samples = { v: [], a: [] };
+  mp4.onReady = (i) => {
+    info = i;
+    if (i.videoTracks[0]) mp4.setExtractionOptions(i.videoTracks[0].id, 'v', { nbSamples: 1e6 });
+    if (i.audioTracks[0]) mp4.setExtractionOptions(i.audioTracks[0].id, 'a', { nbSamples: 1e6 });
+    mp4.start();
+  };
+  mp4.onSamples = (id, user, list) => { for (const x of list) samples[user].push({ cts: x.cts, dts: x.dts, dur: x.duration, ts: x.timescale, key: x.is_sync, size: x.size }); };
+  buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush();
+  if (!info) return { ok: false };
+  const gaps = (list) => {
+    let max = 0, overlaps = 0;
+    const sorted = list.slice().sort((a, b) => a.cts - b.cts);
+    for (let i = 1; i < sorted.length; i++) { const d = (sorted[i].cts - (sorted[i - 1].cts + sorted[i - 1].dur)) / sorted[i].ts; if (d > max) max = d; if (d < -1e-6) overlaps++; }
+    return { maxGapSec: +max.toFixed(4), overlaps };
+  };
+  const v = info.videoTracks[0], a = info.audioTracks[0];
+  return {
+    ok: true, seconds: +(info.duration / info.timescale).toFixed(3),
+    video: v ? { codec: v.codec, w: v.video.width, h: v.video.height, frames: v.nb_samples, seconds: +(v.duration / v.timescale).toFixed(3), fps: +(v.nb_samples / (v.duration / v.timescale)).toFixed(2), keyframes: samples.v.filter((x) => x.key).length, ...gaps(samples.v) } : null,
+    audio: a ? { codec: a.codec, rate: a.audio.sample_rate, channels: a.audio.channel_count, frames: a.nb_samples, seconds: +(a.duration / a.timescale).toFixed(3), ...gaps(samples.a) } : null
+  };
+}
+async function mergeTest(env, items, groups) {
+  const t0 = Date.now();
+  const g = groups[env.__test.group];
+  if (!g) return out({ ok: false, test: 'merge', error: 'no split video found in this story', groups });
+  const parts = [];
+  for (const order of g) {
+    const it = items.find((x) => x.order === order);
+    const t = await unsign(env, it.token);
+    const r = await fetch(t.u, { headers: { 'user-agent': DESKTOP_UA, referer: t.r } });
+    if (!r.ok) return out({ ok: false, test: 'merge', error: 'part ' + order + ' not fetched (' + r.status + ')' });
+    const buf = await r.arrayBuffer();
+    parts.push({ order, buf, report: { order, bytes: buf.byteLength, ...inspectMp4(buf.slice(0)) } });
+  }
+  let merged;
+  try { merged = await LukaMerge.merge(parts.map((p) => p.buf)); }
+  catch (e) { return out({ ok: false, test: 'merge', error: (e && (e.code || e.message)) + ' ' + (e && e.detail || ''), parts: parts.map((p) => p.report) }); }
+  const ab = await merged.blob.arrayBuffer();
+  if (env.__test.file) {
+    return new Response(ab, { headers: { 'content-type': 'video/mp4', 'content-disposition': 'attachment; filename="snap_story_joined_test.mp4"', 'cache-control': 'no-store' } });
+  }
+  const result = inspectMp4(ab.slice(0));
+  const sumParts = parts.reduce((t, p) => t + (p.report.seconds || 0), 0);
+  return out({
+    ok: true, test: 'merge', ms: Date.now() - t0, order: g,
+    parts: parts.map((p) => p.report),
+    output: { bytes: ab.byteLength, ...result },
+    check: {
+      partsSeconds: +sumParts.toFixed(3), outputSeconds: result.seconds, differenceSec: +(result.seconds - sumParts).toFixed(3),
+      frames: { parts: parts.reduce((t, p) => t + (p.report.video ? p.report.video.frames : 0), 0), output: result.video ? result.video.frames : 0 },
+      audioFrames: { parts: parts.reduce((t, p) => t + (p.report.audio ? p.report.audio.frames : 0), 0), output: result.audio ? result.audio.frames : 0 }
+    }
+  });
 }
