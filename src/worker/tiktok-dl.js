@@ -172,6 +172,9 @@ export async function handleTikTok(request, env, url) {
   }
   if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 200, why.join(' | '));
 
+  if (url.searchParams.get('debug') === '1') {
+    return out({ ok: true, debug: true, why, copies: clip.copies.map((c) => ({ w: c.w, h: c.h, bitrate: c.bitrate, size: c.size, codec: c.codec, name: c.name, hosts: c.alt.map((u) => { try { return new URL(u).hostname; } catch { return '?'; } }) })), images: clip.images.map((im) => ({ w: im.w, h: im.h, n: (im.alt || []).length })) });
+  }
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
   const tok = (u, name, type) => sign(env, { u, c: clip.cookie, r: clip.referer, n: name, t: type });
   const top = best(clip.copies);
