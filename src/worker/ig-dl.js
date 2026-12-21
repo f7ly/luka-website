@@ -161,58 +161,8 @@ async function igPost(env, code, type) {
   return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo });
 }
 
-// The request Instagram's own web page makes for a logged-out visitor opening a post: no cookie, no account.
-async function igGraph(code, report) {
-  const u = new URL('https://www.instagram.com/api/graphql');
-  u.searchParams.set('variables', JSON.stringify({ shortcode: code }));
-  u.searchParams.set('doc_id', '10015901848480474');
-  u.searchParams.set('lsd', 'AVqbxe3J_YA');
-  let r, txt = '';
-  try {
-    r = await fetch(u, { method: 'POST', headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'content-type': 'application/x-www-form-urlencoded', 'x-ig-app-id': WEB_APP_ID, 'x-fb-lsd': 'AVqbxe3J_YA', 'x-asbd-id': '129477', 'sec-fetch-site': 'same-origin', referer: 'https://www.instagram.com/p/' + code + '/' } });
-    txt = await r.text();
-  } catch (e) { return { ok: false, why: 'fetch ' + e }; }
-  let j = null; try { j = JSON.parse(txt); } catch {}
-  const m = j && j.data && (j.data.xdt_shortcode_media || j.data.shortcode_media);
-  if (!report) return m || null;
-  const d = m && m.dash_info;
-  const mpd = d && d.video_dash_manifest || '';
-  const reps = [...mpd.matchAll(/<Representation[^>]*>/g)].map((x) => x[0].replace(/\s+/g, ' ').slice(0, 260));
-  return { ok: !!m, status: r.status, head: m ? null : txt.slice(0, 300), keys: m ? Object.keys(m).slice(0, 80) : [], video_url: m && !!m.video_url, dims: m && m.dimensions, dash: d ? { eligible: d.is_dash_eligible, qualities: d.number_of_qualities, mpdLen: mpd.length } : null, reps };
-}
-
-// Test only: the logged-out post request each library under review makes (5 = instafetch, 6 = risinghq/downloader).
-async function igLibTest(which, code) {
-  const lib = which === '5' ? 'instafetch' : 'risinghq/downloader';
-  let endpoint, body, headers;
-  if (which === '5') {
-    endpoint = 'https://www.instagram.com/graphql/query';
-    body = new URLSearchParams({ av: '0', __d: 'www', __user: '0', __a: '1', __comet_req: '7', lsd: 'AVrqPT0gJDo', jazoest: '2946', fb_api_caller_class: 'RelayModern', fb_api_req_friendly_name: 'PolarisPostActionLoadPostQueryQuery', variables: JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true', doc_id: '8845758582119845' });
-    headers = { 'user-agent': 'Mozilla/5.0 (Linux; Android 11; SAMSUNG SM-G973U) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/14.2 Chrome/87.0.4280.141 Mobile Safari/537.36', accept: '*/*', 'content-type': 'application/x-www-form-urlencoded', 'x-fb-friendly-name': 'PolarisPostActionLoadPostQueryQuery', 'x-csrftoken': 'uy8OpI1kndx4oUHjlHaUfu', 'x-ig-app-id': '1217981644879628', 'x-fb-lsd': 'AVrqPT0gJDo', 'x-asbd-id': '359341', 'sec-fetch-site': 'same-origin', referer: 'https://www.instagram.com/p/' + code + '/' };
-  } else {
-    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    let id = 0n; for (const ch of code) id = id * 64n + BigInt(A.indexOf(ch));
-    endpoint = 'https://www.instagram.com/api/graphql';
-    body = new URLSearchParams({ av: '0', __d: 'www', __user: '0', __a: '1', __comet_req: '7', lsd: 'AVqbxe3J_YA', fb_api_caller_class: 'RelayModern', fb_api_req_friendly_name: 'PolarisLoggedOutDesktopWWWPostRootContentQuery', server_timestamps: 'true', variables: JSON.stringify({ media_id: id.toString() }), doc_id: '27130156389949648' });
-    headers = { accept: '*/*', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'x-csrftoken': 'Pl3a7Kd9sVqXwT2mRn5uYc8bHg1fEz0o', 'x-fb-friendly-name': 'PolarisLoggedOutDesktopWWWPostRootContentQuery', 'x-fb-lsd': 'AVqbxe3J_YA', 'x-ig-app-id': '936619743392459' };
-  }
-  let r, txt = '';
-  try { r = await fetch(endpoint, { method: 'POST', body, headers, redirect: 'manual' }); txt = await r.text(); }
-  catch (e) { return { lib, ok: false, why: 'fetch ' + e }; }
-  let j = null; try { j = JSON.parse(txt.replace(/^for \(;;\);/, '')); } catch {}
-  const err = j && j.errors && j.errors[0];
-  const d = j && j.data || {};
-  const m = d.xdt_shortcode_media || (d.xig_polaris_media && d.xig_polaris_media.if_not_gated_logged_out) || null;
-  const mpd = (m && m.dash_info && m.dash_info.video_dash_manifest) || (m && m.video_dash_manifest) || '';
-  const reps = [...mpd.matchAll(/<Representation[^>]*>/g)].map((x) => x[0].replace(/\s+/g, ' ').replace(/https?:[^"]+/g, 'URL').slice(0, 300));
-  const vv = (m && m.video_versions || []).map((v) => ({ w: v.width, h: v.height, type: v.type }));
-  return { lib, status: r.status, ok: !!m, error: err ? (err.code + ' ' + err.message) : (m ? null : txt.slice(0, 200)), keys: m ? Object.keys(m).filter((k) => /video|dash|dimension|width|height|duration|audio/.test(k)) : [], video_url: !!(m && m.video_url), dims: m && (m.dimensions || (m.original_width && { width: m.original_width, height: m.original_height })), dash: m && m.dash_info ? { eligible: m.dash_info.is_dash_eligible, qualities: m.dash_info.number_of_qualities, mpdLen: mpd.length } : null, reps, video_versions: vv };
-}
-
 export async function handleIg(request, env, url) {
   if (url.searchParams.get('probe') === '1') return igProbe(url);
-  if (url.searchParams.get('probe') === '5' || url.searchParams.get('probe') === '6') return out(await igLibTest(url.searchParams.get('probe'), url.searchParams.get('code') || 'DgXhwFKoRIU'));
-  if (url.searchParams.get('probe') === '4') return out(await igGraph(url.searchParams.get('code') || 'DMNbY-TRBlZ', true));
   if (url.searchParams.get('probe') === '3') {
     const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
     const html = await r.text();
