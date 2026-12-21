@@ -511,7 +511,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/js/hd-core.js?v=20261222-1"></script>
+  <script src="/js/hd-core.js?v=20261222-2"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
@@ -737,8 +737,8 @@
           const [va, vb, sa, sb] = await Promise.all([LukaHD.ranges(from, 'vide'), LukaHD.ranges(to, 'vide'), LukaHD.ranges(from, 'soun'), LukaHD.ranges(to, 'soun')]);
           const pic = [await hash(from, va && va.list), from === to ? null : await hash(to, vb && vb.list)]; if (from === to) pic[1] = pic[0];
           put(1, ...pic);
-          // The sound is compared up to where the original ends: a few silent frames are added after it.
-          const most = sa && sb ? Math.min(sa.count, sb.count) : 0;
+          // The sound is compared up to its last four frames: those are the ones the TikTok version swaps.
+          const most = sa && sb ? Math.min(sa.count, sb.count) - (from === to ? 0 : 4) : 0;
           if (most) put(2, await hash(from, (await LukaHD.ranges(from, 'soun', most)).list), await hash(to, (await LukaHD.ranges(to, 'soun', most)).list)); else put(2, null, null);
           const whole = await hash(from); put(0, whole, from === to ? whole : await hash(to));
         } catch (e) {}

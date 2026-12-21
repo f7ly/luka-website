@@ -204,88 +204,32 @@
       info.audio = { codec: 'AAC', channels: u16(ae.d, ae.o + 24), rate: u16(ae.d, ae.o + 32) };
       if (info.audio.channels !== 2) info.notes.push('mono');
     }
-    // A file that already went through this is still taken; it just doesn't get the sound frames twice.
-    const udta = kid(moov, 'udta');
-    if (udta) {
-      const raw = serialize(udta);
-      let text = '';
-      for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
-      if (text.includes('"transType":"1","te_is_reencode":"0"')) { info.prepared = true; info.notes.push('already'); }
+    // Already went through this (or Michael's): the last four sound frames are the tiny ones. It is still taken, just not cut twice.
+    if (a) {
+      const z = sampleSizes(path(a, 'mdia', 'minf', 'stbl')).slice(-TAIL_FRAMES);
+      if (z.length === TAIL_FRAMES && z.every((n) => n === TAIL_FRAME.length)) { info.prepared = true; info.notes.push('already'); }
     }
     info.movieScale = movieScale;
     return info;
   }
 
-  // ---- metadata -----------------------------------------------------------------------------
-  function metaBox(tags) {
-    const hdlr = new Uint8Array(25); hdlr.set(enc.encode('mdta'), 8);
-    const keyParts = tags.map(([k]) => { const b = enc.encode(k); const d = new Uint8Array(8 + b.length); put32(d, 0, 8 + b.length); d.set(enc.encode('mdta'), 4); d.set(b, 8); return d; });
-    const keysData = new Uint8Array(8 + keyParts.reduce((n, p) => n + p.length, 0));
-    put32(keysData, 4, tags.length);
-    let p = 8; for (const part of keyParts) { keysData.set(part, p); p += part.length; }
-    // ilst items are named by their 1-based key index, each holding one UTF-8 'data' box.
-    const parts = tags.map(([, v], i) => {
-      const val = enc.encode(String(v));
-      const u = new Uint8Array(24 + val.length);
-      put32(u, 0, u.length); put32(u, 4, i + 1);
-      put32(u, 8, 16 + val.length); u.set(enc.encode('data'), 12); put32(u, 16, 1); put32(u, 20, 0); u.set(val, 24);
-      return u;
-    });
-    const ilst = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
-    let o = 0; for (const x of parts) { ilst.set(x, o); o += x.length; }
-    return { type: 'udta', kids: [{ type: 'meta', pre: new Uint8Array(4), kids: [leaf('hdlr', hdlr), leaf('keys', keysData), leaf('ilst', ilst)] }] };
-  }
-  function randomHex(n) { const b = new Uint8Array(n); (root.crypto || globalThis.crypto).getRandomValues(b); return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''); }
-  function tiktokTags(info) {
-    const big = Math.min(info.video.width, info.video.height) >= 1000;
-    const when = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    return [
-      ['Hw', '1'],
-      ['bitrate', big ? '6912000' : '4608000'],
-      ['com.apple.quicktime.copyright', randomHex(16)],
-      ['com.apple.quicktime.software', '{"publicMode":"1","TEEditor":"2","isFastImport":"1","alpha_split_type":"0","transType":"1","te_is_reencode":"0","source":"5"}'],
-      ['maxrate', '0'],
-      ['source', '5'],
-      ['te_is_reencode', '0'],
-      ['writerType', '-1'],
-      ['creation_time', when],
-      ['encoder', 'Lavf57.71.100']
-    ];
-  }
-
   // ---- the rewrite ---------------------------------------------------------------------------
-  function addTail(audio) {
-    const stbl = path(audio, 'mdia', 'minf', 'stbl');
-    const mdhd = path(audio, 'mdia', 'mdhd');
-    const md = mdhdInfo(mdhd);
-    const ae = entry(audio);
-    const rate = ae ? u16(ae.d, ae.o + 32) : md.timescale;
-    const delta = Math.max(1, Math.round((1024 * md.timescale) / (rate || md.timescale)));
-    // Keep what plays exactly as it was: an edit list fixed to the old length.
-    let edts = kid(audio, 'edts');
-    if (!edts) {
-      const d = new Uint8Array(20);
-      put32(d, 4, 1); put32(d, 8, Math.min(tkhdDuration(kid(audio, 'tkhd')), 4294967295)); put32(d, 12, 0); put32(d, 16, 0x00010000);
-      edts = { type: 'edts', kids: [leaf('elst', d)] };
-      audio.kids.splice(audio.kids.indexOf(kid(audio, 'tkhd')) + 1, 0, edts);
-    }
-    const sizes = sampleSizes(stbl);
-    const first = sizes.length + 1;
-    for (let i = 0; i < TAIL_FRAMES; i++) sizes.push(TAIL_FRAME.length);
+  // Same number of sound frames, same length: only the last four now point at the tiny ones.
+  function swapTail(audio) {
+    const stbl = path(audio, 'mdia', 'minf', 'stbl'), sizes = sampleSizes(stbl);
+    if (sizes.length <= TAIL_FRAMES) throw new Problem('no-audio');
+    for (let i = 1; i <= TAIL_FRAMES; i++) sizes[sizes.length - i] = TAIL_FRAME.length;
     setSampleSizes(stbl, sizes);
-    const sttsBox = kid(stbl, 'stts'); const stts = readTable(sttsBox, 2);
-    const last = stts[stts.length - 1];
-    if (last && last[1] === delta) last[0] += TAIL_FRAMES; else stts.push([TAIL_FRAMES, delta]);
-    stbl.kids[stbl.kids.indexOf(sttsBox)] = tableBox('stts', sttsBox.data, stts);
-    const { list } = chunkOffsets(stbl);
-    const stscBox = kid(stbl, 'stsc'); const stsc = readTable(stscBox, 3);
-    const lastRun = stsc[stsc.length - 1];
-    if (!lastRun || lastRun[1] !== TAIL_FRAMES) stsc.push([list.length + 1, TAIL_FRAMES, lastRun ? lastRun[2] : 1]);
-    stbl.kids[stbl.kids.indexOf(stscBox)] = tableBox('stsc', stscBox.data, stsc);
-    const stss = kid(stbl, 'stss');
-    if (stss) { const rows = readTable(stss, 1); for (let i = 0; i < TAIL_FRAMES; i++) rows.push([first + i]); stbl.kids[stbl.kids.indexOf(stss)] = tableBox('stss', stss.data, rows); }
-    setMdhdDuration(mdhd, md.duration + delta * TAIL_FRAMES);
-    // The caller adds the new chunk's offset.
+    const { list } = chunkOffsets(stbl), stscBox = kid(stbl, 'stsc'), runs = readTable(stscBox, 3), per = [];
+    for (let i = 0, k = 0; i < list.length; i++) { if (k + 1 < runs.length && runs[k + 1][0] === i + 1) k++; per.push([runs[k][1], runs[k][2]]); }
+    let left = TAIL_FRAMES, desc = per[per.length - 1][1];
+    while (left > 0) { const last = per[per.length - 1]; if (last[0] > left) { last[0] -= left; left = 0; } else { left -= last[0]; per.pop(); } }
+    list.length = per.length;
+    per.push([TAIL_FRAMES, desc]);
+    const out = [];
+    per.forEach(([n, d], i) => { const l = out[out.length - 1]; if (!l || l[1] !== n || l[2] !== d) out.push([i + 1, n, d]); });
+    stbl.kids[stbl.kids.indexOf(stscBox)] = tableBox('stsc', stscBox.data, out);
+    return list; // where the untouched blocks are; the caller adds the new one
   }
 
   async function inspect(blob) {
@@ -310,32 +254,26 @@
     if (info.problems.length) throw new Problem(info.problems[0]);
     // Work on a fresh copy of the tree.
     const moov = { type: 'moov', kids: parse(serialize(scan.moov), 8, sizeOf(scan.moov)) };
-    // 1) Tags: the file says it came straight out of TikTok's own editor, already finished.
-    moov.kids = moov.kids.filter((k) => k.type !== 'udta' && k.type !== 'meta');
-    moov.kids.push(metaBox(tiktokTags(info)));
-    // 2) Sound: four tiny frames after the end.
+    // 1) Tags stay exactly as they came. (Until 22 Dec 2026 this wrote TikTok-editor tags: they had been copied from a
+    //    sample that already had them, Michael's tool never adds any.)
+    // 2) Sound: the last four frames are swapped for tiny ones kept in their own block at the end of the file.
     const traks = moov.kids.filter((k) => k.type === 'trak');
     const audio = traks.find((t) => handler(t) === 'soun' && (entry(t) || {}).type === 'mp4a');
     const withTail = !info.prepared;
-    if (withTail) addTail(audio);
-    // 3) Layout: ftyp, moov, wide, then the original file (its old moov left as free space), then the tail.
-    const ftyp = new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0, 0, 2, 0, 0x71, 0x74, 0x20, 0x20]);
-    const wide = new Uint8Array([0, 0, 0, 8, 0x77, 0x69, 0x64, 0x65]);
-    // Like Michael's: the old ftyp and any filler before the data are dropped, so there is one wide only.
-    let keepFrom = 0;
-    for (const b of tops) {
-      if (b.start !== keepFrom || !['ftyp', 'wide', 'free', 'skip'].includes(b.type)) break;
-      keepFrom = b.start + b.size;
-    }
+    const kept = withTail ? swapTail(audio) : null;
+    // 3) Layout: the file's own ftyp, the index, then the rest as it was (old index left as free space), then the four frames.
+    const first = tops[0].type === 'ftyp' ? tops[0] : null, keepFrom = first ? first.size : 0;
+    const head0 = first ? blob.slice(0, first.size) : new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0, 0, 0, 0, 0x71, 0x74, 0x20, 0x20]);
+    const headSize = first ? first.size : 20;
     const wideOffsets = blob.size > 3.9e9;
     // Placeholder offsets first, so the index has its final size.
     const offsets = new Map();
     for (const t of traks) { const stbl = path(t, 'mdia', 'minf', 'stbl'); offsets.set(t, chunkOffsets(stbl).list); }
-    if (withTail) offsets.set(audio, offsets.get(audio).concat([0]));
+    if (withTail) offsets.set(audio, kept.concat([0]));
     for (const t of traks) setChunkOffsets(path(t, 'mdia', 'minf', 'stbl'), offsets.get(t), wideOffsets);
     const moovSize = sizeOf(moov);
-    const shift = ftyp.length + moovSize + wide.length - keepFrom;
-    const bodyEnd = ftyp.length + moovSize + wide.length + (blob.size - keepFrom);
+    const shift = headSize + moovSize - keepFrom;
+    const bodyEnd = headSize + moovSize + (blob.size - keepFrom);
     for (const t of traks) {
       const list = offsets.get(t).map((v) => v + shift);
       if (t === audio && withTail) list[list.length - 1] = bodyEnd + 8;
@@ -357,7 +295,7 @@
     if (moovBox.start >= keepFrom) patches.push({ pos: moovBox.start, bytes: head('free', moovBox.size, moovBox.hdr) });
     for (const b of tops) if (b.cut && b.start >= keepFrom) patches.push({ pos: b.start, bytes: head('mdat', b.size, b.hdr) });
     patches.sort((a, b) => a.pos - b.pos);
-    const parts = [ftyp, moovBytes, wide];
+    const parts = [head0, moovBytes];
     let cursor = keepFrom;
     for (const pt of patches) { parts.push(blob.slice(cursor, pt.pos), pt.bytes); cursor = pt.pos + pt.bytes.length; }
     parts.push(blob.slice(cursor));
