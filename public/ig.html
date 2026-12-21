@@ -518,6 +518,7 @@
         link: 'اكتب يوزر الحساب، أو الصق رابط منشور أو ريلز من الانستا.',
         other: 'هذا رابط من تيك توك أو سناب. حمّله من قسمه: lukahere.com/dl أو lukahere.com/snap',
         spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
+        'story-unsupported': 'تحميل الستوري لسه غير مدعوم في الموقع. تقدر تحمّل منشورات الحساب وريلزاته.',
         'nostory': 'الحساب ما عنده ستوري الحين، أو ستوريه مو عام.',
         'nouser': 'ما لقينا حساب بهاليوزر، أو الحساب خاص.',
         'login-story': 'الستوري في الانستا ما يفتحه الانستا إلا لمسجّل دخول، فما نقدر نحمّله. نحمّل المنشورات والريلز العامة.',
@@ -652,7 +653,8 @@
             if (j.profile.followers != null) st.push(j.profile.followers.toLocaleString('en') + ' متابع');
             $('desc').textContent = (j.authorName && j.authorName !== j.author ? j.authorName + ' · ' : '') + st.join(' · ');
             const notes = ['هذي آخر ' + (j.posts || 0) + ' منشورات يعرضها الانستا للعامة.'];
-            if (j.fromStory) notes.unshift('الستوري نفسه ما يفتحه الانستا إلا لمسجّل دخول، فجبنا لك منشورات الحساب.');
+            if (j.storyUnsupported) notes.unshift('تحميل الستوري لسه غير مدعوم. تحتها آخر منشورات الحساب العامة.');
+            else if (j.fromStory) notes.unshift('هذي منشورات الحساب العامة.');
             else if (j.profile.hasStory) notes.push('الحساب عنده ستوري، بس الانستا ما يعرضه إلا لمسجّل دخول.');
             $('msgs').replaceChildren(msg(notes.join(' '), 'calm'));
           }

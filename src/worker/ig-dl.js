@@ -199,6 +199,26 @@ async function igPost(env, code, type) {
   return out({ ok: true, source: 'ig', kind, id: code, author: owner, authorName: owner, desc: cap.slice(0, 300), cover: items[0].preview || '', seconds: media.video_duration || 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, stories: 0, missingVideo, qualities, dashWhy });
 }
 
+// ── Story Provider ───────────────────────────────────────────────────────────
+// Fetching a public account's story is its own pluggable unit, separate from the rest
+// of the Instagram tool. A provider is { name, enabled, fetch(env, user) -> story result | null }.
+// No provider ships enabled: stories stay unsupported until one is added, with the owner's
+// approval. Adding or swapping a source touches only this list — not the site UI, not the
+// other tools, not the DASH merge engine. A story result uses the same shape as a post
+// (items[] with tokens + head), so the page renders it with no changes.
+const STORY_PROVIDERS = [
+  // Example of the shape a future source takes (left disabled and unimplemented on purpose):
+  // { name: 'example', enabled: false, async fetch(env, user) { return null; } },
+];
+
+async function fetchStory(env, user) {
+  for (const provider of STORY_PROVIDERS) {
+    if (!provider || !provider.enabled || typeof provider.fetch !== 'function') continue;
+    try { const r = await provider.fetch(env, user); if (r && r.ok) return r; } catch (e) { /* try the next source */ }
+  }
+  return null;
+}
+
 export async function handleIg(request, env, url) {
   if (url.pathname === '/api/dl/ig/merge') {
     const d = await unsign(env, url.searchParams.get('t'));
@@ -240,12 +260,15 @@ export async function handleIg(request, env, url) {
     return fail('bad');
   }
   if (what.kind === 'post') return igPost(env, what.code, what.type);
-  // A story link: Instagram shows stories only to signed-in people, so show the account's public posts instead, with a note.
+  // A story link goes through the Story Provider unit. None is enabled yet, so stories are
+  // unsupported for now: say so clearly, and still offer the account's public posts underneath.
   if (what.kind === 'story') {
-    if (!what.user) return fail('login-story');
+    if (!what.user) return fail('story-unsupported');
+    const story = await fetchStory(env, what.user);
+    if (story) return out(story);
     const res = await igProfile(env, what.user);
-    try { const j = await res.clone().json(); if (j.ok) { j.fromStory = true; return out(j); } } catch {}
-    return fail('login-story');
+    try { const j = await res.clone().json(); if (j.ok) { j.storyUnsupported = true; j.fromStory = true; return out(j); } } catch {}
+    return fail('story-unsupported');
   }
   if (what.kind === 'profile') return igProfile(env, what.user);
   return fail('bad');
