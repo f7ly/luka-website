@@ -406,6 +406,9 @@
     .pics a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.06); }
     .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pics a::after { content: "↓"; position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #000; background: #fff; font: 800 15px sans-serif; }
+    .betawrap { display: flex; justify-content: center; margin: -6px 0 18px; }
+    .beta { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; color: #f5c56b; background: rgba(245,197,107,.1); box-shadow: inset 0 0 0 1px rgba(245,197,107,.4), 0 0 24px rgba(245,197,107,.12); font-size: 14px; font-weight: 800; animation: up .8s .2s var(--ease) both; }
+    .beta i { width: 8px; height: 8px; border-radius: 50%; background: #f5c56b; box-shadow: 0 0 10px #f5c56b; animation: floaty 2.4s ease-in-out infinite; }
     .group { margin-top: 12px; padding: 14px; border-radius: 20px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--line); animation: up .7s var(--ease) both; }
     .group h4 { margin: 0 0 4px; font-size: 17px; }
     .group p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
@@ -430,6 +433,7 @@
     </header>
 
     <h1><span>حمّل من سناب</span><em>بجودته الأصلية</em></h1>
+    <div class="betawrap"><span class="beta"><i></i>نسخة Beta · نطوّرها حالياً</span></div>
     <div class="facts glass">
       <div class="fact"><b>الأصل</b><span>أعلى نسخة متاحة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
