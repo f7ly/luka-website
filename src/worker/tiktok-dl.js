@@ -235,7 +235,14 @@ async function snapResolve(u) {
   if (id) return { id };
   // Share links: t.snapchat.com/… or snapchat.com/t/… lead to the real page.
   if (!/^t\.snapchat\.com$/i.test(u.hostname) && !/^\/t\//.test(u.pathname)) return { id: null, story: true, to: u.pathname };
-  const res = await fetch(u.toString(), { redirect: 'follow', headers: { 'user-agent': DESKTOP_UA, accept: 'text/html' } });
+  // Share links answer phones; try as a phone first, then as a computer, and on both share hosts.
+  let res = null;
+  const code = u.pathname.replace(/^\/t\//, '/').replace(/^\//, '');
+  for (const [link, ua] of [[u.toString(), UA], ['https://t.snapchat.com/' + code, UA], [u.toString(), DESKTOP_UA]]) {
+    try { res = await fetch(link, { redirect: 'follow', headers: { 'user-agent': ua, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' } }); } catch { res = null; }
+    if (res && res.ok) break;
+  }
+  if (!res) return { id: null, to: 'no answer' };
   const final = new URL(res.url || u.toString());
   id = spotId(final);
   if (id) return { id };

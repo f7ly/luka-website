@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <title>LuKa — حمّل مقطع سبوتلايت سناب بجودته الأصلية</title>
-  <meta name="description" content="حمّل مقاطع سبوتلايت سناب بأعلى نسخة محفوظة لها. مجاناً وبدون حساب.">
+  <title>LuKa — حمّل مقطع سناب بجودته الأصلية</title>
+  <meta name="description" content="حمّل مقاطع سناب بأعلى نسخة محفوظة لها. مجاناً وبدون حساب.">
   <meta property="og:title" content="LuKa — حمّل مقطع سناب بجودته الأصلية">
-  <meta property="og:description" content="مقاطع السبوتلايت بأعلى نسخة محفوظة لها.">
+  <meta property="og:description" content="مقاطع سناب بأعلى نسخة محفوظة لها.">
   <meta property="og:image" content="/assets/hd/luka.jpg">
   <link rel="icon" href="/assets/hd/luka.jpg">
   <link rel="apple-touch-icon" href="/assets/hd/luka.jpg">
@@ -424,10 +424,10 @@
     <div class="facts glass">
       <div class="fact"><b>HD</b><span>أعلى نسخة</span></div>
       <div class="fact"><b>0</b><span>علامة مائية</span></div>
-      <div class="fact"><b>سبوتلايت</b><span>المقاطع العامة</span></div>
+      <div class="fact"><b>MP4</b><span>مقطع كامل</span></div>
       <div class="fact"><b>مجاني</b><span>بدون حساب</span></div>
     </div>
-    <p class="lead">الصق رابط مقطع <b>السبوتلايت</b>،<br>ونجيب لك أعلى نسخة محفوظة له في سناب.</p>
+    <p class="lead">الصق رابط المقطع،<br>ونجيب لك أعلى نسخة محفوظة له في سناب.</p>
 
     <main class="card glass" id="card">
       <form class="paste" id="form" autocomplete="off">
@@ -470,10 +470,8 @@
     <section class="faq glass">
       <details><summary>وش يعني بجودته الأصلية؟</summary><p>سناب يحفظ لكل مقطع نسخة أصلية، ويعرض لك في التطبيق نسخة مضغوطة. الأداة تجيب أعلى نسخة عنده، وجودتها تكون على حسب ما رفعها صاحب المقطع.</p></details>
       <details><summary>ينحفظ المقطع عندكم؟</summary><p>لا. المقطع يمر من الموقع لجوالك على طول، وما ينحفظ عندنا ولا شي.</p></details>
-      <details><summary>ليش أحياناً ما يجيب المقطع؟</summary><p>لو المقطع انحذف أو ما هو منشور في السبوتلايت، ما نقدر نوصله. جرّب مرة ثانية بعد شوي.</p></details>
-      <details><summary>وش أقدر أحمّل من سناب؟</summary><p>مقاطع السبوتلايت، وهي اللي ينشرها أصحابها للعامة. الستوريات ما نحمّلها.</p></details>
-      
-    </section>
+      <details><summary>ليش أحياناً ما يجيب المقطع؟</summary><p>لو المقطع انحذف أو صاحبه مخليه خاص، ما نقدر نوصله. جرّب مرة ثانية بعد شوي.</p></details>
+      </section>
 
     <a class="app glass" href="/hd">
       <img src="/assets/hd/luka.jpg" alt="" width="54" height="54">
@@ -492,9 +490,9 @@
       const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
       const msg = (text, kind) => { const p = document.createElement('p'); p.className = 'msg pop ' + kind; p.textContent = text; return p; };
       const words = {
-        link: 'الرابط هذا مو رابط مقطع سبوتلايت. انسخه من زر «مشاركة» ← «نسخ الرابط».',
+        link: 'الرابط هذا مو رابط مقطع سناب. انسخه من زر «مشاركة» ← «نسخ الرابط».',
         other: 'هذا رابط تيك توك. حمّله من قسم تيك توك: lukahere.com/dl',
-        spotonly: 'من سناب نحمّل مقاطع السبوتلايت بس. انسخ رابط المقطع من السبوتلايت.',
+        spotonly: 'الرابط هذا ما يودّي لمقطع نقدر نحمّله. انسخ رابط المقطع نفسه من زر «مشاركة».',
         notfound: 'ما قدرنا نوصل للمقطع. يمكن الحساب خاص أو المقطع انحذف. جرّب مرة ثانية بعد شوي.',
         net: 'النت فيه مشكلة. تأكد منه وجرّب مرة ثانية.',
         expired: 'الرابط انتهى. اضغط «جيب المقطع» من جديد.'
@@ -502,7 +500,7 @@
 
       // Steps
       const steps = [
-        ['انسخ الرابط', 'افتح المقطع في <b>السبوتلايت</b>، واضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
+        ['انسخ الرابط', 'افتح المقطع في سناب، واضغط <b>مشاركة</b> ← <b>نسخ الرابط</b>.'],
         ['الصقه هنا', 'اضغط <b>لصق</b>، وبعدها <b>جيب المقطع</b>.'],
         ['حمّله', os === 'apple' ? 'اختر <b>حفظ في ألبوم الكاميرا</b> أو <b>حفظ في الملفات</b>.' : 'اضغط <b>تحميل المقطع</b>، وينزل في التنزيلات.']
       ];
