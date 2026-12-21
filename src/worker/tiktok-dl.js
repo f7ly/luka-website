@@ -254,7 +254,7 @@ async function snapResolve(u) {
   id = spotId(final);
   if (id) return { id };
   const st1 = storyOf(final);
-  if (st1) return { story: st1 };
+  if (st1) return { story: { ...st1, page: final.toString() } };
   const html = await res.text().catch(() => '');
   const og = (html.match(/property="og:url" content="([^"]+)"/) || html.match(/rel="canonical" href="([^"]+)"/) || [])[1] || '';
   if (og) { try { const o = new URL(og.replace(/&amp;/g, '&')); const oid = spotId(o); if (oid) return { id: oid }; const so = storyOf(o); if (so) return { story: so }; } catch {} }
@@ -320,9 +320,10 @@ async function handleSnap(request, env, url) {
 }
 
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
-async function snapStory(env, { user, sid }) {
+async function snapStory(env, { user, sid, page: given }) {
   const why = [];
-  const page = 'https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : '');
+  // A story link is opened exactly where Snapchat points it; a profile link opens the profile.
+  const page = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : ''));
   const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
   why.push('profile ' + res.status);
   if (!res.ok) return fail('notpublic', 200, why.join(' | '));
@@ -381,7 +382,8 @@ async function snapStory(env, { user, sid }) {
   }
   if (!storyObj) {
     const marks = ['__NEXT_DATA__', '__next_f', 'snapList', 'snapUrls', 'mediaUrl', 'ld+json', 'publicProfileInfo', 'spotlightHighlights', 'curatedHighlights'].filter((k) => html.includes(k));
-    return fail(html.includes('publicProfileInfo') || html.includes('userInfo') ? 'nostory' : 'notpublic', 200, why.join(' | ') + ' | blocks ' + blocks + ', found: ' + (marks.join(',') || 'none'));
+    const isProfile = /ProfilePage|Person/.test(why.join(' ')) || html.includes('publicProfileInfo') || html.includes('userInfo');
+    return fail(isProfile ? 'nostory' : 'notpublic', 200, why.join(' | ') + ' | blocks ' + blocks + ', found: ' + (marks.join(',') || 'none'));
   }
   const pp = { story: storyObj, userProfile: prof || {} };
   let list = pp.story?.snapList || [];
