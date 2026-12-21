@@ -491,7 +491,7 @@
     </section>
 
     <section class="faq glass">
-      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. الأداة تنبهك لو صار كذا، وساعتها اختره من الملفات: الصور ← مشاركة ← حفظ في الملفات. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
+      <details><summary>مقطعي 60 فريم، ليش يطلع 30؟</summary><p>الآيفون أحياناً يعطي المواقع نسخة أخف من ألبوم الكاميرا. بعد ما تختار المقطع شف عدد الفريمات تحته، ولو طلع 30 اختره من الملفات: الصور ← مشاركة ← حفظ في الملفات. وإذا كان من CapCut، تأكد إنك مصدّره على 60.</p></details>
       <details><summary>ليش ما يقبل المقطع اللي بدون صوت؟</summary><p>لأن الطريقة كلها تعتمد على الصوت اللي داخل الملف. حط أي صوت حتى لو واطي، وصدّره من جديد.</p></details>
       <details><summary>وين يروح المقطع؟</summary><p>ما يروح مكان. يتجهز داخل جوالك وما ينرسل لأحد، وعشان كذا يخلص بسرعة.</p></details>
       <details><summary>كم سعرها؟</summary><p>ولا شي. ما تحتاج حساب، وجهّز كل اللي تبيه.</p></details>
@@ -728,14 +728,15 @@
           const pct = wait.querySelector('.pct');
           const tick = (k) => { if (me === run) pct.textContent = Math.round(k * 100) + '%'; };
           let r;
+          const alive = () => me === run;
           try {
             await ensureInsta();
-            try { r = await LukaInsta.video(file, tick, { tiktok: true }); }
+            try { r = await LukaInsta.video(file, tick, { tiktok: true, alive }); }
             catch (e) {
               if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
               await new Promise((ok) => setTimeout(ok, 400));
               if (me !== run) return;
-              r = await LukaInsta.video(file, tick, { tiktok: true, player: true });
+              r = await LukaInsta.video(file, tick, { tiktok: true, player: true, alive });
             }
           } catch (e) {
             if (me !== run) return;
@@ -804,7 +805,8 @@
       function letGo() { clearTimeout(dropTimer); dropTimer = setTimeout(() => expire(true), 60000); }
       function armExpiry() { clearTimeout(dropTimer); dropTimer = setTimeout(() => expire(false), 300000); }
       // Leaving the page lets everything go straight away.
-      addEventListener('pagehide', () => { release(); });
+      // The buttons say so too, in case the browser brings this same page back.
+      addEventListener('pagehide', () => { if (outFile) expire($('save').classList.contains('done')); else release(); });
       $('saveFiles').addEventListener('click', async (e) => {
         if (!outFile) { e.preventDefault(); return; }
         // Files: through the same iPhone menu, where «حفظ في الملفات» lets them pick the folder.
@@ -845,12 +847,12 @@
       function loadScript(src) {
         return new Promise((resolve, reject) => {
           if (document.querySelector('script[data-src="' + src + '"]')) return resolve();
-          const el = document.createElement('script'); el.src = src; el.dataset.src = src; el.onload = resolve; el.onerror = () => reject(new Error('load'));
+          const el = document.createElement('script'); el.src = src; el.dataset.src = src; el.onload = resolve; el.onerror = () => { el.remove(); reject(new Error('load')); };
           document.head.appendChild(el);
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261221-1')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261221-2')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}
@@ -882,6 +884,8 @@
       }));
 
       async function takeInsta(file, me) {
+        ['bDur', 'bFrames', 'aDur', 'aFrames'].forEach((id) => { $(id).textContent = '—'; });
+        $('specline').textContent = file.name;
         if (/^image\//.test(file.type) || /\.(heic|heif|jpe?g|png|webp|gif)$/i.test(file.name)) {
           $('msgs').replaceChildren(msg('هذي صورة. الأداة للمقاطع بس، اختر فيديو.', 'bad'));
           return;
@@ -894,18 +898,19 @@
         $('msgs').replaceChildren(wait);
         setStep(2);
         let r;
+        const alive = () => me === run;
         try {
           await ensureInsta();
           const pct = wait.querySelector('.pct');
           const tick = (k) => { if (pct && me === run) pct.textContent = Math.round(k * 100) + '%'; };
-          try { r = await LukaInsta.video(file, tick); }
+          try { r = await LukaInsta.video(file, tick, { alive }); }
           catch (e) {
             // A hiccup on the phone: start again once from scratch before telling the person.
             // Second go through the browser's own player, which handles HDR and every iPhone format.
             if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
             await new Promise((ok) => setTimeout(ok, 400));
             if (me !== run) return;
-            r = await LukaInsta.video(file, tick, { player: true });
+            r = await LukaInsta.video(file, tick, { player: true, alive });
           }
         } catch (e) {
           if (me !== run) return;

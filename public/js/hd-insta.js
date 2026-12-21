@@ -131,7 +131,7 @@
   }
 
   // Play the clip silently in a hidden player and take every picture it shows, in order.
-  function playThrough(file, seconds, fps, onPicture, onProgress, backlog) {
+  function playThrough(file, seconds, fps, onPicture, onProgress, backlog, gone) {
     return new Promise((resolve, reject) => {
       const v = document.createElement('video');
       const url = URL.createObjectURL(file);
@@ -150,6 +150,7 @@
       };
       const onFrame = (now, meta) => {
         if (finished) return;
+        if (gone()) return end(new Problem('cancelled'));
         if (meta.mediaTime > last) {
           // A gap bigger than one picture means the phone skipped some: go back a bit and play slower.
           if (!slow && last >= 0 && meta.mediaTime - last > 1.6 / fps) {
@@ -183,6 +184,8 @@
   async function video(file, onProgress, opts) {
     opts = opts || {};
     if (!supported()) throw new Problem('old-browser');
+    // The person picked another clip (or left): stop working on this one at once.
+    const gone = () => !!(opts.alive && !opts.alive());
     if (!root.MP4Box || !root.Mp4Muxer) throw new Problem('broken');
 
     // Read the file in pieces and decode as it comes, so a long 4K clip never sits whole in memory.
@@ -202,6 +205,7 @@
     const limit = Math.ceil(file.size / CH) * 3 + 20;
     const more = () => pos < file.size && rounds < limit;
     const pump = async () => {
+      if (gone()) throw new Problem('cancelled');
       rounds++;
       let buf;
       try { buf = await file.slice(pos, Math.min(file.size, pos + CH)).arrayBuffer(); }
@@ -319,7 +323,7 @@
     const wait = () => new Promise((r) => setTimeout(r, 0));
     const feed = async () => {
       while (vq.length && !failed) {
-        while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (failed) return; }
+        while (decoder.decodeQueueSize > 6 || encoder.encodeQueueSize > 6) { await wait(); if (gone()) failed = new Problem('cancelled'); if (failed) return; }
         const x = vq.shift();
         if (t0 === null) t0 = x.cts;
         decoder.decode(new root.EncodedVideoChunk({ type: x.key ? 'key' : 'delta', timestamp: Math.round((x.cts - t0) * 1e6 / x.ts), duration: Math.round(x.dur * 1e6 / x.ts), data: x.data }));
@@ -331,7 +335,7 @@
         // Pull the sound out first (the picture bytes are dropped as they pass), then play the clip.
         while (more()) await pump();
         mp4.flush();
-        await playThrough(file, seconds, srcFps || fps, (src, ts) => { if (failed) return; try { put(src, ts, Math.round(1e6 / fps), 0); } catch (e) { failed = e; } }, (k) => { if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * k)); }, () => encoder.encodeQueueSize);
+        await playThrough(file, seconds, srcFps || fps, (src, ts) => { if (failed) return; try { put(src, ts, Math.round(1e6 / fps), 0); } catch (e) { failed = e; } }, (k) => { if (onProgress) onProgress(Math.min(0.97, 0.02 + 0.95 * k)); }, () => encoder.encodeQueueSize, gone);
         if (!failed && !encoded) failed = new Problem('cant-decode');
       } else {
         await feed();
