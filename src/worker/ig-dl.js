@@ -237,24 +237,25 @@ export async function handleIg(request, env, url) {
     const sid = env.IG_SESSIONID;
     if (!sid) return out({ noSecret: true });
     const dsid = (sid.match(/^(\d+)/) || [])[1] || '';
-    const H = { 'user-agent': DESKTOP_UA, 'x-ig-app-id': '936619743392459', 'x-asbd-id': '129477', 'x-requested-with': 'XMLHttpRequest', cookie: `sessionid=${sid}; ds_user_id=${dsid}`, origin: 'https://www.instagram.com', referer: 'https://www.instagram.com/' };
+    const ck = `sessionid=${sid}; ds_user_id=${dsid}`;
+    const baseH = { 'user-agent': DESKTOP_UA, cookie: ck };
+    const r0 = await fetch('https://www.instagram.com/', { headers: { ...baseH, accept: 'text/html' } });
+    const home = await r0.text();
+    const lsd = (home.match(/"LSD",\[\],\{"token":"([^"]+)"/) || home.match(/"lsd":"([^"]+)"/) || [])[1] || '';
+    const csrf = (home.match(/"csrf_token":"([^"]+)"/) || [])[1] || '';
+    const claim = (home.match(/"claim":"([^"]*)"/) || [])[1] || '0';
+    const tokens = { lsd: lsd.length, csrf: csrf.length, claim: claim === '0' ? '0' : claim.length, loggedIn: home.includes('logged-in') && !home.includes('not-logged-in') };
     const tries = [];
-    // 1) graphql with the session: a post, for dash_info
+    const H = { ...baseH, 'x-ig-app-id': '936619743392459', 'x-asbd-id': '129477', 'x-csrftoken': csrf, 'x-fb-lsd': lsd, 'x-ig-www-claim': claim, 'x-requested-with': 'XMLHttpRequest', origin: 'https://www.instagram.com', referer: 'https://www.instagram.com/', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' };
     try {
-      const body = new URLSearchParams({ av: dsid, __d: 'www', __user: '0', __a: '1', __comet_req: '7', doc_id: '8845758582119845', variables: JSON.stringify({ shortcode: url.searchParams.get('code') || 'DfXO8fYIZVk', fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true' });
-      const r = await fetch('https://www.instagram.com/graphql/query', { method: 'POST', body, headers: { ...H, 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+      const body = new URLSearchParams({ av: dsid, __d: 'www', __user: '0', __a: '1', __comet_req: '7', lsd, doc_id: '8845758582119845', variables: JSON.stringify({ shortcode: url.searchParams.get('code') || 'DfXO8fYIZVk', fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }), server_timestamps: 'true' });
+      const r = await fetch('https://www.instagram.com/graphql/query', { method: 'POST', body, headers: H, redirect: 'manual' });
       const t = await r.text();
       let j = null; try { j = JSON.parse(t); } catch {}
       const m = j && j.data && (j.data.xdt_shortcode_media || j.data.shortcode_media);
-      tries.push({ name: 'graphql post', status: r.status, json: !!j, hasMedia: !!m, dash: !!(m && m.dash_info && m.dash_info.video_dash_manifest), err: j && j.errors && j.errors[0] && (j.errors[0].code + ' ' + j.errors[0].message), start: t.slice(0, 70) });
-    } catch (e) { tries.push({ name: 'graphql post', err: String(e && e.message || e) }); }
-    // 2) reels_media with accept: application/json
-    try {
-      const r = await fetch('https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=787132', { headers: { ...H, accept: 'application/json' }, redirect: 'manual' });
-      const t = await r.text();
-      tries.push({ name: 'reels_media json', status: r.status, json: t.trim().startsWith('{'), hasItems: t.includes('"items"'), len: t.length, start: t.slice(0, 70) });
-    } catch (e) { tries.push({ name: 'reels_media json', err: String(e && e.message || e) }); }
-    return out({ tries });
+      tries.push({ name: 'graphql+lsd', status: r.status, json: !!j, hasMedia: !!m, dash: !!(m && m.dash_info && m.dash_info.video_dash_manifest), vv: m && m.video_versions ? m.video_versions.length : 0, err: j && j.errors && j.errors[0] && (j.errors[0].code + ' ' + (j.errors[0].message||'')), start: t.slice(0, 60) });
+    } catch (e) { tries.push({ name: 'graphql+lsd', err: String(e && e.message || e) }); }
+    return out({ tokens, tries });
   }
   if (url.searchParams.get('probe') === 'dash') {
     const code = url.searchParams.get('code') || '';
