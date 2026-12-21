@@ -723,6 +723,7 @@
         });
         const byOrder = (o) => { const i = items.findIndex((x) => x.order === o); return i < 0 ? null : { ...items[i], i }; };
         const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : findGroups(items);
+        const tokens = (current && current.groupTokens) || [];
         groups.forEach((g, gi) => {
           g.forEach((v, k) => { const a = $('pics').children[v.i]; if (a) { const b = document.createElement('span'); b.className = 'part'; b.textContent = 'جزء ' + (k + 1) + '/' + g.length; a.appendChild(b); } });
           const d = document.createElement('div'); d.className = 'group';
@@ -736,6 +737,24 @@
             if (file) return saveJoined(file, btn, label);
             if (busyJoin) return; busyJoin = true; btn.classList.add('busy');
             try {
+              // First choice: joined on the site's server (same files, no re-encoding).
+              if (tokens[gi]) {
+                label.textContent = 'نجمع ' + g.length + ' أجزاء…';
+                const r = await fetch('/api/dl/snap/merge?t=' + encodeURIComponent(tokens[gi]));
+                if (r.ok) {
+                  const blob = await r.blob();
+                  file = new File([blob], 'snap_' + (current.author || 'story') + '_' + g.length + 'parts.mp4', { type: 'video/mp4' });
+                  const secs = Number(r.headers.get('x-merge-seconds')) || 0, size = r.headers.get('x-merge-size') || '';
+                  d.querySelector('p').innerHTML = 'جاهز: ' + (r.headers.get('x-merge-parts') || g.length) + ' أجزاء · <bdi dir="ltr">' + fmt(secs) + ' · ' + size.replace('x', '×') + ' · ' + (r.headers.get('x-merge-codec') || '') + ' · ' + (file.size / 1e6).toFixed(1) + ' MB</bdi>';
+                  label.textContent = os === 'apple' ? 'جاهز · اضغط للحفظ' : 'تحميل الفيديو كامل';
+                  busyJoin = false; btn.classList.remove('busy');
+                  return saveJoined(file, btn, label);
+                }
+                const j2 = await r.json().catch(() => ({}));
+                if (j2.code === 'part') throw Object.assign(new Error('part'), { part: Number((String(j2.why || '').match(/part (\d+)/) || [])[1]) || '?' });
+                if (j2.code === 'mismatch') throw Object.assign(new Error('mismatch'), { code: 'mismatch' });
+                // too big for the server (or it failed): join here in the browser instead.
+              }
               await ensureMerge();
               const bufs = [];
               for (let k = 0; k < g.length; k++) {

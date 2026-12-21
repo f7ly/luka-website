@@ -3,7 +3,7 @@
 // GET /api/dl/file?t=<token>      → that copy, passed straight through (nothing is stored here).
 // The token is signed, so the pass-through only ever opens TikTok's own files.
 
-import { LukaMerge, MP4Box } from './media-merge.js';
+import { mergeParts, MP4Box } from './media-merge.js';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -161,6 +161,7 @@ const safeName = (s) => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').rep
 
 export async function handleTikTok(request, env, url) {
   if (url.pathname === '/api/dl/file') return passThrough(request, env, url);
+  if (url.pathname === '/api/dl/snap/merge') return snapMerge(request, env, url);
   if (url.pathname === '/api/dl/snap') return handleSnap(request, env, url);
   const link = cleanLink(url.searchParams.get('url'));
   if (!link) return fail('link');
@@ -521,7 +522,7 @@ async function snapStory(env, { user, sid, page: given }) {
       const ts = Number(x.timestamp || x.createdAt || x.createTime || x.ts || 0);
       const base = safeName('snap ' + user + ' ' + (i + 1)) || 'snap';
       items.push({
-        type: video ? 'video' : 'image', id: x.id || '', order: i + 1, story: x.__story || '',
+        type: video ? 'video' : 'image', id: x.id || '', order: i + 1, story: x.__story || '', src,
         ts: ts > 1e12 ? Math.round(ts / 1000) : ts, dur: Number(x.duration || x.durationMs / 1000 || 0) || 0, w: Number(x.width) || 0, h: Number(x.height) || 0,
         token: await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + (video ? '.mp4' : '.jpg'), t: video ? 'video/mp4' : 'image/jpeg' }),
         preview: poster ? await sign(env, { u: poster, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }) : (video ? '' : await sign(env, { u: src, c: '', r: 'https://www.snapchat.com/', n: base + '.jpg', t: 'image/jpeg' }))
@@ -535,6 +536,7 @@ async function snapStory(env, { user, sid, page: given }) {
       catch (e) { it.head = { ok: false, error: String(e && e.message) }; }
     }));
     const groups = storyGroups(items);
+    const groupTokens = await Promise.all(groups.map((g) => sign(env, { parts: g.map((o) => { const it = items.find((x) => x.order === o); return it.src; }), r: 'https://www.snapchat.com/', n: safeName('snap ' + user + ' ' + g.join('-')) + '.mp4', bytes: g.reduce((t, o) => t + ((items.find((x) => x.order === o).head || {}).bytes || 0), 0) })));
     if (env.__probe) {
       const t0 = await unsign(env, items[0].token);
       const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
@@ -543,7 +545,8 @@ async function snapStory(env, { user, sid, page: given }) {
     if (env.__test) return mergeTest(env, items, groups);
     const profile = await snapProfile(env, flight, user, chosen[0] && chosen[0].title);
     if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
-    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, exact: !!own, profile, stories: chosen.length });
+    items.forEach((x) => { delete x.src; });
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : (items[0].preview || ''), seconds: 0, video: null, audio: null, images: [], items, groups, groupTokens, exact: !!own, profile, stories: chosen.length });
   }
 
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.
@@ -677,9 +680,9 @@ async function mergeTest(env, items, groups) {
     parts.push({ order, buf, report: { order, bytes: buf.byteLength, ...inspectMp4(buf.slice(0)) } });
   }
   let merged;
-  try { merged = await LukaMerge.merge(parts.map((p) => p.buf)); }
+  try { merged = mergeParts(parts.map((p) => p.buf)); }
   catch (e) { return out({ ok: false, test: 'merge', error: (e && (e.code || e.message)) + ' ' + (e && e.detail || ''), parts: parts.map((p) => p.report) }); }
-  const ab = await merged.blob.arrayBuffer();
+  const ab = merged.buffer;
   if (env.__test.file) {
     return new Response(ab, { headers: { 'content-type': 'video/mp4', 'content-disposition': 'attachment; filename="snap_story_joined_test.mp4"', 'cache-control': 'no-store' } });
   }
@@ -693,6 +696,42 @@ async function mergeTest(env, items, groups) {
       partsSeconds: +sumParts.toFixed(3), outputSeconds: result.seconds, differenceSec: +(result.seconds - sumParts).toFixed(3),
       frames: { parts: parts.reduce((t, p) => t + (p.report.video ? p.report.video.frames : 0), 0), output: result.video ? result.video.frames : 0 },
       audioFrames: { parts: parts.reduce((t, p) => t + (p.report.audio ? p.report.audio.frames : 0), 0), output: result.audio ? result.audio.frames : 0 }
+    }
+  });
+}
+
+// ---- /api/dl/snap/merge?t=<token>: the parts of one split story video, joined here into one MP4 ----
+// Worker limits: 128 MB memory per request. Parts + joined file both sit in memory, so the join is
+// done here up to MERGE_MAX bytes of parts; above that the page joins them in the browser instead.
+const MERGE_MAX = 40 * 1024 * 1024;
+async function snapMerge(request, env, url) {
+  let t = null;
+  try { t = await unsign(env, url.searchParams.get('t')); } catch { t = null; }
+  if (!t || !Array.isArray(t.parts) || t.parts.length < 2) return fail('expired', 410);
+  const list = t.parts.map((x) => { try { return new URL(x); } catch { return null; } });
+  if (list.some((x) => !x || x.protocol !== 'https:' || !FILE_HOSTS.test(x.hostname))) return fail('host', 403);
+  if ((t.bytes || 0) > MERGE_MAX) return fail('too-big', 413, 'parts ' + t.bytes + ' bytes');
+  const bufs = [];
+  let total = 0;
+  for (let i = 0; i < list.length; i++) {
+    let r;
+    try { r = await fetch(list[i].toString(), { headers: { 'user-agent': DESKTOP_UA, referer: t.r || 'https://www.snapchat.com/' } }); } catch (e) { r = null; }
+    if (!r || !r.ok) return fail('part', 502, 'part ' + (i + 1) + ' not available (' + (r ? r.status : 'no answer') + ')');
+    const b = await r.arrayBuffer();
+    total += b.byteLength;
+    if (total > MERGE_MAX) return fail('too-big', 413, 'parts over ' + MERGE_MAX + ' bytes');
+    bufs.push(b);
+  }
+  let m;
+  try { m = mergeParts(bufs); }
+  catch (e) { return fail(e && e.code === 'mismatch' ? 'mismatch' : 'merge', 422, (e && (e.code || e.message)) + ' ' + ((e && e.detail) || '')); }
+  const name = t.n || 'snap_story.mp4';
+  return new Response(m.buffer, {
+    headers: {
+      'content-type': 'video/mp4', 'content-length': String(m.buffer.byteLength),
+      'content-disposition': (url.searchParams.get('inline') ? 'inline' : 'attachment') + '; filename="' + name.replace(/[^\x20-\x7e]/g, '_') + '"; filename*=UTF-8\'\'' + encodeURIComponent(name),
+      'x-merge-parts': String(m.parts), 'x-merge-seconds': m.seconds.toFixed(3), 'x-merge-size': m.w + 'x' + m.h, 'x-merge-codec': m.codec,
+      'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff'
     }
   });
 }
