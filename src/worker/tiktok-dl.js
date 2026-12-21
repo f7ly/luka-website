@@ -276,6 +276,7 @@ function findVideo(o, depth = 0) {
 
 async function handleSnap(request, env, url) {
   if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
+  if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
   const link = snapLink(url.searchParams.get('url'));
   if (!link) return fail('link');
   let r;
@@ -322,6 +323,19 @@ async function handleSnap(request, env, url) {
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
 async function snapStory(env, { user, sid, page: given }) {
   const why = [];
+  if (env.__debug) {
+    const pageU = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user));
+    const res = {};
+    for (const [name, ua] of [['desktop', DESKTOP_UA], ['phone', UA]]) {
+      const r = await fetch(pageU, { headers: { 'user-agent': ua, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
+      const h = await r.text();
+      const count = (re) => (h.match(re) || []).length;
+      const around = (k) => { const i = h.indexOf(k); return i < 0 ? '' : h.slice(Math.max(0, i - 160), i + 160).replace(/https?:\/\/[^"\\ ]{20,}/g, (m) => m.slice(0, 40) + '…'); };
+      res[name] = { status: r.status, final: r.url, len: h.length, scCdn: count(/sc-cdn\.net/g), mp4: count(/\.mp4/g), snapList: count(/snapList/g), mediaUrl: count(/mediaUrl/g), storyKey: count(/"story"/gi), videoObj: count(/VideoObject/g), nextF: count(/__next_f/g),
+        near_mediaUrl: around('mediaUrl'), near_story: around('"story'), near_cdn: around('sc-cdn.net') };
+    }
+    return out({ ok: false, debug: true, page: pageU, user, sid, res });
+  }
   // A story link is opened exactly where Snapchat points it; a profile link opens the profile.
   const page = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : ''));
   const res = await fetch(page, { headers: { 'user-agent': DESKTOP_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
