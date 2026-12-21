@@ -348,6 +348,57 @@ function objectsAfter(txt, key) {
   return outList;
 }
 
+
+// Read a story video's header (first bytes only): real length, codec, size and decoder settings.
+async function partHeader(u, referer) {
+  const r = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, referer, range: 'bytes=0-262143' } });
+  if (!r.ok && r.status !== 206) return { ok: false, status: r.status };
+  let b = new Uint8Array(await r.arrayBuffer());
+  const total = Number((r.headers.get('content-range') || '').split('/')[1]) || b.length;
+  const find = (tag) => { for (let i = 4; i < b.length - 4; i++) if (b[i] === tag.charCodeAt(0) && b[i + 1] === tag.charCodeAt(1) && b[i + 2] === tag.charCodeAt(2) && b[i + 3] === tag.charCodeAt(3)) return i - 4; return -1; };
+  if (find('mvhd') < 0 && total > b.length && total < 60e6) {
+    // moov at the end: take the whole (small) file
+    const full = await fetch(u, { headers: { 'user-agent': DESKTOP_UA, referer } });
+    b = new Uint8Array(await full.arrayBuffer());
+  }
+  const u32 = (o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const u16 = (o) => (b[o] << 8) | b[o + 1];
+  const mv = find('mvhd'); if (mv < 0) return { ok: false, status: r.status, bytes: total };
+  const ver = b[mv + 8];
+  const scale = u32(mv + (ver ? 28 : 20)), dur = ver ? u32(mv + 36) : u32(mv + 24);
+  // first video sample entry (avc1/hvc1/hev1)
+  let sd = -1, at = 0;
+  while ((at = find.call(null, 'stsd')) >= 0 && sd < 0) { sd = at; break; }
+  let codec = '', w = 0, h = 0, hash = '';
+  for (let i = 0; i < b.length - 8; i++) {
+    const t = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+    if (t === 'avc1' || t === 'hvc1' || t === 'hev1' || t === 'avc3') {
+      const start = i - 4, size = u32(start);
+      if (size < 86 || size > 4096) continue;
+      codec = t; w = u16(start + 32); h = u16(start + 34);
+      const cfg = b.slice(start + 86, start + size);
+      hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', cfg))).slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
+      break;
+    }
+  }
+  return { ok: true, seconds: scale ? +(dur / scale).toFixed(3) : 0, codec, w, h, cfg: hash, bytes: total };
+}
+// Snapchat cuts a long video into parts of a fixed length (about 10 s, or 60 s); the parts follow
+// each other and share the same encoder settings. A part shorter than the cut length ends the video.
+function storyGroups(items) {
+  const full = (sec) => (sec >= 9.5 && sec <= 10.6) || (sec >= 59 && sec <= 60.8);
+  const groups = []; let cur = [];
+  const close = () => { if (cur.length > 1) groups.push(cur.map((x) => x.order)); cur = []; };
+  for (const it of items) {
+    if (it.type !== 'video' || !it.head || !it.head.ok) { close(); continue; }
+    const last = cur[cur.length - 1];
+    if (last && full(last.head.seconds) && last.head.cfg === it.head.cfg && last.head.codec === it.head.codec && last.head.w === it.head.w && last.head.h === it.head.h) cur.push(it);
+    else { close(); cur = [it]; }
+  }
+  close();
+  return groups;
+}
+
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
 async function snapStory(env, { user, sid, page: given }) {
   const why = [];
@@ -401,32 +452,19 @@ async function snapStory(env, { user, sid, page: given }) {
       });
     }
     if (!items.length) return fail('tech', 200, 'story items had no media');
-    if (env.__probe3) {
-      // Fetch every video part and read its header: size, length, codec and decoder settings.
-      const rows = [];
-      for (const it of items) {
-        if (it.type !== 'video') { rows.push({ order: it.order, type: 'image' }); continue; }
-        const t = await unsign(env, it.token);
-        const r = await fetch(t.u, { headers: { 'user-agent': DESKTOP_UA, referer: t.r } });
-        const b = new Uint8Array(await r.arrayBuffer());
-        const find = (tag) => { for (let i = 4; i < b.length - 4; i++) if (b[i] === tag.charCodeAt(0) && b[i + 1] === tag.charCodeAt(1) && b[i + 2] === tag.charCodeAt(2) && b[i + 3] === tag.charCodeAt(3)) return i - 4; return -1; };
-        const u32 = (o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
-        const mv = find('mvhd'); const ver = mv >= 0 ? b[mv + 8] : 0;
-        const scale = mv >= 0 ? u32(mv + (ver ? 28 : 20)) : 0, dur = mv >= 0 ? (ver ? u32(mv + 36) : u32(mv + 24)) : 0;
-        const sd = find('stsd'); const sdSize = sd >= 0 ? u32(sd) : 0;
-        const stsd = sd >= 0 ? b.slice(sd, sd + sdSize) : new Uint8Array();
-        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', stsd))).slice(0, 6).map((x) => x.toString(16).padStart(2, '0')).join('');
-        const tk = find('tkhd'); const tv = tk >= 0 ? b[tk + 8] : 0; const wOff = tk + (tv ? 88 : 76);
-        rows.push({ order: it.order, type: 'video', status: r.status, bytes: b.length, seconds: scale ? +(dur / scale).toFixed(3) : 0, codec: sd >= 0 ? String.fromCharCode(...b.slice(sd + 20, sd + 24)) : '', stsd: hash, w: tk >= 0 ? u32(wOff) >>> 16 : 0, h: tk >= 0 ? u32(wOff + 4) >>> 16 : 0 });
-      }
-      return out({ ok: true, probe3: true, rows });
-    }
+    // Real details of each video part, read from the file itself.
+    await Promise.all(items.map(async (it) => {
+      if (it.type !== 'video') return;
+      try { const t = await unsign(env, it.token); it.head = await partHeader(t.u, t.r); } catch (e) { it.head = { ok: false, error: String(e && e.message) }; }
+    }));
+    const groups = storyGroups(items);
     if (env.__probe) {
       const t0 = await unsign(env, items[0].token);
       const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
       return out({ ok: true, probe: true, count: items.length, kinds: items.map((x) => x.type[0]).join(''), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname), own: !!own });
     }
-    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: user, desc: '', cover: items[0].preview || '', seconds: 0, video: null, audio: null, images: [], items, exact: !!own });
+    if (env.__probe3) return out({ ok: true, probe3: true, groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head || null })) });
+    return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: user, desc: '', cover: items[0].preview || '', seconds: 0, video: null, audio: null, images: [], items, groups, exact: !!own });
   }
 
   // The story sits in one of the page's JSON blocks; find the object that holds a snapList.

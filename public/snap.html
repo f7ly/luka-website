@@ -620,7 +620,7 @@
             + '<span class="res">' + (it.type === 'video' ? '▶ فيديو' : 'صورة') + '</span></a>').join('');
           $('pics').hidden = false;
           $('saveHint').textContent = 'اضغط على أي سناب عشان تحمّله بجودته الأصلية.';
-          showGroups(j.items);
+          showGroups(j.items, j.groups);
           $('toHd').hidden = !j.items.some((x) => x.type === 'video');
           setStep(3);
           dropTimer = setTimeout(release, 300000);
@@ -653,13 +653,20 @@
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
       const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')));
-      function showGroups(items) {
+      function showGroups(items, serverGroups) {
         const box = $('groups'); box.replaceChildren();
-        const groups = findGroups(items);
+        // Real lengths read from each part on the server.
+        items.forEach((it, i) => {
+          const a = $('pics').children[i];
+          if (a && it.head && it.head.ok && it.head.seconds) { const tag = a.querySelector('.res'); if (tag) tag.textContent = '▶ ' + fmt(it.head.seconds); }
+        });
+        const byOrder = (o) => { const i = items.findIndex((x) => x.order === o); return i < 0 ? null : { ...items[i], i }; };
+        const groups = Array.isArray(serverGroups) ? serverGroups.map((g) => g.map(byOrder).filter(Boolean)).filter((g) => g.length > 1) : findGroups(items);
         groups.forEach((g, gi) => {
           g.forEach((v, k) => { const a = $('pics').children[v.i]; if (a) { const b = document.createElement('span'); b.className = 'part'; b.textContent = 'جزء ' + (k + 1) + '/' + g.length; a.appendChild(b); } });
           const d = document.createElement('div'); d.className = 'group';
-          d.innerHTML = '<h4>فيديو من ' + g.length + ' أجزاء</h4><p>نجمعها بالترتيب في فيديو واحد، بنفس الجودة والصوت بدون أي ضغط. والأجزاء موجودة تحت لو تبيها منفصلة.</p>'
+          const secs = g.reduce((t, v) => t + ((v.head && v.head.seconds) || 0), 0);
+          d.innerHTML = '<h4>فيديو من ' + g.length + ' أجزاء' + (secs ? ' · <bdi dir="ltr">' + fmt(secs) + '</bdi>' : '') + '</h4><p>نجمعها بالترتيب في فيديو واحد، بنفس الجودة والصوت بدون أي ضغط. والأجزاء موجودة تحت لو تبيها منفصلة.</p>'
             + '<a class="btn btn-white" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span>تحميل الفيديو كامل</span></a>';
           const btn = d.querySelector('.btn'), label = btn.querySelector('span');
           let file = null, busyJoin = false;
