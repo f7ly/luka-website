@@ -360,9 +360,26 @@ async function snapStory(env, { user, sid }) {
       if (storyObj) break;
     }
   }
+  // Newer pages: the story's snaps are listed as schema.org Video/Image objects.
+  if (!storyObj) {
+    const media = [], types = new Set();
+    const walk = (o, d = 0) => {
+      if (!o || typeof o !== 'object' || d > 12) return;
+      if (Array.isArray(o)) { o.forEach((x) => walk(x, d + 1)); return; }
+      const t = String(o['@type'] || ''); if (t) types.add(t);
+      const url = typeof o.contentUrl === 'string' ? o.contentUrl : '';
+      if (url && /sc-cdn\.net|snapchat/.test(url)) media.push({ type: /image/i.test(t) || /image/i.test(o.encodingFormat || '') ? 'image' : 'video', url, thumb: (Array.isArray(o.thumbnailUrl) ? o.thumbnailUrl[0] : o.thumbnailUrl) || '' });
+      for (const k of Object.keys(o)) walk(o[k], d + 1);
+    };
+    for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) { try { walk(JSON.parse(m[1])); } catch {} }
+    const seen = new Set(); const uniq = media.filter((x) => !seen.has(x.url) && seen.add(x.url));
+    if (uniq.length) {
+      storyObj = { snapList: uniq.map((x) => ({ snapMediaType: x.type === 'image' ? 0 : 1, snapUrls: { mediaUrl: x.url, mediaPreviewUrl: { value: x.thumb } } })) };
+    } else why.push('ld types: ' + ([...types].join(',') || 'none'));
+  }
   if (!storyObj) {
     const marks = ['__NEXT_DATA__', '__next_f', 'snapList', 'snapUrls', 'mediaUrl', 'ld+json', 'publicProfileInfo', 'spotlightHighlights', 'curatedHighlights'].filter((k) => html.includes(k));
-    return fail(html.includes('publicProfileInfo') || html.includes('userInfo') ? 'nostory' : 'notpublic', 200, 'blocks ' + blocks + ', found: ' + (marks.join(',') || 'none') + ', ' + html.length + 'b');
+    return fail(html.includes('publicProfileInfo') || html.includes('userInfo') ? 'nostory' : 'notpublic', 200, why.join(' | ') + ' | blocks ' + blocks + ', found: ' + (marks.join(',') || 'none'));
   }
   const pp = { story: storyObj, userProfile: prof || {} };
   let list = pp.story?.snapList || [];
