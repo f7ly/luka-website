@@ -155,7 +155,7 @@
       const size = u32(d, p), t = type4(d, p + 4);
       if (size < 8) break;
       if (t === 'dvvC' || t === 'dvcC' || t === 'dvwC') return true;
-      if (t === 'colr' && type4(d, p + 8) === 'nclx') { const tr = u16(d, p + 14); if (tr === 16 || tr === 18) return true; }
+      if (t === 'colr' && ['nclx', 'nclc'].includes(type4(d, p + 8))) { const tr = u16(d, p + 14); if (tr === 16 || tr === 18) return true; }
       if (t === 'hvcC' && (d[p + 9] & 0x1f) === 2) return true;
       p += size;
     }
@@ -368,5 +368,64 @@
     return new Blob(parts, { type: 'video/mp4' });
   }
 
-  root.LukaHD = { inspect, build, Problem };
+  // ---- the facts, read from the file itself (for the before/after table) ---------------------
+  const PRIM = { 1: 'BT.709', 5: 'BT.601', 6: 'BT.601', 9: 'BT.2020', 11: 'DCI-P3', 12: 'Display P3' };
+  const TRC = { 1: 'BT.709', 6: 'BT.601', 13: 'sRGB', 14: 'BT.2020 10-bit', 15: 'BT.2020 12-bit', 16: 'PQ (ST 2084)', 18: 'HLG' };
+  const MTX = { 0: 'RGB', 1: 'BT.709', 5: 'BT.601', 6: 'BT.601', 9: 'BT.2020 NCL', 10: 'BT.2020 CL' };
+  // QuickTime key/value tags (iPhone writes its make and model here).
+  function appleTags(moov) {
+    const out = {};
+    for (const holder of [moov, kid(moov, 'udta')]) {
+      const meta = kid(holder, 'meta'), keys = kid(meta, 'keys'), ilst = kid(meta, 'ilst');
+      if (!keys || !ilst || !keys.data || !ilst.data) continue;
+      const names = [], k = keys.data, v = ilst.data;
+      for (let p = 8; p + 8 <= k.length;) { const n = u32(k, p); if (n < 8) break; names.push(String.fromCharCode(...k.slice(p + 8, p + n))); p += n; }
+      for (let p = 0; p + 24 <= v.length;) { const n = u32(v, p); if (n < 24) break; const name = names[u32(v, p + 4) - 1]; if (name) out[name] = new TextDecoder().decode(v.slice(p + 24, p + n)); p += n; }
+    }
+    return out;
+  }
+  async function facts(blob) {
+    const { moov, info } = await inspect(blob);
+    const v = info.video; if (!v) throw new Problem('no-video');
+    const traks = moov.kids.filter((k) => k.type === 'trak');
+    const video = traks.find((t) => handler(t) === 'vide');
+    const ve = entry(video), d = ve.d, end = Math.min(d.length, ve.o + u32(d, ve.o));
+    const f = { codec: ve.type, bytes: blob.size, fps: v.fps, bitrate: v.bitrate, seconds: v.seconds, bits: 8, prim: null, trc: null, mtx: null, dv: null };
+    for (let p = ve.o + 86; p + 8 <= end;) {
+      const n = u32(d, p), t = type4(d, p + 4), q = p + 8;
+      if (n < 8) break;
+      if (t === 'hvcC') f.bits = 8 + (d[q + 17] & 7);
+      if (t === 'avcC' && (d[q + 1] === 110 || d[q + 1] === 122)) f.bits = 10;
+      if (t === 'colr' && ['nclx', 'nclc'].includes(type4(d, q))) { f.prim = u16(d, q + 4); f.trc = u16(d, q + 6); f.mtx = u16(d, q + 8); }
+      if (t === 'dvcC' || t === 'dvvC' || t === 'dvwC') f.dv = 'Profile ' + (d[q + 2] >> 1) + '.' + (d[q + 4] >> 4);
+      p += n;
+    }
+    if (!f.dv && /^dv/.test(ve.type)) f.dv = 'Dolby Vision';
+    f.hdr = f.dv ? 'HDR (Dolby Vision)' : f.trc === 18 ? 'HDR (HLG)' : f.trc === 16 ? 'HDR (PQ)' : f.trc === null && f.bits > 8 ? '?' : 'SDR';
+    f.primName = f.prim === null ? null : PRIM[f.prim] || String(f.prim);
+    f.trcName = f.trc === null ? null : TRC[f.trc] || String(f.trc);
+    f.mtxName = f.mtx === null ? null : MTX[f.mtx] || String(f.mtx);
+    // Shown size: a quarter turn in the track's matrix swaps the sides.
+    const tk = kid(video, 'tkhd').data, m = tk.length - 44;
+    const turned = u32(tk, m) === 0 && u32(tk, m + 4) !== 0;
+    f.w = turned ? v.height : v.width; f.h = turned ? v.width : v.height;
+    // Clues on where it came from: the camera's own timed-data tracks and its make/model tags.
+    const tags = appleTags(moov);
+    f.model = tags['com.apple.quicktime.model'] || null;
+    f.sensorTracks = traks.filter((t) => (entry(t) || {}).type === 'mebx').length;
+    // Fingerprint of the picture data only: same picture data = same fingerprint, whatever the wrapper.
+    const stbl = path(video, 'mdia', 'minf', 'stbl'), co = chunkOffsets(stbl).list, sizes = sampleSizes(stbl);
+    // First picture of each chunk, never a byte past it (what follows a picture depends on the wrapper).
+    const runs = readTable(kid(stbl, 'stsc'), 3), firstOf = [];
+    for (let i = 0, r = 0, n = 0; i < co.length; i++) { if (r + 1 < runs.length && runs[r + 1][0] === i + 1) r++; firstOf.push(n); n += runs[r][1]; }
+    const pieces = [];
+    for (const at of [0, Math.floor(co.length / 2), co.length - 1]) pieces.push(await readBytes(blob, co[at], Math.min(blob.size, co[at] + Math.min(sizes[firstOf[at]] || 0, 65536))));
+    const all = new Uint8Array(pieces.reduce((n, x) => n + x.length, 0) + 4);
+    let o = 0; for (const x of pieces) { all.set(x, o); o += x.length; } put32(all, o, sizes.reduce((n, x) => (n + x) % 4294967296, 0));
+    const c = root.crypto && root.crypto.subtle;
+    f.print = c ? Array.from(new Uint8Array(await c.digest('SHA-256', all)).slice(0, 4), (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase() : null;
+    return f;
+  }
+
+  root.LukaHD = { inspect, build, facts, Problem };
 })(typeof window !== 'undefined' ? window : globalThis);
