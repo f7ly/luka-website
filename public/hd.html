@@ -345,8 +345,6 @@
     .step.ok .ring .tick { stroke-dashoffset: 0; }
     .ring .nb { transition: opacity .25s; }
     /* Soft motion: everything moves, but slowly and only a little. */
-    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(-2deg); } }
-    @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05) translate(-1%, 1%); } }
     @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
     @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
     @keyframes point { 50% { transform: translateX(-2px); } }
@@ -360,8 +358,6 @@
     @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
     @keyframes wander { 0% { transform: translate(-50px, -30px); } 50% { transform: translate(40px, 10px); } 100% { transform: translate(-15px, 30px); } }
     @keyframes tap { to { transform: scale(40); opacity: 0; } }
-    .avatar { animation-duration: 9s; }
-    .avatar img { animation-duration: 20s; }
     .avatar::after { animation-duration: 9s; opacity: .6; }
     .fact, .pill, .app img, .shead img, .pick .ic { animation-duration: 7s; }
     .pick .ic svg path:first-child, .arrow, .app svg { animation-duration: 3s; }
@@ -379,8 +375,6 @@
     .reveal { transform: translateY(12px); transition: opacity .9s var(--ease), transform 1s var(--ease); }
     /* Welcome: second part, reached by scrolling */
     .intro { place-content: safe center; }
-    .more { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 26px; color: var(--faint); font-size: 14.5px; font-weight: 700; text-decoration: none; animation: up .9s .9s var(--ease) both; }
-    .more svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: floaty 3.2s ease-in-out infinite; }
     .dlask { margin-top: 34px; padding-bottom: 10px; }
     .dlask .sep { display: flex; align-items: center; gap: 12px; color: rgba(255,255,255,.35); font-size: 14px; font-weight: 700; }
     .dlask .sep i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent); }
@@ -420,7 +414,6 @@
         <button type="button" class="choice" data-plat="tiktok"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg></span><b>تيك توك</b><small>بدون ضغط · حتى 4K</small></button>
         <button type="button" class="choice" data-plat="insta"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg></span><b>انستا</b><small>بوست · ريلز</small></button>
       </div>
-      <a class="more" href="#dlask" id="moreHint" aria-label="تحت"><span>تبي تحمّل مقطع؟</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></a>
       <section class="dlask" id="dlask">
         <span class="sep"><i></i>أو<i></i></span>
         <p class="ask">حاب تحمّل المقطع بجودته الأصلية؟</p>
@@ -1035,7 +1028,6 @@
       (() => {
         if (!document.documentElement.classList.contains('welcome')) return;
         const box = $('intro');
-        $('moreHint').addEventListener('click', (e) => { e.preventDefault(); $('dlask').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
         box.querySelectorAll('.choice[data-plat]').forEach((c) => c.addEventListener('click', () => {
           if (box.dataset.busy) return;
           box.dataset.busy = '1';

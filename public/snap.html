@@ -348,8 +348,6 @@
     .step.ok .ring .tick { stroke-dashoffset: 0; }
     .ring .nb { transition: opacity .25s; }
     /* Soft motion: everything moves, but slowly and only a little. */
-    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(-2deg); } }
-    @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.05) translate(-1%, 1%); } }
     @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
     @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
     @keyframes point { 50% { transform: translateX(-2px); } }
@@ -363,8 +361,6 @@
     @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
     @keyframes wander { 0% { transform: translate(-50px, -30px); } 50% { transform: translate(40px, 10px); } 100% { transform: translate(-15px, 30px); } }
     @keyframes tap { to { transform: scale(40); opacity: 0; } }
-    .avatar { animation-duration: 9s; }
-    .avatar img { animation-duration: 20s; }
     .avatar::after { animation-duration: 9s; opacity: .6; }
     .fact, .pill, .app img, .shead img, .pick .ic { animation-duration: 7s; }
     .pick .ic svg path:first-child, .arrow, .app svg { animation-duration: 3s; }
