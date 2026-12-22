@@ -76,7 +76,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
 export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
 /** A menu from the bottom in the app's own look (in place of the phone's alert): slides up, follows the
  *  finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
-export function MenuSheet({ open, onClose, title, items, inside }: { open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean }) {
+export function MenuSheet({ open, onClose, title, items, inside, header }: { open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
   const { colors, rtl, t } = useSettings();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState(open);
@@ -103,6 +103,7 @@ export function MenuSheet({ open, onClose, title, items, inside }: { open: boole
         <Animated.View onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8, paddingBottom: insets.bottom + 8 }, sheet]}>
           <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 6 }} />
           {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
+          {header}
           {kept.current.map((x) => (
             <Press key={x.label} scaleTo={0.98} onPress={() => { then.current = x.onPress; onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
               {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? '#fe2c55' : colors.text} /> : null}

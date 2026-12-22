@@ -76,8 +76,10 @@ export default function Messages() {
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.person.name}</T>
                 {x.person.verified ? <VerifiedBadge size={13} owner={x.person.owner} /> : null}
+                {x.pinned ? <Icon name="pin" size={12} color={colors.muted} /> : null}
+                {x.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}
               </View>
-              <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{x.story ? storyLine(x) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</T>
+              <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</T>
             </View>
             {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: colors.bg }}>{x.unread}</T></View> : null}
           </Press>

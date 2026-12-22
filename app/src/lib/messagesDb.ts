@@ -30,6 +30,13 @@ export function keepLines(token: string | null, person: number, list: { id: numb
   const ok = quietly((d) => { if (!db()) throw new Error('no table'); d.withTransactionSync(() => { for (const m of fresh) d.runSync('INSERT OR REPLACE INTO chat_lines (acc, id, person, mine, words, body, at) VALUES (?, ?, ?, ?, ?, ?, ?)', acc, m.id, person, m.mine ? 1 : 0, plain(m.body), m.body, m.at); }); });
   if (ok) upTo.set(key, top);
 }
+/** Taken back (by either side): not found by searching any more. */
+export function dropMissing(token: string | null, person: number, list: { id: number }[]) {
+  if (!token || !sqliteReady || !list.length) return;
+  const ids = list.map((m) => m.id).filter((x) => x > 0); if (!ids.length) return;
+  const first = Math.min(...ids); const have = new Set(ids);
+  quietly((d) => { if (!db()) return; for (const r of d.getAllSync<{ id: number }>('SELECT id FROM chat_lines WHERE acc = ? AND person = ? AND id >= ?', accOf(token), person, first)) if (!have.has(Number(r.id))) d.runSync('DELETE FROM chat_lines WHERE acc = ? AND id = ?', accOf(token), r.id); });
+}
 export type Line = { id: number; person: number; mine: boolean; body: string; at: string };
 /** Lines with every word typed, the newest first. */
 export function searchLines(token: string | null, term: string, limit = 40): Line[] {

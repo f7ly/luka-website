@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { shownLang } from './i18n';
 import { api, peek, waitingFor, warm } from './api';
-import { keepLines, searchLines } from './messagesDb';
+import { dropMissing, keepLines, searchLines } from './messagesDb';
 import { liveOn, onLive, setLiveToken } from './live';
 
 export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number };
@@ -53,11 +53,14 @@ export function ago(at: string) {
 export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 
 // Messages kept in memory: the list and each conversation show at once, then refresh behind.
-export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; /** About a story: reply, react or answer. */ story?: string | null };
+export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
 export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
-export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null };
-export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean };
+export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
+  media?: { kind: 'photo' | 'voice'; url: string; w: number; h: number; seconds: number } | null;
+  /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
+  reactions?: { emoji: string; mine: boolean }[] };
+export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
 let inbox: Thread[] | null = null;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();
@@ -86,7 +89,7 @@ export function withWaiting(id: number, c: Conversation): Conversation {
   if (!waiting.length) return c;
   return { ...c, messages: [...c.messages, ...waiting.map((w) => ({ id: -w.id, mine: true, body: String(w.body?.body || ''), trackId: Number(w.body?.track_id) || null, at: new Date(w.at).toISOString() }))] };
 }
-export const setChat = (id: number, c: Conversation) => { chats.set(id, c); keepLines(token, id, c.messages); };
+export const setChat = (id: number, c: Conversation) => { chats.set(id, c); keepLines(token, id, c.messages); dropMissing(token, id, c.messages); };
 /** What was said, in any chat the phone has. */
 export const searchChats = (term: string) => searchLines(token, term);
 /** Start loading a conversation before it opens (a finger on the row is enough). */
