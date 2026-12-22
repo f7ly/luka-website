@@ -403,6 +403,7 @@ async function handleSnap(request, env, url) {
   if (url.searchParams.get('debug') === '4') env = Object.assign(Object.create(env), { __debug4: true });
   if (url.searchParams.get('debug') === '5') env = Object.assign(Object.create(env), { __debug5: true });
   if (url.searchParams.get('debug') === '6') env = Object.assign(Object.create(env), { __debug6: true });
+  if (url.searchParams.get('probe') === '7') env = Object.assign(Object.create(env), { __versions: true });
   if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
   if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const raw = String(url.searchParams.get('url') || '').trim();
@@ -681,6 +682,21 @@ async function snapStory(env, { user, sid, page: given }) {
     const live = [], highlights = [];
     for (const p of plays) { const x = await section(p, highlights.length + 1); if (x.items.length) (isLive(p) ? live : highlights).push(x); }
     if (!live.length && !highlights.length) return fail('tech', 200, 'story items had no media');
+    if (env.__versions) { // TEMP: which public versions of the same story file exist
+      const pick = [(live[0] || { items: [] }).items.find((x) => x.type === 'video'), highlights.flatMap((h) => h.items).find((x) => x.type === 'video')].filter(Boolean).slice(0, 2), rows = [];
+      for (const it of pick) {
+        const u = new URL(it.src), seg = u.pathname.split('/').pop().split('.'), id = seg[0], tail = seg[2] ? '.' + seg[2] : '', dir = u.origin + u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1), uc = u.searchParams.get('uc');
+        rows.push({ page: seg.slice(1).join('.'), keys: [...u.searchParams.keys()] });
+        const list = [id + '.27' + tail, id + '.27', id, id + '.1322' + tail, id + '.1023' + tail, id + '.1035' + tail, id + '.1033' + tail, id + '.111' + tail, id + '.400' + tail, id + '.1034'];
+        for (const v of list) {
+          const full = dir + v + (uc ? '?uc=' + uc : '');
+          let h; try { h = await partHeader(full, 'https://www.snapchat.com/'); } catch (e) { h = { ok: false, e: String(e && e.message).slice(0, 60) }; }
+          rows.push([v.slice(id.length) || '(none)', h.ok ? h.w + 'x' + h.h + ' ' + h.codec + ' ' + h.seconds + 's ' + h.bytes : 'no ' + (h.status || h.e) + ' ' + (h.bytes || '')]);
+        }
+        const h0 = await partHeader(it.src, 'https://www.snapchat.com/'); rows.push(['page file', h0.w + 'x' + h0.h + ' ' + h0.codec + ' ' + h0.seconds + 's ' + h0.bytes]);
+      }
+      return out({ ok: true, rows });
+    }
     if (env.__probe || env.__test || env.__probe3) {
       // Checks only: the first story's files, few enough for one request.
       const items = (live[0] || highlights[0]).items.slice(0, 20).map((x, i) => ({ ...x, order: i + 1 }));
