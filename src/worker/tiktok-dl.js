@@ -683,18 +683,14 @@ async function snapStory(env, { user, sid, page: given }) {
     for (const p of plays) { const x = await section(p, highlights.length + 1); if (x.items.length) (isLive(p) ? live : highlights).push(x); }
     if (!live.length && !highlights.length) return fail('tech', 200, 'story items had no media');
     if (env.__versions) { // TEMP: which public versions of the same story file exist
-      const pick = [(live[0] || { items: [] }).items.find((x) => x.type === 'video'), highlights.flatMap((h) => h.items).find((x) => x.type === 'video')].filter(Boolean).slice(0, 2), rows = [];
-      for (const it of pick) {
-        const u = new URL(it.src), seg = u.pathname.split('/').pop().split('.'), id = seg[0], tail = seg[2] ? '.' + seg[2] : '', dir = u.origin + u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1), uc = u.searchParams.get('uc');
-        rows.push({ page: seg.slice(1).join('.'), keys: [...u.searchParams.keys()] });
-        const list = [id + '.27' + tail, id + '.27', id, id + '.1322' + tail, id + '.1023' + tail, id + '.1035' + tail, id + '.1033' + tail, id + '.111' + tail, id + '.400' + tail, id + '.1034'];
-        for (const v of list) {
-          const full = dir + v + (uc ? '?uc=' + uc : '');
-          let h; try { h = await partHeader(full, 'https://www.snapchat.com/'); } catch (e) { h = { ok: false, e: String(e && e.message).slice(0, 60) }; }
-          rows.push([v.slice(id.length) || '(none)', h.ok ? h.w + 'x' + h.h + ' ' + h.codec + ' ' + h.seconds + 's ' + h.bytes : 'no ' + (h.status || h.e) + ' ' + (h.bytes || '')]);
-        }
-        const h0 = await partHeader(it.src, 'https://www.snapchat.com/'); rows.push(['page file', h0.w + 'x' + h0.h + ' ' + h0.codec + ' ' + h0.seconds + 's ' + h0.bytes]);
-      }
+      const vids = highlights.flatMap((h) => h.items).filter((x) => x.type === 'video'), pics = highlights.flatMap((h) => h.items).filter((x) => x.type === 'image'), rows = [];
+      const cut = (it) => { const u = new URL(it.src), seg = u.pathname.split('/').pop().split('.'); return { v: seg[1], id: seg[0], tail: seg[2] ? '.' + seg[2] : '', dir: u.origin + u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1), uc: u.searchParams.get('uc') }; };
+      const tryOne = async (it, v, img) => { const c = cut(it), full = v === 'page' ? it.src : c.dir + c.id + (v ? '.' + v : '') + c.tail + (c.uc ? '?uc=' + c.uc : ''); let h; try { h = await (img ? imageHeader : partHeader)(full, 'https://www.snapchat.com/'); } catch (e) { h = { ok: false, status: 'err' }; } rows.push([img ? 'pic' : 'vid', c.v, v, h.ok ? h.w + 'x' + h.h + ' ' + (h.codec || h.format) + ' ' + h.bytes : 'no ' + h.status]); };
+      const lv = (live[0] || { items: [] }).items.filter((x) => x.type === 'video');
+      if (lv[0]) for (const v of ['page', '1', '2', '3', '25', '28', '29', '1030', '1036', '1100', '1321', '1323']) await tryOne(lv[0], v);
+      if (lv[3]) await tryOne(lv[3], '27');
+      for (const it of [vids[4], vids[Math.floor(vids.length / 2)], vids[vids.length - 1]].filter(Boolean)) for (const v of ['page', '27']) await tryOne(it, v);
+      for (const it of [pics[0], pics[Math.floor(pics.length / 2)], pics[pics.length - 1]].filter(Boolean)) for (const v of ['page', '1023', '27', '410', '1306']) await tryOne(it, v, true);
       return out({ ok: true, rows });
     }
     if (env.__probe || env.__test || env.__probe3) {
