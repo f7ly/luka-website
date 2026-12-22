@@ -1479,7 +1479,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   const restoreX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/restore$/);
   if (restoreX && method === 'POST') {
-    await db.update('app_waves', 'id=eq.' + Number(restoreX[1]) + '&account_id=eq.' + me + '&status=eq.removed', { status: 'live', removed_at: null }, { returning: false });
+    // Only one you deleted yourself, in the last 30 days (one LuKa took down has no removed_at). Reported and
+    // not looked at yet: it comes back held for review; still in pieces: it waits to be joined.
+    const id = Number(restoreX[1]);
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const w = ((await db.select('app_waves', 'select=id,big_parts&id=eq.' + id + '&account_id=eq.' + me + '&status=eq.removed&removed_at=gte.' + since + '&limit=1').catch(() => [])) || [])[0];
+    if (!w) return fail('This wave can’t be restored.', 404);
+    const held = await db.select('app_wave_reports', 'select=id&wave_id=eq.' + id + '&reporter_id=is.null&handled=eq.false&limit=1');
+    await db.update('app_waves', 'id=eq.' + id, { status: held?.length ? 'review' : Number(w.big_parts) > 1 ? 'processing' : 'live', removed_at: null }, { returning: false });
     return reply({ ok: true });
   }
   if (path === '/api/app/w/manage' && method === 'PATCH') {
@@ -1490,7 +1497,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
     if (data.allowReuse !== undefined) patch.allow_reuse = Boolean(data.allowReuse);
     if (data.remove) { patch.status = 'removed'; patch.removed_at = new Date().toISOString(); }
-    if (ids.length && Object.keys(patch).length) await db.update('app_waves', 'account_id=eq.' + me + '&id=in.(' + ids.join(',') + ')', patch, { returning: false });
+    if (ids.length && Object.keys(patch).length) await db.update('app_waves', 'account_id=eq.' + me + '&status=neq.removed&id=in.(' + ids.join(',') + ')', patch, { returning: false });
     return reply({ ok: true });
   }
   // Close friends: people you pick; waves set to Close friends show only to them.
@@ -1611,8 +1618,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const editX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
   if (editX && (method === 'PATCH' || method === 'DELETE')) {
     const id = Number(editX[1]);
-    const w = ((await db.select('app_waves', 'select=id,account_id,video_path,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const w = ((await db.select('app_waves', 'select=id,account_id,video_path,poster_path,status&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
+    if (w.status === 'removed') return method === 'DELETE' ? reply({ ok: true }) : fail('This wave is gone.', 404);
     if (method === 'DELETE') {
       await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false });
       return reply({ ok: true });
@@ -1627,7 +1635,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.ai !== undefined) patch.ai = Boolean(data.ai);
     if (data.title !== undefined) patch.title = text(data.title, 90);
     if (data.location !== undefined) patch.location = text(data.location, 80);
-    if (data.hidden !== undefined) patch.status = data.hidden ? 'hidden' : 'live';
+    // Only between shown and hidden: one held for review, still processing or scheduled stays as it is.
+    if (data.hidden !== undefined && ['live', 'hidden'].includes(w.status)) patch.status = data.hidden ? 'hidden' : 'live';
     // Pinned to the top of your profile, like TikTok: up to three.
     if (data.pinned !== undefined) {
       if (data.pinned) {
@@ -1638,6 +1647,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     if (data.poster && new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp|heic)$').test(text(data.poster, 200))) patch.poster_path = text(data.poster, 200);
     if (Object.keys(patch).length) await db.update('app_waves', 'id=eq.' + id, patch, { returning: false });
+    // A new cover is checked like the first one was.
+    if (patch.poster_path && patch.poster_path !== w.poster_path) ctx.waitUntil((async () => {
+      const hits = await moderate([patch.poster_path], patch.caption || '');
+      if (!hits.length) return;
+      await db.update('app_waves', 'id=eq.' + id, { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
+      await db.insert('app_wave_reports', { wave_id: id, reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});
+    })());
     return reply({ ok: true });
   }
 

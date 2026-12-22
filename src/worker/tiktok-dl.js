@@ -3,7 +3,7 @@
 // GET /api/dl/file?t=<token>      → that copy, passed straight through (nothing is stored here).
 // The token is signed, so the pass-through only ever opens TikTok's own files.
 
-import { mergeParts, MP4Box } from './media-merge.js';
+import { mergeParts } from './media-merge.js';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -18,7 +18,8 @@ const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 
 async function hmacKey(env) {
-  const secret = env.DL_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || 'luka-dl';
+  const secret = env.DL_SECRET || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error('no signing secret'); // never a key anyone can read in the code
   return crypto.subtle.importKey('raw', enc.encode('luka-dl:' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 async function sign(env, data) {
@@ -295,9 +296,6 @@ export async function handleTikTok(request, env, url) {
   // A fuller copy the visitor's browser was given but this server can't open: the page then opens it straight from its source.
   const straight = more ? more.copies.filter((c) => !c.read && c.size > (top ? top.size * 1.2 : 0)).sort((a, b) => b.size - a.size)[0] : null;
   if (!top && !straight && !clip.images.length) return fail('notfound', 200, why.concat('no copy opens').join(' | '));
-  if (url.searchParams.get('debug') === '1') {
-    return out({ ok: true, debug: true, why, picked: top && top.name, copies: clip.copies.map((c) => ({ w: c.w, h: c.h, bitrate: c.bitrate, size: c.size, codec: c.codec, name: c.name, hosts: c.alt.map((u) => { try { return new URL(u).hostname; } catch { return '?'; } }) })), images: clip.images.map((im) => ({ w: im.w, h: im.h, n: (im.alt || []).length })) });
-  }
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
   const tok = (u, name, type, from = clip) => sign(env, { u, c: from.cookie, r: from.referer, n: name, t: type });
   const result = {
@@ -396,16 +394,6 @@ function findVideo(o, depth = 0) {
 }
 
 async function handleSnap(request, env, url) {
-  if (url.searchParams.get('probe') === '1') env = Object.assign(Object.create(env), { __probe: true });
-  if (url.searchParams.get('debug') === '1') env = Object.assign(Object.create(env), { __debug: true });
-  if (url.searchParams.get('debug') === '2') env = Object.assign(Object.create(env), { __debug2: true });
-  if (url.searchParams.get('debug') === '3') env = Object.assign(Object.create(env), { __debug3: true });
-  if (url.searchParams.get('debug') === '4') env = Object.assign(Object.create(env), { __debug4: true });
-  if (url.searchParams.get('debug') === '5') env = Object.assign(Object.create(env), { __debug5: true });
-  if (url.searchParams.get('debug') === '6') env = Object.assign(Object.create(env), { __debug6: true });
-  if (url.searchParams.get('probe') === '7') env = Object.assign(Object.create(env), { __versions: true });
-  if (url.searchParams.get('probe') === '3') env = Object.assign(Object.create(env), { __probe3: true });
-  if (url.searchParams.get('test') === 'merge') env = Object.assign(Object.create(env), { __test: { group: Number(url.searchParams.get('group') || 0), file: url.searchParams.get('file') === '1' } });
   const raw = String(url.searchParams.get('url') || '').trim();
   // A username on its own (with or without @): the public profile and its public stories.
   const uname = raw.replace(/^@/, '');
@@ -587,20 +575,12 @@ async function snapProfile(env, flight, user, title, html) {
     }
     candidates.push(raw);
   }
-  let best = null; const tried = [];
+  let best = null;
   for (const u of [...new Set(candidates)]) {
     let h; try { h = await imageHeader(u, 'https://www.snapchat.com/'); } catch { h = null; }
-    tried.push({ u: u.slice(0, 140), w: h && h.w, h: h && h.h, bytes: h && h.bytes, format: h && h.format, status: h && h.status });
     // A real picture, biggest in pixels, then in bytes (more detail at the same size).
     if (h && h.ok && (!best || h.w * h.h > best.head.w * best.head.h || (h.w * h.h === best.head.w * best.head.h && h.bytes > best.head.bytes))) best = { u, head: h };
   }
-  if (env.__debug5) {
-    const raw = pick('profilePictureUrl');
-    const m = raw.match(/\/aps\/bolt(?:_web)?\/([A-Za-z0-9_-]+)(.*)$/);
-    let inner = ''; try { inner = m ? atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((m[1].length + 3) % 4)) : ''; } catch {}
-    return { tried, full: raw, afterBase64: m ? m[2] : '', inner };
-  }
-  if (false) return { tried, raw: { profilePictureUrl: pick('profilePictureUrl').slice(0, 200), squareHero: pick('squareHeroImageUrl').slice(0, 200), og: og.slice(0, 200) } };
   const name = title || user;
   if (!best) return { name };
   const ext = best.head.format === 'PNG' ? 'png' : best.head.format === 'WebP' ? 'webp' : 'jpg';
@@ -610,19 +590,6 @@ async function snapProfile(env, flight, user, title, html) {
 // Public story of a public profile: what Snapchat itself shows on snapchat.com to anyone, no login.
 async function snapStory(env, { user, sid, page: given }) {
   const why = [];
-  if (env.__debug) {
-    const pageU = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user));
-    const res = {};
-    for (const [name, ua] of [['desktop', DESKTOP_UA], ['phone', UA]]) {
-      const r = await fetch(pageU, { headers: { 'user-agent': ua, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html' } });
-      const h = await r.text();
-      const count = (re) => (h.match(re) || []).length;
-      const around = (k) => { const i = h.indexOf(k); return i < 0 ? '' : h.slice(Math.max(0, i - 160), i + 160).replace(/https?:\/\/[^"\\ ]{20,}/g, (m) => m.slice(0, 40) + '…'); };
-      res[name] = { status: r.status, final: r.url, len: h.length, scCdn: count(/sc-cdn\.net/g), mp4: count(/\.mp4/g), snapList: count(/snapList/g), mediaUrl: count(/mediaUrl/g), storyKey: count(/"story"/gi), videoObj: count(/VideoObject/g), nextF: count(/__next_f/g),
-        near_mediaUrl: around('mediaUrl'), near_story: around('"story'), near_cdn: around('sc-cdn.net') };
-    }
-    return out({ ok: false, debug: true, page: pageU, user, sid, res });
-  }
   // A story link is opened exactly where Snapchat points it; a profile link opens the profile.
   const page = given || ('https://www.snapchat.com/add/' + encodeURIComponent(user) + (sid ? '/' + encodeURIComponent(sid) : ''));
   let res;
@@ -635,26 +602,6 @@ async function snapStory(env, { user, sid, page: given }) {
   // Current pages: the story is a "playback" of kind "story" with its items in order.
   const flight = nextFlight(html);
   const plays = objectsAfter(flight, 'playback').filter((p) => p && p.kind === 'story' && p.sequence && Array.isArray(p.sequence.items) && p.sequence.items.length);
-  if (env.__debug6) {
-    // Every "playback" on the page whatever its kind, and every key that sounds like a story list.
-    const all = objectsAfter(flight, 'playback');
-    const keys = {};
-    for (const k of ['storyList', 'curatedHighlights', 'spotlightHighlights', 'savedStories', 'highlights', 'publicStories', 'snapList', 'stories', 'expir', 'ttl', 'endTime', 'expiresAt']) keys[k] = (flight.match(new RegExp('"' + k, 'g')) || []).length;
-    return out({ ok: false, debug: true, page, playbacks: all.map((p) => ({ kind: p.kind, title: p.title, dateMs: p.dateMs, n: p.sequence && p.sequence.items ? p.sequence.items.length : 0, itemKeys: p.sequence && p.sequence.items && p.sequence.items[0] ? Object.keys(p.sequence.items[0]) : [], base: p.snapPathBase })), keys, flightLen: flight.length });
-  }
-  if (env.__debug4) {
-    const keys = ['profilePictureUrl', 'profilePicture', 'squareHeroImageUrl', 'heroImage', 'bitmoji', 'avatar', 'snapcodeImageUrl', 'displayName', 'subscriberCount', 'publicProfileInfo', 'title', 'dateMs'];
-    const near = {};
-    for (const k of keys) { const i = flight.indexOf('"' + k); near[k] = i < 0 ? null : flight.slice(i, i + 200).replace(/https?:\/\/[^"\\ ]{30,}/g, (m) => m.slice(0, 70) + '…'); }
-    return out({ ok: false, debug: true, page, flightLen: flight.length, plays: plays.map((p) => ({ title: p.title, dateMs: p.dateMs, n: p.sequence.items.length, kinds: p.sequence.items.map((x) => x.kind[0]).join(''), base: p.snapPathBase })), near });
-  }
-  if (env.__debug3) {
-    // Every field of every story item, and every Snapchat media address anywhere in the page, to see all versions offered.
-    const urls = [...new Set((flight + html).match(/https:\/\/[a-z0-9.-]*sc-cdn\.net\/[^"'\\\s<>]+/g) || [])];
-    return out({ ok: false, debug: true, items: plays.flatMap((p) => p.sequence.items.map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 90) : v])))),
-      playbackKeys: plays.map((p) => Object.keys(p)), urls: urls.map((u) => u.slice(0, 110)), urlCount: urls.length });
-  }
-  if (env.__debug2) return out({ ok: false, debug: true, flightLen: flight.length, playbacks: plays.length, first: plays[0] ? { keys: Object.keys(plays[0]), n: plays[0].sequence.items.length, item: Object.fromEntries(Object.entries(plays[0].sequence.items[0]).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 60) : v])) } : null, ids: plays.map((p) => p.sequence.items.map((x) => (x.id || '').slice(-12))) });
   if (plays.length) {
     const own = (sid && plays.find((p) => p.sequence.items.some((x) => x.id === sid))) || null;
     // The link's own snap isn't shown to the public (ended, or friends only), but the account has others: show those, and say so.
@@ -682,27 +629,7 @@ async function snapStory(env, { user, sid, page: given }) {
     const live = [], highlights = [];
     for (const p of plays) { const x = await section(p, highlights.length + 1); if (x.items.length) (isLive(p) ? live : highlights).push(x); }
     if (!live.length && !highlights.length) return fail('tech', 200, 'story items had no media');
-    if (env.__versions) { // TEMP: which public versions of the same story file exist
-      const vids = highlights.flatMap((h) => h.items).filter((x) => x.type === 'video'), pics = highlights.flatMap((h) => h.items).filter((x) => x.type === 'image'), rows = [];
-      const cut = (it) => { const u = new URL(it.src), seg = u.pathname.split('/').pop().split('.'); return { v: seg[1], id: seg[0], tail: seg[2] ? '.' + seg[2] : '', dir: u.origin + u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1), uc: u.searchParams.get('uc') }; };
-      const tryOne = async (it, v, img) => { const c = cut(it), full = v === 'page' ? it.src : c.dir + c.id + (v ? '.' + v : '') + c.tail + (c.uc ? '?uc=' + c.uc : ''); let h; try { h = await (img ? imageHeader : partHeader)(full, 'https://www.snapchat.com/'); } catch (e) { h = { ok: false, status: 'err' }; } rows.push([img ? 'pic' : 'vid', c.v, v, h.ok ? h.w + 'x' + h.h + ' ' + (h.codec || h.format) + ' ' + h.bytes : 'no ' + h.status]); };
-      const lv = (live[0] || { items: [] }).items.filter((x) => x.type === 'video');
-      if (lv[0]) for (const v of ['page', '1', '2', '3', '25', '28', '29', '1030', '1036', '1100', '1321', '1323']) await tryOne(lv[0], v);
-      if (lv[3]) await tryOne(lv[3], '27');
-      for (const it of [vids[4], vids[Math.floor(vids.length / 2)], vids[vids.length - 1]].filter(Boolean)) for (const v of ['page', '27']) await tryOne(it, v);
-      for (const it of [pics[0], pics[Math.floor(pics.length / 2)], pics[pics.length - 1]].filter(Boolean)) for (const v of ['page', '1023', '27', '410', '1306']) await tryOne(it, v, true);
-      return out({ ok: true, rows });
-    }
-    if (env.__probe || env.__test || env.__probe3) {
-      // Checks only: the first story's files, few enough for one request.
-      const items = (live[0] || highlights[0]).items.slice(0, 20).map((x, i) => ({ ...x, order: i + 1 }));
-      await Promise.all(items.map(async (it) => { try { it.head = it.type === 'video' ? await partHeader(it.src, 'https://www.snapchat.com/') : await imageHeader(it.src, 'https://www.snapchat.com/'); } catch (e) { it.head = { ok: false, error: String(e && e.message) }; } }));
-      const groups = storyGroups(items);
-      if (env.__test) return mergeTest(env, items, groups);
-      return out({ ok: true, probe: true, live: live.map((x) => x.items.length), highlights: highlights.map((x) => x.items.length), groups, rows: items.map((x) => ({ order: x.order, type: x.type, head: x.head })) });
-    }
     const profile = await snapProfile(env, flight, user, (live[0] || {}).title, html);
-    if (env.__debug5) return out({ ok: false, debug: true, profile });
     // The files' details (length, size, how to join) are asked for by the page, one story at a time: /snap/info and /snap/group.
     // One request can open 50 files at most, and a big account has hundreds.
     return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: profile.name || user, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [],
@@ -790,88 +717,38 @@ async function snapStory(env, { user, sid, page: given }) {
     });
   }
   if (!items.length) return fail('nostory', 200, 'empty');
-  // ?probe=1: check that the first file really comes through (used for testing).
-  if (env.__probe) {
-    const t0 = await unsign(env, items[0].token);
-    const r = await fetch(t0.u, { headers: { 'user-agent': DESKTOP_UA, referer: t0.r, range: 'bytes=0-1023' } });
-    return out({ ok: true, probe: true, count: items.length, times: items.map((x) => [x.type[0], x.ts, x.dur, x.w + 'x' + x.h]), status: r.status, type: r.headers.get('content-type'), range: r.headers.get('content-range'), host: new URL(t0.u).hostname, allowed: FILE_HOSTS.test(new URL(t0.u).hostname) });
-  }
   return out({ ok: true, source: 'snap', kind: 'story', id: sid || user, author: user, authorName: name, desc: '', cover: items[0].preview || (items[0].type === 'image' ? items[0].token : ''), seconds: 0, video: null, audio: null, images: [], items });
-}
-
-// ---- Production self-test: join a real public story's parts here, then measure the result ----
-function inspectMp4(buf) {
-  const mp4 = MP4Box.createFile();
-  let info = null; const samples = { v: [], a: [] };
-  mp4.onReady = (i) => {
-    info = i;
-    if (i.videoTracks[0]) mp4.setExtractionOptions(i.videoTracks[0].id, 'v', { nbSamples: 1e6 });
-    if (i.audioTracks[0]) mp4.setExtractionOptions(i.audioTracks[0].id, 'a', { nbSamples: 1e6 });
-    mp4.start();
-  };
-  mp4.onSamples = (id, user, list) => { for (const x of list) samples[user].push({ cts: x.cts, dts: x.dts, dur: x.duration, ts: x.timescale, key: x.is_sync, size: x.size }); };
-  buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush();
-  if (!info) return { ok: false };
-  const gaps = (list) => {
-    let max = 0, overlaps = 0;
-    const sorted = list.slice().sort((a, b) => a.cts - b.cts);
-    for (let i = 1; i < sorted.length; i++) { const d = (sorted[i].cts - (sorted[i - 1].cts + sorted[i - 1].dur)) / sorted[i].ts; if (d > max) max = d; if (d < -1e-6) overlaps++; }
-    return { maxGapSec: +max.toFixed(4), overlaps };
-  };
-  const v = info.videoTracks[0], a = info.audioTracks[0];
-  return {
-    ok: true, seconds: +(info.duration / info.timescale).toFixed(3),
-    video: v ? { codec: v.codec, w: v.video.width, h: v.video.height, frames: v.nb_samples, seconds: +(v.duration / v.timescale).toFixed(3), fps: +(v.nb_samples / (v.duration / v.timescale)).toFixed(2), keyframes: samples.v.filter((x) => x.key).length, ...gaps(samples.v) } : null,
-    audio: a ? { codec: a.codec, rate: a.audio.sample_rate, channels: a.audio.channel_count, frames: a.nb_samples, seconds: +(a.duration / a.timescale).toFixed(3), ...gaps(samples.a) } : null
-  };
-}
-async function mergeTest(env, items, groups) {
-  const t0 = Date.now();
-  const g = groups[env.__test.group];
-  if (!g) return out({ ok: false, test: 'merge', error: 'no split video found in this story', groups });
-  const parts = [];
-  for (const order of g) {
-    const it = items.find((x) => x.order === order);
-    const t = await unsign(env, it.token);
-    const r = await fetch(t.u, { headers: { 'user-agent': DESKTOP_UA, referer: t.r } });
-    if (!r.ok) return out({ ok: false, test: 'merge', error: 'part ' + order + ' not fetched (' + r.status + ')' });
-    const buf = await r.arrayBuffer();
-    parts.push({ order, buf, report: { order, bytes: buf.byteLength, ...inspectMp4(buf.slice(0)) } });
-  }
-  let merged;
-  try { merged = mergeParts(parts.map((p) => p.buf)); }
-  catch (e) { return out({ ok: false, test: 'merge', error: (e && (e.code || e.message)) + ' ' + (e && e.detail || ''), parts: parts.map((p) => p.report) }); }
-  const ab = merged.buffer;
-  if (env.__test.file) {
-    return new Response(ab, { headers: { 'content-type': 'video/mp4', 'content-disposition': 'attachment; filename="snap_story_joined_test.mp4"', 'cache-control': 'no-store' } });
-  }
-  const result = inspectMp4(ab.slice(0));
-  const sumParts = parts.reduce((t, p) => t + (p.report.seconds || 0), 0);
-  return out({
-    ok: true, test: 'merge', ms: Date.now() - t0, order: g,
-    parts: parts.map((p) => p.report),
-    output: { bytes: ab.byteLength, ...result },
-    check: {
-      partsSeconds: +sumParts.toFixed(3), outputSeconds: result.seconds, differenceSec: +(result.seconds - sumParts).toFixed(3),
-      frames: { parts: parts.reduce((t, p) => t + (p.report.video ? p.report.video.frames : 0), 0), output: result.video ? result.video.frames : 0 },
-      audioFrames: { parts: parts.reduce((t, p) => t + (p.report.audio ? p.report.audio.frames : 0), 0), output: result.audio ? result.audio.frames : 0 }
-    }
-  });
 }
 
 // ---- POST /api/dl/snap/info { tokens }: what each file really is, read from its first bytes. A few at a time. ----
 const readBody = async (request) => { try { const t = await request.text(); return t.length < 400000 ? JSON.parse(t) : null; } catch { return null; } };
+// Snapchat's pages list a light copy of each video (480 wide). For some videos a fuller copy (version 27, 540 wide and
+// about three times the detail) is public at the same address; where it isn't, Snapchat answers 404.
+async function fullerSnap(t) {
+  const u = new URL(t.u), cut = u.pathname.lastIndexOf('/') + 1, seg = u.pathname.slice(cut).split('.');
+  if (!/(^|\.)sc-cdn\.net$/.test(u.hostname) || !/^\/d\/$/.test(u.pathname.slice(0, cut)) || !/^\d+$/.test(seg[1] || '') || seg[1] === '27') return null;
+  seg[1] = '27';
+  const uc = u.searchParams.get('uc'), full = u.origin + u.pathname.slice(0, cut) + seg.join('.') + (uc ? '?uc=' + encodeURIComponent(uc) : '');
+  try { const head = await partHeader(full, t.r); return head.ok && head.w && head.seconds ? { u: full, head } : null; } catch { return null; }
+}
 async function snapInfo(request, env) {
   const b = await readBody(request);
   if (!b || !Array.isArray(b.tokens) || !b.tokens.length || b.tokens.length > 15) return fail('link', 400);
-  const heads = await Promise.all(b.tokens.map(async (token) => {
+  const good = (t) => t && typeof t.u === 'string' && FILE_HOSTS.test(new URL(t.u).hostname);
+  const rows = await Promise.all(b.tokens.map(async (token) => {
     try {
       const t = await unsign(env, token);
-      if (!t || typeof t.u !== 'string' || !FILE_HOSTS.test(new URL(t.u).hostname)) return { ok: false };
-      return t.t === 'video/mp4' ? await partHeader(t.u, t.r) : await imageHeader(t.u, t.r);
-    } catch { return { ok: false }; }
+      if (!good(t)) return { head: { ok: false } };
+      if (t.t !== 'video/mp4') return { head: await imageHeader(t.u, t.r) };
+      const [head, more] = await Promise.all([partHeader(t.u, t.r), fullerSnap(t)]);
+      // The same clip (same length), and really more of it: more pixels, or as many with more detail.
+      const px = (h) => h.w * h.h;
+      if (!head.ok || !more || Math.abs(more.head.seconds - head.seconds) > 0.5) return { head };
+      if (px(more.head) < px(head) || (px(more.head) === px(head) && more.head.bytes <= head.bytes)) return { head };
+      return { head, better: { head: more.head, src: more.u, token: await sign(env, { ...t, u: more.u }) } };
+    } catch { return { head: { ok: false } }; }
   }));
-  return out({ ok: true, heads });
+  return out({ ok: true, heads: rows.map((x) => x.head), better: rows.map((x) => x.better || null) });
 }
 // ---- POST /api/dl/snap/group { items: [{ t, head }] }: which videos of one story are parts of one long video. ----
 async function snapGroup(request, env) {

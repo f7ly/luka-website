@@ -131,7 +131,7 @@ export const YouTube = {
       card.type = 'button';
       card.className = 'yt-card';
       card.setAttribute('aria-label', `Play ${video.title}`);
-      card.innerHTML = `<div class="yt-thumb" style="background-image:url(${safeURL(video.thumbnail)});position:relative;">${video.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${formatNumber(video.views)}</span>` : ''}<span class="yt-inline-play">▶</span></div><div class="yt-thumb-title">${escapeHtml(video.title)}</div>`;
+      card.innerHTML = `<div class="yt-thumb" style="background-image:url(${escapeHtml(safeURL(video.thumbnail).replace(/[()'\\]/g, encodeURIComponent))});position:relative;">${video.views ? `<span style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.85);color:#fff;font-size:9px;padding:2px 5px;border-radius:2px;">${formatNumber(video.views)}</span>` : ''}<span class="yt-inline-play">▶</span></div><div class="yt-thumb-title">${escapeHtml(video.title)}</div>`;
       card.addEventListener('click', () => this.renderMainPlayer(video, true));
       grid.appendChild(card);
     });

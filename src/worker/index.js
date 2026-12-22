@@ -3,7 +3,7 @@ import { cleanStories, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { handleTikTok } from './tiktok-dl.js';
 import { handleIg } from './ig-dl.js';
-import { handleStoryTest } from './story-providers.js';
+import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
@@ -134,46 +134,8 @@ function timingSafeEqual(left, right) {
 }
 
 // ==========================================
-// Abuse protection
+// Abuse protection (counters: rate-limit.js)
 // ==========================================
-// Best-effort counters kept in the Cloudflare edge cache. Only a hash of the
-// visitor's IP is used as the key and nothing is written to the database.
-async function rateLimitKey(request, bucket) {
-  const ip = request.headers.get('CF-Connecting-IP') || '';
-  if (!ip || typeof caches === 'undefined' || !caches.default) return null;
-  const origin = new URL(request.url).origin;
-  return new Request(origin + '/__rate-limit/' + bucket + '/' + await hashSessionToken(bucket + ':' + ip));
-}
-async function readRateLimit(request, bucket) {
-  try {
-    const key = await rateLimitKey(request, bucket);
-    if (!key) return { count: 0, resetAt: 0 };
-    const hit = await caches.default.match(key);
-    if (!hit) return { count: 0, resetAt: 0 };
-    const data = await hit.json();
-    const now = Math.floor(Date.now() / 1000);
-    return Number(data.resetAt) > now ? { count: Number(data.count) || 0, resetAt: Number(data.resetAt) } : { count: 0, resetAt: 0 };
-  } catch { return { count: 0, resetAt: 0 }; }
-}
-async function recordRateLimit(request, bucket, windowSeconds) {
-  try {
-    const key = await rateLimitKey(request, bucket);
-    if (!key) return;
-    const now = Math.floor(Date.now() / 1000);
-    const current = await readRateLimit(request, bucket);
-    const resetAt = current.resetAt > now ? current.resetAt : now + windowSeconds;
-    await caches.default.put(key, new Response(JSON.stringify({ count: current.count + 1, resetAt }), {
-      headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + Math.max(1, resetAt - now) }
-    }));
-  } catch {}
-}
-// Returns true when the request should be rejected; otherwise counts it.
-async function consumeRateLimit(request, bucket, limit, windowSeconds) {
-  const current = await readRateLimit(request, bucket);
-  if (current.count >= limit) return true;
-  await recordRateLimit(request, bucket, windowSeconds);
-  return false;
-}
 const tooManyRequests = () => json({ error: 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.' }, 429, { 'retry-after': '600' });
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_WINDOW_SECONDS = 15 * 60;
@@ -296,13 +258,13 @@ async function recordStudioActivity(env, action, entity, entityId, detail) {
 }
 
 // Settings used only inside LuKa Studio; never sent to public visitors.
-const PRIVATE_SETTING_KEYS = ['ticket_quick_replies'];
+const PRIVATE_SETTING = /^(_|app_|github_|wave_|ticket_|catalog_)/;
 // Settings only the owner or an admin may change.
 const APP_HOST = 'app.lukahere.com';
 const ADMIN_ONLY_SETTING_KEYS = ['maintenance_mode'];
 function publicSettings(settings) {
   const copy = { ...settings };
-  for (const key of PRIVATE_SETTING_KEYS) delete copy[key];
+  for (const key of Object.keys(copy)) if (PRIVATE_SETTING.test(key)) delete copy[key];
   return copy;
 }
 function quickReplies(settings) {
@@ -854,9 +816,13 @@ export default {
       }
 
       // lukahere.com/dl: TikTok clips at the best quality TikTok keeps (passed through, never stored).
+      if (path.startsWith('/api/dl/') && path !== '/api/dl/file') {
+        // Looking links up asks other sites from our address, so one visitor can't use it all up. (Saving a found file isn't counted.)
+        if (request.method === 'POST' && !sameOrigin(request, url)) return json({ ok: false, code: 'link' }, 403);
+        const small = path === '/api/dl/snap/info' || path === '/api/dl/snap/group';
+        if (await consumeRateLimit(request, small ? 'dl-small' : 'dl', small ? 400 : 60, 5 * 60)) return json({ ok: false, code: 'busy' }, 429, { 'retry-after': '300' });
+      }
       if ((path === '/api/dl/ig' || path === '/api/dl/ig/merge') && request.method === 'GET') return await handleIg(request, env, url);
-      // ISOLATED story test (gated by STORY_TEST_KEY): touches no other tool.
-      if (path === '/api/dl/igstory-test' && request.method === 'GET') return await handleStoryTest(request, env, url);
       if ((path === '/api/dl/snap/info' || path === '/api/dl/snap/group') && request.method === 'POST') return await handleTikTok(request, env, url);
       if ((path === '/api/dl/tiktok' || path === '/api/dl/snap' || path === '/api/dl/snap/merge' || path === '/api/dl/file') && ['GET', 'HEAD'].includes(request.method)) return await handleTikTok(request, env, url);
 

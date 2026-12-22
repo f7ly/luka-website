@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { ringingAlerts } from './live-notes.js';
 import { readConfig, saveConfig, switchOn } from './app-config.js';
@@ -236,6 +237,7 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     // Speed measured on phones, summed up (launch time, each kind of request, sessions).
     if (path === '/api/app/metrics' && method === 'POST') {
+      if (await consumeRateLimit(request, 'app-metrics', 120, 10 * 60)) return reply({ ok: true });
       const data = await request.json().catch(() => ({}));
       const version = String(data.version || '').slice(0, 40);
       const list = (Array.isArray(data.items) ? data.items : []).slice(0, 60).filter((m) => ['launch', 'api', 'session', 'screen'].includes(m?.kind) && m.name);
@@ -246,6 +248,7 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     // Errors the app caught on a phone (up to ten at a time).
     if (path === '/api/app/errors' && method === 'POST') {
+      if (await consumeRateLimit(request, 'app-errors', 60, 10 * 60)) return reply({ ok: true });
       const data = await request.json().catch(() => ({}));
       const list = Array.isArray(data.errors) ? data.errors.slice(0, 10) : [];
       const who = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
@@ -372,6 +375,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/support/upload' && method === 'POST') {
       const listener = await listenerFrom(request, db);
       if (!listener) return fail('Sign in first.', 401);
+      if (await consumeRateLimit(request, 'app-support-upload', 40, 10 * 60)) return fail('Slow down a little.', 429);
       const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       const kinds = { 'image/jpeg': ['jpg', 'image'], 'image/png': ['png', 'image'], 'image/webp': ['webp', 'image'], 'image/gif': ['gif', 'image'], 'image/heic': ['heic', 'image'], 'video/mp4': ['mp4', 'video'], 'video/quicktime': ['mov', 'video'] };
       const kind = kinds[type];
@@ -780,6 +784,7 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Sign up and sign in.
     if (path === '/api/app/signup' && method === 'POST') {
+      if (await consumeRateLimit(request, 'app-signup', 15, 60 * 60)) return fail('Too many new accounts from here. Try again in an hour.', 429);
       if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
       const data = await body(request);
       const email = text(data.email, 254).toLowerCase();
@@ -827,6 +832,7 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Sign in with a 6-digit code sent by email (Supabase Auth sends the email).
     if (path === '/api/app/code' && method === 'POST') {
+      if (await consumeRateLimit(request, 'app-code', 20, 15 * 60)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const typed = text((await body(request)).email, 254);
       const email = await emailFor(db, typed);
       if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
@@ -853,6 +859,7 @@ export async function handleAppApi(request, env, url, ctx) {
         await db.remove('app_login_tickets', 'ticket_hash=eq.' + (await sha256(ticket)), { returning: false }).catch(() => {});
       }
       if (!listener) {
+        if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
         const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
         listener = created[0];
       }
@@ -871,6 +878,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       if (!listener) {
+        if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
         const name = text(data.name, 60) || 'LuKa listener';
         const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub });
         listener = created[0];
@@ -2489,7 +2497,7 @@ export async function handleAppAdmin(request, env, url, role) {
       if (!manager) return json({ error: 'Only managers can do this.' }, 403);
       const id = Number(adminWaveX[1]);
       let data = {}; try { data = await request.json(); } catch { /* empty */ }
-      if (data.status === 'removed' || data.status === 'live') await db.update('app_waves', 'id=eq.' + id, { status: data.status }, { returning: false });
+      if (data.status === 'removed' || data.status === 'live') await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null }, { returning: false });
       await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
       return json({ ok: true });
     }

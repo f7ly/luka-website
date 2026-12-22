@@ -5,11 +5,9 @@ const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 import { sign, unsign, imageHeader, partHeader, safeName } from './tiktok-dl.js';
 
 // The id instagram.com's own web page sends with its public requests (visible in any browser).
-const WEB_APP_ID = '936619743392459';
 
 const out = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
-// ?probe=1: what Instagram answers this server, for each public way in.
 import { findMpds, parseMpd, best, muxAV, grab } from './ig-dash.js';
 
 // One request, the same one Instagram's own page makes for a logged-out visitor opening a post
@@ -29,34 +27,6 @@ async function igDash(code) {
   } catch (e) { return { why: 'fetch' }; }
 }
 
-export async function igProbe(url) {
-  const code = url.searchParams.get('code') || 'CGcQt34ge_S';
-  const user = url.searchParams.get('user') || 'natgeo';
-  const tries = {
-    embed: 'https://www.instagram.com/p/' + code + '/embed/captioned/',
-    embedPlain: 'https://www.instagram.com/p/' + code + '/embed/',
-    page: 'https://www.instagram.com/p/' + code + '/',
-    profileApi: 'https://www.instagram.com/api/v1/users/web_profile_info/?username=' + encodeURIComponent(user),
-    profilePage: 'https://www.instagram.com/' + encodeURIComponent(user) + '/',
-    stories: 'https://www.instagram.com/stories/' + encodeURIComponent(user) + '/',
-    profileEmbed: 'https://www.instagram.com/' + encodeURIComponent(user) + '/embed/'
-  };
-  const res = {};
-  for (const [k, u] of Object.entries(tries)) {
-    try {
-      const ua = url.searchParams.get('ua') === 'phone' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1' : DESKTOP_UA;
-      const headers = { 'user-agent': ua, accept: k === 'profileApi' ? 'application/json' : 'text/html', 'accept-language': 'en-US,en;q=0.9' };
-      if (k === 'profileApi') { headers['x-ig-app-id'] = WEB_APP_ID; headers.referer = 'https://www.instagram.com/' + user + '/'; }
-      const r = await fetch(u, { headers, redirect: 'manual' });
-      const t = await r.text();
-      const has = (s) => t.includes(s);
-      res[k] = { status: r.status, location: r.headers.get('location') || '', len: t.length,
-        marks: ['video_url', 'display_url', 'display_resources', 'profile_pic_url_hd', 'biography', 'edge_owner_to_timeline_media', 'srcset', 'EmbeddedMediaImage', 'contextJSON', 'gql_data', '.mp4', 'login', 'require_login', 'xdt_api', 'is_video', 'video_versions', 'image_versions2', 'EmbedProfile', 'Avatar', 'ProfileImage', 'shortcode', 'edge_followed_by', 'full_name'].filter(has),
-        head: t.slice(0, 160) };
-    } catch (e) { res[k] = { error: String(e && e.message) }; }
-  }
-  return out({ ok: true, probe: true, code, user, res });
-}
 
 const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
 async function embedPage(code) {
@@ -229,29 +199,6 @@ export async function handleIg(request, env, url) {
     catch (e) { return fail('tech', String(e && e.message || e)); }
     const inline = url.searchParams.get('inline') === '1';
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
-  }
-  if (url.searchParams.get('probe') === '1') return igProbe(url);
-  if (url.searchParams.get('probe') === '7') {
-    const code = url.searchParams.get('code') || 'DfXO8fYIZVk';
-    const r = await fetch('https://www.instagram.com/p/' + code + '/?__a=1&__d=dis', { redirect: 'manual', headers: { 'user-agent': PHONE_UA, accept: '*/*', 'x-ig-app-id': '936619743392459' } });
-    const t = await r.text();
-    return out({ status: r.status, loc: r.headers.get('location'), len: t.length, json: t.trim().startsWith('{'), has: { video_versions: t.includes('video_versions'), dash: t.includes('video_dash_manifest'), require_login: t.includes('require_login') }, start: t.slice(0, 120) });
-  }
-  if (url.searchParams.get('probe') === '3') {
-    const r = await fetch('https://www.instagram.com/' + encodeURIComponent(url.searchParams.get('user') || 'natgeo') + '/embed/', { headers: { 'user-agent': PHONE_UA, accept: 'text/html', 'accept-language': 'en-US,en;q=0.9' }, redirect: 'manual' });
-    const html = await r.text();
-    const ctx = contextOf(html);
-    const shape = (o, d = 0) => { if (Array.isArray(o)) return [o.length, o.length ? shape(o[0], d + 1) : null]; if (!o || typeof o !== 'object' || d > 6) return typeof o === 'string' ? 'str:' + o.slice(0, 40) : typeof o; const r = {}; for (const k of Object.keys(o).slice(0, 40)) r[k] = shape(o[k], d + 1); return r; };
-    return out({ ok: true, status: r.status, ctx: ctx ? shape(ctx) : null });
-  }
-  if (url.searchParams.get('probe') === '2') {
-    const { status, html } = await embedPage(url.searchParams.get('code') || 'CGcQt34ge_S');
-    const ctx = contextOf(html);
-    const shape = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return typeof o; const r = {}; for (const k of Object.keys(o).slice(0, 40)) r[k] = shape(o[k], d + 1); return r; };
-    const imgs = [...html.matchAll(/class="EmbeddedMediaImage"[^>]*>/g)].map((m) => m[0].slice(0, 400));
-    const media = ctx && ctx.gql_data && ctx.gql_data.shortcode_media;
-    const keysWith = (o, re, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 8) return acc; for (const k of Object.keys(o)) { if (re.test(k)) acc.push(path + k); keysWith(o[k], re, path + k + '.', acc, d + 1); } return acc; };
-    return out({ ok: true, status, dashKeys: ctx ? keysWith(ctx, /dash|manifest|video_versions|bitrate/i) : [], htmlHas: { dash: html.includes('dash'), manifest: html.includes('manifest'), mpd: html.includes('MPD') }, videos: (() => { const flat = html.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&'); const tags = {}; for (const m of flat.matchAll(/efg=([A-Za-z0-9_%=-]+)/g)) { try { const e = decodeURIComponent(m[1]); const j = JSON.parse(atob(e.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((e.length + 3) % 4))); tags[j.vencode_tag || '?'] = (tags[j.vencode_tag || '?'] || 0) + 1; } catch {} } return { mp4: (flat.match(/\.mp4/g) || []).length, tags }; })(), dashNear: (() => { const out2 = []; for (const k of ['video_dash_manifest', 'dash_manifest', 'dash_info', 'BaseURL', 'dash']) { const i = html.indexOf(k); out2.push(k + ': ' + (i < 0 ? '-' : html.slice(Math.max(0, i - 60), i + 120).replace(/https?:[^"\\ ]{30,}/g, 'URL'))); } return out2; })(), video_url: media && media.video_url ? media.video_url.slice(0, 120) : null, dims: media && media.dimensions });
   }
   const what = parseInput(url.searchParams.get('url'));
   if (what.kind === 'share') {

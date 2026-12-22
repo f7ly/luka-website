@@ -538,6 +538,7 @@
       const words = {
         link: 'اكتب يوزر الحساب، أو الصق رابط من سناب (مشاركة ← نسخ الرابط).',
         other: 'هذا رابط تيك توك. حمّله من قسم تيك توك: lukahere.com/dl',
+        busy: 'طلبات كثيرة ورا بعض. انتظر كم دقيقة وجرّب.',
         spotonly: 'الرابط هذا ما يودّي لمقطع أو ستوري عام نقدر نحمّله.',
         notpublic: 'الحساب هذا مو عام، أو سناب ما يعرض ستوريه على الويب. نحمّل بس اللي سناب يعرضه لأي أحد.',
         nostory: 'وصلنا للحساب، بس سناب ما يعرض له ستوري للعامة الحين. يمكن الستوري انتهى، أو صاحبه مخليه لأصدقائه بس.',
@@ -740,6 +741,7 @@
       // One thing to save (a snap, or a joined video) as a File. Kept only while its story is open.
       async function fileOf(en, onStep) {
         if (en.file) return en.file;
+        const sec = view; if (en.type === 'video' && !en.group && sec && sec.ready) await Promise.race([sec.ready, new Promise((ok) => setTimeout(ok, 9000))]);
         const b = en.group ? (await joinParts(en.token, en.group, onStep)).blob : await getFile(fileUrl(en.single.token), onStep && ((p) => onStep('نجهّزه… ' + p + '%')));
         const video = en.type === 'video';
         return en.file = new File([b], en.name, { type: video ? 'video/mp4' : (/^image\//.test(b.type) ? b.type : 'image/jpeg') });
@@ -828,7 +830,7 @@
         sec.box = node('div', 'acts'); sec.grid = node('div', 'pics'); p.append(sec.box, sec.grid);
         if (!sec.entries) sec.entries = sec.items.map((it, i) => ({ type: it.type, single: it, name: nameFor(sec, i + 1, it.type === 'video'), file: null }));
         drawSection(sec);
-        if (!sec.known) learn(sec);
+        if (!sec.known) sec.ready = learn(sec);
       }
       const info = (hd) => (hd && hd.w && hd.h ? hd.w + '×' + hd.h + '\n' : '') + (hd && hd.bytes ? sizeText(hd.bytes) : '');
       function headOf(en) {
@@ -858,7 +860,7 @@
         const add = (cls, text, get) => { const b = node('a', 'btn ' + cls); b.href = '#'; b.innerHTML = DOWN + '<span></span>'; b.querySelector('span').textContent = text; saver(b, get, text); sec.box.append(b); };
         const si = sec.info;
         if (si && si.joinable && si.videos > 1 && !(n === 1 && sec.entries[0].group)) {
-          const whole = { type: 'video', group: sec.items.filter((x) => x.type === 'video'), token: sec.token, name: nameFor(sec, 'full', true), file: null };
+          const whole = { type: 'video', group: (sec.plain || sec.items).filter((x) => x.type === 'video'), token: sec.token, name: nameFor(sec, 'full', true), file: null };
           add('btn-white', (v === n ? 'الكل في فيديو واحد · ' : 'الفيديوهات في فيديو واحد · ') + fmt(si.seconds), (step) => fileOf(whole, step));
         }
         if (n > 1) add(sec.box.children.length ? 'btn-glass' : 'btn-white', 'تحميل الكل (' + n + ')', async (step) => {
@@ -873,17 +875,34 @@
       async function learn(sec) {
         sec.known = true;
         const post = async (what, body) => { const r = await fetch('/api/dl/snap/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (!j.ok) throw new Error(j.code); return j; };
-        const here = story, lots = []; for (let i = 0; i < sec.items.length; i += 12) lots.push(sec.items.slice(i, i + 12));
-        const work = async () => { for (let lot; (lot = lots.shift());) { try { const j = await post('info', { tokens: lot.map((x) => x.token) }); lot.forEach((x, k) => { x.head = j.heads[k]; }); } catch (e) {} if (story !== here) return; sec.entries.forEach((en) => { if (en.tile && lot.includes(en.single)) badge(en); }); } };
+        const here = story, lots = []; for (let i = 0; i < sec.items.length; i += 10) lots.push(sec.items.slice(i, i + 10));
+        const work = async () => { for (let lot; (lot = lots.shift());) { try { const j = await post('info', { tokens: lot.map((x) => x.token) }); lot.forEach((x, k) => { x.head = j.heads[k]; x.better = (j.better || [])[k] || null; }); } catch (e) {} if (story !== here) return; sec.entries.forEach((en) => { if (en.tile && lot.includes(en.single)) badge(en); }); } };
         await Promise.all([work(), work(), work()]);
-        if (story !== here || sec.items.filter((x) => x.type === 'video').length < 2) return;
+        if (story !== here) return;
+        const paint = () => { if (view === sec && !sheet) drawSection(sec); else if (view === sec) sec.redraw = true; };
+        // The fuller copy of a video, when Snapchat has one: from here on it is what's shown and saved.
+        const raise = (x) => { if (!x.better) return x; const up = { ...x, ...x.better, better: null }; sec.entries.forEach((en) => { if (en.single === x) { en.single = up; en.file = null; } }); return up; };
+        if (sec.items.filter((x) => x.type === 'video').length < 2) { sec.items = sec.items.map(raise); return paint(); }
         try {
-          const j = await post('group', { items: sec.items.map((x) => ({ t: x.token, head: x.head || null })) });
+          const group = (items) => post('group', { items: items.map((x) => ({ t: x.token, head: x.head || null })) });
+          let j = await group(sec.items);
           if (story !== here) return;
-          sec.info = j.storyInfo; sec.token = j.storyToken;
+          sec.info = j.storyInfo; sec.token = j.storyToken; sec.plain = sec.items;
+          // Parts of one long video go up together or not at all, or they couldn't be joined.
+          const items = sec.items.slice(), same = (g) => { const h = g.map((o) => (items[o - 1].better || {}).head); return h.every((x) => x && x.cfg === h[0].cfg && x.codec === h[0].codec && x.w === h[0].w && x.h === h[0].h); };
+          const stay = new Set(j.groups.filter((g) => !same(g)).flat());
+          items.forEach((x, i) => { if (!stay.has(i + 1)) items[i] = raise(x); });
+          if (items.some((x, i) => x !== sec.items[i])) {
+            const k = await group(items).catch(() => null);
+            if (story !== here) return;
+            const held = k && JSON.stringify(k.groups) === JSON.stringify(j.groups);
+            if (held) { j = k; if (k.storyInfo.joinable) { sec.info = k.storyInfo; sec.token = k.storyToken; sec.plain = items; } }
+            else j.groups.flat().forEach((o) => { items[o - 1] = sec.items[o - 1]; });
+            sec.items = items;
+          }
           const first = new Map(), rest = new Set(); j.groups.forEach((g, i) => { first.set(g[0], i); g.slice(1).forEach((o) => rest.add(o)); });
-          if (first.size) sec.entries = sec.items.flatMap((it, i) => { const o = i + 1; if (rest.has(o)) return []; const old = sec.entries.find((e) => e.single === it); if (!first.has(o)) return [old]; const g = j.groups[first.get(o)]; return [{ type: 'video', group: g.map((x) => sec.items[x - 1]), token: j.groupTokens[first.get(o)], name: nameFor(sec, o, true), file: null }]; });
-          if (view === sec && !sheet) drawSection(sec); else if (view === sec) sec.redraw = true;
+          if (first.size) sec.entries = sec.items.flatMap((it, i) => { const o = i + 1; if (rest.has(o)) return []; const old = sec.entries[i]; if (!first.has(o)) return [old]; const g = j.groups[first.get(o)]; return [{ type: 'video', group: g.map((x) => sec.items[x - 1]), token: j.groupTokens[first.get(o)], name: nameFor(sec, o, true), file: null }]; });
+          paint();
         } catch (e) {}
       }
 
@@ -898,10 +917,10 @@
         const saveText = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل';
         const go2 = (d) => { const n = k + d; if (n < 0 || n >= sec.entries.length) return; k = n; paint(); };
         async function paint() {
-          const me = ++turn, en = sec.entries[k], it = en.group ? en.group[0] : en.single, hd = headOf(en), save = q('.save'), files = q('.files'), lab = save.querySelector('span');
+          const me = ++turn, en = sec.entries[k], it = en.group ? en.group[0] : en.single, save = q('.save'), files = q('.files'), lab = save.querySelector('span');
           if (mine.url) { URL.revokeObjectURL(mine.url); mine.url = ''; }
           q('.pos').textContent = (k + 1) + ' / ' + sec.entries.length;
-          q('.det').textContent = [hd && hd.w ? hd.w + '×' + hd.h : '', en.type === 'video' && hd && hd.seconds ? fmt(hd.seconds) : '', hd && hd.bytes ? sizeText(hd.bytes) : ''].filter(Boolean).join(' · ');
+          const details = () => { const hd = headOf(en); q('.det').textContent = [hd && hd.w ? hd.w + '×' + hd.h : '', en.type === 'video' && hd && hd.seconds ? fmt(hd.seconds) : '', hd && hd.bytes ? sizeText(hd.bytes) : ''].filter(Boolean).join(' · '); }; details();
           const st = q('.stage'); st.replaceChildren(); st.classList.remove('has');
           const prev = node('button', 'nav prev', '›'), next = node('button', 'nav next', '‹'); prev.type = next.type = 'button'; prev.setAttribute('aria-label', 'السابق'); next.setAttribute('aria-label', 'التالي'); prev.disabled = !k; next.disabled = k === sec.entries.length - 1; prev.onclick = () => go2(-1); next.onclick = () => go2(1);
           let v = null;
@@ -913,6 +932,7 @@
             const f = await fileOf(en, (t) => { if (me === turn && sheet === mine) lab.textContent = t; });
             if (me !== turn || sheet !== mine) return;
             mine.url = URL.createObjectURL(f);
+            details();
             if (v) { v.src = mine.url; v.play().catch(() => {}); }
             save.classList.remove('busy'); lab.textContent = saveText; files.hidden = os !== 'apple'; files.href = mine.url; files.download = f.name;
             save.onclick = async (e) => { e.preventDefault(); if (await giveFiles([f])) { save.classList.add('done'); lab.textContent = 'تم الحفظ ✓'; } };

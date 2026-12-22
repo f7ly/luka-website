@@ -5,8 +5,6 @@
 // API token is sent only in an Authorization header — never in a URL, log, or response.
 import { sign } from './tiktok-dl.js';
 
-// TEMP internal gate for the isolated test only (not a user secret) — removed after testing.
-const TEMP_GATE = 'luka-storytest-7q2x9';
 
 const out = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
@@ -75,8 +73,8 @@ function discoverStoryProvider(env) {
 // (downloads go through the signed /api/dl/file passthrough, host-allowlisted to Instagram CDNs).
 export async function handleStoryTest(request, env, url) {
   const key = url.searchParams.get('key') || '';
-  const gate = env.STORY_TEST_KEY || TEMP_GATE;
-  if (key !== gate) return out({ ok: false, why: 'not-found' }, 404);
+  // Not reachable from the site (no route); if it is wired again it needs its own secret in Cloudflare.
+  if (!env.STORY_TEST_KEY || key !== env.STORY_TEST_KEY) return out({ ok: false, why: 'not-found' }, 404);
   const user = (url.searchParams.get('user') || '').trim().replace(/^@/, '');
   if (!/^[A-Za-z0-9._]{1,30}$/.test(user)) return out({ ok: false, why: 'bad-username' }, 400);
   if (url.searchParams.get('probe') === '1') return out({ ok: true, tokenSet: !!env.APIFY_TOKEN, actor: env.APIFY_STORY_ACTOR || 'data-slayer~instagram-stories-scraper' });
