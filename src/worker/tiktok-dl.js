@@ -10,6 +10,9 @@ const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 const TOKEN_LIFE = 60 * 60 * 3; // links TikTok hands out expire after a few hours anyway
 const FILE_HOSTS = /(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|tiktokv\.eu|ibytedtos\.com|byteoversea\.com|ibyteimg\.com|muscdn\.com|tikwm\.com|tokcdn\.com|(?:v|p|sf)\d+[a-z0-9-]*\.akamaized\.net|sc-cdn\.net|snapchat\.com|cdninstagram\.com|fbcdn\.net)$/i;
 
+// Cloudflare can't open a secure connection to this one (error 525), phones can. For it alone the plain address is tried after.
+const PLAIN_HOSTS = /(^|\.)tokcdn\.com$/i;
+
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -152,7 +155,7 @@ function fromVisitor(id, raw, why) {
   const copies = [];
   for (const [name, u, size] of [['full', m.full, m.fullSize], ['hd', m.hd, m.hdSize], ['play', m.play, m.playSize]]) {
     const x = link(u);
-    if (x) copies.push({ url: x, alt: [x], w: 0, h: 0, bitrate: 0, size: Number(size) || 0, codec: '', name });
+    if (x) copies.push({ url: x, alt: PLAIN_HOSTS.test(new URL(x).hostname) ? [x, x.replace(/^https:/, 'http:')] : [x], w: 0, h: 0, bitrate: 0, size: Number(size) || 0, codec: '', name });
   }
   why.push('visitor: ' + (copies.map((c) => c.name).join('+') || 'no copies') + (m.note ? ' (' + text(m.note, 120) + ')' : ''));
   return {
@@ -223,7 +226,7 @@ async function measure(c, seconds, why = []) {
       if (c.cookie) headers.cookie = c.cookie;
       if (c.referer) headers.referer = c.referer;
       const res = await fetch(u, { headers, signal: AbortSignal.timeout(8000) });
-      if (!res.ok || !res.body || /text|json/i.test(res.headers.get('content-type') || '')) { why.push(c.name + ' ' + res.status + ' ' + new URL(u).hostname); res.body?.cancel().catch(() => {}); continue; }
+      if (!res.ok || !res.body || /text|json/i.test(res.headers.get('content-type') || '')) { why.push(c.name + ' ' + res.status + ' ' + new URL(u).origin); res.body?.cancel().catch(() => {}); continue; }
       const total = Number((res.headers.get('content-range') || '').split('/')[1]) || (res.status === 200 ? Number(res.headers.get('content-length')) : 0) || c.size;
       const b = new Uint8Array(HEAD), rd = res.body.getReader(); let n = 0;
       while (n < HEAD) { const { done, value } = await rd.read(); if (done) break; b.set(value.subarray(0, HEAD - n), n); n += value.length; }
@@ -296,7 +299,7 @@ export async function handleTikTok(request, env, url) {
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
   const tok = (u, name, type, from = clip) => sign(env, { u, c: from.cookie, r: from.referer, n: name, t: type });
   const result = {
-    ok: true, why, picked: top ? top.name : '', straight: straight ? { url: straight.url, size: straight.size } : null, id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
+    ok: true, why, picked: top ? top.name : '', straight: straight ? { urls: straight.alt.filter((u) => u.startsWith('https:')), size: straight.size } : null, id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
     cover: clip.cover ? await tok(clip.cover, base + '.jpg', 'image/jpeg') : '',
     seconds: clip.seconds,
     video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4', top) } : null,
@@ -311,7 +314,7 @@ async function passThrough(request, env, url) {
   try { t = await unsign(env, url.searchParams.get('t')); } catch { t = null; }
   if (!t || !t.u) return fail('expired', 410);
   const list = (Array.isArray(t.u) ? t.u : [t.u]).map((x) => { try { return new URL(x); } catch { return null; } })
-    .filter((x) => x && x.protocol === 'https:' && FILE_HOSTS.test(x.hostname));
+    .filter((x) => x && (x.protocol === 'https:' || (x.protocol === 'http:' && PLAIN_HOSTS.test(x.hostname))) && FILE_HOSTS.test(x.hostname));
   if (!list.length) return fail('host', 403);
   const headers = { 'user-agent': DESKTOP_UA, accept: '*/*' };
   if (t.c) headers.cookie = t.c;

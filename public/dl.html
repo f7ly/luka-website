@@ -525,7 +525,7 @@
       const fmt = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       function release() {
         clearTimeout(dropTimer);
-        ready = null;
+        ready = null; dropFull();
         if (blobUrl) URL.revokeObjectURL(blobUrl);
         blobUrl = '';
       }
@@ -627,9 +627,9 @@
         $('saveVideo').hidden = !vid;
         $('saveVideo').href = vid ? fileUrl(v.token) : '#';
         $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
-        // Rare: a fuller copy exists, but only the phone itself can open it.
-        $('saveTop').hidden = !j.straight; $('saveTop').href = j.straight ? j.straight.url : '#';
-        $('saveTopText').textContent = j.straight ? 'افتح النسخة الأعلى · ' + (j.straight.size / 1e6).toFixed(1) + ' MB' : '';
+        // A fuller copy only the phone itself can open: fetched here in the background, then the usual buttons save it.
+        $('saveTop').hidden = true;
+        if (j.straight) fetchFull(j);
         $('saveFiles').hidden = !(vid && os === 'apple');
         $('saveFiles').href = vid ? fileUrl(v.token) : '#';
         $('saveAudio').hidden = !j.audio;
@@ -648,17 +648,67 @@
 
       // iPhone camera roll: fetch the clip, then hand it to the iPhone menu («حفظ الفيديو»).
       // The menu only opens straight from a tap, so if fetching took long, the next tap opens it.
-      let ready = null;
+      let ready = null, full = null;
+      const nameOf = (j) => (j.source === 'snap' ? 'snap_' : '') + (j.author || 'tiktok') + '_' + String(j.id).slice(0, 14) + '.mp4';
+      async function fetchFull(j) {
+        const b = $('saveVideo'), label = $('saveVideoText').textContent;
+        const chips = (list) => { $('spec').replaceChildren(...list.map((t, i) => { const e = document.createElement('span'); e.textContent = t; if (!i) e.className = 'top'; return e; })); };
+        const small = [...$('spec').childNodes];
+        full = { state: 'going', stop: new AbortController() }; const mine = full;
+        b.classList.add('busy'); $('saveFiles').hidden = true;
+        for (const u of j.straight.urls) {
+          try {
+            const slow = setTimeout(() => mine.stop.abort(), 120000);
+            const r = await fetch(u, { signal: mine.stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+            if (!r.ok || !r.body) { clearTimeout(slow); mine.why = 'http ' + r.status; continue; }
+            const total = Number(r.headers.get('content-length')) || j.straight.size, rd = r.body.getReader(), parts = []; let n = 0;
+            for (;;) {
+              const { done: end, value } = await rd.read(); if (end) break;
+              parts.push(value); n += value.length;
+              if (full === mine) $('saveVideoText').textContent = 'نجيب أعلى جودة… ' + Math.min(99, Math.round(n / total * 100)) + '%';
+            }
+            clearTimeout(slow);
+            if (full !== mine) return;
+            const blob = new Blob(parts, { type: 'video/mp4' });
+            // A real clip, and really the fuller one.
+            if (blob.size < j.straight.size * 0.8 || !(await blob.slice(4, 8).text()).startsWith('ftyp')) { mine.why = 'not the clip'; continue; }
+            if (full !== mine) return;
+            mine.state = 'ok'; mine.file = new File([blob], nameOf(j), { type: 'video/mp4' }); mine.url = URL.createObjectURL(mine.file);
+            const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+            const size = (blob.size / 1e6).toFixed(1) + ' MB', rate = j.seconds ? (blob.size * 8 / j.seconds / 1e6).toFixed(1) + ' Mbps' : '';
+            chips(['أعلى نسخة', rate, size].filter(Boolean));
+            v.onloadedmetadata = () => { if (full === mine && v.videoWidth) { const w = v.videoWidth, h = v.videoHeight, p = Math.min(w, h); chips([(p >= 1060 && p <= 1100 ? 1080 : p) + 'p', w + '×' + h, rate, size].filter(Boolean)); } };
+            v.src = mine.url;
+            if (os === 'apple' && navigator.canShare && navigator.canShare({ files: [mine.file] })) ready = mine.file;
+            for (const id of ['saveVideo', 'saveFiles']) { $(id).href = mine.url; $(id).download = mine.file.name; }
+            break;
+          } catch (e) { mine.why = (e && e.name) || 'error'; }
+          if (full !== mine) return;
+        }
+        if (full !== mine) return;
+        b.classList.remove('busy'); $('saveVideoText').textContent = label; $('saveFiles').hidden = !(j.video && os === 'apple') && !(mine.file && os === 'apple');
+        if (mine.file) { b.hidden = false; return; }
+        // The browser isn't allowed to read it: the smaller copy stays on the buttons, the fuller one can still be opened.
+        mine.state = 'no'; $('spec').replaceChildren(...small);
+        $('saveTop').hidden = false; $('saveTop').href = j.straight.urls[0];
+        $('saveTopText').textContent = 'النسخة الأعلى · ' + (j.straight.size / 1e6).toFixed(1) + ' MB';
+        $('saveHint').textContent = 'النسخة الأعلى تفتح في صفحة: اضغط زر المشاركة تحت، وبعدها «حفظ الفيديو» أو «حفظ في الملفات».';
+        if (/[?&]debug/.test(location.search)) $('msgs').append(msg('phone: ' + mine.why, 'wait'));
+      }
+      function dropFull() { if (!full) return; full.stop.abort(); if (full.url) { const u = full.url; setTimeout(() => URL.revokeObjectURL(u), 60000); } full = null; for (const id of ['saveVideo', 'saveFiles']) $(id).removeAttribute('download'); }
       const openMenu = async () => {
         toast('من القائمة اختر «حفظ الفيديو»');
-        try { await navigator.share({ files: [ready] }); ready = null; done('saveVideo'); }
+        try { await navigator.share({ files: [ready] }); if (!(full && full.file)) ready = null; done('saveVideo'); }
         catch (er) {
           if (er && er.name === 'AbortError') return;
           $('saveVideoText').textContent = 'اضغط للحفظ في ألبوم الكاميرا';
         }
       };
       $('saveVideo').addEventListener('click', async (e) => {
-        if (!current || !current.video) { e.preventDefault(); return; }
+        if (full && full.state === 'going') { e.preventDefault(); return; }
+        if (current && current.straight && !full) { e.preventDefault(); fetchFull(current); return; }
+        if (!current || !(current.video || (full && full.file))) { e.preventDefault(); return; }
+        if (full && full.file && !ready) { done('saveVideo'); return; }
         if (os !== 'apple' || !navigator.canShare) { done('saveVideo'); return; }
         e.preventDefault();
         if (ready) return openMenu();
@@ -669,7 +719,7 @@
           const r = await fetch(fileUrl(current.video.token));
           if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
           const blob = await r.blob();
-          ready = new File([blob], (current.source === 'snap' ? 'snap_' : '') + (current.author || 'tiktok') + '_' + String(current.id).slice(0, 14) + '.mp4', { type: 'video/mp4' });
+          ready = new File([blob], nameOf(current), { type: 'video/mp4' });
         } catch (err) {
           b.classList.remove('busy'); $('saveVideoText').textContent = 'حفظ في ألبوم الكاميرا';
           $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));
@@ -680,7 +730,7 @@
         $('saveVideoText').textContent = 'جاهز · اضغط للحفظ';
         openMenu();
       });
-      $('saveFiles').addEventListener('click', () => done('saveFiles'));
+      $('saveFiles').addEventListener('click', (e) => { if (current && current.straight && !full) { e.preventDefault(); fetchFull(current); return; } done('saveFiles'); });
       $('saveAudio').addEventListener('click', () => done('saveAudio'));
       function done(id) {
         const b = $(id); b.classList.add('done');
