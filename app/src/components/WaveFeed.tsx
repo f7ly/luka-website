@@ -20,7 +20,7 @@ import { useSettings } from '../lib/settings';
 import { clock, patchWave, setViewing, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
-import { WaveOverlays } from './WaveOverlays';
+import { onNow, WaveOverlays } from './WaveOverlays';
 import { Backdrop, FilterTint, fitFor } from './WaveLook';
 import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
@@ -194,6 +194,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const track = wave.trackId ? catalog.byId(wave.trackId) : undefined;
   // The song Content ID heard in the wave's own sound: shown like its sound (not played on top).
   const heardSong = track || (wave.matchedTrackId ? catalog.byId(wave.matchedTrackId) : undefined);
+  // Words with their own time come and go with the video.
+  const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
+  const [wordsOn, setWordsOn] = useState(() => onNow(wave.overlays, 0));
   const [paused, setPaused] = useState(false);
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
@@ -271,12 +274,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={active} paused={paused} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={height} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} fast={fast} onEnded={onEnded} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       ) : null}
       <FilterTint filter={wave.edits?.filter} />
-      <WaveOverlays overlays={wave.overlays} />
+      <WaveOverlays overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} />
       <Pressable onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
@@ -417,7 +420,7 @@ export function ReplyCard({ reply, top, size = 1 }: { reply: NonNullable<Wave['r
 }
 
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, onEnded }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
+export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, onEnded, onWords }: { /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
@@ -429,7 +432,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, o
     try { if (Platform.OS === 'ios') p.bufferOptions = { ...p.bufferOptions, waitsToMinimizeStalling: false }; } catch { /* older player */ }
     p.volume = wave.videoVolume;
     p.muted = !soundOn || wave.videoVolume <= 0.01;
-    p.timeUpdateEventInterval = 0.25;
+    p.timeUpdateEventInterval = onWords ? 0.1 : 0.25;
     p.audioMixingMode = 'mixWithOthers';
     if (wave.edits?.speed) p.playbackRate = wave.edits.speed;
     if (wave.edits?.trimStart) p.currentTime = wave.edits.trimStart;
@@ -490,6 +493,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, o
   const status = useEvent(player, 'statusChange', { status: player.status } as any);
   const waiting = active && !paused && status?.status === 'loading';
   const time = useEvent(player, 'timeUpdate', { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 } as any);
+  useEffect(() => { onWords?.(onNow(wave.overlays, Math.max(0, (scrub ?? (Number(time?.currentTime) || 0) - from)))); }, [time, scrub]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!active || paused) return;
     const now = Number(time?.currentTime) || 0;

@@ -48,15 +48,20 @@ export function OverlayText({ o, input }: { o: Overlay; input?: (style: any) => 
   );
 }
 
+/** Words with their own time: on or off at this moment of the wave (the rest are always on). */
+export const showsAt = (o: Overlay, at: number) => !(Number(o.to) > 0) || (at >= (o.from || 0) - 0.05 && at < Number(o.to));
+/** Which of a wave's words are on now, as a short key that changes only when one comes or goes. */
+export const onNow = (list: Overlay[] | undefined, at: number) => (list || []).map((o) => (showsAt(o, at) ? '1' : '0')).join('');
+
 /** Every text on a wave, laid over the picture; taps go through to the wave. */
-export function WaveOverlays({ overlays, width: w, height: h }: { overlays?: Overlay[]; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
+export function WaveOverlays({ overlays, width: w, height: h, now }: { overlays?: Overlay[]; /** Which are on (see onNow); all of them when left out. */ now?: string; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
   const screen = useWindowDimensions();
   const width = w || screen.width; const height = h || screen.height;
   const scale = h ? h / screen.height : 1;
   if (!overlays?.length) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      {overlays.map((o, i) => (
+      {overlays.map((o, i) => (now && now[i] === '0' ? null :
         <Placed key={i} x={o.x} y={o.y} w={width} h={height} rotate={o.rotate}>
           <OverlayText o={scale === 1 ? o : { ...o, size: o.size * scale }} />
         </Placed>

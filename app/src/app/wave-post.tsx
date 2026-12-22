@@ -22,7 +22,8 @@ import { StoryTrim } from '../components/StoryTrim';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
-import { OverlayText } from '../components/WaveOverlays';
+import { OverlayText, showsAt } from '../components/WaveOverlays';
+import { TextTiming } from '../components/TextTiming';
 import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
@@ -114,7 +115,11 @@ export default function WavePost() {
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
-  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound'>('');
+  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound' | 'timing'>('');
+  // Words whose menu is open, words having their time set, and where the video is.
+  const [wordsMenu, setWordsMenu] = useState<number | null>(null);
+  const [words, setWords] = useState<number | null>(null);
+  const [at, setAt] = useState(0);
   const [covering, setCovering] = useState(false);
   const coverAt = useRef<number | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
@@ -205,6 +210,15 @@ export default function WavePost() {
     const sub = player.addListener('playToEnd', () => { if (track?.audioUrl) { try { sound.seekTo(start); } catch { /* gone */ } } });
     return () => sub.remove();
   }, [player, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While some words have their own time (or it's being set), the editor follows the video closely.
+  const following = Boolean(video) && step === 'edit' && (panel === 'timing' || overlays.some((o) => Number(o.to) > 0));
+  useEffect(() => {
+    if (!following) return;
+    const id = setInterval(() => { try { const n = Math.max(0, player.currentTime - trimFrom); setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } catch { /* gone */ } }, 80);
+    return () => clearInterval(id);
+  }, [following, trimFrom, player]); // eslint-disable-line react-hooks/exhaustive-deps
+  const span = Math.max(0, trimTo - trimFrom);
+  const setTiming = (from: number, to: number) => setOverlays((l) => l.map((v, j) => (j !== words ? v : from <= 0.05 && to >= span - 0.05 ? { ...v, from: undefined, to: undefined } : { ...v, from, to })));
   const photoPager = useRef<any>(null);
   const goPhoto = (i: number) => { setSlide(i); photoPager.current?.scrollTo({ x: i * screen.width, animated: true }); };
   // A still from the video for its cover (grids and while loading).
@@ -485,12 +499,12 @@ export default function WavePost() {
         : photos.length > 1 ? null : <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
       {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
-      {overlays.map((o, i) => (editing?.index === i ? null : (
+      {overlays.map((o, i) => (editing?.index === i || (following && !dragging && !showsAt(o, at)) ? null : (
         <Placed key={i} x={o.x} y={o.y} w={screen.width} h={screen.height} scale={o.size / 30} rotate={o.rotate}
           move={{ top: 0, onDrag: setDragging, off: Boolean(panel) || trimming,
             onOver: (on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
             onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
-            onTap: () => { if (o.style !== 'emoji') setEditing({ index: i, o }); },
+            onTap: () => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') setEditing({ index: i, o }); },
             onDrop: () => setOverlays((l) => l.filter((_, j) => j !== i)) }}>
           <OverlayText o={o} />
         </Placed>
@@ -551,6 +565,10 @@ export default function WavePost() {
             </View>
           ) : panel === 'sound' && track ? (
             <SoundTrim key={track.id} duration={Number(sound.duration) || 0} length={length} start={start} seed={track.id} onChange={setStart} onDone={() => setPanel('')} />
+          ) : panel === 'timing' && words !== null && overlays[words] ? (
+            <TextTiming length={span} from={overlays[words].from || 0} to={Math.min(span, overlays[words].to || span)} at={at} onChange={setTiming}
+              onSeek={(s) => { try { player.currentTime = trimFrom + Math.min(s, span - 0.1); } catch { /* gone */ } setAt(s); }}
+              onHold={(on) => { try { if (on) { player.pause(); sound.pause(); } else { player.play(); if (track?.audioUrl) { sound.seekTo(start + Math.max(0, player.currentTime - trimFrom)); sound.play(); } } } catch { /* gone */ } }} onDone={() => { setPanel(''); setWords(null); }} />
           ) : panel === 'stickers' ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
               {EMOJI.map((e) => (
@@ -585,6 +603,11 @@ export default function WavePost() {
           onBack={() => setPanel('')}
           onDone={(x) => { setEdits((e) => (x.from < 0.1 && x.to > video.duration - 0.1 ? { ...e, trimStart: undefined, trimEnd: undefined } : { ...e, trimStart: Math.round(x.from * 10) / 10, trimEnd: Math.round(x.to * 10) / 10 })); setPanel(''); }} />
       ) : null}
+      <MenuSheet open={wordsMenu !== null && Boolean(overlays[wordsMenu])} onClose={() => setWordsMenu(null)} items={wordsMenu === null || !overlays[wordsMenu] ? [] : [
+        ...(overlays[wordsMenu].style !== 'emoji' ? [{ icon: 'text-outline', label: t('editWords'), onPress: () => setEditing({ index: wordsMenu, o: overlays[wordsMenu] }) }] : []),
+        { icon: 'time-outline', label: t('textDuration'), on: Number(overlays[wordsMenu].to) > 0, onPress: () => { setHeld(false); setWords(wordsMenu); setPanel('timing'); } },
+        { icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => setOverlays((l) => l.filter((_, k) => k !== wordsMenu)) },
+      ]} />
       <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('leaveWave')} items={[
         { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => router.back() },
       ]} />
