@@ -3,6 +3,8 @@
 // questions, early access for followers, where listeners stop, comparing songs, a weekly report,
 // a team, and the cities listening. Listeners: listen later, history, hidden songs, moods, song of the day.
 
+import { handleBlend } from './blend.js';
+import { cardsOf } from './faces.js';
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
@@ -147,6 +149,10 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     for (const v of votes) counts[Number(v.choice)] = (counts[Number(v.choice)] || 0) + 1;
     return reply({ counts, mine: votes.find((v) => Number(v.listener_id) === me)?.choice ?? null, total: votes.length });
   }
+
+  // A mix for two people.
+  const mix = await handleBlend({ path, method, db, me, viewer, reply, fail, people: cardsOf(db, mediaUrl) });
+  if (mix) return mix;
 
   // Listen later and hidden songs: lists kept with the account.
   const listX = path.match(/^\/api\/app\/x\/(later|hidden)(?:\/(\d+))?$/);

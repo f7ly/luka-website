@@ -37,6 +37,7 @@ export default function Library() {
     [t('stations'), '', () => router.push('/radio')],
     [t('yourInsights'), '', need(() => router.push('/insights'))],
     [t('yourListening'), '', () => router.push('/listening' as any)],
+    [t('blendsTitle'), '', () => router.push('/blends' as any)],
     [t('yourUploads'), '', need(() => router.push('/uploads'))],
     [t('downloads'), String(downloads || ''), () => router.push({ pathname: '/shelf', params: { kind: 'downloads' } })],
     [t('listenLater'), String(lists.later.length || ''), need(() => router.push({ pathname: '/shelf', params: { kind: 'later' } }))],

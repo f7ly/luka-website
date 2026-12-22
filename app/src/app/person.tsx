@@ -84,6 +84,7 @@ export default function PersonScreen() {
             }} style={{ paddingHorizontal: 22, height: 34, borderRadius: 17, borderWidth: 1, borderColor: followsPerson(person.id, person.isFollowing) ? colors.faint : colors.text, justifyContent: 'center' }}>
               <T weight="bold" size={14}>{followsPerson(person.id, person.isFollowing) ? t('following') : t('followArtist')}</T>
             </Press>
+              <GlassIcon icon="git-merge-outline" size={36} iconSize={17} onPress={() => router.push({ pathname: '/blend' as any, params: { id: String(person.id) } })} label={t('blendWord')} />
               <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => router.push({ pathname: '/chat', params: { id: String(person.id) } })} label={t('message')} />
             </View>
           ) : null}

@@ -2,7 +2,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, Share, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, Share, TextInput, View } from 'react-native';
 import { ListHeader } from '../../components/ListHeader';
 import { Page, useGrowing } from '../../components/Page';
 import { askName, useTrackMenu } from '../../components/TrackMenu';
@@ -12,10 +12,12 @@ import { useAccount } from '../../lib/account';
 import { API_BASE } from '../../lib/api';
 import { useCatalog, type Track } from '../../lib/catalog';
 import { useSettings } from '../../lib/settings';
+import { plain } from '../../lib/wavesDb';
+import { MenuSheet } from '../../components/WaveSheets';
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, colors } = useSettings();
+  const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const menu = useTrackMenu();
@@ -24,7 +26,18 @@ export default function PlaylistScreen() {
   const ids = liked ? account.likes : playlist?.items ?? [];
   const list = ids.map((x) => catalog.byId(x)).filter((item): item is Track => Boolean(item));
   const row = useRow();
-  const grow = useGrowing(list.length);
+  // In its own order, or by name, artist or newest; and a search inside it (once it's long enough to need one).
+  const [sort, setSort] = useState<'own' | 'title' | 'artist' | 'new'>('own'); const [q, setQ] = useState(''); const [sorting, setSorting] = useState(false);
+  const view = useMemo(() => {
+    const n = plain(q.trim());
+    const l = n ? list.filter((x) => plain(x.title + ' ' + catalog.artistOf(x).name).includes(n)) : [...list];
+    if (sort === 'title') l.sort((a, b) => a.title.localeCompare(b.title, 'ar'));
+    if (sort === 'artist') l.sort((a, b) => catalog.artistOf(a).name.localeCompare(catalog.artistOf(b).name, 'ar') || a.title.localeCompare(b.title, 'ar'));
+    if (sort === 'new') l.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return l;
+  }, [ids.length, playlist?.id, liked, sort, q, catalog.tracks, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorts = [['own', 'sortOwn'], ['title', 'sortTitle'], ['artist', 'sortArtist'], ['new', 'sortLatest']] as const;
+  const grow = useGrowing(view.length);
   // Like Spotify: songs to add under the playlist, from the same artists first, with a Refresh button.
   const [round, setRound] = useState(0);
   const suggestions = useMemo(() => {
@@ -75,7 +88,7 @@ export default function PlaylistScreen() {
         title={liked ? t('liked') : playlist?.name ?? ''}
         subtitle={[playlist?.mine === false && playlist.owner ? t('collabBy', { name: playlist.owner.name || '@' + playlist.owner.username }) : '', playlist?.collab ? t('collabPeople', { n: playlist.people || 1 }) : '', t('tracks', { n: list.length })].filter(Boolean).join(' · ')}
         cover={list[0]?.cover}
-        list={list}
+        list={view.length ? view : list}
         art={liked ? (
           <LinearGradient colors={['#4a4d55', '#0d0e10']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 220, height: 220, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="heart" size={80} color="#fff" />
@@ -83,10 +96,22 @@ export default function PlaylistScreen() {
         ) : undefined}
         actions={playlist ? <Press onPress={manage} hitSlop={10}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press> : null}
       />
-      {list.length ? list.slice(0, grow.shown).map((track) => <TrackRow key={track.id} track={track} list={list} onMenu={(item) => menu.open(item, { playlistId: playlist?.id })} />)
+      {list.length > 5 ? (
+        <View style={[row, { gap: 8, paddingHorizontal: 16, marginBottom: 6 }]}>
+          <View style={[row, { flex: 1, height: 38, borderRadius: 10, backgroundColor: colors.raised, gap: 8, paddingHorizontal: 12 }]}>
+            <Icon name="search" size={16} color={colors.muted} />
+            <TextInput value={q} onChangeText={setQ} placeholder={t('findInList')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={16} color={colors.muted} /></Press> : null}
+          </View>
+          <Press onPress={() => setSorting(true)} style={[row, { height: 38, borderRadius: 10, backgroundColor: colors.raised, gap: 6, paddingHorizontal: 12 }]}><Icon name="swap-vertical" size={16} /><T weight="bold" size={13}>{t(sorts.find(([k]) => k === sort)![1])}</T></Press>
+        </View>
+      ) : null}
+      <MenuSheet open={sorting} onClose={() => setSorting(false)} title={t('sortBy')} items={sorts.map(([k, l]) => ({ label: t(l), on: sort === k, onPress: () => setSort(k) }))} />
+      {q.trim() && !view.length ? <T muted style={{ textAlign: 'center', padding: 24 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
+      {list.length ? view.slice(0, grow.shown).map((track) => <TrackRow key={track.id} track={track} list={view} onMenu={(item) => menu.open(item, { playlistId: playlist?.id })} />)
         : !playlist ? <View style={{ padding: 24 }}><T muted style={{ textAlign: 'center' }}>{t('emptyLibrary')}</T></View> : null}
 
-      {playlist && suggestions.length && grow.shown >= list.length ? (
+      {playlist && suggestions.length && !q.trim() && grow.shown >= view.length ? (
         <View style={{ marginTop: 22 }}>
           <View style={{ paddingHorizontal: 16, marginBottom: 6, gap: 2 }}>
             <T weight="bold" size={19}>{t('recommendedSongs')}</T>
