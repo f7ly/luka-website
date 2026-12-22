@@ -4,9 +4,10 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { toast, ToastHost } from '../components/WaveSheets';
+import Animated, { FadeInDown, FadeInUp, ZoomIn, ZoomOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -24,11 +25,11 @@ import { STORY_GRADIENT } from '../components/StoryLayers';
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
 
 export default function Chat() {
-  const { id, track } = useLocalSearchParams<{ id: string; track?: string }>();
+  const { id, track, at: foundAt } = useLocalSearchParams<{ id: string; track?: string; /** A line found by searching: the chat opens there. */ at?: string }>();
   // No banner for this chat's own new messages while it's open.
   useFocusEffect(useCallback(() => { setOpenLink(`/chat?id=${id}`); return () => setOpenLink(''); }, [id]));
   const other = Number(id);
-  const { t, colors, font, rtl } = useSettings();
+  const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -44,6 +45,11 @@ export default function Chat() {
   const [report, setReport] = useState(false);
   const [picker, setPicker] = useState(false);
   const scroll = useRef<any>(null);
+  // Reading further up: a new message doesn't pull you down; a button takes you back to the end.
+  const near = useRef(true); const settled = useRef(false);
+  const [away, setAway] = useState(false);
+  const opened = useRef(Date.now());
+  const bodyMenu = (m: Msg) => { if (!m.body || Platform.OS === 'web') return; require('expo-haptics').impactAsync().catch(() => {}); require('expo-clipboard').setStringAsync(m.body).catch(() => {}); toast(t('copied')); };
   const pending = useRef(0);
   const update = (next: Conversation) => { setChat(other, next); setConvo(next); };
   const load = useCallback(() => api<Conversation>(`/api/app/s/messages/${other}`, { token: account.token }).then((r) => {
@@ -85,6 +91,7 @@ export default function Chat() {
     const trackId = text === undefined ? attach : null;
     if (text === undefined) setAttach(null);
     const mine: Msg = { id: -Date.now(), mine: true, body, trackId, at: new Date().toISOString() };
+    near.current = true;
     update({ ...convo, messages: [...convo.messages, mine] });
     // The conversation goes to the top of Messages straight away.
     const list = inboxNow();
@@ -127,6 +134,11 @@ export default function Chat() {
     );
   };
 
+  const dayOf = (at: string) => {
+    const d = new Date(at); const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5); const ar = lang === 'ar'; const place = ar ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-US';
+    const time = d.toLocaleTimeString(place, { hour: 'numeric', minute: '2-digit' });
+    return (days === 0 ? t('todayWord') : days === 1 ? t('yesterdayWord') : days < 7 ? d.toLocaleDateString(place, { weekday: 'long' }) : d.toLocaleDateString(place, { day: 'numeric', month: 'short', ...(days > 300 ? { year: 'numeric' } : {}) })) + ' · ' + time;
+  };
   const person = convo.person;
   const shut = convo.blocked || convo.blockedBy;
   const [shown, setShown] = useState<number[]>([]);
@@ -160,7 +172,8 @@ export default function Chat() {
         ) : null}
       </View>
 
-      <ScrollView ref={scroll} onScrollBeginDrag={() => setMenu(false)} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} contentContainerStyle={{ padding: 16, gap: 8, flexGrow: 1 }}>
+      <ScrollView ref={scroll} onScrollBeginDrag={() => setMenu(false)} onContentSizeChange={() => { if (!foundAt && near.current) scroll.current?.scrollToEnd({ animated: settled.current }); }} onLayout={() => { setTimeout(() => { settled.current = true; }, 900); }} scrollEventThrottle={64}
+        onScroll={(e) => { const { contentOffset: o, contentSize: c, layoutMeasurement: l } = e.nativeEvent; const close = o.y + l.height > c.height - 160; near.current = close; setAway(!close && c.height > l.height * 1.5); }} contentContainerStyle={{ padding: 16, gap: 8, flexGrow: 1 }}>
         {loaded && !convo.messages.length && !shut ? (
           <View style={{ gap: 8, marginTop: 6 }}>
             <T weight="bold" size={16}>{t('noMessagesHere')}</T>
@@ -178,11 +191,20 @@ export default function Chat() {
           const last = i === convo.messages.length - 1;
           // A reaction to a story is just the emoji, big (like Instagram).
           const bigEmoji = m.story?.kind === 'react';
+          // The day over the first message of each day; messages in a row from the same person sit close.
+          const prev = convo.messages[i - 1]; const next = convo.messages[i + 1];
+          const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
+          const joined = Boolean(prev && prev.mine === m.mine && !newDay && Date.parse(m.at) - Date.parse(prev.at) < 5 * 6e4);
+          const joins = Boolean(next && next.mine === m.mine && Date.parse(next.at) - Date.parse(m.at) < 5 * 6e4);
+          const just = Date.parse(m.at) > opened.current - 1500;
           return (
-            <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
+            <Fragment key={m.id < 0 ? 'w' + m.body + i : m.id}>
+            {newDay ? <T muted size={12} weight="medium" style={{ alignSelf: 'center', marginTop: i ? 14 : 2, marginBottom: 4 }}>{dayOf(m.at)}</T> : null}
+            <Animated.View entering={just ? (m.mine ? FadeInDown : FadeInUp).springify().damping(18).stiffness(240) : undefined} onLayout={foundAt === String(m.id) ? (e) => { scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); } : undefined}
+              style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, marginTop: joined ? -5 : 0, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
               {bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
-              <View style={{ gap: 6, padding: 10, borderRadius: 16, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1 }}>
+              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: '#fe2c55' } : {}) }}>
                 {song(m.trackId, m.mine)}
                 {covered ? (
                   <Press onPress={() => setShown((x) => [...x, m.id])} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -190,14 +212,21 @@ export default function Chat() {
                     <T size={14} muted>{t('safeModeHidden')}</T>
                   </Press>
                 ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
-              </View>
+              </Press>
               )}
               {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
-            </View>
+            </Animated.View>
+            </Fragment>
           );
         })}
         {typing && !shut ? <TypingBubble /> : null}
       </ScrollView>
+      {away ? (
+        <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)} style={{ position: 'absolute', alignSelf: 'center', bottom: insets.bottom + 74, zIndex: 4 }}>
+          <GlassIcon icon="chevron-down" size={40} iconSize={20} onPress={() => { near.current = true; scroll.current?.scrollToEnd({ animated: true }); }} label={t('toNewest')} />
+        </Animated.View>
+      ) : null}
+      <ToastHost />
 
       <View style={{ padding: 10, paddingBottom: insets.bottom + 10, gap: 8, borderTopWidth: 0.5, borderTopColor: colors.line }}>
         {shut ? (

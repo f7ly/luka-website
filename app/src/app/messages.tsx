@@ -1,12 +1,14 @@
 // Messages (like SoundCloud): your conversations, newest first, a filter (all or unread), a search,
 // and a button to start a new message. The list shows at once from memory, then refreshes.
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useSettings } from '../lib/settings';
-import { ago, loadInbox, refreshUnread, useInbox, warmChat } from '../lib/social';
+import { ago, loadInbox, refreshUnread, searchChats, useInbox, warmChat } from '../lib/social';
+import { arrive, reflow } from '../lib/motion';
+import Animated from 'react-native-reanimated';
 
 export default function Messages() {
   const { t, colors, font, rtl } = useSettings();
@@ -27,6 +29,17 @@ export default function Messages() {
   const shown = (threads || [])
     .filter((x) => !onlyUnread || x.unread > 0)
     .filter((x) => !needle || (x.person.name + ' ' + x.person.username + ' ' + x.body).toLowerCase().includes(needle));
+  // The chats most likely to be opened are fetched ahead, so each opens full (and can be searched).
+  useEffect(() => { const id = setTimeout(() => (threads || []).slice(0, 8).forEach((x) => warmChat(x.person.id)), 600); return () => clearTimeout(id); }, [Boolean(threads)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const who = useMemo(() => new Map((threads || []).map((x) => [x.person.id, x.person])), [threads]);
+  const lines = useMemo(() => (needle.length > 1 ? searchChats(needle).filter((l) => who.has(l.person)) : []), [needle, who]);
+  // The words found, in bold, with a little of what's around them.
+  const marked = (body: string) => {
+    const flat = body.replace(/\s+/g, ' '); const i = flat.toLowerCase().indexOf(needle);
+    if (i < 0) return flat;
+    const from = Math.max(0, i - 24);
+    return <>{from ? '…' : ''}{flat.slice(from, i)}<T weight="bold" size={13}>{flat.slice(i, i + needle.length)}</T>{flat.slice(i + needle.length, i + needle.length + 60)}</>;
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
@@ -55,8 +68,9 @@ export default function Messages() {
         ) : null}
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 120 }}>
-        {!threads ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !shown.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : shown.map((x) => (
-          <Press key={x.person.id} onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+        {!threads ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !shown.length && !lines.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : shown.map((x, i) => (
+          <Animated.View key={x.person.id} entering={arrive(i)} layout={reflow}>
+          <Press onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
             <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={52} />
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
@@ -67,7 +81,21 @@ export default function Messages() {
             </View>
             {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: colors.bg }}>{x.unread}</T></View> : null}
           </Press>
+          </Animated.View>
         ))}
+        {lines.length ? <T weight="bold" size={17} style={{ marginTop: 14, marginBottom: 4 }}>{t('inMessages')}</T> : null}
+        {lines.map((l) => {
+          const p = who.get(l.person)!;
+          return (
+            <Press key={'l' + l.id} onPress={() => router.push({ pathname: '/chat', params: { id: String(p.id), at: String(l.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+              <Avatar name={p.name} uri={p.avatar || undefined} size={40} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <T weight="bold" size={14} numberOfLines={1}>{l.mine ? t('youWord') : p.name}<T muted size={12}>{'  ' + ago(l.at)}</T></T>
+                <T muted size={13} numberOfLines={2}>{marked(l.body)}</T>
+              </View>
+            </Press>
+          );
+        })}
       </ScrollView>
     </View>
   );

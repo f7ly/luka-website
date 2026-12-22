@@ -6,6 +6,7 @@ import AsyncStorage from './storage';
 import { database, quietly, sqliteReady } from './db';
 import { timeRequest } from './metrics';
 import { forgetWaves, keepWaves } from './wavesDb';
+import { forgetLines } from './messagesDb';
 import * as SecureStore from './secure';
 
 const extra = (Constants.expoConfig?.extra as any) || {};
@@ -310,6 +311,7 @@ export function forgetAnswers(token?: string | null) {
   quietly((d) => d.runSync('DELETE FROM answers WHERE key LIKE ?', prefix.replace(/[%_]/g, '') + '%'));
   quietly((d) => d.runSync('DELETE FROM outbox WHERE token = ?', token));
   forgetWaves(token);
+  forgetLines(token);
 }
 
 /** Start fetching a page's data as a finger touches its link, so it is ready when it opens. */

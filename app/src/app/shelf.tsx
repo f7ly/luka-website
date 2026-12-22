@@ -38,7 +38,7 @@ export default function ShelfScreen() {
     : kind === 'history' ? pick((history || []).map((h) => h.trackId))
     : kind === 'downloads' ? catalog.tracks.filter((x) => isDownloaded(x.audioUrl))
     : kind === 'albums' ? pick(account.likes).filter((x) => x.fromRelease)
-    : kind === 'page' ? catalog.tracks.filter((x) => x.artistId === Number(m))
+    : kind === 'page' ? catalog.songsOf(Number(m))
     : kind === 'likes' ? pick(theirLikes)
     : catalog.tracks.filter((x) => x.mood === m);
   const title = kind === 'later' ? t('listenLater') : kind === 'page' ? t('allTracks') : kind === 'likes' ? t('likesTitle') : kind === 'albums' ? t('albums') : kind === 'downloads' ? t('downloads') : kind === 'history' ? t('history') : t(('mood_' + m) as any);

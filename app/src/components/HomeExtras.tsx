@@ -41,7 +41,7 @@ export function HomeExtras() {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = dayId ? catalog.byId(dayId) : undefined;
-  const moods = MOODS.filter((m) => catalog.tracks.filter((x) => x.mood === m).length >= 3);
+  const moods = MOODS.filter((m) => (catalog.moods.get(m) || 0) >= 3);
   if (!day && !moods.length && online) return null;
   return (
     <View style={{ gap: 18, marginTop: 22 }}>

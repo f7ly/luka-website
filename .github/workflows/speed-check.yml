@@ -19,7 +19,7 @@ jobs:
       - name: Ask each page three times
         run: |
           bad=0
-          for path in /api/app/ping "/api/app/w/feed?tab=foryou" /api/app/w/discover "/api/app/w/explore?page=0" /api/app/w/sounds "/api/app/w/search?q=luka"; do
+          for path in /api/app/ping "/api/app/w/feed?tab=foryou" /api/app/w/discover "/api/app/w/explore?page=0" /api/app/w/sounds "/api/app/w/search?q=luka" "/api/app/catalog?lean=1" /api/app/charts/top; do
             for i in 1 2 3; do
               out=$(curl -s -o /tmp/body -D /tmp/head -w '%{http_code} total=%{time_total}s' "https://app.lukahere.com$path")
               near=$(grep -i '^server-timing:' /tmp/head | tr -d '\r' | sed 's/.*dur=//')
@@ -27,4 +27,9 @@ jobs:
               case "$out" in 200*) ;; *) bad=1; head -c 300 /tmp/body; echo ;; esac
             done
           done
+          # Several at once: one trip.
+          out=$(curl -s -o /tmp/body -w '%{http_code} total=%{time_total}s' -X POST -H 'content-type: application/json' -d '{"paths":["/api/app/charts/top","/api/app/w/discover","/api/app/w/sounds","/api/app/w/explore?page=0"]}' https://app.lukahere.com/api/app/batch)
+          echo "batch of 4  $out statuses=$(grep -o '"status":[0-9]*' /tmp/body | sort | uniq -c | tr '\n' ' ')"
+          mark=$(curl -s "https://app.lukahere.com/api/app/catalog?lean=1" | head -c 6000000 | grep -o '"mark":"[^"]*"' | tail -1 | cut -d'"' -f4)
+          echo "catalog again  $(curl -s -o /tmp/body -w '%{http_code} total=%{time_total}s bytes=%{size_download}' "https://app.lukahere.com/api/app/catalog?lean=1&have=$mark")  $(head -c 60 /tmp/body)"
           exit $bad
