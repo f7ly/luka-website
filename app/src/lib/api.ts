@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from './storage';
 import { database, quietly, sqliteReady } from './db';
 import { timeRequest } from './metrics';
+import { forgetWaves, keepWaves } from './wavesDb';
 import * as SecureStore from './secure';
 
 const extra = (Constants.expoConfig?.extra as any) || {};
@@ -79,7 +80,7 @@ export function peek<T = any>(path: string, token?: string | null): T | undefine
 // database: every screen's answer, one row each (the 600 most recent), written in batches. Without it:
 // profiles, messages, settings and Waves, the 80 latest, in one stored list.
 const KEEP = sqliteReady
-  ? /^\/api\/app\/(?!alerts|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search)|support\/upload)/
+  ? /^\/api\/app\/(?!alerts|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search|feed|badge)|support\/upload)/
   : /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
 const STORE = 'luka.answers.v1';
 let order: string[] = [];
@@ -97,6 +98,19 @@ const writeRows = () => {
     if ((writes += rows.length) > 100) { writes = 0; d.runSync('DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY at DESC LIMIT 600)'); }
   }));
 };
+// The waves inside an answer go in their own table too (see wavesDb), whichever page they came with.
+const takeWaves = (path: string, data: any, token?: string | null) => {
+  if (!sqliteReady || !path.startsWith('/api/app/w/') || !data || path.includes('/trash')) return;
+  for (const list of [data.waves, data.privateWaves, data.reposts, data.saved, data.liked]) if (Array.isArray(list)) keepWaves(token, list);
+  if (data.wave) keepWaves(token, [data.wave]);
+};
+/** What a page shows after something changed on the phone (a comment written, one deleted), so opening it
+ *  again starts from there and not from the server's older answer. */
+export function keepAnswer(path: string, token: string | null | undefined, data: unknown) {
+  const key = keyOf(path, token);
+  answers.set(key, data);
+  remember(key, path, data);
+}
 const remember = (key: string, path: string, data: unknown) => {
   if (!KEEP.test(path)) return;
   if (sqliteReady && database()) {
@@ -246,6 +260,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
     const data = await run;
     answers.set(key, data);
     remember(key, path, data);
+    takeWaves(path, data, token);
     return data;
   } finally {
     flying.delete(key);
@@ -260,10 +275,21 @@ export function forgetAnswers(token?: string | null) {
   for (const k of [...answers.keys()]) if (k.startsWith(prefix)) answers.delete(k);
   quietly((d) => d.runSync('DELETE FROM answers WHERE key LIKE ?', prefix.replace(/[%_]/g, '') + '%'));
   quietly((d) => d.runSync('DELETE FROM outbox WHERE token = ?', token));
+  forgetWaves(token);
 }
 
 /** Start fetching a page's data as a finger touches its link, so it is ready when it opens. */
 export function warm(path: string, token?: string | null) { if (!peek(path, token)) api(path, { token }).catch(() => {}); }
+// Pages likely to be opened next (the comments and maker of the wave on screen): asked for ahead even when
+// the phone has an older copy, at most once every few minutes each.
+const warmedAt = new Map<string, number>();
+export function warmNow(path: string, token?: string | null, every = 180000) {
+  const key = keyOf(path, token);
+  if (Date.now() - (warmedAt.get(key) || 0) < every) return;
+  warmedAt.set(key, Date.now());
+  if (warmedAt.size > 400) warmedAt.delete(warmedAt.keys().next().value as string);
+  api(path, { token }).catch(() => { warmedAt.delete(key); });
+}
 
 /** Links saved on the server can be site-relative (/media/...). */
 export function absolute(url?: string | null) {

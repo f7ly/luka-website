@@ -15,7 +15,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
-import { api, peek } from '../lib/api';
+import { api, keepAnswer, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
@@ -46,6 +46,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const wave = opened ? withChanges(opened) : null;
   const path = wave ? `/api/app/w/waves/${wave.id}/comments` : '';
   const [list, setList] = useState<C[] | null>(null);
+  const added = useRef(new Set<number>());
   const [maker, setMaker] = useState<{ name: string; avatar: string } | null>(null);
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<C | null>(null);
@@ -132,8 +133,10 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   }, []);
   useEffect(() => {
     if (!opened) return;
-    setOpen({});
-    setList(peek<{ comments: C[] }>(path, account.token)?.comments || null);
+    setOpen({}); added.current.clear();
+    const old = peek<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, account.token);
+    // None written yet: the empty sheet at once, no wheel.
+    setList(old?.comments || (opened.comments ? null : [])); setMaker(old?.creator || null);
     api<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, { token: account.token }).then((r) => {
       let got = r.comments || [];
       // Opened for one comment: its thread comes first, with its replies open, lit up for a moment.
@@ -144,9 +147,19 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         if (thread.id !== focus) setOpen((o) => ({ ...o, [thread.id]: true }));
         lit.value = withSequence(withTiming(0.16, { duration: 300 }), withTiming(0.16, { duration: 1600 }), withTiming(0, { duration: 700 }));
       }
-      setList(got); setMaker(r.creator || null);
+      // Written while this answer was on its way: kept, it doesn't have them yet.
+      setList((l) => {
+        const has = new Set(got.flatMap((c) => [c.id, ...(c.replies || []).map((x) => x.id)]));
+        const fresh = (c: C) => added.current.has(c.id) && !has.has(c.id);
+        const replies = new Map((l || []).map((c) => [c.id, (c.replies || []).filter(fresh)]));
+        return [...(l || []).filter(fresh), ...got.map((c) => (replies.get(c.id)?.length ? { ...c, replies: [...(c.replies || []), ...replies.get(c.id)!] } : c))];
+      });
+      setMaker(r.creator || null);
     }).catch(() => setList((l) => l || []));
   }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What's on the sheet is what it opens with next time (written, deleted, liked).
+  useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker }); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
   const count = list ? total : wave?.comments || 0;
@@ -165,10 +178,22 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     const parent = replyTo ? (replyTo.parentId || replyTo.id) : null;
     const text = body && replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
     setReplyTo(null);
-    const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent, media }, token: account.token });
-    if (parent) { setList((l) => (l || []).map((c) => (c.id === parent ? { ...c, replies: [...(c.replies || []), r.comment] } : c))); setOpen((o) => ({ ...o, [parent]: true })); }
-    else setList((l) => [{ ...r.comment, replies: [] }, ...(l || [])]);
+    const put = (c: C) => { added.current.add(c.id); if (parent) { setList((l) => (l || []).map((x) => (x.id === parent ? { ...x, replies: [...(x.replies || []), c] } : x))); setOpen((o) => ({ ...o, [parent]: true })); } else setList((l) => [{ ...c, replies: [] }, ...(l || [])]); };
+    const swap = (id: number, c: C | null) => { if (c) added.current.add(c.id); added.current.delete(id); swapIn(id, c); };
+    const swapIn = (id: number, c: C | null) => setList((l) => (l || []).flatMap((x) => (x.id === id ? (c ? [{ ...c, replies: x.replies || [] }] : []) : [{ ...x, replies: (x.replies || []).flatMap((y) => (y.id === id ? (c ? [c] : []) : [y])) }])));
+    // Words show the moment they're sent; the server's own copy takes their place when it answers.
+    const mine = account.listener; const temp = -Date.now();
+    const early = !media && Boolean(mine);
+    if (early && mine) put({ id: temp, body: text, at: new Date().toISOString(), mine: true, creator: Boolean(wave.mine), likes: 0, liked: false, creatorLiked: false, parentId: parent, person: { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mine.avatar || '', verified: Boolean((mine as any).verified) } });
     patchWave(wave.id, { comments: (wave.comments || 0) + 1 });
+    try {
+      const r = await api<{ comment: C }>(path, { method: 'POST', body: { body: text, parentId: parent, media }, token: account.token });
+      if (early) swap(temp, r.comment); else put(r.comment);
+    } catch (problem) {
+      if (early) swap(temp, null);
+      patchWave(wave.id, { comments: wave.comments || 0 });
+      throw problem;
+    }
   };
   const loadStickers = () => {
     AsyncStorage.getItem(RECENT).then((v) => setRecent(JSON.parse(v || '[]'))).catch(() => {});
@@ -306,7 +331,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
 
   const row = (c: C, small = false) => (
-    <Pressable key={c.id} onLongPress={() => menu(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
+    <Pressable key={c.id} disabled={c.id < 0} onLongPress={() => menu(c)} delayLongPress={350} style={{ opacity: c.id < 0 ? 0.55 : 1, flexDirection: dir, gap: 10, paddingVertical: 7 }}>
       {focus === c.id ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: -16, right: -16, backgroundColor: '#fe2c55' }, litStyle]} /> : null}
       <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
         <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />

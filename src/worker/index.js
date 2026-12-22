@@ -5,6 +5,7 @@ import { handleTikTok } from './tiktok-dl.js';
 import { handleIg } from './ig-dl.js';
 import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
+import { nearDb } from './near-db.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -752,7 +753,7 @@ export default {
       if (url.hostname === APP_HOST) {
         if (path === '/.well-known/apple-app-site-association' || path === '/apple-app-site-association') return appleAppSiteAssociation(env);
         if (path.startsWith('/api/app/')) {
-          const done = await handleAppApi(request, env, url, ctx);
+          const done = await nearDb(request, env, url, ctx);
           // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
           if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|s\/edit|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
           return done;
@@ -987,7 +988,7 @@ export default {
       // One song on its own page, so a shared link opens the player even while the site is in maintenance.
       // The iPhone app's own endpoints live in app-api.js.
       if (path.startsWith('/api/app/')) {
-        const done = await handleAppApi(request, env, url, ctx);
+        const done = await nearDb(request, env, url, ctx);
         // Changes from LuKa Studio, the pullers and the channel readers: the app sees them at once.
         if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
         return done;

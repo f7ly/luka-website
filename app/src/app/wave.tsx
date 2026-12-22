@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, T } from '../components/ui';
 import { WaveFeed } from '../components/WaveFeed';
 import { useAccount } from '../lib/account';
-import { api, peek } from '../lib/api';
+import { api, ApiError, peek } from '../lib/api';
+import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { handedWaves, listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
@@ -21,7 +22,7 @@ export default function WaveScreen() {
   const { height } = useWindowDimensions();
   const [kind, key] = String(list || '').split(':');
   const path = kind === 'saved' ? '/api/app/w/saved' : kind === 'liked' ? '/api/app/w/liked' : kind === 'tag' ? `/api/app/w/tag/${encodeURIComponent(key || '')}` : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
-  const known = kind === 'hand' ? handedWaves(key || '') || undefined : path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : undefined;
+  const known = kind === 'hand' ? handedWaves(key || '') || undefined : path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : id && !list ? ((w) => (w ? [w] : undefined))(waveById(account.token, Number(id))) : undefined;
   const [waves, setWaves] = useState<Wave[] | null>(known || null);
   const [gone, setGone] = useState(false);
   const [focused, setFocused] = useState(true);
@@ -40,7 +41,7 @@ export default function WaveScreen() {
       : (kind === 'person' || kind === 'artist' || kind === 'sound') && key ? listOf(kind, Number(key), account.token)
       : id ? oneWave(Number(id), account.token).then((r) => ({ waves: [r.wave] }))
       : Promise.reject(new Error('nothing'));
-    go.then((r) => setWaves(r.waves)).catch(() => setGone(true));
+    go.then((r) => setWaves(r.waves)).catch((problem) => { setGone(true); if (problem instanceof ApiError && [403, 404, 410].includes(problem.status) && id && !list) { dropWave(Number(id)); setWaves(null); } });
   }, [id, list, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = Math.max(0, (waves || []).findIndex((w) => w.id === Number(id)));
   return (

@@ -12,6 +12,8 @@ import { FollowButton } from '../components/SuggestedPeople';
 import { RowScroll } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
+import { findPeopleLocal } from '../lib/localData';
+import { searchWavesLocal } from '../lib/wavesDb';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
@@ -36,14 +38,23 @@ export default function WaveSearch() {
   const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(HISTORY, JSON.stringify(list)).catch(() => {}); };
   const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
   const [tab, setTab] = useState<Tab>('top');
+  const searched = useRef(new Map<string, Found>());
   const [found, setFound] = useState<Found | null>(null);
   const [discover, setDiscover] = useState<Discover | null>(peek<Discover>('/api/app/w/discover', account.token) || null);
   useEffect(() => { api<Discover>('/api/app/w/discover', { token: account.token }).then(setDiscover).catch(() => {}); }, [account.token]);
   useEffect(() => {
     const n = q.trim();
     if (!n) { setFound(null); return; }
-    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}`, { token: account.token }).then(setFound).catch(() => {}); }, 200);
-    return () => clearTimeout(timer);
+    // What the phone knows, as you type; the server's fuller answer takes over a moment later.
+    const had = searched.current.get(n.toLowerCase());
+    if (had) setFound(had);
+    else {
+      const waves = searchWavesLocal(account.token, n); const people = n.startsWith('#') ? [] : findPeopleLocal(n, 8) as unknown as Person[];
+      if (waves.length || people.length) setFound({ people, tags: [], waves } as Found);
+    }
+    let stale = false;
+    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}`, { token: account.token }).then((r) => { searched.current.set(n.toLowerCase(), r); if (!stale) setFound(r); }).catch(() => {}); }, 150);
+    return () => { stale = true; clearTimeout(timer); };
   }, [q, account.token]);
   // Explore: a page at a time as you near the end.
   const [explore, setExplore] = useState<Wave[]>(peek<{ waves: Wave[] }>('/api/app/w/explore?page=0', account.token)?.waves || []);

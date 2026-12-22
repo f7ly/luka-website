@@ -66,7 +66,7 @@ function Shell() {
   useEffect(() => { noteRoute(pathname, params as any); }, [pathname, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { token, ready: accountReady, saved } = useAccount();
   // Waves' first page loads at launch, so the tab opens with waves ready.
-  useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 1500); }, [accountReady, token]);
+  useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 600); }, [accountReady, token]);
   const segments = useSegments();
   // Nobody uses the app without an account: the welcome screen, or "Who's listening?" first.
   useEffect(() => {
