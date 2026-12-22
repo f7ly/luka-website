@@ -427,6 +427,7 @@
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
     .btn.busy { pointer-events: none; opacity: .8; }
+    .hint:empty { display: none; }
   </style>
 </head>
 <body>
@@ -644,9 +645,7 @@
         $('pics').hidden = !j.images.length;
         j.images = j.images.map((im) => (typeof im === 'string' ? { token: im } : im));
         $('pics').innerHTML = j.images.map((im, i) => '<a href="' + fileUrl(im.token) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(im.token, true) + '" alt="">' + (im.w ? '<span class="res">' + im.w + '×' + im.h + '</span>' : '') + '</a>').join('');
-        $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.'
-          : os === 'apple' ? '«حفظ في ألبوم الكاميرا»: من القائمة اختر «حفظ الفيديو». «حفظ في الملفات»: ينزل في الملفات على طول.'
-          : 'ينزل في التنزيلات.';
+        $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.' : '';
         setStep(3);
         // Nothing is kept: whatever was fetched for saving goes after five minutes.
         dropTimer = setTimeout(release, 300000);

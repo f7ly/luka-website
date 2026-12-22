@@ -457,7 +457,6 @@
           <input type="file" id="file" accept="video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
           <b id="pickTitle">اختر الفيديو</b>
-          <small id="pickHint"></small>
         </label>
       </div>
 
@@ -479,11 +478,9 @@
         <div id="ready" hidden>
           <a class="btn btn-white" id="save" href="#" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span id="saveText">1 · احفظ المقطع</span></a>
           <a class="btn btn-glass" id="saveFiles" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveFilesText">حفظ في الملفات</span></a>
-          <p class="hint" id="saveHint"></p>
           <a class="btn btn-glass" id="upload" href="https://www.tiktok.com/tiktokstudio/upload" target="_blank" rel="noopener"><svg class="tiktok" id="uploadIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg><svg class="tiktok" id="uploadIconIG" hidden viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg><span><span class="n">2</span> · <span id="uploadText">ارفعه على تيك توك</span></span></a>
-          <p class="note" id="noteTT">يفتح صفحة الرفع في موقع تيك توك مباشرة. خلّ الخصوصية <b>«الجميع»</b>، ولا تضيف صوت أو تقص من تيك توك. إذا فتح التطبيق بدلها: <button type="button" id="copy">انسخ الرابط</button> والصقه في المتصفح.</p>
+          <p class="note" id="noteTT" style="text-align:center"><button type="button" id="copy">انسخ رابط صفحة الرفع</button></p>
         </div>
-        <p class="note" id="noteIG" hidden>قبل ما ترفع: في الانستا افتح <b>الإعدادات</b> ← <b>جودة الوسائط</b> (Media quality) وشغّل <b>«رفع بأعلى جودة»</b>. وارفعه وأنت على واي فاي.</p>
         <button class="again" type="button" id="again">مقطع ثاني</button>
       </div>
     </main>
@@ -528,8 +525,7 @@
       if (plat !== 'insta') plat = 'tiktok';
 
       const names = { apple: 'آيفون / آيباد', android: 'أندرويد', pc: 'كمبيوتر' };
-      const pickHints = { apple: 'أول مرة بس: داخل الألبوم «خيارات» ← «الحالية»، عشان يجي بجودته الأصلية', android: 'من المعرض أو مدير الملفات', pc: 'اسحب المقطع هنا أو اضغط واختره' };
-      const saveHints = { apple: 'من القائمة اختر «حفظ في الملفات».', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في مجلد التنزيلات.' };
+
       const stepsTT = {
         apple: [
           ['صدّر 60 فريم وفيه صوت', 'من الكاميرا مثل ما هو، أو من CapCut.'],
@@ -576,7 +572,7 @@
           ['انشره بوست', 'اختر الملف وانشره زي ما هو، لا تقصه ولا تحط عليه فلتر هناك.']
         ]
       };
-      const saveHintsIG = { apple: '«حفظ في ألبوم الكاميرا»: من القائمة اختر «حفظ الفيديو» وينحفظ في ألبوم الكاميرا. «حفظ في الملفات»: اختر «حفظ في الملفات» وحدد المجلد.', android: 'ينحفظ في التنزيلات.', pc: 'ينحفظ في التنزيلات.' };
+
       const words = {
         'not-video': 'الملف هذا مو فيديو MP4 أو MOV.',
         'broken': 'ما قدرنا نقرأ الملف. صدّره من جديد وجرّب.',
@@ -601,10 +597,6 @@
         wrapper: 'الملف محفوظ بشكل ما ينقرأ مثل ما هو، فسوينا له نسخة سليمة.'
       };
       const notes = {
-        'low-fps': (i) => 'المقطع ' + Math.round(i.video.fps) + ' فريم. يمشي، بس 60 يطلع أنعم بكثير.',
-        'vfr': 'الفريمات في المقطع مو ثابتة. الأفضل تصدّره من CapCut على 60 فريم.',
-        'mono': 'الصوت مونو. يمشي، بس ستيريو أضمن.',
-        'already': 'المقطع متجهّز من قبل، وجهّزناه لك من جديد.',
         'cut': 'الملف ناقص من آخره، غالباً التحميل ما كمل. يمشي، بس آخر لحظة فيه ممكن تخرب. لو تقدر حمّله من جديد.'
       };
 
@@ -666,8 +658,6 @@
         document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.os === os)));
         $('thumb').style.transform = 'translateX(' + (-idx * 100) + '%)';
         $('detected').innerHTML = (os === auto ? 'تحدد تلقائياً: ' : 'اخترت: ') + '<b>' + names[os] + '</b> — تقدر تغيّره';
-        $('pickHint').textContent = pickHints[os];
-        $('saveHint').textContent = (plat === 'insta' ? saveHintsIG : saveHints)[os];
         renderSteps();
       }
       document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -722,13 +712,6 @@
         const tb = el('table', null, box), hr = el('tr', null, el('thead', null, tb)); ['', 'الأصلي', 'النهائي'].forEach((x) => el('th', x, hr));
         const body = el('tbody', null, tb);
         rows.forEach(([k, x, y, free]) => { const tr = el('tr', null, body); tr.className = x === y ? 'same' : free ? '' : 'diff'; el('th', k, tr); [x, y].forEach((v) => { const td = el('td', null, tr); const bd = el('bdi', v, td); bd.dir = /[\u0600-\u06ff]/.test(v) ? 'rtl' : 'ltr'; }); });
-        el('p', a.print && a.print === b.print ? 'الصورة ما انعاد ترميزها: بياناتها نفسها قبل وبعد.' : 'الصورة انعاد ترميزها، يعني النهائي نسخة جديدة مو الأصل.' + (/^HDR/.test(a.hdr) && !/^HDR/.test(b.hdr) ? ' والـ HDR ما انحفظ.' : ''), box);
-        if (os === 'apple') {
-          // A website can't be told by iOS whether it handed over the original; these are only clues.
-          el('p', a.sensorTracks ? 'المقطع اللي وصلنا: غالباً الأصلي، فيه بيانات الكاميرا' + (a.model ? ' (' + a.model + ')' : '') + '.'
-            : a.model ? 'المقطع اللي وصلنا: غالباً نسخة محوّلة أو معدّلة (' + a.model + '). للأصل: داخل الألبوم «خيارات» ← «الحالية».'
-            : 'المقطع اللي وصلنا: ما فيه بيانات كاميرا، فما نقدر نحدد هل هو الأصلي.', box);
-        }
         box.hidden = false;
         // The full hashes come in after the table, in their own thread; picking another clip stops them.
         const trs = [...body.children].slice(-3), hash = hasher();
@@ -827,8 +810,8 @@
         catch (e) { $('msgs').append(msg(words[e && e.message] || words.broken, 'bad')); return; }
         $('aDur').textContent = $('bDur').textContent;
         count($('aFrames'), i.video.fps * i.video.seconds);
-        $('msgs').append(msg(converted ? 'جاهز ✓ ارفعه زي ما هو.' : 'جاهز ✓ هذا مقطعك الأصلي، ما انعاد ترميزه. ارفعه زي ما هو.', 'good'));
-        i.notes.forEach((n) => { const t = notes[n]; if (!t) return; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, n === 'already' ? 'calm' : 'warn')); });
+        $('msgs').append(msg('جاهز ✓ ارفعه زي ما هو.', 'good'));
+        i.notes.forEach((n) => { const t = notes[n]; if (!t) return; $('msgs').append(msg(typeof t === 'function' ? t(i) : t, 'warn')); });
         const name = (file.name.replace(/\.[^.]+$/, '') || 'video') + '_LuKaHD.mp4';
         outFile = new File([out], name, { type: 'video/mp4' });
         url = URL.createObjectURL(outFile);
@@ -937,9 +920,7 @@
         $('pickTitle').textContent = 'اختر الفيديو';
         $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
-        $('noteTT').hidden = ig; $('noteIG').hidden = !ig;
-        $('uploadIcon').toggleAttribute('hidden', ig); $('uploadIconIG').toggleAttribute('hidden', !ig);
-        $('saveHint').textContent = (ig ? saveHintsIG : saveHints)[os];
+        $('noteTT').hidden = ig;         $('uploadIcon').toggleAttribute('hidden', ig); $('uploadIconIG').toggleAttribute('hidden', !ig);
         if (ig) ensureInsta().catch(() => {});
         if (user) reset();
         renderSteps();
@@ -1000,9 +981,9 @@
         $('bFrames').textContent = (file.size / 1e6).toFixed(1) + ' MB';
         $('aFrames').textContent = (r.blob.size / 1e6).toFixed(1) + ' MB';
         if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · ' + (r.same ? codecName(f0.codec) : 'H.264') + ' · ' + (r.after.bitrate / 1e6).toFixed(r.after.bitrate < 1e7 ? 1 : 0) + ' Mbps';
-        $('msgs').replaceChildren(msg(r.same ? 'جاهز ✓ مقطعك مناسب للانستا مثل ما هو، وما لمسناه. انشره بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
+        $('msgs').replaceChildren(msg(r.same ? 'جاهز ✓ انشره بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
         if (why) $('msgs').append(msg('حوّلنا المقطع. السبب: ' + whyText[why], 'calm'));
-        if (os !== 'apple' && r.before.fps < 50) $('msgs').append(msg('المقطع ' + r.before.fps + ' فريم. يمشي، بس 60 يطلع أنعم.', 'warn'));
+
         const base = (file.name.replace(/\.[^.]+$/, '') || (isImage ? 'photo' : 'video')) + '_LuKaHD';
         const ext = r.same ? ((file.name.match(/\.(mp4|mov|m4v)$/i) || [])[0] || '.mp4') : '.mp4';
         outFile = new File([r.blob], base + ext, { type: r.same && /^video\//.test(file.type) ? file.type : 'video/mp4' });
