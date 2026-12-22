@@ -117,6 +117,7 @@ export default function WaveProfile() {
   };
   const moreMenu = () => setMenu({ title: a?.name, items: [
     { icon: 'share-outline', label: t('share'), onPress: share },
+    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch(() => {}); } }] : []),
     { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
     { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), danger: !data?.youBlocked, onPress: () => block(!data?.youBlocked) },

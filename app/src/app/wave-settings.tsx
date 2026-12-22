@@ -9,7 +9,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { API_BASE, api, peek } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
@@ -361,8 +361,7 @@ export default function WaveSettings() {
 
   const me = account.listener;
   const shareProfile = () => {
-    const link = me?.artist ? `${API_BASE}/a/${me.artist.id}` : `${API_BASE}/u/${me?.id}`;
-    Share.share({ message: (me?.name || '') + '\n' + link, url: link }).catch(() => {});
+    router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: me.artist.name, username: (me.artist as any).username || me.username || '', avatar: me.artist.avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
   };
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => { account.signOut(); router.back(); } }]);
   return (

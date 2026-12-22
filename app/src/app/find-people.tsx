@@ -2,12 +2,12 @@
 // (those who follow you first), each with Follow.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Share, TextInput, View } from 'react-native';
+import { FlatList, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FollowButton, whySuggested, type Suggested } from '../components/SuggestedPeople';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { API_BASE, api, peek } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 export default function FindPeople() {
@@ -25,7 +25,7 @@ export default function FindPeople() {
     return () => clearTimeout(id);
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const me = account.listener;
-  const invite = () => { const link = me?.artist ? `${API_BASE}/a/${me.artist.id}` : `${API_BASE}/u/${me?.id}`; Share.share({ message: link, url: link }).catch(() => {}); };
+  const invite = () => router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: me.artist.name, username: (me.artist as any).username || me.username || '', avatar: me.artist.avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
   const list = found || suggested;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -41,7 +41,7 @@ export default function FindPeople() {
         ListHeaderComponent={found ? null : (
           <View>
             {me ? <Press onPress={invite} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}><Icon name="share-outline" size={22} color="#fff" /></View>
+              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}><Icon name="qr-code-outline" size={22} color="#fff" /></View>
               <T weight="bold" size={15} style={{ flex: 1 }}>{t('shareProfile')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} />
             </Press> : null}
             {suggested.length ? <T muted weight="bold" size={14} style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>{t('suggestedAccounts')}</T> : null}

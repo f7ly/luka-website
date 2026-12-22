@@ -1,5 +1,6 @@
 // Search in Waves, like TikTok's: before typing, Discover (trending hashtags with their waves, then
-// Explore: popular waves that go on as you scroll); while typing, tabs for Top, Accounts, Sounds, Hashtags and Waves.
+// Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Accounts,
+// Sounds, Hashtags and Waves, with filters (order, date, not watched yet).
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import AsyncStorage from '../lib/storage';
@@ -13,7 +14,8 @@ import { RowScroll } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { findPeopleLocal } from '../lib/localData';
-import { searchWavesLocal } from '../lib/wavesDb';
+import { searchWavesLocal, seenOf } from '../lib/wavesDb';
+import { SearchFilters, type Filters } from '../components/SearchFilters';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
@@ -31,7 +33,15 @@ export default function WaveSearch() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [q, setQ] = useState('');
+  const [q, setQText] = useState('');
+  // Searched: the results; still typing: suggestions.
+  const [went, setWent] = useState(false);
+  const setQ = (v: string) => { setQText(v); setWent(false); };
+  const box = useRef<any>(null);
+  const search = (v: string) => { setQText(v); setWent(true); setTab('top'); box.current?.blur(); const n = v.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
+  const [filters, setFilters] = useState<Filters>({ sort: '', days: 0, fresh: false });
+  const [choosing, setChoosing] = useState(false);
+  const filtered = Boolean(filters.sort || filters.days || filters.fresh);
   // Your recent searches (on this phone), like TikTok: tap one to search again, × to remove it.
   const [history, setHistory] = useState<string[]>([]);
   useEffect(() => { AsyncStorage.getItem(HISTORY).then((v) => setHistory(JSON.parse(v || '[]'))).catch(() => {}); }, []);
@@ -46,16 +56,19 @@ export default function WaveSearch() {
     const n = q.trim();
     if (!n) { setFound(null); return; }
     // What the phone knows, as you type; the server's fuller answer takes over a moment later.
-    const had = searched.current.get(n.toLowerCase());
+    const extra = (filters.sort ? '&sort=' + filters.sort : '') + (filters.days ? '&days=' + filters.days : '');
+    const slot = n.toLowerCase() + extra;
+    const had = searched.current.get(slot);
     if (had) setFound(had);
     else {
       const waves = searchWavesLocal(account.token, n); const people = n.startsWith('#') ? [] : findPeopleLocal(n, 8) as unknown as Person[];
-      if (waves.length || people.length) setFound({ people, tags: [], waves } as Found);
+      if (!extra && (waves.length || people.length)) setFound({ people, tags: [], waves } as Found);
     }
     let stale = false;
-    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}`, { token: account.token }).then((r) => { searched.current.set(n.toLowerCase(), r); if (!stale) setFound(r); }).catch(() => {}); }, 150);
+    const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}${extra}`, { token: account.token }).then((r) => { searched.current.set(slot, r); if (!stale) setFound(r); }).catch(() => {}); }, 150);
     return () => { stale = true; clearTimeout(timer); };
-  }, [q, account.token]);
+  }, [q, account.token, filters.sort, filters.days]);
+  const waves = useMemo(() => { const l = found?.waves || []; if (!filters.fresh) return l; const seen = seenOf(account.token, l.map((w) => w.id)); return l.filter((w) => !seen.has(w.id)); }, [found, filters.fresh, account.token]);
   // Explore: a page at a time as you near the end.
   const [explore, setExplore] = useState<Wave[]>(peek<{ waves: Wave[] }>('/api/app/w/explore?page=0', account.token)?.waves || []);
   const pageAt = useRef(0); const moreLeft = useRef(true); const asking = useRef(false);
@@ -71,12 +84,27 @@ export default function WaveSearch() {
   };
   useEffect(() => { loadExplore(0); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearEnd = (e: any) => { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) loadExplore(pageAt.current + 1); };
-  const nothing = Boolean(found && q.trim() && !found.people.length && !found.tags.length && !found.waves.length);
+  const nothing = Boolean(found && q.trim() && !found.people.length && !found.tags.length && !waves.length);
   const sounds = useMemo(() => {
     const n = q.trim().toLowerCase();
     if (!n) return [];
     return catalog.tracks.filter((x) => x.audioUrl && (x.title + ' ' + catalog.artistOf(x).name).toLowerCase().includes(n)).slice(0, 30);
   }, [q, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While typing: what you typed, your past searches, hashtags, people, sounds and words from captions.
+  const suggestions = useMemo(() => {
+    const n = q.trim(); const low = n.toLowerCase();
+    if (!n) return [];
+    const out: { kind: string; text: string; person?: Person }[] = [{ kind: 'own', text: n }]; const have = new Set([low]);
+    const add = (kind: string, text: string, person?: Person) => { const k = (person ? '@' : '') + text.toLowerCase(); if (!text || have.has(k) || out.length >= 14) return; have.add(k); out.push({ kind, text, person }); };
+    history.filter((h) => h.toLowerCase().includes(low)).slice(0, 3).forEach((h) => add('past', h));
+    (found?.people || []).slice(0, 3).forEach((p) => add('person', p.name + (p.artistId || p.id), p));
+    (found?.tags || []).slice(0, 4).forEach((g) => add('tag', '#' + g.tag));
+    sounds.slice(0, 3).forEach((x) => add('sound', x.title));
+    // A caption's words from the one typed on ("ليلة ج" gives "ليلة جدة").
+    (found?.waves || []).forEach((w) => { const c = (w.caption || '').replace(/[#@]\S+/g, '').replace(/\s+/g, ' ').trim(); const i = c.toLowerCase().indexOf(low); if (i >= 0 && (i === 0 || c[i - 1] === ' ')) add('words', c.slice(i).split(' ').slice(0, n.split(/\s+/).length + 2).join(' ')); });
+    return out;
+  }, [q, found, history, sounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPerson = (p: Person) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
   const personRow = (p: Person) => (
@@ -108,12 +136,24 @@ export default function WaveSearch() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput value={q} onChangeText={setQ} onSubmitEditing={remember} onBlur={remember} autoFocus placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
-            style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
-          {q ? <Press onPress={() => setQ('')} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
+          <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
+            style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
+          {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>
+        {went && q.trim() ? <GlassIcon icon="options-outline" onPress={() => setChoosing(true)} label={t('filterWord')} /> : null}
+        {went && filtered ? <View pointerEvents="none" style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, bottom: 32, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' } as any} /> : null}
       </View>
-      {q.trim() ? (
+      {q.trim() && !went ? (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
+          {suggestions.map((s) => (
+            <Press key={s.kind + s.text} onPress={() => (s.person ? (remember(), openPerson(s.person)) : search(s.text))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 46 }}>
+              {s.person ? <Avatar name={s.person.name} uri={s.person.avatar || undefined} size={30} /> : <View style={{ width: 30, alignItems: 'center' }}><Icon name={s.kind === 'past' ? 'time-outline' : 'search'} size={18} color={colors.muted} /></View>}
+              <T size={15} weight={s.kind === 'own' ? 'bold' : 'medium'} numberOfLines={1} style={{ flex: 1 }}>{s.person ? s.person.name : s.text}{s.person?.username ? <T muted size={13}>{'  @' + s.person.username}</T> : null}</T>
+              {s.person ? null : <Press onPress={() => setQ(s.text + ' ')} hitSlop={10} accessibilityLabel={s.text}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={17} color={colors.faint} /></View></Press>}
+            </Press>
+          ))}
+        </ScrollView>
+      ) : q.trim() ? (
         <>
           <RowScroll style={{ flexGrow: 0, marginTop: 8, borderBottomWidth: 0.5, borderBottomColor: colors.line }} contentContainerStyle={{ paddingHorizontal: 12, gap: 20, flexDirection: dir }}>
             {tabs.map(([k, label]) => (
@@ -134,7 +174,7 @@ export default function WaveSearch() {
               {tab === 'tags' ? (found?.tags || []).map(tagRow) : null}
             </View>
             {nothing && !sounds.length ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
-            {(tab === 'top' || tab === 'waves') && found?.waves.length ? <View style={{ marginTop: 10 }}><WaveTiles waves={found.waves} list="" width={width} /></View> : null}
+            {(tab === 'top' || tab === 'waves') && waves.length ? <View style={{ marginTop: 10 }}><WaveTiles waves={waves} list="" width={width} /></View> : null}
           </ScrollView>
         </>
       ) : (
@@ -142,7 +182,7 @@ export default function WaveSearch() {
           {history.length ? (
             <View style={{ paddingHorizontal: 16 }}>
               {history.map((h) => (
-                <Press key={h} onPress={() => setQ(h)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
+                <Press key={h} onPress={() => search(h)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
                   <Icon name="time-outline" size={18} color={colors.muted} />
                   <T size={15} numberOfLines={1} style={{ flex: 1 }}>{h}</T>
                   <Press onPress={() => keep(history.filter((x) => x !== h))} hitSlop={10}><Icon name="close" size={16} color={colors.muted} /></Press>
@@ -176,6 +216,7 @@ export default function WaveSearch() {
           {discover && !discover.tags.length && !explore.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
         </ScrollView>
       )}
+      <SearchFilters open={choosing} value={filters} onClose={() => setChoosing(false)} onChange={(f) => { setFilters(f); if (tab !== 'top') setTab('waves'); }} />
     </View>
   );
 }

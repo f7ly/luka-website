@@ -87,6 +87,13 @@ export function keptList(token: string | null | undefined, tab: string): Wave[] 
 export function noteWaveSeen(token: string | null | undefined, id: number) {
   quietly((d) => { if (db()) d.runSync('INSERT OR REPLACE INTO wave_seen (acc, wave_id, at) VALUES (?, ?, ?)', accOf(token), id, Date.now()); });
 }
+/** Which of these were watched on this phone. */
+export function seenOf(token: string | null | undefined, ids: number[]): Set<number> {
+  const d = db();
+  if (!d || !ids.length) return new Set();
+  const list = ids.slice(0, 400);
+  try { return new Set(d.getAllSync<{ wave_id: number }>(`SELECT wave_id FROM wave_seen WHERE acc = ? AND wave_id IN (${list.map(() => '?').join(',')})`, accOf(token), ...list).map((r) => Number(r.wave_id))); } catch { return new Set(); }
+}
 /** Someone's waves the phone has (their profile opens with these the first time). */
 export function wavesBy(token: string | null | undefined, kind: 'person' | 'artist', id: number): Wave[] {
   const d = db();
