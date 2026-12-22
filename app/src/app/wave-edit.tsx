@@ -8,6 +8,7 @@ import { useVideoPlayer } from 'expo-video';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptionHelp } from '../components/CaptionHelp';
+import { TagPeople, type Tagged } from '../components/TagPeople';
 import { CoverPicker } from '../components/CoverPicker';
 import { LocationPicker, Sheet, VisibilityChoices, toast } from '../components/WaveSheets';
 import { Icon, Press, T } from '../components/ui';
@@ -29,8 +30,9 @@ export default function WaveEdit() {
   const [visibility, setVisibility] = useState<Vis>('everyone');
   const [comments, setComments] = useState(true); const [downloads, setDownloads] = useState(true); const [ai, setAi] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more'>('');
+  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'people'>('');
   const [saving, setSaving] = useState(false);
+  const [tagged, setTagged] = useState<Tagged[]>([]); const [dropPoll, setDropPoll] = useState(false);
   const [reuse, setReuse] = useState(true);
   const [covering, setCovering] = useState(false);
   const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.muted = true; });
@@ -40,7 +42,7 @@ export default function WaveEdit() {
   useEffect(() => {
     if (!wave || filled.current) return;
     filled.current = true;
-    setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
+    setTagged(wave.people || []); setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
     setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai)); setReuse(wave.allowReuse !== false);
   }, [wave]);
 
@@ -52,7 +54,7 @@ export default function WaveEdit() {
     if (!wave || saving) return;
     setSaving(true);
     try {
-      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai };
+      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged.map((p) => p.id), ...(dropPoll ? { poll: null } : {}) };
       if (cover) {
         const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
         const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: await (await fetch(cover)).blob() });
@@ -60,7 +62,7 @@ export default function WaveEdit() {
         body.poster = slots.poster.path;
       }
       await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
-      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, ...(cover ? { poster: cover } : {}) });
+      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(cover ? { poster: cover } : {}) });
       router.back();
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };
@@ -109,8 +111,10 @@ export default function WaveEdit() {
           ))}
         </View>
         <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 6 }} />
+        {row('person-outline', t('tagPeople'), tagged.length > 1 ? t('taggedMany', { name: tagged[0].name, n: tagged.length - 1 }) : tagged[0]?.name || '', () => setSheet('people'))}
         {row('location-outline', t('location'), location, () => setSheet('location'))}
         {row(visIcon, visLabel, '', () => setSheet('visibility'))}
+        {wave.poll && !dropPoll ? row('stats-chart-outline', t('removePoll'), '', () => setDropPoll(true)) : null}
         {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
       </ScrollView>
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14 }}>
@@ -119,6 +123,9 @@ export default function WaveEdit() {
         </Press>
       </View>
       {wave.kind !== 'photo' ? <CoverPicker open={covering} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
+      <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
+        <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
+      </Sheet>
       <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
         <LocationPicker value={location} recent={[]} onPick={(v) => { setLocation(v); setSheet(''); }} />
       </Sheet>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { toast, ToastHost } from '../components/WaveSheets';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
@@ -21,6 +22,17 @@ export default function WaveTag() {
   const path = `/api/app/w/tag/${encodeURIComponent(name)}`;
   const [data, setData] = useState<{ count: number; waves: Wave[] } | null>(peek(path, account.token) || null);
   useEffect(() => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then(setData).catch(() => setData({ count: 0, waves: [] })); }, [path, account.token]);
+  const at = `/api/app/w/tags/${encodeURIComponent(name)}/follow`;
+  const [follow, setFollow] = useState<{ following: boolean; followers: number } | null>(peek(at, account.token) || null);
+  const [sort, setSort] = useState<'top' | 'new'>('top');
+  useEffect(() => { if (name) api<{ following: boolean; followers: number }>(at, { token: account.token }).then(setFollow).catch(() => {}); }, [at, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flip = () => {
+    if (!account.token) { router.push('/account'); return; }
+    const was = follow; const on = !follow?.following;
+    setFollow({ following: on, followers: Math.max(0, (follow?.followers || 0) + (on ? 1 : -1)) });
+    api(at, { method: on ? 'PUT' : 'DELETE', token: account.token }).then(() => { if (on) toast(t('tagFollowed')); }).catch((e: any) => { setFollow(was); toast(e?.message || t('somethingWrong')); });
+  };
+  const waves = sort === 'top' ? data?.waves || [] : [...(data?.waves || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 110 }}>
@@ -30,10 +42,18 @@ export default function WaveTag() {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <T weight="bold" size={22} numberOfLines={1}>#{name}</T>
-            <T muted size={13}>{short(data?.count || 0)} {t('wavesWord')}</T>
+            <T muted size={13}>{short(data?.count || 0)} {t('wavesWord')}{follow?.followers ? ' · ' + t('tagFollowers', { n: short(follow.followers) }) : ''}</T>
           </View>
+          <Press onPress={flip} haptic style={{ paddingHorizontal: 18, height: 38, borderRadius: 8, backgroundColor: follow?.following ? colors.raised : '#fe2c55', justifyContent: 'center' }}>
+            <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : '#fff' }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
+          </Press>
         </View>
-        {data?.waves.length ? <WaveTiles waves={data.waves} list={`tag:${name}`} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
+        {(data?.waves.length || 0) > 2 ? (
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 10 }}>
+            {(['top', 'new'] as const).map((k) => <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: sort === k ? colors.bg : colors.text }}>{t(k === 'top' ? 'sortPopular' : 'sortLatest')}</T></Press>)}
+          </View>
+        ) : null}
+        {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
@@ -41,6 +61,7 @@ export default function WaveTag() {
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>
         </Press>
       </View>
+      <ToastHost />
     </View>
   );
 }

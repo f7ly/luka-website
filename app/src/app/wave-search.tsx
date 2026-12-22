@@ -2,9 +2,10 @@
 // Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Accounts,
 // Sounds, Hashtags and Waves, with filters (order, date, not watched yet).
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '../lib/storage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Animated from 'react-native-reanimated';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -18,6 +19,7 @@ import { searchWavesLocal, seenOf } from '../lib/wavesDb';
 import { SearchFilters, type Filters } from '../components/SearchFilters';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
+import { arrive } from '../lib/motion';
 import { short, type Wave } from '../lib/waves';
 
 type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following?: boolean };
@@ -51,6 +53,13 @@ export default function WaveSearch() {
   const searched = useRef(new Map<string, Found>());
   const [found, setFound] = useState<Found | null>(null);
   const [discover, setDiscover] = useState<Discover | null>(peek<Discover>('/api/app/w/discover', account.token) || null);
+  // What people are on about right now, and the hashtags you follow.
+  const [hot, setHot] = useState<{ tag: string; hot: boolean }[]>(peek<{ words: { tag: string; hot: boolean }[] }>('/api/app/w/trending', account.token)?.words || []);
+  const [mine, setMine] = useState<string[]>(peek<{ tags: string[] }>('/api/app/w/tags/following', account.token)?.tags || []);
+  useFocusEffect(useCallback(() => {
+    api<{ words: { tag: string; hot: boolean }[] }>('/api/app/w/trending', { token: account.token }).then((r) => setHot(r.words)).catch(() => {});
+    if (account.token) api<{ tags: string[] }>('/api/app/w/tags/following', { token: account.token }).then((r) => setMine(r.tags)).catch(() => {});
+  }, [account.token]));
   useEffect(() => { api<Discover>('/api/app/w/discover', { token: account.token }).then(setDiscover).catch(() => {}); }, [account.token]);
   useEffect(() => {
     const n = q.trim();
@@ -189,6 +198,28 @@ export default function WaveSearch() {
                 </Press>
               ))}
               {history.length > 2 ? <Press onPress={() => keep([])} style={{ alignSelf: 'center', paddingVertical: 6 }}><T muted weight="bold" size={13}>{t('clearAll')}</T></Press> : null}
+            </View>
+          ) : null}
+          {mine.length ? (
+            <View style={{ gap: 10 }}>
+              <T weight="bold" size={16} style={{ paddingHorizontal: 16 }}>{t('hashtagsYouFollow')}</T>
+              <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 8, flexDirection: dir }}>
+                {mine.map((g) => <Press key={g} onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g } })} style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>#{g}</T></Press>)}
+              </RowScroll>
+            </View>
+          ) : null}
+          {hot.length ? (
+            <View style={{ paddingHorizontal: 16, gap: 4 }}>
+              <T weight="bold" size={16} style={{ marginBottom: 4 }}>{t('hotSearches')}</T>
+              {hot.slice(0, 8).map((g, i) => (
+                <Animated.View key={g.tag} entering={arrive(i)}>
+                  <Press onPress={() => search('#' + g.tag)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 38 }}>
+                    <T weight="bold" size={15} style={{ width: 20, textAlign: 'center', color: i < 3 ? '#fe2c55' : colors.muted }}>{i + 1}</T>
+                    <T weight="medium" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{g.tag}</T>
+                    {g.hot ? <Icon name="flame" size={15} color="#fe2c55" /> : null}
+                  </Press>
+                </Animated.View>
+              ))}
             </View>
           ) : null}
           {(discover?.tags || []).map((g) => (

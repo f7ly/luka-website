@@ -8,7 +8,7 @@ import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, 
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Modal, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,7 +21,7 @@ import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
 import { RichText } from './RichText';
-import { MenuSheet, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
+import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
@@ -31,6 +31,9 @@ type C = {
   id: number; body: string; at: string; media?: Media | null; pinned?: boolean; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
+
+/** Arabic letters written different ways count as the same when searching. */
+const plain = (s: string) => s.toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 
 export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }: {
   wave: Wave | null; onClose: () => void;
@@ -54,6 +57,10 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   // Drawn a part at a time, like TikTok's pages of comments: the first 25, more as you near the end.
   const [shownCount, setShownCount] = useState(25);
   useEffect(() => { setShownCount(25); }, [wave?.id]);
+  // Top, newest, only the maker's, or with a photo or voice; and a search inside them.
+  const [sort, setSort] = useState<'top' | 'new' | 'creator' | 'media'>('top');
+  const [finding, setFinding] = useState<string | null>(null);
+  useEffect(() => { setSort('top'); setFinding(null); }, [wave?.id]);
   const nearEnd = (e: any) => {
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
     if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) setShownCount((n) => ((list?.length || 0) > n ? n + 25 : n));
@@ -162,6 +169,15 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker }); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
+  const looked = useMemo(() => {
+    let l = list || [];
+    if (sort === 'new') l = [...l].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    if (sort === 'creator') l = l.filter((c) => c.creator || (c.replies || []).some((r) => r.creator));
+    if (sort === 'media') l = l.filter((c) => c.media);
+    const n = plain(finding || '');
+    if (n) l = l.filter((c) => [c, ...(c.replies || [])].some((x) => plain(x.body + ' ' + x.person.name + ' ' + x.person.username).includes(n)));
+    return l;
+  }, [list, sort, finding]);
   const count = list ? total : wave?.comments || 0;
   const update = (fn: (c: C) => C) => setList((l) => (l || []).map((c) => ({ ...fn(c), replies: (c.replies || []).map(fn) })));
 
@@ -400,6 +416,26 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
         </View>
         </GestureDetector>
+        {(list?.length || 0) > 3 ? (
+          <View style={{ height: 40, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            {finding === null ? (
+              <>
+                <RowScroll style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: dir, gap: 8, flexGrow: 1 }}>
+                  {([['top', 'sortTopC'], ['new', 'sortNewC'], ...(list!.some((c) => c.creator || c.replies?.some((r) => r.creator)) ? [['creator', 'fromCreator']] : []), ...(list!.some((c) => c.media) ? [['media', 'withMediaC']] : [])] as [typeof sort, any][]).map(([k, label]) => (
+                    <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: sort === k ? colors.bg : colors.text }}>{t(label)}</T></Press>
+                  ))}
+                </RowScroll>
+                <Press onPress={() => setFinding('')} hitSlop={10} accessibilityLabel={t('searchComments')}><Icon name="search" size={20} /></Press>
+              </>
+            ) : (
+              <View style={{ flex: 1, height: 36, borderRadius: 8, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 10 }}>
+                <Icon name="search" size={15} color={colors.muted} />
+                <TextInput autoFocus value={finding} onChangeText={setFinding} placeholder={t('searchComments')} placeholderTextColor={colors.faint} style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 14, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+                <Press onPress={() => { setFinding(null); Keyboard.dismiss(); }} hitSlop={10}><Icon name="close-circle" size={17} color={colors.muted} /></Press>
+              </View>
+            )}
+          </View>
+        ) : null}
         <GestureDetector gesture={Gesture.Simultaneous(pullList, listGesture)}>
         <Animated.ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
@@ -407,7 +443,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
               <T muted size={13}>{t('startTheConversation')}</T>
             </View>
-          ) : list.slice(0, shownCount).map((c) => (
+          ) : !looked.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noneMatch')}</T> : looked.slice(0, shownCount).map((c) => (
             <View key={c.id}>
               {row(c)}
               {c.replies?.length ? (

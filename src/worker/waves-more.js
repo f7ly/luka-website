@@ -1,0 +1,206 @@
+// More of Waves: playlists on a profile (series of your waves), polls and tagged people on a wave, hashtags
+// you follow, and what people are searching for. Uses the helpers of app-waves.js (privacy, faces, limits).
+const MAX_SERIES = 60;
+
+/** What a new wave may carry: a poll (a question and two to four answers) and people tagged in it. */
+export async function carried(data, { text, num, db, me, settingsOf, blockedWith, nums }) {
+  const out = {};
+  const p = data.poll;
+  if (p && Array.isArray(p.options)) {
+    const options = p.options.map((o) => text(o, 30)).filter(Boolean).slice(0, 4);
+    if (options.length >= 2) out.poll = { question: text(p.question, 80), options, x: num(p.x, 0, 1, 0.5), y: num(p.y, 0, 1, 0.55) };
+  }
+  const asked = [...new Set((Array.isArray(data.people) ? data.people : []).map(Number).filter((x) => x && x !== me))].slice(0, 10);
+  if (asked.length) {
+    const [conf, blocked, theyFollow] = await Promise.all([settingsOf(asked), blockedWith(),
+      db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + asked.join(',') + ')').then((r) => new Set(nums(r, 'follower_id'))).catch(() => new Set())]);
+    // The same setting as mentions: everyone, people who follow you, or no one.
+    const ok = asked.filter((x) => !blocked.has(x) && conf(x).mentions !== 'none' && (conf(x).mentions !== 'followers' || theyFollow.has(x)));
+    if (ok.length) out.people = ok;
+  }
+  return out;
+}
+
+/** Added to waves as they go out: the poll with its votes, who's tagged, and the playlist each is in. */
+export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
+  const ids = rows.map((w) => Number(w.id));
+  if (!ids.length) return () => ({});
+  const polls = rows.filter((w) => w.poll?.options?.length).map((w) => Number(w.id));
+  const tagged = [...new Set(rows.flatMap((w) => (w.people || []).map(Number)))];
+  const [votes, items, face, blocked] = await Promise.all([
+    polls.length ? db.select('app_wave_votes', 'select=wave_id,account_id,option&wave_id=in.(' + polls.join(',') + ')&limit=20000').then((r) => r || []).catch(() => []) : [],
+    db.select('app_wave_playlist_items', 'select=playlist_id,wave_id,pos&wave_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
+    tagged.length ? faces(tagged) : () => null,
+    tagged.length ? blockedWith() : new Set(),
+  ]);
+  const listIds = nums(items, 'playlist_id');
+  const [lists, all] = listIds.length ? await Promise.all([
+    db.select('app_wave_playlists', 'select=id,name&id=in.(' + listIds.join(',') + ')').then((r) => r || []).catch(() => []),
+    db.select('app_wave_playlist_items', 'select=playlist_id,wave_id,pos&playlist_id=in.(' + listIds.join(',') + ')&order=pos.asc,added_at.asc&limit=3000').then((r) => r || []).catch(() => []),
+  ]) : [[], []];
+  // Only waves everyone can watch are counted (a hidden one isn't given away by the number).
+  const shown = all.length ? new Set(nums(await db.select('app_waves', 'select=id,visibility&status=eq.live&id=in.(' + nums(all, 'wave_id').join(',') + ')').then((r) => (r || []).filter((w) => !w.visibility || w.visibility === 'everyone')).catch(() => []), 'id')) : new Set();
+  const names = new Map(lists.map((l) => [Number(l.id), l.name]));
+  const order = new Map(); for (const x of all.filter((y) => shown.has(Number(y.wave_id)))) { const k = Number(x.playlist_id); if (!order.has(k)) order.set(k, []); order.get(k).push(Number(x.wave_id)); }
+  return (w) => {
+    const id = Number(w.id); const out = {};
+    if (w.poll?.options?.length) {
+      const mine = votes.find((v) => Number(v.wave_id) === id && Number(v.account_id) === me);
+      const counts = w.poll.options.map((_, i) => votes.filter((v) => Number(v.wave_id) === id && Number(v.option) === i).length);
+      // The numbers show to its maker, and to anyone once they've answered.
+      out.poll = { ...w.poll, voted: mine ? Number(mine.option) : null, results: mine || Number(w.account_id) === me ? counts : null, total: counts.reduce((a, b) => a + b, 0) };
+    }
+    const people = (w.people || []).map(Number).filter((x) => !blocked.has(x)).map((x) => face(x)).filter((p) => p && (p.name || p.username));
+    if (people.length) out.people = people.map((p) => ({ id: p.id, artistId: p.artistId, name: p.name, username: p.username, avatar: p.avatar, verified: p.verified }));
+    const item = items.find((x) => Number(x.wave_id) === id);
+    if (item && names.has(Number(item.playlist_id))) { const run = order.get(Number(item.playlist_id)) || []; if (run.includes(id)) out.series = { id: Number(item.playlist_id), name: names.get(Number(item.playlist_id)), at: run.indexOf(id) + 1, count: run.length }; }
+    return out;
+  };
+}
+
+/** Its own addresses; null when it's not one of them. */
+export async function handleWavesMore(h) {
+  const { path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, allowed } = h;
+  const signedOut = () => fail('Sign in first.', 401);
+
+  // ---------- Playlists: your waves in order, on your profile ----------
+  const card = async (lists) => {
+    const ids = nums(lists, 'id'); if (!ids.length) return [];
+    const items = (await db.select('app_wave_playlist_items', 'select=playlist_id,wave_id,pos&playlist_id=in.(' + ids.join(',') + ')&order=pos.asc,added_at.asc&limit=3000').catch(() => [])) || [];
+    const waves = nums(items, 'wave_id');
+    const rows = waves.length ? await visible((await db.select('app_waves', 'select=id,kind,account_id,artist_id,visibility,status,poster_path,video_path,views&' + live + '&id=in.(' + waves.join(',') + ')').catch(() => [])) || []) : [];
+    const W = new Map(rows.map((w) => [Number(w.id), w]));
+    return lists.map((l) => {
+      const own = items.filter((x) => Number(x.playlist_id) === Number(l.id)).map((x) => W.get(Number(x.wave_id))).filter(Boolean);
+      return { id: Number(l.id), name: l.name, count: own.length, views: own.reduce((n, w) => n + (Number(w.views) || 0), 0), cover: own[0] ? publicFile(own[0].poster_path || (own[0].kind === 'photo' ? own[0].video_path : '')) : '' };
+    });
+  };
+  const ofX = path.match(/^\/api\/app\/w\/playlists\/of\/(person|artist)\/(\d+)$/);
+  if (ofX && method === 'GET') {
+    const id = Number(ofX[2]);
+    const lists = (await db.select('app_wave_playlists', 'select=id,name,account_id&' + (ofX[1] === 'artist' ? 'artist_id=eq.' + id : 'account_id=eq.' + id + '&artist_id=is.null') + '&order=updated_at.desc&limit=50').catch(() => [])) || [];
+    const mine = Boolean(me && lists.some((l) => Number(l.account_id) === me));
+    if (!mine && lists.length && (await blockedWith()).has(Number(lists[0].account_id))) return reply({ playlists: [] });
+    const out = await card(lists);
+    return reply({ playlists: mine ? out : out.filter((l) => l.count) });
+  }
+  if (path === '/api/app/w/playlists' && method === 'POST') {
+    if (!me) return signedOut();
+    const data = await body(request); const name = text(data.name, 40);
+    if (!name) return fail('Give it a name.');
+    if ((await db.count('app_wave_playlists', 'select=id&account_id=eq.' + me).catch(() => 0)) >= 50) return fail('You have a lot of playlists. Remove one first.');
+    let artistId = null;
+    if (data.asArtist) artistId = Number(((await db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0&limit=1').catch(() => [])) || [])[0]?.id) || null;
+    const rows = await db.insert('app_wave_playlists', { account_id: me, artist_id: artistId, name });
+    const l = Array.isArray(rows) ? rows[0] : rows;
+    await put(Number(l.id), data.waves);
+    return reply({ playlist: (await card([l]))[0] });
+  }
+  // Sets a playlist's waves, in this order. A wave is in one playlist at a time (like TikTok).
+  async function put(id, waves) {
+    const asked = [...new Set((Array.isArray(waves) ? waves : []).map(Number).filter(Boolean))].slice(0, MAX_SERIES);
+    const own = asked.length ? nums(await db.select('app_waves', 'select=id&account_id=eq.' + me + '&status=neq.removed&id=in.(' + asked.join(',') + ')').catch(() => []), 'id') : [];
+    const mine = new Set(own); const list = asked.filter((x) => mine.has(x));
+    await db.remove('app_wave_playlist_items', 'playlist_id=eq.' + id, { returning: false });
+    if (list.length) {
+      await db.remove('app_wave_playlist_items', 'wave_id=in.(' + list.join(',') + ')', { returning: false });
+      await db.insert('app_wave_playlist_items', list.map((wave_id, pos) => ({ playlist_id: id, wave_id, pos })), { returning: false });
+    }
+    await db.update('app_wave_playlists', 'id=eq.' + id, { updated_at: new Date().toISOString() }, { returning: false }).catch(() => {});
+  }
+  const listX = path.match(/^\/api\/app\/w\/playlists\/(\d+)$/);
+  if (listX) {
+    const id = Number(listX[1]);
+    const l = ((await db.select('app_wave_playlists', 'select=id,account_id,artist_id,name&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const own = Boolean(l && me && Number(l.account_id) === me);
+    if (!l || (!own && (await blockedWith()).has(Number(l.account_id)))) return fail('This playlist is gone.', 404);
+    if (method === 'GET') {
+      const ids = ((await db.select('app_wave_playlist_items', 'select=wave_id&playlist_id=eq.' + id + '&order=pos.asc,added_at.asc&limit=' + MAX_SERIES).catch(() => [])) || []).map((r) => Number(r.wave_id));
+      const at = new Map(ids.map((x, i) => [x, i]));
+      const rows = ids.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
+      const waves = await shape((await visible(rows)).sort((a, b) => at.get(Number(a.id)) - at.get(Number(b.id))));
+      const who = (await faces([l.account_id]))(l.account_id);
+      return reply({ playlist: { id, name: l.name, mine: own, author: who }, waves });
+    }
+    if (!own) return fail('Not yours.', 403);
+    if (method === 'PATCH') {
+      const data = await body(request);
+      if (data.name !== undefined) { const name = text(data.name, 40); if (!name) return fail('Give it a name.'); await db.update('app_wave_playlists', 'id=eq.' + id, { name }, { returning: false }); }
+      if (Array.isArray(data.waves)) await put(id, data.waves);
+      return reply({ ok: true });
+    }
+    if (method === 'DELETE') { await db.remove('app_wave_playlists', 'id=eq.' + id, { returning: false }); return reply({ ok: true }); }
+  }
+
+  // ---------- Polls ----------
+  const voteX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/vote$/);
+  if (voteX && method === 'POST') {
+    if (!me) return signedOut();
+    const id = Number(voteX[1]); const data = await body(request); const option = Number(data.option);
+    if (!(await canSee(id))) return fail('This wave is gone.', 404);
+    const w = ((await db.select('app_waves', 'select=poll&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (!w?.poll?.options || !Number.isInteger(option) || option < 0 || option >= w.poll.options.length) return fail('That answer isn’t there.');
+    await db.upsert('app_wave_votes', [{ wave_id: id, account_id: me, option }], { onConflict: 'wave_id,account_id', returning: false });
+    const votes = (await db.select('app_wave_votes', 'select=option&wave_id=eq.' + id + '&limit=20000').catch(() => [])) || [];
+    const results = w.poll.options.map((_, i) => votes.filter((v) => Number(v.option) === i).length);
+    return reply({ voted: option, results, total: votes.length });
+  }
+
+  // ---------- Tagged people: take yourself off a wave ----------
+  const untagX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/tagged$/);
+  if (untagX && method === 'DELETE') {
+    if (!me) return signedOut();
+    const id = Number(untagX[1]);
+    const w = ((await db.select('app_waves', 'select=people&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    if (w?.people?.map(Number).includes(me)) { const left = w.people.map(Number).filter((x) => x !== me); await db.update('app_waves', 'id=eq.' + id, { people: left.length ? left : null }, { returning: false }); }
+    return reply({ ok: true });
+  }
+
+  // Waves someone is tagged in, for their profile.
+  const inX = path.match(/^\/api\/app\/w\/tagged\/(\d+)$/);
+  if (inX && method === 'GET') {
+    const id = Number(inX[1]);
+    if (id !== me) {
+      if ((await blockedWith()).has(id)) return reply({ waves: [] });
+      if ((await settingsOf([id]))(id).private && !(me && (await myFollows()).people.has(id))) return reply({ waves: [] });
+    }
+    const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&people=cs.{' + id + '}&order=created_at.desc&limit=90').catch(() => [])) || [];
+    return reply({ waves: await shape(await visible(rows)) });
+  }
+
+  // ---------- Hashtags you follow ----------
+  if (path === '/api/app/w/tags/following' && method === 'GET') {
+    if (!me) return signedOut();
+    const rows = (await db.select('app_tag_follows', 'select=tag,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    return reply({ tags: rows.map((r) => r.tag) });
+  }
+  const tagX = path.match(/^\/api\/app\/w\/tags\/([^/]{1,200})\/follow$/);
+  if (tagX && ['GET', 'PUT', 'DELETE'].includes(method)) {
+    let tag = ''; try { tag = text(decodeURIComponent(tagX[1]), 40).replace(/^#/, '').toLowerCase(); } catch { /* not a tag */ }
+    if (!/^[\p{L}\p{N}_]+$/u.test(tag)) return fail('That isn’t a hashtag.');
+    if (method === 'GET') {
+      const [mine, followers] = await Promise.all([me ? db.select('app_tag_follows', 'select=tag&account_id=eq.' + me + '&tag=eq.' + encodeURIComponent(tag) + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : false, db.count('app_tag_follows', 'select=tag&tag=eq.' + encodeURIComponent(tag)).catch(() => 0)]);
+      return reply({ following: mine, followers: Number(followers) || 0 });
+    }
+    if (!me) return signedOut();
+    if (method === 'PUT') {
+      if ((await db.count('app_tag_follows', 'select=tag&account_id=eq.' + me).catch(() => 0)) >= 200) return fail('You follow a lot of hashtags. Unfollow one first.');
+      await db.upsert('app_tag_follows', [{ account_id: me, tag }], { onConflict: 'account_id,tag', returning: false });
+    } else await db.remove('app_tag_follows', 'account_id=eq.' + me + '&tag=eq.' + encodeURIComponent(tag), { returning: false });
+    return reply({ ok: true });
+  }
+
+  // ---------- What to search for: hashtags and sounds rising this week, and people many watch ----------
+  if (path === '/api/app/w/trending' && method === 'GET') {
+    const rows = await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,tags,location,views,likes,created_at&' + live + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);
+    const now = Date.now(); const say = new Map(); const by = new Map();
+    for (const w of rows) {
+      const heat = (Math.log1p(Number(w.views) || 0) + Math.log1p(Number(w.likes) || 0) * 2 + 1) * Math.pow(0.5, (now - Date.parse(w.created_at)) / 864e5 / 4);
+      for (const t of new Set(w.tags || [])) { say.set(t, (say.get(t) || 0) + heat); if (!by.has(t)) by.set(t, new Set()); by.get(t).add(Number(w.account_id)); }
+    }
+    // One person using a hashtag again and again doesn't make it a trend.
+    const words = [...say].map(([t, v]) => [t, v * Math.min(2, 0.6 + by.get(t).size * 0.4)]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, v], i) => ({ tag, hot: i < 3 && v > 2 }));
+    return reply({ words });
+  }
+  return null;
+}

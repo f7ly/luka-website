@@ -15,6 +15,14 @@ export type Wave = {
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
   overlays?: Overlay[];
+  /** A question on it (numbers come once you've answered). */
+  poll?: { question: string; options: string[]; x: number; y: number; voted: number | null; results: number[] | null; total: number } | null;
+  /** People tagged in it. */
+  people?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  /** The playlist it's in, and where. */
+  series?: { id: number; name: string; at: number; count: number };
+  /** Why For You showed it (follow, tag:…, sound, …). */
+  why?: string[];
   /** People you follow who reposted it. */
   repostedBy?: { id: number; artistId?: number; name: string; avatar: string }[];
   /** The comment it answers. */

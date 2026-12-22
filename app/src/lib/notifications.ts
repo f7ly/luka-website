@@ -27,7 +27,7 @@ export function alertKind(a: Alert): AlertKind {
   if (a.ticket_id) return 'support';
   if (link.startsWith('/wave-settings')) return 'security';
   if (link.startsWith('/chat')) return 'messages';
-  if (a.title === 'You were mentioned') return 'mentions';
+  if ((a.title === 'You were mentioned' || a.title === 'You were tagged')) return 'mentions';
   if (/👤/.test(a.body)) return 'followers';
   if (link.startsWith('/wave?') && /❤️|🔁/.test(a.body)) return 'likes';
   if (link.startsWith('/wave?') && /comment|reply/i.test(a.title)) return 'comments';

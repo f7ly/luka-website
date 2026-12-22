@@ -22,6 +22,10 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
 import { onNow, WaveOverlays } from './WaveOverlays';
 import { Backdrop, FilterTint, fitFor } from './WaveLook';
+import { Placed } from './StoryLayers';
+import { WavePoll } from './WavePoll';
+import { TaggedPill } from './TagPeople';
+import { SeriesBar } from './WavePlaylists';
 import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
@@ -303,6 +307,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {clear || fast ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
       {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
+      {wave.poll ? <Placed x={wave.poll.x} y={wave.poll.y} w={width} h={height}><WavePoll wave={wave} width={Math.min(260, width * 0.66)} /></Placed> : null}
       {/* A soft shade under the text so it reads on bright videos. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
 
@@ -349,8 +354,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         </Press>
         {wave.title ? <T weight="bold" size={15} style={{ color: '#fff' }} numberOfLines={2}>{wave.title}</T> : null}
         {wave.caption ? <Caption text={wave.caption} onMore={openPost} /> : null}
-        {wave.location || wave.ai ? (
+        {wave.location || wave.ai || wave.people?.length ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap' }}>
+            <TaggedPill wave={wave} />
             {wave.location ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)' }}>
                 <Icon name="location" size={12} color="#fff" /><T weight="bold" size={12} style={{ color: '#fff' }} numberOfLines={1}>{wave.location}</T>
@@ -375,6 +381,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>
           </Press>
         ) : null}
+        {wave.series ? <SeriesBar series={wave.series} /> : null}
         {/* Your own wave, like TikTok: how many watched it, and its privacy settings at hand. */}
         {wave.mine ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4 }}>
