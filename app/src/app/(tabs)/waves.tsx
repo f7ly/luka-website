@@ -19,7 +19,13 @@ import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useBadge, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { onLive } from '../../lib/live';
-import { startWave } from '../../lib/waveDraft';
+import { MenuSheet } from '../../components/WaveSheets';
+import { handOverDraft, noteUnsaved, startWave, takeUnsaved, type Draft } from '../../lib/waveDraft';
+import { loadOffline, offlineWaves, useOffline } from '../../lib/offlineWaves';
+import { handWaves } from '../../lib/waves';
+
+// Asked once each time the app opens: the wave that was being made when it closed.
+let askedUnsaved = false;
 
 type Tab = FeedTab;
 const ORDER: Tab[] = ['following', 'friends', 'foryou'];
@@ -42,6 +48,10 @@ export default function WavesTab() {
   const [loading, setLoading] = useState(false);
   const [focused, setFocused] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
+  const [unsaved, setUnsaved] = useState<Draft | null>(null);
+  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); }, [account.token]);
+  const away = useOffline();
+  useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);
   const wasPlaying = useRef(false);
 
@@ -144,12 +154,19 @@ export default function WavesTab() {
             <Press onPress={() => (needSignIn ? router.push('/account') : startWave(router.push))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
             </Press>
+            {tab === 'foryou' && away.list.length ? (
+              <Press onPress={() => { const l = offlineWaves(); router.push({ pathname: '/wave', params: { id: String(l[0].id), list: 'hand:' + handWaves(l) } }); }} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('offlineWaves')} · {away.list.length}</T></Press>
+            ) : null}
             {tab !== 'foryou' && !needSignIn && account.token ? <SuggestedPeople dark onFollowed={() => load(tab)} /> : null}
           </View>
         } />
       </Animated.View>
       </GestureDetector>
       <UploadCard top={top + 46} />
+      <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
+        { icon: 'play-forward-outline', label: t('carryOn'), onPress: () => { handOverDraft(unsaved); router.push('/wave-post'); } },
+        { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => noteUnsaved(null) },
+      ] : []} />
       {/* Clear display hides the top bar too. */}
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top, left: 0, right: 0, height: 40, display: clear ? 'none' : 'flex' }, bar]}>
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 94, right: 94, top: 0, flexDirection: 'row', justifyContent: 'center', gap: 13 }}>

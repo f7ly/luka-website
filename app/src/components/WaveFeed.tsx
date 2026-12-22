@@ -341,6 +341,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             <T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{wave.repostedBy.length > 1 ? t('repostedMany', { name: wave.repostedBy[0].name, n: wave.repostedBy.length - 1 }) : t('repostedOne', { name: wave.repostedBy[0].name })}</T>
           </Press>
         ) : null}
+        {/* What someone you follow said when they reposted it. */}
+        {wave.repostedBy?.find((p) => p.note) ? ((p) => (
+          <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: rtl ? 'row-reverse' : 'row', gap: 7, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+            <Avatar name={p.name} uri={p.avatar || undefined} size={22} /><T weight="medium" size={13} numberOfLines={2} style={{ color: '#fff', flexShrink: 1 }}>{p.note}</T>
+          </View>
+        ))(wave.repostedBy.find((p) => p.note)!) : null}
         <Press onPress={openAuthor} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
           <T weight="bold" size={16} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.author.name}</T>
           {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}

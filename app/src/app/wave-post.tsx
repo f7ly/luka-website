@@ -35,7 +35,7 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { cameraReady, noteUnsaved, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
@@ -238,6 +238,10 @@ export default function WavePost() {
     title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, savedAt: '',
   });
   const [leaving, setLeaving] = useState(false);
+  // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
+  const now = useRef(draftNow); now.current = draftNow;
+  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { setTimeout(() => noteUnsaved(null), 50); }, []);
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
     await saveDraft(draftNow());

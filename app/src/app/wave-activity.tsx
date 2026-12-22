@@ -65,7 +65,7 @@ export default function WaveActivity() {
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('activity')}</T>
-        <View style={{ width: 44 }} />
+        <GlassIcon icon="chatbubbles-outline" onPress={() => router.push('/wave-comments-inbox' as any)} label={t('commentsInbox')} />
       </View>
       <RowScroll style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8, flexDirection: dir }}>
         {filters.map(([k, label]) => (

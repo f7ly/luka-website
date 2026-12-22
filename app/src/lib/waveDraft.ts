@@ -71,6 +71,20 @@ export async function saveDraft(d: Draft) {
   const list = (await listDrafts()).filter((x) => x.id !== d.id);
   await AsyncStorage.setItem(KEY, JSON.stringify([{ ...d, media, savedAt: new Date().toISOString() }, ...list].slice(0, 30)));
 }
+// The wave being made right now, written down as it changes: if the app closes by itself, it can be carried on.
+const UNSAVED = 'luka.waveUnsaved';
+export const noteUnsaved = (d: Draft | null) => (d ? AsyncStorage.setItem(UNSAVED, JSON.stringify({ ...d, savedAt: new Date().toISOString() })) : AsyncStorage.removeItem(UNSAVED)).catch(() => {});
+/** The one left behind in the last day, if its files are still on the phone. */
+export async function takeUnsaved(): Promise<Draft | null> {
+  try {
+    const d: Draft | null = JSON.parse((await AsyncStorage.getItem(UNSAVED)) || 'null');
+    await AsyncStorage.removeItem(UNSAVED);
+    if (!d?.media?.length || Date.now() - Date.parse(d.savedAt) > 864e5) return null;
+    const FS = require('expo-file-system/legacy');
+    for (const m of d.media) if (/^file:/.test(m.uri) && !(await FS.getInfoAsync(m.uri)).exists) return null;
+    return d;
+  } catch { return null; }
+}
 export async function removeDraft(id: string) {
   const list = await listDrafts();
   const gone = list.find((x) => x.id === id);

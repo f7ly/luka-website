@@ -7,16 +7,18 @@ import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, Share, Switch, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { arrive } from '../lib/motion';
+import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
 import { downloadWave, patchWave, reportShare, setViewing, stashWave, toggle, useViewing, type Wave } from '../lib/waves';
+import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
 import { Avatar, Icon, Press, T } from './ui';
@@ -24,16 +26,18 @@ import { Avatar, Icon, Press, T } from './ui';
 type Person = { id: number; name: string; username?: string; avatar?: string };
 
 export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onClose: () => void; onRemoved?: (id: number) => void }) {
-  const { t, colors, rtl } = useSettings();
+  const { t, colors, rtl, font } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const viewing = useViewing();
   const [shown, setShown] = useState(false);
-  const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why'>('main');
+  const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why' | 'less' | 'note'>('main');
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
   const [people, setPeople] = useState<Person[]>([]);
   const [sent, setSent] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState('');
+  const catalog = useCatalog();
   const [sorting, setSorting] = useState<Wave | null>(null);
   const y = useSharedValue(600);
   useEffect(() => {
@@ -100,11 +104,11 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
     ] as [any, string, () => void][] : [
-      ['repeat-outline', wave.reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !wave.reposted; patchWave(wave.id, { reposted: on }); toggle(wave.id, 'repost', on, account.token); close(); })],
+      ['repeat-outline', wave.reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !wave.reposted; patchWave(wave.id, { reposted: on }); toggle(wave.id, 'repost', on, account.token); if (on) { setNote(''); setView('note'); } else close(); })],
       [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
       ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
       ...(wave.why?.length ? [['help-circle-outline', t('whyThisWave'), () => setView('why')] as [any, string, () => void]] : []),
-      ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); dropWave(wave.id); close(); onRemoved?.(wave.id); })],
+      ['heart-dislike-outline', t('notInterested'), need(() => setView('less'))],
     ] as [any, string, () => void][]),
     ...(wave.kind !== 'photo' ? [['speedometer-outline', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
     ['play-skip-forward-outline', viewing.auto ? t('autoScrollOff') : t('autoScroll'), () => { setViewing({ auto: !viewing.auto }); close(); }],
@@ -136,10 +140,18 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       <T size={11} numberOfLines={2} style={{ textAlign: 'center', color: !solid && color ? color : colors.text }}>{label}</T>
     </Press>
   );
+  // Not interested: this wave, or everything like it from now on (its maker, sound or a hashtag).
+  const less = (kind?: 'person' | 'sound' | 'tag', key = '', label = '') => {
+    toggle(wave.id, 'not-interested', true, account.token); dropWave(wave.id);
+    if (kind) api('/api/app/w/less', { method: 'PUT', body: { kind, key, label }, token: account.token }).catch(() => {});
+    close(); onRemoved?.(wave.id); setTimeout(() => toast(t('lessDone')), 300);
+  };
+  const song = wave.trackId ? catalog.byId(wave.trackId) : undefined;
+  const sendNote = () => { const v = note.trim(); if (v) api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', body: { note: v }, token: account.token }).catch(() => {}); close(); };
   const reason = (w: string): [any, string] => {
     const [k, ...rest] = w.split(':'); const tag = rest.join(':'); const name = wave.author.name;
     return ({ follow: ['person-outline', t('whyFollow', { name })], tag: ['pricetag-outline', t('whyTag', { tag })], reposted: ['repeat-outline', t('whyReposted')], person: ['heart-outline', t('whyPerson', { name })], sound: ['musical-notes-outline', t('whySound')], topic: ['pricetag-outline', t('whyTopic', { tag })],
-      alike: ['people-outline', t('whyAlike')], rising: ['trending-up-outline', t('whyRising')], new: ['sparkles-outline', t('whyNew')] } as Record<string, [any, string]>)[k] || ['flame-outline', t('whyPopular')];
+      searched: ['search-outline', t('whySearched', { q: tag })], alike: ['people-outline', t('whyAlike')], rising: ['trending-up-outline', t('whyRising')], new: ['sparkles-outline', t('whyNew')] } as Record<string, [any, string]>)[k] || ['flame-outline', t('whyPopular')];
   };
   const header = (title: string, back = true) => (
     <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, marginBottom: 8 }}>
@@ -180,6 +192,24 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
                 <T size={15}>{label}</T><Icon name="chevron-forward" flip size={16} color={colors.muted} />
               </Press>
             ))}
+          </View>
+        ) : view === 'less' ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            {header(t('notInterested'))}
+            {([['eye-off-outline', t('lessWave'), () => less()], ['person-remove-outline', t('lessPerson', { name: wave.author.name }), () => less('person', wave.author.artistId ? 'a' + wave.author.artistId : 'p' + wave.author.id, wave.author.name)],
+              ...(song ? [['musical-notes-outline', t('lessSound'), () => less('sound', String(song.id), song.title)]] : []),
+              ...(wave.tags || []).slice(0, 3).map((x) => ['pricetag-outline', t('lessTag', { tag: x }), () => less('tag', x, x)])] as [any, string, () => void][]).map(([icon, label, go], i) => (
+              <Animated.View key={label} entering={arrive(i)}><Press onPress={go} style={{ flexDirection: dir, alignItems: 'center', gap: 14, minHeight: 50 }}><Icon name={icon} size={21} /><T weight="medium" size={15} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{label}</T></Press></Animated.View>
+            ))}
+          </View>
+        ) : view === 'note' ? (
+          <View style={{ paddingHorizontal: 16, gap: 10 }}>
+            {header(t('repostedToast'), false)}
+            <TextInput autoFocus value={note} onChangeText={setNote} maxLength={80} placeholder={t('repostNote')} placeholderTextColor={colors.faint} onSubmitEditing={sendNote} returnKeyType="send"
+              style={{ height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+            <T muted size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('repostNoteHint')}</T>
+            <Press onPress={sendNote} style={{ height: 46, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ color: '#fff' }}>{t('done')}</T></Press>
+            <KeyboardSpace />
           </View>
         ) : view === 'why' ? (
           <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
