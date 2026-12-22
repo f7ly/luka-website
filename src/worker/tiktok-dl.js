@@ -133,6 +133,30 @@ async function fromWeb(id, why) {
 }
 
 // Second source when TikTok's page doesn't answer this server.
+// The same answer, when the visitor's own browser asked for it: the free limit there is per address, and Cloudflare's
+// addresses are shared, so asking from here is usually refused. Links to anything but the known file servers are dropped.
+function fromVisitor(id, raw, why) {
+  let m = null;
+  try { m = JSON.parse(raw); } catch { return null; }
+  if (!m || typeof m !== 'object') return null;
+  const link = (u) => {
+    if (typeof u !== 'string' || !u) return '';
+    try { const x = new URL(u, 'https://www.tikwm.com'); return x.protocol === 'https:' && FILE_HOSTS.test(x.hostname) ? x.toString() : ''; } catch { return ''; }
+  };
+  const text = (t, n) => (typeof t === 'string' ? t.slice(0, n) : '');
+  const copies = [];
+  for (const [name, u, size] of [['full', m.full, m.fullSize], ['hd', m.hd, m.hdSize], ['play', m.play, m.playSize]]) {
+    const x = link(u);
+    if (x) copies.push({ url: x, alt: [x], w: 0, h: 0, bitrate: 0, size: Number(size) || 0, codec: '', name });
+  }
+  why.push('visitor: ' + (copies.map((c) => c.name).join('+') || 'no copies') + (m.note ? ' (' + text(m.note, 120) + ')' : ''));
+  return {
+    id, desc: text(m.desc, 300), author: text(m.author, 60), authorName: text(m.authorName, 80), cover: link(m.cover), seconds: Number(m.seconds) || 0,
+    copies, images: (Array.isArray(m.images) ? m.images : []).slice(0, 35).map(link).filter(Boolean).map((u) => ({ url: u, w: 0, h: 0 })),
+    music: link(m.music) ? { url: link(m.music), title: text(m.musicTitle, 120) } : null, cookie: '', referer: ''
+  };
+}
+
 async function fromBackup(id, why) {
   const res = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@i/video/' + id), { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   why.push('backup ' + res.status);
@@ -242,11 +266,13 @@ export async function handleTikTok(request, env, url) {
   try { id = await resolve(link); } catch (e) { id = null; }
   if (!id) return fail('link', 200, 'no id from ' + link.hostname);
   const why = [];
+  const given = url.searchParams.get('more');
+  const more = given && given.length < 12000 ? fromVisitor(id, given, why) : null;
   // Both sources at once: TikTok's page lists the copies it plays, the second one often has a fuller file.
   const [web, [extra, full]] = await Promise.all([
     fromWeb(id, why).catch((e) => { why.push('web error ' + (e && e.message)); return null; }),
-    fromBackup(id, why).catch((e) => { why.push('backup error ' + (e && e.message)); return null; }).then(async (x) => [x,
-      x && x.images.length ? null : await fromFull(id, why, env.DL_STEP).catch((e) => { why.push('full error ' + (e && e.message)); return null; })])
+    more && (more.copies.length || more.images.length) ? [more, null] : fromBackup(id, why).catch((e) => { why.push('backup error ' + (e && e.message)); return null; }).then(async (x) => [x,
+      (x && x.images.length) || /limit/i.test(why.join(' ')) ? null : await fromFull(id, why, env.DL_STEP).catch((e) => { why.push('full error ' + (e && e.message)); return null; })])
   ]);
   for (const c of [web, extra]) if (c) for (const x of c.copies) { x.cookie = c.cookie; x.referer = c.referer; }
   const has = (c) => c && (c.copies.length || c.images.length);
@@ -263,7 +289,7 @@ export async function handleTikTok(request, env, url) {
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
   const tok = (u, name, type, from = clip) => sign(env, { u, c: from.cookie, r: from.referer, n: name, t: type });
   const result = {
-    ok: true, id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
+    ok: true, why, picked: top ? top.name : '', id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
     cover: clip.cover ? await tok(clip.cover, base + '.jpg', 'image/jpeg') : '',
     seconds: clip.seconds,
     video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4', top) } : null,

@@ -538,6 +538,40 @@
       }
       $('again').addEventListener('click', () => { reset(); $('link').focus(); });
 
+      // The full copy is asked for from here, not from the site's server: the free limit is per address, and the server's
+      // address is shared with many other sites. Whatever comes back is only a set of links; the server checks and compares them.
+      const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      async function ask(link) {
+        const api = 'https://www.tikwm.com/api/', until = Date.now() + 22000;
+        const get = async (u, body) => {
+          const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
+          try { return await (await fetch(u, { method: body ? 'POST' : 'GET', body, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })).json(); }
+          catch (e) { return { code: -9, msg: 'browser: ' + (e && e.name) }; } finally { clearTimeout(t); }
+        };
+        let q = await get(api + '?hd=1&url=' + encodeURIComponent(link));
+        if (q.code !== 0 && q.code !== -9 && !/day/i.test(q.msg || '')) { await nap(1300); q = await get(api + '?hd=1&url=' + encodeURIComponent(link)); }
+        const d = q.code === 0 && q.data, m = d ? {
+          hd: d.hdplay, hdSize: d.hd_size, play: d.play, playSize: d.size, seconds: d.duration, desc: (d.title || '').slice(0, 300), author: d.author && d.author.unique_id, authorName: d.author && d.author.nickname,
+          cover: d.origin_cover || d.cover, music: d.music, musicTitle: d.music_info && d.music_info.title, images: d.images
+        } : { note: q.msg };
+        if (m.images && m.images.length) return m;
+        if (q.code === -9 || /day/i.test(q.msg || '')) return m;
+        let task = '';
+        for (let i = 0; i < 2 && !task; i++) {
+          await nap(1200);
+          const s = await get(api + 'video/task/submit', new URLSearchParams({ web: '1', url: link }));
+          task = (s.code === 0 && s.data && s.data.task_id) || ''; if (!task) m.note = 'submit: ' + s.msg;
+        }
+        while (task && Date.now() < until) {
+          await nap(1200);
+          const s = await get(api + 'video/task/result?task_id=' + encodeURIComponent(task)), x = s.code === 0 && s.data;
+          if (x && x.status === 3) { m.note = 'no fuller copy'; break; }
+          if (x && x.status === 2) { if (x.detail) { m.full = x.detail.play_url; m.fullSize = x.detail.size; } break; }
+        }
+        if (task && !m.full && !m.note) m.note = 'full: too slow';
+        return m;
+      }
+
       async function go() {
         if (busy) return;
         const link = $('link').value.trim();
@@ -550,15 +584,19 @@
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {
-          const r = await fetch('/api/dl/' + (snap ? 'snap' : 'tiktok') + '?url=' + encodeURIComponent(link));
+          const more = await ask(link);
+          const r = await fetch('/api/dl/tiktok?url=' + encodeURIComponent(link) + (more ? '&more=' + encodeURIComponent(JSON.stringify(more)) : ''));
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
+        const check = /[?&]debug/.test(location.search) && j ? msg(JSON.stringify({ ok: j.ok, code: j.code, picked: j.picked, w: j.video && j.video.w, h: j.video && j.video.h, codec: j.video && j.video.codec, size: j.video && j.video.size, why: j.why }), 'wait') : null;
+        if (check) { check.dir = 'ltr'; check.style.overflowWrap = 'anywhere'; }
         busy = false; $('go').classList.remove('busy');
         if (!j || !j.ok) {
           if (j && j.why) console.log('dl:', j.why);
-          $('msgs').replaceChildren(msg(words[j && j.code] || words.notfound, 'bad')); setStep(1); return;
+          $('msgs').replaceChildren(msg(words[j && j.code] || words.notfound, 'bad')); if (check) $('msgs').append(check); setStep(1); return;
         }
         show(j);
+        if (check) $('msgs').append(check);
       }
       $('form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
 
