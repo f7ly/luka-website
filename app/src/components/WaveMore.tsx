@@ -13,6 +13,7 @@ import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
+import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
 import { downloadWave, patchWave, reportShare, setViewing, stashWave, toggle, useViewing, type Wave } from '../lib/waves';
@@ -28,7 +29,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const insets = useSafeAreaInsets();
   const viewing = useViewing();
   const [shown, setShown] = useState(false);
-  const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed'>('main');
+  const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why'>('main');
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
   const [people, setPeople] = useState<Person[]>([]);
   const [sent, setSent] = useState<number[]>([]);
@@ -102,6 +103,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       ['repeat-outline', wave.reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !wave.reposted; patchWave(wave.id, { reposted: on }); toggle(wave.id, 'repost', on, account.token); close(); })],
       [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
       ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
+      ...(wave.why?.length ? [['help-circle-outline', t('whyThisWave'), () => setView('why')] as [any, string, () => void]] : []),
       ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); dropWave(wave.id); close(); onRemoved?.(wave.id); })],
     ] as [any, string, () => void][]),
     ...(wave.kind !== 'photo' ? [['speedometer-outline', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
@@ -134,6 +136,11 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       <T size={11} numberOfLines={2} style={{ textAlign: 'center', color: !solid && color ? color : colors.text }}>{label}</T>
     </Press>
   );
+  const reason = (w: string): [any, string] => {
+    const [k, ...rest] = w.split(':'); const tag = rest.join(':'); const name = wave.author.name;
+    return ({ follow: ['person-outline', t('whyFollow', { name })], tag: ['pricetag-outline', t('whyTag', { tag })], reposted: ['repeat-outline', t('whyReposted')], person: ['heart-outline', t('whyPerson', { name })], sound: ['musical-notes-outline', t('whySound')], topic: ['pricetag-outline', t('whyTopic', { tag })],
+      alike: ['people-outline', t('whyAlike')], rising: ['trending-up-outline', t('whyRising')], new: ['sparkles-outline', t('whyNew')] } as Record<string, [any, string]>)[k] || ['flame-outline', t('whyPopular')];
+  };
   const header = (title: string, back = true) => (
     <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, marginBottom: 8 }}>
       {back ? <Press onPress={() => setView('main')} hitSlop={10} style={{ width: 28 }}><Icon name="chevron-back" size={24} flip /></Press> : <View style={{ width: 28 }} />}
@@ -173,6 +180,17 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
                 <T size={15}>{label}</T><Icon name="chevron-forward" flip size={16} color={colors.muted} />
               </Press>
             ))}
+          </View>
+        ) : view === 'why' ? (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+            {header(t('whyThisWave'))}
+            {(wave.why || []).map((w, i) => { const [icon, line] = reason(w); return (
+              <Animated.View key={w} entering={arrive(i)} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingVertical: 12 }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} /></View>
+                <T weight="medium" size={15} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{line}</T>
+              </Animated.View>
+            ); })}
+            <T muted size={13} style={{ marginVertical: 8, textAlign: rtl ? 'right' : 'left' }}>{t('whyHint')}</T>
           </View>
         ) : view === 'speed' ? (
           <View style={{ paddingHorizontal: 16 }}>

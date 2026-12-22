@@ -15,6 +15,7 @@ import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
+import { PlaylistRow } from '../components/WavePlaylists';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
@@ -44,7 +45,7 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
   if (!waves.length) return null;
   return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
-type Tab = 'waves' | 'private' | 'reposts' | 'saved' | 'liked';
+type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile() {
   const { kind, id } = useLocalSearchParams<{ kind?: string; id: string }>();
@@ -63,6 +64,10 @@ export default function WaveProfile() {
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null);
   const [suggest, setSuggest] = useState(false);
   usePeopleFollows();
+  // Waves they're tagged in, asked for when that tab opens.
+  const [tagged, setTagged] = useState<Wave[] | null>(null);
+  const tagId = Number(data?.author.id) || 0;
+  useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
   const load = () => api<Profile>(path, { token: account.token }).then(setData).catch(() => {});
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Their stories: a ring around the picture, tap to watch (like Instagram).
@@ -132,13 +137,14 @@ export default function WaveProfile() {
     ['waves', 'grid-outline'],
     ...(data?.mine ? [['private', 'lock-closed-outline'] as [Tab, any]] : []),
     ['reposts', 'repeat-outline'],
+    ...(which === 'person' || data?.mine ? [['tagged', 'person-outline'] as [Tab, any]] : []),
     ...(data?.mine ? [['saved', 'bookmark-outline'] as [Tab, any]] : []),
     ...(data?.showLiked ? [['liked', 'heart-outline'] as [Tab, any]] : []),
   ];
-  const found = (tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [];
+  const found = (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [];
   // Latest, Popular or Oldest (their waves), like TikTok's profile.
   const list = tab !== 'waves' || sort === 'latest' ? found : [...found].sort((x, y) => (sort === 'popular' ? y.views - x.views : String(x.at).localeCompare(String(y.at))));
-  const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
+  const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
   const pulled = useSharedValue(0);
   const pull = usePullToRefresh(() => load());
@@ -270,6 +276,7 @@ export default function WaveProfile() {
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
         <GestureDetector gesture={sideways}>
         <View collapsable={false} style={{ minHeight: 420 }}>
+        {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} mine={Boolean(data?.mine)} waves={[...(data?.waves || []), ...(data?.privateWaves || [])]} /> : null}
         {tab === 'waves' && !data?.locked && !data?.blocked && found.length > 2 ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
             {(['latest', 'popular', 'oldest'] as const).map((k) => <Chip key={k} on={sort === k} label={t(k === 'latest' ? 'sortLatest' : k === 'popular' ? 'sortPopular' : 'sortOldest')} onPress={() => setSort(k)} />)}
@@ -313,7 +320,7 @@ export default function WaveProfile() {
             ) : null}
             {list.length ? <WaveTiles waves={list} list="" width={width} /> : null}
           </>
-        ) : data ? (
+        ) : tab === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
             <Icon name="images-outline" size={44} color={colors.muted} />
             <T weight="bold" size={17}>{empty}</T>

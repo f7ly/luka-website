@@ -64,6 +64,7 @@ export function createFake() {
       case 'is': ok = raw === 'null' ? v === null || v === undefined : same(v, value(raw)); break;
       case 'in': { const list = splitTop(raw.replace(/^\(|\)$/g, '')).map((x) => x.replace(/^"|"$/g, '')); ok = list.some((x) => same(v, value(x))); break; }
       case 'cs': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.every((x) => v.map(String).includes(x)); break; }
+      case 'ov': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.some((x) => v.map(String).includes(x)); break; }
       case 'ilike': case 'like': { const re = new RegExp('^' + raw.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[*%]/g, '.*') + '$', op === 'ilike' ? 'i' : ''); ok = re.test(String(v ?? '')); break; }
       default: throw new Error('fake-supabase: unsupported operator ' + op);
     }
@@ -187,7 +188,7 @@ export function createFake() {
 }
 
 // Tables keyed by something other than an id column.
-const NO_ID = new Set(['app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves', 'app_follow_requests', 'app_wave_collection_items']);
+const NO_ID = new Set(['app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves', 'app_follow_requests', 'app_wave_collection_items', 'app_wave_playlist_items', 'app_wave_votes', 'app_tag_follows']);
 // Unique keys that make a plain insert fail on a repeat (like the real tables).
 const UNIQUE = { app_errors: ['fingerprint'] };
 

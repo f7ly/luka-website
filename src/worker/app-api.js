@@ -256,10 +256,11 @@ async function readCatalog(db, lean) {
 // for a minute at most (early and scheduled songs come out by the clock). Its mark is worked out from what's
 // in it, so a change that touches nothing the app shows downloads nothing.
 let catalogReady = null; let catalogComing = null;
-async function leanCatalog(env, db) {
+async function leanCatalog(env, db, ctx) {
   const version = String(((await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => [])) || [])[0]?.value || '0');
-  if (catalogReady && catalogReady.version === version && Date.now() - catalogReady.at < 60000) return catalogReady;
-  if (catalogComing?.version === version) return catalogComing.job;
+  const ready = catalogReady?.version === version ? catalogReady : null;
+  if (ready && Date.now() - ready.at < 60000) return ready;
+  if (catalogComing?.version === version) return ready || catalogComing.job;
   const job = (async () => {
     const data = await readCatalog(db, true);
     // Monthly listeners move all day: they come along with "same" and never cause a full download.
@@ -268,7 +269,10 @@ async function leanCatalog(env, db) {
     return (catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) });
   })();
   catalogComing = { version, job };
-  try { return await job; } finally { if (catalogComing?.job === job) catalogComing = null; }
+  const done = job.finally(() => { if (catalogComing?.job === job) catalogComing = null; });
+  // A minute old and nothing changed: that one at once, the fresh one behind it for the next to ask.
+  if (ready) { const quiet = done.catch(() => {}); ctx?.waitUntil?.(quiet); return ready; }
+  return done;
 }
 
 export async function handleAppApi(request, env, url, ctx) {
@@ -1006,7 +1010,7 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/catalog' && method === 'GET') {
       // Newer apps: without the long descriptions, and only "same" when the phone's copy is still right.
       if (url.searchParams.get('lean')) {
-        const { text: whole, mark, listeners } = await leanCatalog(env, db);
+        const { text: whole, mark, listeners } = await leanCatalog(env, db, ctx);
         return new Response(url.searchParams.get('have') === mark ? JSON.stringify({ same: true, mark, listeners }) : whole, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
       }
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:

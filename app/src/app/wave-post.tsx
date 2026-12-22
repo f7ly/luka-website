@@ -19,6 +19,8 @@ import { SoundTrim } from '../components/SoundTrim';
 import { Placed, StoryBin } from '../components/StoryLayers';
 import { NEW_WORDS, StoryTextTool } from '../components/StoryMaker';
 import { StoryTrim } from '../components/StoryTrim';
+import { PollCard, PollMaker, type PollDraft } from '../components/WavePoll';
+import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
@@ -95,13 +97,16 @@ export default function WavePost() {
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
   const [overlays, setOverlays] = useState<Overlay[]>(d?.overlays || []);
+  const [poll, setPoll] = useState<PollDraft | null>(d?.poll || null);
+  const [polling, setPolling] = useState(false);
+  const [tagged, setTagged] = useState<Tagged[]>(d?.people || []);
   const [cover, setCover] = useState<string | null>(d?.cover || null);
   const artist = account.listener?.artist;
   const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');
   const [posting, setPosting] = useState('');
-  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when'>('');
+  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when' | 'people'>('');
   // Post later: the time it goes up (null = now).
   const [publishAt, setPublishAt] = useState<Date | null>(null);
   const [editing, setEditing] = useState<{ index: number; o: Overlay } | null>(null);
@@ -230,7 +235,7 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, savedAt: '',
+    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, savedAt: '',
   });
   const [leaving, setLeaving] = useState(false);
   const keepDraft = async () => {
@@ -290,7 +295,7 @@ export default function WavePost() {
         body: {
           title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id,
+          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id),
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -389,6 +394,7 @@ export default function WavePost() {
             ))}
           </View>
           <View style={{ height: 0.5, backgroundColor: colors.faint, opacity: 0.5, marginVertical: 6 }} />
+          {row('person-outline', t('tagPeople'), tagged.length > 1 ? t('taggedMany', { name: tagged[0].name, n: tagged.length - 1 }) : tagged[0]?.name || '', () => setSheet('people'))}
           {row('location-outline', t('location'), location, () => setSheet('location'))}
           {!location && recentPlaces.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>
@@ -435,6 +441,9 @@ export default function WavePost() {
         {video ? <CoverPicker open={covering} player={player} from={trimFrom} to={trimTo} start={coverAt.current} ratio={shape.height / Math.max(shape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
         <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
+        </Sheet>
+        <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
+          <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
         </Sheet>
         <Sheet open={sheet === 'when'} onClose={() => setSheet('')} title={t('postLater')}>
           <WhenPicker value={publishAt} onPick={(at) => { setPublishAt(at); setSheet(''); }} />
@@ -509,6 +518,12 @@ export default function WavePost() {
           <OverlayText o={o} />
         </Placed>
       )))}
+      {poll ? (
+        <Placed x={poll.x} y={poll.y} w={screen.width} h={screen.height} scale={1} move={{ top: 0, min: 1, max: 1, onDrag: setDragging, off: Boolean(panel) || trimming, onOver: setOver,
+          onMove: (p) => setPoll((v) => (v ? { ...v, x: p.x, y: p.y } : v)), onTap: () => setPolling(true), onDrop: () => setPoll(null) }}>
+          <PollCard poll={poll} width={Math.min(260, screen.width * 0.66)} />
+        </Placed>
+      ) : null}
       {replyTo && !dragging ? (
         <>
           <View pointerEvents="none"><ReplyCard reply={{ ...replyTo, waveId: 0 }} top={insets.top + 62} /></View>
@@ -532,6 +547,7 @@ export default function WavePost() {
         {track ? tool('cut-outline', t('soundPart'), () => togglePanel('sound'), panel === 'sound' || start > 0) : null}
         {tool('', t('text'), () => setEditing({ index: -1, o: { ...NEW_WORDS } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
         {tool('happy-outline', t('stickers'), () => togglePanel('stickers'), panel === 'stickers')}
+        {tool('stats-chart-outline', t('pollWord'), () => { setPanel(''); setPolling(true); }, Boolean(poll))}
         {tool('color-filter-outline', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
         {video ? tool('film-outline', t('trim'), () => { setHeld(false); togglePanel('trim'); }, Boolean(edits.trimEnd)) : null}
@@ -608,6 +624,9 @@ export default function WavePost() {
         { icon: 'time-outline', label: t('textDuration'), on: Number(overlays[wordsMenu].to) > 0, onPress: () => { setHeld(false); setWords(wordsMenu); setPanel('timing'); } },
         { icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => setOverlays((l) => l.filter((_, k) => k !== wordsMenu)) },
       ]} />
+      <Sheet open={polling} onClose={() => setPolling(false)} title={t('pollWord')}>
+        <PollMaker start={poll} onDone={(p) => { setPoll(p); setPolling(false); }} onRemove={() => { setPoll(null); setPolling(false); }} />
+      </Sheet>
       <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('leaveWave')} items={[
         { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => router.back() },
       ]} />
