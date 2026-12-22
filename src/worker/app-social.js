@@ -281,6 +281,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
         // Like TikTok: blocking also ends following both ways.
         await db.remove('app_people_follows', 'or=(and(follower_id.eq.' + me + ',followee_id.eq.' + other + '),and(follower_id.eq.' + other + ',followee_id.eq.' + me + '))', { returning: false }).catch(() => {});
+        await db.remove('app_follow_requests', 'or=(and(requester_id.eq.' + me + ',owner_id.eq.' + other + '),and(requester_id.eq.' + other + ',owner_id.eq.' + me + '))', { returning: false }).catch(() => {});
       }
       else await db.remove('app_message_blocks', 'blocker_id=eq.' + me + '&blocked_id=eq.' + other, { returning: false });
     } else if (actX[2] === 'archive') {
