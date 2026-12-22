@@ -112,7 +112,9 @@ async function fromWeb(id, why) {
       codec: /bytevc1|h265|hevc/i.test(b.CodecType || '') ? 'HEVC' : 'H.264', name: b.GearName || ''
     });
   }
-  if (!copies.length && v.playAddr) copies.push({ url: v.playAddr, alt: [v.playAddr], w: v.width || 0, h: v.height || 0, bitrate: Number(v.bitrate) || 0, size: 0, codec: /bytevc1/i.test(v.codecType || '') ? 'HEVC' : 'H.264', name: 'play' });
+  // The main play file isn't always in that list, and it can be the fullest one. Its real numbers are read from the file.
+  const main = v.PlayAddrStruct?.UrlList?.length ? v.PlayAddrStruct.UrlList : v.playAddr ? [v.playAddr] : [];
+  if (main.length && !copies.some((c) => c.alt.includes(main[0]))) copies.push({ url: main[main.length - 1], alt: main, w: 0, h: 0, bitrate: 0, size: Number(v.PlayAddrStruct?.DataSize || v.size) || 0, codec: '', name: 'play' });
   const images = (item.imagePost?.images || []).map((im) => {
     const list = [...(im.imageURL?.urlList || []), ...(im.displayImage?.urlList || []), ...(im.originImage?.urlList || [])];
     const pick = list.find((u) => /origin|photomode-image\.jpe?g|\.jpe?g(\?|$)/i.test(u)) || list.find((u) => !/\.webp/i.test(u)) || list[0];
@@ -132,7 +134,7 @@ async function fromWeb(id, why) {
 
 // Second source when TikTok's page doesn't answer this server.
 async function fromBackup(id, why) {
-  const res = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@i/video/' + id), { headers: { 'user-agent': UA, accept: 'application/json' } });
+  const res = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@i/video/' + id), { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   why.push('backup ' + res.status);
   if (!res.ok) return null;
   const j = await res.json().catch(() => null);
@@ -152,9 +154,50 @@ async function fromBackup(id, why) {
   };
 }
 
-// The best copy: the biggest picture, then the most data per second (closest to what was uploaded).
-function best(copies) {
-  return copies.slice().sort((a, b) => (b.w * b.h - a.w * a.h) || (b.bitrate - a.bitrate) || (b.size - a.size))[0] || null;
+// Real size, codec and picture size of a copy, from the start of the file itself. false = the link doesn't open.
+const HEAD = 786432;
+async function measure(c, seconds) {
+  for (const u of c.alt.length ? c.alt : [c.url]) {
+    try {
+      if (!FILE_HOSTS.test(new URL(u).hostname)) continue;
+      const headers = { 'user-agent': DESKTOP_UA, accept: '*/*', range: 'bytes=0-' + (HEAD - 1) };
+      if (c.cookie) headers.cookie = c.cookie;
+      if (c.referer) headers.referer = c.referer;
+      const res = await fetch(u, { headers, signal: AbortSignal.timeout(8000) });
+      if (!res.ok || !res.body || /text|json/i.test(res.headers.get('content-type') || '')) { res.body?.cancel().catch(() => {}); continue; }
+      const total = Number((res.headers.get('content-range') || '').split('/')[1]) || (res.status === 200 ? Number(res.headers.get('content-length')) : 0) || c.size;
+      const b = new Uint8Array(HEAD), rd = res.body.getReader(); let n = 0;
+      while (n < HEAD) { const { done, value } = await rd.read(); if (done) break; b.set(value.subarray(0, HEAD - n), n); n += value.length; }
+      rd.cancel().catch(() => {});
+      for (let i = 4; i < Math.min(n, HEAD) - 40; i++) {
+        const t = b[i] === 97 || b[i] === 104 || b[i] === 100 ? String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]) : '';
+        if (!/^(avc[13]|hvc1|hev1|dvh1|dvhe)$/.test(t)) continue;
+        const size = (b[i - 4] << 24 | b[i - 3] << 16 | b[i - 2] << 8 | b[i - 1]) >>> 0;
+        if (size < 86 || size > 4096) continue;
+        c.w = b[i + 28] << 8 | b[i + 29]; c.h = b[i + 30] << 8 | b[i + 31]; c.codec = t.startsWith('avc') ? 'H.264' : 'HEVC';
+        break;
+      }
+      c.size = total; if (total && seconds) c.bitrate = Math.round(total * 8 / seconds);
+      c.alt = [u, ...c.alt.filter((x) => x !== u)]; c.read = true;
+      return true;
+    } catch { /* next server */ }
+  }
+  return false;
+}
+
+// Best first: the most picture data (HEVC needs about a third less for the same look), among copies whose picture isn't clearly smaller.
+// Picture size alone used to decide, so a thin 720p copy won over a full one with slightly fewer pixels.
+function ranked(copies) {
+  const area = (c) => c.w * c.h, max = Math.max(0, ...copies.map(area));
+  const rate = (c) => (c.bitrate || c.size) * (c.codec === 'HEVC' ? 1.5 : 1), big = (c) => !area(c) || area(c) >= max * 0.6;
+  return copies.slice().sort((a, b) => (big(b) - big(a)) || (rate(b) - rate(a)) || (area(b) - area(a)));
+}
+async function best(copies, seconds) {
+  // Copies that came without numbers are read first, so they compete fairly; then the winner is opened to make sure it works.
+  const known = await Promise.all(copies.map(async (c) => (c.w && c.bitrate) || await measure(c, seconds)));
+  const list = ranked(copies.filter((c, i) => known[i]));
+  for (const c of list.slice(0, 5)) if (c.read || await measure(c, seconds)) return c;
+  return list[0] || null;
 }
 
 const safeName = (s) => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -169,24 +212,29 @@ export async function handleTikTok(request, env, url) {
   try { id = await resolve(link); } catch (e) { id = null; }
   if (!id) return fail('link', 200, 'no id from ' + link.hostname);
   const why = [];
-  let clip = null;
-  try { clip = await fromWeb(id, why); } catch (e) { why.push('web error ' + (e && e.message)); clip = null; }
-  if (!clip || (!clip.copies.length && !clip.images.length)) {
-    try { clip = (await fromBackup(id, why)) || clip; } catch (e) { why.push('backup error ' + (e && e.message)); }
-  }
+  // Both sources at once: TikTok's page lists the copies it plays, the second one often has a fuller file.
+  const [web, extra] = await Promise.all([
+    fromWeb(id, why).catch((e) => { why.push('web error ' + (e && e.message)); return null; }),
+    fromBackup(id, why).catch((e) => { why.push('backup error ' + (e && e.message)); return null; })
+  ]);
+  for (const c of [web, extra]) if (c) for (const x of c.copies) { x.cookie = c.cookie; x.referer = c.referer; }
+  const has = (c) => c && (c.copies.length || c.images.length);
+  const clip = has(web) ? web : has(extra) ? extra : web || extra;
+  if (clip === web && web && extra && !web.images.length) web.copies.push(...extra.copies);
   if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 200, why.join(' | '));
 
+  const top = await best(clip.copies, clip.seconds);
+  if (!top && !clip.images.length) return fail('notfound', 200, why.concat('no copy opens').join(' | '));
   if (url.searchParams.get('debug') === '1') {
-    return out({ ok: true, debug: true, why, copies: clip.copies.map((c) => ({ w: c.w, h: c.h, bitrate: c.bitrate, size: c.size, codec: c.codec, name: c.name, hosts: c.alt.map((u) => { try { return new URL(u).hostname; } catch { return '?'; } }) })), images: clip.images.map((im) => ({ w: im.w, h: im.h, n: (im.alt || []).length })) });
+    return out({ ok: true, debug: true, why, picked: top && top.name, copies: clip.copies.map((c) => ({ w: c.w, h: c.h, bitrate: c.bitrate, size: c.size, codec: c.codec, name: c.name, hosts: c.alt.map((u) => { try { return new URL(u).hostname; } catch { return '?'; } }) })), images: clip.images.map((im) => ({ w: im.w, h: im.h, n: (im.alt || []).length })) });
   }
   const base = safeName((clip.author ? clip.author + ' ' : '') + clip.id) || 'tiktok';
-  const tok = (u, name, type) => sign(env, { u, c: clip.cookie, r: clip.referer, n: name, t: type });
-  const top = best(clip.copies);
+  const tok = (u, name, type, from = clip) => sign(env, { u, c: from.cookie, r: from.referer, n: name, t: type });
   const result = {
     ok: true, id: clip.id, desc: clip.desc.slice(0, 300), author: clip.author, authorName: clip.authorName,
     cover: clip.cover ? await tok(clip.cover, base + '.jpg', 'image/jpeg') : '',
     seconds: clip.seconds,
-    video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4') } : null,
+    video: top ? { w: top.w, h: top.h, bitrate: top.bitrate, size: top.size, codec: top.codec, token: await tok(top.alt.length ? top.alt : [top.url], base + '.mp4', 'video/mp4', top) } : null,
     audio: clip.music ? { title: clip.music.title, token: await tok(clip.music.url, base + '.mp3', 'audio/mpeg') } : null,
     images: await Promise.all(clip.images.slice(0, 35).map(async (im, i) => ({ token: await tok(im.alt && im.alt.length ? [im.url, ...im.alt.filter((u) => u !== im.url)] : [im.url], base + '_' + (i + 1) + '.jpg', 'image/jpeg'), w: im.w, h: im.h })))
   };
