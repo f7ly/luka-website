@@ -448,6 +448,7 @@
         </div>
         <div id="saveBox">
           <a class="btn btn-white" id="saveVideo" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 20h14"/></svg><span id="saveVideoText">تحميل المقطع</span></a>
+          <a class="btn btn-glass" id="saveTop" hidden target="_blank" rel="noreferrer noopener" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveTopText">حفظ في الملفات</span></a>
           <a class="btn btn-glass" id="saveFiles" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="saveFilesText">حفظ في الملفات</span></a>
           <a class="btn btn-glass" id="saveAudio" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>تحميل الصوت MP3</span></a>
           <div class="pics" id="pics" hidden></div>
@@ -588,7 +589,7 @@
           const r = await fetch('/api/dl/tiktok?url=' + encodeURIComponent(link) + (more ? '&more=' + encodeURIComponent(JSON.stringify(more)) : ''));
           j = await r.json();
         } catch { j = { ok: false, code: 'net' }; }
-        const check = /[?&]debug/.test(location.search) && j ? msg(JSON.stringify({ ok: j.ok, code: j.code, picked: j.picked, w: j.video && j.video.w, h: j.video && j.video.h, codec: j.video && j.video.codec, size: j.video && j.video.size, why: j.why }), 'wait') : null;
+        const check = /[?&]debug/.test(location.search) && j ? msg(JSON.stringify({ ok: j.ok, code: j.code, picked: j.picked, straight: j.straight && j.straight.size, w: j.video && j.video.w, h: j.video && j.video.h, codec: j.video && j.video.codec, size: j.video && j.video.size, why: j.why }), 'wait') : null;
         if (check) { check.dir = 'ltr'; check.style.overflowWrap = 'anywhere'; }
         busy = false; $('go').classList.remove('busy');
         if (!j || !j.ok) {
@@ -626,6 +627,9 @@
         $('saveVideo').hidden = !vid;
         $('saveVideo').href = vid ? fileUrl(v.token) : '#';
         $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
+        // Rare: a fuller copy exists, but only the phone itself can open it.
+        $('saveTop').hidden = !j.straight; $('saveTop').href = j.straight ? j.straight.url : '#';
+        $('saveTopText').textContent = j.straight ? 'افتح النسخة الأعلى · ' + (j.straight.size / 1e6).toFixed(1) + ' MB' : '';
         $('saveFiles').hidden = !(vid && os === 'apple');
         $('saveFiles').href = vid ? fileUrl(v.token) : '#';
         $('saveAudio').hidden = !j.audio;
