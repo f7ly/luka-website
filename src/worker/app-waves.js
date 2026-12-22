@@ -1057,7 +1057,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (k?.type === 'poll') {
         const options = (Array.isArray(k.options) ? k.options : []).map((o) => text(o, 40)).filter(Boolean).slice(0, 4);
         if (options.length >= 2) out.push({ ...base, type: 'poll', question: text(k.question, 120), options });
-      } else if (k?.type === 'question') out.push({ ...base, type: 'question', prompt: text(k.prompt, 120) || 'Ask me a question' });
+      } else if (k?.type === 'quiz') {
+        // One right answer; it's told only after someone answers.
+        const options = (Array.isArray(k.options) ? k.options : []).map((o) => text(o, 40)).filter(Boolean).slice(0, 4); const answer = Number(k.answer);
+        if (options.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < options.length) out.push({ ...base, type: 'quiz', question: text(k.question, 120), options, answer });
+      } else if (k?.type === 'slider') out.push({ ...base, type: 'slider', question: text(k.question, 120), emoji: /^\p{Extended_Pictographic}/u.test(String(k.emoji || '')) ? String(k.emoji).slice(0, 12) : '😍' });
+      else if (k?.type === 'question') out.push({ ...base, type: 'question', prompt: text(k.prompt, 120) || 'Ask me a question' });
       else if (k?.type === 'mention') {
         const handle = text(k.username, 30).replace(/^@/, '').toLowerCase();
         const who = handle ? ((await db.select('app_listeners', 'select=id,username&username=eq.' + encodeURIComponent(handle) + '&limit=1').catch(() => [])) || [])[0] : null;
@@ -1133,18 +1138,22 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const seen = new Map(seenRows.map((r) => [Number(r.story_id), r]));
     const myVotes = new Map(voteRows.map((r) => [Number(r.story_id) + ':' + Number(r.sticker), Number(r.option)]));
     // Poll results: shown to the owner, and to anyone once they've voted (like Instagram).
-    const pollIds = allowedRows.filter((s) => (s.stickers || []).some((k) => k.type === 'poll')).map((s) => Number(s.id));
+    const VOTED = ['poll', 'quiz', 'slider'];
+    const pollIds = allowedRows.filter((s) => (s.stickers || []).some((k) => VOTED.includes(k.type))).map((s) => Number(s.id));
     const tallies = pollIds.length ? ((await db.select('app_story_votes', 'select=story_id,sticker,option&story_id=in.(' + pollIds.join(',') + ')&limit=20000').catch(() => [])) || []) : [];
     const count = new Map();
-    for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
+    const slid = new Map();
+    for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const e = slid.get(k) || { n: 0, sum: 0 }; e.n += 1; e.sum += Number(v.option); slid.set(k, e); if (Number(v.option) > 3) continue; const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
     const who = await authors(allowedRows);
     const groups = new Map();
     for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
       const key = storyOwner(s);
       const mineNow = Number(s.account_id) === me;
       const stickers = (s.stickers || []).map((k, i) => {
-        if (k.type !== 'poll') return k;
+        if (!VOTED.includes(k.type)) return k;
         const voted = myVotes.get(Number(s.id) + ':' + i);
+        if (k.type === 'slider') { const e = slid.get(Number(s.id) + ':' + i); const open = mineNow || voted != null; return { ...k, voted: voted ?? null, average: open && e ? Math.round(e.sum / e.n) : null, count: open && e ? e.n : 0 }; }
+        if (k.type === 'quiz' && !mineNow && voted == null) { const { answer: _hidden, ...rest } = k; return { ...rest, voted: null, results: null }; }
         return { ...k, voted: voted ?? null, results: mineNow || voted != null ? (count.get(Number(s.id) + ':' + i) || [0, 0, 0, 0]).slice(0, k.options.length) : null };
       });
       const v = seen.get(Number(s.id));
@@ -1468,11 +1477,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const index = Number(data.sticker) || 0;
       const k = (s.stickers || [])[index];
       const option = Number(data.option);
-      if (!k || k.type !== 'poll' || !Number.isInteger(option) || option < 0 || option >= k.options.length) return fail('Pick an answer.');
+      const most = k?.type === 'slider' ? 101 : ['poll', 'quiz'].includes(k?.type) ? k.options.length : 0;
+      if (!Number.isInteger(option) || option < 0 || option >= most) return fail('Pick an answer.');
       await db.upsert('app_story_votes', [{ story_id: id, account_id: me, sticker: index, option }], { onConflict: 'story_id,account_id,sticker', ignoreDuplicates: true, returning: false });
       const all = (await db.select('app_story_votes', 'select=option&story_id=eq.' + id + '&sticker=eq.' + index + '&limit=20000').catch(() => [])) || [];
+      if (k.type === 'slider') return reply({ ok: true, average: all.length ? Math.round(all.reduce((n, v) => n + Number(v.option), 0) / all.length) : null, count: all.length });
       const results = k.options.map((_, i) => all.filter((v) => Number(v.option) === i).length);
-      return reply({ ok: true, results });
+      return reply({ ok: true, results, ...(k.type === 'quiz' ? { answer: k.answer } : {}) });
     }
     if (act === 'report' && method === 'POST') {
       if (mine) return fail('That’s yours.');
@@ -1801,7 +1812,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     else if (!photo) ctx.waitUntil(kickContentId(env));
     // Checked once it's up; held for review (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
-      const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], row.caption);
+      const hits = await moderate(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], [row.caption, ...(row.overlays || []).map((o) => o.text), row.poll?.question, ...(row.poll?.options || [])].filter(Boolean).join(' '));
       if (!hits.length || !w?.id) return;
       await db.update('app_waves', 'id=eq.' + Number(w.id), { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
       await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});

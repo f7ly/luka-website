@@ -1453,6 +1453,14 @@ const words = {
   blendReady: ['Ready to play', 'جاهز للتشغيل'],
   blendAsksShort: ['Waiting for your answer', 'ينتظر ردك'],
   blendAskedShort: ['Waiting for them', 'ننتظر رده'],
+  quizWord: ['Quiz', 'اختبار'],
+  sliderWord: ['Slider', 'شريط إيموجي'],
+  rightAnswer: ['Right answer', 'الجواب الصح'],
+  pickRight: ['Tap the letter of the right answer', 'اضغط على حرف الجواب الصح'],
+  sliderAverage: ['Average {a}% · {n} people', 'المتوسط {a}% · {n} شخص'],
+  pageMissing: ['This page isn’t here', 'الصفحة مو موجودة'],
+  pageMissingHint: ['The link may be old, or it was removed.', 'ممكن الرابط قديم أو الصفحة انحذفت.'],
+  goHome: ['Go to Home', 'روح للرئيسية'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

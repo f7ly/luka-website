@@ -119,7 +119,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
   );
 }
 
-export type StickerKind = 'mention' | 'poll' | 'question' | 'link' | 'hashtag' | 'place' | 'countdown';
+export type StickerKind = 'mention' | 'poll' | 'quiz' | 'slider' | 'question' | 'link' | 'hashtag' | 'place' | 'countdown';
 
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
@@ -149,6 +149,8 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
     { kind: 'mention', icon: 'at', label: t('mentionWord'), color: '#c2399b' },
     { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#ee5a6f' },
     { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#ee5a6f' },
+    { kind: 'quiz', icon: 'school', label: t('quizWord'), color: '#5b51d8' },
+    { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: '#ee5a6f' },
     { kind: 'question', icon: 'help-circle', label: t('questionsWord'), color: '#b34fd8' },
     { kind: 'countdown', icon: 'timer-outline', label: t('countdownWord'), color: '#f2762e' },
     { kind: 'link', icon: 'link', label: t('linkWord'), color: '#2f6fde' },
@@ -216,8 +218,9 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const at = { x: start?.x ?? 0.5, y: start?.y ?? 0.45, scale: start?.scale ?? 1 };
-  const [question, setQuestion] = useState(start?.type === 'poll' ? start.question : '');
-  const [options, setOptions] = useState<string[]>(start?.type === 'poll' ? start.options : ['', '']);
+  const [question, setQuestion] = useState(start?.type === 'poll' || start?.type === 'quiz' || start?.type === 'slider' ? start.question : '');
+  const [right, setRight] = useState(start?.type === 'quiz' ? start.answer || 0 : 0); const [emoji, setEmoji] = useState(start?.type === 'slider' ? start.emoji : '😍');
+  const [options, setOptions] = useState<string[]>(start?.type === 'poll' || start?.type === 'quiz' ? start.options : ['', '']);
   const [prompt, setPrompt] = useState(start?.type === 'question' ? start.prompt : t('askMeQuestion'));
   const [word, setWord] = useState(start?.type === 'mention' ? start.username : start?.type === 'hashtag' ? start.tag : start?.type === 'place' ? start.place : start?.type === 'link' ? start.url : '');
   const [label, setLabel] = useState(start?.type === 'link' ? start.label || '' : '');
@@ -244,7 +247,12 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
     if (kind === 'poll') {
       const list = options.map((o) => o.trim()).map((o, i) => o || (i === 0 ? t('yesWord') : i === 1 ? t('noWord') : '')).filter(Boolean);
       onDone({ ...at, type: 'poll', question: question.trim(), options: list.slice(0, 4) });
-    } else if (kind === 'countdown') {
+    } else if (kind === 'quiz') {
+      const kept = options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o);
+      if (!question.trim() || kept.length < 2) return onCancel();
+      onDone({ ...at, type: 'quiz', question: question.trim(), options: kept.map((x) => x.o), answer: Math.max(0, kept.findIndex((x) => x.i === right)) });
+    } else if (kind === 'slider') onDone({ ...at, type: 'slider', question: question.trim(), emoji });
+    else if (kind === 'countdown') {
       if (!when) return;
       onDone({ ...at, type: 'countdown', title: title.trim(), at: when.toISOString() });
     } else if (kind === 'question') onDone({ ...at, type: 'question', prompt: prompt.trim() || t('askMeQuestion') });
@@ -301,6 +309,29 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
               </Press>
             ) : null}
           </View>
+        ) : kind === 'quiz' ? (
+          <View style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="rgba(255,255,255,0.65)" maxLength={120} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }} /></LinearGradient>
+            <View style={{ padding: f(11), gap: f(8) }}>
+              {options.map((o, i) => (
+                <View key={i} style={{ height: f(44), borderRadius: f(22), borderWidth: 1.5, borderColor: right === i ? '#1fbf4f' : '#dcdce2', flexDirection: 'row', alignItems: 'center', gap: f(8), paddingHorizontal: f(8) }}>
+                  <Press onPress={() => setRight(i)} hitSlop={6} accessibilityLabel={t('rightAnswer')} style={{ width: f(28), height: f(28), borderRadius: f(14), backgroundColor: right === i ? '#1fbf4f' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{right === i ? <Icon name="checkmark" size={f(17)} color="#fff" /> : <T weight="bold" size={f(12)} style={{ color: '#5b51d8' }}>{'ABCD'[i]}</T>}</Press>
+                  <TextInput value={o} onChangeText={(v) => setOptions(options.map((x, j) => (j === i ? v : x)))} maxLength={40} placeholder={t('optionN', { n: i + 1 })} placeholderTextColor="#9b9b9b" style={{ flex: 1, minWidth: 0, fontFamily: font.bold, fontSize: f(15), color: '#111' }} />
+                  {i > 1 ? <Press onPress={() => { setOptions(options.filter((_, j) => j !== i)); if (right >= i) setRight(Math.max(0, right - 1)); }} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close-circle" size={18} color="#9b9b9b" /></Press> : null}
+                </View>
+              ))}
+              {options.length < 4 ? <Press onPress={() => setOptions([...options, ''])} style={{ height: f(34), alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={14} style={{ color: '#5b51d8' }}>+ {t('addOption')}</T></Press> : null}
+              <T size={12} style={{ color: '#8e8e8e', textAlign: 'center' }}>{t('pickRight')}</T>
+            </View>
+          </View>
+        ) : kind === 'slider' ? (
+          <>
+            <View style={{ ...card, alignItems: 'center' }}>
+              <TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="#b9b9b9" maxLength={120} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
+              <View style={{ alignSelf: 'stretch', height: f(46), justifyContent: 'center' }}><View style={{ height: f(9), borderRadius: 5, backgroundColor: '#ececf0' }} /><T style={{ position: 'absolute', left: f(20), fontSize: f(28), lineHeight: f(36) }}>{emoji}</T></View>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 20 }}>{['😍', '🔥', '😂', '😮', '😡', '💔', '👏', '🥶', '😴', '🎧', '🚗', '🤍'].map((e) => <Press key={e} onPress={() => setEmoji(e)} scaleTo={0.85} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: emoji === e ? 'rgba(255,255,255,0.3)' : 'transparent', alignItems: 'center', justifyContent: 'center' }}><T style={{ fontSize: 28, lineHeight: 36 }}>{e}</T></Press>)}</View>
+          </>
         ) : kind === 'countdown' ? (
           <View style={{ width: '100%', alignItems: 'center', gap: 16 }}>
             <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: f(260), borderRadius: f(18), padding: f(14) }}>
