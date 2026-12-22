@@ -256,8 +256,15 @@ async function readCatalog(db, lean) {
 // for a minute at most (early and scheduled songs come out by the clock). Its mark is worked out from what's
 // in it, so a change that touches nothing the app shows downloads nothing.
 let catalogReady = null; let catalogComing = null;
+const shelf = () => { try { return globalThis.caches?.default || null; } catch { return null; } };
+const shelfKey = (version) => 'https://app.lukahere.com/__catalog/' + encodeURIComponent(version);
 async function leanCatalog(env, db, ctx) {
   const version = String(((await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => [])) || [])[0]?.value || '0');
+  // After a quiet spell this copy starts empty: the last one built is still in the cache beside it.
+  if (catalogReady?.version !== version && !(catalogComing?.version === version)) {
+    const kept = await shelf()?.match(shelfKey(version)).catch(() => null);
+    if (kept) { try { catalogReady = { version, at: 0, mark: kept.headers.get('x-mark'), listeners: JSON.parse(kept.headers.get('x-listeners') || '{}'), text: await kept.text() }; } catch { /* built again below */ } }
+  }
   const ready = catalogReady?.version === version ? catalogReady : null;
   if (ready && Date.now() - ready.at < 60000) return ready;
   if (catalogComing?.version === version) return ready || catalogComing.job;
@@ -266,7 +273,10 @@ async function leanCatalog(env, db, ctx) {
     // Monthly listeners move all day: they come along with "same" and never cause a full download.
     const listeners = Object.fromEntries(data.artists.map((a) => [a.id, a.listeners]));
     const mark = (await sha256(JSON.stringify({ ...data, artists: data.artists.map((a) => ({ ...a, listeners: 0 })) }))).slice(0, 20);
-    return (catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) });
+    catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) };
+    const put = shelf()?.put(shelfKey(version), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400', 'x-mark': mark, 'x-listeners': JSON.stringify(listeners) } }));
+    if (put) ctx?.waitUntil?.(put.catch(() => {}));
+    return catalogReady;
   })();
   catalogComing = { version, job };
   const done = job.finally(() => { if (catalogComing?.job === job) catalogComing = null; });

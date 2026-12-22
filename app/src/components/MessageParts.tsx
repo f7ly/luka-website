@@ -1,0 +1,175 @@
+// The parts of a chat that go with a message: the sheet a long press opens (emoji on top, then what you can do),
+// a photo and its full view, a voice note with its bars, the line it answers, and the swipe that answers it.
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Modal, Platform, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCatalog } from '../lib/catalog';
+import { arrive, pop, settle } from '../lib/motion';
+import { useSettings } from '../lib/settings';
+import type { Msg } from '../lib/social';
+import { clock } from '../lib/waves';
+import { MenuSheet, type MenuItem } from './WaveSheets';
+import { Glass, Icon, Press, T } from './ui';
+
+export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+const tick = () => { if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
+
+/** A long press: emoji over the menu. */
+export function MessageMenu({ message, onClose, onReact, items }: { message: Msg | null; onClose: () => void; onReact: (emoji: string) => void; items: MenuItem[] }) {
+  const { colors } = useSettings();
+  const mine = message?.reactions?.find((r) => r.mine)?.emoji;
+  const [kept, setKept] = useState(items);
+  useEffect(() => { if (message) setKept(items); }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <MenuSheet open={Boolean(message)} onClose={onClose} items={message ? items : kept} header={
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 }}>
+        {QUICK_REACTIONS.map((e, i) => (
+          <Animated.View key={e} entering={arrive(i)}><Press haptic scaleTo={0.8} onPress={() => { onReact(e); onClose(); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === e ? colors.raised : 'transparent' }}><T style={{ fontSize: 30, lineHeight: 38 }}>{e}</T></Press></Animated.View>
+        ))}
+      </View>
+    } />
+  );
+}
+
+/** Pulled sideways toward the middle, a message is answered; two taps leave a heart. */
+export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: boolean; onReply: () => void; onHeart: () => void; children: ReactNode; off?: boolean }) {
+  const x = useSharedValue(0); const told = useSharedValue(false);
+  const side = mine ? -1 : 1;
+  const pan = Gesture.Pan().enabled(!off).activeOffsetX(mine ? [-14, 1000] : [-1000, 14]).failOffsetY([-10, 10])
+    .onUpdate((e) => { const v = Math.max(0, e.translationX * side); x.value = side * Math.min(72, v * 0.7); const far = v > 74; if (far !== told.value) { told.value = far; if (far) runOnJS(tick)(); } })
+    .onEnd(() => { if (told.value) runOnJS(onReply)(); told.value = false; x.value = withSpring(0, settle); });
+  const twice = Gesture.Tap().enabled(!off).numberOfTaps(2).onEnd((_e, ok) => { if (ok) runOnJS(onHeart)(); });
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const arrow = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(x.value), [16, 52], [0, 1], 'clamp'), transform: [{ scale: interpolate(Math.abs(x.value), [16, 52], [0.5, 1], 'clamp') }] }));
+  return (
+    <View>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', [mine ? 'right' : 'left']: 8 } as any, arrow]}><Icon name="arrow-undo" size={20} /></Animated.View>
+      <GestureDetector gesture={Gesture.Simultaneous(pan, twice)}><Animated.View collapsable={false} style={move}>{children}</Animated.View></GestureDetector>
+    </View>
+  );
+}
+
+/** What a message answers: a thin line and its words. */
+export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; /** On your own bubble. */ dark?: boolean; onPress?: () => void }) {
+  const { t, colors, rtl } = useSettings();
+  const catalog = useCatalog();
+  const ink = dark ? colors.bg : colors.text;
+  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
+  return (
+    <Press onPress={onPress} disabled={!onPress || to.gone} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, opacity: 0.75, maxWidth: 240 }}>
+      <View style={{ width: 3, borderRadius: 2, backgroundColor: ink, opacity: 0.6 }} />
+      <View style={{ flexShrink: 1 }}>
+        <T weight="bold" size={11} style={{ color: ink }}>{to.mine ? t('youWord') : t('replyWord')}</T>
+        <T size={13} numberOfLines={2} style={{ color: ink, fontStyle: to.gone ? 'italic' : 'normal', writingDirection: 'auto' as any }}>{/\/wave\?id=\d+\s*$/.test(line) ? '🎬 ' + t('sentAWave') : line}</T>
+      </View>
+    </Press>
+  );
+}
+
+/** Emoji left on a message, over its corner. */
+export function Reactions({ list, mine }: { list: { emoji: string; mine: boolean }[]; mine: boolean }) {
+  const { colors } = useSettings();
+  const s = useSharedValue(0.3);
+  const key = list.map((r) => r.emoji).join('');
+  useEffect(() => { s.value = 0.3; s.value = withSpring(1, pop); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
+  if (!list.length) return null;
+  const kinds = [...new Set(list.map((r) => r.emoji))];
+  return (
+    <Animated.View style={[{ alignSelf: mine ? 'flex-end' : 'flex-start', marginTop: -10, marginHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 7, height: 24, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.bg }, style]}>
+      {kinds.map((e) => <T key={e} style={{ fontSize: 13, lineHeight: 18 }}>{e}</T>)}
+      {list.length > kinds.length ? <T muted weight="bold" size={11}>{list.length}</T> : null}
+    </Animated.View>
+  );
+}
+
+export function PhotoBubble({ url, w, h, onOpen, onLong }: { url: string; w: number; h: number; onOpen: () => void; onLong: () => void }) {
+  const { colors } = useSettings();
+  const ratio = w && h ? Math.max(0.6, Math.min(1.8, h / w)) : 1.25;
+  return (
+    <Press onPress={onOpen} onLongPress={onLong} delayLongPress={350} scaleTo={0.98}>
+      <Image source={{ uri: url }} style={{ width: 220, height: 220 * ratio, borderRadius: 16, backgroundColor: colors.raised }} contentFit="cover" transition={160} cachePolicy="memory-disk" />
+    </Press>
+  );
+}
+
+/** A photo on its own: pinch to look closer, pull it down to close. */
+export function PhotoView({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const y = useSharedValue(0); const x = useSharedValue(0); const k = useSharedValue(1); const from = useSharedValue(1); const fx = useSharedValue(0); const fy = useSharedValue(0);
+  useEffect(() => { if (url) { y.value = 0; x.value = 0; k.value = 1; } }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pinch = Gesture.Pinch().onStart(() => { from.value = k.value; }).onUpdate((e) => { k.value = Math.max(0.8, Math.min(5, from.value * e.scale)); }).onEnd(() => { if (k.value < 1.05) { k.value = withSpring(1, settle); x.value = withSpring(0, settle); y.value = withSpring(0, settle); } });
+  const pan = Gesture.Pan().onStart(() => { fx.value = x.value; fy.value = y.value; })
+    .onUpdate((e) => { if (k.value > 1.05) { x.value = fx.value + e.translationX; y.value = fy.value + e.translationY; } else y.value = e.translationY; })
+    .onEnd((e) => { if (k.value > 1.05) return; if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 900) { y.value = withTiming(Math.sign(e.translationY || 1) * height, { duration: 180 }, () => { runOnJS(onClose)(); }); } else y.value = withSpring(0, settle); });
+  const twice = Gesture.Tap().numberOfTaps(2).onEnd(() => { if (k.value > 1.05) { k.value = withSpring(1, settle); x.value = withSpring(0, settle); y.value = withSpring(0, settle); } else k.value = withSpring(2.4, settle); });
+  const photo = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: k.value }] as const }));
+  const back = useAnimatedStyle(() => ({ opacity: k.value > 1.05 ? 1 : interpolate(Math.abs(y.value), [0, 320], [1, 0.2], 'clamp') }));
+  if (!url) return null;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, back]} />
+        <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, twice)}><Animated.View collapsable={false} style={[{ flex: 1, justifyContent: 'center' }, photo]}><Image source={{ uri: url }} style={{ width, height: height * 0.86 }} contentFit="contain" cachePolicy="memory-disk" /></Animated.View></GestureDetector>
+        <Press onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={30} color="#fff" /></Press>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
+// One voice note at a time in the whole chat.
+let quietOther: (() => void) | null = null;
+export function VoiceBubble({ url, seconds, seed, mine }: { url: string; seconds: number; seed: number; mine: boolean }) {
+  const { colors } = useSettings();
+  const player = useAudioPlayer(null);
+  const status = useAudioPlayerStatus(player);
+  const [open, setOpen] = useState(false); const [fast, setFast] = useState(1);
+  const loaded = useRef(false);
+  const ink = mine ? colors.bg : colors.text;
+  const stop = () => { try { player.pause(); } catch { /* gone */ } setOpen(false); };
+  useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (quietOther === stopRef.current) quietOther = null; }, []);
+  const stopRef = useRef(stop); stopRef.current = stop;
+  const flip = () => {
+    try {
+      if (status.playing) { stop(); return; }
+      if (quietOther) quietOther(); quietOther = stopRef.current;
+      if (!loaded.current) { player.replace({ uri: url }); loaded.current = true; }
+      (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true);
+    } catch { /* gone */ }
+  };
+  const part = seconds ? Math.min(1, (status.currentTime || 0) / seconds) : 0;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 190 }}>
+      <Press onPress={flip} hitSlop={8}><Icon name={status.playing ? 'pause' : 'play'} size={24} color={ink} /></Press>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flex: 1 }}>
+        {Array.from({ length: 26 }, (_, i) => <View key={i} style={{ width: 2.5, height: 5 + ((i * 7 + seed * 5) % 17), borderRadius: 2, backgroundColor: ink, opacity: part > i / 26 ? 1 : 0.35 }} />)}
+      </View>
+      {open ? <Press onPress={() => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } }} hitSlop={8}><T weight="bold" size={12} style={{ color: ink }}>{fast}x</T></Press> : null}
+      <T size={12} style={{ color: ink, opacity: 0.7 }}>{clock(open ? Math.max(0, seconds - (status.currentTime || 0)) : seconds)}</T>
+    </View>
+  );
+}
+
+/** Recording a voice note, in place of the box to write in. */
+export function RecordingBar({ seconds, onCancel, onSend }: { seconds: number; onCancel: () => void; onSend: () => void }) {
+  const { t } = useSettings();
+  const on = useSharedValue(1);
+  useEffect(() => { on.value = withTiming(Math.floor(seconds * 2) % 2 ? 0.25 : 1, { duration: 300 }); }, [Math.floor(seconds * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dot = useAnimatedStyle(() => ({ opacity: on.value }));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 44 }}>
+      <Press onPress={onCancel} hitSlop={8} accessibilityLabel={t('delete')}><Icon name="trash-outline" size={24} color="#fe2c55" /></Press>
+      <Glass radius={22} style={{ flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
+        <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fe2c55' }, dot]} />
+        <T weight="bold" size={15}>{clock(seconds)}</T><T muted size={13} style={{ flex: 1 }}>{t('recordingWord')}</T>
+      </Glass>
+      <Press onPress={onSend} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={42} /></Press>
+    </View>
+  );
+}

@@ -1,12 +1,14 @@
 // One conversation (like SoundCloud): messages and shared songs, a "+" to share a song, "Say Hi 👋"
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
+import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
-import { toast, ToastHost } from '../components/WaveSheets';
+import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
 import Animated, { FadeInDown, FadeInUp, ZoomIn, ZoomOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -20,6 +22,8 @@ import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
 import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
+import { MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
+import { put } from '../lib/waveUpload';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
@@ -44,14 +48,34 @@ export default function Chat() {
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [adding, setAdding] = useState(false);
   const scroll = useRef<any>(null);
   // Reading further up: a new message doesn't pull you down; a button takes you back to the end.
   const near = useRef(true); const settled = useRef(false);
   const [away, setAway] = useState(false);
   const opened = useRef(Date.now());
-  const bodyMenu = (m: Msg) => { if (!m.body || Platform.OS === 'web') return; require('expo-haptics').impactAsync().catch(() => {}); require('expo-clipboard').setStringAsync(m.body).catch(() => {}); toast(t('copied')); };
+  // A long press on a message: emoji, answer, copy, take back. Answering shows the message over the box.
+  const [holding, setHolding] = useState<Msg | null>(null);
+  const [answering, setAnswering] = useState<Msg | null>(null);
+  const [looking, setLooking] = useState<string | null>(null);
+  const [lit, setLit] = useState(0);
+  const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
+  const bodyMenu = (m: Msg) => { if (m.id < 0) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
+  const answer = (m: Msg) => { if (m.id < 0) return; setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
+  const goTo = (id: number) => { const y = spots.current.get(id); if (y === undefined) return; scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); setLit(id); setTimeout(() => setLit(0), 1400); };
+  const react = (m: Msg, emoji: string) => {
+    if (m.id < 0) return;
+    const had = m.reactions?.find((r) => r.mine)?.emoji; const off = had === emoji;
+    update({ ...convoRef.current, messages: convoRef.current.messages.map((x) => (x.id === m.id ? { ...x, reactions: [...(x.reactions || []).filter((r) => !r.mine), ...(off ? [] : [{ emoji, mine: true }])] } : x)) });
+    api(`/api/app/s/message/${m.id}/react`, { method: off ? 'DELETE' : 'POST', ...(off ? {} : { body: { emoji } }), token: account.token }).catch(() => load());
+  };
+  const takeBack = (m: Msg) => {
+    update({ ...convoRef.current, messages: convoRef.current.messages.filter((x) => x.id !== m.id) });
+    api(`/api/app/s/message/${m.id}`, { method: 'DELETE', token: account.token }).then(() => loadInbox()).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); });
+  };
   const pending = useRef(0);
-  const update = (next: Conversation) => { setChat(other, next); setConvo(next); };
+  const convoRef = useRef(convo); convoRef.current = convo;
+  const update = (next: Conversation) => { convoRef.current = next; setChat(other, next); setConvo(next); };
   const load = useCallback(() => api<Conversation>(`/api/app/s/messages/${other}`, { token: account.token }).then((r) => {
     if (pending.current) return; // a message on its way: keep it on screen until it lands
     update(withWaiting(other, r)); setLoaded(true); refreshUnread();
@@ -90,7 +114,8 @@ export default function Chat() {
     if (text === undefined) setDraft('');
     const trackId = text === undefined ? attach : null;
     if (text === undefined) setAttach(null);
-    const mine: Msg = { id: -Date.now(), mine: true, body, trackId, at: new Date().toISOString() };
+    const to = text === undefined ? answering : null; setAnswering(null);
+    const mine: Msg = { id: -Date.now(), mine: true, body, trackId, at: new Date().toISOString(), ...(to ? { replyTo: { id: to.id, mine: to.mine, gone: false, body: to.body, trackId: to.trackId, media: to.media?.kind || '' } } : {}) };
     near.current = true;
     update({ ...convo, messages: [...convo.messages, mine] });
     // The conversation goes to the top of Messages straight away.
@@ -99,11 +124,59 @@ export default function Chat() {
     pending.current += 1;
     // With no connection it waits on the phone (and shows here as on its way) until it can go.
     let queued = false;
-    try { queued = Boolean((await api<any>(`/api/app/s/messages/${other}`, { method: 'POST', body: { body, track_id: trackId }, token: account.token }))?.queued); }
+    try { queued = Boolean((await api<any>(`/api/app/s/messages/${other}`, { method: 'POST', body: { body, track_id: trackId, ...(to ? { reply_to: to.id } : {}) }, token: account.token }))?.queued); }
     catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
     finally { pending.current -= 1; }
     if (queued) return;
     load(); loadInbox();
+  };
+
+  // Photos and voice notes: they show at once from the phone, faded, until they're up.
+  const [rising, setRising] = useState<Msg[]>([]);
+  const sendFile = async (file: { uri: string; kind: 'photo' | 'voice'; w?: number; h?: number; seconds?: number }) => {
+    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: file.kind, url: file.uri, w: file.w || 0, h: file.h || 0, seconds: file.seconds || 0 } };
+    near.current = true; setRising((l) => [...l, mine]);
+    const to = answering; setAnswering(null);
+    try {
+      const photo = file.kind === 'photo';
+      const slot = await api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext: photo ? 'jpg' : 'm4a' }, token: account.token });
+      await put(slot.url, { uri: file.uri, type: photo ? 'image/jpeg' : 'audio/mp4' }, () => {});
+      await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: file.kind, path: slot.path, w: file.w, h: file.h, seconds: file.seconds }, ...(to ? { reply_to: to.id } : {}) }, token: account.token });
+      await load();
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+    setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
+  };
+  const pickPhotos = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
+    if (r.canceled || !r.assets?.length) return;
+    for (const a of r.assets.slice(0, 5)) {
+      let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
+      try { const IM = require('expo-image-manipulator'); out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1600 ? [{ resize: { width: 1600 } }] : [], { compress: 0.82, format: IM.SaveFormat.JPEG }); } catch { /* as it is */ }
+      await sendFile({ uri: out.uri, kind: 'photo', w: out.width, h: out.height });
+    }
+  };
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [talkSince, setTalkSince] = useState<number | null>(null); const [talked, setTalked] = useState(0);
+  const startTalking = async () => {
+    try {
+      if (!(await requestRecordingPermissionsAsync()).granted) { toast(t('micAccess')); return; }
+      if (player.playing) player.toggle();
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync(); recorder.record(); setTalked(0); setTalkSince(Date.now());
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+  };
+  const stopTalking = async (keep: boolean) => {
+    const seconds = talkSince ? (Date.now() - talkSince) / 1000 : 0; setTalkSince(null);
+    try { await recorder.stop(); } catch { /* not recording */ }
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
+    if (keep && recorder.uri && seconds > 0.8) sendFile({ uri: recorder.uri, kind: 'voice', seconds: Math.min(180, Math.round(seconds * 10) / 10) });
+  };
+  const stopRef = useRef(stopTalking); stopRef.current = stopTalking; const talkingNow = useRef(false); talkingNow.current = talkSince !== null;
+  useEffect(() => { if (talkSince === null) return; const timer = setInterval(() => { const s = (Date.now() - talkSince) / 1000; setTalked(s); if (s >= 180) stopRef.current(true); }, 250); return () => clearInterval(timer); }, [talkSince]);
+  useEffect(() => () => { if (talkingNow.current) stopRef.current(false); }, []);
+  const mark = (what: 'pin' | 'mute', on: boolean) => {
+    setMenu(false); update({ ...convo, ...(what === 'pin' ? { pinned: on } : { muted: on }) });
+    api(`/api/app/s/messages/${other}/${what}`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { toast(t(what === 'pin' ? (on ? 'chatPinned' : 'chatUnpinned') : on ? 'chatMuted' : 'chatUnmuted')); loadInbox(); }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); });
   };
 
   const act = async (what: 'block' | 'archive', on = true) => {
@@ -142,6 +215,50 @@ export default function Chat() {
   const person = convo.person;
   const shut = convo.blocked || convo.blockedBy;
   const [shown, setShown] = useState<number[]>([]);
+  // Drawn again only when the messages change, not with every letter typed.
+  const rows = useMemo(() => [...convo.messages, ...rising].map((m, i, all) => {
+          // Safe mode: a link from someone you don't follow stays covered until you tap it.
+          // A wave sent from its share sheet shows as the wave itself (like TikTok), never covered.
+          const waveId = Number(((m.body || '').match(/\/wave\?id=(\d+)\s*$/) || [])[1]) || 0;
+          const covered = !waveId && !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
+          const last = i === all.length - 1;
+          // A reaction to a story is just the emoji, big (like Instagram).
+          const bigEmoji = m.story?.kind === 'react';
+          // The day over the first message of each day; messages in a row from the same person sit close.
+          const prev = all[i - 1]; const next = all[i + 1];
+          const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
+          const joined = Boolean(prev && prev.mine === m.mine && !newDay && Date.parse(m.at) - Date.parse(prev.at) < 5 * 6e4);
+          const joins = Boolean(next && next.mine === m.mine && Date.parse(next.at) - Date.parse(m.at) < 5 * 6e4);
+          const just = Date.parse(m.at) > opened.current - 1500;
+          return (
+            <Fragment key={m.id < 0 ? 'w' + (m.media ? m.id : m.body) + i : m.id}>
+            {newDay ? <T muted size={12} weight="medium" style={{ alignSelf: 'center', marginTop: i ? 14 : 2, marginBottom: 4 }}>{dayOf(m.at)}</T> : null}
+            <Animated.View entering={just ? (m.mine ? FadeInDown : FadeInUp).springify().damping(18).stiffness(240) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); if (foundAt === String(m.id)) scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); }}
+              style={{ transform: [{ scale: lit === m.id ? 1.04 : 1 }], alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, opacity: m.id < 0 && m.media ? 0.55 : 1, marginTop: joined && !prev?.reactions?.length ? -5 : 0, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
+              {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
+              <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
+              {m.media?.kind === 'photo' ? (
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => bodyMenu(m)} /></View>
+              ) : bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
+              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: '#fe2c55' } : {}) }}>
+                {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
+                {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
+                {song(m.trackId, m.mine)}
+                {covered ? (
+                  <Press onPress={() => setShown((x) => [...x, m.id])} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Icon name="eye-off-outline" size={16} />
+                    <T size={14} muted>{t('safeModeHidden')}</T>
+                  </Press>
+                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
+              </Press>
+              )}
+              </SwipeToReply>
+              {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
+              {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
+            </Animated.View>
+            </Fragment>
+          );
+        }), [convo, rising, lit, shown, shut, colors, lang, foundAt]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line, zIndex: 3 }}>
@@ -158,6 +275,8 @@ export default function Chat() {
           <View style={{ position: 'absolute', top: insets.top + 56, [rtl ? 'left' : 'right']: 16, zIndex: 5 }}>
             <Glass radius={16} style={{ paddingVertical: 6, minWidth: 190 }}>
               {[
+                { icon: convo.pinned ? 'pin' : 'pin-outline', label: convo.pinned ? t('unpinChat') : t('pinChat'), go: () => mark('pin', !convo.pinned) },
+                { icon: convo.muted ? 'notifications-outline' : 'notifications-off-outline', label: convo.muted ? t('unmuteChat') : t('muteChat'), go: () => mark('mute', !convo.muted) },
                 { icon: 'flag-outline', label: t('reportChat'), go: () => { setMenu(false); setReport(true); } },
                 { icon: 'ban-outline', label: convo.blocked ? t('unblockChat') : t('blockChat'), go: () => act('block', !convo.blocked) },
                 { icon: 'archive-outline', label: t('archiveChat'), go: () => act('archive') },
@@ -183,42 +302,7 @@ export default function Chat() {
             </Press>
           </View>
         ) : null}
-        {convo.messages.map((m, i) => {
-          // Safe mode: a link from someone you don't follow stays covered until you tap it.
-          // A wave sent from its share sheet shows as the wave itself (like TikTok), never covered.
-          const waveId = Number(((m.body || '').match(/\/wave\?id=(\d+)\s*$/) || [])[1]) || 0;
-          const covered = !waveId && !m.mine && convo.safeMode !== false && !convo.trusted && /(https?:\/\/|www\.)/i.test(m.body || '') && !shown.includes(m.id);
-          const last = i === convo.messages.length - 1;
-          // A reaction to a story is just the emoji, big (like Instagram).
-          const bigEmoji = m.story?.kind === 'react';
-          // The day over the first message of each day; messages in a row from the same person sit close.
-          const prev = convo.messages[i - 1]; const next = convo.messages[i + 1];
-          const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
-          const joined = Boolean(prev && prev.mine === m.mine && !newDay && Date.parse(m.at) - Date.parse(prev.at) < 5 * 6e4);
-          const joins = Boolean(next && next.mine === m.mine && Date.parse(next.at) - Date.parse(m.at) < 5 * 6e4);
-          const just = Date.parse(m.at) > opened.current - 1500;
-          return (
-            <Fragment key={m.id < 0 ? 'w' + m.body + i : m.id}>
-            {newDay ? <T muted size={12} weight="medium" style={{ alignSelf: 'center', marginTop: i ? 14 : 2, marginBottom: 4 }}>{dayOf(m.at)}</T> : null}
-            <Animated.View entering={just ? (m.mine ? FadeInDown : FadeInUp).springify().damping(18).stiffness(240) : undefined} onLayout={foundAt === String(m.id) ? (e) => { scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); } : undefined}
-              style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, marginTop: joined ? -5 : 0, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
-              {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
-              {bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
-              <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: '#fe2c55' } : {}) }}>
-                {song(m.trackId, m.mine)}
-                {covered ? (
-                  <Press onPress={() => setShown((x) => [...x, m.id])} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Icon name="eye-off-outline" size={16} />
-                    <T size={14} muted>{t('safeModeHidden')}</T>
-                  </Press>
-                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
-              </Press>
-              )}
-              {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
-            </Animated.View>
-            </Fragment>
-          );
-        })}
+        {rows}
         {typing && !shut ? <TypingBubble /> : null}
       </ScrollView>
       {away ? (
@@ -241,16 +325,34 @@ export default function Chat() {
         ) : (
           <>
             {attach ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{song(attach)}</View><Press onPress={() => setAttach(null)} hitSlop={8}><Icon name="close" size={20} /></Press></View> : null}
+            {answering ? (
+              <Animated.View entering={FadeInDown.duration(180)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
+                <Icon name="arrow-undo" size={17} color={colors.muted} />
+                <View style={{ flex: 1 }}><Quote to={{ id: answering.id, mine: answering.mine, gone: false, body: answering.body, trackId: answering.trackId, media: answering.media?.kind || '' }} /></View>
+                <Press onPress={() => setAnswering(null)} hitSlop={10}><Icon name="close" size={20} color={colors.muted} /></Press>
+              </Animated.View>
+            ) : null}
+            {talkSince !== null ? <RecordingBar seconds={talked} onCancel={() => stopTalking(false)} onSend={() => stopTalking(true)} /> :
             <View style={{ flexDirection: dir, alignItems: 'flex-end', gap: 8 }}>
-              <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setPicker(true)} label={t('shareSong')} />
-              <TextInput value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
+              <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setAdding(true)} label={t('shareSong')} />
+              <TextInput ref={box} value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
                 style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-              {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8}><Icon name="arrow-up-circle" size={40} /></Press> : null}
-            </View>
+              {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={40} /></Press> : <GlassIcon icon="mic-outline" size={42} iconSize={21} onPress={startTalking} label={t('voiceNoteWord')} />}
+            </View>}
           </>
         )}
       </View>
 
+      <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
+        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
+      ]} />
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
+        { icon: 'arrow-undo-outline', label: t('reply'), onPress: () => answer(holding) },
+        ...(holding.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(holding.body).catch(() => {}); toast(t('copied')); } }] : []),
+        ...(holding.mine ? [{ icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: () => takeBack(holding) }] : []),
+      ] : []} />
+      <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
       <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => {
         setReport(false);
