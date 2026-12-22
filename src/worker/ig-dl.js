@@ -60,7 +60,8 @@ function parseInput(raw) {
 const fail = (code, why) => out({ ok: false, code, why: why || '' });
 
 // The files of one post (single picture, video, or every item of a carousel), with real details.
-async function mediaItems(env, media, owner, code, startOrder = 1) {
+// `room` = how many files may still be opened to read their details (one request can open 50 in all); the page asks for the rest.
+async function mediaItems(env, media, owner, code, startOrder = 1, room = { n: 30 }) {
   const nodes = (media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges || []).map((e) => e.node);
   const list = nodes.length ? nodes : [media];
   const items = []; let missingVideo = 0;
@@ -72,8 +73,8 @@ async function mediaItems(env, media, owner, code, startOrder = 1) {
     if (!src) { if (video) missingVideo++; return; }
     const base = safeName('ig ' + owner + ' ' + code + (list.length > 1 ? ' ' + (i + 1) : '')) || 'instagram';
     const tok = (u, name, t) => sign(env, { u, c: '', r: 'https://www.instagram.com/', n: name, t });
-    let head = null;
-    try { head = video ? await partHeader(src, 'https://www.instagram.com/') : await imageHeader(src, 'https://www.instagram.com/'); } catch (e) { head = { ok: false }; }
+    let head = null; const cost = video ? 2 : 1;
+    if (room.n >= cost) { room.n -= cost; try { head = video ? await partHeader(src, 'https://www.instagram.com/') : await imageHeader(src, 'https://www.instagram.com/'); } catch (e) { head = { ok: false }; } }
     items[i] = { type: video ? 'video' : 'image', order: startOrder + i, post: code, token: await tok(src, base + (video ? '.mp4' : '.jpg'), video ? 'video/mp4' : 'image/jpeg'), preview: picture ? await tok(picture, base + '.jpg', 'image/jpeg') : '', head };
   }));
   return { items: items.filter(Boolean), missingVideo, carousel: nodes.length > 0 };
@@ -100,14 +101,15 @@ async function igProfile(env, user) {
   const list = (c.graphql_media || []).map((x) => x && (x.shortcode_media || x)).filter((m) => m && m.shortcode);
   // The profile embed lists the posts but leaves out videos and carousel items; each post's own
   // embed has them, so read every post from there (falling back to what the list gives).
-  const items = []; let missingVideo = 0;
+  const items = [], room = { n: 28 }; let missingVideo = 0;
+  const avatar = await picOf(env, c.profile_pic_url, c.username);
   const per = await Promise.all(list.slice(0, 12).map(async (m, k) => {
     let full = null;
     try { const pg = await embedPage(m.shortcode); const cx = pg.status === 200 ? contextOf(pg.html) : null; full = cx && cx.gql_data && cx.gql_data.shortcode_media; } catch {}
-    return mediaItems(env, full || m, c.username, m.shortcode, 1 + k * 20);
+    return mediaItems(env, full || m, c.username, m.shortcode, 1 + k * 20, room);
   }));
   for (const got of per) { items.push(...got.items); missingVideo += got.missingVideo; }
-  const profile = { name: c.full_name || c.username, avatar: await picOf(env, c.profile_pic_url, c.username), posts: c.posts_count ?? null, followers: c.followers_count ?? null, verified: !!(c.is_verified || c.verified), hasStory: !!c.has_public_story };
+  const profile = { name: c.full_name || c.username, avatar, posts: c.posts_count ?? null, followers: c.followers_count ?? null, verified: !!(c.is_verified || c.verified), hasStory: !!c.has_public_story };
   if (!items.length) return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items: [], groups: [], groupTokens: [], profile, posts: 0, empty: true });
   return out({ ok: true, source: 'ig', kind: 'profile', id: c.username, author: c.username, authorName: profile.name, desc: '', cover: profile.avatar ? profile.avatar.token : '', seconds: 0, video: null, audio: null, images: [], items, groups: [], groupTokens: [], profile, posts: list.length, missingVideo });
 }
@@ -156,7 +158,7 @@ async function igPost(env, code, type) {
         const it = vids[i];
         const cur = (it.head && it.head.w * it.head.h) || 0;
         if (!bv || bv.width * bv.height < cur || (bv.width * bv.height === cur && !(bv.fps > 31))) continue;
-        it.token = 'm:' + await sign(env, { v: bv.url, a: ba ? ba.url : '', n: safeName('ig ' + owner + ' ' + code + (vids.length > 1 ? ' ' + (i + 1) : '')) + '.mp4' });
+        it.token = 'm:' + await sign(env, { v: bv.url, a: ba ? ba.url : '', f: it.token, n: safeName('ig ' + owner + ' ' + code + (vids.length > 1 ? ' ' + (i + 1) : '')) + '.mp4' });
         it.head = { ok: true, kind: 'video', w: bv.width, h: bv.height, fps: bv.fps, seconds: d.lists[i].seconds || (it.head && it.head.seconds) || 0, bytes: (bv.bytes || 0) + (ba && ba.bytes || 0) || null, codec: (bv.codecs || '').split('.')[0], dash: true };
         if (i === 0) qualities = list.filter((r) => r.kind === 'video').sort((x, y) => y.width * y.height - x.width * x.height || (y.bandwidth || 0) - (x.bandwidth || 0)).map((r) => ({ w: r.width, h: r.height, fps: r.fps, kbps: r.bandwidth ? Math.round(r.bandwidth / 1000) : null, bytes: r.bytes }));
       }
@@ -192,11 +194,16 @@ async function fetchStory(env, user) {
 export async function handleIg(request, env, url) {
   if (url.pathname === '/api/dl/ig/merge') {
     const d = await unsign(env, url.searchParams.get('t'));
-    if (!d || !d.v) return fail('expired');
-    for (const u of [d.v, d.a].filter(Boolean)) { const h = new URL(u); if (h.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/i.test(h.hostname)) return fail('host'); }
+    const no = (code, status, why) => out({ ok: false, code, why: why || '' }, status);
+    if (!d || !d.v) return no('expired', 410);
+    for (const u of [d.v, d.a].filter(Boolean)) { const h = new URL(u); if (h.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/i.test(h.hostname)) return no('host', 403); }
     let res;
     try { const [vb, ab] = await Promise.all([grab(d.v), d.a ? grab(d.a) : null]); res = muxAV(vb, ab); }
-    catch (e) { return fail('tech', String(e && e.message || e)); }
+    catch (e) {
+      // The best picture and its sound couldn't be put together here (too big, or refused): give the post's ordinary file instead.
+      if (d.f) return Response.redirect(url.origin + '/api/dl/file?t=' + encodeURIComponent(d.f) + (url.searchParams.get('inline') === '1' ? '&inline=1' : ''), 302);
+      return no('source', 502, String(e && e.message || e));
+    }
     const inline = url.searchParams.get('inline') === '1';
     return new Response(res.buffer, { headers: { 'content-type': 'video/mp4', 'content-length': String(res.buffer.byteLength), 'content-disposition': (inline ? 'inline' : 'attachment') + '; filename="' + (d.n || 'instagram.mp4') + '"', 'cache-control': 'no-store', 'x-video': res.output.width + 'x' + res.output.height + '@' + res.output.fps, 'x-seconds': String(res.output.videoSeconds), 'x-audio': res.output.audio ? res.output.audio.rate + 'Hz' : 'none' } });
   }

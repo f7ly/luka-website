@@ -563,12 +563,13 @@
         if (blobUrl) URL.revokeObjectURL(blobUrl);
         blobUrl = '';
       }
+      const saveLabel = () => os === 'apple' ? 'حفظ في ألبوم الكاميرا' : current && current.one && current.one.type === 'image' ? 'تحميل الصورة' : 'تحميل المقطع';
       function reset() {
         release(); current = null;
         $('groups').replaceChildren(); document.querySelectorAll('.partsBtn').forEach((x) => x.remove()); $('pics').classList.remove('showparts');
         $('result').hidden = true; $('form').hidden = false; $('msgs').replaceChildren();
         ['saveVideo', 'saveFiles', 'saveAudio'].forEach((id) => $(id).classList.remove('done', 'busy'));
-        $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
+        $('saveVideoText').textContent = saveLabel();
         $('saveFilesText').textContent = 'حفظ في الملفات';
         $('link').value = ''; setStep(1);
       }
@@ -578,7 +579,6 @@
         if (busy) return;
         const link = $('link').value.trim();
         if (!link) { $('link').focus(); return; }
-        const snap = true;
         if (/tiktok\.com|snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.other, 'bad')); return; }
         const isUser = /^@?[A-Za-z0-9._]{1,30}$/.test(link);
         if (!isUser && !/instagram\.com|instagr\.am/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
@@ -626,7 +626,7 @@
         if (j.items && j.items.length) { $('saveVideo').hidden = true; $('saveFiles').hidden = true; $('saveAudio').hidden = true; }
         $('saveVideo').hidden = !vid;
         $('saveVideo').href = vid ? fileUrl(v.token) : '#';
-        $('saveVideoText').textContent = os === 'apple' ? 'حفظ في ألبوم الكاميرا' : 'تحميل المقطع';
+        $('saveVideoText').textContent = saveLabel();
         $('saveFiles').hidden = !(vid && os === 'apple');
         $('saveFiles').href = vid ? fileUrl(v.token) : '#';
         $('saveAudio').hidden = !j.audio;
@@ -653,13 +653,33 @@
             else if (j.profile.hasStory) notes.push('الحساب عنده ستوري، بس الانستا ما يعرضه إلا لمسجّل دخول.');
             $('msgs').replaceChildren(msg(notes.join(' '), 'calm'));
           }
-          $('desc').textContent = j.desc || (j.authorName && j.authorName !== j.author ? j.authorName : '');
+          else $('desc').textContent = j.desc || (j.authorName && j.authorName !== j.author ? j.authorName : '');
+          const lost = j.missingVideo || 0;
+          if (lost) $('msgs').append(msg(j.items.some((x) => x.type === 'video') || j.items.length > 1 ? 'الانستا ما أعطى ملف ' + (lost === 1 ? 'فيديو واحد' : lost + ' فيديوهات') + '، والباقي كله تحت.' : 'الانستا ما أعطى ملف الفيديو، بس صورته.', 'warn'));
           j.images = [];
           $('pics').innerHTML = j.items.map((it, i) => '<a href="' + fileUrl(it.token) + '" download class="' + it.type + '" aria-label="' + (it.type === 'video' ? 'فيديو ' : 'صورة ') + (i + 1) + '">'
             + (it.preview ? '<img loading="lazy" src="' + fileUrl(it.preview, true) + '" alt="">' : (it.type === 'video' ? '<video muted playsinline preload="metadata" src="' + fileUrl(it.token, true) + '#t=0.1"></video>' : ''))
             + '<span class="res">' + (it.type === 'video' ? '▶\uFE0E فيديو' : 'صورة') + '</span></a>').join('');
           $('pics').hidden = false;
-          $('saveHint').textContent = 'اضغط على أي عنصر عشان تحمّله بملفه الأصلي.';
+          const only = j.items.length === 1 && j.items[0];
+          if (only) {
+            j.one = only;
+            $('saveVideo').hidden = false; $('saveVideo').href = fileUrl(only.token);
+            $('saveVideoText').textContent = saveLabel();
+            $('saveFiles').hidden = os !== 'apple'; $('saveFiles').href = fileUrl(only.token);
+          }
+          // One file: its details sit beside the picture above, no second small copy of it.
+          if (only) {
+            const h = only.head || {}, chip = (t) => { const e = document.createElement('span'); e.textContent = t; e.dir = 'ltr'; return e; };
+            $('spec').lastElementChild.remove();
+            if (h.w && h.h) $('spec').append(chip(h.w + '×' + h.h));
+            if (h.seconds) $('spec').append(chip(fmt(h.seconds)));
+            if (h.bytes) $('spec').append(chip(sizeText(h.bytes)));
+            $('pics').hidden = true;
+          }
+          $('saveHint').textContent = only ? '' : 'اضغط على أي عنصر عشان تحمّله بملفه الأصلي.';
+          fillHeads(j);
+          tapSave($('pics'), (i) => 'ig_' + (j.author || 'post') + '_' + String(i + 1).padStart(2, '0'));
           showGroups(j.items, j.groups);
           if (j.linkMissing) $('msgs').replaceChildren(msg('السناب اللي في الرابط ما يعرضه سناب للعامة (انتهى أو للأصدقاء بس). هذي الستوريات العامة الموجودة للحساب الحين.', 'warn'));
           $('toHd').hidden = !j.items.some((x) => x.type === 'video');
@@ -667,31 +687,38 @@
           dropTimer = setTimeout(release, 300000);
           return;
         }
+        // An account with nothing public to show: its picture at least, and why.
+        if (j.kind === 'profile') {
+          $('groups').replaceChildren(); extras(j); $('spec').replaceChildren();
+          $('desc').textContent = j.authorName && j.authorName !== j.author ? j.authorName : '';
+          $('msgs').replaceChildren(msg('الانستا ما يعرض منشورات هالحساب للعامة. يمكن خاص، أو ما فيه منشورات.', 'warn'));
+        }
         $('pics').hidden = !j.images.length;
         j.images = j.images.map((im) => (typeof im === 'string' ? { token: im } : im));
         $('pics').innerHTML = j.images.map((im, i) => '<a href="' + fileUrl(im.token) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(im.token, true) + '" alt="">' + (im.w ? '<span class="res">' + im.w + '×' + im.h + '</span>' : '') + '</a>').join('');
-        $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.' : '';
+        $('saveHint').textContent = j.images.length ? 'اضغط على أي صورة عشان تحفظها.' : '';
         setStep(3);
         // Nothing is kept: whatever was fetched for saving goes after five minutes.
         dropTimer = setTimeout(release, 300000);
       }
 
-      // ---- Story parts: a long video that Snapchat cut into pieces, joined back into one MP4 ----
-      // Parts of one post are posted together, so they carry (almost) the same time.
-      function findGroups(items) {
-        const vids = items.map((it, i) => ({ ...it, i })).filter((x) => x.type === 'video' && x.ts > 0).sort((a, b) => a.ts - b.ts);
-        const groups = []; let cur = [];
-        for (const v of vids) {
-          const last = cur[cur.length - 1];
-          if (last && v.ts - last.ts <= Math.max(15, (last.dur || 60) + 15)) cur.push(v);
-          else { if (cur.length > 1) groups.push(cur); cur = [v]; }
+      // Sizes the first answer had no room for (an account with many posts): asked for ten at a time.
+      async function fillHeads(j) {
+        const tiles = [...$('pics').children].filter((a) => !a.classList.contains('joined')), left = j.items.map((it, i) => ({ it, a: tiles[i] })).filter((x) => x.a && !x.it.head && !String(x.it.token).startsWith('m:'));
+        for (let i = 0; i < left.length; i += 10) {
+          const lot = left.slice(i, i + 10);
+          try {
+            const r = await (await fetch('/api/dl/snap/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tokens: lot.map((x) => x.it.token) }) })).json();
+            if (!r.ok || current !== j) return;
+            lot.forEach(({ it, a }, k) => { const h = it.head = r.heads[k]; if (!h || !h.ok) return; const m = document.createElement('span'); m.className = 'dims'; m.textContent = (h.w ? h.w + '×' + h.h + '\n' : '') + (h.bytes ? sizeText(h.bytes) : ''); a.append(m); const tag = a.querySelector('.res'); if (tag && it.type === 'video' && h.seconds) tag.textContent = '▶\uFE0E ' + fmt(h.seconds); });
+          } catch (e) { return; }
         }
-        if (cur.length > 1) groups.push(cur);
-        return groups;
       }
+
+      // ---- Story parts: a long video that Snapchat cut into pieces, joined back into one MP4 ----
       function loadScript(src) { return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
       let mergeReady = null;
-      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')));
+      const ensureMerge = () => mergeReady || (mergeReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/snap-merge.js?v=20261221-1')).catch((e) => { mergeReady = null; throw e; }));
       const sizeText = (b) => (b / 1e6 >= 1 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB');
       async function saveFiles(files, btn, label, doneText) {
         if (os === 'apple' && navigator.canShare && navigator.canShare({ files })) {
@@ -863,23 +890,37 @@
         $('groups').appendChild(d);
       }
 
-      async function saveJoined(file, btn, label) {
-        if (os === 'apple' && navigator.canShare && navigator.canShare({ files: [file] })) {
-          toast('من القائمة اختر «حفظ الفيديو» أو «حفظ في الملفات»');
-          try { await navigator.share({ files: [file] }); label.textContent = 'تم الحفظ ✓'; btn.classList.add('done'); } catch (e) {}
-          return;
-        }
-        const u = URL.createObjectURL(file);
-        const a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(u), 60000);
-        label.textContent = 'تم التحميل ✓'; btn.classList.add('done');
+      // iPhone: a tap on a picture or clip hands the file to the iPhone menu, so it can go to the camera roll. Elsewhere it downloads.
+      function tapSave(box, nameOfTile) {
+        if (os !== 'apple' || !navigator.canShare) return;
+        [...box.children].forEach((a, i) => {
+          if (a.classList.contains('joined')) return;
+          let file = null, going = false;
+          a.addEventListener('click', async (e) => {
+            e.preventDefault(); if (going) return; going = true; a.classList.add('busy');
+            try {
+              if (!file) {
+                toast('نجهّزه…');
+                const r = await fetch(a.href); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
+                const b = await r.blob(), video = /^video\//.test(b.type), ext = video ? '.mp4' : /png/.test(b.type) ? '.png' : /webp/.test(b.type) ? '.webp' : /hei[cf]/.test(b.type) ? '.heic' : '.jpg';
+                file = new File([b], nameOfTile(i) + ext, { type: b.type || 'image/jpeg' });
+              }
+              if (!navigator.canShare({ files: [file] })) { location.href = a.href; return; }
+              await navigator.share({ files: [file] }); a.classList.add('done'); toast('تم الحفظ ✓');
+            } catch (err) {
+              // Fetching took longer than the phone allows after a tap: the file is ready, one more tap opens the menu.
+              if (err && err.name === 'NotAllowedError') toast('جاهز · اضغط مرة ثانية للحفظ');
+              else if (!(err && err.name === 'AbortError')) $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));
+            } finally { going = false; a.classList.remove('busy'); }
+          });
+        });
       }
 
       // iPhone camera roll: fetch the clip, then hand it to the iPhone menu («حفظ الفيديو»).
       // The menu only opens straight from a tap, so if fetching took long, the next tap opens it.
       let ready = null;
       const openMenu = async () => {
-        toast('من القائمة اختر «حفظ الفيديو»');
+        toast(current && current.one && current.one.type === 'image' ? 'من القائمة اختر «حفظ الصورة»' : 'من القائمة اختر «حفظ الفيديو»');
         try { await navigator.share({ files: [ready] }); ready = null; done('saveVideo'); }
         catch (er) {
           if (er && er.name === 'AbortError') return;
@@ -887,7 +928,8 @@
         }
       };
       $('saveVideo').addEventListener('click', async (e) => {
-        if (!current || !current.video) { e.preventDefault(); return; }
+        const it = current && (current.video || current.one), pic = it && it.type === 'image';
+        if (!it) { e.preventDefault(); return; }
         if (os !== 'apple' || !navigator.canShare) { done('saveVideo'); return; }
         e.preventDefault();
         if (ready) return openMenu();
@@ -895,17 +937,17 @@
         if (b.classList.contains('busy')) return;
         b.classList.add('busy'); $('saveVideoText').textContent = 'نجهّزه…';
         try {
-          const r = await fetch(fileUrl(current.video.token));
+          const r = await fetch(fileUrl(it.token));
           if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
           const blob = await r.blob();
-          ready = new File([blob], (current.source === 'snap' ? 'snap_' : '') + (current.author || 'tiktok') + '_' + String(current.id).slice(0, 14) + '.mp4', { type: 'video/mp4' });
+          ready = new File([blob], 'ig_' + (current.author || 'post') + '_' + String(current.id).slice(0, 14) + (pic ? '.jpg' : '.mp4'), { type: pic ? blob.type || 'image/jpeg' : 'video/mp4' });
         } catch (err) {
-          b.classList.remove('busy'); $('saveVideoText').textContent = 'حفظ في ألبوم الكاميرا';
+          b.classList.remove('busy'); $('saveVideoText').textContent = saveLabel();
           $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));
           return;
         }
         b.classList.remove('busy');
-        if (!navigator.canShare({ files: [ready] })) { ready = null; location.href = fileUrl(current.video.token); done('saveVideo'); return; }
+        if (!navigator.canShare({ files: [ready] })) { ready = null; location.href = fileUrl(it.token); done('saveVideo'); return; }
         $('saveVideoText').textContent = 'جاهز · اضغط للحفظ';
         openMenu();
       });

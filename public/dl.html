@@ -405,6 +405,7 @@
     .pics a .res { position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 7px; background: rgba(0,0,0,.6); font: 600 11px "Space Grotesk", sans-serif; direction: ltr; }
     .fine { margin: 16px 0 0; text-align: center; color: rgba(255,255,255,.3); font-size: 13px; }
     #result:not([hidden]) > * { animation: up .7s var(--ease) both; }
+    .pics a.busy { opacity: .6; pointer-events: none; }
     .btn.busy { pointer-events: none; opacity: .8; }
     .hint:empty { display: none; }
   </style>
@@ -579,7 +580,6 @@
         if (busy) return;
         const link = $('link').value.trim();
         if (!link) { $('link').focus(); return; }
-        const snap = false;
         if (/snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.other, 'bad')); return; }
         if (!/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
         busy = true; $('go').classList.add('busy');
@@ -640,10 +640,37 @@
         $('pics').hidden = !j.images.length;
         j.images = j.images.map((im) => (typeof im === 'string' ? { token: im } : im));
         $('pics').innerHTML = j.images.map((im, i) => '<a href="' + fileUrl(im.token) + '" download aria-label="صورة ' + (i + 1) + '"><img loading="lazy" src="' + fileUrl(im.token, true) + '" alt="">' + (im.w ? '<span class="res">' + im.w + '×' + im.h + '</span>' : '') + '</a>').join('');
+        tapSave($('pics'), (i) => (j.author || 'tiktok') + '_' + String(j.id).slice(0, 14) + '_' + String(i + 1).padStart(2, '0'));
         $('saveHint').textContent = !vid ? 'اضغط على أي صورة عشان تحفظها.' : '';
         setStep(3);
         // Nothing is kept: whatever was fetched for saving goes after five minutes.
         dropTimer = setTimeout(release, 300000);
+      }
+
+      // iPhone: a tap on a picture or clip hands the file to the iPhone menu, so it can go to the camera roll. Elsewhere it downloads.
+      function tapSave(box, nameOfTile) {
+        if (os !== 'apple' || !navigator.canShare) return;
+        [...box.children].forEach((a, i) => {
+          if (a.classList.contains('joined')) return;
+          let file = null, going = false;
+          a.addEventListener('click', async (e) => {
+            e.preventDefault(); if (going) return; going = true; a.classList.add('busy');
+            try {
+              if (!file) {
+                toast('نجهّزه…');
+                const r = await fetch(a.href); if (!r.ok) throw new Error(r.status === 410 ? 'expired' : 'net');
+                const b = await r.blob(), video = /^video\//.test(b.type), ext = video ? '.mp4' : /png/.test(b.type) ? '.png' : /webp/.test(b.type) ? '.webp' : /hei[cf]/.test(b.type) ? '.heic' : '.jpg';
+                file = new File([b], nameOfTile(i) + ext, { type: b.type || 'image/jpeg' });
+              }
+              if (!navigator.canShare({ files: [file] })) { location.href = a.href; return; }
+              await navigator.share({ files: [file] }); a.classList.add('done'); toast('تم الحفظ ✓');
+            } catch (err) {
+              // Fetching took longer than the phone allows after a tap: the file is ready, one more tap opens the menu.
+              if (err && err.name === 'NotAllowedError') toast('جاهز · اضغط مرة ثانية للحفظ');
+              else if (!(err && err.name === 'AbortError')) $('msgs').replaceChildren(msg(words[err && err.message] || words.net, 'bad'));
+            } finally { going = false; a.classList.remove('busy'); }
+          });
+        });
       }
 
       // iPhone camera roll: fetch the clip, then hand it to the iPhone menu («حفظ الفيديو»).
