@@ -1,0 +1,30 @@
+name: Speed check
+
+# Asks the live app server for a few public pages and prints how long each took (no account, nothing is
+# changed). "near" is the time spent beside the database.
+on:
+  workflow_dispatch:
+  push:
+    branches: [improvements]
+    paths: ['.github/workflows/speed-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask each page three times
+        run: |
+          bad=0
+          for path in /api/app/ping "/api/app/w/feed?tab=foryou" /api/app/w/discover "/api/app/w/explore?page=0" /api/app/w/sounds "/api/app/w/search?q=luka"; do
+            for i in 1 2 3; do
+              out=$(curl -s -o /tmp/body -D /tmp/head -w '%{http_code} total=%{time_total}s' "https://app.lukahere.com$path")
+              near=$(grep -i '^server-timing:' /tmp/head | tr -d '\r' | sed 's/.*dur=//')
+              echo "$path  $out near=${near:-none}ms bytes=$(wc -c < /tmp/body)"
+              case "$out" in 200*) ;; *) bad=1; head -c 300 /tmp/body; echo ;; esac
+            done
+          done
+          exit $bad

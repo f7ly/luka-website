@@ -9,7 +9,7 @@ import { DragSheet } from '../components/DragSheet';
 import { GlassIcon, Press, T } from '../components/ui';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
 type Waiting = { id: number; kind: string; poster: string; caption: string; publishAt: string };
@@ -18,7 +18,7 @@ export default function WaveScheduled() {
   const account = useAccount();
   const { t, colors, lang, rtl } = useSettings();
   const insets = useSafeAreaInsets();
-  const [list, setList] = useState<Waiting[] | null>(null);
+  const [list, setList] = useState<Waiting[] | null>(peek<{ waves: Waiting[] }>('/api/app/w/scheduled', account.token)?.waves || null);
   const [moving, setMoving] = useState<Waiting | null>(null);
   const load = () => api<{ waves: Waiting[] }>('/api/app/w/scheduled', { token: account.token }).then((r) => setList(r.waves)).catch(() => setList((x) => x || []));
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps

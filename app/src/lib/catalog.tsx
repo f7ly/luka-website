@@ -200,7 +200,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   // Whatever changes in the dashboard or LuKa Studio shows up at once: while the app is open it asks
   // every two seconds for the catalog's change number (a tiny answer from the edge), and reloads the
-  // catalog only when that number moved. A full check still runs every minute and on coming back.
+  // catalog only when that number moved. A full check (the whole catalog read again) runs every ten minutes and on coming back: more often made
+  // scrolling stutter for a moment each time.
   const version = useRef('');
   useEffect(() => {
     const check = () => api<{ v: string }>('/api/app/version').then(({ v }) => {
@@ -209,14 +210,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setOnline(true);
     }).catch(() => setOnline(false));
     let fast: ReturnType<typeof setInterval> | null = setInterval(check, 2000);
-    let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 60000);
+    let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 600000);
     check();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         load(true);
         check();
         if (!fast) fast = setInterval(check, 2000);
-        if (!slow) slow = setInterval(() => load(true), 60000);
+        if (!slow) slow = setInterval(() => load(true), 600000);
       } else {
         if (fast) { clearInterval(fast); fast = null; }
         if (slow) { clearInterval(slow); slow = null; }

@@ -59,7 +59,7 @@ export default function WaveSettings() {
         .then(([h, f]) => setData({ people: h.people || [], found: (f.people || []).slice(0, 60) }));
       return;
     }
-    const src = page && sources[page]; if (src) api(src, { token: account.token }).then(setData).catch(() => setData({}));
+    const src = page && sources[page]; if (src) { const old = peek<any>(src, account.token); if (old) setData(old); api(src, { token: account.token }).then(setData).catch(() => { if (!old) setData({}); }); }
   };
   useEffect(load, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
