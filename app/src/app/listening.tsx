@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Badges } from '../components/Badges';
 import { Bars } from '../components/Bars';
 import { Count } from '../components/Count';
 import { Page } from '../components/Page';
@@ -27,6 +28,7 @@ export default function Listening() {
   const acc = account.listener?.id || 0;
   // The time before is read too, to compare with, and enough days to count the streak.
   const sum = useMemo(() => { const now = Date.now(); return sumUp(listensSince(acc, now - Math.max(days * 2, 60) * 864e5), now - days * 864e5, now); }, [acc, days, version]);
+  const all = useMemo(() => listensSince(acc, 0), [acc, version]);
   const songs = sum.songs.map((s) => ({ ...s, x: catalog.byId(s.id) })).filter((s) => s.x).slice(0, 10);
   const artists = sum.artists.map((a) => ({ ...a, x: catalog.artists.find((y) => y.id === a.id) })).filter((a) => a.x).slice(0, 6);
   const change = sum.before ? Math.round(((sum.minutes - sum.before) / sum.before) * 100) : 0;
@@ -58,6 +60,10 @@ export default function Listening() {
             </View>
             {change ? <T weight="medium" size={14} style={{ color: change > 0 ? '#2fbf71' : colors.muted }}>{t(change > 0 ? 'moreThanBefore' : 'lessThanBefore', { n: Math.min(999, Math.abs(change)) })}</T> : null}
             {sum.streak > 1 ? <View style={[row, { gap: 6 }]}><Icon name="flame" size={17} color="#ff8a00" /><T weight="bold" size={14}>{t('streakDays', { n: sum.streak })}</T></View> : null}
+          </Animated.View>
+          <Animated.View entering={part(1)} style={card}>
+            <T weight="bold" size={16}>{t('yourBadges')}</T>
+            <Badges list={all} />
           </Animated.View>
           <Animated.View entering={part(1)} style={card}>
             <T weight="bold" size={16}>{t(days > 31 ? 'perMonthTitle' : 'perDayTitle')}</T>

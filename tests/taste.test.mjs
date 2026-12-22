@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 const code = stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/taste.ts', import.meta.url), 'utf8'));
 const taste = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const badges = await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/badges.ts', import.meta.url), 'utf8'))).toString('base64'));
 const DAY = 864e5; const NOW = new Date(2026, 11, 23, 21, 0).getTime();
 const songs = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, artistId: Math.floor(i / 10) + 1, createdAt: new Date(NOW - (i % 10 === 0 ? 5 : 200) * DAY).toISOString(), mood: i % 2 ? 'calm' : '' }));
 const heard = (id, plays, daysAgo, extra = {}) => ({ id, artist: Math.floor((id - 1) / 10) + 1, plays, skips: 0, last: NOW - daysAgo * DAY, score: plays, parts: [0, 0, 0, plays], ...extra });
@@ -39,4 +40,11 @@ test('listening summed up: minutes, before, days in a row, top songs', () => {
 test('artists take turns and none takes over', () => {
   const x = taste.spread([1, 1, 1, 1, 2, 2, 3].map((artistId, id) => ({ id, artistId })), 3);
   assert.equal(x.filter((y) => y.artistId === 1).length, 3); assert.notEqual(x[0].artistId, x[1].artistId);
+});
+test('badges: runs of days, steps reached, and nothing from skips', () => {
+  const day = (d, h = 14) => new Date(2026, 10, d, h).getTime(); const L = (d, track, seconds = 200, h = 14) => ({ track, artist: 1, at: day(d, h), seconds });
+  assert.equal(badges.longestRun([L(1, 1), L(2, 1), L(3, 2), L(5, 1), L(6, 1, 5)]), 3);
+  const b = Object.fromEntries(badges.badgesOf([L(1, 1, 3600), L(1, 2), L(2, 3, 5), L(2, 1, 60, 2)]).map((x) => [x.key, x]));
+  assert.equal(b.minutes.value, 64); assert.equal(badges.levelOf(b.minutes), 1); assert.equal(b.explorer.value, 2); assert.equal(b.night.value, 1); assert.equal(badges.levelOf(b.streak), 0);
+  assert.equal(badges.badgesOf([]).every((x) => x.value === 0), true);
 });

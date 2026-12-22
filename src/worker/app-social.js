@@ -2,6 +2,7 @@
 // a listener's insights and uploads (private songs too), and who they follow.
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
+import { cardsOf } from './faces.js';
 import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf } from './messages-more.js';
 import { switchOn } from './app-config.js';
 
@@ -21,22 +22,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const mediaUrl = (v) => media(env, url, v);
   const viewer = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
   const me = viewer ? Number(viewer.id) : 0;
-  const people = async (ids) => {
-    const list = [...new Set(ids)].filter(Boolean);
-    if (!list.length) return new Map();
-    const [rows, runs] = await Promise.all([
-      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
-      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
-    ]);
-    // An account that runs an artist page shows as that artist (picture, name, @username, badge).
-    const page = new Map(runs.map((a) => [Number(a.account_id), a]));
-    return new Map(rows.map((p) => {
-      const a = page.get(Number(p.id));
-      return [Number(p.id), a
-        ? { id: Number(p.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
-        : { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }];
-    }));
-  };
+  const people = cardsOf(db, mediaUrl);
   const alert = (to, title, message, link) => (to && to !== me ? db.insert('app_alerts', { title, body: message.slice(0, 140), listener_id: to, link: link || null }, { returning: false }).catch(() => {}) : null);
 
   // ---------- Open to everyone ----------
