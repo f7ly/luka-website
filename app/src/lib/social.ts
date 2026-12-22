@@ -1,6 +1,7 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { shownLang } from './i18n';
 import { api, peek, waitingFor, warm } from './api';
 import { liveOn, onLive, setLiveToken } from './live';
 
@@ -40,12 +41,13 @@ export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); r
 /** "2m", "3h", "5d", "2mo", "1y" (like SoundCloud). */
 export function ago(at: string) {
   const s = Math.max(0, (Date.now() - new Date(at).getTime()) / 1000);
-  if (s < 60) return 'now';
-  if (s < 3600) return Math.floor(s / 60) + 'm';
-  if (s < 86400) return Math.floor(s / 3600) + 'h';
-  if (s < 30 * 86400) return Math.floor(s / 86400) + 'd';
-  if (s < 365 * 86400) return Math.floor(s / (30 * 86400)) + 'mo';
-  return Math.floor(s / (365 * 86400)) + 'y';
+  const ar = shownLang() === 'ar';
+  if (s < 60) return ar ? 'الحين' : 'now';
+  if (s < 3600) return Math.floor(s / 60) + (ar ? 'د' : 'm');
+  if (s < 86400) return Math.floor(s / 3600) + (ar ? 'س' : 'h');
+  if (s < 30 * 86400) return Math.floor(s / 86400) + (ar ? 'ي' : 'd');
+  if (s < 365 * 86400) return Math.floor(s / (30 * 86400)) + (ar ? ' شهر' : 'mo');
+  return Math.floor(s / (365 * 86400)) + (ar ? ' سنة' : 'y');
 }
 export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 

@@ -1707,7 +1707,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       edits: (() => { const e = data.edits || {}; const out = {};
         if (['warm', 'cool', 'vivid', 'fade', 'rose', 'night'].includes(e.filter)) out.filter = e.filter;
         if ([0.5, 0.75, 1.5, 2].includes(Number(e.speed))) out.speed = Number(e.speed);
-        const a = num(e.trimStart, 0, MAX_SECONDS, 0); const b = num(e.trimEnd, 0, MAX_SECONDS, 0);
+        const a = num(e.trimStart, 0, 600, 0); const b = num(e.trimEnd, 0, 600, 0);
         if (b > a + 0.5) { out.trimStart = a; out.trimEnd = b; }
         return out; })(),
       media: photo && Array.isArray(data.photos) ? data.photos.map((x) => text(x, 200)).filter((x) => new RegExp('^waves/' + me + '/[a-z0-9]+\\.(jpg|jpeg|png|webp)$').test(x)).slice(0, 34) : [],

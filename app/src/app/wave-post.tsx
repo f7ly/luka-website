@@ -10,11 +10,19 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Share, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CaptionHelp } from '../components/CaptionHelp';
+import { CoverPicker } from '../components/CoverPicker';
 import { SoundPicker } from '../components/SoundPicker';
+import { SoundTrim } from '../components/SoundTrim';
+import { Placed, StoryBin } from '../components/StoryLayers';
+import { NEW_WORDS, StoryTextTool } from '../components/StoryMaker';
+import { StoryTrim } from '../components/StoryTrim';
+import { ReplyCard } from '../components/WaveFeed';
+import { MenuSheet } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
-import { OverlayText, OVERLAY_COLORS } from '../components/WaveOverlays';
+import { OverlayText } from '../components/WaveOverlays';
 import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
@@ -24,7 +32,7 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, saveDraft, takeDraft, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { cameraReady, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
@@ -44,7 +52,7 @@ async function asJpeg(a: { uri: string; width?: number; height?: number }): Prom
 }
 
 export default function WavePost() {
-  const params = useLocalSearchParams<{ sound?: string; caption?: string; pick?: string }>();
+  const params = useLocalSearchParams<{ sound?: string; caption?: string; pick?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
@@ -52,8 +60,10 @@ export default function WavePost() {
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [first] = useState(() => ({ draft: takeDraft(), media: takeHandOver() }));
+  const [first] = useState(() => ({ draft: takeDraft(), media: takeHandOver(), edits: takeEdits() }));
   const d = first.draft;
+  // Answering a comment: it shows on the wave.
+  const [replyTo, setReplyTo] = useState(d?.replyTo || (params.replyTo ? { id: Number(params.replyTo), name: params.replyName || '', avatar: params.replyAvatar || '', text: params.replyText || '' } : null));
   const [draftId] = useState(() => d?.id || Date.now().toString(36));
   const [media, setMedia] = useState<Media[]>(d?.media || first.media || []);
   const [track, setTrack] = useState<Track | null>(() => {
@@ -99,34 +109,17 @@ export default function WavePost() {
   const [thumb, setThumb] = useState<any>(null);
   const captionRef = useRef<any>(null);
   const [slide, setSlide] = useState(0);
-  const [edits, setEdits] = useState<Edits>(d?.edits || {});
+  const [edits, setEdits] = useState<Edits>(d?.edits || first.edits || {});
   const [cropping, setCropping] = useState(false);
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
-  type Suggest = { tags: { tag: string; count: number }[]; people: { id: number; artistId?: number; name: string; username: string; avatar: string }[] };
-  const [suggest, setSuggest] = useState<Suggest | null>(null);
-  // The word being typed at the end of the description, when it starts with # or @.
-  const typing = (caption.match(/(^|\s)([#@][^\s#@]*)$/) || [])[2] || '';
-  useEffect(() => {
-    if (!typing) { setSuggest(null); return; }
-    const q = typing.slice(1);
-    const id = setTimeout(async () => {
-      try {
-        if (typing[0] === '#') {
-          const r = q ? await api<any>('/api/app/w/search?q=' + encodeURIComponent('#' + q), { token: account.token }) : await api<any>('/api/app/w/discover', { token: account.token });
-          setSuggest({ tags: (r.tags || []).slice(0, 8).map((x: any) => ({ tag: x.tag, count: Number(x.count || x.waves?.length || 0) })), people: [] });
-        } else {
-          const r = q ? await api<any>('/api/app/w/search?q=' + encodeURIComponent('@' + q), { token: account.token }) : await api<any>('/api/app/people/' + account.listener?.id + '/following', { token: account.token });
-          setSuggest({ tags: [], people: (r.people || []).filter((p: any) => p.username).slice(0, 8) });
-        }
-      } catch { setSuggest({ tags: [], people: [] }); }
-    }, 220);
-    return () => clearTimeout(id);
-  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const complete = (word: string) => { setCaption((c) => c.replace(/([#@][^\s#@]*)$/, word + ' ')); setSuggest(null); setTimeout(() => captionRef.current?.focus(), 50); };
-
-  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers'>('');
+  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound'>('');
+  const [covering, setCovering] = useState(false);
+  const coverAt = useRef<number | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
+  const [over, setOver] = useState(false);
+  const trimming = panel === 'trim';
 
   const video = media[0] && media[0].type === 'video' ? media[0] : null;
   const photos = media.filter((m) => m.type === 'photo');
@@ -190,18 +183,18 @@ export default function WavePost() {
   }, [media[0]?.uri, track?.id, start, length, edits.speed, trimFrom]); // eslint-disable-line react-hooks/exhaustive-deps
   // The trim plays only its part, over and over.
   useEffect(() => {
-    if (!video || !edits.trimEnd) return;
+    if (!video || !edits.trimEnd || trimming || covering) return;
     const id = setInterval(() => {
       try { if (player.currentTime >= trimTo || player.currentTime < trimFrom - 0.3) { player.currentTime = trimFrom; if (track?.audioUrl) sound.seekTo(start); } } catch { /* gone */ }
     }, 150);
     return () => clearInterval(id);
-  }, [video?.uri, trimFrom, trimTo, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.uri, trimFrom, trimTo, track?.id, start, trimming, covering]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Sound and video play only while editing: Next (the post screen), cropping or a tap pauses them, and
   // coming back carries on from where they were.
-  const playingNow = step === 'edit' && !held && !cropping && !posting;
+  const playingNow = step === 'edit' && !held && !cropping && !posting && !covering;
   useEffect(() => {
     try {
       if (playingNow) { if (track?.audioUrl) sound.play(); if (video) player.play(); }
@@ -223,8 +216,9 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, savedAt: '',
+    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, savedAt: '',
   });
+  const [leaving, setLeaving] = useState(false);
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
     await saveDraft(draftNow());
@@ -232,11 +226,7 @@ export default function WavePost() {
   };
   const leave = () => {
     if (!media.length) { router.back(); return; }
-    Alert.alert(t('leaveWave'), '', [
-      { text: t('saveDraft'), onPress: keepDraft },
-      { text: t('discard'), style: 'destructive', onPress: () => router.back() },
-      { text: t('cancel'), style: 'cancel' },
-    ]);
+    setLeaving(true);
   };
 
   // The cover: one picked, or a still from the video (photos use their first one).
@@ -286,7 +276,7 @@ export default function WavePost() {
         body: {
           title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits,
+          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id,
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -365,7 +355,7 @@ export default function WavePost() {
             </View>
             {isPhoto ? null : (
               <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
-                <Press onPress={pickCover} style={{ flex: 1 }}>
+                <Press onPress={() => (Platform.OS === 'web' ? pickCover() : setCovering(true))} style={{ flex: 1 }}>
                   {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
@@ -376,27 +366,7 @@ export default function WavePost() {
               </View>
             )}
           </View>
-          {/* Typing # or @: suggestions right under the text, like TikTok. */}
-          {suggest ? (
-            <View style={{ marginTop: 4 }}>
-              {suggest.tags.map((x) => (
-                <Press key={'t' + x.tag} onPress={() => complete('#' + x.tag)} style={{ flexDirection: dir, alignItems: 'center', paddingVertical: 11, gap: 10 }}>
-                  <T weight="bold" size={15} style={{ flex: 1 }}>#{x.tag}</T>
-                  <T muted size={12}>{short(x.count)} {t('postsWord')}</T>
-                </Press>
-              ))}
-              {suggest.people.map((x) => (
-                <Press key={'p' + x.id + '-' + (x.artistId || 0)} onPress={() => complete('@' + x.username)} style={{ flexDirection: dir, alignItems: 'center', paddingVertical: 8, gap: 10 }}>
-                  <Avatar name={x.name} uri={x.avatar || undefined} size={38} />
-                  <View style={{ flex: 1 }}>
-                    <T weight="bold" size={15} numberOfLines={1}>{x.name}</T>
-                    <T muted size={12} numberOfLines={1}>@{x.username}</T>
-                  </View>
-                </Press>
-              ))}
-              {!suggest.tags.length && !suggest.people.length ? <T muted size={13} style={{ paddingVertical: 10 }}>{t('nothingYet')}</T> : null}
-            </View>
-          ) : null}
+          <CaptionHelp caption={caption} onChange={setCaption} />
           <View style={{ flexDirection: dir, gap: 8, marginTop: 6, marginBottom: 6 }}>
             {[['#', t('hashtags')], ['@', t('mention')]].map(([mark, label]) => (
               <Press key={mark} onPress={() => insert(mark)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 32, borderRadius: 6, backgroundColor: colors.surface }}>
@@ -448,6 +418,7 @@ export default function WavePost() {
         {/* Off screen: the still used for the wave's cover. */}
         {thumb ? <View ref={thumbRef} collapsable={false} style={{ position: 'absolute', left: -2000, width: 360, height: Math.round(360 * (shape.height / Math.max(shape.width, 1))) }}><Image source={thumb} style={{ width: '100%', height: '100%' }} /></View> : null}
 
+        {video ? <CoverPicker open={covering} player={player} from={trimFrom} to={trimTo} start={coverAt.current} ratio={shape.height / Math.max(shape.width, 1) || 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri, at) => { coverAt.current = at; setCover(uri); }} /> : null}
         <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
           <LocationPicker value={location} recent={recentPlaces} onPick={(v) => { setLocation(v); setSheet(''); }} />
         </Sheet>
@@ -513,11 +484,25 @@ export default function WavePost() {
       {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         : photos.length > 1 ? null : <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
       {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
-      {overlays.map((o, i) => (
-        <Draggable key={i} o={o} w={screen.width} h={screen.height}
-          onMove={(x, y) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x, y } : v)))}
-          onTap={() => (o.style === 'emoji' ? setOverlays((l) => l.filter((_, j) => j !== i)) : setEditing({ index: i, o }))} />
-      ))}
+      {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
+      {overlays.map((o, i) => (editing?.index === i ? null : (
+        <Placed key={i} x={o.x} y={o.y} w={screen.width} h={screen.height} scale={o.size / 30} rotate={o.rotate}
+          move={{ top: 0, onDrag: setDragging, off: Boolean(panel) || trimming,
+            onOver: (on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
+            onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
+            onTap: () => { if (o.style !== 'emoji') setEditing({ index: i, o }); },
+            onDrop: () => setOverlays((l) => l.filter((_, j) => j !== i)) }}>
+          <OverlayText o={o} />
+        </Placed>
+      )))}
+      {replyTo && !dragging ? (
+        <>
+          <View pointerEvents="none"><ReplyCard reply={{ ...replyTo, waveId: 0 }} top={insets.top + 62} /></View>
+          <Pressable onPress={() => setReplyTo(null)} hitSlop={10} style={{ position: 'absolute', top: insets.top + 54, left: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></Pressable>
+        </>
+      ) : null}
+      {dragging ? <StoryBin over={over} w={screen.width} h={screen.height} /> : null}
+      {dragging || trimming ? null : <>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={leave} label={t('cancel')} />
         <Press onPress={() => setPicker(true)} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '62%', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)' }}>
@@ -530,11 +515,12 @@ export default function WavePost() {
       {/* Tools down the side, like TikTok */}
       <View style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, gap: 16, alignItems: 'center' }}>
         {tool('musical-notes-outline', t('soundTool'), () => setPicker(true))}
-        {tool('', t('text'), () => setEditing({ index: -1, o: { text: '', x: 0.5, y: 0.4, color: '#ffffff', style: 'plain', size: 26 } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
+        {track ? tool('cut-outline', t('soundPart'), () => togglePanel('sound'), panel === 'sound' || start > 0) : null}
+        {tool('', t('text'), () => setEditing({ index: -1, o: { ...NEW_WORDS } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
         {tool('happy-outline', t('stickers'), () => togglePanel('stickers'), panel === 'stickers')}
         {tool('color-filter-outline', t('filters'), () => togglePanel('filters'), panel === 'filters' || Boolean(edits.filter))}
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
-        {video ? tool('cut-outline', t('trim'), () => togglePanel('trim'), panel === 'trim' || Boolean(edits.trimEnd)) : null}
+        {video ? tool('film-outline', t('trim'), () => { setHeld(false); togglePanel('trim'); }, Boolean(edits.trimEnd)) : null}
         {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
         {isPhoto ? tool('crop-outline', t('crop'), () => { setPanel(''); setCropping(true); }) : null}
       </View>
@@ -563,19 +549,8 @@ export default function WavePost() {
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
               {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => ({ ...e, speed: x === 1 ? undefined : x }))))}
             </View>
-          ) : panel === 'trim' && video ? (
-            <View style={{ paddingHorizontal: 16, gap: 10 }}>
-              <T weight="bold" size={12} style={{ color: '#fff' }}>{clock(trimFrom)} – {clock(trimTo)} · {clock(trimTo - trimFrom)}</T>
-              <Level label={t('trimStart')} value={trimFrom / Math.max(video.duration, 1)} onChange={(v) => setEdits((e) => {
-                const a = Math.min(v * video.duration, (e.trimEnd || video.duration) - 1);
-                return { ...e, trimStart: Math.max(0, a), trimEnd: e.trimEnd || video.duration };
-              })} icon={<Icon name="play-skip-back" size={16} color="#fff" />} />
-              <Level label={t('trimEnd')} value={trimTo / Math.max(video.duration, 1)} onChange={(v) => setEdits((e) => {
-                const b = Math.max(v * video.duration, (e.trimStart || 0) + 1);
-                return { ...e, trimStart: e.trimStart || 0, trimEnd: Math.min(video.duration, b) };
-              })} icon={<Icon name="play-skip-forward" size={16} color="#fff" />} />
-              {edits.trimEnd ? <Press onPress={() => setEdits((e) => ({ ...e, trimStart: undefined, trimEnd: undefined }))} style={{ alignSelf: 'flex-start' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('resetTrim')}</T></Press> : null}
-            </View>
+          ) : panel === 'sound' && track ? (
+            <SoundTrim key={track.id} duration={Number(sound.duration) || 0} length={length} start={start} seed={track.id} onChange={setStart} onDone={() => setPanel('')} />
           ) : panel === 'stickers' ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
               {EMOJI.map((e) => (
@@ -604,79 +579,24 @@ export default function WavePost() {
       ) : null}
       <WaveCrop photos={cropping ? photos.map((p) => ({ uri: p.uri, width: p.width, height: p.height })) : null} start={Math.min(slide, photos.length - 1)} onCancel={() => setCropping(false)}
         onSave={(i, out) => { setMedia((m) => m.map((x, j) => (j === i ? { ...x, uri: out.uri, width: out.width, height: out.height } : x))); setCropping(false); setTimeout(() => goPhoto(i), 50); }} />
+      </>}
+      {trimming && video ? (
+        <StoryTrim player={player} duration={video.duration} max={MAX_WAVE_SECONDS} start={{ from: trimFrom, to: trimTo || Math.min(MAX_WAVE_SECONDS, video.duration) }} top={screen.height - insets.bottom - 104}
+          onBack={() => setPanel('')}
+          onDone={(x) => { setEdits((e) => (x.from < 0.1 && x.to > video.duration - 0.1 ? { ...e, trimStart: undefined, trimEnd: undefined } : { ...e, trimStart: Math.round(x.from * 10) / 10, trimEnd: Math.round(x.to * 10) / 10 })); setPanel(''); }} />
+      ) : null}
+      <MenuSheet open={leaving} onClose={() => setLeaving(false)} title={t('leaveWave')} items={[
+        { icon: 'document-outline', label: t('saveDraft'), onPress: keepDraft }, { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => router.back() },
+      ]} />
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet playing={!held} onToggle={() => setHeld((h) => !h)} onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); setHeld(false); } }} />
       {editing ? (
-        <TextTool start={editing.o} canDelete={editing.index >= 0}
+        <StoryTextTool start={editing.o} k={1}
           onDone={(o) => {
             setOverlays((l) => (!o.text.trim() ? l.filter((_, j) => j !== editing.index) : editing.index < 0 ? [...l, o].slice(0, 10) : l.map((v, j) => (j === editing.index ? o : v))));
             setEditing(null);
-          }}
-          onDelete={() => { setOverlays((l) => l.filter((_, j) => j !== editing.index)); setEditing(null); }} />
+          }} />
       ) : null}
     </View>
-  );
-}
-
-/** Text on the wave: drag to move, tap to change. */
-function Draggable({ o, w, h, onMove, onTap }: { o: Overlay; w: number; h: number; onMove: (x: number, y: number) => void; onTap: () => void }) {
-  const at = useRef({ x: o.x, y: o.y });
-  at.current = { x: o.x, y: o.y };
-  const moved = useRef(false);
-  const pan = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: () => { moved.current = false; (pan as any).from = { ...at.current }; },
-    onPanResponderMove: (_, g) => {
-      if (Math.abs(g.dx) + Math.abs(g.dy) > 4) moved.current = true;
-      const from = (pan as any).from;
-      onMove(Math.max(0.05, Math.min(0.95, from.x + g.dx / w)), Math.max(0.08, Math.min(0.85, from.y + g.dy / h)));
-    },
-    onPanResponderRelease: () => { if (!moved.current) onTap(); },
-  })).current;
-  return (
-    <View {...pan.panHandlers} style={{ position: 'absolute', left: o.x * w - w * 0.42, top: o.y * h - 24, width: w * 0.84, alignItems: 'center' }}>
-      <OverlayText o={o} />
-    </View>
-  );
-}
-
-function TextTool({ start, canDelete, onDone, onDelete }: { start: Overlay; canDelete: boolean; onDone: (o: Overlay) => void; onDelete: () => void }) {
-  const { t } = useSettings();
-  const insets = useSafeAreaInsets();
-  const [o, setO] = useState(start);
-  const styles: Overlay['style'][] = ['plain', 'box', 'outline'];
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Press onPress={() => setO({ ...o, style: styles[(styles.indexOf(o.style) + 1) % styles.length] })} style={{ width: 40, height: 40, borderRadius: 8, borderWidth: 1.5, borderColor: '#fff', backgroundColor: o.style === 'box' ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={18} style={{ color: o.style === 'box' ? '#000' : '#fff' }}>A</T>
-        </Press>
-        <View style={{ flexDirection: 'row', gap: 18 }}>
-          {canDelete ? <Press onPress={onDelete} hitSlop={8}><Icon name="trash-outline" size={24} color="#fff" /></Press> : null}
-          <Press onPress={() => onDone(o)} hitSlop={8}><T weight="bold" size={17} style={{ color: '#fff' }}>{t('done')}</T></Press>
-        </View>
-      </View>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
-        <OverlayText o={o} input={(style) => (
-          <TextInput autoFocus value={o.text} onChangeText={(text) => setO({ ...o, text })} multiline maxLength={120} placeholder={t('typeSomething')} placeholderTextColor="rgba(255,255,255,0.6)"
-            style={[style, { minWidth: 60, writingDirection: 'auto' }] as any} />
-        )} />
-      </View>
-      <View style={{ paddingBottom: 16, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 }}>
-          <Icon name="text" size={16} color="#fff" />
-          {[18, 26, 36, 48].map((s) => (
-            <Press key={s} onPress={() => setO({ ...o, size: s })} style={{ paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: o.size === s ? '#fff' : 'rgba(255,255,255,0.2)', justifyContent: 'center' }}>
-              <T weight="bold" size={12} style={{ color: o.size === s ? '#000' : '#fff' }}>{s}</T>
-            </Press>
-          ))}
-        </View>
-        <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
-          {OVERLAY_COLORS.map((c) => (
-            <Press key={c} onPress={() => setO({ ...o, color: c })} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: o.color === c ? 3 : 1.5, borderColor: '#fff' }}><View /></Press>
-          ))}
-        </ScrollView>
-      </View>
-    </KeyboardAvoidingView>
   );
 }
 

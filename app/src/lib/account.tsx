@@ -38,7 +38,8 @@ type Account = {
   /** Artists followed (by id). */
   follows: number[];
   isFollowing: (artistId: number) => boolean;
-  toggleFollow: (artistId: number) => Promise<void>;
+  /** True when the artist's account is private and was asked instead. */
+  toggleFollow: (artistId: number) => Promise<boolean>;
   toggleLike: (id: number) => Promise<void>;
   /** Returns where the 2-step code went (and the ticket for it) when the account has 2-step on. */
   signIn: (email: string, password: string) => Promise<{ ticket: string; sentTo: string } | void>;
@@ -270,9 +271,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const on = !cur.includes(artistId);
         const next = on ? [artistId, ...cur] : cur.filter((x) => x !== artistId);
         followsRef.current = next; setFollows(next);
-        if (!token) return;
-        try { await call(`/api/app/follows/${artistId}`, { method: on ? 'PUT' : 'DELETE' }); }
-        catch { const back = on ? followsRef.current.filter((x) => x !== artistId) : [artistId, ...followsRef.current]; followsRef.current = back; setFollows(back); }
+        if (!token) return false;
+        const undo = () => { const back = on ? followsRef.current.filter((x) => x !== artistId) : [artistId, ...followsRef.current]; followsRef.current = back; setFollows(back); };
+        try { const r = await call(`/api/app/follows/${artistId}`, { method: on ? 'PUT' : 'DELETE' }); if ((r as any)?.requested) { undo(); return true; } return false; }
+        catch { undo(); return false; }
       },
       toggleLike: async (id) => {
         const cur = likesRef.current;

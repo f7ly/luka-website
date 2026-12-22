@@ -3,18 +3,21 @@
 // this screen with ?page=…, so the back gesture walks back through them.
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { API_BASE, api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { forgetTaste } from '../lib/waves';
+import { MenuSheet, toast } from '../components/WaveSheets';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean };
+type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
 type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
+  | 'content' | 'feed-words' | 'suggest'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'account-history' | 'language' | 'display';
 type Person = { id: number; name: string; username: string; avatar: string; at?: string };
 type Tile = { id: number; kind: string; poster: string; caption: string; visibility: string; allowComments: boolean; allowReuse: boolean; at: string; removedAt?: string };
@@ -32,10 +35,13 @@ export default function WaveSettings() {
   const [data, setData] = useState<any>(null);
   const [word, setWord] = useState('');
   const [switcher, setSwitcher] = useState(false);
-  useEffect(() => { api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => setS(r.settings)).catch(() => {}); }, [account.token]);
+  const [ask, setAsk] = useState(false);
+  // Read again each time the page comes back on screen, so what was changed deeper in shows here.
+  const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => setS(r.settings)).catch(() => {});
+  useFocusEffect(useCallback(() => { read(); }, [account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (patch: Partial<S>) => {
     setS((x) => (x ? { ...x, ...patch } : x));
-    api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token }).catch(() => {});
+    api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token }).catch(() => { toast(t('somethingWrong')); read(); });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
 
@@ -67,6 +73,7 @@ export default function WaveSettings() {
     account: t('account'), info: tr('Account information', 'معلومات الحساب'), security: tr('Security & permissions', 'الأمان والأذونات'),
     devices: tr('Manage devices', 'إدارة الأجهزة'), activity: tr('Activity center', 'مركز النشاط'), watch: tr('Watch history', 'سجل المشاهدة'),
     'comment-history': tr('Comment history', 'سجل التعليقات'), 'account-history': tr('Account history', 'سجل الحساب'),
+    content: t('contentPrefs'), 'feed-words': t('feedWords'), suggest: t('suggestMe'),
     language: t('language'), display: tr('Display', 'العرض'),
   };
   const header = (title: string, big = false, right?: React.ReactNode) => (
@@ -135,7 +142,15 @@ export default function WaveSettings() {
   if (page) {
     const body = (() => {
       switch (page) {
-        case 'private': return group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => save({ private: v })));
+        case 'private': return <>
+          {group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => save({ private: v })))}
+          {s.private ? group('', row('person-add-outline', t('followRequests'), () => router.push('/wave-requests'))) : null}
+        </>;
+        case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
+        case 'content': return <>
+          {group('', row('funnel-outline', t('feedWords'), () => open('feed-words'), s.feed_words?.length ? String(s.feed_words.length) : t('off')), t('feedWordsHint'))}
+          {group('', row('refresh-outline', t('refreshFeed'), () => setAsk(true)), t('refreshFeedHint'))}
+        </>;
         case 'liked': return choices(tr('Who can see your liked waves', 'مين يشوف الموجات اللي عجبتك'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
         case 'following': return choices(tr('Who can see your following list', 'مين يشوف قائمة اللي تتابعهم'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
         case 'downloads': return group('', toggleRow(t('waveDownloads'), t('allowDownloadsWavesHint'), s.downloads, (v) => save({ downloads: v })));
@@ -155,19 +170,22 @@ export default function WaveSettings() {
           </>)}
           {group('', row('', tr('Manage comments permission', 'التعليقات على منشوراتك'), () => open('manage-comments')))}
         </>;
-        case 'keywords': {
-          const addWord = () => { const w = word.trim(); if (w) { save({ filter_words: [...new Set([...s.filter_words, w.toLowerCase()])] }); setWord(''); } };
+        case 'keywords': case 'feed-words': {
+          // The same page for both lists: words kept out of your comments, and out of your For You.
+          const key = page === 'keywords' ? 'filter_words' as const : 'feed_words' as const;
+          const words = s[key] || [];
+          const addWord = () => { const w = word.trim(); if (w) { save({ [key]: [...new Set([...words, w.toLowerCase()])] } as Partial<S>); setWord(''); } };
           return group('', (
             <View style={{ padding: 16, gap: 10 }}>
-              <T muted size={13}>{t('filterWordsHint')}</T>
+              <T muted size={13}>{page === 'keywords' ? t('filterWordsHint') : t('feedWordsHint')}</T>
               <View style={{ flexDirection: dir, gap: 8 }}>
                 <TextInput value={word} onChangeText={setWord} placeholder={t('addWord')} placeholderTextColor={colors.faint} maxLength={30} onSubmitEditing={addWord}
                   style={{ flex: 1, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.bg, color: colors.text, fontFamily: font.medium, fontSize: 14, outlineStyle: 'none' } as any} />
                 <Press onPress={addWord} style={{ paddingHorizontal: 14, height: 40, borderRadius: 8, backgroundColor: colors.text, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: colors.bg }}>{t('add')}</T></Press>
               </View>
               <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 6 }}>
-                {s.filter_words.map((w) => (
-                  <Press key={w} onPress={() => save({ filter_words: s.filter_words.filter((x) => x !== w) })} style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: colors.bg }}>
+                {words.map((w) => (
+                  <Press key={w} onPress={() => save({ [key]: words.filter((x) => x !== w) } as Partial<S>)} style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: colors.bg }}>
                     <T size={13}>{w}</T><Icon name="close" size={13} color={colors.muted} />
                   </Press>
                 ))}
@@ -336,6 +354,7 @@ export default function WaveSettings() {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {header(titles[page])}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
+        <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'refresh-outline', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>
     );
   }
@@ -352,8 +371,11 @@ export default function WaveSettings() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {group(t('activity'), <>
           {row('albums', t('managePosts'), () => open('manage'))}
+          {row('stats-chart', t('wavesInsights'), () => router.push('/wave-insights'))}
           {row('time', tr('Activity center', 'مركز النشاط'), () => open('activity'))}
-          {row('notifications', tr('Notifications', 'الإشعارات'), () => router.push('/wave-activity'))}
+          {row('pulse', t('activity'), () => router.push('/wave-activity'))}
+          {row('notifications', tr('Notifications', 'الإشعارات'), () => router.push({ pathname: '/settings', params: { part: 'notifications' } }))}
+          {row('calendar', t('scheduledWaves'), () => router.push('/wave-scheduled'))}
           {row('bookmark', t('savedWaves'), () => router.push({ pathname: '/wave', params: { list: 'saved' } }))}
         </>)}
         {group(t('account'), <>
@@ -363,6 +385,8 @@ export default function WaveSettings() {
         </>)}
         {group(t('visibility'), <>
           {row('lock-closed', t('privateAccount'), () => open('private'), s.private ? t('on') : t('off'))}
+          {s.private ? row('person-add', t('followRequests'), () => router.push('/wave-requests')) : null}
+          {row('people-circle', t('suggestMe'), () => open('suggest'), s.suggest_me !== false ? t('on') : t('off'))}
           {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
           {row('aperture', t('storySettings'), () => open('story'))}
           {row('ban', t('blockedAccounts'), () => open('blocked'))}
@@ -378,6 +402,7 @@ export default function WaveSettings() {
           {row('footsteps', tr('Viewers', 'المشاهدين'), () => open('viewers'), s.viewer_history ? t('on') : t('off'))}
         </>)}
         {group(t('preferences'), <>
+          {row('options', t('contentPrefs'), () => open('content'))}
           {row('language', t('language'), () => open('language'), lang === 'ar' ? 'العربية' : 'English')}
           {row('moon', tr('Display', 'العرض'), () => open('display'), settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system'))}
         </>)}

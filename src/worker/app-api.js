@@ -1141,6 +1141,9 @@ export async function handleAppApi(request, env, url, ctx) {
           db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
           db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
         ]);
+        // Which of them the person looking already follows (for the button beside each).
+        const looker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        const mine = looker ? new Set(((await db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.followee_id))) : new Set();
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
         const page = new Map(pages.map((a) => [Number(a.account_id), a]));
         return ids.map((pid) => {
@@ -1148,8 +1151,8 @@ export async function handleAppApi(request, env, url, ctx) {
           if (!r) return null;
           const a = page.get(pid);
           return a
-            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
-            : { id: pid, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
+            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id), following: mine.has(pid) }
+            : { id: pid, following: mine.has(pid), name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
         }).filter(Boolean);
       };
       const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));

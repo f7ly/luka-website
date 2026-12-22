@@ -4,9 +4,10 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T } from '../components/ui';
+import { MenuSheet, toast } from '../components/WaveSheets';
 import { useSettings } from '../lib/settings';
 import { handOver, handOverDraft, listDrafts, removeDraft, type Draft, type Media } from '../lib/waveDraft';
 import { clock, MAX_WAVE_SECONDS } from '../lib/waves';
@@ -17,7 +18,10 @@ type Album = { id: string; title: string; assetCount: number };
 const MAX_PHOTOS = 35;
 
 export default function WaveGallery() {
-  const params = useLocalSearchParams<{ sound?: string; caption?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ sound?: string; caption?: string; tab?: string; from?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
+  // Opened from the camera it goes back to it (which carries on to the editor); from anywhere else
+  // (drafts on your profile, or no camera allowed) it goes to the editor itself.
+  const onward = () => { if (params.from === 'camera') { router.back(); return; } const { tab: _t, from: _f, ...rest } = params; router.replace({ pathname: '/wave-post', params: rest as any }); };
   const ML = require('expo-media-library/legacy');
   const { t, colors } = useSettings();
   const insets = useSafeAreaInsets();
@@ -63,7 +67,7 @@ export default function WaveGallery() {
   const [heavy, setHeavy] = useState<Record<string, true>>({});
   const throughTrimmer = (_why: 'long') => trimVideo(MAX_WAVE_SECONDS, (v) => {
     handOver([{ uri: v.uri, type: 'video', width: v.width, height: v.height, duration: v.duration }]);
-    router.back();
+    onward();
   });
   const pick = (a: any) => {
     if (heavy[a.id]) { heavyBuzz(); return; }
@@ -101,13 +105,14 @@ export default function WaveGallery() {
         }
       }
       handOver(media);
-      router.back();
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+      onward();
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
   };
 
-  const openDraft = (d: Draft) => { handOverDraft(d); router.back(); };
-  const dropDraft = (d: Draft) => Alert.alert(t('deleteDraft'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await removeDraft(d.id); setDrafts(await listDrafts()); } }]);
+  const openDraft = (d: Draft) => { handOverDraft(d); onward(); };
+  const [dropping, setDropping] = useState<Draft | null>(null);
+  const dropDraft = (d: Draft) => setDropping(d);
 
   const header = (
     <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg }}>
@@ -204,6 +209,7 @@ export default function WaveGallery() {
           </View>
         </View>
       ) : null}
+      <MenuSheet open={Boolean(dropping)} onClose={() => setDropping(null)} title={t('deleteDraft')} items={dropping ? [{ icon: 'trash-outline', label: t('delete'), danger: true, onPress: async () => { await removeDraft(dropping.id); setDrafts(await listDrafts()); } }] : []} />
       <Modal visible={albumsOpen} animationType="slide" transparent onRequestClose={() => setAlbumsOpen(false)}>
         <Pressable onPress={() => setAlbumsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} />
         <View style={{ maxHeight: '70%', backgroundColor: colors.bg, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingBottom: insets.bottom + 10 }}>

@@ -6,15 +6,17 @@
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Modal, PanResponder, Pressable, ScrollView, Share, Switch, View } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Alert, Linking, Modal, Pressable, Share, Switch, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
 import { downloadWave, patchWave, reportShare, setViewing, stashWave, toggle, useViewing, type Wave } from '../lib/waves';
-import { VisibilityChoices } from './WaveSheets';
+import { CollectionPicker } from './Collections';
+import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
 import { Avatar, Icon, Press, T } from './ui';
 
 type Person = { id: number; name: string; username?: string; avatar?: string };
@@ -30,6 +32,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const [people, setPeople] = useState<Person[]>([]);
   const [sent, setSent] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
+  const [sorting, setSorting] = useState<Wave | null>(null);
   const y = useSharedValue(600);
   useEffect(() => {
     if (!wave) return;
@@ -48,13 +51,13 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const finish = () => { setShown(false); onClose(); };
   const close = () => { y.value = withTiming(600, { duration: 200 }, (d) => { if (d) runOnJS(finish)(); }); };
   const closeRef = useRef(close); closeRef.current = close;
-  const drag = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderMove: (_, g) => { y.value = Math.max(0, g.dy); },
-    onPanResponderRelease: (_, g) => { if (g.dy > 100 || g.vy > 0.9) closeRef.current(); else y.value = withTiming(0, { duration: 200 }); },
-  })).current;
+  const shut = () => closeRef.current();
+  const drag = Gesture.Pan().activeOffsetY(8).failOffsetX([-14, 14])
+    .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
+    .onEnd((e) => { if (e.translationY > 100 || e.velocityY > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200 }); });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  if (!wave) return null;
+  const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 500], [1, 0], Extrapolation.CLAMP) }));
+  if (!wave) return sorting ? <CollectionPicker wave={sorting} onClose={() => setSorting(null)} /> : null;
   const link = `${API_BASE}/wave?id=${wave.id}`;
   const need = (fn: () => void) => () => { if (!account.token) { close(); router.push('/account'); return; } fn(); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
@@ -67,17 +70,17 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   };
   const text = encodeURIComponent((wave.title || wave.caption || '').slice(0, 120) + '\n' + link);
   const apps: [any, string, () => void, string?][] = [
-    ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); close(); Alert.alert(t('copied')); }, '#fe2c55'],
+    ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, '#fe2c55'],
     ['logo-whatsapp', 'WhatsApp', () => { close(); Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }, '#25d366'],
     ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
     ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
-    ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
+    ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
     ['share-outline', t('moreOptions'), () => { close(); Share.share({ message: (wave.caption ? wave.caption + '\n' : '') + link, url: link }).then((r) => { if ((r as any)?.action !== 'dismissedAction') counted(); }).catch(() => {}); }],
   ];
   const download = async () => {
     if (saving) return;
     setSaving(true);
-    try { if (await downloadWave(wave)) { close(); setTimeout(() => Alert.alert(t('savedToPhotos')), 300); } } catch { Alert.alert(t('somethingWrong')); }
+    try { if (await downloadWave(wave)) { toast(t('savedToPhotos')); setTimeout(close, 900); } } catch { toast(t('somethingWrong')); }
     setSaving(false);
   };
   const canDownload = wave.mine || wave.allowDownload !== false;
@@ -85,20 +88,23 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     const on = !wave.pinned;
     api<{ ok: boolean; error?: string }>(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body: { pinned: on }, token: account.token })
       .then(() => { patchWave(wave.id, { pinned: on }); close(); })
-      .catch((e: any) => Alert.alert(e?.message || t('pinLimit')));
+      .catch((e: any) => toast(e?.message || t('pinLimit')));
   });
   const actions: [any, string, () => void, string?][] = [
     ...(canDownload ? [[saving ? 'hourglass-outline' : 'download-outline', t('download'), download] as [any, string, () => void]] : []),
     ...(wave.mine ? [
+      ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
       ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
     ] as [any, string, () => void][] : [
       ['repeat-outline', wave.reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !wave.reposted; patchWave(wave.id, { reposted: on }); toggle(wave.id, 'repost', on, account.token); close(); })],
       [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
+      ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
       ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); close(); onRemoved?.(wave.id); })],
     ] as [any, string, () => void][]),
     ...(wave.kind !== 'photo' ? [['speedometer-outline', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
+    ['play-skip-forward-outline', viewing.auto ? t('autoScrollOff') : t('autoScroll'), () => { setViewing({ auto: !viewing.auto }); close(); }],
     ['scan-outline', t('clearDisplay'), () => { setViewing({ clear: true }); close(); }],
     ...(wave.mine ? [
       ['trash-outline', t('deleteWave'), () => {
@@ -117,7 +123,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     // Someone else's rights: the owner can also send a full copyright request (handled faster).
     setTimeout(() => (reason === 'rights'
       ? Alert.alert(t('reportSent'), t('rightsFormHint'), [{ text: t('done'), style: 'cancel' }, { text: t('rightsForm'), onPress: () => Linking.openURL('https://lukahere.com/copyright.html') }])
-      : Alert.alert(t('reportSent'))), 300);
+      : toast(t('reportSent'))), 300);
   };
   const tile = ([icon, label, go, color]: [any, string, () => void, string?], solid = false) => (
     <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
@@ -136,8 +142,10 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   );
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={close} />
-      <Animated.View {...drag.panHandlers} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }, style]}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
+      <GestureDetector gesture={drag}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }, style]}>
         <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 10 }} />
         {view === 'privacy' ? (
           <View style={{ paddingHorizontal: 16, gap: 12 }}>
@@ -169,7 +177,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
           <View style={{ paddingHorizontal: 16 }}>
             {header(t('playbackSpeed'))}
             <View style={{ flexDirection: dir, gap: 8, paddingVertical: 10 }}>
-              {[0.5, 1, 1.5, 2].map((v) => (
+              {[0.5, 0.75, 1, 1.5, 2].map((v) => (
                 <Press key={v} onPress={() => { setViewing({ speed: v }); close(); }} style={{ flex: 1, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: viewing.speed === v ? '#fe2c55' : colors.raised }}>
                   <T weight="bold" style={{ color: viewing.speed === v ? '#fff' : colors.text }}>{v}x</T>
                 </Press>
@@ -181,7 +189,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
             {people.length ? (
               <>
                 <T weight="bold" size={13} style={{ paddingHorizontal: 16, marginBottom: 10, textAlign: rtl ? 'right' : 'left' }}>{t('sendTo')}</T>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>
+                <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>
                   {people.map((p) => (
                     <Press key={p.id} onPress={need(() => sendTo(p))} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
                       <View>
@@ -191,19 +199,22 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
                       <T size={11} numberOfLines={1} style={{ textAlign: 'center' }}>{sent.includes(p.id) ? t('sentWord') : p.name}</T>
                     </Press>
                   ))}
-                </ScrollView>
+                </RowScroll>
                 <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
               </>
             ) : null}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</ScrollView>
+            <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</RowScroll>
             <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{actions.map((a) => tile(a))}</ScrollView>
+            <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{actions.map((a) => tile(a))}</RowScroll>
             <Press onPress={close} style={{ marginTop: 14, marginHorizontal: 16, height: 46, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold">{t('cancel')}</T>
             </Press>
           </>
         )}
       </Animated.View>
+      </GestureDetector>
+      <ToastHost />
+      </GestureHandlerRootView>
     </Modal>
   );
 }

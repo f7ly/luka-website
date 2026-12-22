@@ -10,7 +10,7 @@ import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
@@ -21,9 +21,10 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 import { RichText } from './RichText';
 import { WaveOverlays } from './WaveOverlays';
 import { Backdrop, FilterTint, fitFor } from './WaveLook';
+import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
 import { WaveMore } from './WaveMore';
-import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
+import { askedPerson, followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
@@ -50,7 +51,15 @@ type Props = {
   onRemoved?: (id: number) => void;
   /** Pull down on the first wave to load fresh ones. */
   onRefresh?: () => Promise<void> | void;
+  /** The wave on screen, each time it changes. */
+  onIndex?: (index: number) => void;
+  /** 0 → 1 as the comments come up (the wave shrinks above them): the screen fades its own bar with it. */
+  calm?: SharedValue<number>;
+  /** Opens this wave's comments at once, at this comment (from a notification). */
+  openComment?: number;
 };
+/** How tall the comments are, of the screen. */
+export const COMMENTS_PART = 0.66;
 
 // Watched waves are kept on the phone (the room is set at launch, oldest first out): scrolling back
 // or seeing one again starts at once with no download.
@@ -71,13 +80,17 @@ function useAhead(list: Wave[], active: number) {
   }, [active, list]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh }: Props) {
+export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment }: Props) {
+  const ownCalm = useSharedValue(0);
+  const calm = outside || ownCalm;
   const [refreshing, setRefreshing] = useState(false);
   const pull = useSharedValue(0);
   const insetsTop = useSafeAreaInsets().top;
   const { height: screen, width } = useWindowDimensions();
   const height = given || screen;
   const [active, setActive] = useState(startIndex);
+  const told = useRef(onIndex); told.current = onIndex;
+  useEffect(() => { told.current?.(active); }, [active]);
   const [comments, setComments] = useState<Wave | null>(null);
   const [more, setMore] = useState<Wave | null>(null);
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
@@ -95,19 +108,44 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   }).current;
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
   useAhead(list, active);
+  // From a notification: the comments open by themselves, at that comment.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!openComment || jumped.current || !list[startIndex]) return;
+    jumped.current = true;
+    const id = setTimeout(() => setComments(list[startIndex]), 450);
+    return () => clearTimeout(id);
+  }, [openComment, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Steady handlers: a like or a new count redraws that wave only, so scrolling stays smooth.
+  const now = useRef({ list, active, height }); now.current = { list, active, height };
+  const openComments = useCallback((w: Wave) => setComments(w), []);
+  const openMore = useCallback((w: Wave) => setMore(w), []);
+  const ended = useCallback((id: number) => {
+    const { list: l, active: a, height: h } = now.current;
+    if (l[a]?.id === id && a + 1 < l.length) listRef.current?.scrollToOffset({ offset: (a + 1) * h, animated: true });
+  }, []);
+  const renderItem = useCallback(({ item, index }: { item: Wave; index: number }) => (
+    <WavePage wave={item} width={width} height={height} active={focused && index === active} near={index >= active - 1 && index <= active + 2}
+      bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} />
+  ), [width, height, focused, active, bottomInset, openComments, openMore, ended, calm]);
+  // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
+  const room = height * (1 - COMMENTS_PART) - insetsTop - 6;
+  const shrink = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(calm.value, [0, 1], [0, insetsTop], Extrapolation.CLAMP) }, { scale: interpolate(calm.value, [0, 1], [1, Math.max(0.2, room / height)], Extrapolation.CLAMP) }],
+    transformOrigin: 'top',
+    borderRadius: interpolate(calm.value, [0, 1], [0, 40], Extrapolation.CLAMP),
+  }) as any);
   if (!list.length) {
     return <View style={{ height, width, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
   }
   return (
-    <View style={{ height, width, backgroundColor: '#000' }}>
+    <View style={{ height, width, backgroundColor: '#000', overflow: 'hidden' }}>
+      <Animated.View style={[{ height, width, overflow: 'hidden' }, shrink]}>
       <FlatList
         ref={listRef}
         data={list}
         keyExtractor={(w) => String(w.id)}
-        renderItem={({ item, index }) => (
-          <WavePage wave={item} width={width} height={height} active={focused && index === active} near={index >= active - 1 && index <= active + 2}
-            bottomInset={bottomInset} onComments={() => setComments(item)} onMore={() => setMore(item)} />
-        )}
+        renderItem={renderItem}
         refreshControl={onRefresh ? <RefreshControl tintColor="transparent" progressViewOffset={60} refreshing={refreshing} onRefresh={async () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setRefreshing(true); try { await onRefresh(); } finally { setRefreshing(false); } }} /> : undefined}
         pagingEnabled
         snapToInterval={height}
@@ -127,16 +165,17 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; } : undefined}
         scrollEventThrottle={onRefresh ? 32 : undefined}
       />
+      </Animated.View>
       {/* Pull to refresh: the wheel under the top tabs (the phone's own sits under them, out of sight). */}
       {onRefresh ? <PullSpinner y={pull} refreshing={refreshing} top={insetsTop + 52} light /> : null}
-      <WaveComments wave={comments} onClose={() => setComments(null)} />
+      <WaveComments wave={comments} onClose={() => setComments(null)} part={COMMENTS_PART} calm={calm} focus={openComment} />
       <WaveMore wave={more} onClose={() => setMore(null)} onRemoved={onRemoved} />
     </View>
   );
 }
 
-const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onMore }: {
-  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: () => void; onMore: () => void;
+const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onMore, onEnded, calm }: {
+  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
   const { t, rtl, lang } = useSettings();
   const account = useAccount();
@@ -156,14 +195,20 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     patchWave(wave.id, { liked: on, likes: Math.max(0, wave.likes + (on ? 1 : -1)) });
     toggle(wave.id, 'like', on, account.token);
   };
+  const [savedNow, setSavedNow] = useState(false);
+  const savedTimer = useRef<any>(null);
+  useEffect(() => { if (!active) setSavedNow(false); return () => clearTimeout(savedTimer.current); }, [active]);
+  const [sorting, setSorting] = useState(false);
   const save = () => {
     if (!account.token) { signIn(); return; }
     const on = !wave.saved;
     patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) });
     toggle(wave.id, 'save', on, account.token);
+    // Just saved: a pill to put it in a collection, for a few seconds.
+    if (on) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 3500); } else setSavedNow(false);
   };
   // The share arrow opens TikTok's share sheet (send to people, apps, download and the rest).
-  const share = () => onMore();
+  const share = () => onMore(wave);
   const [justFollowed, setJustFollowed] = useState(false);
   usePeopleFollows();
   const follow = async () => {
@@ -173,7 +218,18 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     else await followPerson(wave.author.id, true, account.token).catch(() => {});
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
-  const more = () => onMore();
+  const more = () => onMore(wave);
+  // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
+  const [fast, setFast] = useState(false);
+  const pressX = useRef(0);
+  const hold = () => {
+    if (wave.kind !== 'photo' && (pressX.current < width * 0.24 || pressX.current > width * 0.76)) {
+      setFast(true);
+      if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+    } else more();
+  };
+  const chrome = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
+  const requested = !wave.author.artistId && askedPerson(wave.author.id);
   const openPost = () => { stashWave(wave); router.push({ pathname: '/wave-detail', params: { id: String(wave.id) } }); };
   const tap = (e: any) => {
     const now = Date.now();
@@ -203,15 +259,15 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {/* Photos sit on plain black, like TikTok; only videos that don't fill the screen get a blurred copy behind. */}
       {fit === 'contain' && wave.kind !== 'photo' ? <Backdrop uri={wave.poster} /> : null}
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} width={width} height={height} onTap={tap} onLong={more} />
+        <WavePhoto wave={wave} track={track} active={active} paused={paused} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={height} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} fast={fast} onEnded={onEnded} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       ) : null}
       <FilterTint filter={wave.edits?.filter} />
       <WaveOverlays overlays={wave.overlays} />
-      <Pressable onPress={tap} onLongPress={more} delayLongPress={450} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      <Pressable onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
         {!heard && active ? (
@@ -226,7 +282,14 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           <Icon name="eye-outline" size={16} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff' }}>{t('showButtons')}</T>
         </Press>
       ) : null}
-      {clear ? null : <>
+      {fast ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 56, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <T weight="bold" size={13} style={{ color: '#fff' }}>2x</T><Icon name="play-forward" size={14} color="#fff" />
+        </View>
+      ) : null}
+      {clear || fast ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
+      {/* The comment this wave answers: tap it to go to that comment. */}
+      {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
       {/* A soft shade under the text so it reads on bright videos. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
 
@@ -238,12 +301,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={47} />
             </View>
           </Press>
-          {justFollowed || (!wave.mine && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
+          {justFollowed || (!wave.mine && !requested && !(wave.author.artistId ? account.isFollowing(wave.author.artistId) : followsPerson(wave.author.id, wave.author.following))) ? (
             <FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} />
           ) : <View style={{ height: 11 }} />}
         </View>
         <SideButton icon={wave.liked ? 'heart' : 'heart'} color={wave.liked ? '#fe2c55' : '#fff'} label={short(wave.likes)} onPress={() => like()} on={wave.liked} />
-        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" label={short(wave.comments)} onPress={onComments} /> : null}
+        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" label={short(wave.comments)} onPress={() => onComments(wave)} /> : null}
         <SideButton icon="bookmark" color={wave.saved ? '#facd00' : '#fff'} label={short(wave.saves)} onPress={save} on={wave.saved} />
         <SideButton icon="arrow-redo" label={short(wave.shares) === '0' ? t('share') : short(wave.shares)} onPress={share} />
         <SideButton icon="ellipsis-horizontal" label="" onPress={more} small />
@@ -252,6 +315,14 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
 
       {/* Bottom left: name, caption, sound */}
       <View style={{ position: 'absolute', left: 12, right: 84, bottom, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
+        {wave.repostedBy?.length ? (
+          <Press onPress={() => { const p = wave.repostedBy![0]; router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } }); }}
+            style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)' }}>
+            <View style={{ flexDirection: 'row' }}>{wave.repostedBy.map((p, i) => <View key={p.id} style={{ marginLeft: i ? -7 : 0 }}><Avatar name={p.name} uri={p.avatar || undefined} size={18} /></View>)}</View>
+            <Icon name="repeat" size={13} color="#facd00" />
+            <T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{wave.repostedBy.length > 1 ? t('repostedMany', { name: wave.repostedBy[0].name, n: wave.repostedBy.length - 1 }) : t('repostedOne', { name: wave.repostedBy[0].name })}</T>
+          </Press>
+        ) : null}
         <Press onPress={openAuthor} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
           <T weight="bold" size={16} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.author.name}</T>
           {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
@@ -293,24 +364,50 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         ) : null}
         {/* Your own wave, like TikTok: how many watched it, and its privacy settings at hand. */}
         {wave.mine ? (
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Icon name="play-outline" size={13} color="#fff" />
               <T weight="bold" size={12} style={{ color: '#fff' }}>{short(wave.views)} {t('viewsWord')}</T>
             </View>
+            <Press onPress={() => router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } })} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.18)' }}>
+              <Icon name="stats-chart" size={11} color="#fff" /><T weight="bold" size={12} style={{ color: '#fff' }}>{t('insightsWord')}</T>
+            </Press>
             <Press onPress={more} scaleTo={0.95} style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}>
               <T weight="bold" size={12} style={{ color: '#fff' }}>{t('privacySettings')}</T>
             </Press>
           </View>
         ) : null}
       </View>
-      </>}
+      </Animated.View>}
+      {savedNow && !clear ? (
+        <View style={{ position: 'absolute', left: 12, right: 12, bottom: bottomInset + 10, height: 48, borderRadius: 10, backgroundColor: 'rgba(40,40,42,0.97)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, zIndex: 30 }}>
+          <Icon name="bookmark" size={18} color="#facd00" />
+          <T weight="medium" size={14} style={{ color: '#fff', flex: 1 }}>{t('addedToSaved')}</T>
+          <Press onPress={() => { setSavedNow(false); setSorting(true); }} hitSlop={10}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('addToCollection')}</T></Press>
+        </View>
+      ) : null}
+      {sorting ? <CollectionPicker wave={wave} onClose={() => setSorting(false)} /> : null}
     </View>
   );
 });
 
+/** "Reply to Sara's comment" with what it says, on a wave made to answer it. */
+export function ReplyCard({ reply, top, size = 1 }: { reply: NonNullable<Wave['replyTo']>; top: number; size?: number }) {
+  const { t } = useSettings();
+  return (
+    <Press onPress={() => (reply.waveId ? router.push({ pathname: '/wave', params: { id: String(reply.waveId), comment: String(reply.id) } }) : undefined)} scaleTo={0.97}
+      style={{ position: 'absolute', top, left: 14, maxWidth: 250 * size, borderRadius: 14, borderBottomLeftRadius: 3, backgroundColor: '#fff', padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+      <Avatar name={reply.name} uri={reply.avatar || undefined} size={30} />
+      <View style={{ flexShrink: 1, gap: 1 }}>
+        <T size={11} numberOfLines={1} style={{ color: '#8a8a8e' }}>{t('replyToComment', { name: reply.name })}</T>
+        <T weight="bold" size={14} numberOfLines={3} style={{ color: '#111', writingDirection: 'auto' as any }}>{reply.text || '…'}</T>
+      </View>
+    </Press>
+  );
+}
+
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number }) {
+export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, onEnded }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
@@ -332,7 +429,10 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wav
   const to = Number(wave.edits?.trimEnd) || 0;
   const speed = Number(wave.edits?.speed) || 1;
   // Playback speed from the share sheet, on top of the wave's own speed; the trdd keeps in step.
-  const { speed: viewSpeed } = useViewing();
+  const { speed: chosenSpeed, auto } = useViewing();
+  const viewSpeed = chosenSpeed * (fast ? 2 : 1);
+  // Auto scroll: at the end of the wave, on to the next one.
+  const over = () => { if (auto) onEnded?.(wave.id); };
   useEffect(() => {
     try { player.playbackRate = speed * viewSpeed; (sound as any).setPlaybackRate?.(viewSpeed); } catch { /* gone */ }
   }, [viewSpeed, player, sound]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -383,10 +483,10 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wav
   useEffect(() => {
     if (!active || paused) return;
     const now = Number(time?.currentTime) || 0;
-    if (to && (now >= to || now < from - 0.3)) { try { player.currentTime = from; if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } watched.current.done = true; watched.current.last = from; return; }
+    if (to && (now >= to || now < from - 0.3)) { try { player.currentTime = from; if (track?.audioUrl) sound.seekTo(wave.soundStart); } catch { /* gone */ } watched.current.done = true; watched.current.last = from; if (now >= to) over(); return; }
     const w = watched.current;
     if (now >= w.last) w.seconds += now - w.last;
-    else { w.done = true; if (track?.audioUrl) { try { sound.seekTo(soundAt(now)); } catch { /* gone */ } } }
+    else { w.done = true; if (w.last - now > length * 0.5) over(); if (track?.audioUrl) { try { sound.seekTo(soundAt(now)); } catch { /* gone */ } } }
     if (length && now - from >= length - 0.6) w.done = true;
     w.last = now;
     if (track?.audioUrl && heard) {
@@ -416,7 +516,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom }: { wav
 }
 
 /** A photo wave: the picture (drifting in slowly) with its trdd, repeating every few seconds. */
-export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong, counterTop }: { wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong?: () => void; /** Where 1/5 sits (under the feed's top bar by default). */ counterTop?: number }) {
+export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, height, onTap, onLong, counterTop, onEnded }: { onEnded?: (id: number) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; width: number; height: number; onTap: (e: any) => void; onLong?: () => void; /** Where 1/5 sits (under the feed's top bar by default). */ counterTop?: number }) {
   const topInset = useSafeAreaInsets().top;
   const account = useAccount();
   const heard = useSoundOn();
@@ -427,6 +527,8 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   // Like TikTok's photo mode: the trdd plays on to its end (then again) while the photos turn over;
   // it starts from the top each time the wave comes on screen, and a pause carries on where it was.
   const started = useRef(false);
+  const { auto } = useViewing();
+  const autoNow = useRef(auto); autoNow.current = auto;
   useEffect(() => { try { sound.loop = true; } catch { /* gone */ } }, [sound]);
   useEffect(() => {
     const on = active && !paused;
@@ -440,7 +542,7 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
     if (!on) return;
     // Time spent on it (for For You); seen through to the last photo, or long enough, counts as watched.
     const enough = Math.max(5, list.length * PHOTO_SECONDS);
-    const timer = setInterval(() => { const w = watched.current; w.seconds += 0.5; if (w.seconds >= enough) w.done = true; }, 500);
+    const timer = setInterval(() => { const w = watched.current; w.seconds += 0.5; if (w.seconds >= enough) { w.done = true; if (autoNow.current && w.seconds < enough + 0.5) onEnded?.(wave.id); } }, 500);
     return () => clearInterval(timer);
   }, [active, paused, heard]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

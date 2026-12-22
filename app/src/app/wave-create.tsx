@@ -6,12 +6,14 @@
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Alert, Linking, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoundPicker } from '../components/SoundPicker';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { FILTERS, FilterTint } from '../components/WaveLook';
+import { MenuSheet } from '../components/WaveSheets';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { cameraReady, handOver, hasHandOver, type Media } from '../lib/waveDraft';
@@ -29,8 +31,9 @@ export default function WaveCreate() {
 
 function Camera({ t }: { t: (k: any) => string }) {
   const { CameraView, useCameraPermissions, useMicrophonePermissions } = require('expo-camera');
-  const params = useLocalSearchParams<{ sound?: string; caption?: string }>();
+  const params = useLocalSearchParams<{ sound?: string; caption?: string; replyTo?: string; replyName?: string; replyText?: string; replyAvatar?: string }>();
   const catalog = useCatalog();
+  const { lang } = useSettings();
   const insets = useSafeAreaInsets();
   const music = usePlayer();
   const [cam, askCam] = useCameraPermissions();
@@ -46,13 +49,27 @@ function Camera({ t }: { t: (k: any) => string }) {
   const [picker, setPicker] = useState(false);
   const [sound, setSound] = useState<Track | null>(params.sound ? catalog.byId(Number(params.sound)) || null : null);
   const started = useRef(0);
+  // Filmed in parts, like TikTok: tap to hold, tap to carry on, the tick when it's done.
+  const [held, setHeld] = useState(false);
+  const [parts, setParts] = useState<number[]>([]);
+  const done = useRef(0); // seconds filmed before the part being filmed now
+  const dropped = useRef(false);
+  const [speed, setSpeed] = useState(1);
+  const [speeds, setSpeeds] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [filters, setFilters] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const canHold = () => { try { return Boolean(ref.current?.getSupportedFeatures?.().toggleRecordingAsyncAvailable); } catch { return false; } };
   // The sound plays along while filming (from its start, as the editor will line it up).
   const along = useAudioPlayer(sound?.audioUrl ? { uri: sound.audioUrl } : null);
   const playAlong = async (on: boolean) => {
     try {
       if (on && sound?.audioUrl) {
         await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true, interruptionMode: 'mixWithOthers' });
-        along.seekTo(0); along.play();
+        // Filming faster plays the sound slower (and the other way round), so it fits once it's sped up.
+        try { (along as any).setPlaybackRate?.(1 / speed); } catch { /* older player */ }
+        if (!done.current) along.seekTo(0);
+        along.play();
       } else {
         along.pause();
         setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
@@ -74,33 +91,45 @@ function Camera({ t }: { t: (k: any) => string }) {
   useEffect(() => { if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); else if (cam?.granted && mic && !mic.granted && mic.canAskAgain) askMic(); }, [cam?.granted, mic?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!recording) return;
-    const id = setInterval(() => setElapsed((Date.now() - started.current) / 1000), 100);
+    if (!recording || held) return;
+    const id = setInterval(() => setElapsed(done.current + (Date.now() - started.current) / 1000), 60);
     return () => clearInterval(id);
-  }, [recording]);
+  }, [recording, held]);
   const pulse = useSharedValue(1);
-  useEffect(() => { pulse.value = recording ? withRepeat(withTiming(0.8, { duration: 600, easing: Easing.inOut(Easing.quad) }), -1, true) : withTiming(1); }, [recording]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pulse.value = recording && !held ? withRepeat(withTiming(0.8, { duration: 600, easing: Easing.inOut(Easing.quad) }), -1, true) : withTiming(1); }, [recording, held]); // eslint-disable-line react-hooks/exhaustive-deps
   const inner = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 
-  const carry = () => ({ ...(sound ? { sound: String(sound.id) } : {}), ...(params.caption ? { caption: params.caption } : {}) });
-  const go = (media: Media[]) => { handOver(media); router.push({ pathname: '/wave-post', params: carry() }); };
+  const carry = () => ({ ...(sound ? { sound: String(sound.id) } : {}), ...(params.caption ? { caption: params.caption } : {}), ...(params.replyTo ? { replyTo: params.replyTo, replyName: params.replyName || '', replyText: params.replyText || '', replyAvatar: params.replyAvatar || '' } : {}) });
+  const go = (media: Media[]) => { handOver(media, { ...(filter ? { filter } : {}), ...(speed !== 1 && media[0]?.type === 'video' ? { speed } : {}) }); router.push({ pathname: '/wave-post', params: carry() }); };
   // Back from the gallery with something picked: on to the editor.
   useFocusEffect(useCallback(() => { if (hasHandOver()) router.push({ pathname: '/wave-post', params: carry() }); }, [sound?.id])); // eslint-disable-line react-hooks/exhaustive-deps
+  // Twice as fast needs twice the filming for the same length (up to two minutes of it).
+  const limit = Math.min(120, Number(mode) * (speed > 1 ? speed : 1)) || 60;
+  const heldNow = useRef(held); heldNow.current = held;
+  // Leaving: filming stops with nothing kept.
+  const drop = () => { dropped.current = true; ref.current?.stopRecording(); };
   const shoot = async () => {
     if (mode === 'photo') {
       const p = await ref.current?.takePictureAsync({ quality: 0.86 });
       if (p?.uri) go([{ uri: p.uri, type: 'photo', width: p.width || 0, height: p.height || 0, duration: 10 }]);
       return;
     }
-    if (recording) { ref.current?.stopRecording(); return; }
+    if (recording) {
+      if (!canHold()) { ref.current?.stopRecording(); return; }
+      if (held) { started.current = Date.now(); setHeld(false); await ref.current?.toggleRecordingAsync?.(); playAlong(true); }
+      else { done.current += (Date.now() - started.current) / 1000; setElapsed(done.current); setParts((l) => [...l, done.current]); setHeld(true); await ref.current?.toggleRecordingAsync?.(); try { along.pause(); } catch { /* gone */ } }
+      return;
+    }
     if (!mic?.granted) { const r = await askMic(); if (!r.granted) { Alert.alert(t('micAccess')); return; } }
+    done.current = 0; dropped.current = false; setParts([]); setHeld(false);
     setRecording(true); started.current = Date.now(); setElapsed(0);
     playAlong(true);
     try {
-      const v = await ref.current?.recordAsync({ maxDuration: Number(mode), codec: 'avc1' });
-      setRecording(false); playAlong(false);
-      const seconds = (Date.now() - started.current) / 1000;
-      if (v?.uri) go([{ uri: v.uri, type: 'video', width: 1080, height: 1920, duration: Math.min(Number(mode), seconds) }]);
+      const v = await ref.current?.recordAsync({ maxDuration: limit, codec: 'avc1' });
+      const seconds = done.current + (heldNow.current ? 0 : (Date.now() - started.current) / 1000);
+      setRecording(false); setHeld(false); playAlong(false); done.current = 0; setParts([]);
+      if (dropped.current) return;
+      if (v?.uri) go([{ uri: v.uri, type: 'video', width: 1080, height: 1920, duration: Math.min(limit, seconds) }]);
     } catch (problem: any) { setRecording(false); playAlong(false); Alert.alert(problem?.message || t('somethingWrong')); }
   };
   const press = () => {
@@ -118,7 +147,7 @@ function Camera({ t }: { t: (k: any) => string }) {
         <Press onPress={() => (cam.canAskAgain ? askCam() : Linking.openSettings())} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
           <T weight="bold" style={{ color: '#fff' }}>{t('allowAccess')}</T>
         </Press>
-        <Press onPress={() => router.push('/wave-gallery')}><T weight="bold" style={{ color: '#fff' }}>{t('pickFromGallery')}</T></Press>
+        <Press onPress={() => router.push({ pathname: '/wave-gallery', params: carry() })}><T weight="bold" style={{ color: '#fff' }}>{t('pickFromGallery')}</T></Press>
         <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /></View>
       </View>
     );
@@ -134,20 +163,23 @@ function Camera({ t }: { t: (k: any) => string }) {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={gestures}>
         <View style={{ flex: 1 }} collapsable={false}>
-          <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted}
+          <CameraView ref={ref} style={{ flex: 1 }} facing={facing} flash={flash ? 'on' : 'off'} enableTorch={flash && facing === 'back' && mode !== 'photo'} mode={mode === 'photo' ? 'picture' : 'video'} mirror={facing === 'front'} mute={!mic?.granted}
             zoom={zoom} videoQuality="1080p" videoBitrate={5_500_000} />
         </View>
       </GestureDetector>
+      <FilterTint filter={filter || undefined} />
+      {/* The front camera has no light of its own: the screen lights your face instead. */}
+      {flash && facing === 'front' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 54, borderRadius: 80, borderColor: 'rgba(255,250,240,0.96)' }} /> : null}
       {zoom > 0.01 ? (
         <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center', bottom: insets.bottom + 160, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center' }}>
           <T weight="bold" size={13} style={{ color: '#fff' }}>{(1 + zoom * 9).toFixed(1)}x</T>
         </View>
       ) : null}
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center' }}>
-        {recording ? <View style={{ width: 44 }} /> : <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />}
+        {recording && !held ? <View style={{ width: 44 }} /> : <GlassIcon icon="close" onPress={() => (recording ? setDiscard(true) : router.back())} label={t('cancel')} />}
         <View style={{ flex: 1, alignItems: 'center' }}>
           {recording ? (
-            <T weight="bold" size={15} style={{ color: '#fff' }}>{Math.floor(elapsed)}s / {mode}s</T>
+            <T weight="bold" size={15} style={{ color: '#fff' }}>{(elapsed / speed).toFixed(1)}s / {Math.round(limit / speed)}s</T>
           ) : (
             <Press onPress={() => setPicker(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 220, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.45)' }}>
               <Icon name="musical-notes" size={14} color="#fff" />
@@ -161,6 +193,8 @@ function Camera({ t }: { t: (k: any) => string }) {
         <View style={{ position: 'absolute', top: insets.top + 64, right: 14, gap: 20, alignItems: 'center' }}>
           {side('camera-reverse-outline', t('flip'), flip)}
           {side(flash ? 'flash' : 'flash-off-outline', t('flash'), () => setFlash((f) => !f), flash)}
+          {side('speedometer-outline', speed === 1 ? t('speedWord') : speed + 'x', () => { setSpeeds((v) => !v); setFilters(false); }, speed !== 1 || speeds)}
+          {side('color-filter-outline', t('filters'), () => { setFilters((v) => !v); setSpeeds(false); }, Boolean(filter) || filters)}
           {side('timer-outline', timer ? timer + 's' : t('timer'), () => setTimer((x) => (x === 0 ? 3 : x === 3 ? 10 : 0)), Boolean(timer))}
         </View>
       ) : null}
@@ -170,8 +204,23 @@ function Camera({ t }: { t: (k: any) => string }) {
         </View>
       ) : null}
       {/* Progress while filming */}
-      {recording ? <View style={{ position: 'absolute', top: insets.top + 2, left: 10, right: 10, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' }}><View style={{ width: `${Math.min(100, (elapsed / Number(mode)) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: '#fe2c55' }} /></View> : null}
+      {recording ? <View style={{ position: 'absolute', top: insets.top + 2, left: 10, right: 10, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' }}><View style={{ width: `${Math.min(100, (elapsed / limit) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: '#fe2c55' }} />{parts.map((x, i) => <View key={i} style={{ position: 'absolute', left: `${Math.min(99, (x / limit) * 100)}%`, width: 2.5, height: 4, backgroundColor: '#fff' }} />)}</View> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 18, alignItems: 'center', gap: 18 }}>
+        {!recording && speeds ? (
+          <View style={{ flexDirection: 'row', borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+            {[0.5, 0.75, 1, 1.5, 2].map((v) => <Press key={v} onPress={() => setSpeed(v)} style={{ width: 58, height: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: speed === v ? '#fff' : 'transparent' }}><T weight="bold" size={13} style={{ color: speed === v ? '#000' : '#fff' }}>{v}x</T></Press>)}
+          </View>
+        ) : null}
+        {!recording && filters ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 20 }}>
+            {FILTERS.map((f) => (
+              <Press key={f.key || 'none'} onPress={() => setFilter(f.key)} style={{ alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, overflow: 'hidden', backgroundColor: '#8d8d93', borderWidth: 2.5, borderColor: filter === f.key ? '#fe2c55' : 'rgba(255,255,255,0.7)' }}><View style={{ flex: 1, backgroundColor: f.tint }} /></View>
+                <T weight="bold" size={11} style={{ color: '#fff' }}>{lang === 'ar' ? f.ar : f.en}</T>
+              </Press>
+            ))}
+          </ScrollView>
+        ) : null}
         {!recording ? (
           <View style={{ flexDirection: 'row', gap: 18 }}>
             {modes.map(([k, label]) => (
@@ -183,16 +232,20 @@ function Camera({ t }: { t: (k: any) => string }) {
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
           {!recording ? (
-            <Press onPress={() => router.push({ pathname: '/wave-gallery', params: carry() })} style={{ position: 'absolute', left: 34, alignItems: 'center', gap: 4 }}>
+            <Press onPress={() => router.push({ pathname: '/wave-gallery', params: { ...carry(), from: 'camera' } })} style={{ position: 'absolute', left: 34, alignItems: 'center', gap: 4 }}>
               <View style={{ width: 40, height: 40, borderRadius: 8, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name="images" size={20} color="#fff" /></View>
               <T size={11} style={{ color: '#fff' }}>{t('upload')}</T>
             </Press>
           ) : null}
           <Press onPress={press} scaleTo={0.92} style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 6, borderColor: mode === 'photo' ? '#fff' : 'rgba(254,44,85,0.45)', alignItems: 'center', justifyContent: 'center' }}>
-            <Animated.View style={[{ width: recording ? 34 : 66, height: recording ? 34 : 66, borderRadius: recording ? 8 : 33, backgroundColor: mode === 'photo' ? '#fff' : '#fe2c55' }, inner]} />
+            <Animated.View style={[{ width: recording && !held ? 34 : 66, height: recording && !held ? 34 : 66, borderRadius: recording && !held ? 8 : 33, backgroundColor: mode === 'photo' ? '#fff' : '#fe2c55' }, inner]} />
           </Press>
+          {recording && held ? (
+            <Press haptic onPress={() => ref.current?.stopRecording()} scaleTo={0.9} style={{ position: 'absolute', right: 40, width: 48, height: 48, borderRadius: 24, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={28} color="#fff" /></Press>
+          ) : null}
         </View>
       </View>
+      <MenuSheet open={discard} onClose={() => setDiscard(false)} title={t('discardClip')} items={[{ icon: 'trash-outline', label: t('discardWord'), danger: true, onPress: drop }]} />
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={sound?.id} onPick={(x) => setSound(x)} />
     </View>
   );

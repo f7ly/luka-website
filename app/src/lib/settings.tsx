@@ -2,7 +2,7 @@
 import AsyncStorage from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Appearance as PhoneLook, AppState } from 'react-native';
-import { deviceLang, translate, type Lang, type WordKey } from './i18n';
+import { setShownLang, deviceLang, translate, type Lang, type WordKey } from './i18n';
 import { dark, fonts, light, type Palette } from './theme';
 
 type Appearance = 'system' | 'dark' | 'light';
@@ -78,6 +78,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }).finally(() => setReady(true));
   }, []);
 
+  setShownLang(lang);
   const setLang = useCallback((value: Lang) => { setLangState(value); AsyncStorage.setItem('luka.lang', value); }, []);
   const setAppearance = useCallback((value: Appearance) => { setAppearanceState(value); AsyncStorage.setItem('luka.appearance', value); }, []);
 

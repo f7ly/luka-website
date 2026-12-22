@@ -4,9 +4,12 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { useVideoPlayer } from 'expo-video';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
+import { CaptionHelp } from '../components/CaptionHelp';
+import { CoverPicker } from '../components/CoverPicker';
+import { LocationPicker, Sheet, VisibilityChoices, toast } from '../components/WaveSheets';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -28,6 +31,9 @@ export default function WaveEdit() {
   const [cover, setCover] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more'>('');
   const [saving, setSaving] = useState(false);
+  const [reuse, setReuse] = useState(true);
+  const [covering, setCovering] = useState(false);
+  const player = useVideoPlayer(wave && wave.kind !== 'photo' ? wave.video : null, (p) => { p.muted = true; });
   const captionRef = useRef<any>(null);
   const filled = useRef(false);
   useEffect(() => { oneWave(Number(id), account.token).then((r) => setWave((w) => w || r.wave)).catch(() => {}); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -35,7 +41,7 @@ export default function WaveEdit() {
     if (!wave || filled.current) return;
     filled.current = true;
     setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
-    setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai));
+    setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai)); setReuse(wave.allowReuse !== false);
   }, [wave]);
 
   const pickCover = async () => {
@@ -46,7 +52,7 @@ export default function WaveEdit() {
     if (!wave || saving) return;
     setSaving(true);
     try {
-      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, ai };
+      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai };
       if (cover) {
         const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
         const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: await (await fetch(cover)).blob() });
@@ -54,9 +60,9 @@ export default function WaveEdit() {
         body.poster = slots.poster.path;
       }
       await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
-      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, ai, ...(cover ? { poster: cover } : {}) });
+      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, ...(cover ? { poster: cover } : {}) });
       router.back();
-    } catch (problem: any) { setSaving(false); Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };
 
   if (!wave) return <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
@@ -87,13 +93,14 @@ export default function WaveEdit() {
             <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
               style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
           </View>
-          <Press onPress={pickCover} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+          <Press onPress={() => (wave.kind === 'photo' || Platform.OS === 'web' ? pickCover() : setCovering(true))} style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
             {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
             <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
               <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
             </View>
           </Press>
         </View>
+        <CaptionHelp caption={caption} onChange={setCaption} />
         <View style={{ flexDirection: dir, gap: 8, marginVertical: 8 }}>
           {[['#', t('hashtags')], ['@', t('mention')]].map(([mark, label]) => (
             <Press key={mark} onPress={() => insert(mark)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 32, borderRadius: 6, backgroundColor: colors.surface }}>
@@ -111,6 +118,7 @@ export default function WaveEdit() {
           {saving ? <ActivityIndicator color="#fff" /> : <T weight="bold" size={16} style={{ color: '#fff' }}>{t('save')}</T>}
         </Press>
       </View>
+      {wave.kind !== 'photo' ? <CoverPicker open={covering} player={player} from={wave.edits?.trimStart || 0} to={wave.edits?.trimEnd || wave.duration * (wave.edits?.speed || 1)} ratio={wave.height && wave.width ? wave.height / wave.width : 16 / 9} onClose={() => setCovering(false)} onGallery={pickCover} onDone={(uri) => setCover(uri)} /> : null}
       <Sheet open={sheet === 'location'} onClose={() => setSheet('')} title={t('location')}>
         <LocationPicker value={location} recent={[]} onPick={(v) => { setLocation(v); setSheet(''); }} />
       </Sheet>
@@ -118,7 +126,7 @@ export default function WaveEdit() {
         <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
       </Sheet>
       <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
-        {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (
+        {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('reuseContent'), reuse, setReuse], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (
           <View key={label} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 }}>
             <T weight="medium" size={15} style={{ flex: 1 }}>{label}</T>
             <Switch value={on} onValueChange={set} />
