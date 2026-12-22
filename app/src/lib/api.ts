@@ -15,6 +15,8 @@ const FALLBACK = 'https://lukahere.com';
 // Song files and pictures come straight from storage, not through any website.
 const MEDIA_BASE: string = extra.mediaBase || 'https://zqahlelnmxknwunixknl.supabase.co/storage/v1/object/public/luka-media/';
 const preview = Platform.OS === 'web' && typeof window !== 'undefined' && /lukahere\.com$/.test(window.location.hostname);
+/** Where links people keep point (a QR code, printed or saved): always the app's own address. */
+export const LINK_BASE = configured;
 // In the Studio preview the app runs on the website itself, so it asks the same address.
 export let API_BASE: string = preview ? window.location.origin : configured;
 

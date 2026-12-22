@@ -159,3 +159,17 @@ run('For You versions: a watch is kept with its version, and the best one is pic
   s.db.rpcs.set('app_wave_algo_stats', () => [row('v1', 900, 0.4), row('v2', 900, 0.9), row('v3', 900, 0.5)]);
   assert.equal(await chooseFeed(db), 'v2');
 });
+
+run('search filters: the order and how long ago', async (s) => {
+  const me = await s.person(10); await s.person(11);
+  const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+  s.wave(1, 11, { caption: 'jeddah night', views: 900, likes: 1, created_at: ago(20) });
+  s.wave(2, 11, { caption: 'jeddah sea', views: 10, likes: 50, created_at: ago(3) });
+  s.wave(3, 11, { caption: 'jeddah cars', views: 100, likes: 5, created_at: ago(0.2) });
+  const ids = async (extra) => (await s.call('GET', '/api/app/w/search?q=jeddah' + extra, { token: me })).data.waves.map((w) => w.id);
+  assert.deepEqual(await ids(''), [1, 3, 2]);
+  assert.deepEqual(await ids('&sort=likes'), [2, 3, 1]);
+  assert.deepEqual(await ids('&sort=new'), [3, 2, 1]);
+  assert.deepEqual(await ids('&days=7&sort=new'), [3, 2]);
+  assert.deepEqual(await ids('&days=1'), [3]);
+});

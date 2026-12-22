@@ -776,10 +776,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const q = text(url.searchParams.get('q'), 60).replace(/^[#@]/, '');
     if (!q) return reply({ people: [], tags: [], waves: [] });
     const like = encodeURIComponent('*' + q.replace(/[*,()]/g, '') + '*');
+    // Filters: the order, and how long ago it was posted (days).
+    const order = { likes: 'likes.desc', new: 'created_at.desc' }[url.searchParams.get('sort')] || 'views.desc';
+    const days = num(url.searchParams.get('days'), 0, 400, 0);
+    const recent = days ? '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() : '';
     const [ppl, arts, waves, tagged] = await Promise.all([
       db.select('app_listeners', 'select=id&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=20').then((r) => r || []).catch(() => []),
       db.select('app_artists', 'select=id,account_id,name,username,avatar_url,verified,owner&published=eq.1&listener_page=eq.0&or=(name.ilike.' + like + ',username.ilike.' + like + ')&limit=10').then((r) => r || []).catch(() => []),
-      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')&order=views.desc&limit=60').then((r) => r || []).catch(() => []),
+      db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + '&limit=60').then((r) => r || []).catch(() => []),
       db.select('app_waves', 'select=tags&' + live + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&limit=3000').then((r) => r || []).catch(() => []),
     ]);
     const face = await faces(nums(ppl, 'id'));
