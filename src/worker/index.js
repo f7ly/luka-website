@@ -857,6 +857,7 @@ export default {
       if ((path === '/api/dl/ig' || path === '/api/dl/ig/merge') && request.method === 'GET') return await handleIg(request, env, url);
       // ISOLATED story test (gated by STORY_TEST_KEY): touches no other tool.
       if (path === '/api/dl/igstory-test' && request.method === 'GET') return await handleStoryTest(request, env, url);
+      if ((path === '/api/dl/snap/info' || path === '/api/dl/snap/group') && request.method === 'POST') return await handleTikTok(request, env, url);
       if ((path === '/api/dl/tiktok' || path === '/api/dl/snap' || path === '/api/dl/snap/merge' || path === '/api/dl/file') && ['GET', 'HEAD'].includes(request.method)) return await handleTikTok(request, env, url);
 
       // --- Secure Admin Authentication ---
