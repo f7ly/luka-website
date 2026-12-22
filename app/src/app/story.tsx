@@ -16,7 +16,7 @@ import { KeyboardSpace } from '../components/KeyboardSpace';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
-import { CLOSE_GREEN, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
+import { CLOSE_GREEN, sliding, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
 import { Avatar, Glass, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
@@ -231,8 +231,10 @@ export default function StoryScreen() {
   const swipeUp = () => { if (story?.mine) openViewers(); else if (story && story.replies !== false) input.current?.focus(); };
   const W = width;
   const pan = Gesture.Pan().activeOffsetX([-12, 12]).activeOffsetY([-12, 12])
-    .onStart(() => { axis.value = 0; })
+    // A finger that began on the emoji slider moves only the slider.
+    .onStart(() => { axis.value = sliding.value ? 3 : 0; })
     .onUpdate((e) => {
+      if (axis.value === 3) return;
       if (!axis.value) {
         if (Math.max(Math.abs(e.translationX), Math.abs(e.translationY)) < 8) return;
         axis.value = Math.abs(e.translationX) > Math.abs(e.translationY) ? 1 : 2;
@@ -244,6 +246,7 @@ export default function StoryScreen() {
       } else drop.value = e.translationY > 0 ? e.translationY : e.translationY * 0.25;
     })
     .onEnd((e) => {
+      if (axis.value === 3) return;
       if (axis.value === 1) {
         const toNext = dx.value * forward > 0;
         const far = Math.abs(dx.value) > W * 0.25 || (Math.abs(e.velocityX) > 650 && e.velocityX * dx.value > 0);
@@ -448,10 +451,11 @@ export default function StoryScreen() {
   };
   const vote = (sticker: number, option: number) => {
     if (!story || story.mine) return;
-    patch(story.id, (s) => ({ ...s, stickers: (s.stickers || []).map((k, i) => (i === sticker && k.type === 'poll' ? { ...k, voted: option, results: k.options.map((_, j) => (j === option ? 1 : 0)) } : k)) }));
+    const change = (fn: (k: any) => any) => patch(story.id, (x) => ({ ...x, stickers: (x.stickers || []).map((k, i) => (i === sticker ? fn(k) : k)) }));
+    change((k) => (k.type === 'poll' ? { ...k, voted: option, results: k.options.map((_: string, j: number) => (j === option ? 1 : 0)) } : { ...k, voted: option }));
     if (Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {});
-    api<{ results: number[] }>(`/api/app/w/stories/${story.id}/vote`, { method: 'POST', token: account.token, body: { sticker, option } })
-      .then((r) => patch(story.id, (s) => ({ ...s, stickers: (s.stickers || []).map((k, i) => (i === sticker && k.type === 'poll' ? { ...k, results: r.results } : k)) })))
+    api<{ results?: number[]; answer?: number; average?: number; count?: number }>(`/api/app/w/stories/${story.id}/vote`, { method: 'POST', token: account.token, body: { sticker, option } })
+      .then((r) => change((k) => ({ ...k, ...(r.results ? { results: r.results } : {}), ...(r.answer !== undefined ? { answer: r.answer } : {}), ...(r.count !== undefined ? { average: r.average, count: r.count } : {}) })))
       .catch(() => {});
   };
   const sendAnswer = async () => {

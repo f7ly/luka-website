@@ -5,15 +5,16 @@ import { Modal, ScrollView, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import { GlassText, Icon, T } from './ui';
 
-const RELEASE = '2026-12-08';
+const RELEASE = '2026-12-23';
 const ITEMS: { icon: string; en: string; ar: string }[] = [
-  { icon: 'arrow-down-circle-outline', en: 'Download lists and listen with no internet', ar: 'نزّل القوائم واسمعها بدون نت' },
-  { icon: 'text-outline', en: 'Words that move with the song, and sharing a line', ar: 'كلمات تمشي مع الأغنية، وتشارك أي سطر' },
-  { icon: 'sunny-outline', en: 'Song of the day and moods on Home', ar: 'أغنية اليوم والمزاج في الرئيسية' },
-  { icon: 'time-outline', en: 'Listen later, history, and hiding a song', ar: 'اسمعها بعدين، سجل الاستماع، وإخفاء أغنية' },
-  { icon: 'sparkles-outline', en: 'Smart shuffle and your year on LuKa', ar: 'الخلط الذكي وسنتك على LuKa' },
-  { icon: 'options-outline', en: 'Equalizer and a plain black player', ar: 'مُعادل الصوت ومشغّل أسود' },
-  { icon: 'search-outline', en: 'Better search: song names come first', ar: 'بحث أدق: اسم الأغنية يطلع أول' },
+  { icon: 'albums-outline', en: 'Playlists of your waves, polls, and tagging people', ar: 'قوائم لموجاتك، وتصويت، وتاغ للأشخاص' },
+  { icon: 'mic-outline', en: 'Your voice over a wave, and words that move', ar: 'صوتك فوق الموجة، ونصوص تتحرك' },
+  { icon: 'trophy-outline', en: 'Challenges on a hashtag, and the top waves', ar: 'تحديات على الهاشتاق، والأكثر رواجًا' },
+  { icon: 'cloud-download-outline', en: 'Waves with no internet', ar: 'موجات بدون نت' },
+  { icon: 'chatbubbles-outline', en: 'Messages: replies, reactions, photos and voice notes', ar: 'الرسائل: ردود وتفاعل وصور وبصمات صوت' },
+  { icon: 'git-merge-outline', en: 'A mix made from what you and a friend play', ar: 'مزيج من اللي تسمعه أنت وصديقك' },
+  { icon: 'school-outline', en: 'Quizzes and an emoji slider in stories', ar: 'اختبارات وشريط إيموجي في القصص' },
+  { icon: 'ribbon-outline', en: 'Badges for your listening', ar: 'أوسمة لاستماعك' },
 ];
 
 export function WhatsNew() {

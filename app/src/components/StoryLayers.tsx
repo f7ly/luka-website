@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { makeMutable, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
@@ -23,6 +23,8 @@ export const CLOSE_GREEN = '#1fbf4f';
 type At = { x: number; y: number; scale?: number; rotate?: number };
 export type StorySticker = At & (
   | { type: 'poll'; question: string; options: string[]; voted?: number | null; results?: number[] | null }
+  | { type: 'quiz'; question: string; options: string[]; /** The right one (told once you've answered). */ answer?: number; voted?: number | null; results?: number[] | null }
+  | { type: 'slider'; question: string; emoji: string; voted?: number | null; average?: number | null; count?: number }
   | { type: 'question'; prompt: string }
   | { type: 'mention'; username: string; id?: number }
   | { type: 'link'; url: string; label?: string }
@@ -118,6 +120,8 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
     );
   }
   if (s.type === 'countdown') return <CountdownLook s={s} k={k} />;
+  if (s.type === 'quiz') return <QuizLook s={s} k={k} onVote={onVote} editing={editing} />;
+  if (s.type === 'slider') return <SliderLook s={s} k={k} onVote={onVote} />;
   if (s.type === 'wave') {
     // A wave shared to the story: its cover as a card (tap to watch it), with who made it.
     return (
@@ -186,6 +190,67 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
         );
       })}
       {shown && total ? <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(12), color: '#8e8e8e', textAlign: 'center' }}>{t('votesCount', { n: total })}</T> : null}
+    </View>
+  );
+}
+
+/** A quiz, like Instagram's: pick one, then the right one goes green (and yours red when it wasn't). */
+function QuizLook({ s, k, onVote, editing }: { s: Extract<StorySticker, { type: 'quiz' }>; k: number; onVote?: (i: number) => void; editing?: boolean }) {
+  const { font } = useSettings();
+  const f = (n: number) => Math.round(n * k * 10) / 10;
+  const open = !editing && s.answer !== undefined && (s.voted != null || Boolean(s.results));
+  const shake = useSharedValue(0); const grow = useSharedValue(1);
+  const right = open && s.voted != null && s.voted === s.answer; const wrong = open && s.voted != null && s.voted !== s.answer;
+  const was = useRef(open);
+  useEffect(() => { if (open && !was.current) { if (right) grow.value = withSequence(withTiming(1.07, { duration: 140 }), withSpring(1, { damping: 7, stiffness: 220 })); if (wrong) shake.value = withSequence(...[8, -8, 6, -6, 0].map((v) => withTiming(v, { duration: 55 }))); } was.current = open; }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }, { scale: grow.value }] as const }));
+  return (
+    <Animated.View style={[{ width: f(270), borderRadius: f(18), overflow: 'hidden', backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: f(10) }, move]}>
+      <LinearGradient colors={['#5b51d8', '#833ab4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: f(13) }}><T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(18), color: '#fff', textAlign: 'center' }}>{s.question}</T></LinearGradient>
+      <View style={{ padding: f(11), gap: f(8) }}>
+        {s.options.map((o, i) => {
+          const good = open && s.answer === i; const bad = open && s.voted === i && !good;
+          return (
+            <Press key={i} disabled={!onVote || open || s.voted != null} onPress={() => onVote?.(i)} scaleTo={0.97} style={{ minHeight: f(42), borderRadius: f(21), borderWidth: f(1.5), borderColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#dcdce2', backgroundColor: good ? '#1fbf4f' : bad ? '#fe2c55' : '#fff', flexDirection: 'row', alignItems: 'center', gap: f(10), paddingHorizontal: f(10) }}>
+              <View style={{ width: f(24), height: f(24), borderRadius: f(12), backgroundColor: good || bad ? 'rgba(255,255,255,0.3)' : '#f0eef9', alignItems: 'center', justifyContent: 'center' }}>{good || bad ? <Icon name={good ? 'checkmark' : 'close'} size={f(15)} color="#fff" /> : <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: '#5b51d8' }}>{'ABCD'[i]}</T>}</View>
+              <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: f(15), color: good || bad ? '#fff' : '#111', flex: 1 }}>{o}</T>
+              {open && s.results ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(12), color: good || bad ? '#fff' : '#8e8e8e' }}>{s.results[i] || 0}</T> : null}
+            </Press>
+          );
+        })}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** A finger is on a slider: the story under it stays still. */
+export const sliding = makeMutable(0);
+/** An emoji to slide, like Instagram's: how much, from nothing to all of it; then where everyone stands. */
+function SliderLook({ s, k, onVote }: { s: Extract<StorySticker, { type: 'slider' }>; k: number; onVote?: (v: number) => void }) {
+  const { font, t } = useSettings();
+  const f = (n: number) => Math.round(n * k * 10) / 10;
+  const W = f(214); const E = f(34);
+  const done = s.voted != null; const can = Boolean(onVote) && !done;
+  const x = useSharedValue(done ? s.voted! / 100 : s.average != null ? s.average / 100 : 0.08); const big = useSharedValue(1);
+  useEffect(() => { if (done) x.value = withTiming(s.voted! / 100, { duration: 160 }); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  const give = (v: number) => onVote?.(Math.round(v * 100));
+  const start = useSharedValue(0);
+  const drag = Gesture.Pan().enabled(can).minDistance(0).onBegin(() => { sliding.value = 1; start.value = x.value; big.value = withSpring(1.35); })
+    .onUpdate((e) => { x.value = Math.max(0, Math.min(1, start.value + e.translationX / (W - E))); })
+    .onEnd(() => { runOnJS(give)(x.value); })  .onFinalize(() => { sliding.value = 0; big.value = withSpring(1); });
+  const face = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * (W - E) }, { scale: big.value * (0.85 + x.value * 0.4) }] as const }));
+  const fill = useAnimatedStyle(() => ({ width: E / 2 + x.value * (W - E) }));
+  return (
+    <View style={{ width: f(250), borderRadius: f(18), backgroundColor: '#fff', padding: f(16), gap: f(12), alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: f(10) }}>
+      {s.question ? <T allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center' }}>{s.question}</T> : null}
+      <GestureDetector gesture={drag}>
+        <View collapsable={false} style={{ width: W, height: f(46), justifyContent: 'center', direction: 'ltr' } as any}>
+          <View style={{ height: f(9), borderRadius: f(5), backgroundColor: '#ececf0', overflow: 'hidden' }}><Animated.View style={[{ height: f(9) }, fill]}><LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} /></Animated.View></View>
+          {done && s.average != null ? <View style={{ position: 'absolute', left: (s.average / 100) * (W - E) + E / 2 - f(6), width: f(12), height: f(12), borderRadius: f(6), backgroundColor: '#fff', borderWidth: f(3), borderColor: '#b34fd8' }} /> : null}
+          <Animated.View style={[{ position: 'absolute', left: 0, width: E, height: E, alignItems: 'center', justifyContent: 'center' }, face]}><T allowFontScaling={false} style={{ fontSize: f(28), lineHeight: f(34) }}>{s.emoji}</T></Animated.View>
+        </View>
+      </GestureDetector>
+      {s.count ? <T allowFontScaling={false} style={{ fontFamily: font.regular, fontSize: f(12), color: '#8e8e8e' }}>{t('sliderAverage', { a: s.average ?? 0, n: s.count })}</T> : null}
     </View>
   );
 }

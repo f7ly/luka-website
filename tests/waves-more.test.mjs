@@ -147,3 +147,17 @@ run('a new wave carries its voiceover, photo motion, moving words, poll and peop
   const other = (await s.call('POST', '/api/app/w/waves', { token: me, body: { ...body, edits: { voice: { path: 'waves/11/c1a.m4a', from: 0, seconds: 3 }, motion: 'x', filter: 'x' } } })).data.wave;
   assert.deepEqual(other.edits, {});
 });
+
+run('story quiz and slider: the answer is told only after answering; the slider gives an average', async (s) => {
+  const maker = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
+  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }]);
+  const posted = await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/abc.jpg', stickers: [{ type: 'quiz', question: 'Capital?', options: ['Riyadh', 'Jeddah'], answer: 0 }, { type: 'slider', question: 'How good?', emoji: '🔥' }, { type: 'quiz', question: 'bad', options: ['a', 'b'], answer: 7 }] } });
+  assert.equal(posted.status, 200); const id = s.db.rows('app_stories')[0].id;
+  const see = async (t) => (await s.call('GET', '/api/app/w/stories', { token: t })).data.groups.flatMap((g) => g.stories).find((x) => x.id === id).stickers;
+  let k = await see(fan); assert.equal(k.length, 2); assert.equal('answer' in k[0], false); assert.equal(k[1].average, null);
+  const vote = (t, sticker, option) => s.call('POST', `/api/app/w/stories/${id}/vote`, { token: t, body: { sticker, option } });
+  assert.deepEqual((await vote(fan, 0, 1)).data, { ok: true, results: [0, 1], answer: 0 });
+  assert.equal((await vote(fan, 1, 101)).status, 400); await vote(fan, 1, 80); assert.deepEqual((await vote(other, 1, 40)).data, { ok: true, average: 60, count: 2 });
+  k = await see(fan); assert.equal(k[0].answer, 0); assert.deepEqual([k[1].voted, k[1].average, k[1].count], [80, 60, 2]);
+  assert.equal((await see(maker))[1].average, 60, 'its maker sees it');
+});
