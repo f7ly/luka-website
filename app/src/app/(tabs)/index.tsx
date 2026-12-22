@@ -3,7 +3,9 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { part } from '../../lib/motion';
+import { HomeRows } from '../../components/HomeRows';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Card } from '../../components/Card';
 import { Page } from '../../components/Page';
 import { SideMenu } from '../../components/SideMenu';
@@ -15,7 +17,7 @@ import { startUpload } from '../../lib/upload';
 import { useUnread } from '../../lib/social';
 import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
-import { api } from '../../lib/api';
+import { api, peek } from '../../lib/api';
 import { Avatar, Cover, Glass, GlassIcon, Icon, liquid, Press, T, useRow, VerifiedBadge } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
@@ -100,8 +102,8 @@ export default function Home() {
   const play = (list: Track[], id: number) => player.playList(list, id);
 
   // Posts from the artists you follow, and LuKa Top 50 (most played this week in the app).
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [top, setTop] = useState<{ id: number; listeners: number }[]>([]);
+  const [posts, setPosts] = useState<Post[]>(peek<{ posts: Post[] }>('/api/app/posts/feed', account.token)?.posts || []);
+  const [top, setTop] = useState<{ id: number; listeners: number }[]>(peek<any>('/api/app/charts/top')?.tracks || []);
   useEffect(() => {
     api<{ tracks: { id: number; listeners: number }[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {});
   }, []);
@@ -110,8 +112,8 @@ export default function Home() {
     api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
   }, [account.token, account.follows.length]);
   // Mixes made for this account from what it plays (learned with the account, on any phone).
-  const [mixes, setMixes] = useState<Mix[]>([]);
-  useEffect(() => { forYou(account.token).then((r) => setMixes(r.mixes || [])); }, [account.token]);
+  const [mixes, setMixes] = useState<Mix[]>(peek<any>('/api/app/for-you', account.token)?.mixes || []);
+  useEffect(() => { forYou(account.token).then((r) => { if (r.mixes?.length) setMixes(r.mixes); }); }, [account.token]);
   // Radio stations: the artists this listener follows first, then the most followed on YouTube.
   const withSongs = useMemo(() => { const has = new Set(catalog.tracks.map((x) => x.artistId)); return catalog.artists.filter((a) => has.has(a.id) && (a.avatar || a.cover)); }, [catalog.artists, catalog.tracks]);
   const stations = useMemo(() => withSongs.filter((a) => account.follows.includes(a.id)).slice(0, 10), [withSongs, account.follows]);
@@ -259,7 +261,7 @@ export default function Home() {
 
       {chip === 'artists' ? (
         // Every artist, three to a row, round photos like Spotify's artist list.
-        <Animated.View key={onlyFollowing ? 'following' : 'artists'} entering={FadeIn.duration(500)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
+        <Animated.View key={onlyFollowing ? 'following' : 'artists'} entering={part(0)} style={[row, { flexWrap: 'wrap', paddingHorizontal: 16, marginTop: 14, rowGap: 22, columnGap: 14 }]}>
           {onlyFollowing && !catalog.artists.some((a) => account.isFollowing(a.id)) ? (
             <T muted size={14} style={{ width: '100%', textAlign: 'center', paddingVertical: 40 }}>{t('noFollowsYet')}</T>
           ) : null}
@@ -276,7 +278,7 @@ export default function Home() {
       ) : null}
 
       {chip === 'artists' ? null : <>
-      <Animated.View entering={FadeIn.duration(700)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
+      <Animated.View entering={part(0)} style={[row, { flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginTop: 8, justifyContent: 'space-between' }]}>
         {quick.map((item) => {
           const current = player.current?.id === item.id;
           return (
@@ -291,6 +293,9 @@ export default function Home() {
       </Animated.View>
 
       <HomeExtras />
+
+      {/* From your own listening, worked out on the phone. */}
+      <HomeRows />
 
       {posts.length ? (
         <Shelf title={t('fromYourArtists')}>
@@ -319,7 +324,7 @@ export default function Home() {
       ) : null}
 
       {config.sections.filter((s) => s.on).map((s, i) => (
-        <Animated.View key={s.id} entering={FadeIn.delay(150 + i * 140).duration(900)}>{section(s.id)}</Animated.View>
+        <Animated.View key={s.id} entering={part(i)}>{section(s.id)}</Animated.View>
       ))}
       </>}
       <SideMenu open={menu} onClose={() => setMenu(false)} />

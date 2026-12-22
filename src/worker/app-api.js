@@ -226,6 +226,51 @@ async function askToFollow(db, ctx, me, owner, artistId) {
   later(ctx, tellFollower(db, owner, me, who, true));
 }
 
+// The whole catalog: artists and every published song with its own audio.
+async function readCatalog(db, lean) {
+  const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+  const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
+    db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
+    db.select('settings', 'select=key,value&key=in.(app_config)'),
+    db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
+    ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
+  ]);
+  // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
+  const nowIso = new Date().toISOString();
+  const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
+  // Monthly listeners in the app (phones that played the artist in the last 28 days).
+  const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
+  // Listeners' upload pages show as the listener (their current name, picture and @username).
+  const uploaderIds = (artistRows || []).filter((a) => Number(a.listener_page) && a.account_id).map((a) => Number(a.account_id));
+  const uploaders = uploaderIds.length ? new Map(((await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + uploaderIds.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p])) : new Map();
+  const artists = (artistRows || []).map((a) => {
+    const who = Number(a.listener_page) ? uploaders.get(Number(a.account_id)) : null;
+    return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
+  });
+  const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
+  // Only videos show their description in the app; the songs' are long and half of the whole answer.
+  if (lean) for (const t of tracks) { if (t.kind !== 'video') delete t.description; for (const k of ['early_until', 'publish_at', 'private']) if (!t[k]) delete t[k]; }
+  return { artists: artists || [], tracks, app_config: config };
+}
+// The answer for newer apps, kept ready where this runs (beside the database) until something changes, and
+// for a minute at most (early and scheduled songs come out by the clock). Its mark is worked out from what's
+// in it, so a change that touches nothing the app shows downloads nothing.
+let catalogReady = null; let catalogComing = null;
+async function leanCatalog(env, db) {
+  const version = String(((await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => [])) || [])[0]?.value || '0');
+  if (catalogReady && catalogReady.version === version && Date.now() - catalogReady.at < 60000) return catalogReady;
+  if (catalogComing?.version === version) return catalogComing.job;
+  const job = (async () => {
+    const data = await readCatalog(db, true);
+    // Monthly listeners move all day: they come along with "same" and never cause a full download.
+    const listeners = Object.fromEntries(data.artists.map((a) => [a.id, a.listeners]));
+    const mark = (await sha256(JSON.stringify({ ...data, artists: data.artists.map((a) => ({ ...a, listeners: 0 })) }))).slice(0, 20);
+    return (catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) });
+  })();
+  catalogComing = { version, job };
+  try { return await job; } finally { if (catalogComing?.job === job) catalogComing = null; }
+}
+
 export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -959,31 +1004,14 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
+      // Newer apps: without the long descriptions, and only "same" when the phone's copy is still right.
+      if (url.searchParams.get('lean')) {
+        const { text: whole, mark, listeners } = await leanCatalog(env, db);
+        return new Response(url.searchParams.get('have') === mark ? JSON.stringify({ same: true, mark, listeners }) : whole, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
+      }
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
-      const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
-        db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('settings', 'select=key,value&key=in.(app_config)'),
-        db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
-        ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
-      ]);
-      // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
-      const nowIso = new Date().toISOString();
-      const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
-      // Monthly listeners in the app (phones that played the artist in the last 28 days).
-      const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
-      // Listeners' upload pages show as the listener (their current name, picture and @username).
-      const uploaderIds = (artistRows || []).filter((a) => Number(a.listener_page) && a.account_id).map((a) => Number(a.account_id));
-      const uploaders = uploaderIds.length ? new Map(((await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + uploaderIds.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p])) : new Map();
-      const artists = (artistRows || []).map((a) => {
-        const who = Number(a.listener_page) ? uploaders.get(Number(a.account_id)) : null;
-        return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
-      });
-      const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
-      return new Response(JSON.stringify({ artists: artists || [], tracks, app_config: config }), {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
-      });
+      return new Response(JSON.stringify(await readCatalog(db, false)), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
     }
 
     // "Who's listening?": the accounts used on this phone. The phone proves itself with its own

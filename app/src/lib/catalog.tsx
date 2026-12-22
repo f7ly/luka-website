@@ -168,24 +168,34 @@ type Catalog = {
 };
 
 const CACHE_KEY = 'luka.app-catalog';
+// The mark of the copy on the phone: sent along, so the server answers "same" (a few letters) instead of
+// the whole catalog when nothing changed.
+const MARK_KEY = 'luka.app-catalog.mark';
 const CatalogContext = createContext<Catalog | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<any>({});
+  // Kept on the phone and read on the spot, so the first screen already has every song.
+  const mark = useRef('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const lastText = useRef('');
   // `quiet` checks for changes in the background: no spinner, and the screen only updates when something changed.
   const load = useCallback(async (quiet: boolean) => {
     if (!quiet) setLoading(true);
     try {
-      const fresh = await api('/api/app/catalog');
-      const text = JSON.stringify(fresh);
-      if (text !== lastText.current) {
-        lastText.current = text;
-        setData(fresh);
-        AsyncStorage.setItem(CACHE_KEY, text).catch(() => {});
+      const fresh = await api(`/api/app/catalog?lean=1${mark.current ? '&have=' + mark.current : ''}`);
+      if (fresh.same) {
+        const heard = fresh.listeners || {};
+        setData((d: any) => ((d.artists || []).some((a: any) => heard[a.id] !== undefined && Number(heard[a.id]) !== Number(a.listeners)) ? { ...d, artists: d.artists.map((a: any) => ({ ...a, listeners: heard[a.id] ?? a.listeners })) } : d));
+      } else {
+        const next = String(fresh.mark || '');
+        if (!next || next !== mark.current) {
+          mark.current = next;
+          setData(fresh);
+          // Written a little later, so it never holds up the screen that just got the songs.
+          setTimeout(() => { AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).then(() => AsyncStorage.setItem(MARK_KEY, next)).catch(() => {}); }, 1200);
+        }
       }
       setError('');
       setOnline(true);
@@ -199,7 +209,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => load(false), [load]);
 
   // Whatever changes in the dashboard or LuKa Studio shows up at once: while the app is open it asks
-  // every two seconds for the catalog's change number (a tiny answer from the edge), and reloads the
+  // every five seconds for the catalog's change number (a tiny answer from the edge), and reloads the
   // catalog only when that number moved. A full check (the whole catalog read again) runs every ten minutes and on coming back: more often made
   // scrolling stutter for a moment each time.
   const version = useRef('');
@@ -209,14 +219,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       version.current = v;
       setOnline(true);
     }).catch(() => setOnline(false));
-    let fast: ReturnType<typeof setInterval> | null = setInterval(check, 2000);
+    let fast: ReturnType<typeof setInterval> | null = setInterval(check, 5000);
     let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 600000);
     check();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         load(true);
         check();
-        if (!fast) fast = setInterval(check, 2000);
+        if (!fast) fast = setInterval(check, 5000);
         if (!slow) slow = setInterval(() => load(true), 600000);
       } else {
         if (fast) { clearInterval(fast); fast = null; }
@@ -228,17 +238,27 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Show the last copy straight away, then fetch the latest.
-    AsyncStorage.getItem(CACHE_KEY).then((saved) => { if (saved) { try { setData(JSON.parse(saved)); } catch { /* ignore */ } } }).finally(refresh);
+    AsyncStorage.multiGet([CACHE_KEY, MARK_KEY]).then(([[, saved], [, m]]) => { if (saved) { try { const old = JSON.parse(saved); setData(old); if (m && old.mark === m) mark.current = m; } catch { /* ignore */ } } }).catch(() => {}).finally(refresh);
   }, [refresh]);
 
   // Songs this account hid never show in lists (they can still be found from the artist page).
   const { hidden } = useLists();
-  const value = useMemo<Catalog>(() => {
+  // Worked out once per catalog (5,000 songs and more), not again for every small change around it.
+  const songs = useMemo(() => {
     const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
-    const everyone = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
+    return { all, index: new Map<number, Track>(all.map((x: Track) => [x.id, x])) };
+  }, [data.tracks]);
+  const people = useMemo(() => {
+    const everyone: Artist[] = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
+    return { everyone, index: new Map<number, Artist>(everyone.map((x) => [x.id, x])) };
+  }, [data.artists]);
+  const config = useMemo(() => toConfig(data.app_config), [data.app_config]);
+  const lists = useMemo(() => {
+    const { all } = songs; const { everyone, index } = people;
+    const gone = new Set(hidden);
     // Only frequencies that have their own audio file: they play with the iPhone's player, one at a time,
     // in the background and on the lock screen. The rest show up once their audio is pulled.
-    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl && !hidden.includes(item.id));
+    const tracks = all.filter((item: Track) => item.kind !== 'video' && item.audioUrl && !gone.has(item.id));
     const videos = all.filter((item: Track) => item.kind === 'video' && item.audioUrl);
     // Every artist shows; their frequencies appear as their audio files are ready.
     // Listeners' upload pages are not artists: their songs show everywhere, the page itself doesn't.
@@ -246,11 +266,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
     return {
       tracks, videos, all, artists, artist: main,
-      artistOf: (track) => everyone.find((a: Artist) => a.id === track?.artistId) ?? main,
-      config: toConfig(data.app_config), loading, error, refresh,
-      byId: (id) => all.find((item: Track) => item.id === id),
+      artistOf: (track?: Track | null) => index.get(Number(track?.artistId)) ?? main,
+      byId: (id: number) => songs.index.get(Number(id)),
     };
-  }, [data, loading, error, refresh, hidden]);
+  }, [songs, people, hidden]);
+  const value = useMemo<Catalog>(() => ({ ...lists, config, loading, error, refresh }), [lists, config, loading, error, refresh]);
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }

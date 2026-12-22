@@ -104,6 +104,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             {item('heart-outline', t('likedMenu'), () => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))}
             {account.listener && !account.listener.artist ? item('cloud-upload-outline', t('uploadSong'), () => startUpload(account as any, t)) : null}
             {account.listener ? item('gift-outline', t('gifts'), () => router.push('/gifts')) : null}
+            {item('stats-chart-outline', t('yourListening'), () => router.push('/listening' as any))}
             {account.listener ? item('sparkles-outline', t('wrapped'), () => router.push('/wrapped')) : null}
             {account.listener && !account.listener.artist ? item('people-circle-outline', t('joinTeam'), () => askName(t('teamCode'), '', async (code) => {
               try { const r = await api<{ artist: { name: string } }>('/api/app/x/team/join', { method: 'POST', body: { code }, token: account.token }); await account.reload(); Alert.alert(t('joined'), r.artist.name); }

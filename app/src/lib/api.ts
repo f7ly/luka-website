@@ -82,7 +82,7 @@ export function peek<T = any>(path: string, token?: string | null): T | undefine
 // database: every screen's answer, one row each (the 600 most recent), written in batches. Without it:
 // profiles, messages, settings and Waves, the 80 latest, in one stored list.
 const KEEP = sqliteReady
-  ? /^\/api\/app\/(?!alerts|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search|feed|badge)|support\/upload)/
+  ? /^\/api\/app\/(?!alerts|catalog|batch|ping|version|username|device|errors|code|w\/(export|upload|comment-upload|search|feed|badge)|support\/upload)/
   : /^\/api\/app\/(w\/(profile|settings|activity|sounds|feed|manage|close-friends)|s\/(inbox|messages)|me\b|people\/)/;
 const STORE = 'luka.answers.v1';
 let order: string[] = [];
@@ -203,6 +203,37 @@ async function dropFromOutbox(ids: number[], bump: number[] = []) {
   const list = (await readOutbox()).filter((w) => !ids.includes(w.id as number)).map((w) => (bump.includes(w.id as number) ? { ...w, tries: w.tries + 1 } : w));
   await AsyncStorage.setItem(OUTBOX, JSON.stringify(list)).catch(() => {});
 }
+// ---- Asked together ----
+// Everything asked for in the same moment (opening the app, a profile, a tab) goes up as one request and
+// comes back as one answer, instead of one trip each. Slow or big ones go on their own, so they never
+// hold the rest up. If the batch can't be had, each is asked for by itself as before.
+const TOGETHER = /^\/api\/app\/(w\/(?!upload|comment-upload|export|feed)|s\/(?!upload)|x\/|people(\/|$)|follows$|likes$|playlists$|alerts(\?|$)|me$|jam\/mine|posts\/|charts\/|device\/accounts$)/;
+type Asked = { path: string; ok: (data: any) => void; no: (problem: any) => void };
+const waitingRoom = new Map<string, Asked[]>();
+let batchOff = 0; // not before this time (the server has none, or it failed)
+function together<T>(path: string, token?: string | null): Promise<T> {
+  return new Promise<T>((ok, no) => {
+    const who = token || '';
+    const room = waitingRoom.get(who);
+    if (room && room.length < 24) { room.push({ path, ok, no }); return; }
+    const mine: Asked[] = [{ path, ok, no }];
+    waitingRoom.set(who, mine);
+    setTimeout(async () => {
+      if (waitingRoom.get(who) === mine) waitingRoom.delete(who);
+      const alone = () => mine.forEach((a) => { send<any>(API_BASE, a.path, 'GET', undefined, token).then(a.ok, a.no); });
+      if (mine.length === 1) { alone(); return; }
+      let answers: { status: number; data: any }[] | undefined;
+      try { answers = (await send<any>(API_BASE, '/api/app/batch', 'POST', { paths: mine.map((a) => a.path) }, token))?.answers; } catch { answers = undefined; }
+      if (!Array.isArray(answers) || answers.length !== mine.length) { batchOff = Date.now() + 60000; alone(); return; }
+      mine.forEach((a, i) => {
+        const r = answers![i];
+        if (r.status >= 200 && r.status < 300) a.ok(r.data);
+        else a.no(new ApiError(r.data?.error || `Request failed (${r.status})`, r.status));
+      });
+    }, 6);
+  });
+}
+
 let flushing = false;
 /** Sends what waited. Runs at launch, when the app comes back, every half minute, and after a request goes through. */
 export async function flushOutbox() {
@@ -238,6 +269,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
     // No waiting for the launch check: ask the app's address straight away, and only if it can't be
     // reached at all, wait for the check and ask the fallback.
     try {
+      if (method === 'GET' && TOGETHER.test(path) && Date.now() > batchOff) return await together<T>(path, token);
       return await send<T>(API_BASE, path, method, body, token);
     } catch (problem) {
       if (problem instanceof ApiError || preview) throw problem;

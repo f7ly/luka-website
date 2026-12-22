@@ -1,6 +1,9 @@
 // The music player: one queue for the whole app, background playback, lock screen,
 // shuffle, repeat, sleep timer and "keep listening" history.
 import AsyncStorage, { readNow } from './storage';
+import { bringListens, forgetListens, heardSongs, noteListen, playedWith } from './listens';
+import { relatedNow } from './radio';
+import { upNext } from './taste';
 import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
 const PLAY_ON = 'luka.update.playOn';
@@ -73,9 +76,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const { artistOf, tracks: allTracks } = useCatalog();
   const { flags, privateSession } = useSettings();
   // Read inside callbacks that were made earlier, so they always see the latest settings.
-  const prefs = useRef({ autoplay: flags.autoplay, privateSession, allTracks });
+  const prefs = useRef({ autoplay: flags.autoplay, privateSession, allTracks, likes: [] as number[], follows: [] as number[] });
   useEffect(() => { setSongCacheSaver(Boolean(flags.dataSaver)); }, [flags.dataSaver]);
-  prefs.current = { autoplay: flags.autoplay, privateSession, allTracks };
+  prefs.current = { ...prefs.current, autoplay: flags.autoplay, privateSession, allTracks };
   const playlistRef = useRef<AudioPlaylist | null>(null);
   const ytRef = useRef<YouTubeHandle | null>(null);
   // Which engine is playing: uploaded files (background + lock screen) or the hidden YouTube player.
@@ -162,6 +165,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // With the account's key, so its taste (its mixes) follows it to any phone.
     api('/api/app/plays', { method: 'POST', body: { track_id: current.id }, token: tokenRef.current }).catch(() => {});
   }, [current?.id]);
+
+  // How long each song was really on (pauses don't count), for your listening kept on the phone.
+  const onAir = useRef<{ track: Track; since: number; seconds: number; length: number } | null>(null);
+  useEffect(() => {
+    const now = Date.now();
+    const was = onAir.current;
+    if (was) {
+      if (was.since) was.seconds += (now - was.since) / 1000;
+      was.since = 0;
+      was.length = Math.max(was.length, heardRef.current.id === was.track.id ? heardRef.current.duration : 0);
+      if (was.track.id !== current?.id) {
+        if (!prefs.current.privateSession) noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.length ? Math.min(was.seconds, was.length + 5) : was.seconds, was.length);
+        onAir.current = null;
+      }
+    }
+    if (current) {
+      if (!onAir.current) onAir.current = { track: current, since: 0, seconds: 0, length: 0 };
+      if (status.playing) onAir.current.since = now;
+    }
+  }, [current?.id, status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Left the app paused for good, or closed it: what was heard so far is kept.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      const was = onAir.current;
+      if (s !== 'background' || !was || was.since || was.seconds < 20 || prefs.current.privateSession) return;
+      noteListen(owner.current || 0, was.track.id, was.track.artistId || 0, was.seconds, was.length);
+      was.seconds = 0;
+    });
+    return () => sub.remove();
+  }, []);
 
   const remember = useCallback((id: number) => {
     if (prefs.current.privateSession) return;
@@ -310,18 +343,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line prefer-const
   let startAt: (i: number, autoplay?: boolean) => void;
 
+  // What fits after this list: what you play with its last song, the same artist and close ones, the same
+  // mood, your favourites; less of what you skip (worked out on the phone, see taste.ts).
+  const moreLikeThis = (): Track[] => {
+    const last = queueRef.current[queueRef.current.length - 1];
+    if (!last) return [];
+    const acc = owner.current || 0;
+    const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && playsInApp(x));
+    const ids = upNext(last, pool, heardSongs(acc), {
+      likes: new Set(prefs.current.likes), follows: new Set(prefs.current.follows), skip: new Set(queueRef.current.map((x) => x.id)),
+      with: playedWith(acc, last.id), near: relatedNow(last.artistId || 0), count: 12,
+    });
+    const index = new Map(pool.map((x) => [x.id, x]));
+    return ids.map((id) => index.get(id)).filter((x): x is Track => Boolean(x));
+  };
+
   const advance = () => {
     const nextIndex = indexRef.current + 1;
     if (fadeRef.current && !fadeRef.current.handing && nextIndex === fadeRef.current.nextIndex && nextIndex < queueRef.current.length) handOver(nextIndex);
     if (nextIndex < queueRef.current.length) startAt(nextIndex);
     else if (repeatRef.current === 'all' && queueRef.current.length) startAt(0);
     else if (prefs.current.autoplay && queueRef.current.length) {
-      // Autoplay: when the list ends, carry on with more from the same artist, then from the others.
-      const last = queueRef.current[queueRef.current.length - 1];
-      const played = new Set(queueRef.current.map((x) => x.id));
-      const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && !played.has(x.id) && playsInApp(x));
-      const mix = (arr: Track[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-      const more = [...mix(pool.filter((x) => x.artistId === last.artistId)), ...mix(pool.filter((x) => x.artistId !== last.artistId))].slice(0, 10);
+      // Autoplay: when the list ends, carry on with what fits.
+      const more = moreLikeThis();
       if (!more.length) { setStatus((s) => ({ ...s, playing: false })); return; }
       const at = queueRef.current.length;
       queueRef.current = [...queueRef.current, ...more];
@@ -541,7 +585,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Each account keeps its own player, like other apps: the song that was on, the list, where it
   // was, and what it played lately. Switching accounts puts this one away and brings the other back
   // (paused, at the same second).
-  const { listener, ready, token } = useAccount();
+  const { listener, ready, token, likes, follows } = useAccount();
+  prefs.current.likes = likes; prefs.current.follows = follows;
   tokenRef.current = token;
   const owner = useRef<number | undefined>(undefined);
   const mine = useRef({ history, recents });
@@ -659,7 +704,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clearHistory = useCallback(() => { setHistory([]); setRecents([]); AsyncStorage.multiRemove([HISTORY_KEY, RECENTS_KEY]).catch(() => {}); }, []);
+  // The last song of a list: what comes after it is put in line now, so it follows with no gap (and shows
+  // in the queue).
+  useEffect(() => {
+    if (!status.playing || !current || index !== queue.length - 1 || repeat !== 'none' || !flags.autoplay || sleepAtEnd || modeRef.current !== 'file') return;
+    relatedNow(current.artistId || 0);
+    const id = setTimeout(() => {
+      if (indexRef.current !== queueRef.current.length - 1 || queueRef.current[indexRef.current]?.id !== current.id) return;
+      const more = moreLikeThis();
+      if (!more.length) return;
+      const at = queueRef.current.length;
+      const list = [...queueRef.current, ...more];
+      const run = runRef.current; const playlist = playlistRef.current;
+      queueRef.current = list; setQueue(list);
+      if (playlist && run && run.end === at - 1) {
+        try { more.forEach((x) => playlist.add({ uri: localSong(x.audioUrl) || x.audioUrl })); run.end = list.length - 1; loadedRef.current = list; } catch { /* they start one by one when reached */ }
+      }
+    }, 6000);
+    return () => clearTimeout(id);
+  }, [current?.id, index, queue.length, status.playing, repeat, flags.autoplay, sleepAtEnd]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the account played before this phone fills the scores in, once.
+  useEffect(() => {
+    if (!listener?.id || !token || !allTracks.length) return;
+    const id = setTimeout(() => { bringListens(listener.id, token, (x) => prefs.current.allTracks.find((s) => s.id === x)?.artistId || 0).catch(() => {}); }, 5000);
+    return () => clearTimeout(id);
+  }, [listener?.id, token, allTracks.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clearHistory = useCallback(() => { forgetListens(owner.current || 0); setHistory([]); setRecents([]); AsyncStorage.multiRemove([HISTORY_KEY, RECENTS_KEY]).catch(() => {}); }, []);
   const visitArtist = useCallback((id: number) => pushRecent('artist', id), [pushRecent]);
 
   const value = useMemo<Player>(() => ({

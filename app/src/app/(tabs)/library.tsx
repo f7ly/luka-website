@@ -2,7 +2,7 @@
 // insights, uploads, downloads, listen later), then Recently played, Listening history and Import.
 import { wavesOn } from '../../components/TabBar';
 import { router } from 'expo-router';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Page } from '../../components/Page';
 import { TrackRow } from '../../components/TrackRow';
@@ -26,7 +26,8 @@ export default function Library() {
   useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
   const signedIn = Boolean(account.listener);
   const need = (go: () => void) => () => (signedIn ? go() : router.push('/account'));
-  const downloads = catalog.tracks.filter((x) => isDownloaded(x.audioUrl)).length;
+  const marks = downloadsVersion();
+  const downloads = useMemo(() => catalog.tracks.filter((x) => isDownloaded(x.audioUrl)).length, [catalog.tracks, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const places: [string, string, () => void][] = [
     [t('liked'), String(account.likes.length || ''), need(() => router.push({ pathname: '/playlist/[id]', params: { id: 'liked' } }))],
@@ -35,6 +36,7 @@ export default function Library() {
     [t('followingTitle'), '', need(() => router.push('/following'))],
     [t('stations'), '', () => router.push('/radio')],
     [t('yourInsights'), '', need(() => router.push('/insights'))],
+    [t('yourListening'), '', () => router.push('/listening' as any)],
     [t('yourUploads'), '', need(() => router.push('/uploads'))],
     [t('downloads'), String(downloads || ''), () => router.push({ pathname: '/shelf', params: { kind: 'downloads' } })],
     [t('listenLater'), String(lists.later.length || ''), need(() => router.push({ pathname: '/shelf', params: { kind: 'later' } }))],
