@@ -9,7 +9,7 @@ import { Press, T } from './ui';
 const STEP = 5; // one bar and its gap
 
 export function SoundTrim({ duration, length, start, seed, onChange, onDone }: { /** The song's length and the wave's (seconds). */ duration: number; length: number; start: number; seed: number; onChange: (start: number) => void; onDone: () => void }) {
-  const { t } = useSettings();
+  const { t, rtl } = useSettings();
   const { width } = useWindowDimensions();
   const box = Math.min(width - 120, 240);
   const span = Math.max(3, Math.min(length, duration || length));
@@ -26,8 +26,8 @@ export function SoundTrim({ duration, length, start, seed, onChange, onDone }: {
   const settle = (x: number) => { if (!ready.current) return; const v = value(x); setAt(v); onChange(v); };
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }}>
-        <T weight="bold" size={13} style={{ color: '#fff', flex: 1 }}>{t('soundFrom', { at: clock(at) })}</T>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingHorizontal: 16 }}>
+        <T weight="bold" size={13} style={{ color: '#fff' }}>{t('soundFrom', { at: clock(at) })}</T>
         <Press onPress={onDone} hitSlop={10}><T weight="bold" size={15} style={{ color: '#fe2c55' }}>{t('done')}</T></Press>
       </View>
       <View style={{ height: 64, justifyContent: 'center' }}>

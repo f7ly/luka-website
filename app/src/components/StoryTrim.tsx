@@ -30,7 +30,7 @@ export function StoryTrim({ player, duration, start, max = 60, top, onDone, onBa
   // Frames along the strip.
   useEffect(() => {
     const times = Array.from({ length: 12 }, (_, i) => (duration * (i + 0.5)) / 12);
-    player?.generateThumbnailsAsync?.(times).then((list: any[]) => setFrames(list || [])).catch(() => {});
+    try { player?.generateThumbnailsAsync?.(times).then((list: any[]) => setFrames(list || [])).catch(() => {}); } catch { /* not on the web */ }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Plays the part chosen, over and over.
   useEffect(() => {

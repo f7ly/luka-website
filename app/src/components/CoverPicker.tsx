@@ -41,7 +41,7 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
     try { player.pause(); } catch { /* not ready */ }
     const part = Math.max(0, Math.min(1, ((start ?? from) - from) / length));
     x.value = part * (W - w); seek(part, true);
-    player?.generateThumbnailsAsync?.(Array.from({ length: FRAMES }, (_, i) => from + (length * (i + 0.5)) / FRAMES), { maxWidth: 160 }).then((l: any[]) => setFrames(l || [])).catch(() => {});
+    try { player?.generateThumbnailsAsync?.(Array.from({ length: FRAMES }, (_, i) => from + (length * (i + 0.5)) / FRAMES), { maxWidth: 160 }).then((l: any[]) => setFrames(l || [])).catch(() => {}); } catch { /* not on the web */ }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const pan = Gesture.Pan().minDistance(0)
     .onBegin((e) => { x.value = Math.max(0, Math.min(W - w, e.x - w / 2)); begin.value = x.value; runOnJS(seek)(x.value / (W - w)); })
@@ -66,6 +66,8 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
     } catch { /* tried again with the button */ }
     setBusy(false); setPicked(null);
   };
+  // Given a moment to be drawn, then saved.
+  useEffect(() => { if (!picked) return; const id = setTimeout(drawn, 220); return () => clearTimeout(id); }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomH = height - insets.top - insets.bottom - 60 - tall - 110;
   const boxW = Math.min(width - 60, roomH / ratio);
   return (
@@ -92,7 +94,7 @@ export function CoverPicker({ open, player, from, to, start, ratio, onDone, onGa
             <Icon name="images-outline" size={17} color="#fff" /><T weight="bold" size={14} style={{ color: '#fff' }}>{t('coverFromPhotos')}</T>
           </Press>
         </View>
-        {picked ? <View ref={shot} collapsable={false} style={{ position: 'absolute', left: -3000, width: 540, height: Math.round(540 * ratio) }}><Image source={picked} onLoad={() => setTimeout(drawn, 60)} style={{ width: '100%', height: '100%' }} contentFit="cover" /></View> : null}
+        {picked ? <View ref={shot} collapsable={false} style={{ position: 'absolute', left: -3000, width: 540, height: Math.round(540 * ratio) }}><Image source={picked} style={{ width: '100%', height: '100%' }} contentFit="cover" /></View> : null}
       </GestureHandlerRootView>
     </Modal>
   );
