@@ -100,7 +100,7 @@ const writeRows = () => {
 };
 // The waves inside an answer go in their own table too (see wavesDb), whichever page they came with.
 const takeWaves = (path: string, data: any, token?: string | null) => {
-  if (!sqliteReady || !path.startsWith('/api/app/w/') || !data || path.includes('/trash')) return;
+  if (!sqliteReady || !path.startsWith('/api/app/w/') || !data || /\/w\/(manage|scheduled)/.test(path)) return;
   for (const list of [data.waves, data.privateWaves, data.reposts, data.saved, data.liked]) if (Array.isArray(list)) keepWaves(token, list);
   if (data.wave) keepWaves(token, [data.wave]);
 };

@@ -13,7 +13,7 @@ import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { UploadCard } from '../../components/UploadCard';
 import { useAccount } from '../../lib/account';
-import { warm } from '../../lib/api';
+import { warm, warmNow } from '../../lib/api';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useBadge, useViewing, type FeedTab, type Wave } from '../../lib/waves';
@@ -80,6 +80,12 @@ export default function WavesTab() {
   // The dot on the bell: new likes, comments, followers and requests.
   const badge = useBadge();
   useFocusEffect(useCallback(() => { loadBadge(account.token); }, [account.token]));
+  // A few seconds in, the pages around the tab are fetched too, so the first tap on each finds it ready.
+  useEffect(() => {
+    if (!focused || !account.token) return;
+    const id = setTimeout(() => ['activity', 'discover', 'explore?page=0', 'suggested', 'settings', 'collections'].forEach((x, i) => setTimeout(() => warmNow('/api/app/w/' + x, account.token, 900000), i * 250)), 3500);
+    return () => clearTimeout(id);
+  }, [focused, account.token]);
   useEffect(() => onLive((note) => { if (note.t === 'alert') loadBadge(account.token); }), [account.token]);
 
   // Sideways: the page follows the finger, then the next tab slides in; past For You, the maker's profile.
