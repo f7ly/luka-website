@@ -20,6 +20,8 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
+import { arrive, leave, reflow } from '../lib/motion';
+import { Pop } from './Moving';
 import { RichText } from './RichText';
 import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
@@ -29,6 +31,7 @@ type Sticker = { id?: number; path: string; url: string; width: number; height: 
 const RECENT = 'luka.recentStickers';
 type C = {
   id: number; body: string; at: string; media?: Media | null; pinned?: boolean; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
+  /** The number it had while it was on its way, so it stays the same row. */ k?: number;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
 
@@ -195,7 +198,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     const text = body && replyTo && replyTo.parentId ? `@${replyTo.person.username || replyTo.person.name} ${body}` : body;
     setReplyTo(null);
     const put = (c: C) => { added.current.add(c.id); if (parent) { setList((l) => (l || []).map((x) => (x.id === parent ? { ...x, replies: [...(x.replies || []), c] } : x))); setOpen((o) => ({ ...o, [parent]: true })); } else setList((l) => [{ ...c, replies: [] }, ...(l || [])]); };
-    const swap = (id: number, c: C | null) => { if (c) added.current.add(c.id); added.current.delete(id); swapIn(id, c); };
+    const swap = (id: number, c: C | null) => { if (c) added.current.add(c.id); added.current.delete(id); swapIn(id, c && { ...c, k: id }); };
     const swapIn = (id: number, c: C | null) => setList((l) => (l || []).flatMap((x) => (x.id === id ? (c ? [{ ...c, replies: x.replies || [] }] : []) : [{ ...x, replies: (x.replies || []).flatMap((y) => (y.id === id ? (c ? [c] : []) : [y])) }])));
     // Words show the moment they're sent; the server's own copy takes their place when it answers.
     const mine = account.listener; const temp = -Date.now();
@@ -392,7 +395,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           ) : null}
           <View style={{ flex: 1 }} />
           <Press onPress={() => like(c)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-            <Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? '#fe2c55' : colors.muted} />
+            <Pop on={c.liked}><Icon name={c.liked ? 'heart' : 'heart-outline'} size={17} color={c.liked ? '#fe2c55' : colors.muted} /></Pop>
             {c.likes ? <T muted size={12}>{short(c.likes)}</T> : null}
           </Press>
           <Press onPress={() => dislike(c)} hitSlop={8}>
@@ -443,8 +446,8 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
               <T muted size={13}>{t('startTheConversation')}</T>
             </View>
-          ) : !looked.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noneMatch')}</T> : looked.slice(0, shownCount).map((c) => (
-            <View key={c.id}>
+          ) : !looked.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noneMatch')}</T> : <View key={sort}>{looked.slice(0, shownCount).map((c) => (
+            <Animated.View key={c.k || c.id} entering={c.id < 0 ? arrive(0) : undefined} exiting={leave} layout={reflow}>
               {row(c)}
               {c.replies?.length ? (
                 <View style={{ [rtl ? 'paddingRight' : 'paddingLeft']: 44 }}>
@@ -456,8 +459,8 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
                   </Press>
                 </View>
               ) : null}
-            </View>
-          ))}
+            </Animated.View>
+          ))}</View>}
         </Animated.ScrollView>
         </GestureDetector>
         <Animated.View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides]}>

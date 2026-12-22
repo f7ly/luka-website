@@ -19,14 +19,15 @@ import { SoundTrim } from '../components/SoundTrim';
 import { Placed, StoryBin } from '../components/StoryLayers';
 import { NEW_WORDS, StoryTextTool } from '../components/StoryMaker';
 import { StoryTrim } from '../components/StoryTrim';
+import { VoicePanel, WaveVoice } from '../components/VoiceOver';
 import { PollCard, PollMaker, type PollDraft } from '../components/WavePoll';
 import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
 import { MenuSheet } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
-import { OverlayText, showsAt } from '../components/WaveOverlays';
+import { MovingWords, OverlayText, showsAt } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
-import { Backdrop, FILTERS, FilterTint, fitFor, type Edits } from '../components/WaveLook';
+import { Backdrop, FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
@@ -120,11 +121,13 @@ export default function WavePost() {
   // Paused by a tap on the picture (TikTok: tap to pause, tap again to play).
   const [held, setHeld] = useState(false);
   const [shareTo, setShareTo] = useState<'whatsapp' | 'telegram' | null>(null);
-  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound' | 'timing'>('');
+  const [panel, setPanel] = useState<'' | 'volume' | 'filters' | 'speed' | 'trim' | 'stickers' | 'sound' | 'timing' | 'voice' | 'motion'>('');
   // Words whose menu is open, words having their time set, and where the video is.
   const [wordsMenu, setWordsMenu] = useState<number | null>(null);
   const [words, setWords] = useState<number | null>(null);
   const [at, setAt] = useState(0);
+  // Recording a voice over it: everything else goes quiet.
+  const [talking, setTalking] = useState(false);
   const [covering, setCovering] = useState(false);
   const coverAt = useRef<number | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
@@ -199,8 +202,8 @@ export default function WavePost() {
     }, 150);
     return () => clearInterval(id);
   }, [video?.uri, trimFrom, trimTo, track?.id, start, trimming, covering]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { player.volume = videoVol; player.muted = videoVol <= 0.01; } catch { /* gone */ } }, [videoVol]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { sound.volume = soundVol; } catch { /* gone */ } }, [soundVol]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { player.volume = videoVol; player.muted = talking || videoVol <= 0.01; } catch { /* gone */ } }, [videoVol, talking]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { sound.volume = talking ? 0 : soundVol; } catch { /* gone */ } }, [soundVol, talking]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Sound and video play only while editing: Next (the post screen), cropping or a tap pauses them, and
   // coming back carries on from where they were.
@@ -216,7 +219,7 @@ export default function WavePost() {
     return () => sub.remove();
   }, [player, track?.id, start]); // eslint-disable-line react-hooks/exhaustive-deps
   // While some words have their own time (or it's being set), the editor follows the video closely.
-  const following = Boolean(video) && step === 'edit' && (panel === 'timing' || overlays.some((o) => Number(o.to) > 0));
+  const following = Boolean(video) && step === 'edit' && (panel === 'timing' || panel === 'voice' || Boolean(edits.voice) || overlays.some((o) => Number(o.to) > 0));
   useEffect(() => {
     if (!following) return;
     const id = setInterval(() => { try { const n = Math.max(0, player.currentTime - trimFrom); setAt((v) => (Math.abs(v - n) > 0.04 ? n : v)); } catch { /* gone */ } }, 80);
@@ -504,11 +507,12 @@ export default function WavePost() {
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: screen.height }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><Image source={{ uri: p.uri }} style={{ width: screen.width, height: screen.height }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} /></Pressable>)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: screen.height, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
-        ) : <Image source={{ uri: photos[0].uri }} transition={250} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />}
+        ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
       <FilterTint filter={edits.filter} />
-      {panel ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {edits.voice && !talking ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at / (edits.speed || 1) : undefined} /> : null}
+      {panel && !talking ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         : photos.length > 1 ? null : <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
       {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
@@ -519,7 +523,7 @@ export default function WavePost() {
             onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
             onTap: () => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') setEditing({ index: i, o }); },
             onDrop: () => setOverlays((l) => l.filter((_, j) => j !== i)) }}>
-          <OverlayText o={o} />
+          {o.move && !dragging ? <MovingWords o={o} /> : <OverlayText o={o} />}
         </Placed>
       )))}
       {poll ? (
@@ -546,7 +550,7 @@ export default function WavePost() {
         <View style={{ width: 44 }} />
       </View>
       {/* Tools down the side, like TikTok */}
-      <View style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, gap: 16, alignItems: 'center' }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, maxHeight: screen.height - insets.top - insets.bottom - (isPhoto ? 210 : 150) }} contentContainerStyle={{ gap: 16, alignItems: 'center', paddingBottom: 10 }}>
         {tool('musical-notes-outline', t('soundTool'), () => setPicker(true))}
         {track ? tool('cut-outline', t('soundPart'), () => togglePanel('sound'), panel === 'sound' || start > 0) : null}
         {tool('', t('text'), () => setEditing({ index: -1, o: { ...NEW_WORDS } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
@@ -556,8 +560,10 @@ export default function WavePost() {
         {video ? tool('speedometer-outline', t('speed'), () => togglePanel('speed'), panel === 'speed' || Boolean(edits.speed)) : null}
         {video ? tool('film-outline', t('trim'), () => { setHeld(false); togglePanel('trim'); }, Boolean(edits.trimEnd)) : null}
         {video ? tool('volume-high-outline', t('volume'), () => togglePanel('volume'), panel === 'volume') : null}
+        {tool('mic-outline', t('voiceOver'), () => { setHeld(false); togglePanel('voice'); }, panel === 'voice' || Boolean(edits.voice))}
+        {isPhoto ? tool('move-outline', t('photoMotion'), () => togglePanel('motion'), panel === 'motion' || Boolean(edits.motion)) : null}
         {isPhoto ? tool('crop-outline', t('crop'), () => { setPanel(''); setCropping(true); }) : null}
-      </View>
+      </ScrollView>
 
       {/* The open tool's panel, above the buttons */}
       {panel ? (
@@ -579,6 +585,14 @@ export default function WavePost() {
                 </Press>
               ))}
             </ScrollView>
+          ) : panel === 'motion' ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+              {([['', 'motionStill'], ['zoom', 'motionIn'], ['out', 'motionOut'], ['drift', 'motionAcross']] as [any, any][]).map(([k, l]) => chip(t(l), (edits.motion || '') === k, () => setEdits((e) => ({ ...e, motion: k || undefined }))))}
+            </View>
+          ) : panel === 'voice' ? (
+            <VoicePanel length={Math.max(1, length)} at={video ? at / (edits.speed || 1) : 0} value={edits.voice} canPlace={Boolean(video)} onRecord={setTalking}
+              onChange={(v) => { setEdits((e) => ({ ...e, voice: v })); if (v) { setSoundVol((x) => Math.min(x, 0.35)); setVideoVol((x) => Math.min(x, 0.5)); } }}
+              onSeek={(s) => { try { if (video) { player.currentTime = trimFrom + s * (edits.speed || 1); setAt(s * (edits.speed || 1)); if (track?.audioUrl) sound.seekTo(start + s); } } catch { /* gone */ } }} />
           ) : panel === 'speed' ? (
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
               {[0.5, 0.75, 1, 1.5, 2].map((x) => chip(x + 'x', (edits.speed || 1) === x, () => setEdits((e) => ({ ...e, speed: x === 1 ? undefined : x }))))}
@@ -636,7 +650,7 @@ export default function WavePost() {
       ]} />
       <SoundPicker open={picker} onClose={() => setPicker(false)} selected={track?.id} quiet playing={!held} onToggle={() => setHeld((h) => !h)} onPick={(x) => { if (x.id !== track?.id) { setTrack(x); setStart(0); setHeld(false); } }} />
       {editing ? (
-        <StoryTextTool start={editing.o} k={1}
+        <StoryTextTool moves start={editing.o} k={1}
           onDone={(o) => {
             setOverlays((l) => (!o.text.trim() ? l.filter((_, j) => j !== editing.index) : editing.index < 0 ? [...l, o].slice(0, 10) : l.map((v, j) => (j === editing.index ? o : v))));
             setEditing(null);

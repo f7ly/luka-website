@@ -108,6 +108,13 @@ async function run(input: Input) {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    // A voice recorded over it goes up first, as its own small file.
+    const voice = input.body.edits?.voice;
+    if (voice?.uri) {
+      const slot = await api<{ url: string; path: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext: 'm4a' }, token: input.token });
+      await put(slot.url, { uri: voice.uri, type: 'audio/mp4' }, () => {});
+      input.body = { ...input.body, edits: { ...input.body.edits, voice: { path: slot.path, from: voice.from, seconds: voice.seconds, volume: voice.volume } } };
+    }
     const r = await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
       ...input.body,
       video: slots.video.path, parts, poster: input.poster ? slots.poster.path : '',

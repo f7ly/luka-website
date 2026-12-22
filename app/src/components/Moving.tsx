@@ -48,3 +48,13 @@ export function Pop({ on, children }: { on: boolean; children: ReactNode }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
 }
+
+/** The line under the tab you're on: one line that glides from tab to tab. `at` counts from where reading starts. */
+export function TabLine({ at, count, rtl, color, inset = 0.3 }: { at: number; count: number; rtl?: boolean; color: string; /** How much of each tab it leaves empty. */ inset?: number }) {
+  const x = useSharedValue(at); const w = useSharedValue(0);
+  const place = rtl ? count - 1 - at : at;
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; x.value = place; } else x.value = withSpring(place, settle); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: w.value ? 1 : 0, width: (w.value / Math.max(1, count)) * (1 - inset), transform: [{ translateX: (w.value / Math.max(1, count)) * (x.value + inset / 2) }] }));
+  return <View pointerEvents="none" onLayout={(e) => { w.value = e.nativeEvent.layout.width; }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2.5 }}><Animated.View style={[{ height: 2.5, borderRadius: 2, backgroundColor: color }, style]} /></View>;
+}

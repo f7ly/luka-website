@@ -7,13 +7,14 @@ import { fitFor } from '../../components/WaveLook';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Press, T, GlassIcon } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { UploadCard } from '../../components/UploadCard';
 import { useAccount } from '../../lib/account';
 import { warm, warmNow } from '../../lib/api';
+import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useBadge, useViewing, type FeedTab, type Wave } from '../../lib/waves';
@@ -26,6 +27,14 @@ import { handWaves } from '../../lib/waves';
 
 // Asked once each time the app opens: the wave that was being made when it closed.
 let askedUnsaved = false;
+
+/** The line under the tab you're on, opening from its middle. */
+function Underline({ on }: { on: boolean }) {
+  const w = useSharedValue(on ? 1 : 0);
+  useEffect(() => { w.value = withSpring(on ? 1 : 0, settle); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, w.value * 1.5), transform: [{ scaleX: w.value }] }));
+  return <Animated.View style={[{ width: 26, height: 3, borderRadius: 2, backgroundColor: '#fff' }, style]} />;
+}
 
 type Tab = FeedTab;
 const ORDER: Tab[] = ['following', 'friends', 'foryou'];
@@ -136,7 +145,7 @@ export default function WavesTab() {
   const header = (which: Tab, label: string) => (
     <Press onPress={() => pick(which)} hitSlop={8} style={{ alignItems: 'center', gap: 5 }}>
       <T weight="bold" size={16} numberOfLines={1} style={{ color: tab === which ? '#fff' : 'rgba(255,255,255,0.6)', textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 3 }}>{label}</T>
-      <View style={{ width: 26, height: 3, borderRadius: 2, backgroundColor: tab === which ? '#fff' : 'transparent' }} />
+      <Underline on={tab === which} />
     </Press>
   );
   const remove = (id: number) => { kept[tab] = kept[tab].filter((w) => w.id !== id); setLists((l) => ({ ...l, [tab]: kept[tab] })); };

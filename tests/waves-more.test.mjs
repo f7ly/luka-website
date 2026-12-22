@@ -116,3 +116,34 @@ run('top of the week and the comments inbox', async (s) => {
   assert.deepEqual(box.map((c) => [c.id, c.answered]), [[3, false], [1, true]]);
   assert.equal((await s.call('GET', '/api/app/w/comments-inbox')).status, 401);
 });
+
+run('challenges: artists set them, one at a time on a hashtag; each person counts by their best wave', async (s) => {
+  const star = await s.person(10); const fan = await s.person(11); await s.person(12);
+  s.db.seed('app_artists', [{ id: 9, account_id: 10, name: 'Star', username: 'star', listener_page: 0, published: 1, verified: 1, avatar_url: '' }]);
+  s.db.seed('app_tracks', [{ id: 5, published: 1, private: 0, artist_id: 9 }]);
+  const make = (token, body) => s.call('POST', '/api/app/w/challenges', { token, body: { tag: '#Night', title: 'Night drive', days: 3, trackId: 5, ...body } });
+  assert.equal((await make(fan)).status, 403); assert.equal((await make(star, { tag: 'a b' })).status, 400);
+  const c = (await make(star)).data.challenge; assert.equal(c.tag, 'night'); assert.equal(c.by.artistId, 9);
+  assert.equal((await make(star)).status, 400, 'one on a hashtag at a time');
+  const now = new Date(Date.now() + 1000).toISOString();
+  s.db.rows('app_tag_challenges')[0].starts_at = new Date(Date.now() - 36e5).toISOString();
+  const at = new Date().toISOString(); const on = { tags: ['night'], track_id: 5, created_at: at };
+  s.wave(1, 11, { ...on, views: 5 }); s.wave(2, 11, { ...on, views: 90 }); s.wave(3, 12, { ...on, views: 50 }); s.wave(4, 12, { ...on, track_id: 7, views: 900 }); s.wave(5, 10, { ...on, views: 999 }); s.wave(6, 12, { ...on, views: 999, created_at: '2020-01-01T00:00:00Z' });
+  const r = (await s.call('GET', '/api/app/w/challenges/tag/night')).data;
+  assert.deepEqual(r.board.map((b) => b.wave.id), [2, 3]); assert.equal(r.people, 2); assert.ok(now);
+  assert.equal((await s.call('GET', '/api/app/w/challenges')).data.challenges.length, 1);
+  await s.call('POST', `/api/app/w/challenges/${c.id}/end`, { token: fan }); assert.equal((await s.call('GET', '/api/app/w/challenges')).data.challenges.length, 1, 'only its maker ends it');
+  await s.call('POST', `/api/app/w/challenges/${c.id}/end`, { token: star }); assert.equal((await s.call('GET', '/api/app/w/challenges')).data.challenges.length, 0);
+});
+
+run('a new wave carries its voiceover, photo motion, moving words, poll and people; only what is allowed', async (s) => {
+  const me = await s.person(10); await s.person(11);
+  const body = { video: 'waves/10/abc1.jpg', duration: 6, caption: 'hi', people: [11], poll: { question: 'Q', options: ['A', ' ', 'B'] },
+    overlays: [{ text: 'yo', move: 'pop' }, { text: 'no', move: 'explode' }], edits: { filter: 'gold', motion: 'zoom', voice: { path: 'waves/10/c1a.m4a', from: 1, seconds: 3, volume: 1 } } };
+  const w = (await s.call('POST', '/api/app/w/waves', { token: me, body })).data.wave;
+  assert.equal(w.edits.filter, 'gold'); assert.equal(w.edits.motion, 'zoom'); assert.match(w.edits.voice.url, /waves\/10\/c1a\.m4a$/); assert.equal(w.edits.voice.path, undefined);
+  assert.deepEqual(w.overlays.map((o) => o.move), ['pop', undefined]); assert.deepEqual(w.poll.options, ['A', 'B']); assert.deepEqual(w.people.map((p) => p.id), [11]);
+  assert.equal(s.db.rows('app_alerts').filter((x) => x.listener_id === 11).length, 1);
+  const other = (await s.call('POST', '/api/app/w/waves', { token: me, body: { ...body, edits: { voice: { path: 'waves/11/c1a.m4a', from: 0, seconds: 3 }, motion: 'x', filter: 'x' } } })).data.wave;
+  assert.deepEqual(other.edits, {});
+});

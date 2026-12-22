@@ -12,7 +12,7 @@ const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
     en: {
       title: 'Privacy Policy', updated: 'Last updated: December 9, 2026',
       parts: [
-        ['What we collect', 'Your account details (email, name, username, photo, bio and links); what you post (waves, photos, captions, comments, messages and playlists); and how you use LuKaMusic (what you play, watch, like, save and follow), so we can run the app and suggest music and waves you may like.'],
+        ['What we collect', 'Your account details (email, name, username, photo, bio and links); what you post (waves, photos, captions, comments, messages and playlists); and how you use LuKaMusic (what you play, watch, search for, like, save and follow), so we can run the app and suggest music and waves you may like.'],
         ['How we use it', 'To sign you in, show your profile and posts to the people you choose, deliver messages, send the notifications you turn on, keep the app safe (spam, reports and blocked accounts) and improve recommendations. We do not sell your personal information.'],
         ['Who can see what', 'Your settings decide it: a private account, who can watch each wave (everyone, followers, close friends or only you), who can comment, mention or message you, your following list, your liked waves and viewer history.'],
         ['Where it is kept', 'Your data is stored with our service providers (Supabase for the database and files, Cloudflare for serving the app), who keep it for us and may not use it for anything else.'],
@@ -24,7 +24,7 @@ const DOCS: Record<'privacy' | 'terms', Record<'en' | 'ar', Doc>> = {
     ar: {
       title: 'سياسة الخصوصية', updated: 'آخر تحديث: 9 ديسمبر 2026',
       parts: [
-        ['وش نجمع', 'بيانات حسابك (الإيميل، الاسم، اسم المستخدم، الصورة، النبذة والروابط)، واللي تنشره (الموجات، الصور، الوصف، التعليقات، الرسائل والقوائم)، وطريقة استخدامك لـ LuKaMusic (وش تسمع وتشوف وتعجبك وتحفظ وتتابع)، عشان نشغّل التطبيق ونقترح لك أغاني وموجات تناسبك.'],
+        ['وش نجمع', 'بيانات حسابك (الإيميل، الاسم، اسم المستخدم، الصورة، النبذة والروابط)، واللي تنشره (الموجات، الصور، الوصف، التعليقات، الرسائل والقوائم)، وطريقة استخدامك لـ LuKaMusic (وش تسمع وتشوف وتبحث عنه وتعجبك وتحفظ وتتابع)، عشان نشغّل التطبيق ونقترح لك أغاني وموجات تناسبك.'],
         ['ليش نستخدمها', 'عشان تسجّل دخولك، ونعرض بروفايلك ومنشوراتك للي تختارهم، ونوصّل رسائلك، ونرسل الإشعارات اللي تفعّلها، ونحمي التطبيق (السبام والبلاغات والحظر)، ونحسّن الاقتراحات. ما نبيع بياناتك الشخصية.'],
         ['مين يشوف وش', 'إعداداتك هي اللي تحدد: الحساب الخاص، مين يشوف كل موجة (الكل، المتابعين، المقربين، أو أنت بس)، مين يعلّق ويمنشنك ويراسلك، قائمة اللي تتابعهم، الموجات اللي عجبتك، وسجل المشاهدين.'],
         ['وين تنحفظ', 'بياناتك محفوظة عند مزوّدي الخدمة اللي نتعامل معهم (Supabase لقاعدة البيانات والملفات، وCloudflare لتشغيل التطبيق)، يحفظونها لنا وما يستخدمونها لشي ثاني.'],

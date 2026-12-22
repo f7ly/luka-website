@@ -16,10 +16,13 @@ import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
 import { PlaylistRow } from '../components/WavePlaylists';
+import { Count } from '../components/Count';
+import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
+import { appear } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
@@ -129,7 +132,7 @@ export default function WaveProfile() {
   ] });
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
-      <T weight="bold" size={19}>{n < 0 ? "–" : short(n)}</T>
+      {n < 0 ? <T weight="bold" size={19}>–</T> : <Count value={n} format={short} weight="bold" size={19} />}
       <T muted size={14}>{label}</T>
     </Press>
   );
@@ -165,10 +168,11 @@ export default function WaveProfile() {
   const tabRow = (
     <View style={{ flexDirection: dir, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
       {tabs.map(([k, icon]) => (
-        <Press key={k} onPress={() => { setTab(k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
-          <Icon name={icon} size={22} color={tab === k ? colors.text : colors.muted} />
+        <Press key={k} onPress={() => { setTab(k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 12 }}>
+          <TabIcon on={tab === k} name={icon} off={icon} size={22} color={tab === k ? colors.text : colors.muted} />
         </Press>
       ))}
+      <TabLine at={Math.max(0, tabs.findIndex(([k]) => k === tab))} count={tabs.length} rtl={rtl} color={colors.text} />
     </View>
   );
   // Still loading: a spinner, not an empty profile with a Follow button.
@@ -318,7 +322,7 @@ export default function WaveProfile() {
                 ) : null}
               </View>
             ) : null}
-            {list.length ? <WaveTiles waves={list} list="" width={width} /> : null}
+            {list.length ? <Animated.View key={tab + sort} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
           </>
         ) : tab === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>

@@ -1,6 +1,7 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
+import type { Edits } from '../components/WaveLook';
 import type { Overlay } from './waveDraft';
 import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
 
@@ -13,7 +14,7 @@ export type Wave = {
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
-  edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
+  edits?: Edits;
   overlays?: Overlay[];
   /** A question on it (numbers come once you've answered). */
   poll?: { question: string; options: string[]; x: number; y: number; voted: number | null; results: number[] | null; total: number } | null;

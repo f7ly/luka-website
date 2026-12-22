@@ -19,9 +19,11 @@ import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { clock, patchWave, setViewing, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
+import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
 import { onNow, WaveOverlays } from './WaveOverlays';
-import { Backdrop, FilterTint, fitFor } from './WaveLook';
+import { WaveVoice } from './VoiceOver';
+import { Backdrop, FilterTint, fitFor, MovingPhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
@@ -283,7 +285,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} />
       ) : null}
       <FilterTint filter={wave.edits?.filter} />
-      <WaveOverlays overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} />
+      <WaveOverlays overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />
       <Pressable onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
@@ -406,11 +408,11 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       </View>
       </Animated.View>}
       {savedNow && !clear ? (
-        <View style={{ position: 'absolute', left: 12, right: 12, bottom: bottomInset + 10, height: 48, borderRadius: 10, backgroundColor: 'rgba(40,40,42,0.97)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, zIndex: 30 }}>
+        <Animated.View entering={arrive(0)} exiting={leave} style={{ position: 'absolute', left: 12, right: 12, bottom: bottomInset + 10, height: 48, borderRadius: 10, backgroundColor: 'rgba(40,40,42,0.97)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, zIndex: 30 }}>
           <Icon name="bookmark" size={18} color="#facd00" />
           <T weight="medium" size={14} style={{ color: '#fff', flex: 1 }}>{t('addedToSaved')}</T>
           <Press onPress={() => { setSavedNow(false); setSorting(true); }} hitSlop={10}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('addToCollection')}</T></Press>
-        </View>
+        </Animated.View>
       ) : null}
       {sorting ? <CollectionPicker wave={wave} onClose={() => setSorting(false)} /> : null}
     </View>
@@ -527,6 +529,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, fast, o
     <>
       {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
@@ -582,13 +585,14 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   return (
     <>
       {list.length > 1 ? (
-        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} dotsBottom={barBottom + 8}
+        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} motion={wave.edits?.motion} dotsBottom={barBottom + 8}
           onIndex={(i) => { setIndex(i); if (i === list.length - 1) watched.current.done = true; }} onTap={onTap} onLong={onLong} />
       ) : (
         <Pressable onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <Image source={{ uri: list[0] }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" />
+          <MovingPhoto motion={wave.edits?.motion} on={active && !paused} show={active} seconds={8}><Image source={{ uri: list[0] }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" /></MovingPhoto>
         </Pressable>
       )}
+      {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard} /> : null}
       {/* Photos have no progress line (like TikTok): where you are shows as 1/5 instead. */}
       {list.length > 1 ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: counterTop ?? topInset + 56, right: 12, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', zIndex: 5 }}>
