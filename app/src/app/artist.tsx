@@ -1,4 +1,5 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
+import { PlayIcon } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
@@ -110,7 +111,7 @@ export default function Artist() {
             {artist.verified || artist.owner ? <VerifiedBadge size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
           </View>
           {artist.username ? (
-            <T weight="medium" size={14} style={{ color: 'rgba(255,255,255,0.8)', textAlign: 'left', writingDirection: 'ltr', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>@{artist.username}</T>
+            <T weight="medium" size={14} style={{ color: 'rgba(255,255,255,0.8)', writingDirection: 'ltr', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>@{artist.username}</T>
           ) : null}
           {artist.verified || artist.owner ? (
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
@@ -154,7 +155,7 @@ export default function Artist() {
             <Press haptic onPress={shuffleAll} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={26} color={colors.muted} /></Press>
             <Press onPress={() => (playingHere ? player.toggle() : player.playList(songs))} scaleTo={0.9}
               style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={26} color={colors.accentText} />
+              <PlayIcon playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} />
             </Press>
           </>
         ) : null}

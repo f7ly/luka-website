@@ -226,6 +226,51 @@ async function askToFollow(db, ctx, me, owner, artistId) {
   later(ctx, tellFollower(db, owner, me, who, true));
 }
 
+// The whole catalog: artists and every published song with its own audio.
+async function readCatalog(db, lean) {
+  const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
+  const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
+    db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
+    db.select('settings', 'select=key,value&key=in.(app_config)'),
+    db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
+    ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
+  ]);
+  // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
+  const nowIso = new Date().toISOString();
+  const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
+  // Monthly listeners in the app (phones that played the artist in the last 28 days).
+  const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
+  // Listeners' upload pages show as the listener (their current name, picture and @username).
+  const uploaderIds = (artistRows || []).filter((a) => Number(a.listener_page) && a.account_id).map((a) => Number(a.account_id));
+  const uploaders = uploaderIds.length ? new Map(((await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + uploaderIds.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p])) : new Map();
+  const artists = (artistRows || []).map((a) => {
+    const who = Number(a.listener_page) ? uploaders.get(Number(a.account_id)) : null;
+    return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
+  });
+  const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
+  // Only videos show their description in the app; the songs' are long and half of the whole answer.
+  if (lean) for (const t of tracks) { if (t.kind !== 'video') delete t.description; for (const k of ['early_until', 'publish_at', 'private']) if (!t[k]) delete t[k]; }
+  return { artists: artists || [], tracks, app_config: config };
+}
+// The answer for newer apps, kept ready where this runs (beside the database) until something changes, and
+// for a minute at most (early and scheduled songs come out by the clock). Its mark is worked out from what's
+// in it, so a change that touches nothing the app shows downloads nothing.
+let catalogReady = null; let catalogComing = null;
+async function leanCatalog(env, db) {
+  const version = String(((await db.select('settings', 'select=value&key=eq.catalog_version&limit=1').catch(() => [])) || [])[0]?.value || '0');
+  if (catalogReady && catalogReady.version === version && Date.now() - catalogReady.at < 60000) return catalogReady;
+  if (catalogComing?.version === version) return catalogComing.job;
+  const job = (async () => {
+    const data = await readCatalog(db, true);
+    // Monthly listeners move all day: they come along with "same" and never cause a full download.
+    const listeners = Object.fromEntries(data.artists.map((a) => [a.id, a.listeners]));
+    const mark = (await sha256(JSON.stringify({ ...data, artists: data.artists.map((a) => ({ ...a, listeners: 0 })) }))).slice(0, 20);
+    return (catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) });
+  })();
+  catalogComing = { version, job };
+  try { return await job; } finally { if (catalogComing?.job === job) catalogComing = null; }
+}
+
 export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -959,31 +1004,14 @@ export async function handleAppApi(request, env, url, ctx) {
 
     // Everything the app shows: its own artists and tracks, plus the home screen settings.
     if (path === '/api/app/catalog' && method === 'GET') {
+      // Newer apps: without the long descriptions, and only "same" when the phone's copy is still right.
+      if (url.searchParams.get('lean')) {
+        const { text: whole, mark, listeners } = await leanCatalog(env, db);
+        return new Response(url.searchParams.get('have') === mark ? JSON.stringify({ same: true, mark, listeners }) : whole, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
+      }
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
-      const trackQuery = 'select=id,artist_id,kind,title,description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
-      const [artistRows, settings, listenerRows, ...pages] = await Promise.all([
-        db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
-        db.select('settings', 'select=key,value&key=in.(app_config)'),
-        db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
-        ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
-      ]);
-      // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
-      const nowIso = new Date().toISOString();
-      const tracks = pages.flatMap((page) => page || []).filter((t) => (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
-      // Monthly listeners in the app (phones that played the artist in the last 28 days).
-      const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
-      // Listeners' upload pages show as the listener (their current name, picture and @username).
-      const uploaderIds = (artistRows || []).filter((a) => Number(a.listener_page) && a.account_id).map((a) => Number(a.account_id));
-      const uploaders = uploaderIds.length ? new Map(((await db.select('app_listeners', 'select=id,name,username,avatar_url&id=in.(' + uploaderIds.join(',') + ')').catch(() => [])) || []).map((p) => [Number(p.id), p])) : new Map();
-      const artists = (artistRows || []).map((a) => {
-        const who = Number(a.listener_page) ? uploaders.get(Number(a.account_id)) : null;
-        return { ...a, ...(who ? { name: who.name, username: who.username || '', avatar_url: who.avatar_url || a.avatar_url } : {}), listeners: heard.get(Number(a.id)) || 0 };
-      });
-      const config = (settings || []).find((row) => row.key === 'app_config')?.value || '{}';
-      return new Response(JSON.stringify({ artists: artists || [], tracks, app_config: config }), {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' },
-      });
+      return new Response(JSON.stringify(await readCatalog(db, false)), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
     }
 
     // "Who's listening?": the accounts used on this phone. The phone proves itself with its own
@@ -1789,30 +1817,40 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       const top = [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => id).filter(Boolean);
       const playedOf = (aid) => rows.filter((r) => Number(r.artist_id) === aid).sort((a, b) => Number(b.plays) - Number(a.plays)).map((r) => Number(r.track_id));
-      const mixes = [];
-      for (const aid of top) {
-        const fans = ((await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid + '&limit=1000').catch(() => [])) || []).map((r) => Number(r.listener_id));
+      // Every mix at once, with one read of who follows whom and one of the songs (not three trips per mix).
+      const [fanRows, nearRows] = await Promise.all([
+        db.select('app_follows', 'select=listener_id,artist_id&artist_id=in.(' + (top.join(',') || 0) + ')&order=created_at.desc&limit=3000').then((r) => r || []).catch(() => []),
+        // Songs played by the same people as the ones you play most (worked out every night).
+        db.select('app_track_near', 'select=track_id,near_id,score&track_id=in.(' + rows.slice(0, 60).map((r) => Number(r.track_id)).join(',') + ')&order=score.desc&limit=600').then((r) => r || []).catch(() => []),
+      ]);
+      const allFans = [...new Set(fanRows.map((r) => Number(r.listener_id)))].slice(0, 400);
+      const theirs = allFans.length ? (await db.select('app_follows', 'select=listener_id,artist_id&listener_id=in.(' + allFans.join(',') + ')&limit=10000').catch(() => [])) || [] : [];
+      const plan = top.map((aid) => {
+        const fans = new Set(fanRows.filter((r) => Number(r.artist_id) === aid).map((r) => Number(r.listener_id)));
         const near = new Map();
-        if (fans.length) {
-          const fr = (await db.select('app_follows', 'select=artist_id&listener_id=in.(' + fans.slice(0, 300).join(',') + ')&limit=10000').catch(() => [])) || [];
-          for (const r of fr) { const a = Number(r.artist_id); if (a !== aid) near.set(a, (near.get(a) || 0) + 1); }
-        }
+        for (const r of theirs) { const a = Number(r.artist_id); if (a !== aid && fans.has(Number(r.listener_id))) near.set(a, (near.get(a) || 0) + 1); }
         // Artists this listener also plays count as close too.
         for (const other of top) if (other !== aid) near.set(other, (near.get(other) || 0) + 2);
-        const close = [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id);
-        const pool = (await db.select('app_tracks', 'select=id,artist_id&published=eq.1&media_url=neq.&artist_id=in.(' + [aid, ...close].join(',') + ')&order=id.desc&limit=600').catch(() => [])) || [];
+        return { aid, close: [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id) };
+      });
+      const everyone = [...new Set(plan.flatMap((p) => [p.aid, ...p.close]))].filter(Boolean);
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
+      const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
+      // Shuffled, with the ones that go with what you play brought forward.
+      const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
+      const mixes = plan.map(({ aid, close }) => {
         const loved = playedOf(aid).slice(0, 12);
-        const own = pool.filter((x) => Number(x.artist_id) === aid && !loved.includes(Number(x.id))).map((x) => Number(x.id));
-        const others = pool.filter((x) => Number(x.artist_id) !== aid).map((x) => Number(x.id));
-        const mix = (arr) => arr.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-        const ownM = mix(own), otherM = mix(others);
-        const list = [...loved];
-        for (let i = 0, j = 0; list.length < 50 && (i < ownM.length || j < otherM.length);) {
-          if (i < ownM.length) list.push(ownM[i++]);
+        const ownM = mix((pools.get(aid) || []).filter((x) => !loved.includes(x)));
+        const otherM = mix(close.flatMap((a) => pools.get(a) || []));
+        // Yours first and through the whole mix, not all at the start.
+        const list = []; const mine = [...loved];
+        for (let i = 0, j = 0; list.length < 50 && (mine.length || i < ownM.length || j < otherM.length);) {
+          if (mine.length) list.push(mine.shift());
+          if (i < ownM.length && list.length < 50) list.push(ownM[i++]);
           if (j < otherM.length && list.length < 50) list.push(otherM[j++]);
         }
-        mixes.push({ artist_id: aid, close: close.slice(0, 3), tracks: list });
-      }
+        return { artist_id: aid, close: close.slice(0, 3), tracks: list };
+      });
       return reply({ mixes, recent: rows.slice(0, 30).map((r) => Number(r.track_id)), artists: top });
     }
 

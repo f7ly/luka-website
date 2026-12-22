@@ -1,13 +1,14 @@
 // Radio, like Spotify's: from an artist or a song, a long mix of theirs and of the artists their
 // followers also follow. Three round pictures on the cover's colour, the title, who is in it,
 // then the songs.
+import { PlayIcon } from '../components/Moving';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Page } from '../components/Page';
+import { Page, useGrowing } from '../components/Page';
 import { shade } from '../components/ShareSheet';
 import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
@@ -15,6 +16,11 @@ import { Cover, GlassIcon, Icon, Press, T, useRow } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { relatedArtists } from '../lib/radio';
 import { forYou } from '../lib/forYou';
+import { heardSongs } from '../lib/listens';
+import { arrive } from '../lib/motion';
+import { artistTaste } from '../lib/taste';
+import Animated from 'react-native-reanimated';
+import { RadioCard } from '../components/RadioCard';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
@@ -22,6 +28,48 @@ import { useSettings } from '../lib/settings';
 const mixUp = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 export default function Radio() {
+  const { artist, track, mix } = useLocalSearchParams<{ artist?: string; track?: string; mix?: string }>();
+  // Opened with nothing chosen (Library › Stations): every station, yours first.
+  return artist || track || mix ? <Station /> : <Stations />;
+}
+
+/** All the stations: the artists you follow and listen to, then everyone else. */
+function Stations() {
+  const { t } = useSettings();
+  const catalog = useCatalog();
+  const account = useAccount();
+  const row = useRow();
+  const { width } = useWindowDimensions();
+  const size = Math.floor((width - 32 - 14) / 2);
+  const { mine, others } = useMemo(() => {
+    const has = new Set(catalog.tracks.map((x) => x.artistId));
+    const all = catalog.artists.filter((a) => has.has(a.id) && (a.avatar || a.cover));
+    const likes = new Set(account.likes); const follows = new Set(account.follows);
+    const taste = artistTaste(heardSongs(account.listener?.id || 0), likes, follows, catalog.byId);
+    const sorted = [...all].sort((a, b) => (taste.get(b.id) || 0) - (taste.get(a.id) || 0) || b.subscribers - a.subscribers);
+    return { mine: sorted.filter((a) => (taste.get(a.id) || 0) > 0.5), others: sorted.filter((a) => (taste.get(a.id) || 0) <= 0.5) };
+  }, [catalog.tracks, catalog.artists]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grid = (title: string, list: typeof mine) => (list.length ? (
+    <View style={{ marginTop: 20, gap: 12 }}>
+      <T weight="bold" size={20} style={{ paddingHorizontal: 16 }}>{title}</T>
+      <View style={[row, { flexWrap: 'wrap', gap: 14, rowGap: 20, paddingHorizontal: 16, alignItems: 'flex-start' }]}>
+        {list.map((a, i) => <Animated.View key={a.id} entering={arrive(i)}><RadioCard artist={a} size={size} onPress={() => router.push({ pathname: '/radio', params: { artist: String(a.id) } })} /></Animated.View>)}
+      </View>
+    </View>
+  ) : null);
+  return (
+    <Page inTabs={false}>
+      <View style={[row, { paddingHorizontal: 12, gap: 10 }]}>
+        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
+        <T weight="bold" size={24} style={{ flex: 1 }}>{t('stations')}</T>
+      </View>
+      {grid(t('stationsForYou'), mine)}
+      {grid(mine.length ? t('popularRadio') : t('stations'), others)}
+    </Page>
+  );
+}
+
+function Station() {
   const { artist: artistParam, track: trackParam, mix: mixParam } = useLocalSearchParams<{ artist?: string; track?: string; mix?: string }>();
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
@@ -63,6 +111,8 @@ export default function Radio() {
     return out;
   }, [near, mixIds, catalog.tracks.length, artistId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const grow = useGrowing(list.length, 25);
+
   // The English half of names like "LuKa | لوكا", so the title stays short.
   const name = seedTrack?.title || (artist?.name || '').split('|')[0].trim() || artist?.name || '';
   const title = mixParam ? t('mixTitle', { name }) : t('radioTitle', { name });
@@ -86,7 +136,7 @@ export default function Radio() {
   };
 
   return (
-    <Page inTabs={false} top={false} pullColor={shade(tint, 0.05, '#ffffff')}>
+    <Page inTabs={false} top={false} pullColor={shade(tint, 0.05, '#ffffff')} onNearEnd={grow.more}>
       <LinearGradient colors={[shade(tint, 0.05, '#ffffff'), shade(tint, 0.35), colors.bg]} locations={[0, 0.7, 1]} style={{ paddingTop: insets.top + 8, paddingBottom: 18 }}>
         <View style={{ paddingHorizontal: 16, position: 'absolute', top: insets.top + 8, zIndex: 2, [rtl ? 'right' : 'left']: 0 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
@@ -115,12 +165,12 @@ export default function Radio() {
           <Press haptic onPress={() => list.length && player.playList(mixUp(list))} hitSlop={10} scaleTo={0.85}><Icon name="shuffle" size={28} color={colors.muted} /></Press>
           <Press haptic onPress={() => (playingHere ? player.toggle() : list.length && player.playList(list))} scaleTo={0.9}
             style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={28} color={colors.accentText} />
+            <PlayIcon playing={Boolean(playingHere && player.playing)} size={28} color={colors.accentText} />
           </Press>
         </View>
       </View>
       <View style={{ marginTop: 10 }}>
-        {list.map((x) => <TrackRow key={x.id} track={x} list={list} onMenu={(item) => menu.open(item)} />)}
+        {list.slice(0, grow.shown).map((x) => <TrackRow key={x.id} track={x} list={list} onMenu={(item) => menu.open(item)} />)}
       </View>
     </Page>
   );

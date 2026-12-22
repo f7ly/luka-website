@@ -10,7 +10,8 @@ import { useTrackMenu } from '../components/TrackMenu';
 import { TrackRow } from '../components/TrackRow';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
-import { api } from '../lib/api';
+import { api, peek } from '../lib/api';
+import { forgetListens } from '../lib/listens';
 import { useCatalog, type Track } from '../lib/catalog';
 import { moodEmoji, useLists, type Mood } from '../lib/extras';
 import { useSettings } from '../lib/settings';
@@ -23,7 +24,7 @@ export default function ShelfScreen() {
   const menu = useTrackMenu();
   const lists = useLists();
   useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
-  const [history, setHistory] = useState<{ trackId: number; plays: number }[] | null>(null);
+  const [history, setHistory] = useState<{ trackId: number; plays: number }[] | null>(kind === 'history' ? peek<any>('/api/app/x/history', account.token)?.items || null : null);
   const [theirLikes, setTheirLikes] = useState<number[]>([]);
   useEffect(() => { if (kind === 'likes' && m) api<{ likes: number[] }>(`/api/app/s/person/${Number(m)}`, { token: account.token }).then((r) => setTheirLikes(r.likes || [])).catch(() => {}); }, [kind, m]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -46,7 +47,7 @@ export default function ShelfScreen() {
 
   const clear = () => Alert.alert(t('clearHistory'), undefined, [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: async () => { await api('/api/app/x/history', { method: 'DELETE', token: account.token }).catch(() => {}); setHistory([]); } },
+    { text: t('delete'), style: 'destructive', onPress: async () => { await api('/api/app/x/history', { method: 'DELETE', token: account.token }).catch(() => {}); forgetListens(account.listener?.id || 0); setHistory([]); } },
   ]);
 
   return (

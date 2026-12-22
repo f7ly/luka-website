@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
 
@@ -485,6 +486,27 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const missing = [...reposted.keys()].filter((x) => !have.has(x));
       if (missing.length) pool = [...pool, ...(await byIds(missing))];
     }
+    // Waves liked by the same people as the ones you liked or finished, and what people with a taste close to
+    // yours liked these days (both worked out every hour): lifted, and brought in when they weren't candidates.
+    const loved = [...new Set([...nums(likedWaves, 'wave_id').slice(0, 25), ...history.filter((h) => h.done).slice(0, 25).map((h) => Number(h.wave_id))])];
+    const [tasteRows, nearRows, twins] = await Promise.all([
+      me ? db.select('app_taste', 'select=kind,key,score&account_id=eq.' + me + '&limit=240').then((r) => r || []).catch(() => []) : [],
+      loved.length ? db.select('app_wave_near', 'select=near_id,score&wave_id=in.(' + loved.join(',') + ')&order=score.desc&limit=300').then((r) => r || []).catch(() => []) : [],
+      me ? db.select('app_taste_near', 'select=near_id,score&account_id=eq.' + me + '&order=score.desc&limit=20').then((r) => r || []).catch(() => []) : [],
+    ]);
+    const lift = new Map();
+    for (const r of nearRows) lift.set(Number(r.near_id), (lift.get(Number(r.near_id)) || 0) + Number(r.score));
+    if (twins.length) {
+      const close = new Map(twins.map((r) => [Number(r.near_id), Number(r.score)]));
+      const theirs = (await db.select('app_wave_likes', 'select=account_id,wave_id&account_id=in.(' + [...close.keys()].join(',') + ')&created_at=gte.' + monthAgo + '&order=created_at.desc&limit=300').catch(() => [])) || [];
+      for (const r of theirs) lift.set(Number(r.wave_id), (lift.get(Number(r.wave_id)) || 0) + (close.get(Number(r.account_id)) || 0) * 0.5);
+    }
+    if (lift.size) {
+      const have = new Set(pool.map((w) => Number(w.id)));
+      const missing = [...lift].filter(([x]) => !have.has(x)).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([x]) => x);
+      if (missing.length) pool = [...pool, ...(await byIds(missing))];
+    }
+    const longTaste = tasteSay(tasteRows);
     const tracksILike = new Set([...nums(likedTracks, 'item_id'), ...nums(played, 'track_id')]);
     const artistsIPlay = new Set(nums(played, 'artist_id'));
     const byId = new Map(pool.map((w) => [Number(w.id), w]));
@@ -518,8 +540,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const now = Date.now();
     const score = (w) => {
       const shown = Number(w.views) || 0;
-      const good = (Number(w.completes) || 0) * 3 + (Number(w.likes) || 0) * 4 + (Number(w.saves) || 0) * 5 + (Number(w.shares) || 0) * 6 + (Number(w.comments) || 0) * 3;
-      const quality = (good + 2) / (shown + 6);
+      const quality = qualityOf(w);
       const avgWatch = shown ? (Number(w.watch_seconds) || 0) / shown / Math.max(3, Number(w.duration) || 15) : 0.5;
       const hours = (now - Date.parse(w.created_at)) / 36e5;
       const fresh = 1 / (1 + hours / 36);
@@ -536,7 +557,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         + Math.max(-0.8, Math.min(1.2, tags.reduce((n, tg) => n + (nowTags[tg] || 0), 0) * 0.25));
       const up = Math.min(1.2, (rising.get(Number(w.id)) || 0) * 0.8);
       return Math.min(0.9, (reposted.get(Number(w.id)) || 0) * 0.45) + quality * 2 * tune.quality + Math.min(1, avgWatch) * 0.8 * tune.watch + (fresh + newcomer) * tune.fresh
-        + close * tune.close + (taste + person + topic + session) * tune.taste + less + up + Math.random() * 0.45 * tune.mix;
+        + close * tune.close + (taste + person + topic + session + longTaste(w, k)) * tune.taste + Math.min(1.3, lift.get(Number(w.id)) || 0) + less + up + Math.random() * 0.3 * tune.mix;
     };
     // Words you asked not to see (Content preferences): in the description, the title or a hashtag.
     const words = (prefs.feed_words || []).map((x) => String(x).toLowerCase().replace(/^#/, '')).filter(Boolean);
@@ -551,15 +572,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const fresh = list.filter((w) => !watched.has(Number(w.id)));
     // Everything watched already: show the best ones again rather than an empty feed.
     if (fresh.length) list = fresh;
-    list = list.map((w) => [score(w), w]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
-    // Mixed: no two waves in a row from the same person or with the same sound.
-    const out = []; const rest = [];
-    for (const w of list) {
-      const last = out[out.length - 1];
-      if (last && (keyOf(last) === keyOf(w) || (w.track_id && Number(last.track_id) === Number(w.track_id)))) rest.push(w); else out.push(w);
-      if (out.length >= PAGE) break;
-    }
-    while (out.length < PAGE && rest.length) out.push(rest.shift());
+    // Mixed: makers, sounds and topics take turns, and a new wave gets its chance (see waves-rank.js).
+    const out = putTogether(list.map((w) => [score(w), w]), PAGE, keyOf);
     return reply({ waves: await withReposts(await shape(out)), version });
   }
 
@@ -861,17 +875,19 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // People to follow: those who follow you, those your people follow, then the most followed makers.
   if (path === '/api/app/w/suggested' && method === 'GET') {
     const f = await myFollows();
-    const [mine, circle, makers, blocked] = await Promise.all([
+    const [mine, circle, makers, blocked, twins] = await Promise.all([
       db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => nums(r, 'follower_id')).catch(() => []),
       f.people.size ? db.select('app_people_follows', 'select=followee_id&follower_id=in.(' + [...f.people].slice(0, 200).join(',') + ')&limit=3000').then((r) => r || []).catch(() => []) : [],
       db.select('app_waves', 'select=account_id,artist_id,views,likes&' + live + '&order=views.desc&limit=300').then((r) => r || []).catch(() => []),
       blockedWith(),
+      db.select('app_taste_near', 'select=near_id,score&account_id=eq.' + me + '&order=score.desc&limit=30').then((r) => r || []).catch(() => []),
     ]);
     const why = new Map(); const points = new Map();
     const add = (id, n, reason) => { const k = Number(id); if (!k || k === me || f.people.has(k) || blocked.has(k)) return; points.set(k, (points.get(k) || 0) + n); if (!why.has(k)) why.set(k, reason); };
     for (const x of mine) add(x, 5, 'followsYou');
     const mutual = {}; for (const r of circle) mutual[Number(r.followee_id)] = (mutual[Number(r.followee_id)] || 0) + 1;
     for (const [k, n] of Object.entries(mutual)) add(k, Math.min(4, n), 'mutual:' + n);
+    for (const r of twins) add(r.near_id, Number(r.score) * 3, 'taste');
     for (const w of makers) add(w.account_id, 0.3 + Math.log1p(Number(w.views) || 0) * 0.1, 'popular');
     const ids = [...points].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k]) => k);
     const [face, conf, asked] = await Promise.all([faces(ids), settingsOf(ids), ids.length ? db.select('app_follow_requests', 'select=owner_id&requester_id=eq.' + me + '&owner_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set()]);
@@ -1593,7 +1609,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
       await db.upsert('app_wave_settings', [row], { onConflict: 'account_id', returning: false });
       // Starting the feed over: the waves you marked "not interested" may come back too.
-      if (data.feed_reset) await db.remove('app_wave_not_interested', 'account_id=eq.' + me, { returning: false }).catch(() => {});
+      if (data.feed_reset) await Promise.all(['app_wave_not_interested', 'app_taste', 'app_taste_near'].map((x) => db.remove(x, 'account_id=eq.' + me, { returning: false }).catch(() => {})));
       // Public again: everyone who was waiting is let in.
       if (data.private === false) {
         const asked = (await db.select('app_follow_requests', 'select=requester_id,artist_id&owner_id=eq.' + me + '&limit=2000').catch(() => [])) || [];

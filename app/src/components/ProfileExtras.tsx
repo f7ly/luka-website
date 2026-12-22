@@ -37,7 +37,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
   const [more, setMore] = useState(false);
   const [steps, setSteps] = useState(false);
   useEffect(() => { const f = () => { const c = cache.get(personId); if (c) setX(c); }; watchers.add(f); return () => { watchers.delete(f); }; }, [personId]);
-  useEffect(() => { api<Extra>(`/api/app/s/person/${personId}`, { token: account.token }).then((d) => { cache.set(personId, d); setX(d); }).catch(() => {}); }, [personId, account.token]);
+  useEffect(() => { api<Extra>(`/api/app/s/person/${personId}`, { token: account.token }).then((r) => { const d = { ...r, spotlight: r.spotlight || [], likes: r.likes || [], reposts: r.reposts || [], plays: r.plays || {} }; cache.set(personId, d); setX(d); }).catch(() => {}); }, [personId, account.token]);
   const pick = (ids: number[]) => ids.map((id) => catalog.byId(id)).filter((s): s is Track => Boolean(s && s.audioUrl));
   const uploads = pageId ? catalog.tracks.filter((s) => s.artistId === pageId) : [];
   const top = [...uploads].sort((a, b) => (x.plays[b.id] || 0) - (x.plays[a.id] || 0)).slice(0, 5);

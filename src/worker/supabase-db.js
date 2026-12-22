@@ -11,7 +11,19 @@ export function createSupabase(env) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured.');
   }
 
-  async function request(table, {
+  // Inside a batch (see near-db.js): the same read asked twice at once is one trip. Any write starts over.
+  const reads = env.READS;
+  async function request(table, options = {}) {
+    const { method = 'GET', query = '', headers } = options;
+    if (!reads) return ask(table, options);
+    if (method !== 'GET') { reads.clear(); return ask(table, options); }
+    const key = table + '?' + query + JSON.stringify(headers || '') + (options.prefer || '');
+    if (!reads.has(key)) reads.set(key, ask(table, options));
+    // Each gets a copy of its own: what one changes in its rows never shows in another's.
+    return structuredClone(await reads.get(key));
+  }
+
+  async function ask(table, {
     method = 'GET',
     query = '',
     body,

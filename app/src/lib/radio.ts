@@ -10,6 +10,13 @@ export function relatedArtists(id: number): Promise<number[]> {
   return near.get(id)!;
 }
 
+const nearNow = new Map<number, number[]>();
+/** The closest artists if they're already known (asked for otherwise, ready next time). */
+export function relatedNow(id: number): number[] {
+  if (!nearNow.has(id)) relatedArtists(id).then((r) => { if (r.length) nearNow.set(id, r); });
+  return nearNow.get(id) || [];
+}
+
 export async function radioQueue(artistId: number, tracks: Track[]): Promise<Track[]> {
   const mix = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   const close = await relatedArtists(artistId);

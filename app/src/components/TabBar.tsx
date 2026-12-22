@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
+import { TabIcon } from './Moving';
 import { MiniPlayer } from './MiniPlayer';
 import { Glass, Icon, liquid, Press, T } from './ui';
 
@@ -98,7 +99,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );
@@ -130,7 +131,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <Icon name={focused ? on : off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );

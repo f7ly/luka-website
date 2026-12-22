@@ -1,5 +1,6 @@
 // Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
 // sleep timer, share, what plays next, and the artist card underneath.
+import { PlayIcon } from '../components/Moving';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -75,6 +76,7 @@ function PlayerScreenScreen() {
   const { width, height } = useWindowDimensions();
   const row = useRow();
   const [showQueue, setShowQueue] = useState(false);
+  const [artistSheet, setArtistSheet] = useState(false);
   const track = player.current;
   const who = catalog.artistOf(track);
   // Under the player, like Spotify: more from this artist, then a mix from everyone else.
@@ -110,6 +112,20 @@ function PlayerScreenScreen() {
       if (drag.value > 140 || e.velocityY > 900) drag.value = withTiming(height, { duration: 220 }, () => runOnJS(close)());
       else drag.value = withSpring(0, spring);
     });
+  // Sideways on the cover: the next song slides in from its side (or the one before), like Spotify.
+  const slideX = useSharedValue(0);
+  const before = player.queue[player.index - 1]; const after = player.queue[player.index + 1];
+  const canBack = Boolean(before); const canOn = Boolean(after);
+  const turn = (on: boolean) => { if (on) player.next(); else player.jumpTo(player.index - 1); };
+  useEffect(() => { slideX.value = 0; }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sideways = Gesture.Pan().activeOffsetX([-16, 16]).failOffsetY([-14, 14])
+    .onUpdate((e) => { slideX.value = (e.translationX < 0 ? canOn : canBack) ? e.translationX : e.translationX * 0.2; })
+    .onEnd((e) => {
+      const on = e.translationX < 0; const far = Math.abs(e.translationX) > width * 0.28 || Math.abs(e.velocityX) > 700;
+      if (!far || !(on ? canOn : canBack)) { slideX.value = withSpring(0, spring); return; }
+      slideX.value = withTiming(on ? -width : width, { duration: 200, easing: Easing.out(Easing.cubic) }, () => runOnJS(turn)(on));
+    });
+  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: slideX.value }] }));
   const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
   const heart = useSharedValue(1);
   const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
@@ -125,7 +141,6 @@ function PlayerScreenScreen() {
   const side = 24;
   const cover = Math.min(width - side * 2, 420);
   const liked = account.isLiked(track.id);
-  const [artistSheet, setArtistSheet] = useState(false);
   const sleepLabel = player.sleepAtEnd ? t('endOfTrack') : player.sleepAt ? t('sleepSet', { n: Math.max(1, Math.round((player.sleepAt - Date.now()) / 60000)) }) : '';
 
   const chooseSleep = () => {
@@ -161,7 +176,7 @@ function PlayerScreenScreen() {
       )}
 
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 30, paddingHorizontal: side }} showsVerticalScrollIndicator={false}>
-        <GestureDetector gesture={pull}>
+        <GestureDetector gesture={Gesture.Race(sideways, pull)}>
         <View>
         <View style={[row, { justifyContent: 'space-between', height: 44 }]}>
           <GlassIcon icon="chevron-down" size={40} iconSize={24} onPress={() => router.back()} label={t('cancel')} />
@@ -179,12 +194,16 @@ function PlayerScreenScreen() {
         {/* The card takes the picture's own shape (square, or 16:9 for YouTube-size pictures), centred in a
             fixed space so the controls never move between songs. */}
         <View style={{ alignItems: 'center', justifyContent: 'center', height: cover, marginTop: 34, marginBottom: 40 }}>
+          {/* The covers on either side, waiting just off the screen. */}
+          {([[before, -width], [after, width]] as [Track | undefined, number][]).map(([x, at]) => (x && !track.canvas ? <Animated.View key={'side' + at} pointerEvents="none" style={[{ position: 'absolute', left: at, right: -at, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, slideStyle]}><Cover uri={x.cover} ratio={x.coverRatio} size={cover} maxHeight={cover} natural radius={10} /></Animated.View> : null))}
+          <Animated.View style={slideStyle}>
           <Animated.View style={[{ shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 28, shadowOffset: { width: 0, height: 18 } }, coverStyle]}>
             {track.canvas ? null : (
-              <Animated.View key={track.id} entering={FadeIn.duration(220)}>
+              <Animated.View key={track.id}>
                 <Cover uri={track.cover} ratio={track.coverRatio} size={cover} maxHeight={cover} natural radius={10} />
               </Animated.View>
             )}
+          </Animated.View>
           </Animated.View>
         </View>
         </View>
@@ -217,7 +236,7 @@ function PlayerScreenScreen() {
           <Press haptic onPress={player.previous} hitSlop={10} accessibilityLabel={t('previous')}><Icon name="play-skip-back" size={34} /></Press>
           <Press haptic="strong" onPress={player.toggle} scaleTo={0.9} accessibilityLabel={player.playing ? t('pause') : t('play')}
             style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={player.playing ? 'pause' : 'play'} size={32} color={colors.accentText} />
+            <PlayIcon playing={Boolean(player.playing)} size={32} color={colors.accentText} />
           </Press>
           <Press haptic onPress={player.next} hitSlop={10} accessibilityLabel={t('next')}><Icon name="play-skip-forward" size={34} /></Press>
           <Press haptic onPress={player.cycleRepeat} hitSlop={10} accessibilityLabel={t('repeat')}>

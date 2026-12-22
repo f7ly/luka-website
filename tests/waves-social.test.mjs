@@ -173,3 +173,15 @@ run('search filters: the order and how long ago', async (s) => {
   assert.deepEqual(await ids('&days=7&sort=new'), [3, 2]);
   assert.deepEqual(await ids('&days=1'), [3]);
 });
+
+run('mixes: one for each artist you play, yours through it, close artists in it, nothing twice', async (s) => {
+  const me = await s.person(10); await s.person(11);
+  s.db.seed('app_tracks', Array.from({ length: 60 }, (_, i) => ({ id: i + 1, artist_id: i < 30 ? 1 : 2, published: 1, media_url: 'x', title: 't' + i })));
+  s.db.seed('app_listener_plays', [{ listener_id: 10, track_id: 3, artist_id: 1, plays: 9, last_at: new Date().toISOString() }, { listener_id: 10, track_id: 4, artist_id: 1, plays: 2, last_at: new Date().toISOString() }]);
+  s.db.seed('app_follows', [{ listener_id: 11, artist_id: 1 }, { listener_id: 11, artist_id: 2 }]);
+  const r = (await s.call('GET', '/api/app/for-you', { token: me })).data;
+  assert.equal(r.mixes.length, 1);
+  const m = r.mixes[0];
+  assert.equal(m.artist_id, 1); assert.deepEqual(m.close, [2]); assert.equal(m.tracks[0], 3); assert.equal(m.tracks.length, 50);
+  assert.equal(new Set(m.tracks).size, 50); assert.ok(m.tracks.some((x) => x > 30) && m.tracks.includes(4));
+});

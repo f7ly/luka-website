@@ -29,6 +29,7 @@ import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 import { ToastHost } from '../components/WaveSheets';
 import { primeFeed } from '../lib/waves';
+import { warmSearch } from '../lib/searchIndex';
 import { startConfig } from '../lib/config';
 import { BirthdayGate } from '../components/BirthdayGate';
 
@@ -77,6 +78,7 @@ function Shell() {
   }, [accountReady, token, saved.length, segments]);
   const catalog = useCatalog();
   const player = usePlayer();
+  useEffect(() => { if (catalog.tracks.length) warmSearch(catalog.tracks, catalog.artistOf); }, [catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // LuKaMusic on the car screen (CarPlay).
   useCarPlay();
