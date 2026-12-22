@@ -7,7 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
-import { carried, dressed, handleWavesMore } from './waves-more.js';
+import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
@@ -267,7 +267,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false, pinned: Boolean(w.pinned_at),
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
-      edits: w.edits && typeof w.edits === 'object' ? w.edits : {},
+      edits: w.edits && typeof w.edits === 'object' ? (w.edits.voice?.path ? { ...w.edits, voice: { url: publicFile(w.edits.voice.path), from: w.edits.voice.from || 0, seconds: w.edits.voice.seconds || 0, volume: w.edits.voice.volume ?? 1 } } : w.edits) : {},
       at: w.created_at,
       author: who(w),
       liked: did.liked.has(Number(w.id)),
@@ -404,7 +404,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
 
   // Playlists, polls, tagged people, followed hashtags and trending words.
-  const more = await handleWavesMore({ path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, allowed });
+  const more = await handleWavesMore({ path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num });
   if (more) return more;
 
   // ---------- Watching (open to everyone) ----------
@@ -1769,11 +1769,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       title: text(data.title, 90), location: text(data.location, 80), ai: Boolean(data.ai), allow_download: data.allowDownload !== false,
       // Edits applied when the wave plays (the file stays as it was): a colour filter, speed and a trim.
       edits: (() => { const e = data.edits || {}; const out = {};
-        if (['warm', 'cool', 'vivid', 'fade', 'rose', 'night'].includes(e.filter)) out.filter = e.filter;
+        if (FILTER_KEYS.includes(e.filter)) out.filter = e.filter;
         if ([0.5, 0.75, 1.5, 2].includes(Number(e.speed))) out.speed = Number(e.speed);
         const a = num(e.trimStart, 0, 600, 0); const b = num(e.trimEnd, 0, 600, 0);
         if (b > a + 0.5) { out.trimStart = a; out.trimEnd = b; }
-        return out; })(),
+        return { ...out, ...extraEdits(e, { num, me }) }; })(),
       media: photo && Array.isArray(data.photos) ? data.photos.map((x) => text(x, 200)).filter((x) => new RegExp('^waves/' + me + '/[a-z0-9]+\\.(jpg|jpeg|png|webp)$').test(x)).slice(0, 34) : [],
       // Post later: between 5 minutes and 30 days from now; it waits as "scheduled" until then.
       ...(() => {
@@ -1781,7 +1781,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (!Number.isFinite(when) || when < Date.now() + 4 * 60e3 || when > Date.now() + 30 * 864e5) return {};
         return { status: 'scheduled', publish_at: new Date(when).toISOString() };
       })(),
-      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
+      overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
     // Answering a comment with a wave: a comment on one of your own waves.

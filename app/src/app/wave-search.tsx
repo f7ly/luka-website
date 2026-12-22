@@ -9,6 +9,7 @@ import Animated from 'react-native-reanimated';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { ChallengeRow } from '../components/Challenge';
 import { WaveTiles } from '../components/WaveGrid';
 import { FollowButton } from '../components/SuggestedPeople';
 import { RowScroll } from '../components/WaveSheets';
@@ -208,6 +209,7 @@ export default function WaveSearch() {
               </RowScroll>
             </View>
           ) : null}
+          <ChallengeRow />
           {hot.length ? (
             <View style={{ paddingHorizontal: 16, gap: 4 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', marginBottom: 4 }}>

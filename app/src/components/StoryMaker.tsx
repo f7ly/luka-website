@@ -16,7 +16,7 @@ import { DragSheet } from './DragSheet';
 import { WhenPicker } from './WhenPicker';
 import { StickerLook, STORY_GRADIENT, type StorySticker } from './StoryLayers';
 import { findPeopleLocal, rememberPeople } from '../lib/localData';
-import { FONT_STYLES, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
+import { FONT_STYLES, MOVES, MovingWords, OVERLAY_COLORS, OverlayText } from './WaveOverlays';
 import { Avatar, Icon, Press, T } from './ui';
 
 export const NEW_WORDS: Overlay = { text: '', x: 0.5, y: 0.42, color: '#ffffff', style: 'plain', size: 30, font: 'modern', align: 'center' };
@@ -25,11 +25,12 @@ const RECENT_EMOJI = 'luka.emojiRecent';
 const fold = (v: string) => v.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
 /** Writing on a story. Tap Done (or outside) to put it on; empty text takes it off. */
-export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number; onDone: (o: Overlay) => void }) {
+export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: number; onDone: (o: Overlay) => void; /** Words can move (waves). */ moves?: boolean }) {
   const { t, lang } = useSettings();
   const insets = useSafeAreaInsets();
   const [o, setO] = useState<Overlay>({ ...NEW_WORDS, ...start });
   const [colors, setColors] = useState(false);
+  const [moving, setMoving] = useState(false);
   const styles: Overlay['style'][] = ['plain', 'box', 'outline'];
   const aligns: NonNullable<Overlay['align']>[] = ['center', 'left', 'right'];
   const fontName = FONT_STYLES.find((f) => f.key === (o.font || 'modern'));
@@ -44,7 +45,7 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
     <KeyboardSpace style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <View style={{ flex: 1 }} />
-        <Press onPress={() => setColors(!colors)} hitSlop={8} accessibilityLabel={t('colourWord')}>
+        <Press onPress={() => { setMoving(false); setColors(!colors); }} hitSlop={8} accessibilityLabel={t('colourWord')}>
           <LinearGradient colors={['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#af52de']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: o.color, borderWidth: 1, borderColor: '#fff' }} />
           </LinearGradient>
@@ -57,6 +58,7 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
           style={{ width: 30, height: 30, justifyContent: 'center', gap: 4, alignItems: o.align === 'left' ? 'flex-start' : o.align === 'right' ? 'flex-end' : 'center' }}>
           {[22, 14, 22, 14].map((wid, i) => <View key={i} style={{ width: wid, height: 2, borderRadius: 1, backgroundColor: '#fff' }} />)}
         </Press>
+        {moves ? <Press onPress={() => { setColors(false); setMoving(!moving); }} hitSlop={8} accessibilityLabel={t('textMotion')}><Icon name="sparkles" size={24} color={moving || o.move ? '#fe2c55' : '#fff'} /></Press> : null}
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Press onPress={() => onDone(o)} hitSlop={10}><T weight="bold" size={17} style={{ color: '#fff' }}>{t('done')}</T></Press>
         </View>
@@ -81,7 +83,16 @@ export function StoryTextTool({ start, k, onDone }: { start: Overlay; k: number;
       </View>
 
       <View style={{ paddingBottom: 12, gap: 10 }}>
-        {colors ? (
+        {moving ? (
+          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, alignItems: 'center' }}>
+            {MOVES.map((m) => { const on = (o.move || '') === m.key; return (
+              <Press key={m.key || 'none'} onPress={() => setO({ ...o, move: m.key || undefined })} style={{ minWidth: 74, height: 74, borderRadius: 12, borderWidth: 1.5, borderColor: on ? '#fe2c55' : 'rgba(255,255,255,0.4)', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 }}>
+                <MovingWords o={{ ...NEW_WORDS, text: 'Aa', size: 20, color: '#ffffff', style: 'plain', move: m.key || undefined }} run={on} />
+                <T weight="bold" size={11} style={{ color: '#fff' }}>{lang === 'ar' ? m.ar : m.en}</T>
+              </Press>
+            ); })}
+          </ScrollView>
+        ) : colors ? (
           <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, alignItems: 'center' }}>
             {OVERLAY_COLORS.map((c) => (
               <Press key={c} onPress={() => setO({ ...o, color: c })} accessibilityLabel={c} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, borderWidth: o.color === c ? 3 : 2, borderColor: '#fff' }}><View /></Press>

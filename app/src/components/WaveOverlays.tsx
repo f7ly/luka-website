@@ -1,6 +1,9 @@
 // Text placed on a wave: the same look in the editor and in the feed (plain with a shadow, in a box,
 // or outlined), at the spot it was dragged to.
+import { useEffect, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { pop, settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
 import { Placed } from './StoryLayers';
@@ -54,7 +57,43 @@ export const showsAt = (o: Overlay, at: number) => !(Number(o.to) > 0) || (at >=
 export const onNow = (list: Overlay[] | undefined, at: number) => (list || []).map((o) => (showsAt(o, at) ? '1' : '0')).join('');
 
 /** Every text on a wave, laid over the picture; taps go through to the wave. */
-export function WaveOverlays({ overlays, width: w, height: h, now }: { overlays?: Overlay[]; /** Which are on (see onNow); all of them when left out. */ now?: string; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
+export const MOVES: { key: NonNullable<Overlay['move']> | ''; en: string; ar: string }[] = [
+  { key: '', en: 'Still', ar: 'ثابت' }, { key: 'fade', en: 'Fade', ar: 'تلاشي' }, { key: 'rise', en: 'Rise', ar: 'صعود' }, { key: 'pop', en: 'Pop', ar: 'قفزة' }, { key: 'type', en: 'Typing', ar: 'كتابة' }, { key: 'beat', en: 'Beat', ar: 'نبض' }, { key: 'swing', en: 'Swing', ar: 'تمايل' },
+];
+/** Words that come on with a movement: played each time they show (or `run` changes). */
+export function MovingWords({ o, run = 0 }: { o: Overlay; run?: number | boolean }) {
+  const p = useSharedValue(o.move ? 0 : 1);
+  const [letters, setLetters] = useState(o.move === 'type' ? 0 : -1);
+  useEffect(() => {
+    if (!o.move) { p.value = 1; setLetters(-1); return; }
+    p.value = 0;
+    if (o.move === 'fade') p.value = withTiming(1, { duration: 700 });
+    else if (o.move === 'rise') p.value = withSpring(1, settle);
+    else if (o.move === 'pop') p.value = withSpring(1, pop);
+    else if (o.move === 'beat') p.value = withRepeat(withSequence(withTiming(1, { duration: 260, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 420, easing: Easing.in(Easing.quad) })), -1);
+    else if (o.move === 'swing') p.value = withRepeat(withSequence(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.sin) }), withTiming(-1, { duration: 1400, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 700, easing: Easing.inOut(Easing.sin) })), -1);
+    if (o.move !== 'type') { setLetters(-1); return () => cancelAnimation(p); }
+    // Typed out, the whole taking two seconds at most.
+    p.value = 1; const all = [...o.text].length; let n = 0; setLetters(0);
+    const id = setInterval(() => { n++; setLetters(n); if (n >= all) clearInterval(id); }, Math.min(70, 2000 / Math.max(1, all)));
+    return () => clearInterval(id);
+  }, [o.move, run, o.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = o.move;
+  const style = useAnimatedStyle(() => {
+    if (move === 'fade') return { opacity: p.value };
+    if (move === 'rise') return { opacity: Math.min(1, p.value * 1.4), transform: [{ translateY: (1 - p.value) * 46 }] };
+    if (move === 'pop') return { opacity: Math.min(1, p.value * 3), transform: [{ scale: 0.3 + p.value * 0.7 }] };
+    if (move === 'beat') return { transform: [{ scale: 1 + p.value * 0.1 }] };
+    if (move === 'swing') return { transform: [{ rotate: p.value * 5 + 'deg' }] };
+    return {};
+  }) as any;
+  if (!move) return <OverlayText o={o} />;
+  // The whole text keeps its room while it's typed, so nothing jumps.
+  if (letters >= 0 && letters < [...o.text].length) return <View><View style={{ opacity: 0 }}><OverlayText o={o} /></View><View style={{ position: 'absolute', top: 0, left: 0, right: 0 }}><OverlayText o={{ ...o, text: [...o.text].slice(0, letters).join('') || ' ' }} /></View></View>;
+  return <Animated.View style={style}><OverlayText o={o} /></Animated.View>;
+}
+
+export function WaveOverlays({ overlays, width: w, height: h, now, run }: { /** Changes when the wave comes on screen: moving words start again. */ run?: boolean; overlays?: Overlay[]; /** Which are on (see onNow); all of them when left out. */ now?: string; /** A smaller box than the screen (the post page): positions and sizes follow it. */ width?: number; height?: number }) {
   const screen = useWindowDimensions();
   const width = w || screen.width; const height = h || screen.height;
   const scale = h ? h / screen.height : 1;
@@ -63,7 +102,7 @@ export function WaveOverlays({ overlays, width: w, height: h, now }: { overlays?
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {overlays.map((o, i) => (now && now[i] === '0' ? null :
         <Placed key={i} x={o.x} y={o.y} w={width} h={height} rotate={o.rotate}>
-          <OverlayText o={scale === 1 ? o : { ...o, size: o.size * scale }} />
+          <MovingWords o={scale === 1 ? o : { ...o, size: o.size * scale }} run={run} />
         </Placed>
       ))}
     </View>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
+import { ChallengeBanner } from '../components/Challenge';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
@@ -25,6 +26,8 @@ export default function WaveTag() {
   const at = `/api/app/w/tags/${encodeURIComponent(name)}/follow`;
   const [follow, setFollow] = useState<{ following: boolean; followers: number } | null>(peek(at, account.token) || null);
   const [sort, setSort] = useState<'top' | 'new'>('top');
+  // The challenge's own sound, on already when you join.
+  const [sound, setSound] = useState<number | null>(null);
   useEffect(() => { if (name) api<{ following: boolean; followers: number }>(at, { token: account.token }).then(setFollow).catch(() => {}); }, [at, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const flip = () => {
     if (!account.token) { router.push('/account'); return; }
@@ -48,6 +51,7 @@ export default function WaveTag() {
             <T weight="bold" size={14} style={{ color: follow?.following ? colors.text : '#fff' }}>{follow?.following ? t('followingBtn') : t('followTag')}</T>
           </Press>
         </View>
+        <ChallengeBanner tag={name} onSound={setSound} />
         {(data?.waves.length || 0) > 2 ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 10 }}>
             {(['top', 'new'] as const).map((k) => <Press key={k} onPress={() => setSort(k)} style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: sort === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: sort === k ? colors.bg : colors.text }}>{t(k === 'top' ? 'sortPopular' : 'sortLatest')}</T></Press>)}
@@ -57,7 +61,7 @@ export default function WaveTag() {
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
-        <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ' }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>
         </Press>
       </View>

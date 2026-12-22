@@ -1,6 +1,7 @@
 // What's being made into a wave, passed from the camera or the gallery to the editor, and drafts
 // kept on the phone (copied into the app's own folder so they stay after a restart).
 import AsyncStorage from './storage';
+import type { Edits } from '../components/WaveLook';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
@@ -8,12 +9,12 @@ import { Platform } from 'react-native';
 export const cameraReady = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoCamera')) && Boolean(requireOptionalNativeModule('ExpoMediaLibrary'));
 
 export type Media = { uri: string; type: 'video' | 'photo'; width: number; height: number; duration: number };
-export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number; /** A text style (stories): modern, classic, signature… */ font?: string; align?: 'left' | 'center' | 'right'; /** Turned, in degrees (stories). */ rotate?: number; /** On a video wave: when it shows, in seconds from the start (all the way through when not set). */ from?: number; to?: number };
+export type Overlay = { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number; /** How the words come on (waves). */ move?: 'fade' | 'rise' | 'pop' | 'type' | 'beat' | 'swing'; /** A text style (stories): modern, classic, signature… */ font?: string; align?: 'left' | 'center' | 'right'; /** Turned, in degrees (stories). */ rotate?: number; /** On a video wave: when it shows, in seconds from the start (all the way through when not set). */ from?: number; to?: number };
 export type Draft = {
   id: string; media: Media[]; trackId: number | null; soundStart: number; soundVolume: number; videoVolume: number;
   title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
-  edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
+  edits?: Edits;
   poll?: { question: string; options: string[]; x: number; y: number } | null;
   people?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];
   /** The comment this wave answers. */
@@ -66,6 +67,8 @@ export async function saveDraft(d: Draft) {
         await FS.copyAsync({ from: m.uri, to });
         return { ...m, uri: to };
       }));
+      const v = d.edits?.voice;
+      if (v?.uri && /^file:/.test(v.uri) && !v.uri.startsWith(dir)) { const to = dir + d.id + '-voice.m4a'; await FS.deleteAsync(to, { idempotent: true }).catch(() => {}); await FS.copyAsync({ from: v.uri, to }); d = { ...d, edits: { ...d.edits, voice: { ...v, uri: to } } }; }
     }
   } catch { /* kept where they are */ }
   const list = (await listDrafts()).filter((x) => x.id !== d.id);
@@ -89,5 +92,5 @@ export async function removeDraft(id: string) {
   const list = await listDrafts();
   const gone = list.find((x) => x.id === id);
   await AsyncStorage.setItem(KEY, JSON.stringify(list.filter((x) => x.id !== id)));
-  try { const FS = require('expo-file-system/legacy'); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
+  try { const FS = require('expo-file-system/legacy'); if (gone?.edits?.voice?.uri?.includes('wave-drafts/')) await FS.deleteAsync(gone.edits.voice.uri, { idempotent: true }); for (const m of gone?.media || []) if (m.uri.includes('wave-drafts/')) await FS.deleteAsync(m.uri, { idempotent: true }); } catch { /* fine */ }
 }

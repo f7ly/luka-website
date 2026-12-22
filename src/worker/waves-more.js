@@ -21,6 +21,17 @@ export async function carried(data, { text, num, db, me, settingsOf, blockedWith
   return out;
 }
 
+export const FILTER_KEYS = ['warm', 'cool', 'vivid', 'fade', 'rose', 'night', 'gold', 'mint', 'dusk', 'film', 'sunset', 'berry'];
+export const TEXT_MOVES = ['fade', 'rise', 'pop', 'type', 'beat', 'swing'];
+/** Edits that only the player applies: how photos drift, and a voice recorded over the wave (its own small file). */
+export function extraEdits(e, { num, me }) {
+  const out = {};
+  if (['zoom', 'out', 'drift'].includes(e?.motion)) out.motion = e.motion;
+  const v = e?.voice;
+  if (v && new RegExp('^waves/' + me + '/c[a-z0-9]+\\.(m4a|aac|mp4)$').test(String(v.path || ''))) out.voice = { path: String(v.path), from: num(v.from, 0, 60, 0), seconds: num(v.seconds, 0, 60, 0), volume: num(v.volume, 0, 1, 1) };
+  return out;
+}
+
 /** Added to waves as they go out: the poll with its votes, who's tagged, and the playlist each is in. */
 export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
   const ids = rows.map((w) => Number(w.id));
@@ -60,7 +71,7 @@ export async function dressed(rows, { db, me, faces, nums, blockedWith }) {
 
 /** Its own addresses; null when it's not one of them. */
 export async function handleWavesMore(h) {
-  const { path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, allowed } = h;
+  const { path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num } = h;
   const signedOut = () => fail('Sign in first.', 401);
 
   // ---------- Playlists: your waves in order, on your profile ----------
@@ -243,6 +254,56 @@ export async function handleWavesMore(h) {
     const [face, likes] = await Promise.all([faces(nums(rows, 'account_id')), ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'comment_id'))).catch(() => new Set()) : new Set()]);
     const W = new Map(mine.map((w) => [Number(w.id), w]));
     return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), parentId: Number(c.parent_id) || null, body: c.body || '', media: c.media_kind || '', at: c.created_at, likes: Number(c.likes) || 0, liked: likes.has(Number(c.id)), answered: answered.has(Number(c.id)), person: face(c.account_id), cover: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) }; }).filter((c) => c.person) });
+  }
+
+  // ---------- Challenges on a hashtag, set by an artist ----------
+  const chalOut = async (rows) => {
+    const face = await faces(nums(rows, 'account_id'));
+    const pages = new Map((nums(rows, 'artist_id').length ? ((await db.select('app_artists', 'select=id,name,avatar_url,verified&id=in.(' + nums(rows, 'artist_id').join(',') + ')').catch(() => [])) || []) : []).map((a) => [Number(a.id), a]));
+    return rows.map((c) => { const p = pages.get(Number(c.artist_id)); const f = face(c.account_id); return { id: Number(c.id), tag: c.tag, title: c.title, about: c.about, prize: c.prize, trackId: Number(c.track_id) || null, endsAt: c.ends_at, over: c.stopped || Date.parse(c.ends_at) < Date.now(), mine: Boolean(me) && Number(c.account_id) === me, by: p ? { id: Number(c.account_id), artistId: Number(p.id), name: p.name, avatar: p.avatar_url || '', verified: Boolean(Number(p.verified)) } : f ? { id: f.id, artistId: f.artistId, name: f.name, avatar: f.avatar, verified: f.verified } : null }; });
+  };
+  if (path === '/api/app/w/challenges' && method === 'GET') {
+    const rows = (await db.select('app_tag_challenges', 'select=*&stopped=eq.false&ends_at=gt.' + encodeURIComponent(new Date().toISOString()) + '&order=ends_at.asc&limit=20').catch(() => [])) || [];
+    return reply({ challenges: await chalOut(rows) });
+  }
+  const chalX = path.match(/^\/api\/app\/w\/challenges\/tag\/([^/]{1,200})$/);
+  if (chalX && method === 'GET') {
+    let tag = ''; try { tag = text(decodeURIComponent(chalX[1]), 40).toLowerCase(); } catch { /* none */ }
+    const c = ((await db.select('app_tag_challenges', 'select=*&tag=eq.' + encodeURIComponent(tag) + '&order=created_at.desc&limit=1').catch(() => [])) || [])[0];
+    if (!c) return reply({ challenge: null });
+    // Taking part: waves with the hashtag (and its sound, when it has one) posted while it ran. By what people did, not only views.
+    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&tags=cs.' + encodeURIComponent('{"' + tag + '"}') + '&created_at=gte.' + encodeURIComponent(c.starts_at) + '&created_at=lte.' + encodeURIComponent(c.ends_at) + '&limit=500').catch(() => [])) || []);
+    const best = new Map();
+    for (const w of rows) {
+      if (Number(w.account_id) === Number(c.account_id) || (c.track_id && Number(w.track_id) !== Number(c.track_id))) continue;
+      const p = (Number(w.views) || 0) + (Number(w.likes) || 0) * 4 + (Number(w.comments) || 0) * 5 + (Number(w.saves) || 0) * 6 + (Number(w.shares) || 0) * 7; const k = Number(w.account_id);
+      if (!best.has(k) || best.get(k)[0] < p) best.set(k, [p, w]); // each person by their best one
+    }
+    const top = [...best.values()].sort((a, b) => b[0] - a[0]);
+    const waves = await shape(top.slice(0, 10).map(([, w]) => w));
+    return reply({ challenge: (await chalOut([c]))[0], people: top.length, board: waves.map((w, i) => ({ wave: w, points: top[i][0] })) });
+  }
+  if (path === '/api/app/w/challenges' && method === 'POST') {
+    if (!me) return signedOut();
+    const page = ((await db.select('app_artists', 'select=id&account_id=eq.' + me + '&listener_page=eq.0&limit=1').catch(() => [])) || [])[0];
+    if (!page) return fail('Challenges are for artists.', 403);
+    const data = await body(request);
+    const tag = text(data.tag, 40).replace(/^#/, '').toLowerCase(); const title = text(data.title, 60);
+    if (!/^[\p{L}\p{N}_]+$/u.test(tag)) return fail('That isn’t a hashtag.');
+    if (!title) return fail('Give it a name.');
+    const days = Math.round(num(data.days, 1, 30, 7)); const now = encodeURIComponent(new Date().toISOString());
+    if (((await db.select('app_tag_challenges', 'select=id&tag=eq.' + encodeURIComponent(tag) + '&stopped=eq.false&ends_at=gt.' + now + '&limit=1').catch(() => [])) || []).length) return fail('This hashtag already has a challenge.');
+    if ((await db.count('app_tag_challenges', 'select=id&account_id=eq.' + me + '&stopped=eq.false&ends_at=gt.' + now).catch(() => 0)) >= 5) return fail('You have five challenges running. End one first.');
+    let trackId = Number(data.trackId) || null;
+    if (trackId && !((await db.select('app_tracks', 'select=id&id=eq.' + trackId + '&published=eq.1&limit=1').catch(() => [])) || []).length) trackId = null;
+    const rows = await db.insert('app_tag_challenges', { tag, account_id: me, artist_id: Number(page.id), title, about: text(data.about, 300), prize: text(data.prize, 80), track_id: trackId, starts_at: new Date().toISOString(), ends_at: new Date(Date.now() + days * 864e5).toISOString(), stopped: false });
+    return reply({ challenge: (await chalOut([Array.isArray(rows) ? rows[0] : rows]))[0] });
+  }
+  const chalEnd = path.match(/^\/api\/app\/w\/challenges\/(\d+)\/end$/);
+  if (chalEnd && method === 'POST') {
+    if (!me) return signedOut();
+    await db.update('app_tag_challenges', 'id=eq.' + Number(chalEnd[1]) + '&account_id=eq.' + me, { stopped: true, ends_at: new Date().toISOString() }, { returning: false });
+    return reply({ ok: true });
   }
 
   // ---------- What to search for: hashtags and sounds rising this week, and people many watch ----------
