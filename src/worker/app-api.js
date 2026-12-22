@@ -1817,30 +1817,40 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       const top = [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => id).filter(Boolean);
       const playedOf = (aid) => rows.filter((r) => Number(r.artist_id) === aid).sort((a, b) => Number(b.plays) - Number(a.plays)).map((r) => Number(r.track_id));
-      const mixes = [];
-      for (const aid of top) {
-        const fans = ((await db.select('app_follows', 'select=listener_id&artist_id=eq.' + aid + '&limit=1000').catch(() => [])) || []).map((r) => Number(r.listener_id));
+      // Every mix at once, with one read of who follows whom and one of the songs (not three trips per mix).
+      const [fanRows, nearRows] = await Promise.all([
+        db.select('app_follows', 'select=listener_id,artist_id&artist_id=in.(' + (top.join(',') || 0) + ')&order=created_at.desc&limit=3000').then((r) => r || []).catch(() => []),
+        // Songs played by the same people as the ones you play most (worked out every night).
+        db.select('app_track_near', 'select=track_id,near_id,score&track_id=in.(' + rows.slice(0, 60).map((r) => Number(r.track_id)).join(',') + ')&order=score.desc&limit=600').then((r) => r || []).catch(() => []),
+      ]);
+      const allFans = [...new Set(fanRows.map((r) => Number(r.listener_id)))].slice(0, 400);
+      const theirs = allFans.length ? (await db.select('app_follows', 'select=listener_id,artist_id&listener_id=in.(' + allFans.join(',') + ')&limit=10000').catch(() => [])) || [] : [];
+      const plan = top.map((aid) => {
+        const fans = new Set(fanRows.filter((r) => Number(r.artist_id) === aid).map((r) => Number(r.listener_id)));
         const near = new Map();
-        if (fans.length) {
-          const fr = (await db.select('app_follows', 'select=artist_id&listener_id=in.(' + fans.slice(0, 300).join(',') + ')&limit=10000').catch(() => [])) || [];
-          for (const r of fr) { const a = Number(r.artist_id); if (a !== aid) near.set(a, (near.get(a) || 0) + 1); }
-        }
+        for (const r of theirs) { const a = Number(r.artist_id); if (a !== aid && fans.has(Number(r.listener_id))) near.set(a, (near.get(a) || 0) + 1); }
         // Artists this listener also plays count as close too.
         for (const other of top) if (other !== aid) near.set(other, (near.get(other) || 0) + 2);
-        const close = [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id);
-        const pool = (await db.select('app_tracks', 'select=id,artist_id&published=eq.1&media_url=neq.&artist_id=in.(' + [aid, ...close].join(',') + ')&order=id.desc&limit=600').catch(() => [])) || [];
+        return { aid, close: [...near.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id) };
+      });
+      const everyone = [...new Set(plan.flatMap((p) => [p.aid, ...p.close]))].filter(Boolean);
+      const pools = new Map(await Promise.all(everyone.map(async (a) => [a, ((await db.select('app_tracks', 'select=id&published=eq.1&media_url=neq.&artist_id=eq.' + a + '&order=id.desc&limit=200').catch(() => [])) || []).map((x) => Number(x.id))])));
+      const pull = new Map(); for (const r of nearRows) pull.set(Number(r.near_id), (pull.get(Number(r.near_id)) || 0) + Number(r.score));
+      // Shuffled, with the ones that go with what you play brought forward.
+      const mix = (arr) => arr.map((x) => [Math.random() + Math.min(1.5, pull.get(x) || 0), x]).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
+      const mixes = plan.map(({ aid, close }) => {
         const loved = playedOf(aid).slice(0, 12);
-        const own = pool.filter((x) => Number(x.artist_id) === aid && !loved.includes(Number(x.id))).map((x) => Number(x.id));
-        const others = pool.filter((x) => Number(x.artist_id) !== aid).map((x) => Number(x.id));
-        const mix = (arr) => arr.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-        const ownM = mix(own), otherM = mix(others);
-        const list = [...loved];
-        for (let i = 0, j = 0; list.length < 50 && (i < ownM.length || j < otherM.length);) {
-          if (i < ownM.length) list.push(ownM[i++]);
+        const ownM = mix((pools.get(aid) || []).filter((x) => !loved.includes(x)));
+        const otherM = mix(close.flatMap((a) => pools.get(a) || []));
+        // Yours first and through the whole mix, not all at the start.
+        const list = []; const mine = [...loved];
+        for (let i = 0, j = 0; list.length < 50 && (mine.length || i < ownM.length || j < otherM.length);) {
+          if (mine.length) list.push(mine.shift());
+          if (i < ownM.length && list.length < 50) list.push(ownM[i++]);
           if (j < otherM.length && list.length < 50) list.push(otherM[j++]);
         }
-        mixes.push({ artist_id: aid, close: close.slice(0, 3), tracks: list });
-      }
+        return { artist_id: aid, close: close.slice(0, 3), tracks: list };
+      });
       return reply({ mixes, recent: rows.slice(0, 30).map((r) => Number(r.track_id)), artists: top });
     }
 

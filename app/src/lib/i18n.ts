@@ -1277,6 +1277,7 @@ const words = {
   hoursTitle: ['When you listen', 'متى تسمع'],
   listeningEmpty: ['Play something and your numbers show here', 'شغّل شي وتطلع أرقامك هنا'],
   onPhoneOnly: ['Counted on this phone', 'محسوبة على جوالك هذا'],
+  closeTaste: ['Likes what you like', 'ذوقه قريب منك'],
   textDuration: ['Set duration', 'مدة ظهور النص'],
   editWords: ['Edit text', 'عدّل النص'],
   textShows: ['Shows {from} – {to}', 'يظهر {from} – {to}'],

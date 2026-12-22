@@ -1,9 +1,10 @@
 // The phone's own recommendations (app/src/lib/taste.ts): plain functions, run here as they are.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
-const out = await build({ entryPoints: [new URL('../app/src/lib/taste.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false });
-const taste = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+const code = stripTypeScriptTypes(readFileSync(new URL('../app/src/lib/taste.ts', import.meta.url), 'utf8'));
+const taste = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const DAY = 864e5; const NOW = new Date(2026, 11, 23, 21, 0).getTime();
 const songs = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, artistId: Math.floor(i / 10) + 1, createdAt: new Date(NOW - (i % 10 === 0 ? 5 : 200) * DAY).toISOString(), mood: i % 2 ? 'calm' : '' }));
 const heard = (id, plays, daysAgo, extra = {}) => ({ id, artist: Math.floor((id - 1) / 10) + 1, plays, skips: 0, last: NOW - daysAgo * DAY, score: plays, parts: [0, 0, 0, plays], ...extra });

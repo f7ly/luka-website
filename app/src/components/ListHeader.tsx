@@ -1,4 +1,5 @@
 // Top of a list page: cover, title, count, and the big play / shuffle buttons.
+import { PlayIcon } from './Moving';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -59,7 +60,7 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
         {list.length > 0 && (
           <Press onPress={() => (playingHere ? player.toggle() : player.playList(list))} scaleTo={0.9}
             style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={playingHere && player.playing ? 'pause' : 'play'} size={26} color={colors.accentText} />
+            <PlayIcon playing={Boolean(playingHere && player.playing)} size={26} color={colors.accentText} />
           </Press>
         )}
       </View>

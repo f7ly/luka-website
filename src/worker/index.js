@@ -1949,6 +1949,8 @@ export default {
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(rankWaves(createSupabase(env)).catch(() => {}));
+    // Every hour: who likes what, and which waves go together. Once a day: songs played by the same people.
+    ctx.waitUntil(createSupabase(env).rpc(controller.cron === '0 3 * * *' ? 'app_refresh_track_near' : 'app_refresh_waves_taste', {}).catch(() => {}));
     // Every hour: stories past their day (and a day more) leave storage.
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(cleanStories(createSupabase(env), createSupabaseStorage(env)).catch(() => {}));
     // Every hour: new videos from the app's artists. Once a day: old tickets.

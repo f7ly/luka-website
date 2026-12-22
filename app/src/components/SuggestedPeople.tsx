@@ -38,6 +38,7 @@ export function FollowButton({ person, dark, wide, back, onChange }: { person: S
 
 export function whySuggested(reason: string | undefined, t: (k: any, v?: any) => string) {
   if (reason === 'followsYou') return t('followsYou');
+  if (reason === 'taste') return t('closeTaste');
   if (reason?.startsWith('mutual:')) return t('mutualFriends', { n: reason.slice(7) });
   return t('popularAccount');
 }
