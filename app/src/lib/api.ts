@@ -173,7 +173,7 @@ async function sendRaw(base: string, path: string, method: string, body: unknown
 // ---- The outbox: things done with no connection wait on the phone and go up when it's back ----
 // Likes, saves, follows, reposts, views, shares, plays and messages. Done in order; something the
 // server turns down (4xx) is dropped; after 20 failed tries it's dropped too.
-const QUEUE_ABLE = /^\/api\/app\/(w\/waves\/\d+\/(like|save|repost|not-interested|view|share)|w\/comments\/\d+\/(like|dislike)|people\/\d+\/follow|likes\/\d+|follows\/\d+|tracks\/\d+\/reaction|x\/(later|hidden)\/\d+|s\/messages\/\d+|w\/stories\/\d+\/(view|like|vote)|plays)$/;
+const QUEUE_ABLE = /^\/api\/app\/(w\/waves\/\d+\/(like|save|repost|not-interested|view|share|vote)|w\/comments\/\d+\/(like|dislike)|people\/\d+\/follow|likes\/\d+|follows\/\d+|tracks\/\d+\/reaction|w\/less|w\/searched|w\/tags\/[^/]+\/follow|x\/(later|hidden)\/\d+|s\/messages\/\d+|w\/stories\/\d+\/(view|like|vote)|plays)$/;
 type Waiting = { id?: number; method: string; path: string; body?: string | null; token?: string | null; tries: number };
 const OUTBOX = 'luka.outbox';
 async function readOutbox(): Promise<Waiting[]> {

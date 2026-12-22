@@ -149,6 +149,7 @@ export default function WaveSettings() {
         case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
         case 'content': return <>
           {group('', row('funnel-outline', t('feedWords'), () => open('feed-words'), s.feed_words?.length ? String(s.feed_words.length) : t('off')), t('feedWordsHint'))}
+          {group('', row('remove-circle-outline', t('lessTitle'), () => router.push('/wave-less' as any)))}
           {group('', row('refresh-outline', t('refreshFeed'), () => setAsk(true)), t('refreshFeedHint'))}
         </>;
         case 'liked': return choices(tr('Who can see your liked waves', 'مين يشوف الموجات اللي عجبتك'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
@@ -402,6 +403,7 @@ export default function WaveSettings() {
         </>)}
         {group(t('preferences'), <>
           {row('options', t('contentPrefs'), () => open('content'))}
+          {row('cloud-download-outline', t('offlineWaves'), () => router.push('/wave-offline' as any))}
           {row('language', t('language'), () => open('language'), lang === 'ar' ? 'العربية' : 'English')}
           {row('moon', tr('Display', 'العرض'), () => open('display'), settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system'))}
         </>)}

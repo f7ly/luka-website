@@ -24,7 +24,7 @@ export type Wave = {
   /** Why For You showed it (follow, tag:…, sound, …). */
   why?: string[];
   /** People you follow who reposted it. */
-  repostedBy?: { id: number; artistId?: number; name: string; avatar: string }[];
+  repostedBy?: { id: number; artistId?: number; name: string; avatar: string; /** What they said with it. */ note?: string }[];
   /** The comment it answers. */
   replyTo?: { id: number; waveId: number; name: string; avatar: string; text: string } | null;
 };

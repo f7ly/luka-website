@@ -190,6 +190,61 @@ export async function handleWavesMore(h) {
     return reply({ ok: true });
   }
 
+  // ---------- Show me less of this: a maker, a sound or a hashtag ----------
+  if (path === '/api/app/w/less') {
+    if (!me) return signedOut();
+    if (method === 'GET') return reply({ items: ((await db.select('app_wave_less', 'select=kind,key,label&account_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => [])) || []) });
+    if (method === 'PUT' || method === 'DELETE') {
+      const data = await body(request); const key = text(data.key, 40).toLowerCase();
+      if (!({ person: /^[ap]\d+$/, sound: /^\d+$/, tag: /^[\p{L}\p{N}_]+$/u }[data.kind] || /$^/).test(key)) return fail('Pick what to see less of.');
+      if (method === 'PUT') {
+        if ((await db.count('app_wave_less', 'select=key&account_id=eq.' + me).catch(() => 0)) >= 300) return fail('Your list is full. Remove something first.');
+        await db.upsert('app_wave_less', [{ account_id: me, kind: data.kind, key, label: text(data.label, 80) }], { onConflict: 'account_id,kind,key', returning: false });
+      } else await db.remove('app_wave_less', 'account_id=eq.' + me + '&kind=eq.' + data.kind + '&key=eq.' + encodeURIComponent(key), { returning: false });
+      return reply({ ok: true });
+    }
+  }
+
+  // ---------- What you searched for (For You leans toward it for a while; yours to clear) ----------
+  if (path === '/api/app/w/searched') {
+    if (!me) return signedOut();
+    if (method === 'POST') {
+      const term = text((await body(request)).q, 40).replace(/^[#@]/, '').toLowerCase().trim();
+      if (term.length < 2) return reply({ ok: true });
+      const had = ((await db.select('app_wave_searches', 'select=times&account_id=eq.' + me + '&term=eq.' + encodeURIComponent(term) + '&limit=1').catch(() => [])) || [])[0];
+      await db.upsert('app_wave_searches', [{ account_id: me, term, times: (Number(had?.times) || 0) + 1, last_at: new Date().toISOString() }], { onConflict: 'account_id,term', returning: false });
+      return reply({ ok: true });
+    }
+    if (method === 'DELETE') { const term = text(url.searchParams.get('q'), 40).toLowerCase(); await db.remove('app_wave_searches', 'account_id=eq.' + me + (term ? '&term=eq.' + encodeURIComponent(term) : ''), { returning: false }); return reply({ ok: true }); }
+  }
+
+  // ---------- The top of the day, the week or the month: waves and who made them ----------
+  if (path === '/api/app/w/top' && method === 'GET') {
+    const days = [1, 7, 30].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
+    const rows = await visible((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + new Date(Date.now() - days * 864e5).toISOString() + '&order=views.desc&limit=300').catch(() => [])) || []);
+    const points = (w) => (Number(w.views) || 0) + (Number(w.completes) || 0) * 0.5 + (Number(w.likes) || 0) * 4 + (Number(w.comments) || 0) * 5 + (Number(w.saves) || 0) * 6 + (Number(w.shares) || 0) * 7;
+    const best = rows.map((w) => [points(w), w]).sort((a, b) => b[0] - a[0]);
+    const makers = new Map();
+    for (const [p, w] of best) { const k = w.artist_id ? 'a' + w.artist_id : 'p' + w.account_id; const m = makers.get(k) || { points: 0, waves: 0, w }; m.points += p; m.waves++; makers.set(k, m); }
+    const top = [...makers.values()].sort((a, b) => b.points - a.points).slice(0, 20);
+    const shaped = await shape(top.map((m) => m.w));
+    return reply({ days, waves: await shape(best.slice(0, 50).map(([, w]) => w)), people: top.map((m, i) => ({ ...shaped[i]?.author, waves: m.waves, points: Math.round(m.points) })).filter((p) => p.name) });
+  }
+
+  // ---------- Every comment on your waves in one place; the ones you haven't answered ----------
+  if (path === '/api/app/w/comments-inbox' && method === 'GET') {
+    if (!me) return signedOut();
+    const mine = (await db.select('app_waves', 'select=id,kind,poster_path,video_path,caption,title&account_id=eq.' + me + '&status=neq.removed&comments=gt.0&order=created_at.desc&limit=200').catch(() => [])) || [];
+    if (!mine.length) return reply({ comments: [] });
+    const [all, blocked] = await Promise.all([db.select('app_wave_comments', 'select=id,wave_id,account_id,body,parent_id,likes,created_at,media_kind&wave_id=in.(' + nums(mine, 'id').join(',') + ')&order=created_at.desc&limit=600').then((r) => r || []).catch(() => []), blockedWith()]);
+    const answered = new Set(all.filter((c) => Number(c.account_id) === me && c.parent_id).map((c) => Number(c.parent_id)));
+    const rows = all.filter((c) => Number(c.account_id) !== me && !blocked.has(Number(c.account_id))).slice(0, 200);
+    const ids = nums(rows, 'id');
+    const [face, likes] = await Promise.all([faces(nums(rows, 'account_id')), ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => new Set(nums(r, 'comment_id'))).catch(() => new Set()) : new Set()]);
+    const W = new Map(mine.map((w) => [Number(w.id), w]));
+    return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), parentId: Number(c.parent_id) || null, body: c.body || '', media: c.media_kind || '', at: c.created_at, likes: Number(c.likes) || 0, liked: likes.has(Number(c.id)), answered: answered.has(Number(c.id)), person: face(c.account_id), cover: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) }; }).filter((c) => c.person) });
+  }
+
   // ---------- What to search for: hashtags and sounds rising this week, and people many watch ----------
   if (path === '/api/app/w/trending' && method === 'GET') {
     const rows = await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility,status,tags,location,views,likes,created_at&' + live + '&created_at=gte.' + new Date(Date.now() - 14 * 864e5).toISOString() + '&order=views.desc&limit=400').catch(() => [])) || []);

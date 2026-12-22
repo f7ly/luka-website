@@ -40,7 +40,7 @@ export default function WaveSearch() {
   const [went, setWent] = useState(false);
   const setQ = (v: string) => { setQText(v); setWent(false); };
   const box = useRef<any>(null);
-  const search = (v: string) => { setQText(v); setWent(true); setTab('top'); box.current?.blur(); const n = v.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
+  const search = (v: string) => { setQText(v); setWent(true); setTab('top'); box.current?.blur(); const n = v.trim(); if (n.length > 1 && account.token) api('/api/app/w/searched', { method: 'POST', body: { q: n }, token: account.token }).catch(() => {}); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
   const [filters, setFilters] = useState<Filters>({ sort: '', days: 0, fresh: false });
   const [choosing, setChoosing] = useState(false);
   const filtered = Boolean(filters.sort || filters.days || filters.fresh);
@@ -194,10 +194,10 @@ export default function WaveSearch() {
                 <Press key={h} onPress={() => search(h)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
                   <Icon name="time-outline" size={18} color={colors.muted} />
                   <T size={15} numberOfLines={1} style={{ flex: 1 }}>{h}</T>
-                  <Press onPress={() => keep(history.filter((x) => x !== h))} hitSlop={10}><Icon name="close" size={16} color={colors.muted} /></Press>
+                  <Press onPress={() => { keep(history.filter((x) => x !== h)); if (account.token) api('/api/app/w/searched?q=' + encodeURIComponent(h.replace(/^[#@]/, '')), { method: 'DELETE', token: account.token }).catch(() => {}); }} hitSlop={10}><Icon name="close" size={16} color={colors.muted} /></Press>
                 </Press>
               ))}
-              {history.length > 2 ? <Press onPress={() => keep([])} style={{ alignSelf: 'center', paddingVertical: 6 }}><T muted weight="bold" size={13}>{t('clearAll')}</T></Press> : null}
+              {history.length > 2 ? <Press onPress={() => { keep([]); if (account.token) api('/api/app/w/searched', { method: 'DELETE', token: account.token }).catch(() => {}); }} style={{ alignSelf: 'center', paddingVertical: 6 }}><T muted weight="bold" size={13}>{t('clearAll')}</T></Press> : null}
             </View>
           ) : null}
           {mine.length ? (
@@ -210,7 +210,10 @@ export default function WaveSearch() {
           ) : null}
           {hot.length ? (
             <View style={{ paddingHorizontal: 16, gap: 4 }}>
-              <T weight="bold" size={16} style={{ marginBottom: 4 }}>{t('hotSearches')}</T>
+              <View style={{ flexDirection: dir, alignItems: 'center', marginBottom: 4 }}>
+                <T weight="bold" size={16} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('hotSearches')}</T>
+                <Press onPress={() => router.push('/wave-top' as any)} hitSlop={8} style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><Icon name="trophy-outline" size={15} color="#fe2c55" /><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('topWaves')}</T></Press>
+              </View>
               {hot.slice(0, 8).map((g, i) => (
                 <Animated.View key={g.tag} entering={arrive(i)}>
                   <Press onPress={() => search('#' + g.tag)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 38 }}>

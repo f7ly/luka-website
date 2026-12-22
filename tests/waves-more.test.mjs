@@ -74,3 +74,45 @@ run('hashtags: follow, unfollow, and followed ones come up in For You with the r
   assert.equal((await s.call('GET', '/api/app/w/tags/' + encodeURIComponent('جدة') + '/follow', { token: me })).data.following, false);
   assert.equal((await s.call('PUT', '/api/app/w/tags/' + encodeURIComponent('a b,c') + '/follow', { token: me })).status, 400);
 });
+
+run('less of this: a maker, a sound or a hashtag stays out of For You until it is taken back', async (s) => {
+  const me = await s.person(10); for (const i of [11, 12, 13, 14]) await s.person(i);
+  s.wave(1, 11); s.wave(2, 12, { track_id: 5 }); s.wave(3, 13, { tags: ['cars'] }); s.wave(4, 14);
+  const feed = async () => (await s.call('GET', '/api/app/w/feed?tab=foryou', { token: me })).data.waves.map((w) => w.id).sort();
+  assert.deepEqual(await feed(), [1, 2, 3, 4]);
+  for (const [kind, key] of [['person', 'p11'], ['sound', '5'], ['tag', 'cars']]) assert.equal((await s.call('PUT', '/api/app/w/less', { token: me, body: { kind, key, label: 'x' } })).status, 200);
+  assert.deepEqual(await feed(), [4]);
+  assert.equal((await s.call('GET', '/api/app/w/less', { token: me })).data.items.length, 3);
+  await s.call('DELETE', '/api/app/w/less', { token: me, body: { kind: 'person', key: 'p11' } });
+  assert.deepEqual(await feed(), [1, 4]);
+  for (const b of [{ kind: 'person', key: '11' }, { kind: 'x', key: 'p1' }, { kind: 'tag', key: 'a b' }]) assert.equal((await s.call('PUT', '/api/app/w/less', { token: me, body: b })).status, 400);
+});
+
+run('searches steer For You with their reason, count up, and can be cleared', async (s) => {
+  const me = await s.person(10); await s.person(11); s.wave(1, 11, { caption: 'Night in Jeddah' });
+  await s.call('POST', '/api/app/w/searched', { token: me, body: { q: '#Jeddah' } }); await s.call('POST', '/api/app/w/searched', { token: me, body: { q: 'jeddah' } });
+  assert.deepEqual(s.db.rows('app_wave_searches').map((r) => [r.term, r.times]), [['jeddah', 2]]);
+  assert.ok((await s.call('GET', '/api/app/w/feed?tab=foryou', { token: me })).data.waves[0].why.includes('searched:jeddah'));
+  await s.call('DELETE', '/api/app/w/searched', { token: me }); assert.equal(s.db.rows('app_wave_searches').length, 0);
+});
+
+run('a repost with a few words: followers see them, and they can change', async (s) => {
+  const me = await s.person(10); const fan = await s.person(12); await s.person(11); s.wave(1, 11);
+  s.db.seed('app_people_follows', [{ follower_id: 12, followee_id: 10 }]);
+  await s.call('POST', '/api/app/w/waves/1/repost', { token: me, body: { note: 'watch this' } });
+  const seen = async () => (await s.call('GET', '/api/app/w/feed?tab=foryou', { token: fan })).data.waves[0].repostedBy[0].note;
+  assert.equal(await seen(), 'watch this');
+  await s.call('POST', '/api/app/w/waves/1/repost', { token: me, body: { note: 'again' } }); assert.equal(await seen(), 'again');
+  assert.equal(s.db.rows('app_wave_reposts').length, 1);
+});
+
+run('top of the week and the comments inbox', async (s) => {
+  const me = await s.person(10); await s.person(11); const now = new Date().toISOString();
+  s.wave(1, 10, { views: 10, comments: 2, created_at: now }); s.wave(2, 11, { views: 900, created_at: now }); s.wave(3, 11, { views: 5000, created_at: '2020-01-01T00:00:00Z' }); s.wave(4, 11, { views: 99999, visibility: 'me', created_at: now });
+  const top = (await s.call('GET', '/api/app/w/top?days=7')).data;
+  assert.deepEqual(top.waves.map((w) => w.id), [2, 1]); assert.deepEqual(top.people.map((p) => p.id), [11, 10]);
+  s.db.seed('app_wave_comments', [{ id: 1, wave_id: 1, account_id: 11, body: 'hi', created_at: '2026-01-01' }, { id: 2, wave_id: 1, account_id: 10, body: 'hello', parent_id: 1, created_at: '2026-01-02' }, { id: 3, wave_id: 1, account_id: 11, body: 'more?', created_at: '2026-01-03' }, { id: 4, wave_id: 2, account_id: 10, body: 'mine', created_at: '2026-01-03' }]);
+  const box = (await s.call('GET', '/api/app/w/comments-inbox', { token: me })).data.comments;
+  assert.deepEqual(box.map((c) => [c.id, c.answered]), [[3, false], [1, true]]);
+  assert.equal((await s.call('GET', '/api/app/w/comments-inbox')).status, 401);
+});

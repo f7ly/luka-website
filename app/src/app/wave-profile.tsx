@@ -347,6 +347,7 @@ export default function WaveProfile() {
         <View style={{ flex: 1 }} />
         {data?.mine ? (
           <>
+            <GlassIcon icon="footsteps-outline" onPress={() => router.push({ pathname: '/wave-settings', params: { page: 'viewers' } })} size={36} label={t('profileViewersWord')} />
             <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />
             <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} size={36} label={t('findPeople')} />
             <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
