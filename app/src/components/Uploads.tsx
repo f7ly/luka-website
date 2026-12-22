@@ -17,7 +17,7 @@ export function Uploads({ pageId, mine }: { pageId: number; mine?: boolean }) {
   const player = usePlayer();
   const menu = useTrackMenu();
   const row = useRow();
-  const songs = pageId ? catalog.tracks.filter((x) => x.artistId === pageId) : [];
+  const songs = pageId ? catalog.songsOf(pageId) : [];
   if (!songs.length && !mine) return null;
   const pill = (icon: any, label: string, onPress: () => void, solid = false) => (
     <Press onPress={onPress} scaleTo={0.95} style={[row, { gap: 6, alignItems: 'center', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: solid ? colors.text : colors.raised }]}>

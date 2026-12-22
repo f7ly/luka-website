@@ -165,12 +165,17 @@ type Catalog = {
   error: string;
   refresh: () => Promise<void>;
   byId: (id: number) => Track | undefined;
+  /** An artist's songs, in the catalog's order (looked up, not searched for). */
+  songsOf: (artistId: number) => Track[];
+  /** Moods with songs in them, and how many. */
+  moods: Map<string, number>;
 };
 
 const CACHE_KEY = 'luka.app-catalog';
 // The mark of the copy on the phone: sent along, so the server answers "same" (a few letters) instead of
 // the whole catalog when nothing changed.
 const MARK_KEY = 'luka.app-catalog.mark';
+const NONE: Track[] = [];
 const CatalogContext = createContext<Catalog | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
@@ -264,7 +269,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     // Listeners' upload pages are not artists: their songs show everywhere, the page itself doesn't.
     const artists = everyone.filter((a: Artist) => !a.listenerPage);
     const main = artists[0] ?? everyone[0] ?? FALLBACK_ARTIST;
+    const byArtist = new Map<number, Track[]>(); const moods = new Map<string, number>();
+    for (const x of tracks) {
+      if (x.artistId) { const l = byArtist.get(x.artistId); if (l) l.push(x); else byArtist.set(x.artistId, [x]); }
+      if (x.mood) moods.set(x.mood, (moods.get(x.mood) || 0) + 1);
+    }
     return {
+      moods, songsOf: (id: number) => byArtist.get(Number(id)) || NONE,
       tracks, videos, all, artists, artist: main,
       artistOf: (track?: Track | null) => index.get(Number(track?.artistId)) ?? main,
       byId: (id: number) => songs.index.get(Number(id)),

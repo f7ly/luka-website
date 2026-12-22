@@ -1,10 +1,10 @@
 // One song in a list: number or playing bars, cover, title, and a menu button.
-import { useEffect, useSyncExternalStore } from 'react';
+import { memo, useEffect, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { playsInApp, sourceName, type Track } from '../lib/catalog';
 import { useOnline } from '../lib/online';
-import { usePlayer, warmTrack } from '../lib/player';
+import { playFrom, useSongState, warmTrack } from '../lib/player';
 import { downloadMark, onPhone, subscribeDownloads } from '../lib/songCache';
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
@@ -42,22 +42,22 @@ function DownloadMark({ url }: { url: string }) {
   );
 }
 
-export function TrackRow({ track, list, number, onMenu }: { track: Track; list: Track[]; number?: number; onMenu?: (track: Track) => void }) {
+export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: { track: Track; list: Track[]; number?: number; onMenu?: (track: Track) => void }) {
   const { t, colors } = useSettings();
-  const player = usePlayer();
+  const state = useSongState(track.id);
   const row = useRow();
   const online = useOnline();
   useSyncExternalStore(subscribeDownloads, () => onPhone(track.audioUrl), () => true);
-  const isCurrent = player.current?.id === track.id;
+  const isCurrent = state !== '';
   const external = !playsInApp(track);
   // No network: songs that are not on the phone are greyed out (they can't play).
   const away = !online && !external && !onPhone(track.audioUrl);
   return (
     <View style={away ? { opacity: 0.4 } : undefined}>
-    <Press onPressIn={() => warmTrack(track)} onPress={() => player.playList(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
+    <Press onPressIn={() => warmTrack(track)} onPress={() => playFrom(list, track.id)} scaleTo={0.97} style={[row, { gap: 12, paddingVertical: 7, paddingHorizontal: 16 }]}>
       {number !== undefined && (
         <View style={{ width: 22, alignItems: 'center' }}>
-          {isCurrent ? <PlayingBars active={player.playing} /> : <T muted size={15}>{number}</T>}
+          {isCurrent ? <PlayingBars active={state === 'playing'} /> : <T muted size={15}>{number}</T>}
         </View>
       )}
       <Cover uri={track.cover} ratio={track.coverRatio} size={50} radius={5} />
@@ -76,4 +76,4 @@ export function TrackRow({ track, list, number, onMenu }: { track: Track; list: 
     </Press>
     </View>
   );
-}
+});

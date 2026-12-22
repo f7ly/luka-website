@@ -100,8 +100,8 @@ function Station() {
   const list = useMemo(() => {
     if (near === null) return [];
     if (mixParam) return (mixIds || []).map((x) => catalog.byId(x)).filter((x): x is Track => Boolean(x));
-    const own = mixUp(catalog.tracks.filter((x) => x.artistId === artistId && x.id !== seedTrack?.id));
-    const others = mixUp(catalog.tracks.filter((x) => near.includes(x.artistId ?? -1)));
+    const own = mixUp(catalog.songsOf(artistId).filter((x) => x.id !== seedTrack?.id));
+    const others = mixUp(near.flatMap((a) => catalog.songsOf(a)));
     const out: Track[] = seedTrack ? [seedTrack] : [];
     for (let i = 0, j = 0; out.length < 80 && (i < own.length || j < others.length);) {
       if (i < own.length) out.push(own[i++]);

@@ -9,7 +9,7 @@ import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 const PLAY_ON = 'luka.update.playOn';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
 import { AppState, Linking } from 'react-native';
 import { useAccount } from './account';
 import { keepSong, localSong, setSongCacheSaver, songSaverOn } from './songCache';
@@ -742,6 +742,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     crossfade, setCrossfade,
   }), [crossfade, setCrossfade, recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
+  // What rows need to know (is this the song, is it playing), apart from everything else: a list of a
+  // hundred songs redraws two rows when the song changes, not a hundred.
+  play.list = playList;
+  useEffect(() => { onNow = { id: current?.id || 0, playing: status.playing }; nowWatchers.forEach((f) => f()); }, [current?.id, status.playing]);
+
   return (
     <PlayerContext.Provider value={value}>
       <ProgressContext.Provider value={progress}>
@@ -771,6 +776,15 @@ let wantSeek: { id: number; at: number } | null = null;
 let lastPosition = 0;
 export const livePosition = () => lastPosition;
 export function pendingSeek(id: number, at: number) { wantSeek = at > 0 ? { id, at } : null; }
+
+let onNow = { id: 0, playing: false };
+const nowWatchers = new Set<() => void>();
+const watchNow = (f: () => void) => { nowWatchers.add(f); return () => { nowWatchers.delete(f); }; };
+/** 'playing', 'paused' or '' for this song (a row redraws only when its own answer changes). */
+export const useSongState = (id: number) => useSyncExternalStore(watchNow, () => (onNow.id !== id ? '' : onNow.playing ? 'playing' : 'paused'), () => '');
+const play: { list: Player['playList'] | null } = { list: null };
+/** Plays a list from anywhere, without following the player. */
+export const playFrom: Player['playList'] = (...a) => play.list?.(...a);
 
 export function usePlayer() {
   const value = useContext(PlayerContext);

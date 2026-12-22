@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { shownLang } from './i18n';
 import { api, peek, waitingFor, warm } from './api';
+import { keepLines, searchLines } from './messagesDb';
 import { liveOn, onLive, setLiveToken } from './live';
 
 export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number };
@@ -85,9 +86,11 @@ export function withWaiting(id: number, c: Conversation): Conversation {
   if (!waiting.length) return c;
   return { ...c, messages: [...c.messages, ...waiting.map((w) => ({ id: -w.id, mine: true, body: String(w.body?.body || ''), trackId: Number(w.body?.track_id) || null, at: new Date(w.at).toISOString() }))] };
 }
-export const setChat = (id: number, c: Conversation) => { chats.set(id, c); };
+export const setChat = (id: number, c: Conversation) => { chats.set(id, c); keepLines(token, id, c.messages); };
+/** What was said, in any chat the phone has. */
+export const searchChats = (term: string) => searchLines(token, term);
 /** Start loading a conversation before it opens (a finger on the row is enough). */
 export function warmChat(id: number) {
   if (!token || chats.has(id)) return;
-  api<Conversation>(`/api/app/s/messages/${id}`, { token }).then((c) => chats.set(id, c)).catch(() => {});
+  api<Conversation>(`/api/app/s/messages/${id}`, { token }).then((c) => setChat(id, c)).catch(() => {});
 }

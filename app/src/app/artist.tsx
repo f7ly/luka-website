@@ -1,7 +1,7 @@
 // The artist page: big picture with the name, play button, popular songs, bio and accounts.
 import { PlayIcon } from '../components/Moving';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { Image } from 'expo-image';
 import { PostCard, type Post } from '../components/Social';
@@ -34,7 +34,7 @@ export default function Artist() {
     if (uploader.listenerPage && uploader.id === Number(id) && uploader.personId) router.replace({ pathname: '/person', params: { id: String(uploader.personId) } });
   }, [uploader.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const artist = catalog.artists.find((a) => String(a.id) === id) ?? catalog.artist;
-  const songs = catalog.tracks.filter((item) => item.artistId === artist.id || (!item.artistId && artist === catalog.artist));
+  const songs = useMemo(() => (artist === catalog.artist ? catalog.tracks.filter((item) => item.artistId === artist.id || !item.artistId) : catalog.songsOf(artist.id)), [catalog.tracks, artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Like Spotify: popular songs from the channel, and the artist's releases (YouTube Music / Topic) in their own row.
   const releases = songs.filter((item) => item.fromRelease);
   const channelSongs = songs.filter((item) => !item.fromRelease);
