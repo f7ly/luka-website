@@ -16,7 +16,7 @@ import { useAccount } from '../../lib/account';
 import { warm } from '../../lib/api';
 import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
-import { feed, feedAt, feedKept, loadBadge, useBadge, useViewing, type FeedTab, type Wave } from '../../lib/waves';
+import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useBadge, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { onLive } from '../../lib/live';
 import { startWave } from '../../lib/waveDraft';
@@ -36,6 +36,8 @@ export default function WavesTab() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('foryou');
+  // Straight from the phone: the tabs as they were left, before the server is asked.
+  fillFeeds(account.token);
   const [lists, setLists] = useState<Record<Tab, Wave[]>>({ foryou: kept.foryou, following: kept.following, friends: kept.friends });
   const [loading, setLoading] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -53,24 +55,27 @@ export default function WavesTab() {
   // page that's still loading, skips what you've just seen so new waves come up (like TikTok), and
   // keeps the old list if nothing new comes back.
   const turn = useRef(0);
-  const load = useCallback(async (which: Tab, more = false) => {
+  useEffect(() => onFeedKept((which) => setLists((l) => ({ ...l, [which]: kept[which] }))), []);
+  useEffect(() => { setLists({ foryou: kept.foryou, following: kept.following, friends: kept.friends }); }, [account.token]);
+  const load = useCallback(async (which: Tab, more = false, quiet = false) => {
     if (more && busy.current) return;
     const mine = ++turn.current;
     busy.current = true; setLoading(true);
     try {
       const have = kept[which];
-      const r = await feed(which, account.token, which !== 'foryou' ? { before: more ? have[have.length - 1]?.at : undefined } : { skip: have.map((w) => w.id) });
+      const r = await feed(which, account.token, which !== 'foryou' ? { before: more ? have[have.length - 1]?.at : undefined } : quiet ? {} : { skip: have.map((w) => w.id) });
       if (mine !== turn.current) return;
       setNeedSignIn(Boolean(r.signIn));
       if (more) {
         const seen = new Set(have.map((w) => w.id));
         kept[which] = [...have, ...r.waves.filter((w) => !seen.has(w.id))];
-      } else if (r.waves.length || !have.length || which !== 'foryou') { kept[which] = r.waves; feedAt[which] = 0; }
+      } else if (r.waves.length || !have.length || which !== 'foryou') takeFeed(which, r.waves, account.token, quiet && Boolean(r.waves.length));
       setLists((l) => ({ ...l, [which]: kept[which] }));
     } catch { /* stays as it was */ }
     finally { if (mine === turn.current) { busy.current = false; setLoading(false); } }
   }, [account.token]);
-  useEffect(() => { if (!kept[tab].length) load(tab); }, [tab, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Shown from the phone at once; brought up to date behind it the first time each tab is opened.
+  useEffect(() => { if (!kept[tab].length) load(tab); else if (!tabIsFresh(tab, account.token)) load(tab, false, true); }, [tab, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The dot on the bell: new likes, comments, followers and requests.
   const badge = useBadge();

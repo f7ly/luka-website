@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -68,8 +69,17 @@ const waveSource = (uri: string) => (uri && Platform.OS !== 'web' && /^https?:/.
 /** What comes next is fetched ahead, like TikTok: the next pictures (cover, photos, the maker's
  * face) for five waves, and the sound of the next one. The players themselves are made one wave
  * behind and two ahead, so the next video is already loading while this one plays. */
-function useAhead(list: Wave[], active: number) {
+function useAhead(list: Wave[], active: number, focused: boolean) {
   const catalog = useCatalog();
+  const { token } = useAccount();
+  // Stayed on a wave: its comments, then its maker's profile, so both open with everything there.
+  const on = focused ? list[active] : undefined;
+  useEffect(() => {
+    if (!on) return;
+    const a = setTimeout(() => { if (on.allowComments && on.comments > 0) warmNow(`/api/app/w/waves/${on.id}/comments`, token); }, 700);
+    const b = setTimeout(() => { if (on.author) warmNow(`/api/app/w/profile/${on.author.artistId ? 'artist' : 'person'}/${Number(on.author.artistId || on.author.id)}`, token, 600000); }, 1500);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [on?.id, token]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ahead = list.slice(active + 1, active + 6);
     const pictures = ahead.flatMap((w) => [w.poster, ...(w.kind === 'photo' ? (w.photos || []).slice(0, 3) : []), w.author?.avatar]).filter((u): u is string => Boolean(u));
@@ -107,7 +117,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     if (first?.index != null) setActive(first.index);
   }).current;
   const list = useMemo(() => waves.map(withChanges), [waves, wavesVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useAhead(list, active);
+  useAhead(list, active, focused);
   // From a notification: the comments open by themselves, at that comment.
   const jumped = useRef(false);
   useEffect(() => {

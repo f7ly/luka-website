@@ -1,7 +1,8 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
 import { useSyncExternalStore } from 'react';
-import { api, peek } from './api';
+import { api } from './api';
 import type { Overlay } from './waveDraft';
+import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
 
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean };
 export type Wave = {
@@ -43,6 +44,8 @@ const packed = (m: Map<string, number>, max: number) => [...m].filter(([, v]) =>
 let feedVersion = '';
 /** Start over (Content preferences › Refresh your For You feed). */
 export function forgetTaste() { taste.people.clear(); taste.sounds.clear(); taste.tags.clear(); feedKept.foryou = []; feedAt.foryou = 0; }
+// Whose waves these are (for keeping likes and counts on the phone).
+let lastToken: string | null = null;
 export const feed = (tab: FeedTab, token: string | null, opts: { skip?: number[]; before?: string } = {}) => {
   const q = new URLSearchParams({ tab });
   if (opts.skip?.length) q.set('skip', opts.skip.slice(-300).join(','));
@@ -52,6 +55,7 @@ export const feed = (tab: FeedTab, token: string | null, opts: { skip?: number[]
     if (taste.tags.size) q.set('tags', packed(taste.tags, 30));
   }
   if (opts.before) q.set('before', opts.before);
+  lastToken = token;
   return api<{ waves: Wave[]; signIn?: boolean; version?: string }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); if (r.version) feedVersion = r.version; return r; });
 };
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(`/api/app/w/${kind}/${id}`, { token });
@@ -65,7 +69,7 @@ export const toggle = (id: number, what: 'like' | 'save' | 'not-interested' | 'r
 export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const reportView = (id: number, seconds: number, done: boolean, token: string | null) =>
-  (noteTaste(known.get(id), done ? 1 : seconds < 2 ? -0.7 : seconds >= 5 ? 0.3 : 0),
+  (noteWaveSeen(token, id), noteTaste(known.get(id), done ? 1 : seconds < 2 ? -0.7 : seconds >= 5 ? 0.3 : 0),
   api(`/api/app/w/waves/${id}/view`, { method: 'POST', body: { seconds: Math.round(seconds * 10) / 10, done, feed: feedVersion || undefined }, token }).catch(() => {}));
 export const reportShare = (id: number, token: string | null) => (noteTaste(known.get(id), 2), api(`/api/app/w/waves/${id}/share`, { method: 'POST', token }).catch(() => {}));
 
@@ -81,7 +85,7 @@ export const clock = (s: number) => { const v = Math.max(0, Math.round(s)); retu
 const changes = new Map<number, Partial<Wave>>();
 const watchers = new Set<() => void>();
 let version = 0;
-export function patchWave(id: number, patch: Partial<Wave>) { changes.set(id, { ...(changes.get(id) || {}), ...patch }); version++; watchers.forEach((f) => f()); }
+export function patchWave(id: number, patch: Partial<Wave>) { changes.set(id, { ...(changes.get(id) || {}), ...patch }); version++; watchers.forEach((f) => f()); const w = known.get(id); if (w) keepWaves(lastToken, [{ ...w, ...changes.get(id) }]); }
 // The same wave with the same changes stays the same object, so only the wave that changed is drawn again.
 const merged = new WeakMap<Wave, { c: Partial<Wave>; w: Wave }>();
 export const withChanges = (w: Wave): Wave => {
@@ -119,16 +123,51 @@ export const stashedWave = (id: number) => { const w = stash.get(id); return w ?
 export const feedKept: Record<FeedTab, Wave[]> = { foryou: [], following: [], friends: [] };
 /** The wave each tab was left on, so going back to it carries on from there. */
 export const feedAt: Record<FeedTab, number> = { foryou: 0, following: 0, friends: 0 };
+// Tabs already brought up to date since the app opened.
+const freshTabs = new Set<string>();
+export const tabIsFresh = (tab: FeedTab, token: string | null) => freshTabs.has((token || '') + tab);
+const feedWatchers = new Set<(tab: FeedTab) => void>();
+/** Told when a tab's list changes behind the screen. */
+export const onFeedKept = (f: (tab: FeedTab) => void) => { feedWatchers.add(f); return () => { feedWatchers.delete(f); }; };
+/** The three tabs as they were left, straight from the phone (nothing is fetched). */
+let filledFor: string | null | undefined;
+export function fillFeeds(token: string | null) {
+  if (filledFor === token) return;
+  // Another account: its own lists, not the last one's.
+  if (filledFor !== undefined) for (const tab of ['foryou', 'following', 'friends'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; }
+  filledFor = token; lastToken = token;
+  for (const tab of ['foryou', 'following', 'friends'] as FeedTab[]) if (!feedKept[tab].length) { const old = keptList(token, tab); if (old.length) { feedKept[tab] = old; remember(old); } }
+}
+/** Puts the server's list in a tab. While you're watching, the wave on screen stays where it is and the
+ *  new ones come after it (no jump); otherwise the new list simply takes over. */
+export function takeFeed(tab: FeedTab, waves: Wave[], token: string | null, quiet: boolean) {
+  const had = feedKept[tab];
+  if (quiet && had.length) {
+    const upTo = had.slice(0, (feedAt[tab] || 0) + 1);
+    const latest = new Map(waves.map((w) => [w.id, w]));
+    const have = new Set(upTo.map((w) => w.id));
+    feedKept[tab] = [...upTo.map((w) => latest.get(w.id) || w), ...waves.filter((w) => !have.has(w.id))];
+  } else { feedKept[tab] = waves; feedAt[tab] = 0; }
+  freshTabs.add((token || '') + tab);
+  keepList(token, tab, quiet ? waves : feedKept[tab]);
+  feedWatchers.forEach((f) => f(tab));
+}
+const prefetchPictures = (list: Wave[]) => { try { require('expo-image').Image.prefetch(list.slice(0, 5).flatMap((w) => [w.poster || (w.kind === 'photo' ? w.video : ''), w.author?.avatar]).filter(Boolean)).catch?.(() => {}); } catch { /* fine */ } };
 export async function primeFeed(token: string | null) {
-  if (feedKept.foryou.length) return;
-  const old = peek<{ waves: Wave[] }>('/api/app/w/feed?tab=foryou', token);
-  if (old?.waves?.length) feedKept.foryou = old.waves;
-  try {
-    const r = await feed('foryou', token);
-    if (r.waves.length) feedKept.foryou = r.waves;
-    const { Image } = require('expo-image');
-    Image.prefetch(r.waves.slice(0, 4).map((w) => w.poster || (w.kind === 'photo' ? w.video : '')).filter(Boolean)).catch?.(() => {});
-  } catch { /* the tab tries again */ }
+  fillFeeds(token);
+  prefetchPictures(feedKept.foryou);
+  if (!tabIsFresh('foryou', token)) {
+    try {
+      const r = await feed('foryou', token);
+      if (token !== filledFor) return;
+      if (r.waves.length && !tabIsFresh('foryou', token)) { takeFeed('foryou', r.waves, token, true); prefetchPictures(r.waves); }
+    } catch { /* the tab tries again */ }
+  }
+  // The two beside it, so a swipe finds them ready.
+  if (token) for (const tab of ['following', 'friends'] as FeedTab[]) {
+    if (tabIsFresh(tab, token)) continue;
+    try { const r = await feed(tab, token); if (token === filledFor && !tabIsFresh(tab, token)) { takeFeed(tab, r.waves, token, true); prefetchPictures(r.waves.slice(0, 2)); } } catch { /* later */ }
+  }
 }
 
 // How the feed is watched, chosen in the share sheet like TikTok: playback speed, and Clear display

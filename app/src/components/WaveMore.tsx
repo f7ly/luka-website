@@ -4,6 +4,7 @@
 // speed and Clear display; on your own wave edit, privacy, pin to your profile and delete.
 // Drag it down to close.
 import * as Clipboard from 'expo-clipboard';
+import { dropWave } from '../lib/wavesDb';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, Share, Switch, View } from 'react-native';
@@ -101,7 +102,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
       ['repeat-outline', wave.reposted ? t('removeRepost') : t('repostWave'), need(() => { const on = !wave.reposted; patchWave(wave.id, { reposted: on }); toggle(wave.id, 'repost', on, account.token); close(); })],
       [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
       ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
-      ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); close(); onRemoved?.(wave.id); })],
+      ['heart-dislike-outline', t('notInterested'), need(() => { toggle(wave.id, 'not-interested', true, account.token); dropWave(wave.id); close(); onRemoved?.(wave.id); })],
     ] as [any, string, () => void][]),
     ...(wave.kind !== 'photo' ? [['speedometer-outline', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
     ['play-skip-forward-outline', viewing.auto ? t('autoScrollOff') : t('autoScroll'), () => { setViewing({ auto: !viewing.auto }); close(); }],
@@ -109,7 +110,7 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
     ...(wave.mine ? [
       ['trash-outline', t('deleteWave'), () => {
         Alert.alert(t('deleteWave'), t('deleteWaveConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
-          api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); close(); onRemoved?.(wave.id);
+          api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); dropWave(wave.id); close(); onRemoved?.(wave.id);
         } }]);
       }, '#fe2c55'],
     ] as [any, string, () => void, string][] : [

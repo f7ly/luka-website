@@ -18,6 +18,7 @@ import { CollectionGrid } from '../components/Collections';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
+import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
@@ -36,6 +37,13 @@ type Profile = {
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
 };
+/** Never opened before: their name, face and the waves the phone has, until the server's answer comes
+ *  (numbers show as a dash meanwhile). */
+function sketch(kind: 'artist' | 'person', id: number, token: string | null): Profile | null {
+  const waves = wavesBy(token, kind, id);
+  if (!waves.length) return null;
+  return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
+}
 type Tab = 'waves' | 'private' | 'reposts' | 'saved' | 'liked';
 
 export default function WaveProfile() {
@@ -47,7 +55,7 @@ export default function WaveProfile() {
   const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
-  const [data, setData] = useState<Profile | null>(peek<Profile>(path, account.token) || null);
+  const [data, setData] = useState<Profile | null>(() => peek<Profile>(path, account.token) || sketch(which, Number(id), account.token));
   const [tab, setTab] = useState<Tab>('waves');
   const [busy, setBusy] = useState(false);
   const [sort, setSort] = useState<'latest' | 'popular' | 'oldest'>('latest');
@@ -77,7 +85,7 @@ export default function WaveProfile() {
     if (!data || !a) return;
     if (!account.token) { router.push('/account'); return; }
     const was = following;
-    if (was !== on && !data.private) setData({ ...data, stats: { ...data.stats, followers: Math.max(0, data.stats.followers + (on ? 1 : -1)) } });
+    if (was !== on && !data.private && data.stats.followers >= 0) setData({ ...data, stats: { ...data.stats, followers: Math.max(0, data.stats.followers + (on ? 1 : -1)) } });
     try {
       let sent = false;
       if (a.artistId) { if (account.isFollowing(a.artistId) !== on) sent = await account.toggleFollow(a.artistId); else if (!on) await api(`/api/app/follows/${a.artistId}`, { method: 'DELETE', token: account.token }); if (sent) noteAsked(a.id, true); }
@@ -99,7 +107,7 @@ export default function WaveProfile() {
   // Someone else's profile, like TikTok's "…": share, block (or unblock) and report.
   const block = (on: boolean) => {
     if (!a?.id || !account.token) { router.push('/account'); return; }
-    const go = () => { api(`/api/app/s/messages/${a.id}/block`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(load).catch(() => toast(t('somethingWrong'))); };
+    const go = () => { api(`/api/app/s/messages/${a.id}/block`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { if (on) dropWavesBy(which, Number(id)); return load(); }).catch(() => toast(t('somethingWrong'))); };
     if (!on) { go(); return; }
     setMenu({ title: t('blockConfirmName').replace('{name}', a.name) + '\n' + t('blockHint'), items: [{ icon: 'ban-outline', label: t('blockWord'), danger: true, onPress: go }] });
   };
@@ -115,7 +123,7 @@ export default function WaveProfile() {
   ] });
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
-      <T weight="bold" size={19}>{short(n)}</T>
+      <T weight="bold" size={19}>{n < 0 ? "–" : short(n)}</T>
       <T muted size={14}>{label}</T>
     </Press>
   );
@@ -192,7 +200,7 @@ export default function WaveProfile() {
             <View style={{ flexDirection: dir, gap: 26, marginTop: 14 }}>
               {stat(data?.stats.following || 0, t('followingTab'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'following', waves: '1', name: a.name } }) : undefined)}
               {stat(data?.stats.followers || 0, t('followers'), a && a.id ? () => router.push({ pathname: '/people-list', params: { id: String(a.id), kind: 'followers', waves: '1', name: a.name } }) : undefined)}
-              {stat(data?.stats.likes || 0, t('likesWord'), () => toast(t('totalLikesOf', { name: a?.name || '', n: (data?.stats.likes || 0).toLocaleString('en-US') })))}
+              {stat(data?.stats.likes || 0, t('likesWord'), () => toast(t('totalLikesOf', { name: a?.name || '', n: Math.max(0, data?.stats.likes || 0).toLocaleString('en-US') })))}
             </View>
           </View>
           <View>
