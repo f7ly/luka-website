@@ -1,20 +1,22 @@
-// Search in Waves, like TikTok's: before typing, Discover (trending hashtags with their waves, and
-// the top waves this week); while typing, tabs for Top, Accounts, Sounds, Hashtags and Waves.
+// Search in Waves, like TikTok's: before typing, Discover (trending hashtags with their waves, then
+// Explore: popular waves that go on as you scroll); while typing, tabs for Top, Accounts, Sounds, Hashtags and Waves.
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import AsyncStorage from '../lib/storage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
+import { FollowButton } from '../components/SuggestedPeople';
+import { RowScroll } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
 
-type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
+type Person = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following?: boolean };
 type Found = { people: Person[]; tags: { tag: string; count: number }[]; waves: Wave[] };
 type Discover = { tags: { tag: string; count: number; waves: Wave[] }[]; top: Wave[] };
 const HISTORY = 'luka.waveSearches';
@@ -43,6 +45,22 @@ export default function WaveSearch() {
     const timer = setTimeout(() => { api<Found>(`/api/app/w/search?q=${encodeURIComponent(n)}`, { token: account.token }).then(setFound).catch(() => {}); }, 200);
     return () => clearTimeout(timer);
   }, [q, account.token]);
+  // Explore: a page at a time as you near the end.
+  const [explore, setExplore] = useState<Wave[]>(peek<{ waves: Wave[] }>('/api/app/w/explore?page=0', account.token)?.waves || []);
+  const pageAt = useRef(0); const moreLeft = useRef(true); const asking = useRef(false);
+  const loadExplore = async (page: number) => {
+    if (asking.current || (page && !moreLeft.current)) return;
+    asking.current = true;
+    try {
+      const r = await api<{ waves: Wave[]; more: boolean }>(`/api/app/w/explore?page=${page}`, { token: account.token });
+      pageAt.current = page; moreLeft.current = r.more;
+      setExplore((l) => { if (!page) return r.waves; const have = new Set(l.map((w) => w.id)); return [...l, ...r.waves.filter((w) => !have.has(w.id))]; });
+    } catch { /* the next scroll tries again */ }
+    asking.current = false;
+  };
+  useEffect(() => { loadExplore(0); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nearEnd = (e: any) => { const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) loadExplore(pageAt.current + 1); };
+  const nothing = Boolean(found && q.trim() && !found.people.length && !found.tags.length && !found.waves.length);
   const sounds = useMemo(() => {
     const n = q.trim().toLowerCase();
     if (!n) return [];
@@ -57,6 +75,7 @@ export default function WaveSearch() {
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} owner={p.owner} /> : null}</View>
         {p.username ? <T muted size={13}>@{p.username}</T> : null}
       </View>
+      <FollowButton person={p} />
     </Press>
   );
   const soundRow = (x: any) => (
@@ -85,13 +104,13 @@ export default function WaveSearch() {
       </View>
       {q.trim() ? (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 8, borderBottomWidth: 0.5, borderBottomColor: colors.line }} contentContainerStyle={{ paddingHorizontal: 12, gap: 20, flexDirection: dir }}>
+          <RowScroll style={{ flexGrow: 0, marginTop: 8, borderBottomWidth: 0.5, borderBottomColor: colors.line }} contentContainerStyle={{ paddingHorizontal: 12, gap: 20, flexDirection: dir }}>
             {tabs.map(([k, label]) => (
               <Press key={k} onPress={() => setTab(k)} style={{ paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}>
                 <T weight="bold" size={15} muted={tab !== k}>{label}</T>
               </Press>
             ))}
-          </ScrollView>
+          </RowScroll>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
             <View style={{ paddingHorizontal: 16 }}>
               {tab === 'top' ? <>
@@ -103,11 +122,12 @@ export default function WaveSearch() {
               {tab === 'sounds' ? sounds.map(soundRow) : null}
               {tab === 'tags' ? (found?.tags || []).map(tagRow) : null}
             </View>
+            {nothing && !sounds.length ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
             {(tab === 'top' || tab === 'waves') && found?.waves.length ? <View style={{ marginTop: 10 }}><WaveTiles waves={found.waves} list="" width={width} /></View> : null}
           </ScrollView>
         </>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={nearEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
           {history.length ? (
             <View style={{ paddingHorizontal: 16 }}>
               {history.map((h) => (
@@ -127,22 +147,22 @@ export default function WaveSearch() {
                 <View style={{ flex: 1 }}><T weight="bold" size={15}>{g.tag}</T><T muted size={12}>{t('trending')}</T></View>
                 <T muted size={12}>{short(g.count)} ›</T>
               </Press>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 4, flexDirection: dir }}>
+              <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 4, flexDirection: dir }}>
                 {g.waves.map((w) => (
                   <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: `tag:${g.tag}` } })} style={{ width: 110, height: 150, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised }}>
                     {w.poster ? <Image source={{ uri: w.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
                   </Press>
                 ))}
-              </ScrollView>
+              </RowScroll>
             </View>
           ))}
-          {discover?.top.length ? (
+          {explore.length ? (
             <View style={{ gap: 10 }}>
-              <T weight="bold" size={18} style={{ paddingHorizontal: 16 }}>{t('topThisWeek')}</T>
-              <WaveTiles waves={discover.top} list="" width={width} />
+              <T weight="bold" size={18} style={{ paddingHorizontal: 16 }}>{t('exploreWord')}</T>
+              <WaveTiles waves={explore} list="" width={width} />
             </View>
           ) : null}
-          {discover && !discover.tags.length && !discover.top.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
+          {discover && !discover.tags.length && !explore.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
         </ScrollView>
       )}
     </View>

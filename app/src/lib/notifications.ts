@@ -29,7 +29,7 @@ export function alertKind(a: Alert): AlertKind {
   if (link.startsWith('/chat')) return 'messages';
   if (a.title === 'You were mentioned') return 'mentions';
   if (/👤/.test(a.body)) return 'followers';
-  if (link.startsWith('/wave?') && /❤️/.test(a.body)) return 'likes';
+  if (link.startsWith('/wave?') && /❤️|🔁/.test(a.body)) return 'likes';
   if (link.startsWith('/wave?') && /comment|reply/i.test(a.title)) return 'comments';
   if (link) return 'yours';
   return 'releases';

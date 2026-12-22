@@ -1,6 +1,8 @@
 // Sheets shared by the wave post and edit screens: a bottom sheet, and the place picker.
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
@@ -68,5 +70,89 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
         </Press>
       ))}
     </>
+  );
+}
+
+export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
+/** A menu from the bottom in the app's own look (in place of the phone's alert): slides up, follows the
+ *  finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
+export function MenuSheet({ open, onClose, title, items, inside }: { open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean }) {
+  const { colors, rtl, t } = useSettings();
+  const insets = useSafeAreaInsets();
+  const [shown, setShown] = useState(open);
+  const kept = useRef(items); if (open) kept.current = items;
+  const y = useSharedValue(600);
+  const height = useSharedValue(400);
+  const then = useRef<(() => void) | null>(null);
+  const gone = () => { setShown(false); const f = then.current; then.current = null; f?.(); };
+  useEffect(() => {
+    if (open) { setShown(true); y.value = 600; y.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }); }
+    else if (shown) y.value = withTiming(600, { duration: 200, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(gone)(); });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => onClose();
+  const drag = Gesture.Pan().activeOffsetY(8)
+    .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
+    .onEnd((e) => { if (e.translationY > height.value * 0.3 || e.velocityY > 800) runOnJS(close)(); else y.value = withTiming(0, { duration: 180 }); });
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 400], [1, 0], Extrapolation.CLAMP) }));
+  if (!shown) return null;
+  const body = (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 60 }}>
+      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
+      <GestureDetector gesture={drag}>
+        <Animated.View onLayout={(e) => { height.value = e.nativeEvent.layout.height; }} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8, paddingBottom: insets.bottom + 8 }, sheet]}>
+          <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 6 }} />
+          {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
+          {kept.current.map((x) => (
+            <Press key={x.label} scaleTo={0.98} onPress={() => { then.current = x.onPress; onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
+              {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? '#fe2c55' : colors.text} /> : null}
+              <View style={{ flex: 1, gap: 1 }}>
+                <T weight="medium" size={16} style={{ color: x.danger ? '#fe2c55' : colors.text }}>{x.label}</T>
+                {x.hint ? <T muted size={12}>{x.hint}</T> : null}
+              </View>
+              {x.on ? <Icon name="checkmark" size={20} color="#fe2c55" /> : null}
+            </Press>
+          ))}
+          <Press onPress={close} style={{ marginTop: 6, marginHorizontal: 16, height: 46, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold">{t('cancel')}</T></Press>
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+  return inside ? body : <Modal visible transparent animationType="none" onRequestClose={close}><GestureHandlerRootView style={{ flex: 1 }}>{body}</GestureHandlerRootView></Modal>;
+}
+
+/** The report reasons, for a menu. */
+export const reportReasons = (t: (k: any) => string, send: (reason: string) => void): MenuItem[] => ([['spam', 'reportSpam'], ['abuse', 'reportAbuse'], ['nudity', 'reportNudity'], ['violence', 'reportViolence'], ['rights', 'reportRights'], ['other', 'reportOther']] as const).map(([k, label]) => ({ label: t(label), onPress: () => send(k) }));
+
+/** A short word that shows for a moment and goes by itself (Copied, Reported), in place of an alert. */
+const hosts: ((text: string) => void)[] = [];
+export const toast = (text: string) => hosts[hosts.length - 1]?.(text);
+export function ToastHost() {
+  const insets = useSafeAreaInsets();
+  const [text, setText] = useState('');
+  const o = useSharedValue(0);
+  const timer = useRef<any>(null);
+  useEffect(() => {
+    const say = (s: string) => { setText(s); o.value = withTiming(1, { duration: 160 }); clearTimeout(timer.current); timer.current = setTimeout(() => { o.value = withTiming(0, { duration: 260 }); }, 1700); };
+    // The newest one on screen speaks (a sheet's own, over the page's).
+    hosts.push(say);
+    return () => { const i = hosts.indexOf(say); if (i >= 0) hosts.splice(i, 1); clearTimeout(timer.current); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: (1 - o.value) * -10 }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: insets.top + 54, left: 30, right: 30, alignItems: 'center', zIndex: 999 }, style]}>
+      {text ? <View style={{ paddingHorizontal: 18, paddingVertical: 11, borderRadius: 22, backgroundColor: 'rgba(40,40,42,0.96)' }}><T weight="bold" size={14} style={{ color: '#fff', textAlign: 'center' }}>{text}</T></View> : null}
+    </Animated.View>
+  );
+}
+
+/** A row that scrolls sideways and starts where reading starts: in Arabic, at the right end. */
+export function RowScroll({ children, ...rest }: ComponentProps<typeof ScrollView>) {
+  const { rtl } = useSettings();
+  const ref = useRef<any>(null);
+  const placed = useRef(false);
+  return (
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} {...rest}
+      onContentSizeChange={(w) => { if (rtl && w && !placed.current) { ref.current?.scrollToEnd({ animated: false }); setTimeout(() => { placed.current = true; }, 400); } }}>{children}</ScrollView>
   );
 }

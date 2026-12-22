@@ -27,6 +27,7 @@ import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
+import { ToastHost } from '../components/WaveSheets';
 import { primeFeed } from '../lib/waves';
 import { startConfig } from '../lib/config';
 import { BirthdayGate } from '../components/BirthdayGate';
@@ -189,6 +190,7 @@ export default function RootLayout() {
                   <TrackMenuProvider>
                     {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
                     <ShareSheetHost />
+                    <ToastHost />
                     <DownloadsSync />
                     <SwitchOverlay />
                     <AppLock />

@@ -7,10 +7,10 @@ import { useWindowDimensions, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
-import { listOf, short, type Wave } from '../lib/waves';
+import { handWaves, listOf, short, type Wave } from '../lib/waves';
 import { Icon, Press, T } from './ui';
 
-export function WaveTiles({ waves, list, width, columns = 3 }: { waves: Wave[]; list: string; width: number; columns?: number }) {
+export function WaveTiles({ waves, list, width, columns = 3, open }: { waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
   const { colors, t } = useSettings();
   const pinned = t('pinnedWord');
   const gap = 2;
@@ -18,8 +18,9 @@ export function WaveTiles({ waves, list, width, columns = 3 }: { waves: Wave[]; 
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {waves.map((x) => (
-        <Press key={x.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(x.id), list } })} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
+        <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
           {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
+          {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 6, top: 6 }}><Icon name="images" size={15} color="#fff" /></View> : null}
           {/* Pinned to the top of the profile, like TikTok. */}
           {x.pinned ? (
             <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: '#fe2c55', justifyContent: 'center' }}>

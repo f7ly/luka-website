@@ -9,15 +9,19 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Alert, Keyboard, Modal, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
+import { startWave } from '../lib/waveDraft';
 import { RichText } from './RichText';
+import { MenuSheet, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
 type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; width: number; height: number; seconds: number };
@@ -28,7 +32,12 @@ type C = {
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
 
-export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onClose: () => void }) {
+export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }: {
+  wave: Wave | null; onClose: () => void;
+  /** How much of the screen it takes. */ part?: number;
+  /** Follows it up and down (0 closed, 1 open), for the wave behind to shrink with it. */ calm?: SharedValue<number>;
+  /** Shown first and lit up for a moment (opened from a notification). */ focus?: number;
+}) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
@@ -49,8 +58,14 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) setShownCount((n) => ((list?.length || 0) > n ? n + 25 : n));
   };
   const [kb, setKb] = useState(0);
+  // The keyboard's own height, moving with it (the box to write rides on top of it, no jump).
+  const kbY = useSharedValue(0);
+  const rides = useAnimatedStyle(() => ({ transform: [{ translateY: -kbY.value }] }));
+  const [menuFor, setMenuFor] = useState<{ title?: string; items: MenuItem[] } | null>(null);
+  const lit = useSharedValue(0);
+  const litStyle = useAnimatedStyle(() => ({ opacity: lit.value }));
   const input = useRef<any>(null);
-  const sheetH = Math.round(height * 0.7);
+  const sheetH = Math.round(height * part);
   const y = useSharedValue(sheetH);
   const [shown, setShown] = useState(false);
   const [attach, setAttach] = useState<{ uri: string; width: number; height: number } | null>(null);
@@ -90,24 +105,47 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeRef = useRef(close);
   closeRef.current = close;
-  const drag = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderMove: (_, g) => { y.value = Math.max(0, g.dy); },
-    onPanResponderRelease: (_, g) => { if (g.dy > 110 || g.vy > 0.9) closeRef.current(); else y.value = withTiming(0, { duration: 200 }); },
-  })).current;
+  const shut = () => closeRef.current();
+  const listY = useSharedValue(0);
+  const from = useSharedValue(0); const moving = useSharedValue(false);
+  const onList = useAnimatedScrollHandler((e) => { listY.value = e.contentOffset.y; });
+  const listGesture = Gesture.Native();
+  const letGo = (dy: number, v: number) => { 'worklet'; if (dy > 110 || v > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) }); };
+  // The top bar moves the sheet; so does the list once it's at its top and you keep pulling down.
+  const drag = Gesture.Pan().activeOffsetY([-6, 6])
+    .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
+    .onEnd((e) => { letGo(e.translationY, e.velocityY); });
+  const pullList = Gesture.Pan().activeOffsetY([-8, 8]).failOffsetX([-20, 20]).simultaneousWithExternalGesture(listGesture)
+    .onStart(() => { moving.value = false; })
+    .onUpdate((e) => {
+      if (!moving.value) { if (listY.value > 0.5 || e.translationY <= 0) return; moving.value = true; from.value = e.translationY; }
+      y.value = Math.max(0, e.translationY - from.value);
+    })
+    .onEnd((e) => { if (moving.value) letGo(y.value, e.velocityY); moving.value = false; });
+  useAnimatedReaction(() => 1 - y.value / sheetH, (v) => { if (calm) calm.value = Math.max(0, Math.min(1, v)); }, [sheetH]);
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKb(e.endCoordinates.height));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(0));
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { setKb(e.endCoordinates.height); kbY.value = withTiming(e.endCoordinates.height, { duration: e.duration || 250, easing: Easing.bezier(0.2, 0.7, 0.3, 1) }); });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { setKb(0); kbY.value = withTiming(0, { duration: e?.duration || 220, easing: Easing.bezier(0.2, 0.7, 0.3, 1) }); });
     return () => { show.remove(); hide.remove(); };
   }, []);
   useEffect(() => {
     if (!opened) return;
     setOpen({});
     setList(peek<{ comments: C[] }>(path, account.token)?.comments || null);
-    api<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, { token: account.token }).then((r) => { setList(r.comments || []); setMaker(r.creator || null); }).catch(() => setList((l) => l || []));
+    api<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, { token: account.token }).then((r) => {
+      let got = r.comments || [];
+      // Opened for one comment: its thread comes first, with its replies open, lit up for a moment.
+      const at = focus ? got.findIndex((c) => c.id === focus || (c.replies || []).some((x) => x.id === focus)) : -1;
+      if (at >= 0) {
+        const thread = got[at];
+        got = [thread, ...got.slice(0, at), ...got.slice(at + 1)];
+        if (thread.id !== focus) setOpen((o) => ({ ...o, [thread.id]: true }));
+        lit.value = withSequence(withTiming(0.16, { duration: 300 }), withTiming(0.16, { duration: 1600 }), withTiming(0, { duration: 700 }));
+      }
+      setList(got); setMaker(r.creator || null);
+    }).catch(() => setList((l) => l || []));
   }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
@@ -141,7 +179,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     setPanel(false);
     const next = [st, ...recent.filter((x) => x.path !== st.path)].slice(0, 12);
     setRecent(next); AsyncStorage.setItem(RECENT, JSON.stringify(next)).catch(() => {});
-    try { await post(draft.trim(), { kind: 'sticker', path: st.path, width: st.width, height: st.height }); setDraft(''); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    try { await post(draft.trim(), { kind: 'sticker', path: st.path, width: st.width, height: st.height }); setDraft(''); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
   };
   const addSticker = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 } as any);
@@ -155,7 +193,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
       const slot = await upload(file.uri, isGif ? 'gif' : 'png', isGif ? 'image/gif' : 'image/png');
       await api('/api/app/w/stickers', { method: 'POST', body: { path: slot.path, width: file.width, height: file.height }, token: account.token });
       loadStickers();
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
   };
   const pickPhoto = async () => {
@@ -174,13 +212,13 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     if (!account.token) { close(); router.push('/account'); return; }
     try {
       const ok = await requestRecordingPermissionsAsync();
-      if (!ok.granted) { Alert.alert(t('micAccess')); return; }
+      if (!ok.granted) { toast(t('micAccess')); return; }
       try { voice.pause(); } catch { /* gone */ }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
       Keyboard.dismiss(); setPanel(false); setRecSec(0); setRec(Date.now());
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
   };
   const endVoice = async (keep: boolean) => {
     const seconds = rec ? (Date.now() - rec) / 1000 : 0;
@@ -192,7 +230,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
     try {
       const slot = await upload(recorder.uri, 'm4a', 'audio/mp4');
       await post('', { kind: 'voice', path: slot.path, seconds: Math.min(60, seconds) });
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setBusy(false);
   };
   useEffect(() => { if (rec !== null && recSec >= 60) endVoice(true); }, [recSec]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -211,13 +249,13 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
       const photo = attach;
       setBusy(true); setAttach(null); setDraft('');
       try { const slot = await upload(photo.uri, 'jpg', 'image/jpeg'); await post(body, { kind: 'image', path: slot.path, width: photo.width, height: photo.height }); }
-      catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setAttach(photo); setDraft(body); }
+      catch (problem: any) { toast(problem?.message || t('somethingWrong')); setAttach(photo); setDraft(body); }
       setBusy(false);
       return;
     }
     if (!body) return;
     setDraft('');
-    try { await post(body, null); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); setDraft(body); }
+    try { await post(body, null); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); setDraft(body); }
   };
   const like = (c: C) => {
     if (!account.token) { close(); router.push('/account'); return; }
@@ -235,34 +273,41 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   };
   const menu = (c: C) => {
     if (!wave) return;
-    const items: any[] = [];
+    const items: MenuItem[] = [{ icon: 'arrow-undo-outline', label: t('reply'), onPress: () => startReply(c) }];
+    // Your wave: answer this comment with a wave of its own (the comment shows on it), like TikTok.
+    if (wave.mine && !c.mine && c.body) items.push({ icon: 'videocam-outline', label: t('replyWithWave'), onPress: () => { close(); setTimeout(() => startWave(router.push, { replyTo: String(c.id), replyName: c.person.name, replyText: c.body.slice(0, 150), replyAvatar: c.person.avatar || '' }), 280); } });
+    if (c.body) items.push({ icon: 'copy-outline', label: t('copy'), onPress: () => { Clipboard.setStringAsync(c.body).catch(() => {}); toast(t('copied')); } });
     if (c.media && (c.media.kind === 'sticker' || c.media.kind === 'image') && c.media.path && account.token) {
-      items.push({ text: t('addToStickers'), onPress: () => { api('/api/app/w/stickers', { method: 'POST', body: { path: c.media!.path, width: c.media!.width, height: c.media!.height }, token: account.token }).then(() => { setStickers(null); Alert.alert(t('addedToStickers')); }).catch(() => {}); } });
+      items.push({ icon: 'happy-outline', label: t('addToStickers'), onPress: () => { api('/api/app/w/stickers', { method: 'POST', body: { path: c.media!.path, width: c.media!.width, height: c.media!.height }, token: account.token }).then(() => { setStickers(null); toast(t('addedToStickers')); }).catch(() => {}); } });
     }
-    if (!c.mine && account.token) items.push({ text: t('reportComment'), onPress: () => { api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason: 'other' }, token: account.token }).catch(() => {}); setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) }))); Alert.alert(t('reportSent')); } });
     // The wave's maker pins one comment to the top, like TikTok.
-    if (wave.mine && !c.parentId) items.push({ text: c.pinned ? t('unpinWave') : t('pinWave'), onPress: () => {
+    if (wave.mine && !c.parentId) items.push({ icon: 'pin-outline', label: c.pinned ? t('unpinWave') : t('pinWave'), onPress: () => {
       const on = !c.pinned;
       api(`/api/app/w/comments/${c.id}/pin`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
       setList((l) => { const next = (l || []).map((x) => ({ ...x, pinned: x.id === c.id ? on : false })); return on ? [...next.filter((x) => x.id === c.id), ...next.filter((x) => x.id !== c.id)] : next; });
     } });
-    if (c.mine || wave.mine) items.push({ text: t('delete'), style: 'destructive', onPress: () => remove(c) });
-    if (!items.length) return;
-    Alert.alert('', undefined, [...items, { text: t('cancel'), style: 'cancel' }]);
+    const hide = (test: (x: C) => boolean) => setList((l) => (l || []).filter((x) => !test(x)).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => !test(r)) })));
+    if (!c.mine && account.token) items.push({ icon: 'flag-outline', label: t('reportComment'), onPress: () => setMenuFor({ title: t('reportWhat'), items: reportReasons(t as any, (reason) => {
+      api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {});
+      hide((x) => x.id === c.id); toast(t('reportSent'));
+    }) }) });
+    if (wave.mine && !c.mine) items.push({ icon: 'ban-outline', label: t('blockName', { name: c.person.name }), onPress: () => { api(`/api/app/s/messages/${c.person.id}/block`, { method: 'POST', token: account.token }).catch(() => {}); hide((x) => x.person.id === c.person.id); } });
+    if (c.mine || wave.mine) items.push({ icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => remove(c) });
+    if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Medium).catch(() => {});
+    setMenuFor({ title: c.body ? `${c.person.name}: ${c.body}` : c.person.name, items });
   };
   const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
-    Alert.alert(t('deleteComment'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
-      const gone = 1 + (c.parentId ? 0 : (c.replies?.length || 0));
-      setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) })));
-      patchWave(wave.id, { comments: Math.max(0, (wave.comments || 0) - gone) });
-      api(`/api/app/w/comments/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {});
-    } }]);
+    const gone = 1 + (c.parentId ? 0 : (c.replies?.length || 0));
+    setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) })));
+    patchWave(wave.id, { comments: Math.max(0, (wave.comments || 0) - gone) });
+    api(`/api/app/w/comments/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {});
   };
   const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
 
   const row = (c: C, small = false) => (
     <Pressable key={c.id} onLongPress={() => menu(c)} delayLongPress={350} style={{ flexDirection: dir, gap: 10, paddingVertical: 7 }}>
+      {focus === c.id ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: -16, right: -16, backgroundColor: '#fe2c55' }, litStyle]} /> : null}
       <Press onPress={() => { close(); router.push({ pathname: '/wave-profile', params: (c.person as any).artistId ? { kind: 'artist', id: String((c.person as any).artistId) } : { kind: 'person', id: String(c.person.id) } }); }}>
         <Avatar name={c.person.name} uri={c.person.avatar || undefined} size={small ? 26 : 34} />
       </Press>
@@ -320,14 +365,18 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
   const [barH, setBarH] = useState(150);
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <Pressable style={{ flex: 1 }} onPress={close} />
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }, sheet]}>
-        <View {...drag.panHandlers} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
+        <GestureDetector gesture={drag}>
+        <View collapsable={false} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.faint, marginBottom: 10 }} />
           <T weight="bold" size={14}>{count === 1 ? t('oneComment') : short(count) + ' ' + t('commentsWord')}</T>
           <Press onPress={close} hitSlop={10} style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, top: 18 }}><Icon name="close" size={22} /></Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" onScroll={nearEnd} scrollEventThrottle={64} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
+        </GestureDetector>
+        <GestureDetector gesture={Gesture.Simultaneous(pullList, listGesture)}>
+        <Animated.ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
@@ -348,8 +397,9 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
               ) : null}
             </View>
           ))}
-        </ScrollView>
-        <View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: kb, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }}>
+        </Animated.ScrollView>
+        </GestureDetector>
+        <Animated.View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides]}>
           {people.length ? (
             <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
               {people.map((p) => (
@@ -433,7 +483,7 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
               </View>
             </ScrollView>
           ) : null}
-        </View>
+        </Animated.View>
       </Animated.View>
       {viewing ? (
         <Pressable onPress={() => setViewing(null)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
@@ -441,6 +491,9 @@ export function WaveComments({ wave: opened, onClose }: { wave: Wave | null; onC
           <View style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={28} color="#fff" /></View>
         </Pressable>
       ) : null}
+      <MenuSheet inside open={Boolean(menuFor)} onClose={() => setMenuFor(null)} title={menuFor?.title} items={menuFor?.items || []} />
+      <ToastHost />
+      </GestureHandlerRootView>
     </Modal>
   );
 }

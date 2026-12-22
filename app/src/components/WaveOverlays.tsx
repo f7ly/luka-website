@@ -3,6 +3,7 @@
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSettings } from '../lib/settings';
 import type { Overlay } from '../lib/waveDraft';
+import { Placed } from './StoryLayers';
 import { T } from './ui';
 
 export const OVERLAY_COLORS = ['#ffffff', '#000000', '#fe2c55', '#25f4ee', '#facd00', '#20d56b', '#3b82f6', '#a855f7', '#ff8a00', '#f472b6'];
@@ -56,9 +57,9 @@ export function WaveOverlays({ overlays, width: w, height: h }: { overlays?: Ove
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {overlays.map((o, i) => (
-        <View key={i} style={{ position: 'absolute', left: o.x * width - width * 0.42, top: o.y * height - 24, width: width * 0.84, alignItems: 'center' }}>
+        <Placed key={i} x={o.x} y={o.y} w={width} h={height} rotate={o.rotate}>
           <OverlayText o={scale === 1 ? o : { ...o, size: o.size * scale }} />
-        </View>
+        </Placed>
       ))}
     </View>
   );

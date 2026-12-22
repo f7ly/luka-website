@@ -10,10 +10,10 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
+import { handedWaves, listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
 
 export default function WaveScreen() {
-  const { id, list } = useLocalSearchParams<{ id?: string; list?: string }>();
+  const { id, list, comment } = useLocalSearchParams<{ id?: string; list?: string; /** Opens the comments at this one. */ comment?: string }>();
   const { t } = useSettings();
   const account = useAccount();
   const player = usePlayer();
@@ -21,7 +21,7 @@ export default function WaveScreen() {
   const { height } = useWindowDimensions();
   const [kind, key] = String(list || '').split(':');
   const path = kind === 'saved' ? '/api/app/w/saved' : kind === 'liked' ? '/api/app/w/liked' : kind === 'tag' ? `/api/app/w/tag/${encodeURIComponent(key || '')}` : kind && key ? `/api/app/w/${kind}/${Number(key)}` : '';
-  const known = path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : undefined;
+  const known = kind === 'hand' ? handedWaves(key || '') || undefined : path ? peek<{ waves: Wave[] }>(path, account.token)?.waves : undefined;
   const [waves, setWaves] = useState<Wave[] | null>(known || null);
   const [gone, setGone] = useState(false);
   const [focused, setFocused] = useState(true);
@@ -32,6 +32,8 @@ export default function WaveScreen() {
     return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
   }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    // Handed over by the grid it was opened from: already here.
+    if (kind === 'hand' && known) return;
     const go = kind === 'saved' ? savedWaves(account.token)
       : kind === 'liked' ? api<{ waves: Wave[] }>('/api/app/w/liked', { token: account.token })
       : kind === 'tag' ? api<{ waves: Wave[] }>(`/api/app/w/tag/${encodeURIComponent(key || '')}`, { token: account.token })
@@ -45,6 +47,7 @@ export default function WaveScreen() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {waves ? (
         <WaveFeed waves={waves} height={height} startIndex={start} focused={focused} bottomInset={insets.bottom}
+          openComment={Number(comment) || undefined}
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       ) : (

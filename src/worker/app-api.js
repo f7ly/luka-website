@@ -212,6 +212,20 @@ async function readRollout(db) {
 }
 const saveRollout = (db, value) => db.upsert('settings', [{ key: 'app_rollout', value: JSON.stringify(value) }], { onConflict: 'key', returning: false }).catch(() => {});
 
+// Following: a private account is asked first (like TikTok), and each new follower is told about once a day.
+const isPrivateAccount = async (db, id) => ((await db.select('app_wave_settings', 'select=private&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.private === true;
+async function tellFollower(db, to, from, who, asks = false) {
+  const said = ((who?.name || who?.username || 'Someone') + (asks ? ' 👤 asked to follow you' : ' 👤 started following you')).slice(0, 140);
+  const link = asks ? '/wave-requests' : '/wave-profile?kind=person&id=' + from;
+  const dup = ((await db.select('app_alerts', 'select=id&listener_id=eq.' + to + '&body=eq.' + encodeURIComponent(said) + '&created_at=gt.' + new Date(Date.now() - 864e5).toISOString() + '&limit=1').catch(() => [])) || []).length;
+  if (!dup) await db.insert('app_alerts', { title: 'LuKa Waves', body: said, listener_id: to, link }, { returning: false });
+}
+async function askToFollow(db, ctx, me, owner, artistId) {
+  await db.upsert('app_follow_requests', [{ requester_id: me, owner_id: owner, artist_id: artistId }], { onConflict: 'requester_id,owner_id', returning: false });
+  const who = ((await db.select('app_listeners', 'select=name,username&id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
+  later(ctx, tellFollower(db, owner, me, who, true));
+}
+
 export async function handleAppApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
@@ -1127,6 +1141,9 @@ export async function handleAppApi(request, env, url, ctx) {
           db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
           db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
         ]);
+        // Which of them the person looking already follows (for the button beside each).
+        const looker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        const mine = looker ? new Set(((await db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.followee_id))) : new Set();
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
         const page = new Map(pages.map((a) => [Number(a.account_id), a]));
         return ids.map((pid) => {
@@ -1134,8 +1151,8 @@ export async function handleAppApi(request, env, url, ctx) {
           if (!r) return null;
           const a = page.get(pid);
           return a
-            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
-            : { id: pid, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
+            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id), following: mine.has(pid) }
+            : { id: pid, following: mine.has(pid), name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
         }).filter(Boolean);
       };
       const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
@@ -1690,14 +1707,19 @@ export async function handleAppApi(request, env, url, ctx) {
         const blocked = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length > 0;
         if (blocked) return fail('You can\'t follow this account.', 403);
         const had = ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').catch(() => [])) || []).length > 0;
+        // A private account answers first: it gets a request, and following starts when it's accepted.
+        if (!had && (await isPrivateAccount(db, other))) { await askToFollow(db, ctx, me, other, null); return reply({ ok: true, requested: true }); }
         await db.upsert('app_people_follows', [{ follower_id: me, followee_id: other }], { onConflict: 'follower_id,followee_id', returning: false });
         // A new follower gets told (like TikTok), with a way to their profile.
         if (!had) {
           const who = ((await db.select('app_listeners', 'select=name,username&id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
-          later(ctx, db.insert('app_alerts', { title: 'LuKa Waves', body: ((who?.name || who?.username || 'Someone') + ' 👤 started following you').slice(0, 140), listener_id: other, link: '/wave-profile?kind=person&id=' + me }, { returning: false }));
+          later(ctx, tellFollower(db, other, me, who));
         }
       }
-      else await db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + other, { returning: false });
+      else await Promise.all([
+        db.remove('app_people_follows', 'follower_id=eq.' + me + '&followee_id=eq.' + other, { returning: false }),
+        db.remove('app_follow_requests', 'requester_id=eq.' + me + '&owner_id=eq.' + other, { returning: false }).catch(() => {}),
+      ]);
       return reply({ ok: true });
     }
     if (path === '/api/app/follows' && method === 'GET') {
@@ -1706,10 +1728,21 @@ export async function handleAppApi(request, env, url, ctx) {
     }
     const followMatch = path.match(/^\/api\/app\/follows\/(\d+)$/);
     if (followMatch && method === 'PUT') {
+      const page = ((await db.select('app_artists', 'select=id,account_id&id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || [])[0];
+      const owner = Number(page?.account_id) || 0;
+      const had = ((await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]) + '&limit=1').catch(() => [])) || []).length > 0;
+      if (owner && owner !== me && !had) {
+        const blocked = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + owner + '),and(blocker_id.eq.' + owner + ',blocked_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length > 0;
+        if (blocked) return fail('You can\'t follow this account.', 403);
+        if (await isPrivateAccount(db, owner)) { await askToFollow(db, ctx, me, owner, Number(followMatch[1])); return reply({ ok: true, requested: true }); }
+        const who = ((await db.select('app_listeners', 'select=name,username&id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
+        later(ctx, tellFollower(db, owner, me, who));
+      }
       await db.upsert('app_follows', { listener_id: me, artist_id: Number(followMatch[1]) }, { onConflict: 'listener_id,artist_id', returning: false });
       return reply({ ok: true });
     }
     if (followMatch && method === 'DELETE') {
+      await db.remove('app_follow_requests', 'requester_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]), { returning: false }).catch(() => {});
       await db.remove('app_follows', 'listener_id=eq.' + me + '&artist_id=eq.' + Number(followMatch[1]), { returning: false });
       return reply({ ok: true });
     }

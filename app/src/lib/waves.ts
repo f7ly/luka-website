@@ -1,6 +1,7 @@
 // LuKa Waves on the phone: the waves' shape, the calls to the server, and small helpers.
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
+import type { Overlay } from './waveDraft';
 
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean };
 export type Wave = {
@@ -12,8 +13,13 @@ export type Wave = {
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
-  overlays?: { text: string; x: number; y: number; color: string; style: 'plain' | 'box' | 'outline' | 'emoji'; size: number }[];
+  overlays?: Overlay[];
+  /** People you follow who reposted it. */
+  repostedBy?: { id: number; artistId?: number; name: string; avatar: string }[];
+  /** The comment it answers. */
+  replyTo?: { id: number; waveId: number; name: string; avatar: string; text: string } | null;
 };
+export type FeedTab = 'foryou' | 'following' | 'friends';
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
 
@@ -33,7 +39,11 @@ export function noteTaste(w: Wave | null | undefined, by: number) {
   for (const tg of w.tags || []) add(taste.tags, tg, by * 0.6);
 }
 const packed = (m: Map<string, number>, max: number) => [...m].filter(([, v]) => v).slice(-max).map(([k, v]) => `${k.replace(/[,:]/g, '')}:${v}`).join(',');
-export const feed = (tab: 'foryou' | 'following', token: string | null, opts: { skip?: number[]; before?: string } = {}) => {
+// The version of For You this phone is on (the server keeps each watch with it, to compare them).
+let feedVersion = '';
+/** Start over (Content preferences › Refresh your For You feed). */
+export function forgetTaste() { taste.people.clear(); taste.sounds.clear(); taste.tags.clear(); feedKept.foryou = []; feedAt.foryou = 0; }
+export const feed = (tab: FeedTab, token: string | null, opts: { skip?: number[]; before?: string } = {}) => {
   const q = new URLSearchParams({ tab });
   if (opts.skip?.length) q.set('skip', opts.skip.slice(-300).join(','));
   if (tab === 'foryou') {
@@ -42,7 +52,7 @@ export const feed = (tab: 'foryou' | 'following', token: string | null, opts: { 
     if (taste.tags.size) q.set('tags', packed(taste.tags, 30));
   }
   if (opts.before) q.set('before', opts.before);
-  return api<{ waves: Wave[]; signIn?: boolean }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); return r; });
+  return api<{ waves: Wave[]; signIn?: boolean; version?: string }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); if (r.version) feedVersion = r.version; return r; });
 };
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(`/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
@@ -56,7 +66,7 @@ export const saveSound = (trackId: number, on: boolean, token: string | null) =>
   api(`/api/app/w/sounds/${trackId}/save`, { method: on ? 'POST' : 'DELETE', token }).catch(() => {});
 export const reportView = (id: number, seconds: number, done: boolean, token: string | null) =>
   (noteTaste(known.get(id), done ? 1 : seconds < 2 ? -0.7 : seconds >= 5 ? 0.3 : 0),
-  api(`/api/app/w/waves/${id}/view`, { method: 'POST', body: { seconds: Math.round(seconds * 10) / 10, done }, token }).catch(() => {}));
+  api(`/api/app/w/waves/${id}/view`, { method: 'POST', body: { seconds: Math.round(seconds * 10) / 10, done, feed: feedVersion || undefined }, token }).catch(() => {}));
 export const reportShare = (id: number, token: string | null) => (noteTaste(known.get(id), 2), api(`/api/app/w/waves/${id}/share`, { method: 'POST', token }).catch(() => {}));
 
 /** 1234 → 1.2K, 2500000 → 2.5M. */
@@ -72,7 +82,21 @@ const changes = new Map<number, Partial<Wave>>();
 const watchers = new Set<() => void>();
 let version = 0;
 export function patchWave(id: number, patch: Partial<Wave>) { changes.set(id, { ...(changes.get(id) || {}), ...patch }); version++; watchers.forEach((f) => f()); }
-export const withChanges = (w: Wave): Wave => { const c = changes.get(w.id); return c ? { ...w, ...c } : w; };
+// The same wave with the same changes stays the same object, so only the wave that changed is drawn again.
+const merged = new WeakMap<Wave, { c: Partial<Wave>; w: Wave }>();
+export const withChanges = (w: Wave): Wave => {
+  const c = changes.get(w.id);
+  if (!c) return w;
+  const had = merged.get(w);
+  if (had && had.c === c) return had.w;
+  const next = { ...w, ...c };
+  merged.set(w, { c, w: next });
+  return next;
+};
+/** A grid hands its waves over when one is opened, so you can swipe on through the rest of it. */
+let handed: { key: string; waves: Wave[] } | null = null;
+export const handWaves = (waves: Wave[]) => { handed = { key: String(Date.now()), waves }; return handed.key; };
+export const handedWaves = (key: string) => (handed && handed.key === key ? handed.waves : null);
 export const subscribeWaves = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 export const wavesVersion = () => version;
 
@@ -92,7 +116,9 @@ export const stashedWave = (id: number) => { const w = stash.get(id); return w ?
 
 /** The Waves tab's lists, kept while the app runs; the first page starts loading at launch so the
  *  tab opens with waves already there (the last ones seen show at once after a restart). */
-export const feedKept: Record<'foryou' | 'following', Wave[]> = { foryou: [], following: [] };
+export const feedKept: Record<FeedTab, Wave[]> = { foryou: [], following: [], friends: [] };
+/** The wave each tab was left on, so going back to it carries on from there. */
+export const feedAt: Record<FeedTab, number> = { foryou: 0, following: 0, friends: 0 };
 export async function primeFeed(token: string | null) {
   if (feedKept.foryou.length) return;
   const old = peek<{ waves: Wave[] }>('/api/app/w/feed?tab=foryou', token);
@@ -107,8 +133,8 @@ export async function primeFeed(token: string | null) {
 
 // How the feed is watched, chosen in the share sheet like TikTok: playback speed, and Clear display
 // (just the wave, no buttons or text, until you turn it back).
-type Viewing = { speed: number; clear: boolean };
-let viewing: Viewing = { speed: 1, clear: false };
+type Viewing = { speed: number; clear: boolean; /** Moves on to the next wave when one ends. */ auto: boolean };
+let viewing: Viewing = { speed: 1, clear: false, auto: false };
 const viewWatchers = new Set<() => void>();
 export const setViewing = (patch: Partial<Viewing>) => { viewing = { ...viewing, ...patch }; viewWatchers.forEach((f) => f()); };
 export const useViewing = () => useSyncExternalStore((f) => { viewWatchers.add(f); return () => { viewWatchers.delete(f); }; }, () => viewing, () => viewing);
@@ -127,3 +153,13 @@ export async function downloadWave(w: Wave) {
   }
   return true;
 }
+
+// The dot on the bell: activity since you last looked, and people waiting to follow you.
+let badge = { activity: 0, requests: 0 };
+const badgeWatchers = new Set<() => void>();
+const setBadge = (next: typeof badge) => { badge = next; badgeWatchers.forEach((f) => f()); };
+export const useBadge = () => useSyncExternalStore((f) => { badgeWatchers.add(f); return () => { badgeWatchers.delete(f); }; }, () => badge, () => badge);
+export const loadBadge = (token: string | null) => { if (!token) { setBadge({ activity: 0, requests: 0 }); return; } api<typeof badge>('/api/app/w/badge', { token }).then((r) => setBadge({ activity: r.activity || 0, requests: r.requests || 0 })).catch(() => {}); };
+export const activitySeen = (token: string | null) => { setBadge({ ...badge, activity: 0 }); if (token) api('/api/app/w/activity/seen', { method: 'POST', token }).catch(() => {}); };
+
+export type Collection = { id: number; name: string; public: boolean; count: number; covers: string[]; has?: boolean };

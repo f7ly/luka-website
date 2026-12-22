@@ -14,12 +14,16 @@ export type Draft = {
   title: string; caption: string; location: string; visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean;
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
   edits?: { filter?: string; speed?: number; trimStart?: number; trimEnd?: number };
+  /** The comment this wave answers. */
+  replyTo?: { id: number; name: string; avatar: string; text: string } | null;
 };
 
 let pending: Media[] | null = null;
 let pendingDraft: Draft | null = null;
-/** The camera or gallery hands the chosen media to the editor. */
-export const handOver = (media: Media[]) => { pending = media; pendingDraft = null; };
+/** The camera or gallery hands the chosen media to the editor (with the camera's filter and speed). */
+let pendingEdits: Draft['edits'] | null = null;
+export const handOver = (media: Media[], edits: Draft['edits'] | null = null) => { pending = media; pendingDraft = null; pendingEdits = edits; };
+export const takeEdits = () => { const e = pendingEdits; pendingEdits = null; return e; };
 export const handOverDraft = (d: Draft) => { pendingDraft = d; pending = null; };
 export const takeHandOver = () => { const m = pending; pending = null; return m; };
 export const hasHandOver = () => Boolean(pending || pendingDraft);
