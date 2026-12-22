@@ -546,7 +546,7 @@
         if (/snapchat\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.other, 'bad')); return; }
         if (!/tiktok\.com/i.test(link)) { $('msgs').replaceChildren(msg(words.link, 'bad')); return; }
         busy = true; $('go').classList.add('busy');
-        const wait = msg('نجيب المقطع…', 'wait');
+        const wait = msg('نجيب أعلى جودة، ثواني…', 'wait');
         $('msgs').replaceChildren(wait); setStep(2);
         let j;
         try {

@@ -154,6 +154,36 @@ async function fromBackup(id, why) {
   };
 }
 
+// The second source's full-quality route. Its quick answer only has TikTok's thin copy since May 2025; this one takes a few
+// seconds: ask, then look once a second until it is ready. Public clips only, no account is ever sent.
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function fromFull(id, why, step = 1100) {
+  const api = 'https://www.tikwm.com/api/video/task/', headers = { 'user-agent': UA, accept: 'application/json' };
+  let task = '';
+  for (let i = 0; i < 2 && !task; i++) {
+    await pause(step); // it answers one request a second
+    const res = await fetch(api + 'submit', { method: 'POST', headers, body: new URLSearchParams({ web: '1', url: 'https://www.tiktok.com/@i/video/' + id }), signal: AbortSignal.timeout(8000) });
+    const j = await res.json().catch(() => null);
+    task = (j && j.code === 0 && j.data && j.data.task_id) || '';
+    if (!task) why.push('full submit ' + res.status + ' ' + ((j && j.msg) || ''));
+  }
+  for (let i = 0; i < 14 && task; i++) {
+    await pause(step);
+    const j = await fetch(api + 'result?task_id=' + encodeURIComponent(task), { headers, signal: AbortSignal.timeout(6000) }).then((x) => x.json()).catch(() => null);
+    const d = j && j.code === 0 && j.data;
+    if (!d) continue;
+    if (d.status === 3) { why.push('full: none'); return null; }
+    if (d.status !== 2) continue;
+    const u = d.detail && d.detail.play_url;
+    if (!u) { why.push('full: empty'); return null; }
+    const abs = u.startsWith('//') ? 'https:' + u : /^https?:/.test(u) ? u : 'https://www.tikwm.com' + u;
+    why.push('full ok ' + new URL(abs).hostname);
+    return { url: abs, alt: [abs], w: 0, h: 0, bitrate: 0, size: Number(d.detail.size) || 0, codec: '', name: 'full', cookie: '', referer: '' };
+  }
+  if (task) why.push('full: too slow');
+  return null;
+}
+
 // Real size, codec and picture size of a copy, from the start of the file itself. false = the link doesn't open.
 const HEAD = 786432;
 async function measure(c, seconds) {
@@ -213,14 +243,16 @@ export async function handleTikTok(request, env, url) {
   if (!id) return fail('link', 200, 'no id from ' + link.hostname);
   const why = [];
   // Both sources at once: TikTok's page lists the copies it plays, the second one often has a fuller file.
-  const [web, extra] = await Promise.all([
+  const [web, [extra, full]] = await Promise.all([
     fromWeb(id, why).catch((e) => { why.push('web error ' + (e && e.message)); return null; }),
-    fromBackup(id, why).catch((e) => { why.push('backup error ' + (e && e.message)); return null; })
+    fromBackup(id, why).catch((e) => { why.push('backup error ' + (e && e.message)); return null; }).then(async (x) => [x,
+      x && x.images.length ? null : await fromFull(id, why, env.DL_STEP).catch((e) => { why.push('full error ' + (e && e.message)); return null; })])
   ]);
   for (const c of [web, extra]) if (c) for (const x of c.copies) { x.cookie = c.cookie; x.referer = c.referer; }
   const has = (c) => c && (c.copies.length || c.images.length);
-  const clip = has(web) ? web : has(extra) ? extra : web || extra;
+  const clip = has(web) ? web : has(extra) ? extra : web || extra || (full && { id, desc: '', author: '', authorName: '', cover: '', seconds: 0, copies: [], images: [], music: null, cookie: '', referer: '' });
   if (clip === web && web && extra && !web.images.length) web.copies.push(...extra.copies);
+  if (full && clip && !clip.images.length) clip.copies.push(full);
   if (!clip || (!clip.copies.length && !clip.images.length)) return fail('notfound', 200, why.join(' | '));
 
   const top = await best(clip.copies, clip.seconds);
