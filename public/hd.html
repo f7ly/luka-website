@@ -103,14 +103,14 @@
     .detected { margin: 12px 0 0; text-align: center; color: var(--faint); font-size: 14px; }
     .detected b { color: var(--muted); }
 
-    .pick { position: relative; display: grid; place-items: center; gap: 6px; margin-top: 16px; min-height: 200px; padding: 20px; border-radius: 22px; text-align: center; cursor: pointer;
+    .pick { position: relative; display: grid; place-items: center; align-content: center; gap: 12px; margin-top: 16px; min-height: 200px; padding: 20px; border-radius: 22px; text-align: center; cursor: pointer;
       background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); transition: box-shadow .3s, background .3s, transform .5s var(--spring); }
     .pick:hover, .pick.over { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); background: rgba(255,255,255,.04); }
     .pick:active { transform: scale(.98); }
     .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
     .pick .ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #fff; color: #000; box-shadow: 0 12px 34px rgba(255,255,255,.2); }
     .pick .ic svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .pick b { margin-top: 6px; font-size: 20px; font-weight: 800; }
+    .pick b { margin-top: 0; font-size: 20px; font-weight: 800; }
     .pick small { color: var(--faint); font-size: 14px; }
 
     .compare { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; margin-top: 16px; }
