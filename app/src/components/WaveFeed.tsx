@@ -155,7 +155,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     if (l[a]?.id === id && a + 1 < l.length) listRef.current?.scrollToOffset({ offset: (a + 1) * h, animated: true });
   }, []);
   const renderItem = useCallback(({ item, index }: { item: Wave; index: number }) => (
-    <WavePage wave={item} width={width} height={height} active={focused && index === active} near={index >= active - 1 && index <= active + 2}
+    <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index >= active - 1 && index <= active + 2}
       bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
   ), [opened, width, height, focused, active, bottomInset, openComments, openMore, ended, calm]);
   // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
@@ -216,9 +216,9 @@ const searchFor = (w: Wave, song?: string) => {
   return String(tag || w.location || (w.title && w.title.length < 40 ? w.title : '') || song || '').replace(/_/g, ' ').slice(0, 40).trim();
 };
 
-const WavePage = memo(function WavePage({ wave, width, height, active, near, bottomInset, onComments, onMore, onEnded, calm, opened }: {
+const WavePage = memo(function WavePage({ here, wave, width, height, active, near, bottomInset, onComments, onMore, onEnded, calm, opened }: {
   opened?: boolean;
-  wave: Wave; width: number; height: number; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
+  wave: Wave; width: number; height: number; /** The one on screen, also while another page is over it: it's held there and carries on from the same moment. */ here: boolean; active: boolean; near: boolean; bottomInset: number; onComments: (w: Wave) => void; onMore: (w: Wave) => void; onEnded: (id: number) => void; calm: SharedValue<number>;
 }) {
   const { t, rtl, lang } = useSettings();
   const account = useAccount();
@@ -238,7 +238,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { if (!active) setPaused(false); }, [active]);
+  useEffect(() => { if (!here) setPaused(false); }, [here]);
   // Its numbers move by themselves while it's being watched.
   useEffect(() => {
     if (!active || wave.state) return;
@@ -359,9 +359,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused || !awake} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
+        <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
+        <WaveVideo wave={wave} track={track} active={here} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} />
       ) : null}
@@ -426,7 +426,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
         {wave.mine ? null : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
-        <LinesOrSong cover={heardSong?.cover} active={active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
+        <LinesOrSong cover={heardSong?.cover} active={here} hold={!active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
           onLines={() => { if (!wave.mine) openMoreAt('options'); more(); }} onSong={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
@@ -795,19 +795,17 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   );
 }
 
-/** In one place: the two lines (the rest of what can be done with it), and after 6 seconds the song's picture for 8.7, and so on. */
-function LinesOrSong({ cover, active, spinning, says, name, onLines, onSong }: { cover?: string; active: boolean; spinning: boolean; says: string; name: string; onLines: () => void; onSong: () => void }) {
+/** In one place: the two lines (the rest of what can be done with it), and after 6 seconds the song's picture for 12.5, and so on. */
+function LinesOrSong({ cover, active, hold, spinning, says, name, onLines, onSong }: { cover?: string; active: boolean; /** Another page is over it. */ hold: boolean; spinning: boolean; says: string; name: string; onLines: () => void; onSong: () => void }) {
   const [song, setSong] = useState(false);
   const look = useSharedValue(0);
-  // Opened the song from it: on the way back it's still there, turning.
-  const went = useRef(false);
-  useEffect(() => { if (!active && !went.current) setSong(false); }, [active, cover]);
+  // With another page over it (the song's own, say) it stays as it is, and turns on when you're back.
+  useEffect(() => { if (!active) setSong(false); }, [active, cover]);
   useEffect(() => {
-    if (!active || !cover) return;
-    went.current = false;
-    const id = setTimeout(() => setSong(!song), song ? 8700 : 6000);
+    if (!active || !cover || hold) return;
+    const id = setTimeout(() => setSong(!song), song ? 12500 : 6000);
     return () => clearTimeout(id);
-  }, [active, cover, song]);
+  }, [active, cover, song, hold]);
   useEffect(() => { look.value = withTiming(song ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [song]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useAnimatedStyle(() => ({ opacity: 1 - look.value, transform: [{ scale: 1 - look.value * 0.3 }] }));
   const disc = useAnimatedStyle(() => ({ opacity: look.value, transform: [{ scale: 0.7 + look.value * 0.3 }] }));
@@ -820,7 +818,7 @@ function LinesOrSong({ cover, active, spinning, says, name, onLines, onSong }: {
         </Press>
       </Animated.View>
       {/* Holding the picture opens the lines' page too. */}
-      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={() => { went.current = true; onSong(); }} onLongPress={onLines} /></Animated.View> : null}
+      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={onSong} onLongPress={onLines} /></Animated.View> : null}
     </View>
   );
 }
