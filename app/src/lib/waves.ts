@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { Edits } from '../components/WaveLook';
 import type { Overlay } from './waveDraft';
+import Storage, { readNow } from './storage';
 import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
 
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean; /** A story of theirs is up. */ story?: 'new' | 'seen' };
@@ -26,6 +27,8 @@ export type Wave = {
   askedToJoin?: boolean;
   /** The playlist it's in, and where. */
   series?: { id: number; name: string; at: number; count: number };
+  /** "Repost to followers" comes up on it by itself. */
+  nudge?: boolean;
   /** Why For You showed it (follow, tag:…, sound, …). */
   why?: string[];
   /** People you follow who reposted it. */
@@ -33,7 +36,7 @@ export type Wave = {
   /** The comment it answers. */
   replyTo?: { id: number; waveId: number; name: string; avatar: string; text: string } | null;
 };
-export type FeedTab = 'foryou' | 'following' | 'friends';
+export type FeedTab = 'foryou' | 'following' | 'friends' | 'community' | 'city';
 export type WaveComment = { id: number; body: string; at: string; mine: boolean; person: { id: number; name: string; username: string; avatar: string; verified: boolean } };
 export type Sounds = { hot: number[]; saved: number[]; recent: number[]; counts: Record<string, number> };
 
@@ -69,8 +72,14 @@ export const feed = (tab: FeedTab, token: string | null, opts: { skip?: number[]
   }
   if (opts.before) q.set('before', opts.before);
   lastToken = token;
-  return api<{ waves: Wave[]; signIn?: boolean; version?: string }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); if (r.version) feedVersion = r.version; return r; });
+  return api<{ waves: Wave[]; signIn?: boolean; version?: string; city?: City | null }>(`/api/app/w/feed?${q}`, { token }).then((r) => { remember(r.waves || []); if (r.city) setCity(r.city); if (r.version) feedVersion = r.version; return r; });
 };
+// The city the feed was asked from (its name in both languages), for the tab that carries it.
+export type City = { ar: string; en: string };
+let city: City | null = (() => { try { return JSON.parse(readNow('luka.waves.city') || 'null'); } catch { return null; } })();
+const cityWatchers = new Set<() => void>();
+function setCity(next: City) { if (city?.en === next.en) return; city = next; Storage.setItem('luka.waves.city', JSON.stringify(next)).catch(() => {}); cityWatchers.forEach((w) => w()); }
+export const useCity = () => useSyncExternalStore((w) => { cityWatchers.add(w); return () => { cityWatchers.delete(w); }; }, () => city, () => city);
 export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(`/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });
@@ -133,9 +142,9 @@ export const stashedWave = (id: number) => { const w = stash.get(id); return w ?
 
 /** The Waves tab's lists, kept while the app runs; the first page starts loading at launch so the
  *  tab opens with waves already there (the last ones seen show at once after a restart). */
-export const feedKept: Record<FeedTab, Wave[]> = { foryou: [], following: [], friends: [] };
+export const feedKept: Record<FeedTab, Wave[]> = { foryou: [], following: [], friends: [], community: [], city: [] };
 /** The wave each tab was left on, so going back to it carries on from there. */
-export const feedAt: Record<FeedTab, number> = { foryou: 0, following: 0, friends: 0 };
+export const feedAt: Record<FeedTab, number> = { foryou: 0, following: 0, friends: 0, community: 0, city: 0 };
 // Tabs already brought up to date since the app opened.
 const freshTabs = new Set<string>();
 export const tabIsFresh = (tab: FeedTab, token: string | null) => freshTabs.has((token || '') + tab);
@@ -147,9 +156,9 @@ let filledFor: string | null | undefined;
 export function fillFeeds(token: string | null) {
   if (filledFor === token) return;
   // Another account: its own lists, not the last one's.
-  if (filledFor !== undefined) for (const tab of ['foryou', 'following', 'friends'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; }
+  if (filledFor !== undefined) for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; }
   filledFor = token; lastToken = token;
-  for (const tab of ['foryou', 'following', 'friends'] as FeedTab[]) if (!feedKept[tab].length) { const old = keptList(token, tab); if (old.length) { feedKept[tab] = old; remember(old); } }
+  for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) if (!feedKept[tab].length) { const old = keptList(token, tab); if (old.length) { feedKept[tab] = old; remember(old); } }
 }
 /** Puts the server's list in a tab. While you're watching, the wave on screen stays where it is and the
  *  new ones come after it (no jump); otherwise the new list simply takes over. */

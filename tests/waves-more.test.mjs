@@ -251,3 +251,27 @@ test('A story shared to your own: only yours or one that mentions you, its maker
     assert.equal((await s.call('GET', '/api/app/w/stories/month', { token: maker })).status, 200);
   } finally { s.done(); }
 });
+
+test('Reposts: the list with hearts, offered once and less when passed on; the community and a city have their feeds', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2);
+    const ids = [];
+    for (let i = 0; i < 8; i++) ids.push((await s.call('POST', '/api/app/w/waves', { token: maker, body: { video: `waves/1/a${i}.mp4`, poster: `waves/1/a${i}-cover.jpg`, duration: 5, location: i === 2 ? 'كورنيش جدة' : '' } })).data.wave.id);
+    for (const w of s.db.rows('app_waves')) Object.assign(w, { status: w.status || 'live', visibility: w.visibility || 'everyone', comments: 0, likes: 0, shares: 0, views: 0 });
+    const feed = async (tab = 'foryou') => (await s.call('GET', '/api/app/w/feed?tab=' + tab, { token: fan })).data;
+    const offered = (await feed()).waves.filter((w) => w.nudge); assert.equal(offered.length, 2);
+    await s.call('POST', `/api/app/w/waves/${offered[0].id}/repost-offer`, { token: fan, body: {} });
+    assert.ok(!(await feed()).waves.find((w) => w.id === offered[0].id).nudge);
+    await s.call('POST', `/api/app/w/waves/${ids[0]}/repost`, { token: fan, body: { note: 'hot' } });
+    const list = async (t) => (await s.call('GET', `/api/app/w/waves/${ids[0]}/reposts`, { token: t })).data;
+    let r = await list(fan); assert.equal(r.total, 1); assert.equal(r.items[0].note, 'hot'); assert.equal(r.items[0].mine, true);
+    assert.equal((await s.call('POST', `/api/app/w/waves/${ids[0]}/reposts/2/like`, { token: maker })).status, 200);
+    r = await list(maker); assert.equal(r.items[0].likes, 1); assert.equal(r.items[0].liked, true);
+    assert.equal((await s.call('POST', `/api/app/w/waves/${ids[1]}/reposts/2/like`, { token: maker })).status, 404);
+    await s.call('DELETE', `/api/app/w/waves/${ids[0]}/reposts/2/like`, { token: maker }); assert.equal((await list(maker)).items[0].likes, 0);
+    assert.equal((await feed('community')).waves.length, 8); assert.equal((await feed('city')).waves.length, 0);
+    const { cityOf } = await import('../src/worker/wave-reposts.js');
+    assert.equal(cityOf({ cf: { city: 'Jiddah' } }).ar, 'جدة'); assert.equal(cityOf({}), null);
+  } finally { s.done(); }
+});

@@ -110,18 +110,30 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
           </Pressable>
         ))}
       </Animated.ScrollView>
-      {count > 1 && count <= 20 ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: dotsBottom, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, zIndex: 5 }}>
-          {photos.map((_, i) => <Dot key={i} on={i === index} />)}
-        </View>
-      ) : null}
+      {count > 1 ? <Dots count={count} index={index} bottom={dotsBottom} /> : null}
     </>
   );
 }
 
+/** Small round dots, the one you're on in full white. More than five: five at a time, sliding along. */
+function Dots({ count, index, bottom }: { count: number; index: number; bottom: number }) {
+  const STEP = 12, SHOWN = Math.min(5, count);
+  const first = Math.max(0, Math.min(count - SHOWN, index - 2));
+  const x = useSharedValue(0);
+  useEffect(() => { x.value = withTiming(-first * STEP, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return (
+    <View pointerEvents="none" accessibilityLabel={`${index + 1}/${count}`} style={{ position: 'absolute', bottom, alignSelf: 'center', width: SHOWN * STEP, height: 8, overflow: 'hidden', zIndex: 5 }}>
+      <Animated.View style={[{ flexDirection: 'row', height: 8, width: count * STEP }, slide]}>
+        {Array.from({ length: count }, (_, i) => <Dot key={i} on={i === index} />)}
+      </Animated.View>
+    </View>
+  );
+}
+
 function Dot({ on }: { on: boolean }) {
-  const w = useSharedValue(on ? 16 : 6);
-  useEffect(() => { w.value = withTiming(on ? 16 : 6, { duration: 220, easing: Easing.out(Easing.cubic) }); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ width: w.value, opacity: 0.45 + ((w.value - 6) / 10) * 0.55 }));
-  return <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: '#fff' }, style]} />;
+  const o = useSharedValue(on ? 1 : 0.4);
+  useEffect(() => { o.value = withTiming(on ? 1 : 0.4, { duration: 180 }); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <View style={{ width: 12, height: 8, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={[{ width: 6.5, height: 6.5, borderRadius: 3.5, backgroundColor: '#fff' }, style]} /></View>;
 }

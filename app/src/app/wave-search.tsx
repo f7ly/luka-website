@@ -2,7 +2,7 @@
 // Explore: popular waves that go on as you scroll); while typing, suggestions; searched, tabs for Top, Accounts,
 // Sounds, Hashtags and Waves, with filters (order, date, not watched yet).
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '../lib/storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated from 'react-native-reanimated';
@@ -47,6 +47,9 @@ export default function WaveSearch() {
   const filtered = Boolean(filters.sort || filters.days || filters.fresh);
   // Your recent searches (on this phone), like TikTok: tap one to search again, × to remove it.
   const [history, setHistory] = useState<string[]>([]);
+  // Opened with words already chosen (the strip under a wave, a place).
+  const { q: given } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => { if (given) setTimeout(() => search(String(given).slice(0, 60)), 50); }, [given]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { AsyncStorage.getItem(HISTORY).then((v) => setHistory(JSON.parse(v || '[]'))).catch(() => {}); }, []);
   const keep = (list: string[]) => { setHistory(list); AsyncStorage.setItem(HISTORY, JSON.stringify(list)).catch(() => {}); };
   const remember = () => { const n = q.trim(); if (n) keep([n, ...history.filter((x) => x !== n)].slice(0, 12)); };
@@ -146,7 +149,7 @@ export default function WaveSearch() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
+          <TextInput ref={box} value={q} onChangeText={setQ} onSubmitEditing={() => { if (q.trim()) search(q); }} autoFocus={!given} placeholder={t('searchWaves')} placeholderTextColor={colors.faint} autoCapitalize="none" returnKeyType="search"
             style={{ flex: 1, minWidth: 0, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto', outlineStyle: 'none' } as any} />
           {q ? <Press onPress={() => { setQ(''); box.current?.focus(); }} hitSlop={8}><Icon name="close-circle" size={17} color={colors.muted} /></Press> : null}
         </View>

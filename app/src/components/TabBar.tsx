@@ -12,6 +12,7 @@ import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { TabIcon } from './Moving';
 import { MiniPlayer } from './MiniPlayer';
+import { WavesBar } from './WavesBar';
 import { Glass, Icon, liquid, Press, T } from './ui';
 
 const ICONS: Record<string, [IconName, IconName]> = {
@@ -50,6 +51,8 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
     setSheet(true);
   };
 
+  // Waves has its own bar (the way back to the music is at its top corner).
+  if (onWaves) return <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><WavesBar inset={insets.bottom} /></View>;
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
       {onWaves ? null : <LinearGradient
