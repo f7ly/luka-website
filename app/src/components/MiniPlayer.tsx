@@ -12,7 +12,7 @@ import { settle } from '../lib/motion';
 import { usePlayer, useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { PlayIcon, Pop, Swap } from './Moving';
-import { Cover, Icon, Press, T, useRow } from './ui';
+import { smallCover, Cover, Icon, Press, T, useRow } from './ui';
 
 /** The thin line: only this redraws as the song plays, and it glides between one second and the next. */
 function Line() {
@@ -60,7 +60,7 @@ function Bar({ track }: { track: Track }) {
       <GestureDetector gesture={swipe}>
         <View collapsable={false}>
           <Press onPress={() => router.push('/player')} scaleTo={0.98} style={{ borderRadius: 8, overflow: 'hidden', backgroundColor: '#2a2b2f' }}>
-            {track.cover ? <Image source={{ uri: track.cover }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" transition={400} /> : null}
+            {track.cover ? <Image source={{ uri: smallCover(track.cover) }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" transition={400} /> : null}
             <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,22,0.55)' }]} />
             <View style={[row, { gap: 10, padding: 8, paddingBottom: 9 }]}>
               <Animated.View style={[row, { flex: 1, gap: 10 }, words]}>

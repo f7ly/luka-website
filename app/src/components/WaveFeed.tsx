@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { handStories, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
@@ -36,6 +37,10 @@ import { askedPerson, followPerson, followsPerson, usePeopleFollows } from '../l
 import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
+
+// Whose story was opened from here: their ring goes quiet at once on all their waves.
+const storiesWatched = new Set<string>();
+const storyState = (w: Wave) => (storiesWatched.has(w.author.artistId ? 'a' + w.author.artistId : 'p' + w.author.id) ? 'seen' : w.author.story);
 
 // Browsers only play sound after a tap: on the web the first wave starts muted with a "Tap for
 // sound" pill, and one tap turns sound on for the rest.
@@ -239,6 +244,12 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     else await followPerson(wave.author.id, true, account.token).catch(() => {});
   };
   const openAuthor = () => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } });
+  const watchStory = async () => {
+    const list = await storiesOf(wave.author.artistId ? 'artist' : 'person', wave.author.artistId || wave.author.id, account.token);
+    if (!list.length) { openAuthor(); return; }
+    handStories(list); storiesWatched.add(wave.author.artistId ? 'a' + wave.author.artistId : 'p' + wave.author.id);
+    router.push({ pathname: '/story', params: { key: list[0].key, from: 'profile' } });
+  };
   const more = () => onMore(wave);
   // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
   const [fast, setFast] = useState(false);
@@ -320,7 +331,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {/* Right side buttons */}
       <View style={{ position: 'absolute', [side]: 8, bottom: bottom + 6, alignItems: 'center', gap: 18 }}>
         <View style={{ alignItems: 'center', marginBottom: 6 }}>
-          <Press onPress={openAuthor} scaleTo={0.92}>
+          {/* A story of theirs is up: a ring around them; a tap watches it, holding goes to the profile. */}
+          <Press onPress={wave.author.story ? watchStory : openAuthor} onLongPress={openAuthor} scaleTo={0.92} accessibilityLabel={wave.author.name}>
+            {wave.author.story ? <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, width: 60, height: 60, borderRadius: 30, borderWidth: 2.5, borderColor: storyState(wave) === 'new' ? '#20d5ec' : 'rgba(255,255,255,0.45)' }} /> : null}
             <View style={{ width: 50, height: 50, borderRadius: 25, borderWidth: 1.5, borderColor: '#fff', overflow: 'hidden' }}>
               <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={47} />
             </View>

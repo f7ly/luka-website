@@ -27,6 +27,8 @@ export default function Search() {
   const row = useRow();
   const player = usePlayer();
   const menu = useTrackMenu();
+  // A song chosen anywhere here opens its card.
+  const play = (from: Track[], id: number) => { player.playList(from, id); router.push('/player'); };
   // What most phones play this week, and what is climbing since the day before.
   const [top, setTop] = useState<Place[]>(peek<{ tracks: Place[] }>('/api/app/charts/top')?.tracks || []);
   useEffect(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {}); }, []);
@@ -64,7 +66,7 @@ export default function Search() {
       <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
         {list.map(({ track, up }, i) => (
           <Animated.View key={track.id} entering={arrive(i, 6)} style={{ width: 118 }}>
-            <Press onPress={() => player.playList(list.map((x) => x.track), track.id)} onLongPress={() => menu.open(track)} scaleTo={0.95} style={{ gap: 6 }}>
+            <Press onPress={() => play(list.map((x) => x.track), track.id)} onLongPress={() => menu.open(track)} scaleTo={0.95} style={{ gap: 6 }}>
               <Cover uri={track.cover} ratio={track.coverRatio} size={118} radius={8} />
               <View style={[row, { alignItems: 'center', gap: 4 }]}>
                 <T weight="bold" size={13} numberOfLines={1} style={{ flex: 1 }}>{track.title}</T>
@@ -91,7 +93,7 @@ export default function Search() {
         <RowScroll style={{ marginTop: 16 }} contentContainerStyle={[row, { gap: 8, paddingHorizontal: 16 }]}>
           {recent.map((x, i) => (
             <Animated.View key={x.track ? 't' + x.track.id : 'a' + x.artist!.id} entering={arrive(i, 6)}>
-              <Press onPress={() => (x.track ? player.playList([x.track], x.track.id) : router.push({ pathname: '/artist', params: { id: String(x.artist!.id) } }))} scaleTo={0.95}
+              <Press onPress={() => (x.track ? play([x.track], x.track.id) : router.push({ pathname: '/artist', params: { id: String(x.artist!.id) } }))} scaleTo={0.95}
                 style={[row, { alignItems: 'center', gap: 8, height: 40, borderRadius: 20, paddingHorizontal: 5, backgroundColor: colors.raised, maxWidth: 210 }]}>
                 {x.track ? <Cover uri={x.track.cover} size={30} radius={15} /> : <Avatar name={x.artist!.name} uri={x.artist!.avatar || x.artist!.cover} size={30} />}
                 <T weight="medium" size={13} numberOfLines={1} style={{ flexShrink: 1, paddingEnd: 8 }}>{x.track ? x.track.title : x.artist!.name}</T>
