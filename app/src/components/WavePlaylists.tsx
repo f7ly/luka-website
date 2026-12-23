@@ -11,7 +11,7 @@ import { api, peek } from '../lib/api';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
-import { RowScroll, toast } from './WaveSheets';
+import { RowScroll, toast, ToastHost } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
 export type WavePlaylist = { id: number; name: string; count: number; views: number; cover: string };
@@ -84,6 +84,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
           })}
         </ScrollView>
       </KeyboardAvoidingView>
+      <ToastHost />
     </Modal>
   );
 }

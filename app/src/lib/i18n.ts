@@ -1461,6 +1461,10 @@ const words = {
   pageMissing: ['This page isn’t here', 'الصفحة مو موجودة'],
   pageMissingHint: ['The link may be old, or it was removed.', 'ممكن الرابط قديم أو الصفحة انحذفت.'],
   goHome: ['Go to Home', 'روح للرئيسية'],
+  chartNew: ['NEW', 'جديدة'],
+  chartBest: ['Best #{n}', 'أعلى مركز {n}'],
+  trendingSongs: ['Everyone is playing', 'الكل يسمعها'],
+  climbing: ['Climbing', 'تصعد الحين'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

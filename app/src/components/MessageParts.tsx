@@ -122,38 +122,39 @@ export function PhotoView({ url, onClose }: { url: string | null; onClose: () =>
   );
 }
 
-// One voice note at a time in the whole chat.
+// One voice note at a time in the whole chat; each gets its player the first time it's played.
 let quietOther: (() => void) | null = null;
-export function VoiceBubble({ url, seconds, seed, mine }: { url: string; seconds: number; seed: number; mine: boolean }) {
+type VoiceProps = { url: string; seconds: number; seed: number; mine: boolean };
+export function VoiceBubble(props: VoiceProps) {
+  const [on, setOn] = useState(false);
+  return on ? <PlayingVoice {...props} /> : <VoiceLook {...props} playing={false} part={0} left={props.seconds} onPlay={() => setOn(true)} />;
+}
+function VoiceLook({ seed, mine, playing, part, left, speed, onPlay, onSpeed }: Pick<VoiceProps, 'seed' | 'mine'> & { playing: boolean; part: number; left: number; speed?: number; onPlay: () => void; onSpeed?: () => void }) {
   const { colors } = useSettings();
-  const player = useAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
-  const [open, setOpen] = useState(false); const [fast, setFast] = useState(1);
-  const loaded = useRef(false);
   const ink = mine ? colors.bg : colors.text;
-  const stop = () => { try { player.pause(); } catch { /* gone */ } setOpen(false); };
-  useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (quietOther === stopRef.current) quietOther = null; }, []);
-  const stopRef = useRef(stop); stopRef.current = stop;
-  const flip = () => {
-    try {
-      if (status.playing) { stop(); return; }
-      if (quietOther) quietOther(); quietOther = stopRef.current;
-      if (!loaded.current) { player.replace({ uri: url }); loaded.current = true; }
-      (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true);
-    } catch { /* gone */ }
-  };
-  const part = seconds ? Math.min(1, (status.currentTime || 0) / seconds) : 0;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 190 }}>
-      <Press onPress={flip} hitSlop={8}><Icon name={status.playing ? 'pause' : 'play'} size={24} color={ink} /></Press>
+      <Press onPress={onPlay} hitSlop={8}><Icon name={playing ? 'pause' : 'play'} size={24} color={ink} /></Press>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flex: 1 }}>
         {Array.from({ length: 26 }, (_, i) => <View key={i} style={{ width: 2.5, height: 5 + ((i * 7 + seed * 5) % 17), borderRadius: 2, backgroundColor: ink, opacity: part > i / 26 ? 1 : 0.35 }} />)}
       </View>
-      {open ? <Press onPress={() => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } }} hitSlop={8}><T weight="bold" size={12} style={{ color: ink }}>{fast}x</T></Press> : null}
-      <T size={12} style={{ color: ink, opacity: 0.7 }}>{clock(open ? Math.max(0, seconds - (status.currentTime || 0)) : seconds)}</T>
+      {onSpeed ? <Press onPress={onSpeed} hitSlop={8}><T weight="bold" size={12} style={{ color: ink }}>{speed}x</T></Press> : null}
+      <T size={12} style={{ color: ink, opacity: 0.7 }}>{clock(left)}</T>
     </View>
   );
+}
+function PlayingVoice({ url, seconds, seed, mine }: VoiceProps) {
+  const player = useAudioPlayer({ uri: url });
+  const status = useAudioPlayerStatus(player);
+  const [open, setOpen] = useState(true); const [fast, setFast] = useState(1);
+  const stop = () => { try { player.pause(); } catch { /* gone */ } setOpen(false); };
+  const stopRef = useRef(stop); stopRef.current = stop;
+  const quiet = useRef(() => stopRef.current()).current;
+  const start = () => { try { if (quietOther && quietOther !== quiet) quietOther(); quietOther = quiet; (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true); } catch { /* gone */ } };
+  useEffect(() => { start(); return () => { if (quietOther === quiet) quietOther = null; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
+  const speed = () => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } };
+  return <VoiceLook seed={seed} mine={mine} playing={Boolean(status.playing)} part={seconds ? Math.min(1, (status.currentTime || 0) / seconds) : 0} left={open ? Math.max(0, seconds - (status.currentTime || 0)) : seconds} speed={fast} onSpeed={open ? speed : undefined} onPlay={() => (status.playing ? stop() : start())} />;
 }
 
 /** Recording a voice note, in place of the box to write in. */

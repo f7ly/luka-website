@@ -1,5 +1,6 @@
 // Picking when a wave goes up: a day (today and the next 29) and a time every 15 minutes, never
 // sooner than 10 minutes from now. Times are the phone's own.
+import { RowScroll } from './WaveSheets';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSettings } from '../lib/settings';
@@ -35,13 +36,13 @@ export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at:
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
     <View style={{ gap: 14, paddingBottom: 8 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: dir }}>
+      <RowScroll contentContainerStyle={{ gap: 8, flexDirection: dir }}>
         {days.map((d, i) => (
           <Press key={d.getTime()} onPress={() => setDay(d)} scaleTo={0.94} style={chip(d.getTime() === day.getTime())}>
             <T weight="bold" size={13} style={{ color: d.getTime() === day.getTime() ? colors.bg : colors.text }}>{dayName(d, i)}</T>
           </Press>
         ))}
-      </ScrollView>
+      </RowScroll>
       <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
         {times.map((at) => {
           const on = Boolean(value && value.getTime() === at.getTime());

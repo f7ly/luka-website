@@ -83,7 +83,7 @@ export async function fetchOffline(count: number, token: string | null, soundOf:
       for (const w of fresh) {
         have.add(w.id);
         // Makers who turned downloads off: theirs stay online.
-        if (w.allowDownload === false || kept >= count || mine.stop) continue;
+        if (w.allowDownload === false || /\.m3u8(\?|$)/.test(w.video) || kept >= count || mine.stop) continue;
         const files: string[] = []; let size = 0;
         try {
           const local: Wave = { ...w };

@@ -1,4 +1,5 @@
 // Home, laid out like Spotify's: chips, quick tiles, favourite artists, today's picks, recents.
+import { RowScroll } from '../../components/WaveSheets';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
@@ -216,7 +217,7 @@ export default function Home() {
               : <Avatar name={account.listener.name} uri={account.listener.avatar} size={32} />)
             : <Image source={{ uri: catalog.artist.avatar }} style={{ width: 32, height: 32 }} />}
         </Press>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={[row, { gap: 8 }]}>
+        <RowScroll style={{ flex: 1 }} contentContainerStyle={[row, { gap: 8 }]}>
           {chips.map(([key, label]) => key === 'artists' ? (
             <ArtistsToggle key={key} open={chip === 'artists'} following={onlyFollowing}
               onArtists={() => { if (chip !== 'artists') setChip('artists'); else if (onlyFollowing) setOnlyFollowing(false); else setChip('all'); }}
@@ -235,7 +236,7 @@ export default function Home() {
               )}
             </Press>
           ))}
-        </ScrollView>
+        </RowScroll>
         {/* Like SoundCloud: upload a song, and your messages (a dot when something is unread). */}
         {account.listener ? (
           <>

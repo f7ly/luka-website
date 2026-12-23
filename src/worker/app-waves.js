@@ -1946,13 +1946,20 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // Download your data: your profile, waves, comments and settings as one file.
   if (path === '/api/app/w/export' && method === 'GET') {
-    const [person, waves, comments, conf] = await Promise.all([
+    const mine = (table, columns, who = 'account_id', limit = 2000) => db.select(table, 'select=' + columns + '&' + who + '=eq.' + me + '&limit=' + limit).then((r) => r || []).catch(() => []);
+    const [person, waves, comments, conf, stories, playlists, votes, searches, tags, less, following, messages] = await Promise.all([
       db.select('app_listeners', 'select=id,name,username,email,bio,created_at&id=eq.' + me).then((r) => (r || [])[0] || null).catch(() => null),
-      db.select('app_waves', 'select=id,kind,title,caption,location,visibility,created_at,status&account_id=eq.' + me + '&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
-      db.select('app_wave_comments', 'select=id,wave_id,body,created_at&account_id=eq.' + me + '&order=created_at.desc&limit=2000').then((r) => r || []).catch(() => []),
+      mine('app_waves', 'id,kind,title,caption,location,visibility,created_at,status', 'account_id', 1000),
+      mine('app_wave_comments', 'id,wave_id,body,created_at'),
       settingsOf([me]),
+      mine('app_stories', 'id,kind,caption,audience,created_at'), mine('app_wave_playlists', 'id,name,created_at'),
+      mine('app_wave_votes', 'wave_id,option,created_at'), mine('app_wave_searches', 'term,times,last_at'),
+      mine('app_tag_follows', 'tag,created_at'), mine('app_wave_less', 'kind,label,created_at'),
+      mine('app_people_follows', 'followee_id,created_at', 'follower_id'),
+      // Only what you wrote yourself: the other side of a chat is theirs.
+      mine('app_messages', 'id,to_id,body,created_at', 'from_id'),
     ]);
-    return reply({ exported: new Date().toISOString(), account: person, waves, comments, settings: conf(me) });
+    return reply({ exported: new Date().toISOString(), account: person, waves, comments, stories, playlists, votes, searches, followedTags: tags, showLess: less, following, messages, settings: conf(me) });
   }
 
   // Comments with a photo, sticker or voice note: a place to upload it first.

@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { patchWave, type Collection, type Wave } from '../lib/waves';
 import { Icon, Press, T } from './ui';
-import { toast } from './WaveSheets';
+import { toast, ToastHost } from './WaveSheets';
 
 /** Four covers in a square (one big when there's one). */
 export function CollectionCover({ covers, size, radius = 8 }: { covers: string[]; size: number; radius?: number }) {
@@ -95,6 +95,7 @@ export function CollectionPicker({ wave, onClose }: { wave: Wave | null; onClose
         </ScrollView>
       </View>
       <CollectionForm open={making} onClose={() => setMaking(false)} onSave={async (v) => { await api('/api/app/w/collections', { method: 'POST', body: { ...v, waves: [wave.id] }, token: account.token }); saved(); load(); }} />
+      <ToastHost />
     </Modal>
   );
 }

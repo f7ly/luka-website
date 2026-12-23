@@ -1,5 +1,6 @@
 // LuKa Studio for artists, laid out like YouTube Studio: a header with "+" and the account picture,
 // and four tabs at the bottom — Dashboard, Content, Analytics and Customize.
+import { RowScroll } from '../components/WaveSheets';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -338,7 +339,7 @@ export default function StudioPage() {
                 );
               })}
               {sounds.top.length ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: dir }}>
+                <RowScroll contentContainerStyle={{ gap: 8, flexDirection: dir }}>
                   {sounds.top.map((w) => (
                     <Press key={w.id} onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id) } })} scaleTo={0.96} style={{ width: 96, height: 136, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.raised }}>
                       {w.poster ? <Image source={{ uri: w.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : null}
@@ -348,7 +349,7 @@ export default function StudioPage() {
                       </View>
                     </Press>
                   ))}
-                </ScrollView>
+                </RowScroll>
               ) : null}
             </View>
           ) : null}
