@@ -2,6 +2,8 @@
 import { createFake, FAKE_URL } from './fake-supabase.mjs';
 import { handleAppApi } from '../src/worker/app-api.js';
 import { forgetRank } from '../src/worker/app-waves.js';
+import { createSupabase } from '../src/worker/supabase-db.js';
+import { settleWave } from '../src/worker/wave-gate.js';
 import { OneTrip } from '../src/worker/one-trip.js';
 import { forgetConfig } from '../src/worker/app-config.js';
 
@@ -47,6 +49,12 @@ export function setup() {
     return token;
   }
 
+  // Everything waiting at the gate is found sound and goes out (as the workflow and the clock would).
+  async function passGate() {
+    const env2 = createSupabase(env);
+    for (const w of db.rows('app_waves').filter((x) => x.status === 'checking')) { Object.assign(w, { check_rules: 'ok', check_file: 'ok', content_checked_at: new Date().toISOString() }); await settleWave(env2, w.id); }
+  }
+
   function wave(id, accountId, extra = {}) {
     db.seed('app_waves', [{ id, account_id: accountId, artist_id: null, kind: 'video', video_path: `waves/${accountId}/v${id}.mp4`, poster_path: '', caption: '', track_id: null,
       sound_start: 0, sound_volume: 1, video_volume: 1, duration: 10, width: 720, height: 1280, views: 0, completes: 0, watch_seconds: 0, likes: 0, comments: 0, saves: 0, shares: 0,
@@ -55,5 +63,5 @@ export function setup() {
   }
 
   const done = () => { globalThis.fetch = realFetch; };
-  return { db, env, call, person, wave, settle, done };
+  return { db, env, passGate, call, person, wave, settle, done };
 }

@@ -1,4 +1,5 @@
 // Everything published in LuKa Studio: songs, frequencies, videos and the artist's details.
+import { knownOriginal } from './originals';
 import AsyncStorage from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -280,7 +281,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       moods, songsOf: (id: number) => byArtist.get(Number(id)) || NONE,
       tracks, videos, all, artists, artist: main,
       artistOf: (track?: Track | null) => index.get(Number(track?.artistId)) ?? main,
-      byId: (id: number) => songs.index.get(Number(id)),
+      byId: (id: number) => (Number(id) < 0 ? knownOriginal(Number(id)) : songs.index.get(Number(id))),
     };
   }, [songs, people, hidden]);
   const value = useMemo<Catalog>(() => ({ ...lists, config, loading, error, refresh }), [lists, config, loading, error, refresh]);

@@ -31,6 +31,10 @@ export function WaveTiles({ waves, list, width, columns = 3, open }: { waves: Wa
             <Icon name="play-outline" size={13} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{short(x.views)}</T>
           </View>
+          {x.state ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: x.state === 'checking' ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+            <Icon name={x.state === 'checking' ? 'shield-checkmark' : 'alert-circle'} size={24} color={x.state === 'checking' ? '#fff' : '#fe2c55'} />
+            <T weight="bold" size={12} style={{ color: '#fff' }}>{t(x.state === 'checking' ? 'checkingWord' : 'waveBlocked')}</T>
+          </View> : null}
         </Press>
       ))}
     </View>

@@ -143,6 +143,7 @@ run('a new wave carries its voiceover, photo motion, moving words, poll and peop
   const w = (await s.call('POST', '/api/app/w/waves', { token: me, body })).data.wave;
   assert.equal(w.edits.filter, 'gold'); assert.equal(w.edits.motion, 'zoom'); assert.match(w.edits.voice.url, /waves\/10\/c1a\.m4a$/); assert.equal(w.edits.voice.path, undefined);
   assert.deepEqual(w.overlays.map((o) => o.move), ['pop', undefined]); assert.deepEqual(w.poll.options, ['A', 'B']); assert.deepEqual(w.people.map((p) => p.id), [11]);
+  assert.equal(s.db.rows('app_alerts').length, 0, 'nobody is told before it is out'); await s.passGate();
   assert.equal(s.db.rows('app_alerts').filter((x) => x.listener_id === 11).length, 1);
   const other = (await s.call('POST', '/api/app/w/waves', { token: me, body: { ...body, edits: { voice: { path: 'waves/11/c1a.m4a', from: 0, seconds: 3 }, motion: 'x', filter: 'x' } } })).data.wave;
   assert.deepEqual(other.edits, {});
@@ -258,6 +259,7 @@ test('Reposts: the list with hearts, offered once and less when passed on; the c
     const maker = await s.person(1); const fan = await s.person(2);
     const ids = [];
     for (let i = 0; i < 8; i++) ids.push((await s.call('POST', '/api/app/w/waves', { token: maker, body: { video: `waves/1/a${i}.mp4`, poster: `waves/1/a${i}-cover.jpg`, duration: 5, location: i === 2 ? 'كورنيش جدة' : '' } })).data.wave.id);
+    await s.passGate();
     for (const w of s.db.rows('app_waves')) Object.assign(w, { status: w.status || 'live', visibility: w.visibility || 'everyone', comments: 0, likes: 0, shares: 0, views: 0 });
     const feed = async (tab = 'foryou') => (await s.call('GET', '/api/app/w/feed?tab=' + tab, { token: fan })).data;
     const offered = (await feed()).waves.filter((w) => w.nudge); assert.equal(offered.length, 2);

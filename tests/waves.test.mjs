@@ -164,7 +164,7 @@ test('a server failure is recorded with the route it happened on', async () => {
   } finally { s.done(); }
 });
 
-test('a picture that breaks the rules is held for review, and the maker is told', async () => {
+test('a picture that breaks the rules is taken down by itself: the maker sees it, and can only delete it', async () => {
   const s = setup();
   try {
     const me = await s.person(10);
@@ -175,9 +175,37 @@ test('a picture that breaks the rules is held for review, and the maker is told'
     assert.equal(asked.model, '@cf/cloudflare/clef-omni');
     assert.equal(asked.input.images.length, 1);
     const w = s.db.rows('app_waves')[0];
-    assert.equal(w.status, 'review');
+    assert.equal(w.status, 'blocked');
+    const seen = (await s.call('GET', '/api/app/w/waves/' + w.id, { token: me })).data.wave;
+    assert.equal(seen.state, 'blocked');
+    assert.equal((await s.call('GET', '/api/app/w/waves/' + w.id, { token: await s.person(11) })).status, 404);
+    assert.equal((await s.call('PATCH', '/api/app/w/waves/' + w.id, { token: me, body: { caption: 'y' } })).status, 403);
+    assert.equal((await s.call('DELETE', '/api/app/w/waves/' + w.id, { token: me })).status, 200);
+    await s.call('POST', '/api/app/w/waves/' + w.id + '/restore', { token: me });
+    assert.notEqual(w.status, 'live', 'and it does not come back');
     assert.ok(s.db.rows('app_wave_reports').some((x) => x.reason.startsWith('auto:')));
     assert.ok(s.db.rows('app_alerts').some((x) => x.listener_id === 10));
+  } finally { s.done(); }
+});
+
+test('a video waits at the gate for its own pictures and sound; found against the rules, it never goes out', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(10); const other = await s.person(11); let bad = false;
+    s.env.AI = { run: async () => ({ answers: { nudity: { noul: bad ? 0.99 : 0.01 } } }) };
+    const { contentIdApi } = await import('../src/worker/content-id.js'); const { createSupabase } = await import('../src/worker/supabase-db.js');
+    const result = (items) => contentIdApi('/api/app/contentid/results', 'POST', null, null, { db: createSupabase(s.env), env: s.env, body: async () => ({ items }), reply: (x) => x });
+    const post = async (n) => (await s.call('POST', '/api/app/w/waves', { token: me, body: { video: `waves/10/v${n}.mp4`, poster: `waves/10/v${n}-cover.jpg`, duration: 5 } })).data.wave;
+    const one = await post(1); assert.equal(one.state, 'checking');
+    assert.equal((await s.call('GET', '/api/app/w/waves/' + one.id, { token: other })).status, 404, 'nobody else yet');
+    assert.equal((await s.call('GET', `/api/app/w/waves/${one.id}/checks`, { token: me })).data.state, 'checking');
+    await result([{ kind: 'wave', id: one.id, file: 'ok', sound: 'none', frames: ['QUJD'] }]);
+    assert.equal((await s.call('GET', '/api/app/w/waves/' + one.id, { token: other })).status, 200);
+    const two = await post(2); bad = true;
+    await result([{ kind: 'wave', id: two.id, file: 'ok', sound: 'none', frames: ['QUJD'] }]);
+    assert.equal((await s.call('GET', `/api/app/w/waves/${two.id}/checks`, { token: me })).data.state, 'blocked');
+    const three = await post(3); await result([{ kind: 'wave', id: three.id, file: 'bad' }]);
+    assert.equal(s.db.rows('app_waves').find((w) => w.id === three.id).status, 'blocked');
   } finally { s.done(); }
 });
 
@@ -393,7 +421,7 @@ test('Scheduled waves wait out of sight, can be moved or posted now, and go live
     const { publishScheduled } = await import('../src/worker/app-waves.js');
     const { createSupabase } = await import('../src/worker/supabase-db.js');
     assert.equal(await publishScheduled(createSupabase(s.env)), 1);
-    assert.equal(s.db.rows('app_waves').find((w) => w.id === id).status, 'live');
+    await s.passGate(); assert.equal(s.db.rows('app_waves').find((w) => w.id === id).status, 'live');
     assert.ok(s.db.rows('app_alerts').some((a) => a.listener_id === 1 && /scheduled/.test(a.body)));
     // A time too far ahead is ignored: posted now.
     const far = await s.call('POST', '/api/app/w/waves', { token: maker, body: { video: 'waves/1/def.mp4', publishAt: new Date(Date.now() + 40 * 864e5).toISOString() } });

@@ -314,7 +314,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
             {data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled) ? (
               <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
                 {waiting.drafts ? (
-                  <Press onPress={() => router.push({ pathname: '/wave-gallery', params: { tab: 'drafts' } })} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: colors.raised }}>
+                  <Press onPress={() => router.push('/wave-drafts' as any)} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: colors.raised }}>
                     <Icon name="document-text-outline" size={16} />
                     <T weight="bold" size={13}>{t('drafts')} · {waiting.drafts}</T>
                   </Press>

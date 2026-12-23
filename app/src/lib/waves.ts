@@ -9,10 +9,10 @@ import { keepList, keepWaves, keptList, noteWaveSeen } from './wavesDb';
 export type WaveAuthor = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; following: boolean; /** A story of theirs is up. */ story?: 'new' | 'seen' };
 export type Wave = {
   id: number; kind?: 'video' | 'photo'; video: string; poster: string; caption: string;
-  trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; soundStart: number; soundVolume: number; videoVolume: number;
+  trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Its original sound (its own, or another wave's). */ original?: import('./originals').Original; soundStart: number; soundVolume: number; videoVolume: number;
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
-  allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean;
+  allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean; /** Yours only: being checked before it goes out, or taken down for breaking the rules. */ state?: 'checking' | 'blocked' | 'review';
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: Edits;
@@ -80,7 +80,7 @@ let city: City | null = (() => { try { return JSON.parse(readNow('luka.waves.cit
 const cityWatchers = new Set<() => void>();
 function setCity(next: City) { if (city?.en === next.en) return; city = next; Storage.setItem('luka.waves.city', JSON.stringify(next)).catch(() => {}); cityWatchers.forEach((w) => w()); }
 export const useCity = () => useSyncExternalStore((w) => { cityWatchers.add(w); return () => { cityWatchers.delete(w); }; }, () => city, () => city);
-export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(`/api/app/w/${kind}/${id}`, { token });
+export const listOf = (kind: 'person' | 'artist' | 'sound', id: number, token: string | null) => api<{ waves: Wave[]; count: number }>(kind === 'sound' && id < 0 ? `/api/app/w/original/${-id}` : `/api/app/w/${kind}/${id}`, { token });
 export const savedWaves = (token: string | null) => api<{ waves: Wave[] }>('/api/app/w/saved', { token });
 export const oneWave = (id: number, token: string | null) => api<{ wave: Wave }>(`/api/app/w/waves/${id}`, { token });
 export const soundsList = (token: string | null) => api<Sounds>('/api/app/w/sounds', { token });

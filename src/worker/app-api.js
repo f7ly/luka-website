@@ -720,7 +720,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const pieces = Array.from({ length: Number(w.big_parts) || 0 }, (_, i) => w.video_path + '.part' + i);
         if (data.ok && /^waves\/\d+\/[a-z0-9]+-1080\.mp4$/.test(String(data.path || ''))) {
           const change = { video_path: data.path, big_parts: null };
-          if (w.status === 'processing') change.status = w.publish_at && Date.parse(w.publish_at) > Date.now() ? 'scheduled' : 'live';
+          if (w.status === 'processing') change.status = w.publish_at && Date.parse(w.publish_at) > Date.now() ? 'scheduled' : 'checking';
           await db.update('app_waves', 'id=eq.' + id, change, { returning: false });
           ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '0' }));
         } else {

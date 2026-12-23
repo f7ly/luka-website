@@ -1,11 +1,23 @@
 // Content ID, like TikTok's: finds the song in a video's own sound. The listening runs on GitHub
 // (scripts/content-id.py); this gives it what to listen to and keeps what it heard.
 
+import { judge, settleWave } from './wave-gate.js';
+
 const KINDS = {
-  wave: { table: 'app_waves', col: 'video_path', live: '&status=in.(live,scheduled)' },
+  wave: { table: 'app_waves', col: 'video_path', live: '&status=in.(live,scheduled,checking)' },
   story: { table: 'app_stories', col: 'media_path', live: '&status=eq.live&track_id=is.null&video_muted=not.is.true' },
 };
 const PRINT = /^[A-Za-z0-9+/=]{40,40000}$/;
+
+/** Where a wave's own sound goes, if it turns out to have one. */
+async function placeFor(env, video) {
+  const out = String(video).replace(/\.[a-z0-9]+$/, '') + '-sound.m4a';
+  try {
+    const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '') + '/storage/v1'; const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
+    const r = await fetch(base + '/object/upload/sign/luka-media/' + out, { method: 'POST', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json', 'x-upsert': 'true' }, body: '{}' });
+    const o = await r.json(); return r.ok ? { own: { path: out, url: base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url } } : {};
+  } catch { return {}; }
+}
 
 /** Videos nobody has listened to yet, posted in the last hour (in case the start was missed). */
 export async function soundsWaiting(db) {
@@ -22,15 +34,18 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     const file = (p) => url.origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
     const videos = []; const again = [];
     for (const [kind, k] of Object.entries(KINDS)) {
-      const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout' : '') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
-      for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
+      const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout' : ',track_id,sound_wave_id') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=30').catch(() => [])) || [];
+      for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(kind === 'wave' && !r.track_id && !r.sound_wave_id ? await placeFor(env, r[k.col]) : {}), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
       // Nothing was found before, and there are new songs since: looked up again from the print kept.
       if (songs.newest) {
         const old = (await db.select(k.table, 'select=id,sound_print&kind=eq.video&matched_track_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
         for (const r of old) again.push({ kind, id: Number(r.id), print: r.sound_print });
       }
     }
+    // Original sounds others may use: a new video can have one of those in it too.
+    const originals = videos.length || again.length ? (await db.select('app_waves', 'select=id,sound_print&own_sound_path=not.is.null&sound_print=not.is.null&status=eq.live&or=(visibility.is.null,visibility.eq.everyone)&allow_reuse=not.is.false&order=id.desc&limit=1000').catch(() => [])) || [] : [];
     return reply({
+      originals: originals.map((r) => ({ id: Number(r.id), print: r.sound_print })),
       songs: (songs.songs || []).map((x) => ({ id: Number(x.id), url: mediaUrl(env, url, x.media_url) })),
       printed: (songs.printed || []).map(Number), left: Number(songs.left) || 0, videos, again,
     });
@@ -51,16 +66,30 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     for (const it of items) {
       const id = Number(it.id); const k = KINDS[it.kind];
       if (!id || !k) continue;
-      const row = (await db.select(k.table, 'select=id,account_id,track_id,matched_track_id' + (it.kind === 'wave' ? ',visibility' : '') + '&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
+      const row = (await db.select(k.table, 'select=id,account_id,track_id,matched_track_id' + (it.kind === 'wave' ? ',visibility,caption,check_rules' : '') + '&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
       if (!row) continue;
       const change = { content_checked_at: new Date().toISOString() };
       if (typeof it.print === 'string' && PRINT.test(it.print)) change.sound_print = it.print;
       const wanted = Number(it.trackId) || null;
+      if (it.kind === 'wave') {
+        if (['ok', 'bad'].includes(it.file)) change.check_file = it.file;
+        if (['none', 'own', 'song', 'original'].includes(it.sound)) change.check_sound = it.sound;
+        // Not a song of the app: another wave's original sound, or one of its own from now on.
+        if (Number(it.waveId) && Number(it.waveId) !== id) change.matched_wave_id = Number(it.waveId);
+        else if (it.own && /^waves\/\d+\/[a-z0-9-]+-sound\.m4a$/.test(String(it.own))) change.own_sound_path = String(it.own);
+      }
       const track = wanted ? (await db.select('app_tracks', 'select=id,title,artist_id&published=eq.1&id=eq.' + wanted + '&limit=1').catch(() => []))?.[0] : null;
       // Already using that song as its sound: nothing to link.
       const fresh = track && Number(row.track_id) !== wanted;
       if (fresh) Object.assign(change, { matched_track_id: wanted, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0 });
+      // Pictures from inside the video, against the rules.
+      const frames = it.kind === 'wave' ? (Array.isArray(it.frames) ? it.frames : []).filter((f) => typeof f === 'string' && f.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(f)).slice(0, 4) : [];
+      if (frames.length && [null, undefined, 'cover'].includes(row.check_rules)) {
+        const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption);
+        if (seen.done) change.check_rules = seen.hits.length ? seen.hits.join(',').slice(0, 80) : 'ok';
+      }
       await db.update(k.table, 'id=eq.' + id, change, { returning: false }).catch(() => {});
+      if (it.kind === 'wave') await settleWave(db, id).catch(() => {});
       if (!fresh || Number(row.matched_track_id) === wanted) continue;
       linked++;
       // The song's artist is told about waves everyone can see (never about a story, or a private wave).

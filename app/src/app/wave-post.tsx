@@ -5,6 +5,7 @@
 // mixed into the file; it plays from the song itself in step with the wave.
 import AsyncStorage from '../lib/storage';
 import * as ImagePicker from 'expo-image-picker';
+import { checkFiles, checkRules, type Finding } from '../lib/waveCheck';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -281,12 +282,29 @@ export default function WavePost() {
     } catch { return null; }
   };
 
+  // Checked by itself once the details are open, and again when the words change: its files, length and
+  // sharpness, then whether the picture and the words follow the rules.
+  const [checked, setChecked] = useState<{ busy: boolean; found: Finding[] }>({ busy: false, found: [] });
+  const runCheck = async () => {
+    setChecked((c) => ({ ...c, busy: true }));
+    const found = await checkFiles(media, length).catch(() => [] as Finding[]);
+    const words = [title, caption, ...overlays.map((o) => o.text), poll?.question, ...(poll?.options || [])].filter(Boolean).join(' ');
+    const picture = isPhoto ? media[0]?.uri : (await makePoster())?.uri || null;
+    const rules = found.some((f) => f.stops) ? { state: 'later' as const } : await checkRules(picture || null, words, account.token);
+    if (rules.state === 'against') found.push({ key: 'against', stops: false, hits: rules.hits });
+    setChecked({ busy: false, found });
+  };
+  useEffect(() => { if (step !== 'details' || !media.length) return; const id = setTimeout(runCheck, 1500); return () => clearTimeout(id); }, [(step === 'details'), caption, title, media[0]?.uri, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Post: the cover is made here, then everything goes up in the background while you're back on
   // the feed (a card there shows how far it has got), like TikTok.
   const post = async () => {
     if (!media.length || posting) return;
     // One at a time, like TikTok: the one going up finishes first.
     if (uploading()) { Alert.alert(t('stillPosting')); return; }
+    const stop = checked.found.find((f) => f.stops);
+    if (stop) { Alert.alert(t('checkCantPost'), t(('found_' + stop.key) as any)); return; }
+    if (checked.found.some((f) => f.key === 'against') && !(await new Promise<boolean>((ok) => Alert.alert(t('found_against'), t('againstHint'), [{ text: t('editWord'), style: 'cancel', onPress: () => ok(false) }, { text: t('postAnyway'), onPress: () => ok(true) }])))) return;
     try {
       setPosting(t('postingWave'));
       try { player.pause(); sound.pause(); } catch { /* gone */ }
@@ -427,10 +445,19 @@ export default function WavePost() {
             ))}
           </View>
 
+          <Press onPress={runCheck} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+            <Icon name="shield-checkmark-outline" size={21} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T weight="medium" size={15} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('checksWord')}</T>
+              <T muted size={12.5} style={{ textAlign: rtl ? 'right' : 'left' }}>{checked.busy ? t('checkingWord') : checked.found.length ? checked.found.map((f) => t(('found_' + f.key) as any)).join(' · ') : t('checkAllGood')}</T>
+              {!track && !isPhoto ? <T muted size={12.5} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('soundCheckedAfter')}</T> : null}
+            </View>
+            {checked.busy ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon name={checked.found.some((f) => f.stops) ? 'alert-circle' : checked.found.length ? 'warning' : 'checkmark-circle'} size={20} color={checked.found.some((f) => f.stops) ? '#fe2c55' : checked.found.length ? '#f5a623' : '#22b573'} />}
+          </Press>
           {track ? (
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
               <Icon name="musical-notes-outline" size={21} />
-              <T size={14} numberOfLines={1} style={{ flex: 1 }}>{track.title} · {catalog.artistOf(track).name}</T>
+              <T size={14} numberOfLines={1} style={{ flex: 1 }}>{track.id < 0 ? t('originalSoundBy', { name: track.title }) : track.title + ' · ' + catalog.artistOf(track).name}</T>
             </View>
           ) : null}
         </ScrollView>
