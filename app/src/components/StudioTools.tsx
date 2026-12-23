@@ -1,5 +1,5 @@
-// LuKa Studio › Tools: the weekly report, pre-save countdowns, concerts, the pinned song,
-// questions from listeners, cities, comparing two songs, and the team.
+// LuKa Studio › Tools: pre-save countdowns, concerts, the pinned song,
+// questions from listeners, comparing two songs, and the team.
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Share, TextInput, View } from 'react-native';
@@ -65,17 +65,9 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
       <T weight="bold" size={18}>{label}</T>{action}
     </View>
   );
-  const change = (now: number, before: number) => {
-    if (!before) return now ? '+' : '';
-    const p = Math.round(((now - before) / before) * 100);
-    return (p >= 0 ? '+' : '') + p + '%';
-  };
-
   if (!data) return <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} />;
-  const w = data.weekly;
   const songs = (tracks || []).filter((x) => x.published);
   const pinned = songs.find((x) => x.id === data.pinned);
-  const max = Math.max(1, ...(data.cities.map((c) => c.plays)));
   const bars = (list: number[], color: string) => {
     const top = Math.max(1, ...(lines?.a || []), ...(lines?.b || []));
     return <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 60, direction: 'ltr' } as any}>{list.map((n, i) => <View key={i} style={{ flex: 1, height: Math.max(2, (n / top) * 60), borderRadius: 2, backgroundColor: color }} />)}</View>;
@@ -83,23 +75,6 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
 
   return (
     <View style={{ gap: 14 }}>
-      {/* The week in four numbers. */}
-      {heading(t('weeklyReport'))}
-      <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 10 }}>
-        {[
-          [t('plays'), w.plays.toLocaleString('en-US'), change(w.plays, w.playsBefore)],
-          [t('newFollowers'), w.followers.toLocaleString('en-US'), change(w.followers, w.followersBefore)],
-          [t('topSongWeek'), w.topTrack?.title || '—', w.topTrack ? String(w.topTrack.plays) : ''],
-          [t('topCity'), w.topCity || '—', ''],
-        ].map(([label, value, note]) => (
-          <View key={label} style={{ width: '48%', flexGrow: 1, padding: 14, borderRadius: 14, backgroundColor: colors.raised, gap: 4 }}>
-            <T muted size={12}>{label}</T>
-            <T weight="bold" size={18} numberOfLines={1}>{value}</T>
-            {note ? <T muted size={12}>{note} {/%/.test(note) ? t('vsLastWeek') : ''}</T> : null}
-          </View>
-        ))}
-      </View>
-
       {/* Pre-save countdowns. */}
       {heading(t('presave'), <Press onPress={() => setOpen(open === 'presave' ? '' : 'presave')} hitSlop={8}><T weight="bold" size={14}>{open === 'presave' ? t('cancel') : '+ ' + t('newPresave')}</T></Press>)}
       {open === 'presave' ? (
@@ -186,15 +161,6 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
               <Press onPress={() => call(`/api/app/x/studio/questions/${q.id}`, 'PATCH', { hidden: true })} hitSlop={6}><T muted size={13}>{t('hide')}</T></Press>
             </View>
           )}
-        </View>
-      ))}
-
-      {/* Cities over 28 days. */}
-      {heading(t('cities'))}
-      {!data.cities.length ? <T muted size={13}>{t('nothingYet')}</T> : data.cities.map((c) => (
-        <View key={c.city + c.country} style={{ gap: 4 }}>
-          <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T size={14}>{c.city}{c.country ? ', ' + c.country : ''}</T><T weight="bold" size={14}>{c.plays}</T></View>
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.line }}><View style={{ width: `${(c.plays / max) * 100}%`, height: 4, borderRadius: 2, backgroundColor: colors.text }} /></View>
         </View>
       ))}
 

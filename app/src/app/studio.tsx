@@ -5,7 +5,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, GlassText, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -14,19 +14,21 @@ import { API_BASE, ApiError, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
 import { StudioTools } from '../components/StudioTools';
-import { TopListeners } from '../components/TopListeners';
-import { SongProgress } from '../components/SongProgress';
-import { onSongReady, useSongJobs, wakeSongs } from '../lib/songUpload';
+import { StudioHome, type Todo } from '../components/StudioHome';
+import { StudioContent } from '../components/StudioContent';
+import { StudioComments } from '../components/StudioComments';
+import { Chips, StudioNumbers, type Metric } from '../components/StudioNumbers';
+import { onSongReady, wakeSongs } from '../lib/songUpload';
 import { PostCard, type Post } from '../components/Social';
 
-type Studio = {
+export type Studio = {
   artist: { id: number; name: string; username: string; bio: string; avatar: string; cover: string; verified: boolean; owner: boolean; audioOk: boolean };
   stats: { followers: number; monthly: number; subscribers: number; frequencies: number; today: number };
   daily: { day: string; listeners: number }[];
 };
 export type StudioTrack = {
   id: number; title: string; release: boolean; published: boolean; artwork: string; ratio: number; released: string;
-  hasFile: boolean; fromYoutube: boolean; fileState?: string; fileNote?: string; listens: number; listens28: number; likes: number;
+  hasFile: boolean; fromYoutube: boolean; fileState?: string; fileNote?: string; publishAt?: string; isPrivate?: boolean; listens: number; listens28: number; likes: number;
   reactions?: Record<string, number>; canvas?: string;
 };
 type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'tools' | 'customize';
@@ -39,14 +41,6 @@ let lastTracks: StudioTrack[] | null = null;
 export const studioTracks = () => lastTracks || [];
 
 export const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : n.toLocaleString('en-US'));
-const ago = (iso: string, ar: boolean) => {
-  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5));
-  if (!iso || Number.isNaN(days)) return '';
-  if (days < 1) return ar ? 'اليوم' : 'Today';
-  if (days < 30) return ar ? `قبل ${days} يوم` : `${days}d ago`;
-  if (days < 365) return ar ? `قبل ${Math.floor(days / 30)} شهر` : `${Math.floor(days / 30)}mo ago`;
-  return ar ? `قبل ${Math.floor(days / 365)} سنة` : `${Math.floor(days / 365)}y ago`;
-};
 
 export default function StudioPage() {
   const { t, colors, font, rtl, lang } = useSettings();
@@ -55,7 +49,12 @@ export default function StudioPage() {
   const [data, setData] = useState<Studio | null>(lastStudio);
   const [tracks, setTracks] = useState<StudioTrack[] | null>(lastTracks);
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [kind, setKind] = useState<'frequencies' | 'releases'>('frequencies');
+  const [first, setFirst] = useState<'all' | 'needs' | 'hidden'>('all');
+  const [metric, setMetric] = useState<Metric>('plays');
+  const [talk, setTalk] = useState<'posts' | 'comments'>('posts');
+  const [todo, setTodo] = useState<Todo>({ comments: 0, questions: 0 });
+  const scroll = useRef<any>(null);
+  const go = (to: Tab) => { setTab(to); scroll.current?.scrollTo({ y: 0, animated: false }); };
   const [bio, setBio] = useState(lastStudio?.artist.bio || '');
   const [bioDirty, setBioDirty] = useState(false);
   const [handle, setHandle] = useState(lastStudio?.artist.username || '');
@@ -72,10 +71,8 @@ export default function StudioPage() {
   const [poll, setPoll] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const [sounds, setSounds] = useState<Sounds | null>(null);
-  const ar = lang === 'ar';
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
 
-  const jobs = useSongJobs();
   useEffect(() => { wakeSongs(account.token); }, [account.token]);
 
   const load = useCallback(() => {
@@ -87,6 +84,7 @@ export default function StudioPage() {
     api<{ tracks: StudioTrack[] }>('/api/app/artist/studio/tracks', { token: account.token }).then((r) => { lastTracks = r.tracks; setTracks(r.tracks); }).catch(() => {});
     api<{ posts: Post[] }>('/api/app/artist/studio/posts', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
     api<Sounds>('/api/app/artist/studio/sounds', { token: account.token }).then(setSounds).catch(() => {});
+    api<Todo>('/api/app/x/studio/todo', { token: account.token }).then(setTodo).catch(() => {});
   }, [account.token, bioDirty, handleDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]));
   useEffect(() => onSongReady(load), [load]);
@@ -171,7 +169,7 @@ export default function StudioPage() {
     { text: t('studioViewPage'), onPress: () => data && router.push({ pathname: '/artist', params: { id: String(data.artist.id) } }) },
     { text: t('cancel'), style: 'cancel' },
   ]);
-  const asRelease = kind === 'releases' && tab === 'content';
+  const asRelease = true;
   // "+": a song from a YouTube / YouTube Music link (a song, playlist or album), or upload one.
   const fromLink = () => Alert.prompt(t('studioFromLink'), t('studioFromLinkHint'), async (link) => {
     if (!link?.trim()) return;
@@ -200,133 +198,28 @@ export default function StudioPage() {
   const card = { borderRadius: 16, backgroundColor: colors.raised };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
 
-  // One content card: cover, title, age, and its numbers (like YouTube Studio's "Latest published content").
-  const contentRow = (x: StudioTrack, expandable = false) => (
-    <View key={x.id} style={[card, { padding: 14, gap: 12, opacity: x.published || jobs[x.id] ? 1 : 0.6 }]}>
-      <Press onPress={() => router.push({ pathname: '/studio-track', params: { id: String(x.id) } })} scaleTo={0.98} style={{ flexDirection: dir, gap: 12, alignItems: 'center' }}>
-        {x.artwork
-          ? <Image source={{ uri: x.artwork }} style={{ width: x.ratio > 1.2 ? 96 : x.ratio < 0.9 ? 46 : 64, height: x.ratio > 1.2 ? 54 : x.ratio < 0.9 ? 80 : 64, borderRadius: 8, backgroundColor: colors.bg }} contentFit="cover" />
-          : <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-notes" size={24} color={colors.muted} /></View>}
-        <View style={{ flex: 1, gap: 4 }}>
-          <T weight="medium" size={15} numberOfLines={2}>{x.title}</T>
-          <T muted size={12}>{!x.published && x.fileState === 'processing' ? t('songNearly') : !x.published ? (x.hasFile || x.fromYoutube ? t('studioHidden') : t('studioNoFile')) : !x.hasFile && !x.fromYoutube ? t('studioNoFile') : ago(x.released, ar)}</T>
-        </View>
-      </Press>
-      {jobs[x.id] ? <SongProgress job={jobs[x.id]} small /> : null}
-      <View style={{ height: 0.5, backgroundColor: colors.faint }} />
-      <Press onPress={() => expandable && setOpen(open === x.id ? null : x.id)} scaleTo={1} style={{ flexDirection: dir, alignItems: 'center', gap: 22 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="stats-chart" size={17} /><T size={14}>{short(x.listens)}</T></View>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="heart-outline" size={18} /><T size={14}>{short(x.likes)}</T></View>
-        {Object.entries(x.reactions || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e, n]) => (
-          <View key={e} style={{ flexDirection: dir, alignItems: 'center', gap: 3 }}><T size={14}>{e}</T><T size={13}>{short(n)}</T></View>
-        ))}
-        <View style={{ flex: 1 }} />
-        {expandable ? <Icon name={open === x.id ? 'chevron-up' : 'chevron-down'} size={20} color={colors.muted} /> : null}
-      </Press>
-      {expandable && open === x.id ? (
-        <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListens28')}</T><T size={13} weight="bold">{short(x.listens28)}</T></View>
-          <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListensAll')}</T><T size={13} weight="bold">{short(x.listens)}</T></View>
-          <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioLikes')}</T><T size={13} weight="bold">{short(x.likes)}</T></View>
-        </View>
-      ) : null}
-    </View>
-  );
-
   const stat = (label: string, value: number) => (
     <View style={[card, { flex: 1, minWidth: '45%' as any, padding: 16, gap: 6 }]}>
       <T muted size={13}>{label}</T>
       <T weight="bold" size={24}>{short(value)}</T>
     </View>
   );
-  const chart = () => {
-    const max = Math.max(1, ...(data?.daily || []).map((d) => d.listeners));
-    return (
-      <View style={[card, { padding: 16, gap: 12 }]}>
-        <View style={{ flexDirection: dir, justifyContent: 'space-between' }}>
-          <T weight="bold" size={15}>{t('studioLast28')}</T>
-          <T muted size={13}>{t('studioToday', { n: data?.stats.today || 0 })}</T>
-        </View>
-        <View style={{ height: 110, flexDirection: 'row', alignItems: 'flex-end', gap: 3, direction: 'ltr' } as any}>
-          {(data?.daily || []).map((d, i, all) => (
-            <View key={d.day} style={{ flex: 1, height: Math.max(3, (d.listeners / max) * 110), borderRadius: 3, backgroundColor: i === all.length - 1 ? colors.text : colors.muted, opacity: d.listeners ? 1 : 0.35 }} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' } as any}>
-          <T muted size={11}>{data?.daily[0]?.day.slice(5)}</T>
-          <T muted size={11}>{data?.daily[(data?.daily.length || 1) - 1]?.day.slice(5)}</T>
-        </View>
-      </View>
-    );
-  };
-
-  const published = (tracks || []).filter((x) => x.published);
+  const talks = <Chips items={[['posts', t('postsTab')], ['comments', todo.comments ? `${t('comments')} ${todo.comments}` : t('comments')]] as ['posts' | 'comments', string][]} value={talk} onPick={(k) => { setTalk(k); if (k === 'comments') setTimeout(() => setTodo((d) => ({ ...d, comments: 0 })), 1500); }} />;
   const body = () => {
     if (!data || !a) return <View style={{ padding: 40, alignItems: 'center' }}>{error ? <T muted size={14} style={{ textAlign: 'center' }}>{error}</T> : <ActivityIndicator color={colors.muted} />}</View>;
 
     if (tab === 'dashboard') return (
-      <View style={{ gap: 22 }}>
-        {/* The channel: picture, name and the big followers number. */}
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 16 }}>
-          <Avatar name={a.name} uri={a.avatar || undefined} size={96} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
-              <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{a.name}</T>
-              {a.verified || a.owner ? <VerifiedBadge size={15} owner={a.owner} /> : null}
-            </View>
-            <T weight="bold" size={30}>{data.stats.followers.toLocaleString('en-US')}</T>
-            <T muted size={14}>{t('studioTotalFollowers')}</T>
-          </View>
-        </View>
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: dir, justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <T weight="bold" size={20}>{t('studioAnalytics')}</T>
-            <T muted size={13}>{t('studioLast28Short')}</T>
-          </View>
-          <View style={{ flexDirection: dir, gap: 10 }}>
-            {stat(t('studioListenersMonth'), data.stats.monthly)}
-            {stat(t('studioSubscribers'), data.stats.subscribers)}
-          </View>
-        </View>
-        <TopListeners />
-        <View style={{ gap: 12 }}>
-          <T weight="bold" size={17}>{t('studioLatest')}</T>
-          {!tracks ? <ActivityIndicator color={colors.muted} /> : published.slice(0, 5).map((x) => contentRow(x, true))}
-        </View>
-      </View>
+      <StudioHome data={data} tracks={tracks} todo={todo} add={addNew} toMetric={(m) => { setMetric(m); go('analytics'); }} toNeeds={() => { setFirst('needs'); go('content'); }}
+        go={(to, part) => { if (to === 'content') setFirst((part as any) || 'all'); if (to === 'community') setTalk(part === 'comments' ? 'comments' : 'posts'); go(to); }} />
     );
-
-    if (tab === 'content') {
-      const list = (tracks || []).filter((x) => (kind === 'releases' ? x.release : !x.release));
-      return (
-        <View style={{ gap: 14 }}>
-          <View style={{ flexDirection: dir, gap: 6, padding: 3, borderRadius: 20, backgroundColor: colors.raised }}>
-            {([['frequencies', t('frequencies')], ['releases', t('studioReleases')]] as const).map(([key, label]) => (
-              <Press key={key} onPress={() => setKind(key)} scaleTo={0.96} style={{ flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: kind === key ? colors.accent : 'transparent' }}>
-                <T weight="bold" size={14} style={{ color: kind === key ? colors.accentText : colors.text }}>{label}</T>
-              </Press>
-            ))}
-          </View>
-          {!tracks ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={14} style={{ textAlign: 'center', marginTop: 20 }}>{t('studioNoItems')}</T> : list.map((x) => contentRow(x))}
-        </View>
-      );
-    }
-
-    if (tab === 'analytics') {
-      const top = [...(tracks || [])].sort((x, y) => y.listens28 - x.listens28).slice(0, 10);
-      return (
-        <View style={{ gap: 14 }}>
-          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 10 }}>
-            {stat(t('studioListenersMonth'), data.stats.monthly)}
-            {stat(t('studioFollowers'), data.stats.followers)}
-            {stat(t('studioSubscribers'), data.stats.subscribers)}
-            {stat(t('studioFrequencies'), data.stats.frequencies)}
-          </View>
-          {chart()}
+    if (tab === 'content') return <StudioContent key={first} tracks={tracks} reload={load} add={addNew} first={first} />;
+    if (tab === 'analytics') return (
+      <View style={{ gap: 26 }}>
+        <StudioNumbers songs={tracks || []} metric={metric} onMetric={setMetric} />
           {/* Your songs on Waves, like TikTok's sound pages for artists. */}
           {sounds ? (
             <View style={{ gap: 12, marginTop: 6 }}>
-              <T weight="bold" size={17}>{t('studioOnWaves')}</T>
+              <T weight="bold" size={18} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('studioOnWaves')}</T>
               <View style={{ flexDirection: dir, gap: 10 }}>
                 {stat(t('studioWavesUsing'), sounds.waves)}
                 {stat(t('studioWavesViews'), sounds.views)}
@@ -360,21 +253,13 @@ export default function StudioPage() {
               ) : null}
             </View>
           ) : null}
-          <T weight="bold" size={17} style={{ marginTop: 6 }}>{t('studioTop')}</T>
-          {top.map((x, i) => (
-            <Press key={x.id} onPress={() => router.push({ pathname: '/studio-track', params: { id: String(x.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
-              <T muted size={14} style={{ width: 20, textAlign: 'center' }}>{i + 1}</T>
-              {x.artwork ? <Image source={{ uri: x.artwork }} style={{ width: 44, height: 44, borderRadius: 6 }} contentFit="cover" /> : <View style={{ width: 44, height: 44, borderRadius: 6, backgroundColor: colors.raised }} />}
-              <T size={14} numberOfLines={1} style={{ flex: 1 }}>{x.title}</T>
-              <T weight="bold" size={14}>{short(x.listens28)}</T>
-            </Press>
-          ))}
-        </View>
-      );
-    }
+      </View>
+    );
+    if (tab === 'community' && talk === 'comments') return <View style={{ gap: 18 }}>{talks}<StudioComments /></View>;
 
     if (tab === 'community') return (
       <View style={{ gap: 14 }}>
+        {talks}
         {/* Write a post: it shows on the artist page and in followers' Home, and alerts every follower. */}
         <View style={[card, { padding: 14, gap: 12 }]}>
           <TextInput value={draft} onChangeText={setDraft} multiline maxLength={1000} placeholder={t('postPlaceholder')} placeholderTextColor={colors.faint}
@@ -478,7 +363,7 @@ export default function StudioPage() {
   };
 
   const tabs: [Tab, string, any][] = [
-    ['dashboard', t('studioDashboard'), 'grid'],
+    ['dashboard', t('studioDashboard'), 'home-outline'],
     ['content', t('studioContent'), 'albums-outline'],
     ['analytics', t('studioAnalyticsTab'), 'bar-chart-outline'],
     ['community', t('studioCommunity'), 'people-outline'],
@@ -505,15 +390,15 @@ export default function StudioPage() {
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
         {body()}
       </ScrollView>
 
       {/* Bottom tabs, like YouTube Studio. */}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 4, paddingTop: 8, flexDirection: dir, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.faint }}>
         {tabs.map(([key, label, icon]) => (
-          <Press key={key} onPress={() => setTab(key)} scaleTo={0.92} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-            <Icon name={icon} size={24} color={tab === key ? colors.text : colors.muted} />
+          <Press key={key} onPress={() => { if (key === 'content') setFirst('all'); go(key); }} scaleTo={0.92} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+            <View><Icon name={(tab === key ? String(icon).replace('-outline', '') : icon) as any} size={24} color={tab === key ? colors.text : colors.muted} />{(key === 'community' && todo.comments) || (key === 'tools' && todo.questions) ? <View style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#e5484d', borderWidth: 1.5, borderColor: colors.bg }} /> : null}</View>
             <T size={11} weight={tab === key ? 'bold' : 'medium'} style={{ color: tab === key ? colors.text : colors.muted }}>{label}</T>
           </Press>
         ))}
