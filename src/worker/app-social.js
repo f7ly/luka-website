@@ -317,6 +317,10 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         await db.upsert('app_message_blocks', [{ blocker_id: me, blocked_id: other }], { onConflict: 'blocker_id,blocked_id', returning: false });
         // Like TikTok: blocking also ends following both ways.
         await db.remove('app_people_follows', 'or=(and(follower_id.eq.' + me + ',followee_id.eq.' + other + '),and(follower_id.eq.' + other + ',followee_id.eq.' + me + '))', { returning: false }).catch(() => {});
+        // An artist's page is followed apart from its account: that ends too, and close friends. None of it comes back on unblocking.
+        const pages = (await db.select('app_artists', 'select=id,account_id&listener_page=eq.0&account_id=in.(' + me + ',' + other + ')').catch(() => [])) || [];
+        for (const p of pages) await db.remove('app_follows', 'artist_id=eq.' + Number(p.id) + '&listener_id=eq.' + (Number(p.account_id) === me ? other : me), { returning: false }).catch(() => {});
+        await db.remove('app_close_friends', 'or=(and(owner_id.eq.' + me + ',friend_id.eq.' + other + '),and(owner_id.eq.' + other + ',friend_id.eq.' + me + '))', { returning: false }).catch(() => {});
         await db.remove('app_follow_requests', 'or=(and(requester_id.eq.' + me + ',owner_id.eq.' + other + '),and(requester_id.eq.' + other + ',owner_id.eq.' + me + '))', { returning: false }).catch(() => {});
       }
       else await db.remove('app_message_blocks', 'blocker_id=eq.' + me + '&blocked_id=eq.' + other, { returning: false });

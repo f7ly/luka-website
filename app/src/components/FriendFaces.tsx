@@ -84,7 +84,7 @@ function Face({ one, at, from, active, rtl, onPress }: { one: One; at: number; f
 }
 
 /** Two arrows chasing each other; on, they turn half round and a tick is drawn in the middle. Off, they turn back. */
-export function RepostButton({ on, onPress }: { on?: boolean; onPress: () => void }) {
+export function RepostButton({ on, count, onPress }: { on?: boolean; count?: string; onPress: () => void }) {
   const { t } = useSettings();
   const turn = useSharedValue(on ? 1 : 0); const tick = useSharedValue(on ? 1 : 0); const squeeze = useSharedValue(1);
   const [first, setFirst] = useState(true);
@@ -97,11 +97,12 @@ export function RepostButton({ on, onPress }: { on?: boolean; onPress: () => voi
   const arrows = useAnimatedStyle(() => ({ transform: [{ rotate: turn.value * 180 + 'deg' }, { scale: squeeze.value }] as any }));
   const drawn = useAnimatedStyle(() => ({ width: 36 * tick.value, opacity: tick.value > 0.02 ? 1 : 0 }));
   return (
-    <Press haptic onPress={onPress} scaleTo={0.88} accessibilityLabel={t(on ? 'removeRepost' : 'repostWave')} style={{ alignItems: 'center', width: 56, height: 54 }}>
+    <Press haptic onPress={onPress} scaleTo={0.88} accessibilityLabel={t(on ? 'removeRepost' : 'repostWave')} style={{ alignItems: 'center', width: 56, height: count ? 66 : 54 }}>
       <View style={{ width: 36, height: 36, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }}>
         <Animated.View style={[{ position: 'absolute', width: 36, height: 36 }, arrows]}><Image source={require('../../assets/repost.png')} style={{ width: 36, height: 36 }} /></Animated.View>
         <Animated.View style={[{ position: 'absolute', left: 0, height: 36, overflow: 'hidden' }, drawn]}><Image source={require('../../assets/repost-tick.png')} style={{ width: 36, height: 36 }} /></Animated.View>
       </View>
+      {count ? <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{count}</T> : null}
     </Press>
   );
 }

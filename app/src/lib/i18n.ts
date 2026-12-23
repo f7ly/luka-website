@@ -1866,6 +1866,12 @@ const words = {
   youReposted: ['You reposted this.', 'سويت لها ريبوست.'],
   likesShown: ['Your face on waves you liked', 'صورتك على الموجات اللي عجبتك'],
   likesShownHint: ['People who follow you see your picture with a heart on them.', 'اللي يتابعونك يشوفون صورتك وعليها قلب.'],
+  usernameRule30: ['You can change your username once every 30 days. Usernames can contain only letters, numbers, underscores, and periods.', 'تقدر تغير اليوزر مرة كل 30 يوم. اليوزر حروف إنجليزية وأرقام ونقطة وشرطة سفلية بس.'],
+  usernameWait: ['You can change your username only once every 30 days. You can change it again after {date}.', 'اليوزر يتغير مرة كل 30 يوم. تقدر تغيره بعد {date}.'],
+  nameRules: ['Your name can only be changed once every 7 days.', 'الاسم يتغير مرة كل 7 أيام.'],
+  nameWait: ['Your name can only be changed once every 7 days. You can change it again after {date}.', 'الاسم يتغير مرة كل 7 أيام. تقدر تغيره بعد {date}.'],
+  usernameNo: ["This username isn't available. Try another.", 'هذا اليوزر مو متاح. جرب غيره.'],
+  usernameBad: ['Letters, numbers, underscores and periods only.', 'حروف إنجليزية وأرقام ونقطة وشرطة سفلية بس.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

@@ -27,8 +27,8 @@ import { Avatar, Icon, Press, T } from './ui';
 type Person = { id: number; name: string; username?: string; avatar?: string };
 
 /** The next time the sheet opens, it opens on this page of it. */
-let startAt: 'main' | 'privacy' = 'main';
-export const openMoreAt = (v: 'privacy') => { startAt = v; };
+let startAt: 'main' | 'privacy' | 'options' = 'main';
+export const openMoreAt = (v: 'privacy' | 'options') => { startAt = v; };
 
 export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | null; onClose: () => void; onRemoved?: (id: number) => void }) {
   const { t, colors, rtl, font } = useSettings();
@@ -41,6 +41,8 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const [shown, setShown] = useState(false);
   const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why' | 'less'>('main');
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
+  // Opened from the two lines: what can be done with it, without the sharing.
+  const [only, setOnly] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const catalog = useCatalog();
@@ -48,7 +50,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const y = useSharedValue(600);
   useEffect(() => {
     if (!wave) return;
-    setShown(true); setView(startAt);
+    setShown(true); setView(startAt === 'options' ? 'main' : startAt); setOnly(startAt === 'options');
     if (startAt === 'privacy') setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false });
     startAt = 'main';
     y.value = 600; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
@@ -221,12 +223,16 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
           </View>
         ) : (
           <>
+            {only ? actions.map(([icon, label, go, color], i) => (
+              <Press key={label} onPress={go} style={{ flexDirection: dir, alignItems: 'center', gap: 15, minHeight: 50, paddingHorizontal: 20 }}><Icon name={icon} size={23} color={color || colors.text} /><T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left', color: color || colors.text }}>{label}</T></Press>
+            )) : <>
             {/* Being checked: it can't be sent to people here yet; the row comes by itself once it passes. */}
             {wave.state === 'checking' ? <T weight="bold" size={15} style={{ textAlign: 'center' }}>{t('shareTo')}</T> : <SendRow key={wave.id} what={{ body: link }} onSent={counted} />}
             <View style={{ height: 12 }} />
             <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</RowScroll>
             <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
             <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{actions.map((a) => tile(a))}</RowScroll>
+            </>}
             <Press onPress={close} style={{ marginTop: 14, marginHorizontal: 16, height: 46, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold">{t('cancel')}</T>
             </Press>
