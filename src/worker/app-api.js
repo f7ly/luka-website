@@ -701,7 +701,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
       const auth = { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' };
       const signGet = async (p) => { const r = await fetch(base + '/object/sign/luka-media/' + p, { method: 'POST', headers: auth, body: JSON.stringify({ expiresIn: 7200 }) }); const o = await r.json(); return base + (String(o.signedURL || '').startsWith('/') ? '' : '/') + o.signedURL; };
-      const signPut = async (p) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
+      const signPut = async (p, over = false) => { const r = await fetch(base + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: over ? { ...auth, 'x-upsert': 'true' } : auth, body: '{}' }); const o = await r.json(); return base + (String(o.url || '').startsWith('/') ? '' : '/') + o.url; };
       const rows = (await db.select('app_stories', 'select=id,media_path,big_parts,layout&status=eq.processing&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
       const waves = (await db.select('app_waves', 'select=id,video_path,big_parts&big_parts=gt.1&order=id.asc&limit=4').catch(() => [])) || [];
       const jobs = [];
@@ -722,7 +722,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // Videos whose index sits at the end: moved to the front (nothing re-encoded), so they start at once.
       const late = await Promise.all([['story', 'app_stories', 'media_path', '&kind=eq.video'], ['wave', 'app_waves', 'video_path', '&kind=neq.photo']].map(async ([of, table, col, more]) =>
         ((await db.select(table, 'select=id,' + col + '&fronted=eq.false&status=eq.live&big_parts=is.null' + more + '&order=id.desc&limit=6').catch(() => [])) || []).map((x) => ({ of, id: Number(x.id), path: x[col] }))));
-      for (const r of late.flat()) if (r.path) jobs.push({ kind: 'front', of: r.of, id: r.id, ext: String(r.path).split('.').pop(), video: await signGet(r.path), out: { path: r.path, url: await signPut(r.path) } });
+      for (const r of late.flat()) if (r.path) jobs.push({ kind: 'front', of: r.of, id: r.id, ext: String(r.path).split('.').pop(), video: await signGet(r.path), out: { path: r.path, url: await signPut(r.path, true) } }); // the same file, written over
       return reply({ jobs });
     }
     if (path === '/api/app/bigvideo/done' && method === 'POST') {
