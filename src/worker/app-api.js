@@ -1137,27 +1137,25 @@ async function appApi(request, env, url, ctx) {
     // A listener's public profile: name, picture, badge and the playlists they show on their profile.
     // Someone who blocked you can't be found, nor their lists.
     const theirs = method === 'GET' && request.headers.get('authorization') ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
-    if (theirs) { const asks = await listenerFrom(request, db).catch(() => null); if (asks && (await blockersOf(db, Number(asks.id), [Number(theirs[1])])).size) return fail('Not found.', 404); }
+    const asks = theirs ? await listenerFrom(request, db).catch(() => null) : null;
+    if (theirs) { if (asks && (await blockersOf(db, Number(asks.id), [Number(theirs[1])])).size) return fail('Not found.', 404); }
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
       // Everything in one go so the profile opens fast.
       const [person, viewer] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + id + '&limit=1').then((r) => r?.[0]),
-        request.headers.get('authorization') ? listenerFrom(request, db).catch(() => null) : Promise.resolve(null),
+        asks,
       ]);
       if (!person) return fail('Not found.', 404);
-      // An account that runs an artist page: the page's followers count as theirs, and following their
-      // own page doesn't count.
-      const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
-      const [lists, real, mine] = await Promise.all([
+      const [lists, real, mine, uploadsPage] = await Promise.all([
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         // The same count the lists show: each once, nobody who's gone, never themselves.
         db.rpc('app_follow_counts', { p_account: id, p_artist: 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
         viewer ? db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(viewer.id) + '&followee_id=eq.' + id + '&limit=1').then((r) => (r || []).length > 0).catch(() => false) : Promise.resolve(false),
+        // Songs this listener uploaded (their hidden page, like SoundCloud).
+        db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').then((r) => r?.[0]).catch(() => null),
       ]);
-      // Songs this listener uploaded (their hidden page, like SoundCloud).
-      const uploadsPage = (await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.1&limit=1').catch(() => []))?.[0];
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
@@ -1199,16 +1197,16 @@ async function appApi(request, env, url, ctx) {
       // People, shown as the artist when the account runs an artist page (picture, name, badge).
       const pick = async (ids) => {
         if (!ids.length) return [];
-        const [rows, pages] = await Promise.all([
+        const looker = asks;
+        const [rows, pages, mine, gone] = await Promise.all([
           db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
           db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => (r || []).map(waveFace)).catch(() => []),
+          // Which of them the person looking already follows (for the button beside each).
+          looker ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').then((r) => new Set((r || []).map((x) => Number(x.followee_id)))).catch(() => new Set()) : new Set(),
+          looker ? blockersOf(db, Number(looker.id), ids) : new Set(),
         ]);
-        // Which of them the person looking already follows (for the button beside each).
-        const looker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
-        const mine = looker ? new Set(((await db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.followee_id))) : new Set();
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
         const page = new Map(pages.map((a) => [Number(a.account_id), a]));
-        const gone = looker ? await blockersOf(db, Number(looker.id), ids) : new Set();
         return ids.map((pid) => {
           const r = byId.get(pid);
           if (!r || gone.has(pid)) return null;
@@ -1218,11 +1216,12 @@ async function appApi(request, env, url, ctx) {
             : { id: pid, following: mine.has(pid), name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
         }).filter(Boolean);
       };
-      const runs = ((await db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').catch(() => [])) || []).map((r) => Number(r.id));
+      const [runs, rules] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').then((r) => (r || []).map((x) => Number(x.id))).catch(() => []),
+        db.select('app_wave_settings', 'select=private,show_following&account_id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null)]);
       // A private account's lists show only to itself and the people it lets follow it (like TikTok).
-      const isPrivate = ((await db.select('app_wave_settings', 'select=private&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.private === true;
+      const isPrivate = rules?.private === true;
       if (isPrivate) {
-        const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        const asker = asks;
         const lets = asker && (Number(asker.id) === id || ((await db.select('app_people_follows', 'select=follower_id&follower_id=eq.' + Number(asker.id) + '&followee_id=eq.' + id + '&limit=1').catch(() => [])) || []).length > 0);
         if (!lets) return reply({ people: [], artists: [], hidden: true });
       }
@@ -1235,9 +1234,9 @@ async function appApi(request, env, url, ctx) {
         return reply({ people: await pick(ids), artists: [] });
       }
       // Following list set to Only you (Settings and privacy): hidden from everyone else.
-      const hideFollowing = ((await db.select('app_wave_settings', 'select=show_following&account_id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.show_following === false;
+      const hideFollowing = rules?.show_following === false;
       if (hideFollowing) {
-        const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+        const asker = asks;
         if (Number(asker?.id) !== id) return reply({ people: [], artists: [], hidden: true });
       }
       const [people, artists] = await Promise.all([
@@ -1352,7 +1351,7 @@ async function appApi(request, env, url, ctx) {
     if (deviceHash && path === '/api/app/me' && method === 'GET') {
       // Remember this phone for the account (the app asks for /me on sign-in and when it opens).
       const phones = (await db.select('app_devices', 'select=device_hash&listener_id=eq.' + Number(listener.id) + '&limit=50').catch(() => [])) || [];
-      await db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {});
+      later(ctx, db.upsert('app_devices', { device_hash: deviceHash, listener_id: Number(listener.id), last_seen: new Date().toISOString() }, { onConflict: 'device_hash,listener_id', returning: false }).catch(() => {}));
       // Counted once a day for App usage in LuKa Studio (active people, who comes back).
       later(ctx, db.upsert('app_active_days', [{ day: new Date().toISOString().slice(0, 10), device_hash: deviceHash, listener_id: Number(listener.id) }], { onConflict: 'day,device_hash', returning: false }).catch(() => {}));
       // A phone this account never used before (and it has others): the account is told, with a way

@@ -4,21 +4,19 @@
 // there, asks everything next door in a few milliseconds each, and one answer comes back.
 import { handleAppApi } from './app-api.js';
 import { OneTrip } from './one-trip.js';
+import { forgetNear, Memory, NEAR_ROOM } from './memory.js';
 
-// Two of them (each can serve hundreds of calls a second; more would only use up the free allowance
-// that Live shares). Each account always uses the same one.
-const ROOMS = 2;
+// One of them, so every write passes the memory it may have made old (it can serve hundreds of calls a second).
 // Accounts, Waves, stories, messages, people, likes, follows, the catalog, mixes, charts, jams and posts.
 // Files and app updates stay near the listener (they're kept at the edge).
-const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|me$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$)/;
-export const runsNearDb = (path) => NEAR.test(path) && !/upload|\/live/.test(path);
+const NEAR = /^\/api\/app\/(w\/|s\/|x\/|people(\/|$)|follows(\/|$)|likes(\/|$)|playlists(\/|$)|alerts$|me$|history|gifts|batch$|catalog$|for-you$|jam(\/|$)|posts(\/|$)|charts(\/|$)|device\/accounts$|artist(\/|$)|tracks\/\d+\/(reaction|reactions)$|plays$|username\/check$|w\/upload$|w\/comment-upload$)/;
+// Files themselves stay near the listener; asking where to send one is only words.
+export const runsNearDb = (path) => NEAR.test(path) && (/^\/api\/app\/w\/(comment-)?upload$/.test(path) || !/upload|\/live|\/(avatar|cover|file|image|audio|canvas)$/.test(path));
 
 const roomOf = (request, path) => {
   // One keeps the catalog ready for everyone.
   if (path === '/api/app/catalog') return 'near-catalog';
-  const who = request.headers.get('authorization') || request.headers.get('x-luka-device') || '';
-  let h = 7; for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0;
-  return 'near-' + (h % ROOMS);
+  return NEAR_ROOM;
 };
 
 // Pages that each ask for several things ask for all of them in one trip: { paths: [...] } gives
@@ -46,7 +44,12 @@ const run = (request, env, url, ctx) => (url.pathname === '/api/app/batch' ? bat
 
 /** Runs an app call beside the database; here as before when that isn't possible. */
 export async function nearDb(request, env, url, ctx) {
-  if (!env.NEAR_DB || !runsNearDb(url.pathname)) return run(request, env, url, ctx);
+  if (!env.NEAR_DB || !runsNearDb(url.pathname)) {
+    const answer = await run(request, env, url, ctx);
+    // Written from here (a sign-in, a new picture): what's kept beside the database goes before the phone asks again.
+    if (env.NEAR_DB && !['GET', 'HEAD'].includes(request.method) && !/^\/api\/app\/(metrics|errors)$/.test(url.pathname)) { const gone = forgetNear(env); if (/upload/.test(url.pathname)) ctx?.waitUntil?.(gone); else await gone; }
+    return answer;
+  }
   // The body can be read once: it's kept, in case the call has to run here after all.
   const body = ['GET', 'HEAD'].includes(request.method) ? null : await request.arrayBuffer();
   const make = () => new Request(url.toString(), { method: request.method, headers: request.headers, ...(body?.byteLength ? { body } : {}), ...(request.cf ? { cf: request.cf } : {}) });
@@ -59,17 +62,20 @@ export async function nearDb(request, env, url, ctx) {
     if (body && !problem?.overloaded && !/exceed|limit|overload|too many/i.test(String(problem?.message || ''))) {
       return new Response(JSON.stringify({ error: 'Try again.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
-    return run(make(), env, url, ctx);
+    const answer = await run(make(), env, url, ctx);
+    if (body) ctx?.waitUntil?.(forgetNear(env));
+    return answer;
   }
 }
 
 export class NearDb {
-  constructor(state, env) { this.state = state; this.env = env; }
+  constructor(state, env) { this.state = state; this.env = env; this.memory = new Memory(); }
 
   async fetch(request) {
     const began = Date.now();
     const url = new URL(request.url);
-    const answer = await run(request, { ...this.env, TRIP: new OneTrip() }, url, { waitUntil: (job) => this.state.waitUntil(job) });
+    if (url.pathname === '/forget') { this.memory.forget(); return new Response('ok'); }
+    const answer = await run(request, { ...this.env, TRIP: new OneTrip(), ...(url.pathname === '/api/app/catalog' ? {} : { MEMORY: this.memory }) }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });
     const headers = new Headers(answer.headers);
     headers.set('server-timing', 'near;dur=' + (Date.now() - began));

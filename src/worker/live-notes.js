@@ -1,10 +1,12 @@
 // Notes for the Live rooms (see live.js). Without the LIVE binding (tests, local runs) nothing is sent
 // and the app keeps checking on its own as before.
+import { forgetNear } from './memory.js';
 export function tellLive(env, ctx, accountId, note) {
   const id = Number(accountId);
   if (!env?.LIVE || !id) return Promise.resolve();
-  const job = env.LIVE.get(env.LIVE.idFromName('a' + id))
-    .fetch('https://live/push', { method: 'POST', body: JSON.stringify({ ...note, at: Date.now() }) })
+  // Told from somewhere else (a clock, LuKa Studio): the phones will look, so what's kept beside the database goes first.
+  const job = forgetNear(env).then(() => env.LIVE.get(env.LIVE.idFromName('a' + id))
+    .fetch('https://live/push', { method: 'POST', body: JSON.stringify({ ...note, at: Date.now() }) }))
     .catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(job);
   return job;

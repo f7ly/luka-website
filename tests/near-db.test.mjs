@@ -6,8 +6,8 @@ const ask = (path, init) => { const url = new URL('https://app.lukahere.com' + p
 const room = (answer) => { const seen = []; return { seen, idFromName: (n) => n, get: (id, o) => ({ fetch: async (r) => { seen.push({ id, o, r }); return answer(r); } }) }; };
 
 test('data calls run beside the database; files, live and updates stay near the listener', () => {
-  for (const p of ['/api/app/w/feed', '/api/app/w/waves/3/like', '/api/app/me', '/api/app/people/4', '/api/app/s/inbox', '/api/app/alerts', '/api/app/catalog', '/api/app/for-you', '/api/app/batch']) assert.ok(runsNearDb(p), p);
-  for (const p of ['/api/app/ping', '/api/app/config', '/api/app/plays', '/api/app/live', '/api/app/w/upload', '/api/app/w/comment-upload', '/api/app/updates']) assert.ok(!runsNearDb(p), p);
+  for (const p of ['/api/app/w/feed', '/api/app/w/waves/3/like', '/api/app/me', '/api/app/people/4', '/api/app/s/inbox', '/api/app/alerts', '/api/app/catalog', '/api/app/for-you', '/api/app/batch', '/api/app/plays', '/api/app/w/upload', '/api/app/w/comment-upload', '/api/app/artist/studio', '/api/app/artist/studio/tracks/5', '/api/app/username/check']) assert.ok(runsNearDb(p), p);
+  for (const p of ['/api/app/ping', '/api/app/config', '/api/app/live', '/api/app/w/upload/part', '/api/app/artist/studio/avatar', '/api/app/artist/studio/tracks/5/canvas', '/api/app/artist/studio/tracks/5/file', '/api/app/updates']) assert.ok(!runsNearDb(p), p);
 });
 
 test('the call goes over whole, always to the same place for one account', async () => {
