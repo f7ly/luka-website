@@ -6,10 +6,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, Press, T } from '../components/ui';
+import { Avatar, Icon, Press, T } from '../components/ui';
+import { compact } from '../lib/social';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { handStories, loadArchive, type ArchivedStory } from '../lib/stories';
+import { handStories, loadArchive, storyMonth, type StoryMonth, type ArchivedStory } from '../lib/stories';
 
 export default function StoryArchive() {
   const { pick } = useLocalSearchParams<{ pick?: string }>();
@@ -20,6 +21,8 @@ export default function StoryArchive() {
   const [list, setList] = useState<ArchivedStory[] | null>(null);
   const [selecting, setSelecting] = useState(Boolean(pick));
   const [chosen, setChosen] = useState<number[]>([]);
+  const [month, setMonth] = useState<StoryMonth | null>(null);
+  useEffect(() => { if (!pick) storyMonth(account.token).then(setMonth).catch(() => {}); }, [account.token, pick]);
   useEffect(() => { loadArchive(account.token).then(setList).catch(() => setList([])); }, [account.token]);
   const cell = (width - 4) / 3;
   const day = (at: string) => { const d = new Date(at); return { n: d.getDate(), m: d.toLocaleDateString(lang === 'ar' ? 'ar' : 'en', { month: 'short' }) }; };
@@ -37,6 +40,24 @@ export default function StoryArchive() {
     // Its name, cover and order are chosen on the next page.
     router.replace({ pathname: '/highlight-edit' as any, params: { picks: chosen.join(',') } });
   };
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  // The last 30 days at the top: how they did, and who watches the most.
+  const summary = !selecting && month?.views ? (
+    <View style={{ margin: 14, padding: 16, borderRadius: 16, backgroundColor: colors.raised, gap: 14 }}>
+      <T weight="bold" size={15} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('storyMonthTitle')}</T>
+      <View style={{ flexDirection: dir }}>
+        {([[month.views, t('viewsWord')], [month.people, t('peopleWord')], [month.likes, t('likesWord')], [month.average, t('perStory')]] as const).map(([n, label]) => (
+          <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}><T weight="bold" size={20}>{compact(Number(n))}</T><T muted size={12}>{label}</T></View>
+        ))}
+      </View>
+      {month.fans.length ? (
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
+          <T muted size={13} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('watchMost')}</T>
+          {month.fans.map((p) => <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(p.id) } })} accessibilityLabel={p.name}><Avatar name={p.name} uri={p.avatar || undefined} size={34} /></Press>)}
+        </View>
+      ) : null}
+    </View>
+  ) : null;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       <View style={{ height: 50, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
@@ -57,7 +78,7 @@ export default function StoryArchive() {
           <T muted size={14} style={{ textAlign: 'center' }}>{t('archiveEmptyHint')}</T>
         </View>
       ) : (
-        <FlatList data={list} numColumns={3} keyExtractor={(s) => String(s.id)} columnWrapperStyle={{ gap: 2, flexDirection: rtl ? 'row-reverse' : 'row' }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 20 }}
+        <FlatList data={list} numColumns={3} ListHeaderComponent={summary} keyExtractor={(s) => String(s.id)} columnWrapperStyle={{ gap: 2, flexDirection: rtl ? 'row-reverse' : 'row' }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 20 }}
           extraData={[chosen, selecting]}
           renderItem={({ item }) => {
             const d = day(item.at);

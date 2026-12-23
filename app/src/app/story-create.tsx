@@ -46,12 +46,12 @@ const TEXT_BACKS: string[][] = [[...STORY_GRADIENT], ['#3a7bd5', '#00d2ff'], ['#
 // Backgrounds behind a photo or video: black, white, then the gradients.
 const BACK_COLORS: string[][] = [['#000000'], ['#ffffff'], ...TEXT_BACKS.slice(0, 6)];
 
-type Preset = { song?: number; wave?: { id: number; cover: string; by: string } };
+type Preset = { song?: number; wave?: { id: number; cover: string; by: string; /** A story you're mentioned in, not a wave. */ story?: boolean } };
 
 export default function StoryCreate() {
   // "Add to story" from a song or a wave: straight to the editor with it on a colour.
-  const params = useLocalSearchParams<{ /** Adding to an "Add yours". */ chain?: string; prompt?: string; song?: string; wave?: string; cover?: string; by?: string }>();
-  const preset: Preset | null = params.song ? { song: Number(params.song) } : params.wave ? { wave: { id: Number(params.wave), cover: String(params.cover || ''), by: String(params.by || '') } } : null;
+  const params = useLocalSearchParams<{ /** Adding to an "Add yours". */ chain?: string; prompt?: string; song?: string; wave?: string; cover?: string; by?: string; story?: string }>();
+  const preset: Preset | null = params.song ? { song: Number(params.song) } : params.story ? { wave: { id: Number(params.story), cover: String(params.cover || ''), by: String(params.by || ''), story: true } } : params.wave ? { wave: { id: Number(params.wave), cover: String(params.cover || ''), by: String(params.by || '') } } : null;
   const [items, setItems] = useState<Picked[] | null>(() => (preset ? [{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }] : null));
   // A draft reopened: its photos and videos with the edits they had.
   const [fromDraft, setFromDraft] = useState<{ id: number; drafts: any[] } | null>(null);
@@ -299,6 +299,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     track: preset?.song ? catalog.byId(preset.song) || null : null,
     back: preset?.wave ? 5 : 0,
     stickers: preset?.song ? [{ type: 'music', trackId: preset.song, x: 0.5, y: 0.5, scale: 1.5 } as StorySticker]
+      : preset?.wave?.story ? [{ type: 'story', storyId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker]
       : preset?.wave ? [{ type: 'wave', waveId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker]
       : chain && !i ? [{ type: 'add', chain: chain.id, prompt: chain.prompt, x: 0.5, y: 0.24, scale: 1 } as StorySticker] : [],
     layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
@@ -676,7 +677,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
           <Placed key={at + 's' + i} x={s.x} y={s.y} w={frame.w} h={frame.h} scale={s.scale || 1} rotate={s.rotate}
             move={{ ...movingWords, off: sheetOpen, min: 0.5, max: 2.2,
               onMove: (p) => setStickers((list) => list.map((x, j) => (j === i ? { ...x, x: p.x, y: p.y, scale: p.scale, rotate: p.rotate } : x))),
-              onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave') setForm({ kind: s.type, index: i }); },
+              onTap: () => { if (s.type === 'music') setChoosing(true); else if (s.type !== 'wave' && s.type !== 'story') setForm({ kind: s.type, index: i }); },
               // Throwing the song's sticker away takes the song off too.
               onDrop: () => { if (s.type === 'music') setTrack(null); setStickers((list) => list.filter((_, j) => j !== i)); } }}>
             <View pointerEvents="none"><StickerLook s={s} k={frame.k * (s.scale || 1)} face={me} editing /></View>

@@ -1585,6 +1585,12 @@ const words = {
   deleteHighlightQ: ['Delete this highlight?', 'تحذف هالهايلايت؟'],
   deleteHighlightHint: ['Your stories stay in your archive.', 'قصصك تبقى بالأرشيف.'],
   nextWord: ['Next', 'التالي'],
+  addToYourStory: ['Add to your story', 'ضيفها لقصتك'],
+  storyGone: ['This story is gone', 'القصة ما عادت موجودة'],
+  storyMonthTitle: ['Last 30 days', 'آخر 30 يوم'],
+  peopleWord: ['people', 'شخص'],
+  perStory: ['per story', 'لكل قصة'],
+  watchMost: ['Watch you the most', 'أكثر ناس يشوفونك'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

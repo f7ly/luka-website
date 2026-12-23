@@ -135,6 +135,8 @@ export type StickerResult = { at: number; type: 'poll' | 'quiz' | 'slider' | 'qu
 export type Viewers = { count: number; likes: number; people: Viewer[]; replies?: (Viewer & { key: number; text: string; kind: string })[]; stickers?: StickerResult[] };
 export type StoryNumbers = { views: number; likes: number; reactions: number; followers: number; replies: number; sent: number; hours: { at: string; n: number }[];
   steps: { forward: number; back: number; exits: number; nexts: number; done: number; replays: number; profile: number; link: number; shares: number; people: number; seconds: number } };
+export type StoryMonth = { stories: number; views: number; people: number; likes: number; average: number; best: number | null; fans: (StoryOwner & { n: number })[] };
+export const storyMonth = (token: string | null) => api<StoryMonth>('/api/app/w/stories/month', { token });
 export const viewersOfStory = (id: number, token: string | null) => api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token });
 export const numbersOfStory = (id: number, token: string | null) => api<StoryNumbers>(`/api/app/w/stories/${id}/numbers`, { token });
 

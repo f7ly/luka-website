@@ -31,7 +31,7 @@ import { FloatingHearts } from '../components/FloatingHearts';
 import { ROW, rowPlace, StoryActivity } from '../components/StoryActivity';
 import { MenuSheet, RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
-import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, highlightSeen, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
+import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, oneStory, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
@@ -487,6 +487,12 @@ export default function StoryScreen() {
     if (k.type === 'mention' && k.id) openProfile({ kind: 'person', id: k.id });
     else if (k.type === 'hashtag') { close(); setTimeout(() => router.push({ pathname: '/wave-tag', params: { tag: k.tag } }), 250); }
     else if (k.type === 'wave') { close(); setTimeout(() => router.push({ pathname: '/wave', params: { id: String(k.waveId) } }), 250); }
+    else if (k.type === 'story') {
+      // Their story, if it's still up.
+      const id = k.storyId;
+      setMenu(true);
+      oneStory(id, account.token).then((g) => { setMenu(false); if (!g) { say(t('storyGone')); return; } handStories([g]); leave(() => router.push({ pathname: '/story', params: { key: g.key, from: 'profile', start: String(id) } })); });
+    }
     else if (k.type === 'add' && k.chain) { close(); setTimeout(() => router.push({ pathname: '/story-chain' as any, params: { id: String(k.chain) } }), 250); }
     else if (k.type === 'music') { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(k.trackId) } }), 250); }
     else if (k.type === 'link') {
@@ -576,6 +582,15 @@ export default function StoryScreen() {
           {story.caption ? (
             <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 20, right: 20, bottom: 22, alignItems: 'center' }, chrome]}>
               <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6, writingDirection: 'auto' as any }}>{story.caption}</T>
+            </Animated.View>
+          ) : null}
+          {/* You're in it: share it to your own story, like Instagram. */}
+          {!story.mine && !typing && !story.closeFriends && (story.stickers || []).some((k) => k.type === 'mention' && k.id === account.listener?.id) && Date.now() - Date.parse(story.at) < 864e5 ? (
+            <Animated.View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={[{ position: 'absolute', left: 0, right: 0, bottom: story.caption ? 64 : 20, alignItems: 'center' }, chrome]}>
+              <Press onPress={() => { const s = story; leave(() => router.push({ pathname: '/story-create', params: { story: String(s.id), cover: s.poster || (s.kind === 'photo' ? s.media : ''), by: group.owner.username || group.owner.name } })); }} scaleTo={0.96}
+                style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: '#fff' }}>
+                <Icon name="add-circle-outline" size={19} color="#000" /><T weight="bold" size={14} style={{ color: '#000' }}>{t('addToYourStory')}</T>
+              </Press>
             </Animated.View>
           ) : null}
           {/* Quick reactions while the reply box is open and empty. */}

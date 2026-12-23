@@ -235,3 +235,19 @@ test('Story activity: who saw it with follow and answers, steps counted only for
     await s.call('PUT', '/api/app/w/highlights/order', { token: maker, body: { ids: [h2, h] } }); assert.equal((await of(maker))[0].id, h2);
   } finally { s.done(); }
 });
+
+test('A story shared to your own: only yours or one that mentions you, its maker is told', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
+    s.db.rows('app_listeners').find((x) => x.id === 2).username = 'fan2';
+    const post = async (token, id, extra) => (await s.call('POST', '/api/app/w/stories', { token, body: { media: `waves/${id}/aa.jpg`, ...extra } })).data.story;
+    const a = await post(maker, 1, { stickers: [{ type: 'mention', username: 'fan2' }] });
+    const share = (token, id) => post(token, id, { stickers: [{ type: 'story', storyId: a.id, cover: 'https://evil.test/x.jpg', by: 'someone' }] });
+    const mine = await share(fan, 2); assert.equal(mine.stickers[0].storyId, a.id); assert.ok(!mine.stickers[0].cover.includes('evil')); assert.notEqual(mine.stickers[0].by, 'someone');
+    assert.equal((await share(other, 3)).stickers.length, 0);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(s.db.rows('app_story_reshares').length, 1); assert.ok(s.db.rows('app_alerts').some((x) => Number(x.listener_id) === 1 && /Shared your story/.test(x.body)));
+    assert.equal((await s.call('GET', '/api/app/w/stories/month', { token: maker })).status, 200);
+  } finally { s.done(); }
+});
