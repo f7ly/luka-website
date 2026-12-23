@@ -1,5 +1,6 @@
 // A chat's own page: who it's with, mute and the rest, its words searched, and every photo, song, wave, link and
 // voice note that was ever sent in it.
+import { TimerSheet, timerWord } from '../components/ChatMore';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -19,9 +20,9 @@ import { groupTitle, type GroupPage } from '../lib/groups';
 import { useSettings } from '../lib/settings';
 import { activeLine, ago, chatNow, inboxNow, loadInbox, setChat, setInbox } from '../lib/social';
 
-type Kind = 'photos' | 'songs' | 'waves' | 'links' | 'voice';
+type Kind = 'stars' | 'photos' | 'songs' | 'waves' | 'links' | 'voice';
 type Item = { id: number; mine: boolean; by: string; at: string; body: string; trackId: number | null; media: { url: string; w: number; h: number; seconds: number; kind?: string; poster?: string } | null };
-const NAMES: Record<Kind, any> = { photos: 'photosWord', songs: 'songsWord', waves: 'onWaves', links: 'linksWord', voice: 'voiceNotesWord' };
+const NAMES: Record<Kind, any> = { photos: 'photosWord', songs: 'songsWord', waves: 'onWaves', links: 'linksWord', voice: 'voiceNotesWord', stars: 'starredWord' };
 
 export default function ChatInfo() {
   const p = useLocalSearchParams<{ id?: string; group?: string; find?: string }>(); const group = Number(p.group) || 0; const id = group || Number(p.id);
@@ -41,6 +42,7 @@ export default function ChatInfo() {
     const on = !muted; setMuted(on);
     api(group ? `/api/app/s/groups/${group}/mute` : `/api/app/s/messages/${id}/mute`, { method: on ? 'POST' : 'DELETE', token }).then(() => { if (convo) setChat(id, { ...convo, muted: on }); toast(t(on ? 'chatMuted' : 'chatUnmuted')); loadInbox(); }).catch((e: any) => { setMuted(!on); toast(e?.message || t('somethingWrong')); });
   };
+  const [timing, setTiming] = useState(false); const [hours, setHours] = useState(convo?.timer || 0);
   // Someone's chat: pinned, blocked, put away or reported from here.
   const [pinned, setPinned] = useState(Boolean(convo?.pinned)); const [blocked, setBlocked] = useState(Boolean(convo?.blocked)); const [report, setReport] = useState(false);
   const send = (what: string, on: boolean, undo?: () => void) => api(`/api/app/s/messages/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch((e: any) => { undo?.(); toast(e?.message || t('somethingWrong')); throw e; });
@@ -92,6 +94,7 @@ export default function ChatInfo() {
           <View style={{ paddingBottom: 20 }}>
             {line('notifications-off-outline', t('muteMessages'), { on: muted, go: mute })}
             {line('arrow-up-circle-outline', t('pinToTop'), { on: pinned, go: () => pin(!pinned) })}
+            {line('timer-outline', t('timerWord') + ' · ' + timerWord(hours, t), { go: () => setTiming(true) })}
             {line('archive-outline', t('archiveChat'), { go: archive })}
             {line('flag-outline', t('reportChat'), { go: () => setReport(true) })}
             {line('ban-outline', t(blocked ? 'unblockChat' : 'blockChat'), { go: block }, !blocked)}
@@ -110,9 +113,11 @@ export default function ChatInfo() {
                 <Press key={m.id} onPress={() => open(m)} scaleTo={0.985} style={{ gap: 3 }}>{who(m)}<T size={15} numberOfLines={3} style={[side, { writingDirection: 'auto' as any }]}>{m.body}</T></Press>
               ) : (
                 <View key={m.id} style={{ gap: 6, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
-                  {kind === 'songs' && m.trackId ? <ChatSong id={m.trackId} onLong={() => open(m)} /> : null}
+                  {kind === 'stars' && m.body ? <Press onPress={() => open(m)}><T size={15} numberOfLines={6} style={[side, { writingDirection: 'auto' as any }]}>{m.body}</T></Press> : null}
+                  {kind === 'stars' && (m.media?.kind === 'photo' || m.media?.kind === 'video') ? <Press onPress={() => open(m)}><Image source={{ uri: m.media.kind === 'video' ? m.media.poster || undefined : m.media.url }} style={{ width: 110, height: 140, borderRadius: 12, backgroundColor: colors.raised }} contentFit="cover" /></Press> : null}
+                  {(kind === 'songs' || kind === 'stars') && m.trackId ? <ChatSong id={m.trackId} onLong={() => open(m)} /> : null}
                   {kind === 'waves' ? <WaveLink id={Number((m.body.match(/\/wave\?id=(\d+)/) || [])[1]) || 0} /> : null}
-                  {kind === 'voice' && m.media ? <View style={{ borderRadius: 18, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 10 }}><VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={m.id % 23} mine={false} /></View> : null}
+                  {(kind === 'voice' || (kind === 'stars' && m.media?.kind === 'voice')) && m.media ? <View style={{ borderRadius: 18, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 10 }}><VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={m.id % 23} mine={false} /></View> : null}
                   {kind === 'links' ? <Press onPress={() => Linking.openURL(linkOf(m.body)).catch(() => {})} onLongPress={() => open(m)} style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}><View style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="link" size={19} /></View><T size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{linkOf(m.body).replace(/^https?:\/\/(www\.)?/, '')}</T></Press> : null}
                   {who(m)}
                 </View>
@@ -123,6 +128,7 @@ export default function ChatInfo() {
         {now?.more ? <Press onPress={() => load(now.last)} style={{ alignSelf: 'center', marginTop: 20, height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>{t('seeMore')}</T></Press> : null}
       </ScrollView>
       <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => { setReport(false); api(`/api/app/s/messages/${id}/report`, { method: 'POST', body: { reasons, note }, token }).catch(() => {}); toast(t('reportSent')); }} />
+      <TimerSheet kind="chat" id={id} open={timing} onClose={() => setTiming(false)} hours={hours} onSet={(h) => { setHours(h); keep({ timer: h }); }} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <ToastHost />

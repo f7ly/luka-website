@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
 import { blockersOf, nobody } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
@@ -255,6 +256,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (glance) return glance;
   const group = await handleGroups({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, text, tellLive, alert, allowed, people, switchOn });
   if (group) return group;
+  const extra = await handleChatMore({ path, method, request, env, ctx, db, me, reply, fail, body, text, allowed });
+  if (extra) return extra;
   const more = await handleMessagesMore({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, tellLive, alert, allowed });
   if (more) return more;
   const shared = await handleChatShared({ path, method, url, db, me, people, reply, fail, origin: new URL(request.url).origin });
@@ -348,7 +351,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
     const [every, who, blocks, confs, iFollow, marked, runs, here] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
+      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at,expires_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
       people([other]),
       db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
       db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
@@ -362,7 +365,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const all = every.filter((m) => !mineOff.has(Number(m.id)));
     // Opened: it's not 'marked as unread' any more.
     if (marked?.unread) ctx.waitUntil(db.update('app_message_marks', 'listener_id=eq.' + me + '&other_id=eq.' + other, { unread: false }, { returning: false }).catch(() => {}));
-    const rows = all.filter((m) => !m.gone_at);
+    const rows = all.filter((m) => !m.gone_at && stillHere(m));
+    const [votes, stars, timer] = await Promise.all([votesOn(db, 'chat', rows, me), starsOf(db, 'chat', me, rows.map((m) => Number(m.id))), timerOf(db, 'chat', me, other)]);
     const [reacts, older] = await Promise.all([reactionsOf(db, rows.map((m) => Number(m.id)), me), (async () => {
       // Answered messages further back than this page.
       const have = new Set(all.map((m) => Number(m.id))); const miss = [...new Set(rows.map((m) => Number(m.reply_to)).filter((x) => x && !have.has(x)))];
@@ -403,7 +407,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
     };
-    return reply({ streak: runs.get(other) || null, active: rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, media: mediaOut(m.media, origin), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
+    return reply({ timer, streak: runs.get(other) || null, active: rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, ...(stars.has(Number(m.id)) ? { starred: true } : {}), media: votes(m, mediaOut(m.media, origin)), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);
@@ -431,8 +435,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     // An answer to one message of this same chat.
     let replyTo = Number(data.reply_to) || null;
     if (replyTo && !((await db.select('app_messages', 'select=id&id=eq.' + replyTo + '&gone_at=is.null&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length) replyTo = null;
+    const ends = await endsAt(db, 'chat', me, other);
     const [saved, quiet] = await Promise.all([
-      db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track, ...(media ? { media } : {}), ...(replyTo ? { reply_to: replyTo } : {}) }),
+      db.insert('app_messages', { ...ends, from_id: me, to_id: other, body: message, track_id: track, ...(media ? { media } : {}), ...(replyTo ? { reply_to: replyTo } : {}) }),
       Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + other + '&other_id=eq.' + me + '&limit=1').then((r) => Boolean((r || [])[0]?.muted)).catch(() => false), isRestricted(db, other, me)]).then((r) => r.some(Boolean)),
     ]);
     // Both people's phones: the chat and the inbox update at once.

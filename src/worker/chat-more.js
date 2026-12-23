@@ -1,0 +1,138 @@
+// The same in a chat of two and a group: polls, starred messages, messages sent later, messages that go by themselves
+// after a while, and a photo that can be looked at once (between two people only).
+import { tellLive } from './live-notes.js';
+
+const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
+const ROWS = { chat: 'app_messages', group: 'app_group_messages' };
+export const TIMES = [0, 24, 168, 2160];
+const spot = (kind, me, id) => (kind === 'group' ? [id, 0] : [Math.min(me, id), Math.max(me, id)]);
+export async function timerOf(db, kind, me, id) {
+  const [a, b] = spot(kind, me, id);
+  return Number(((await db.select('app_chat_timers', 'select=hours&kind=eq.' + kind + '&a=eq.' + a + '&b=eq.' + b + '&limit=1').catch(() => [])) || [])[0]?.hours) || 0;
+}
+/** What a new message carries when its chat clears itself. */
+export const endsAt = async (db, kind, me, id) => { const h = await timerOf(db, kind, me, id); return h ? { expires_at: new Date(Date.now() + h * 36e5).toISOString() } : {}; };
+export const stillHere = (m) => !m.expires_at || Date.parse(m.expires_at) > Date.now();
+
+export function pollIn(m) {
+  if (m?.kind !== 'poll') return null;
+  const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const options = (Array.isArray(m.options) ? m.options : []).map((o) => clean(o, 60)).filter(Boolean).slice(0, 6);
+  return options.length >= 2 ? { kind: 'poll', question: clean(m.question, 120), options } : null;
+}
+/** Each poll among these messages: its counts and your answer. Gives a function that adds them to what's sent out. */
+export async function votesOn(db, kind, rows, me) {
+  const ids = rows.filter((m) => m.media?.kind === 'poll').map((m) => Number(m.id));
+  const all = ids.length ? ((await db.select('app_message_votes', 'select=message_id,account_id,option&kind=eq.' + kind + '&message_id=in.(' + ids.join(',') + ')&limit=5000').catch(() => [])) || []) : [];
+  return (m, out) => {
+    if (out?.kind !== 'poll') return out;
+    const mine = all.filter((v) => Number(v.message_id) === Number(m.id)); const own = mine.find((v) => Number(v.account_id) === me);
+    return { ...out, total: mine.length, voted: own ? Number(own.option) : null, results: out.options.map((_, i) => mine.filter((v) => Number(v.option) === i).length) };
+  };
+}
+export const starsOf = async (db, kind, me, ids) => new Set(ids.length ? nums(await db.select('app_message_stars', 'select=message_id&account_id=eq.' + me + '&kind=eq.' + kind + '&message_id=in.(' + ids.join(',') + ')').catch(() => []), 'message_id') : []);
+
+async function dropFiles(env, paths) {
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || ''; const list = paths.filter((p) => /^dm\/\d+\//.test(String(p || '')));
+  if (list.length) await fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/luka-media', { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: list }) }).catch(() => {});
+}
+
+export async function handleChatMore({ path, method, request, env, ctx, db, me, reply, fail, body, text, allowed }) {
+  const x = path.match(/^\/api\/app\/s\/more\/(chat|group)\/(\d+)\/(timer|vote|star|later|open)(?:\/(\d+))?$/);
+  if (!x) return null;
+  const kind = x[1]; const id = Number(x[2]); const what = x[3]; const target = Number(x[4]) || 0; const group = kind === 'group';
+  if (!group && id === me) return fail('Pick someone else.');
+  const inside = group ? nums(await db.select('app_group_members', 'select=account_id&group_id=eq.' + id + '&limit=200'), 'account_id') : [me, id];
+  if (!inside.includes(me)) return fail('You’re not in this group.', 404);
+  const ring = () => { if (group) inside.forEach((p) => tellLive(env, ctx, p, { t: 'group', id })); else { tellLive(env, ctx, id, { t: 'message', from: me }); tellLive(env, ctx, me, { t: 'message', from: me, to: id }); } };
+  const blocked = async () => !group && ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + id + '),and(blocker_id.eq.' + id + ',blocked_id.eq.' + me + '))&limit=1')) || []).length > 0;
+
+  if (what === 'timer') {
+    if (method === 'GET') return reply({ hours: await timerOf(db, kind, me, id) });
+    if (method !== 'PUT') return fail('Not found.', 404);
+    const hours = Number((await body(request)).hours) || 0; const [a, b] = spot(kind, me, id);
+    if (!TIMES.includes(hours)) return fail('Pick one of these.');
+    if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    if (hours) await db.upsert('app_chat_timers', [{ kind, a, b, hours, set_by: me }], { onConflict: 'kind,a,b', returning: false });
+    else await db.remove('app_chat_timers', 'kind=eq.' + kind + '&a=eq.' + a + '&b=eq.' + b, { returning: false });
+    ring(); return reply({ hours });
+  }
+  if (what === 'later') {
+    if (method === 'GET') return reply({ list: ((await db.select('app_messages_later', 'select=id,body,track_id,send_at&account_id=eq.' + me + '&kind=eq.' + kind + '&to_id=eq.' + id + '&state=eq.waiting&order=send_at.asc&limit=50')) || []).map((r) => ({ id: Number(r.id), body: r.body, trackId: Number(r.track_id) || null, at: r.send_at })) });
+    if (method === 'DELETE' && target) { await db.remove('app_messages_later', 'id=eq.' + target + '&account_id=eq.' + me + '&state=eq.waiting', { returning: false }); return reply({ ok: true }); }
+    if (method !== 'POST') return fail('Not found.', 404);
+    const data = await body(request); const words = text(data.body, 1000); const track = Number(data.track_id) || null; const at = Date.parse(data.at);
+    if (!words && !track) return fail('Write a message.');
+    if (!(at > Date.now() + 60e3) || at > Date.now() + 90 * 864e5) return fail('Pick a time within the next 90 days.');
+    if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    if (!(await allowed('later', 50, 1440))) return fail('Slow down a little.', 429);
+    await db.insert('app_messages_later', { account_id: me, kind, to_id: id, body: words, track_id: track, send_at: new Date(at).toISOString(), state: 'waiting' }, { returning: false });
+    return reply({ ok: true });
+  }
+
+  // The rest is about one message of this chat.
+  const m = target ? ((await db.select(ROWS[kind], 'select=id,from_id,media' + (group ? ',group_id' : ',to_id') + '&id=eq.' + target + '&gone_at=is.null&limit=1')) || [])[0] : null;
+  const ours = m && (group ? Number(m.group_id) === id : [me, id].includes(Number(m.from_id)) && [me, id].includes(Number(m.to_id)));
+  if (!ours) return fail('This message is gone.', 404);
+  if (what === 'star') {
+    if (method === 'POST') await db.upsert('app_message_stars', [{ account_id: me, kind, message_id: target }], { onConflict: 'account_id,kind,message_id', ignoreDuplicates: true, returning: false });
+    else if (method === 'DELETE') await db.remove('app_message_stars', 'account_id=eq.' + me + '&kind=eq.' + kind + '&message_id=eq.' + target, { returning: false });
+    else return fail('Not found.', 404);
+    return reply({ ok: true });
+  }
+  if (method !== 'POST') return fail('Not found.', 404);
+  if (what === 'vote') {
+    const option = Number((await body(request)).option);
+    if (m.media?.kind !== 'poll' || !Number.isInteger(option) || option < 0 || option >= m.media.options.length) return fail('Pick one of these.');
+    if (await blocked()) return fail('You can\'t send messages to this account.', 403);
+    await db.upsert('app_message_votes', [{ kind, message_id: target, account_id: me, option }], { onConflict: 'kind,message_id,account_id', returning: false });
+    ring(); return reply({ ok: true });
+  }
+  // Looked at once: its address is given a single time, and the file goes a few minutes after.
+  if (group || !m.media?.once || Number(m.from_id) === me) return fail('Not found.', 404);
+  if (m.media.opened) return fail('This photo was already opened.', 410);
+  const now = await db.update('app_messages', 'id=eq.' + target + '&media-%3E%3Eopened=is.null', { media: { ...m.media, opened: new Date().toISOString() } });
+  if (!now?.length) return fail('This photo was already opened.', 410);
+  ring();
+  return reply({ url: new URL(request.url).origin + '/media/' + String(m.media.path).split('/').map(encodeURIComponent).join('/') });
+}
+
+/** Every 5 minutes: what was to be sent by now goes, what has run out goes, and photos looked at once lose their file. */
+export async function chatClock(db, env, ctx) {
+  const now = new Date().toISOString(); const q = encodeURIComponent(now); let done = 0;
+  const due = (await db.select('app_messages_later', 'select=id,account_id,kind,to_id,body,track_id&state=eq.waiting&send_at=lte.' + q + '&order=send_at.asc&limit=30').catch(() => [])) || [];
+  for (const d of due) {
+    // Taken first, so two clocks never send it twice.
+    if (!(await db.update('app_messages_later', 'id=eq.' + Number(d.id) + '&state=eq.waiting', { state: 'sent' }))?.length) continue;
+    const from = Number(d.account_id), to = Number(d.to_id); const name = ((await db.select('app_listeners', 'select=name&id=eq.' + from + '&limit=1')) || [])[0]?.name || 'LuKaMusic';
+    const ends = await endsAt(db, d.kind, from, to);
+    if (d.kind === 'group') {
+      const people = (await db.select('app_group_members', 'select=account_id,muted&group_id=eq.' + to + '&limit=200')) || [];
+      if (!people.some((p) => Number(p.account_id) === from)) continue;
+      await db.insert('app_group_messages', { group_id: to, from_id: from, body: d.body, track_id: d.track_id, media: null, reply_to: null, ...ends }, { returning: false });
+      await db.update('app_groups', 'id=eq.' + to, { last_at: now }, { returning: false });
+      const rest = people.filter((p) => Number(p.account_id) !== from && !p.muted);
+      if (rest.length) await db.insert('app_alerts', rest.map((p) => ({ title: name.slice(0, 80), body: (d.body || '🎵').slice(0, 140), listener_id: Number(p.account_id), link: '/group?id=' + to })), { returning: false }).catch(() => {});
+      people.forEach((p) => tellLive(env, ctx, Number(p.account_id), { t: 'group', id: to, from }));
+    } else {
+      const off = ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + from + ',blocked_id.eq.' + to + '),and(blocker_id.eq.' + to + ',blocked_id.eq.' + from + '))&limit=1')) || []).length;
+      if (off) continue;
+      await db.insert('app_messages', { from_id: from, to_id: to, body: d.body, track_id: d.track_id, ...ends }, { returning: false });
+      const quiet = await Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + to + '&other_id=eq.' + from + '&muted=eq.true&limit=1'), db.select('app_restricts', 'select=other_id&account_id=eq.' + to + '&other_id=eq.' + from + '&limit=1')]).then((r) => r.some((l) => l?.length)).catch(() => false);
+      if (!quiet) await db.insert('app_alerts', { title: name.slice(0, 80), body: (d.body || '🎵').slice(0, 140), listener_id: to, link: '/chat?id=' + from }, { returning: false }).catch(() => {});
+      tellLive(env, ctx, to, { t: 'message', from }); tellLive(env, ctx, from, { t: 'message', from, to });
+    }
+    done += 1;
+  }
+  const files = [];
+  for (const table of Object.values(ROWS)) {
+    const rows = (await db.select(table, 'select=id,media&gone_at=is.null&expires_at=lte.' + q + '&limit=300').catch(() => [])) || [];
+    if (!rows.length) continue;
+    files.push(...rows.flatMap((r) => [r.media?.path, r.media?.poster]));
+    await db.update(table, 'id=in.(' + nums(rows, 'id').join(',') + ')', { body: '', track_id: null, media: null, first_body: null, gone_at: now }, { returning: false });
+  }
+  const seen = (await db.select('app_messages', 'select=id,media&gone_at=is.null&media-%3E%3Eonce=eq.true&media-%3E%3Epath=not.is.null&media-%3E%3Eopened=lte.' + encodeURIComponent(new Date(Date.now() - 3 * 60e3).toISOString()) + '&limit=100').catch(() => [])) || [];
+  for (const m of seen) { files.push(m.media.path); await db.update('app_messages', 'id=eq.' + Number(m.id), { media: { ...m.media, path: null } }, { returning: false }); }
+  await dropFiles(env, files.filter(Boolean));
+  return done;
+}

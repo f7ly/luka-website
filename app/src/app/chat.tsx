@@ -1,6 +1,7 @@
 // One conversation (like SoundCloud): messages and shared songs, a "+" to share a song, "Say Hi 👋"
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
+import { LaterSheet, OnceBubble, PollBubble, PollSheet, starMessage } from '../components/ChatMore';
 import { Translated } from '../components/Translated';
 import { foreign, translate } from '../lib/translate';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
@@ -161,15 +162,15 @@ export default function Chat() {
 
   // Photos and voice notes: they show at once from the phone, faded, until they're up.
   const [rising, setRising] = useState<Msg[]>([]);
-  const sendFile = async (file: { uri: string; kind: 'photo' | 'voice'; w?: number; h?: number; seconds?: number }) => {
-    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: file.kind, url: file.uri, w: file.w || 0, h: file.h || 0, seconds: file.seconds || 0 } };
+  const sendFile = async (file: { uri: string; once?: boolean; kind: 'photo' | 'voice'; w?: number; h?: number; seconds?: number }) => {
+    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: file.kind, url: file.uri, ...(file.once ? { once: true } : {}), w: file.w || 0, h: file.h || 0, seconds: file.seconds || 0 } };
     near.current = true; setRising((l) => [...l, mine]);
     const to = answering; setAnswering(null);
     try {
       const photo = file.kind === 'photo';
       const slot = await api<{ url: string; path: string }>('/api/app/s/message-upload', { method: 'POST', body: { ext: photo ? 'jpg' : 'm4a' }, token: account.token });
       await put(slot.url, { uri: file.uri, type: photo ? 'image/jpeg' : 'audio/mp4' }, () => {});
-      await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: file.kind, path: slot.path, w: file.w, h: file.h, seconds: file.seconds }, ...(to ? { reply_to: to.id } : {}) }, token: account.token });
+      await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: file.kind, path: slot.path, ...(file.once ? { once: true } : {}), w: file.w, h: file.h, seconds: file.seconds }, ...(to ? { reply_to: to.id } : {}) }, token: account.token });
       await load();
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
@@ -191,13 +192,22 @@ export default function Chat() {
     catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
   };
-  const pickPhotos = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
+  const [polling, setPolling] = useState(false); const [later, setLater] = useState(false);
+  const sendPoll = async (p: { question: string; options: string[] }) => {
+    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, ...p, results: p.options.map(() => 0), total: 0, voted: null } };
+    near.current = true; setRising((l) => [...l, mine]);
+    try { await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: 'poll', ...p } }, token: account.token }); await load(); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+    setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
+  };
+  const star = (m: Msg) => { update({ ...convoRef.current, messages: convoRef.current.messages.map((x) => (x.id === m.id ? { ...x, starred: !m.starred } : x)) }); starMessage('chat', other, m, account.token).then(() => toast(t(m.starred ? 'unstarred' : 'starredNow'))).catch(() => load()); };
+  const pickPhotos = async (from: 'library' | 'camera' | 'once' = 'library') => {
+    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) { toast(t('cameraAccess')); return; }
+    const r = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 } as any) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: from === 'library', selectionLimit: from === 'once' ? 1 : 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled || !r.assets?.length) return;
     for (const a of r.assets.slice(0, 5)) {
       let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
       try { const IM = require('expo-image-manipulator'); out = await IM.manipulateAsync(a.uri, (a.width || 0) > 1600 ? [{ resize: { width: 1600 } }] : [], { compress: 0.82, format: IM.SaveFormat.JPEG }); } catch { /* as it is */ }
-      await sendFile({ uri: out.uri, kind: 'photo', w: out.width, h: out.height });
+      await sendFile({ uri: out.uri, once: from === 'once', kind: 'photo', w: out.width, h: out.height });
     }
   };
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -263,8 +273,12 @@ export default function Chat() {
               style={{ transform: [{ scale: lit === m.id ? 1.04 : 1 }], alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, opacity: m.id < 0 && m.media ? 0.55 : 1, marginTop: joined && !prev?.reactions?.length ? -5 : 0, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
               <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
-              {m.media?.kind === 'photo' ? (
+              {m.media?.once ? (
+                <OnceBubble id={other} m={m} onShow={setLooking} onLong={() => bodyMenu(m)} />
+              ) : m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => bodyMenu(m)} /></View>
+              ) : m.media?.kind === 'poll' ? (
+                <PollBubble kind="chat" id={other} m={m} onLong={() => bodyMenu(m)} />
               ) : m.media?.kind === 'video' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); setFilm(m.media!.url); }} onLong={() => bodyMenu(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
@@ -287,7 +301,7 @@ export default function Chat() {
               </View>
               )}
               </SwipeToReply>
-              {m.edited ? <T muted size={11}>{t('editedWord')}</T> : null}
+              {m.edited || m.starred ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{m.starred ? <Icon name="star" size={11} color="#f5b301" /> : null}{m.edited ? <T muted size={11}>{t('editedWord')}</T> : null}</View> : null}
               {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
               {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
             </Animated.View>
@@ -367,14 +381,20 @@ export default function Chat() {
       </View>
 
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
-        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(() => pickPhotos(), 250); } },
+        { icon: 'camera-outline', label: t('cameraWord'), onPress: () => { setTimeout(() => pickPhotos('camera'), 300); } },
         { icon: 'videocam-outline', label: t('videoOne'), onPress: () => { setTimeout(pickVideo, 250); } },
         { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
+        { icon: 'aperture-outline', label: t('onceWord'), onPress: () => { setTimeout(() => pickPhotos('once'), 300); } },
+        { icon: 'stats-chart-outline', label: t('pollWord'), onPress: () => { setTimeout(() => setPolling(true), 320); } },
+        { icon: 'time-outline', label: t('laterWord'), onPress: () => { setTimeout(() => setLater(true), 320); } },
       ]} />
-      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(account.token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, account.token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }) : []} />
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(account.token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), star: () => star(holding), translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, account.token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }) : []} />
       <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
+      <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
+      <LaterSheet kind="chat" id={other} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

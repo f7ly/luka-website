@@ -59,9 +59,9 @@ export function createFake() {
       case 'eq': ok = same(v, value(raw)); break;
       case 'neq': ok = !same(v, value(raw)); break;
       case 'gt': ok = cmp(v, raw) > 0; break;
-      case 'gte': ok = cmp(v, raw) >= 0; break;
+      case 'gte': ok = v != null && cmp(v, raw) >= 0; break;
       case 'lt': ok = cmp(v, raw) < 0; break;
-      case 'lte': ok = cmp(v, raw) <= 0; break;
+      case 'lte': ok = v != null && cmp(v, raw) <= 0; break;
       case 'is': ok = raw === 'null' ? v === null || v === undefined : same(v, value(raw)); break;
       case 'in': { const list = splitTop(raw.replace(/^\(|\)$/g, '')).map((x) => x.replace(/^"|"$/g, '')); ok = list.some((x) => same(v, value(x))); break; }
       case 'cs': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.every((x) => v.map(String).includes(x)); break; }
@@ -194,7 +194,7 @@ export function createFake() {
 }
 
 // Tables keyed by something other than an id column.
-const NO_ID = new Set(['app_notes', 'app_signups', 'app_message_hidden', 'app_group_hidden', 'app_presence', 'app_chart_days', 'app_story_steps', 'app_highlight_seen', 'app_repost_likes', 'app_repost_prompts', 'app_story_reshares', 'app_wave_partners', 'app_group_reactions', 'app_group_members', 'app_story_chain_items', 'app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves', 'app_follow_requests', 'app_wave_collection_items', 'app_wave_playlist_items', 'app_wave_votes', 'app_tag_follows', 'app_wave_less', 'app_wave_searches', 'app_message_reactions', 'app_message_marks', 'app_blends']);
+const NO_ID = new Set(['app_notes', 'app_chat_timers', 'app_message_votes', 'app_message_stars', 'app_restricts', 'app_wave_appeals', 'app_signups', 'app_message_hidden', 'app_group_hidden', 'app_presence', 'app_chart_days', 'app_story_steps', 'app_highlight_seen', 'app_repost_likes', 'app_repost_prompts', 'app_story_reshares', 'app_wave_partners', 'app_group_reactions', 'app_group_members', 'app_story_chain_items', 'app_sessions', 'app_wave_likes', 'app_wave_saves', 'app_wave_reposts', 'app_wave_not_interested', 'app_people_follows', 'app_follows', 'app_message_blocks', 'app_wave_settings', 'app_wave_comment_likes', 'app_wave_comment_dislikes', 'app_close_friends', 'app_likes', 'app_sound_saves', 'app_follow_requests', 'app_wave_collection_items', 'app_wave_playlist_items', 'app_wave_votes', 'app_tag_follows', 'app_wave_less', 'app_wave_searches', 'app_message_reactions', 'app_message_marks', 'app_blends']);
 // Unique keys that make a plain insert fail on a repeat (like the real tables).
 const UNIQUE = { app_errors: ['fingerprint'] };
 
