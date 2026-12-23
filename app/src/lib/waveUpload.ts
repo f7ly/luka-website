@@ -6,11 +6,11 @@ import { Linking, Platform, Share } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { API_BASE, api } from './api';
 import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
-import type { Wave } from './waves';
+import { patchWave, type Wave } from './waves';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
-  id: string; cover: any; progress: number; state: 'up' | 'done' | 'failed';
+  id: string; cover: any; progress: number; state: 'up' | 'checking' | 'blocked' | 'done' | 'failed';
   wave?: Wave; list?: string; error?: string;
   /** Posted later: when it goes up. */
   scheduled?: string;
@@ -28,7 +28,7 @@ let last: Input | null = null;
 const watchers = new Set<() => void>();
 const set = (next: UploadJob | null) => { job = next; watchers.forEach((f) => f()); };
 export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => job, () => job);
-export const dismissUpload = () => { if (job && job.state !== 'up') set(null); };
+export const dismissUpload = () => { if (job && job.state !== 'up' && job.state !== 'checking') set(null); };
 
 /** A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it). */
 export const ONE_FILE = 48 * 1024 * 1024;
@@ -95,6 +95,16 @@ async function ownCopy(file: File, name: string): Promise<File> {
 }
 const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.cacheDirectory + 'wave-send/', { idempotent: true }).catch(() => {}); };
 
+/** Asks how the check is going until it ends (up to a quarter of an hour; it carries on without the app). */
+async function gateOf(id: number, token: string | null) {
+  const began = Date.now();
+  while (Date.now() - began < 15 * 60e3) {
+    await new Promise((ok) => setTimeout(ok, Date.now() - began < 20e3 ? 2500 : 6000));
+    try { const s = (await api<{ state: string }>(`/api/app/w/waves/${id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token })).state; if (s !== 'checking') return s === 'review' ? 'blocked' : s; } catch { /* asked again */ }
+  }
+  return 'later';
+}
+
 async function run(input: Input) {
   const id = input.draft.id;
   set({ id, cover: input.cover, progress: 0.02, state: 'up' });
@@ -141,6 +151,15 @@ async function run(input: Input) {
     removeDraft(id).catch(() => {});
     last = null;
     cleanCopies();
+    // Yours alone until it's been checked (its pictures and words, then its sound): then it's out, and can be shared.
+    if (r.wave.state === 'checking' && !r.scheduled) {
+      set({ id, cover: input.cover, progress: 1, state: 'checking', wave: r.wave, list: input.list });
+      const end = await gateOf(r.wave.id, input.token);
+      if (end === 'blocked') { set({ id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
+      if (end !== 'live') { if (job?.id === id) set(null); return; }
+      r.wave = { ...r.wave, state: undefined };
+      patchWave(r.wave.id, { state: undefined });
+    }
     if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
       const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);

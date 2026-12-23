@@ -7,7 +7,7 @@
    of bits that differ). Enough frames in a row that agree (about 5 seconds, even with talking or
    noise over it) means the song is in the video.
 """
-import base64, json, os, subprocess, sys, tempfile, urllib.request
+import base64, json, os, re, subprocess, sys, tempfile, urllib.request
 import numpy as np
 
 API = 'https://lukahere.com/api/app'
@@ -15,6 +15,7 @@ HERE = 'prints'
 FRAME = 0.1238  # seconds per Chromaprint frame
 WINDOW = 24     # frames looked at together (about 3 seconds)
 GOOD = 0.33     # at most this share of bits differ in a window for it to count as the song
+ORIGINALS = 1 << 32  # original sounds of waves are numbered from here on the shelf
 NEED = 40       # frames that must agree (about 5 seconds)
 
 
@@ -70,6 +71,36 @@ def sound_of(video, path):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *cut, '-i', video['file'], '-vn', '-ac', '1', '-ar', '11025', path], check=True, timeout=300)
 
 
+def loud(path):
+    """Whether there's anything to hear."""
+    said = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af', 'volumedetect', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    level = re.search(r'mean_volume: (-?[0-9.]+|-inf)', said)
+    return bool(level) and level.group(1) != '-inf' and float(level.group(1)) > -50
+
+
+def pictures(path, work):
+    """Four small pictures from along the video, to be looked at against the rules."""
+    said = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
+    length = float(said) if re.fullmatch(r'[0-9.]+', said) else 4.0
+    out = []
+    for i, part in enumerate((0.08, 0.35, 0.62, 0.9)):
+        name = os.path.join(work, f'look{i}.jpg')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(length * part), '-i', path, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '6', name], timeout=120)
+        if os.path.exists(name):
+            with open(name, 'rb') as f:
+                out.append(base64.b64encode(f.read()).decode())
+    return out
+
+
+def own_sound(video, work):
+    """The video's sound as a file by itself: its original sound."""
+    out = os.path.join(work, 'own.m4a')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video['kept'], '-vn', '-t', '180', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-movflags', '+faststart', out], check=True, timeout=300)
+    with open(out, 'rb') as f:
+        body = f.read()
+    urllib.request.urlopen(urllib.request.Request(video['own']['url'], data=body, method='PUT', headers={'content-type': 'audio/mp4', 'user-agent': 'curl/8.5.0', 'x-upsert': 'true', 'cache-control': 'max-age=31536000'}), timeout=180).read()
+
+
 class Shelf:
     """Every song's print, looked up by the top 20 bits of a frame."""
 
@@ -77,7 +108,7 @@ class Shelf:
         self.songs = songs
         order_ids = sorted(songs)
         keys = np.concatenate([songs[i] for i in order_ids]) >> 12
-        ids = np.concatenate([np.full(len(songs[i]), i, dtype=np.int32) for i in order_ids])
+        ids = np.concatenate([np.full(len(songs[i]), i, dtype=np.int64) for i in order_ids])
         places = np.concatenate([np.arange(len(songs[i]), dtype=np.int32) for i in order_ids])
         order = np.argsort(keys, kind='stable')
         self.keys, self.ids, self.places = keys[order], ids[order], places[order]
@@ -190,37 +221,59 @@ def main():
                 pass
     if not songs:
         return
+    # Other waves' original sounds stand on the same shelf, under numbers of their own.
+    for o in todo.get('originals') or []:
+        songs[ORIGINALS + o['id']] = unpack(o['print'])
     shelf = Shelf(songs)
     results = []
     for video in asked:
         found = {'kind': video['kind'], 'id': video['id'], 'trackId': None}
+        work_dir = tempfile.TemporaryDirectory()
         try:
             if video.get('print'):
                 q = unpack(video['print'])
             else:
-                with tempfile.TemporaryDirectory() as work:
+                with tempfile.TemporaryDirectory(dir=work_dir.name) as work:
                     video['file'] = os.path.join(work, 'video')
                     fetch(video['url'], video['file'])
                     kinds = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', video['file']], capture_output=True, text=True)
                     if kinds.returncode:
-                        raise RuntimeError('unreadable')
+                        # Not a video that plays: said so, and not tried again.
+                        found.update(file='bad'); results.append(found); print(video['kind'], video['id'], 'unreadable')
+                        continue
+                    found['file'] = 'ok'
+                    if video['kind'] == 'wave':
+                        found['frames'] = pictures(video['file'], work)
                     if kinds.stdout.strip():
                         sound_of(video, os.path.join(work, 'sound.wav'))
                         q, _ = printed(os.path.join(work, 'sound.wav'))
+                        if loud(os.path.join(work, 'sound.wav')):
+                            os.replace(video['file'], os.path.join(work_dir.name, 'keep')); video['kept'] = os.path.join(work_dir.name, 'keep')
                     else:
                         q = np.zeros(0, dtype=np.uint32)  # no sound at all
                 if len(q) >= NEED:
                     found['print'] = pack(q)
-            best = shelf.find(q)
-            if best:
-                found.update(trackId=best[0], offset=round(max(0, best[1]) * FRAME, 1), score=round(best[3], 3))
+            best = shelf.find(q, skip=(ORIGINALS + video['id'],) if video['kind'] == 'wave' else ())
+            if best and best[0] >= ORIGINALS:
+                if video['kind'] == 'wave':
+                    found.update(waveId=best[0] - ORIGINALS, sound='original')
+            elif best:
+                found.update(trackId=best[0], offset=round(max(0, best[1]) * FRAME, 1), score=round(best[3], 3), sound='song')
+            elif video.get('own') and video.get('kept'):
+                try:
+                    own_sound(video, work_dir.name)
+                    found.update(own=video['own']['path'], sound='own')
+                except Exception as e:
+                    print('  its own sound was not kept:', e)
+            elif not video.get('print'):
+                found['sound'] = 'none'
         except Exception as e:
             print(video['kind'], video['id'], 'not checked:', e)
             continue
         print(video['kind'], video['id'], '->', found['trackId'], found.get('score', ''))
         results.append(found)
-        if len(results) >= 50:
-            call('/contentid/results', {'items': results}); results = []
+        # Told one by one: a wave waits at the gate for this.
+        call('/contentid/results', {'items': results}); results = []
     if results:
         call('/contentid/results', {'items': results})
     if trial:

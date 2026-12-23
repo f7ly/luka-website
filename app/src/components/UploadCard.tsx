@@ -22,6 +22,8 @@ export function UploadCard({ top }: { top: number }) {
   if (!job) return null;
   const open = () => {
     if (job.state === 'done' && job.scheduled) { dismissUpload(); router.push('/wave-scheduled'); return; }
+    if (job.state === 'checking') return;
+    if (job.state === 'blocked' && job.wave) { dismissUpload(); router.push({ pathname: '/wave', params: { id: String(job.wave.id) } }); return; }
     if (job.state === 'done' && job.wave) { dismissUpload(); router.push({ pathname: '/wave', params: { id: String(job.wave.id), list: job.list || '' } }); }
     else if (job.state === 'failed') retryUpload();
   };
@@ -40,14 +42,14 @@ export function UploadCard({ top }: { top: number }) {
             </>
           ) : (
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' }}>
-              <Icon name={job.state === 'done' ? 'checkmark-circle' : 'alert-circle'} size={22} color={job.state === 'done' ? '#fff' : '#fe2c55'} />
+              <Icon name={job.state === 'done' ? 'checkmark-circle' : job.state === 'checking' ? 'shield-checkmark' : 'alert-circle'} size={22} color={job.state === 'done' || job.state === 'checking' ? '#fff' : '#fe2c55'} />
             </View>
           )}
         </View>
         {job.state !== 'up' ? (
           <View style={{ gap: 2 }}>
-            <T weight="bold" size={13} style={{ color: '#fff' }}>{job.state === 'done' ? (job.scheduled ? t('scheduledFor', { when: whenLabel(job.scheduled, lang) }) : t('wavePosted')) : t('wavePostFailed')}</T>
-            <T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{job.state === 'done' ? t('tapToView') : t('tryAgain')}</T>
+            <T weight="bold" size={13} style={{ color: '#fff' }}>{job.state === 'done' ? (job.scheduled ? t('scheduledFor', { when: whenLabel(job.scheduled, lang) }) : t('wavePosted')) : job.state === 'checking' ? t('waveChecking') : job.state === 'blocked' ? t('waveBlocked') : t('wavePostFailed')}</T>
+            <T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{job.state === 'done' ? t('tapToView') : job.state === 'checking' ? t('waveCheckingHint') : job.state === 'blocked' ? t('tapToView') : t('tryAgain')}</T>
           </View>
         ) : null}
         {job.state === 'failed' ? <Press onPress={dismissUpload} hitSlop={10}><Icon name="close" size={16} color="#fff" /></Press> : null}

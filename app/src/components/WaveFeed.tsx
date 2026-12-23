@@ -24,6 +24,8 @@ import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
 import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
+import { dropWave } from '../lib/wavesDb';
+import { originalTrack } from '../lib/originals';
 import { Backdrop, FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
@@ -218,9 +220,10 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const account = useAccount();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
-  const track = wave.trackId ? catalog.byId(wave.trackId) : undefined;
+  // Made with a song, or with another wave's original sound: that plays with the picture.
+  const track = wave.trackId ? catalog.byId(wave.trackId) : wave.original?.played ? originalTrack(wave.original) : undefined;
   // The song Content ID heard in the wave's own sound: shown like its sound (not played on top).
-  const heardSong = track || (wave.matchedTrackId ? catalog.byId(wave.matchedTrackId) : undefined);
+  const heardSong = track || (wave.matchedTrackId ? catalog.byId(wave.matchedTrackId) : originalTrack(wave.original));
   // Words with their own time come and go with the video.
   const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
   const [wordsOn, setWordsOn] = useState(() => onNow(wave.overlays, 0));
@@ -265,7 +268,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     handStories(list); storiesWatched.add(wave.author.artistId ? 'a' + wave.author.artistId : 'p' + wave.author.id);
     router.push({ pathname: '/story', params: { key: list[0].key, from: 'profile' } });
   };
-  const more = () => onMore(wave);
+  const drop = () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
+  // Still at the gate: nothing to share or change yet, only to take back.
+  const more = () => (wave.state === 'checking' ? Alert.alert(t('waveCheckingPill'), t('shareAfterCheck'), [{ text: t('done'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: drop }]) : onMore(wave));
   // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
   const [fast, setFast] = useState(false);
   const pressX = useRef(0);
@@ -304,8 +309,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
   const side = rtl ? 'left' : 'right';
   // A strip along the foot of the picture: its playlist, a search that goes with it, or (your own) sending it round.
-  const look = opened && wave.mine ? '' : searchFor(wave, heardSong?.title);
-  const strip = wave.series ? 'series' : opened && wave.mine ? 'spread' : !wave.mine && look ? 'search' : '';
+  const look = opened && wave.mine ? '' : searchFor(wave, heardSong && heardSong.id > 0 ? heardSong.title : undefined);
+  const strip = wave.state ? '' : wave.series ? 'series' : opened && wave.mine ? 'spread' : !wave.mine && look ? 'search' : '';
   const bottom = bottomInset + (strip ? STRIP : 0);
   // How tall the words are: the dots of a photo wave and the rising comments stand right above them.
   const [words, setWords] = useState(90);
@@ -344,7 +349,23 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           <T weight="bold" size={13} style={{ color: '#fff' }}>2x</T><Icon name="play-forward" size={14} color="#fff" />
         </View>
       ) : null}
-      {clear || fast ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
+      {/* Against the rules: taken down; its maker sees why, and can only delete it. */}
+      {wave.state === 'blocked' || wave.state === 'review' ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.86)', alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 36, zIndex: 6 }}>
+          <Icon name="alert-circle" size={58} color="#fe2c55" />
+          <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center' }}>{t('waveBlockedTitle')}</T>
+          <T size={14.5} style={{ color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 22 }}>{t('waveBlockedBody')}</T>
+          <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: '#fe2c55' }}>
+            <Icon name="trash" size={18} color="#fff" /><T weight="bold" size={16} style={{ color: '#fff' }}>{t('deleteWave')}</T>
+          </Press>
+        </View>
+      ) : null}
+      {wave.state === 'checking' ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 98, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.65)', zIndex: 5 }}>
+          <Icon name="shield-checkmark" size={15} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff' }}>{t('waveCheckingPill')}</T>
+        </View>
+      ) : null}
+      {clear || fast || wave.state === 'blocked' || wave.state === 'review' ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
       {active ? <JoinCard wave={wave} top={insets.top + 62} /> : null}
       {together ? <PartnersSheet wave={wave} open={together} onClose={() => setTogether(false)} /> : null}
@@ -420,10 +441,10 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         {heardSong ? (
           <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(heardSong.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="musical-notes" size={14} color="#fff" />
-            <T weight="medium" size={14} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{track ? heardSong.title + ' · ' + catalog.artistOf(heardSong).name : t('containsSong', { name: heardSong.title })}</T>
+            <T weight="medium" size={14} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{heardSong.id < 0 ? t('originalSoundBy', { name: heardSong.title }) : track ? heardSong.title + ' · ' + catalog.artistOf(heardSong).name : t('containsSong', { name: heardSong.title })}</T>
           </Press>
         ) : null}
-        {heardSong ? (
+        {heardSong && heardSong.id > 0 ? (
           <Press onPress={() => router.push({ pathname: '/track/[id]', params: { id: String(heardSong.id) } })} scaleTo={0.96} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)' }}>
             <Icon name="play" size={12} color="#fff" />
             <T weight="bold" size={12} style={{ color: '#fff' }}>{t('listenFullTrdd')}</T>

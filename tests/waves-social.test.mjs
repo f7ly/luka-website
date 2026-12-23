@@ -118,6 +118,7 @@ run('answering a comment with a wave: only comments on your own waves', async (s
   const post = (token, id, replyTo) => s.call('POST', '/api/app/w/waves', { token, body: { video: `waves/${id}/abc.mp4`, duration: 5, replyTo } });
   const good = await post(owner, 10, 5);
   assert.equal(good.data.wave.replyTo.text, 'show us more');
+  await s.passGate();
   assert.equal(s.db.rows('app_alerts').filter((x) => x.listener_id === 11).length, 1);
   assert.equal((await post(owner, 10, 6)).data.wave.replyTo, null);
   void fan;
