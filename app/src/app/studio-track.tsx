@@ -4,7 +4,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, GlassText, Icon, Press, T } from '../components/ui';
@@ -14,24 +14,31 @@ import { useSettings } from '../lib/settings';
 import { short, studioTracks } from './studio';
 import { CanvasView } from '../components/Social';
 import { TrackExtras } from '../components/TrackExtras';
+import { SongProgress } from '../components/SongProgress';
+import { extOf, sendSong, sizeOfFile, useSongJobs, wakeSongs } from '../lib/songUpload';
 
-type Picked = { uri: string; type: string; name: string };
+type Picked = { uri: string; type: string; name: string; size: number };
+const MOST = 600 * 1024 * 1024;
 
 export default function StudioTrack() {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string; release?: string }>();
+  // Made on the first save, so trying again never makes a second empty song.
+  const [made, setMade] = useState<number | null>(null);
+  const jobs = useSongJobs();
+  useEffect(() => { wakeSongs(account.token); }, [account.token]);
   const isNew = params.id === 'new';
   const track = isNew ? null : studioTracks().find((x) => String(x.id) === String(params.id)) || null;
   const [title, setTitle] = useState(track?.title || '');
   const [release, setRelease] = useState(track ? track.release : params.release === '1');
   const [visible, setVisible] = useState(track ? track.published : true);
-  const [cover, setCover] = useState<{ uri: string; ratio: number; gif?: boolean } | null>(null);
+  const [cover, setCover] = useState<{ uri: string; ratio: number; gif?: boolean; sent?: boolean } | null>(null);
   const [file, setFile] = useState<Picked | null>(null);
   const [busy, setBusy] = useState('');
   // Canvas: a GIF/picture or a short video looping behind the player.
-  const [canvas, setCanvas] = useState<{ uri: string; type: string } | null>(null);
+  const [canvas, setCanvas] = useState<{ uri: string; type: string; sent?: boolean } | null>(null);
   const [canvasGone, setCanvasGone] = useState(false);
   const shownCanvas = canvas?.uri || (canvasGone ? '' : track?.canvas || '');
   const pickCanvas = async () => {
@@ -45,6 +52,13 @@ export default function StudioTrack() {
     setCanvasGone(false);
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const job = jobs[track?.id || made || 0];
+  const choose = async (f: Omit<Picked, 'size'>, known?: number) => {
+    const size = known || (await sizeOfFile(f.uri));
+    if (size > MOST) { Alert.alert(t('songTooBig')); return; }
+    setFile({ ...f, size });
+    if (!title.trim()) setTitle(f.name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 200));
+  };
   const card = { borderRadius: 16, backgroundColor: colors.raised };
 
   const send = async (path: string, uri: string, type: string) => {
@@ -79,7 +93,7 @@ export default function StudioTrack() {
         const result = await DocumentPicker.getDocumentAsync({ type: ['audio/*'], copyToCacheDirectory: true });
         if (result.canceled || !result.assets?.[0]) return;
         const f = result.assets[0];
-        setFile({ uri: f.uri, type: f.mimeType || 'audio/mpeg', name: f.name || 'audio' });
+        await choose({ uri: f.uri, type: f.mimeType || 'audio/mpeg', name: f.name || 'audio' }, f.size);
       } catch { Alert.alert(t('studioNeedsUpdate')); }
     } },
     { text: t('studioFromVideos'), onPress: async () => {
@@ -88,7 +102,7 @@ export default function StudioTrack() {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 1 });
       if (result.canceled || !result.assets?.[0]) return;
       const v = result.assets[0];
-      setFile({ uri: v.uri, type: v.mimeType || (/\.mov$/i.test(v.uri) ? 'video/quicktime' : 'video/mp4'), name: v.fileName || 'video' });
+      await choose({ uri: v.uri, type: v.mimeType || (/\.mov$/i.test(v.uri) ? 'video/quicktime' : 'video/mp4'), name: v.fileName || 'video' }, v.fileSize);
     } },
     { text: t('cancel'), style: 'cancel' },
   ]);
@@ -97,16 +111,18 @@ export default function StudioTrack() {
     if (!title.trim()) { Alert.alert(t('studioNeedTitle')); return; }
     setBusy('save');
     try {
-      let id = track?.id;
-      if (!id) id = (await api<{ id: number }>('/api/app/artist/studio/tracks', { method: 'POST', body: { title: title.trim(), release }, token: account.token })).id;
-      if (cover) { setBusy('cover'); await send(`/api/app/artist/studio/tracks/${id}/cover?ratio=${cover.ratio.toFixed(3)}`, cover.uri, cover.gif ? 'image/gif' : 'image/jpeg'); }
-      if (file) { setBusy('file'); await send(`/api/app/artist/studio/tracks/${id}/audio`, file.uri, file.type); }
-      if (canvas) { setBusy('canvas'); await send(`/api/app/artist/studio/tracks/${id}/canvas`, canvas.uri, canvas.type); }
-      else if (canvasGone && track?.canvas) await api(`/api/app/artist/studio/tracks/${id}/canvas`, { method: 'DELETE', token: account.token });
+      let id = track?.id || made;
+      if (!id) { id = (await api<{ id: number }>('/api/app/artist/studio/tracks', { method: 'POST', body: { title: title.trim(), release }, token: account.token })).id; setMade(id); }
+      if (cover && !cover.sent) { setBusy('cover'); await send(`/api/app/artist/studio/tracks/${id}/cover?ratio=${cover.ratio.toFixed(3)}`, cover.uri, cover.gif ? 'image/gif' : 'image/jpeg'); setCover((c) => (c ? { ...c, sent: true } : c)); }
+      if (canvas && !canvas.sent) { setBusy('canvas'); await send(`/api/app/artist/studio/tracks/${id}/canvas`, canvas.uri, canvas.type); setCanvas((c) => (c ? { ...c, sent: true } : c)); }
+      else if (!canvas && canvasGone && track?.canvas) await api(`/api/app/artist/studio/tracks/${id}/canvas`, { method: 'DELETE', token: account.token });
       setBusy('save');
-      const hasSound = Boolean(file || track?.hasFile || track?.fromYoutube);
-      await api(`/api/app/artist/studio/tracks/${id}`, { method: 'PATCH', body: { title: title.trim(), release, published: visible && hasSound }, token: account.token });
-      if (visible && !hasSound) Alert.alert(t('studioSavedHidden'));
+      // The sound file goes last and by itself: the page shows how far it is, and it can be left.
+      const coming = Boolean(file || (job && job.state !== 'failed'));
+      const hasSound = Boolean(track?.hasFile || track?.fromYoutube);
+      await api(`/api/app/artist/studio/tracks/${id}`, { method: 'PATCH', body: { title: title.trim(), release, published: visible && (hasSound || Boolean(job && job.state !== 'failed')) }, token: account.token });
+      if (file) { sendSong(account.token, { id, title: title.trim(), uri: file.uri, name: file.name, ext: extOf(file.name, file.type), type: file.type, size: file.size, publish: visible }); setFile(null); return; }
+      if (visible && !hasSound && !coming) Alert.alert(t('studioSavedHidden'));
       router.back();
     } catch (e: any) { Alert.alert(e?.message || t('somethingWrong')); }
     finally { setBusy(''); }
@@ -122,14 +138,14 @@ export default function StudioTrack() {
   const shownCover = cover?.uri || track?.artwork || '';
   const ratio = cover?.ratio || track?.ratio || 1;
   const boxW = ratio > 1.2 ? 300 : ratio < 0.9 ? 160 : 220;
-  const busyLabel = busy === 'cover' ? t('studioUploadingCover') : busy === 'file' ? t('studioUploadingFile') : busy === 'canvas' ? t('studioUploadingCanvas') : '';
+  const busyLabel = busy === 'cover' ? t('studioUploadingCover') : busy === 'canvas' ? t('studioUploadingCanvas') : '';
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
         <T weight="bold" size={16}>{isNew ? t('studioAdd') : t('studioEdit')}</T>
-        <GlassText label={t('save')} onPress={save} busy={Boolean(busy)} />
+        <GlassText label={t(job && !file && job.state !== 'failed' ? 'done' : 'save')} onPress={save} busy={Boolean(busy)} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
         {busyLabel ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /><T muted size={13}>{busyLabel}</T></View> : null}
@@ -156,15 +172,16 @@ export default function StudioTrack() {
           ))}
         </View>
 
-        {/* The sound file. */}
-        <Press onPress={pickFile} scaleTo={0.98} style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
+        {/* The sound file: what's there now, or how far the new one is. */}
+        {job ? <View style={[card, { padding: 16, gap: 12 }]}><SongProgress job={job} />{job.state === 'up' || job.state === 'processing' ? <T muted size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('songLeave')}</T> : null}</View> : null}
+        {job?.state === 'up' || job?.state === 'processing' ? null : <Press onPress={pickFile} scaleTo={0.98} style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
           <Icon name="musical-note" size={24} />
           <View style={{ flex: 1, gap: 3 }}>
             <T weight="bold" size={15}>{t('studioFile')}</T>
-            <T muted size={13} numberOfLines={1}>{file ? file.name : track?.hasFile ? t('studioFileReady') : track?.fromYoutube ? t('studioFileYoutube') : t('studioNoFile')}</T>
+            <T muted size={13} numberOfLines={1}>{file ? `${file.name} · ${(file.size / 1048576).toFixed(1)} MB` : track?.hasFile || job?.state === 'ready' ? t('studioFileReady') : track?.fromYoutube ? t('studioFileYoutube') : t('studioNoFile')}</T>
           </View>
-          <T weight="bold" size={14}>{file || track?.hasFile ? t('studioReplace') : t('studioUpload')}</T>
-        </Press>
+          <T weight="bold" size={14}>{file || track?.hasFile || job?.state === 'ready' ? t('studioReplace') : t('studioUpload')}</T>
+        </Press>}
 
         {/* Canvas: what plays behind the player while this song is on. */}
         <View style={[card, { padding: 16, gap: 12 }]}>

@@ -62,8 +62,16 @@ export async function put(url: string, file: File, onPart: (part: number) => voi
     if (!r || r.status < 200 || r.status >= 300) throw new Error('upload ' + (r?.status || ''));
   } else {
     const body = file.blob || (await (await fetch(file.uri!)).blob());
-    const r = await fetch(url, { method: 'PUT', headers, body });
-    if (!r.ok) throw new Error('upload ' + r.status);
+    // The browser's older way of sending is the one that says how much has gone.
+    await new Promise<void>((ok, no) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', url);
+      Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+      x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) onPart(e.loaded / e.total); };
+      x.onload = () => (x.status >= 200 && x.status < 300 ? ok() : no(new Error('upload ' + x.status)));
+      x.onerror = () => no(new Error('upload '));
+      x.send(body);
+    });
   }
   onPart(1);
 }

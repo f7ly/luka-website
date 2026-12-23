@@ -10,6 +10,7 @@ const LOOKS: Record<string, Look> = {
   waveHeld: { icon: 'hourglass', color: '#f08c2e' }, storyHeld: { icon: 'hourglass', color: '#f08c2e' }, storyBack: GREEN,
   wavePosted: GREEN, staffBack: GREEN, waveRestored: GREEN, waveDeleted: { icon: 'trash', color: '#4b4b55' },
   soundLinked: { icon: 'musical-notes', color: '#8b5cf6' }, soundFound: { icon: 'musical-notes', color: '#8b5cf6' },
+  songReady: GREEN, songFailed: RED,
   reportGot: { icon: 'flag', color: '#f08c2e' }, reportDone: { icon: 'flag', color: '#f08c2e' }, signIn: BLUE, signInTries: BLUE, passwordNew: BLUE, welcome: { icon: 'sparkles', color: '#f0527a' },
 };
 export const lookOf = (kind: string) => LOOKS[kind] || GREY;
@@ -21,7 +22,7 @@ export function whyOf(data: Record<string, any>, t: (k: WordKey, v?: any) => str
 }
 export function saidOf(n: { kind: string; data: Record<string, any> }, t: (k: WordKey, v?: any) => string): { title: string; body: string } {
   if (n.kind === 'text' || !(('sys_' + n.kind) in KEYS)) return { title: String(n.data?.title || 'LuKaMusic'), body: String(n.data?.body || '') };
-  const kind = n.kind === 'reportDone' && n.data?.removed ? 'reportDone2' : n.kind === 'soundLinked' && n.data?.story ? 'soundLinked2' : n.kind;
+  const kind = n.kind === 'reportDone' && n.data?.removed ? 'reportDone2' : n.kind === 'soundLinked' && n.data?.story ? 'soundLinked2' : n.kind === 'songReady' && n.data?.out ? 'songReady2' : n.kind;
   const v = { song: n.data?.song || '', text: n.data?.text || '', where: n.data?.where ? ' (' + n.data.where + ')' : '' };
   return { title: t(('sys_' + n.kind) as WordKey, v), body: t(('sysSaid_' + kind) as WordKey, v) };
 }

@@ -6,6 +6,7 @@ import { handleSafetyAdmin } from './safety-admin.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
+import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -669,6 +670,11 @@ export async function handleAppApi(request, env, url, ctx) {
       const items = ((await body(request)).items || []).filter((x) => Number(x.id) && /^#[0-9a-f]{6}$/i.test(x.color)).slice(0, 40);
       for (const item of items) await db.update('app_tracks', 'id=eq.' + Number(item.id), { color: item.color.toLowerCase() }, { returning: false });
       return reply({ saved: items.length });
+    }
+    // Songs sent from artists' phones (workflow): made ready to play.
+    if (path.startsWith('/api/app/songfiles/')) {
+      if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      return (await songFilesApi(path, method, request, { env, ctx, db, body, reply, remover: createSupabaseStorage, bump: bumpCatalog })) || fail('Not found.', 404);
     }
     // Content ID (workflow): the songs in the sound of waves and stories (its own file).
     if (path.startsWith('/api/app/contentid/')) {
@@ -1439,7 +1445,7 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ artistId: Number(artist.id) });
     }
     // The artist's own page in the app: numbers, about, picture and audio permission.
-    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts|sounds)(?:\/(\d+|image)(?:\/(cover|audio|canvas))?)?)?$/);
+    const studioMatch = path.match(/^\/api\/app\/artist\/studio(?:\/(avatar|cover|tracks|posts|sounds)(?:\/(\d+|image)(?:\/(cover|audio|canvas|file)(?:\/(done))?)?)?)?$/);
     if (studioMatch) {
       const artist = await studioArtistOf(db, me);
       if (!artist) return fail('This account is not linked to an artist page.', 403);
@@ -1480,7 +1486,7 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       // The artist's own frequencies and releases: rename, show or hide.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
-        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url,file_state,file_note&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
         const ids = rows.map((r) => r.id);
         // Counted in the database (exact however many listens there are).
         const counted = ids.length ? await db.rpc('app_studio_track_stats', { p_artist: aid }).catch(() => null) : [];
@@ -1491,7 +1497,7 @@ export async function handleAppApi(request, env, url, ctx) {
             return {
               id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
               artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
-              hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
+              hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '',
               listens: Number(c.listens) || 0, listens28: Number(c.listens28) || 0, likes: Number(c.likes) || 0,
               reactions: c.reactions || {}, canvas: mediaUrl(env, url, r.canvas_url || ''),
             };
@@ -1508,7 +1514,7 @@ export async function handleAppApi(request, env, url, ctx) {
         return reply({ tracks: rows.map((r) => ({
           id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
           artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
-          hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id),
+          hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '',
           listens: count(listens, 'track_id', r.id), listens28: count(listens, 'track_id', r.id, (x) => x.day >= since), likes: count(likes, 'item_id', r.id),
           reactions: reactionsOf(r.id), canvas: mediaUrl(env, url, r.canvas_url || ''),
         })) });
@@ -1532,15 +1538,20 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       if (studioMatch[1] === 'tracks' && studioMatch[2]) {
         const tid = Number(studioMatch[2]);
-        const own = (await db.select('app_tracks', 'select=id,youtube_id,media_url&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
+        const own = (await db.select('app_tracks', 'select=id,youtube_id,media_url,file_state&id=eq.' + tid + '&artist_id=eq.' + aid + '&limit=1'))?.[0];
         if (!own) return fail('Not found.', 404);
+        // The sound file: straight to storage, with its progress on the phone (its own file).
+        if (studioMatch[3] === 'file') return (await handleSongFile({ tid, aid, act: studioMatch[4] || '', method, request, env, ctx, db, body, reply, fail, kick: kickWorkflow, remover: createSupabaseStorage, bump: bumpCatalog })) || fail('Not found.', 404);
         if (!studioMatch[3] && method === 'PATCH') {
           const data = await body(request);
           const patch = {};
           if (data.title !== undefined) { const title = text(data.title, 200); if (!title) return fail('Write a title.'); patch.title = title; }
           if (data.published !== undefined) {
-            if (data.published && !own.media_url && !own.youtube_id) return fail('Add the sound file first.', 400);
-            patch.published = data.published ? 1 : 0;
+            // Its sound is on the way: it comes out by itself once it's ready.
+            const coming = ['uploading', 'processing'].includes(own.file_state);
+            if (data.published && !own.media_url && !own.youtube_id && !coming) return fail('Add the sound file first.', 400);
+            if (own.media_url || own.youtube_id || !data.published) patch.published = data.published ? 1 : 0;
+            if (coming) patch.publish_when_ready = Boolean(data.published);
           }
           if (data.release !== undefined) patch.from_release = data.release ? 1 : 0;
           if (!Object.keys(patch).length) return fail('Nothing to change.');
@@ -1549,7 +1560,7 @@ export async function handleAppApi(request, env, url, ctx) {
         }
         // Only what the artist uploaded can be deleted (YouTube ones can be hidden).
         if (!studioMatch[3] && method === 'DELETE') {
-          if (own.youtube_id) return fail('Trdd from YouTube can be hidden, not deleted.', 400);
+          if (own.youtube_id) return fail('Songs from YouTube can be hidden, not deleted.', 400);
           await db.remove('app_tracks', 'id=eq.' + tid, { returning: false });
           return reply({ ok: true });
         }

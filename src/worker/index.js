@@ -14,6 +14,7 @@ import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.j
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { nearDb } from './near-db.js';
 import { signInState } from './audio-import.js';
+import { tidySongFiles } from './song-files.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -1953,6 +1954,8 @@ export default {
     if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env)).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch(() => {}));
+    // Every hour: song files left half way are given up, and one still waiting is started again.
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(tidySongFiles(env, createSupabase(env), kickWorkflow, createSupabaseStorage).catch(() => {}));
     // Every hour: two more songs get their print for Content ID (few at a time: storage traffic is limited).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '2' }).catch(() => {}));
     // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
