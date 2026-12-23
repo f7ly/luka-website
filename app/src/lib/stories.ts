@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 import { adoptMedia, keepAhead } from './mediaCache';
 import { noteStorySeen, storiesSeenLocal } from './localData';
-import { ONE_FILE, PIECE, put, putInPieces, type File } from './waveUpload';
+import { ONE_FILE, PIECE, put, putInPieces, type File, steady } from './waveUpload';
 import type { Original } from './originals';
 import type { Overlay } from './waveDraft';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
@@ -172,9 +172,9 @@ export async function postStory(story: NewStory, token: string | null) {
     const slots = await api<{ video: Slot; poster: Slot; drawing?: Slot | null; parts?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: story.ext, more: 0, drawing: Boolean(story.drawing), parts }, token });
     if (parts && (slots.parts?.length || 0) < parts) throw new Error('too big');
     await Promise.all([
-      parts ? putInPieces(story.main.uri!, slots.parts!) : put(slots.video.url, story.main, () => {}),
-      story.poster ? put(slots.poster.url, story.poster, () => {}) : Promise.resolve(),
-      story.drawing && slots.drawing ? put(slots.drawing.url, story.drawing, () => {}) : Promise.resolve(),
+      parts ? putInPieces(story.main.uri!, slots.parts!) : steady(() => put(slots.video.url, story.main, () => {})),
+      story.poster ? steady(() => put(slots.poster.url, story.poster!, () => {})) : Promise.resolve(),
+      story.drawing && slots.drawing ? steady(() => put(slots.drawing!.url, story.drawing!, () => {})) : Promise.resolve(),
     ]);
     const posted = await api<{ story?: Story }>('/api/app/w/stories', { method: 'POST', token, body: {
       media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
@@ -230,7 +230,7 @@ export async function postStories(list: NewStory[], token: string | null, owner?
   // Sent only to people (not on your story): nothing to show on the tray.
   for (const n of list) if (n.audience !== 'direct') pending.set(n, asLocal(n));
   refresh();
-  waiting = [...waiting, ...list];
+  waiting = [...waiting, ...list]; keepWaiting();
   waitingToken = token;
   if (running) return;
   running = true;
@@ -243,7 +243,7 @@ async function sendWaiting(token: string | null) {
     for (let attempt = 0; attempt < 2 && !ok; attempt++) {
       try { await postStory(one, token); ok = true; } catch (problem: any) {
         // The server said no for a reason of its own (a limit): don't keep trying that one.
-        if (problem?.message && problem.message !== 'story') { waiting.shift(); pending.delete(one); posting = 'failed'; refresh(); dropCopy(one); return; }
+        if (problem?.message && problem.message !== 'story') { waiting.shift(); keepWaiting(); pending.delete(one); posting = 'failed'; refresh(); dropCopy(one); return; }
         if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
       }
     }
@@ -252,12 +252,30 @@ async function sendWaiting(token: string | null) {
       for (const n of waiting) { const s = pending.get(n); if (s) pending.set(n, { ...s, uploading: false, failed: true }); }
       posting = 'failed'; refresh(); return;
     }
-    waiting.shift();
+    waiting.shift(); keepWaiting();
     pending.delete(one);
     await loadStories(token);
     // The file stays a moment (the story may be playing from it right now).
     setTimeout(() => dropCopy(one), 60000);
   }
+}
+// Written down until they're up: if the app is closed on the way, they carry on the next time it opens.
+const WAITING = 'luka.storiesWaiting';
+function keepWaiting() {
+  const list = waiting.filter((n) => n.main.uri && !n.main.blob).map((n) => ({ ...n, poster: n.poster?.uri ? { uri: n.poster.uri, type: n.poster.type } : null }));
+  const store = require('./storage').default;
+  (list.length ? store.setItem(WAITING, JSON.stringify({ at: Date.now(), owner: myOwner, list })) : store.removeItem(WAITING)).catch(() => {});
+}
+let woke = false;
+export async function wakeStories(token: string | null) {
+  if (woke || !token || Platform.OS === 'web') return; woke = true;
+  try {
+    const kept = JSON.parse((await require('./storage').default.getItem(WAITING)) || 'null');
+    if (!kept?.list?.length || running || Date.now() - kept.at > 864e5) return;
+    const FS = require('expo-file-system/legacy'); const there: NewStory[] = [];
+    for (const n of kept.list as NewStory[]) if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n);
+    if (there.length) await postStories(there, token, kept.owner || undefined); else require('./storage').default.removeItem(WAITING);
+  } catch { /* nothing to carry on */ }
 }
 export function retryStories() {
   if (!waiting.length) { posting = null; changed(); return; }

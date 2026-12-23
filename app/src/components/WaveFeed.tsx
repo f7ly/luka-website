@@ -19,7 +19,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
-import { clock, patchWave, setViewing, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { clock, patchWave, setViewing, showsWords, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
@@ -329,7 +329,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={active} paused={paused || !awake} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: bottomInset }} contentFit={fit} />
       ) : null}
@@ -515,7 +515,7 @@ export function ReplyCard({ reply, top, size = 1 }: { reply: NonNullable<Wave['r
 }
 
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-export function WaveVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords }: { /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
+export function WaveVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom }: { /** Where what's said is written, from the page's foot. */ saidBottom?: number; /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
@@ -527,7 +527,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
     try { if (Platform.OS === 'ios') p.bufferOptions = { ...p.bufferOptions, waitsToMinimizeStalling: false }; } catch { /* older player */ }
     p.volume = wave.videoVolume;
     p.muted = !soundOn || wave.videoVolume <= 0.01;
-    p.timeUpdateEventInterval = onWords ? 0.1 : 0.25;
+    p.timeUpdateEventInterval = onWords || wave.words?.length ? 0.1 : 0.25;
     p.audioMixingMode = 'mixWithOthers';
     if (wave.edits?.speed) p.playbackRate = wave.edits.speed;
     if (wave.edits?.trimStart) p.currentTime = wave.edits.trimStart;
@@ -537,7 +537,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   const to = Number(wave.edits?.trimEnd) || 0;
   const speed = Number(wave.edits?.speed) || 1;
   // Playback speed from the share sheet, on top of the wave's own speed; the trdd keeps in step.
-  const { speed: chosenSpeed, auto } = useViewing();
+  const seeing = useViewing(); const { speed: chosenSpeed, auto } = seeing;
   const viewSpeed = chosenSpeed * (fast ? 2 : 1);
   // Auto scroll: at the end of the wave, on to the next one.
   const over = () => { if (auto) onEnded?.(wave.id); };
@@ -610,6 +610,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
       {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
+      {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={Number(time?.currentTime) || 0} bottom={saidBottom} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
@@ -622,6 +623,19 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
           }} />
       ) : null}
     </>
+  );
+}
+
+/** What's being said right now. */
+function SaidLine({ lines, at, bottom }: { lines: Said[]; at: number; bottom: number }) {
+  const { rtl } = useSettings();
+  // A line stays a moment after its last word, so it can be read, unless the next one has begun.
+  let line: Said | undefined; for (const l of lines) { if (l.f > at + 0.05) break; line = l; }
+  if (!line || at > line.t + 0.7) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: rtl ? 72 : 20, right: rtl ? 20 : 72, bottom, alignItems: 'center' }}>
+      <View style={{ maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.62)' }}><T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', lineHeight: 24, writingDirection: 'auto' as any }}>{line.w}</T></View>
+    </View>
   );
 }
 

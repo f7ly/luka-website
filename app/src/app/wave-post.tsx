@@ -38,8 +38,10 @@ import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { cameraReady, noteUnsaved, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
+import { cameraReady, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits, takeHandOver, type Media, type Overlay } from '../lib/waveDraft';
 import { startUpload, uploading } from '../lib/waveUpload';
+import { postStories } from '../lib/stories';
+import { firstLayout } from '../components/StoryLayers';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
 
@@ -298,6 +300,35 @@ export default function WavePost() {
   };
   useEffect(() => { if (step !== 'details' || !media.length) return; const id = setTimeout(runCheck, 1500); return () => clearTimeout(id); }, [(step === 'details'), caption, title, media[0]?.uri, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Your story": what's on the screen (its sound, words, filter and part) goes on your story for a day.
+  const toStory = async () => {
+    if (!media.length || posting) return;
+    const lost = [edits.voice ? t('voiceOver') : '', video && edits.speed && edits.speed !== 1 ? t('speedWord') : ''].filter(Boolean);
+    if (lost.length && !(await new Promise<boolean>((ok) => Alert.alert(t('storyWithout', { what: lost.join('، ') }), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => ok(false) }, { text: t('postStoryAnyway'), onPress: () => ok(true) }])))) return;
+    setPosting(t('postingWave'));
+    try {
+      try { player.pause(); sound.pause(); } catch { /* gone */ }
+      const poster = video ? await makePoster() : null; const page = Boolean(asArtist && artist); const l = account.listener;
+      const list = (video ? [video] : photos.slice(0, 10)).map((m, i) => {
+        const ext = m.type === 'photo' ? 'jpg' : /\.mov$/i.test(m.uri) ? 'mov' : 'mp4'; const long = m.type === 'video' && (trimTo - trimFrom > 60 || trimFrom > 0 || (edits.trimEnd && edits.trimEnd < m.duration));
+        const trim = long ? { from: trimFrom, to: Math.min(trimTo, trimFrom + 60) } : undefined;
+        return {
+          main: { uri: m.uri, type: m.type === 'photo' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : 'video/mp4' }, ext, poster: poster?.uri ? { uri: poster.uri, type: 'image/jpeg' } : null,
+          kind: m.type, duration: trim ? trim.to - trim.from : m.duration, trackId: track?.id || null, soundStart: track ? start : 0, caption: '', asArtist: page,
+          // The words and the poll belong to the first photo, as on the wave.
+          overlays: i ? [] : overlays.filter((o) => o.text.trim()), stickers: i || !poll ? [] : [{ type: 'poll' as const, question: poll.question, options: poll.options, x: poll.x, y: poll.y, scale: 1, rotate: 0 } as any],
+          audience: 'everyone' as const, videoMuted: m.type === 'video' && videoVol <= 0.01, allowReplies: true, filter: edits.filter || '',
+          layout: { ...firstLayout(m.width && m.height ? m.width / m.height : screen.width / screen.height, screen.width, screen.height), ...(trim ? { trim } : {}) },
+        };
+      });
+      postStories(list, account.token, l ? (page ? { id: l.id, artistId: Number(artist!.id), name: artist!.name, username: (artist as any).username || l.username || '', avatar: artist!.avatar || '', verified: true } : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: Boolean((l as any).verified) }) : undefined);
+      if (d) removeDraft(d.id).catch(() => {});
+      noteUnsaved(null);
+      if (router.canDismiss()) router.dismissAll();
+      setTimeout(() => { router.navigate('/waves' as any); toast(t('onItsWayStory')); }, 300);
+    } catch (problem: any) { setPosting(''); Alert.alert(problem?.message || t('somethingWrong')); }
+  };
+
   // Post: the cover is made here, then everything goes up in the background while you're back on
   // the feed (a card there shows how far it has got), like TikTok.
   const post = async () => {
@@ -328,6 +359,7 @@ export default function WavePost() {
         },
       });
       if (location.trim()) AsyncStorage.setItem(LOCATIONS, JSON.stringify([location.trim(), ...recentPlaces.filter((x) => x !== location.trim())].slice(0, 8))).catch(() => {});
+      noteUnsaved(null);
       // Close the camera and the editor; back on the Waves feed.
       if (router.canDismiss()) router.dismissAll();
       setTimeout(() => router.navigate('/waves' as any), 300);
@@ -650,8 +682,10 @@ export default function WavePost() {
       ) : null}
 
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
-        <Press onPress={keepDraft} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={15} style={{ color: '#fff' }}>{t('saveDraft')}</T>
+        {/* Straight to your story, as it is here; the draft is in the way out. */}
+        <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fff', flexDirection: dir, gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#25c8d8', alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={27} /></View>
+          <T weight="bold" size={15} style={{ color: '#111' }}>{t('yourStory')}</T>
         </Press>
         <Press onPress={() => { setEditing(null); setPanel(''); setStep('details'); }} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <T weight="bold" size={15} style={{ color: '#fff' }}>{t('next')}</T>

@@ -18,7 +18,7 @@ import { arrive } from '../lib/motion';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
-import { downloadWave, patchWave, reportShare, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
+import { downloadWave, patchWave, reportShare, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave, setWords, showsWords } from '../lib/waves';
 import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
@@ -95,6 +95,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ...(wave.mine ? [
       ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
       ['shield-checkmark-outline', t('checksWord'), () => { api<any>(`/api/app/w/waves/${wave.id}/checks`, { token: account.token }).then((r) => Alert.alert(t('checksWord'), [t(('checkFile_' + r.file) as any), t(('checkRules_' + (['ok', 'review'].includes(r.rules) ? r.rules : 'review')) as any), t(('checkSound_' + r.sound) as any)].join('\n\n'))).catch(() => Alert.alert(t('somethingWrong'))); }],
+      ...(wave.kind !== 'photo' ? [['chatbox-ellipses-outline', t('waveWords'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-words', params: { id: String(wave.id) } }); }] as [any, string, () => void]] : []),
       ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
@@ -107,6 +108,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ] as [any, string, () => void][]),
     ...(wave.kind !== 'photo' ? [['speedometer-outline', t('playbackSpeed') + (viewing.speed !== 1 ? ` ${viewing.speed}x` : ''), () => setView('speed')] as [any, string, () => void]] : []),
     ['play-skip-forward-outline', viewing.auto ? t('autoScrollOff') : t('autoScroll'), () => { setViewing({ auto: !viewing.auto }); close(); }],
+    ...(wave.words?.length ? [['text-outline', t(showsWords(wave, viewing) ? 'wordsOff' : 'wordsOn'), () => { setWords(!showsWords(wave, viewing)); close(); }] as [any, string, () => void]] : []),
     ['scan-outline', t('clearDisplay'), () => { setViewing({ clear: true }); close(); }],
     ...(wave.mine ? [
       ['trash-outline', t('deleteWave'), () => {
