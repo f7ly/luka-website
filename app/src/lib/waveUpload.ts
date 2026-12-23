@@ -95,11 +95,15 @@ async function ownCopy(file: File, name: string): Promise<File> {
 }
 const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.cacheDirectory + 'wave-send/', { idempotent: true }).catch(() => {}); };
 
+/** Told when a wave of yours has gone up (the feed puts it on screen). */
+const up = new Set<(w: Wave) => void>();
+export const onWaveUp = (f: (w: Wave) => void) => { up.add(f); return () => { up.delete(f); }; };
+
 /** Asks how the check is going until it ends (up to a quarter of an hour; it carries on without the app). */
-async function gateOf(id: number, token: string | null) {
+export async function gateOf(id: number, token: string | null) {
   const began = Date.now();
   while (Date.now() - began < 15 * 60e3) {
-    await new Promise((ok) => setTimeout(ok, Date.now() - began < 20e3 ? 2500 : 6000));
+    await new Promise((ok) => setTimeout(ok, Date.now() - began < 60e3 ? 2000 : 6000));
     try { const s = (await api<{ state: string }>(`/api/app/w/waves/${id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token })).state; if (s !== 'checking') return s === 'review' ? 'blocked' : s; } catch { /* asked again */ }
   }
   return 'later';
@@ -151,22 +155,25 @@ async function run(input: Input) {
     removeDraft(id).catch(() => {});
     last = null;
     cleanCopies();
-    // Yours alone until it's been checked (its pictures and words, then its sound): then it's out, and can be shared.
+    // Up: it plays for you straight away. It's checked behind the scenes (its pictures and words, then its
+    // sound); once it passes it's out for everyone, and the card offers to share it.
+    const mine = () => !job || job.id === id || job.state !== 'up';
     if (r.wave.state === 'checking' && !r.scheduled) {
       set({ id, cover: input.cover, progress: 1, state: 'checking', wave: r.wave, list: input.list });
+      up.forEach((f) => f(r.wave));
       const end = await gateOf(r.wave.id, input.token);
-      if (end === 'blocked') { set({ id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
+      if (end === 'blocked') { patchWave(r.wave.id, { state: 'blocked' }); if (mine()) set({ id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
       if (end !== 'live') { if (job?.id === id) set(null); return; }
       r.wave = { ...r.wave, state: undefined };
       patchWave(r.wave.id, { state: undefined });
-    }
+    } else if (!r.scheduled) up.forEach((f) => f(r.wave));
     if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
       const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);
       Linking.openURL(input.shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
     }
-    set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
-    setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
+    if (mine()) set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
+    if (r.scheduled) setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
   } catch (problem: any) {
     require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.

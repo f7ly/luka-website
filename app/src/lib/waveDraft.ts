@@ -27,9 +27,12 @@ let pendingDraft: Draft | null = null;
 /** The camera or gallery hands the chosen media to the editor (with the camera's filter and speed). */
 let pendingEdits: Draft['edits'] | null = null;
 export const handOver = (media: Media[], edits: Draft['edits'] | null = null) => { pending = media; pendingDraft = null; pendingEdits = edits; };
-export const takeEdits = () => { const e = pendingEdits; pendingEdits = null; return e; };
+// Taken by the editor as it opens. It may be drawn twice before it's on screen, so what's handed over
+// stays a moment longer, then goes.
+const soon = (clear: () => void) => { setTimeout(clear, 1200); };
+export const takeEdits = () => { const e = pendingEdits; if (e) soon(() => { if (pendingEdits === e) pendingEdits = null; }); return e; };
 export const handOverDraft = (d: Draft) => { pendingDraft = d; pending = null; };
-export const takeHandOver = () => { const m = pending; pending = null; return m; };
+export const takeHandOver = () => { const m = pending; if (m) soon(() => { if (pending === m) pending = null; }); return m; };
 export const hasHandOver = () => Boolean(pending || pendingDraft);
 /** Where making a wave starts: the camera in the app, or the photo library on builds without it. */
 export const createPath = () => (cameraReady ? '/wave-create' : '/wave-post');
@@ -49,7 +52,7 @@ export async function startWave(go: (to: any) => void, params: Record<string, st
   } catch { /* asked again on the screen */ }
   go({ pathname: camera ? '/wave-create' : '/wave-gallery', params });
 }
-export const takeDraft = () => { const d = pendingDraft; pendingDraft = null; return d; };
+export const takeDraft = () => { const d = pendingDraft; if (d) soon(() => { if (pendingDraft === d) pendingDraft = null; }); return d; };
 
 /** The app's folder moves when the app is installed again: a file kept in it is found where it is now. */
 export const here = (uri: string) => {

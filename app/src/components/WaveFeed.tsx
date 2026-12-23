@@ -33,7 +33,7 @@ import { TaggedPill } from './TagPeople';
 import { JoinCard, partnersName, PartnersSheet } from './WavePartners';
 import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
-import { WaveMore } from './WaveMore';
+import { openMoreAt, WaveMore } from './WaveMore';
 import { askedPerson, followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
@@ -269,8 +269,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     router.push({ pathname: '/story', params: { key: list[0].key, from: 'profile' } });
   };
   const drop = () => { api(`/api/app/w/waves/${wave.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); dropWave(wave.id); if (opened && router.canGoBack()) router.back(); };
-  // Still at the gate: nothing to share or change yet, only to take back.
-  const more = () => (wave.state === 'checking' ? Alert.alert(t('waveCheckingPill'), t('shareAfterCheck'), [{ text: t('done'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: drop }]) : onMore(wave));
+  const more = () => onMore(wave);
+  // Still being checked (nothing says so; only sending it to people waits): asked until it's through.
+  useEffect(() => {
+    if (!active || wave.state !== 'checking') return;
+    const id = setInterval(() => { api<{ state: string }>(`/api/app/w/waves/${wave.id}/checks?at=${Math.floor(Date.now() / 1000)}`, { token: account.token }).then((r) => { if (r.state !== 'checking') patchWave(wave.id, { state: r.state === 'live' ? undefined : 'blocked' }); }).catch(() => {}); }, 4000);
+    return () => clearInterval(id);
+  }, [active, wave.state, wave.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Held near a side: plays at 2x until you let go (anywhere else a hold opens the menu), like TikTok.
   const [fast, setFast] = useState(false);
   const pressX = useRef(0);
@@ -360,11 +365,6 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           </Press>
         </View>
       ) : null}
-      {wave.state === 'checking' ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 98, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.65)', zIndex: 5 }}>
-          <Icon name="shield-checkmark" size={15} color="#fff" /><T weight="bold" size={13} style={{ color: '#fff' }}>{t('waveCheckingPill')}</T>
-        </View>
-      ) : null}
       {clear || fast || wave.state === 'blocked' || wave.state === 'review' ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
       {active ? <JoinCard wave={wave} top={insets.top + 62} /> : null}
@@ -389,10 +389,10 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             <View style={{ position: 'absolute', bottom: -5 }}><FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} /></View>
           ) : null}
         </View>
-        <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={full(wave.likes)} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
-        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={full(wave.comments)} says={t('comments')} onPress={askComments} /> : null}
-        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : SOFT_WHITE} label={full(wave.saves)} says={t('saveWord')} onPress={save} on={wave.saved} />
-        {wave.mine ? <SideButton icon="ellipsis-horizontal" label="" says={t('more')} onPress={more} /> : <SideButton icon="arrow-redo" label={full(wave.shares)} says={t('share')} onPress={share} />}
+        <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
+        {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
+        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : SOFT_WHITE} label={wave.saves ? full(wave.saves) : t('saveWord')} says={t('saveWord')} onPress={save} on={wave.saved} />
+        {wave.mine ? <SideButton icon="ellipsis-horizontal" label="" says={t('more')} onPress={more} /> : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
         <Disc cover={heardSong?.cover} spinning={active && !paused} onPress={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
@@ -469,9 +469,14 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
                 <Icon name="play-outline" size={17} color="rgba(255,255,255,0.55)" />
                 <T weight="medium" size={14.5} style={{ color: 'rgba(255,255,255,0.55)' }}>{full(wave.views)} {t('viewsWord')}</T>
               </View>
-              <Press onPress={() => router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } })} scaleTo={0.95} style={{ height: 33, borderRadius: 17, paddingHorizontal: 11, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, backgroundColor: '#303030' }}>
+              {wave.views ? <Press onPress={() => router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } })} scaleTo={0.95} style={{ height: 33, borderRadius: 17, paddingHorizontal: 11, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, backgroundColor: '#303030' }}>
                 <Icon name="analytics-outline" size={16} color="#fff" /><T weight="bold" size={14.5} style={{ color: '#fff' }}>{t('moreInsights')}</T>
-              </Press>
+              </Press> : (
+                // Nobody has watched it yet: who may, instead of numbers.
+                <Press onPress={() => { openMoreAt('privacy'); onMore(wave); }} scaleTo={0.95} style={{ height: 33, borderRadius: 17, paddingHorizontal: 13, justifyContent: 'center', backgroundColor: '#303030' }}>
+                  <T weight="bold" size={14.5} style={{ color: '#fff' }}>{t('privacySettings')}</T>
+                </Press>
+              )}
             </>
           ) : wave.allowComments ? (
             <Press onPress={askComments} scaleTo={0.99} accessibilityLabel={t('addComment')} style={{ flex: 1, height: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: '#262626' }}>
@@ -744,7 +749,7 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
-    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label ? says + ' ' + label : says} style={{ alignItems: 'center', width: 56, height: label ? 66 : 52 }}>
+    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 56, height: label ? 66 : 52 }}>
       <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }, popStyle]}>
         <View style={flip ? { transform: [{ scaleX: -1 }] } : undefined}><Icon name={icon} size={label ? 33 : 27} color={color} /></View>
       </Animated.View>

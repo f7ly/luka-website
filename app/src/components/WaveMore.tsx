@@ -7,7 +7,7 @@ import { SendRow } from './SendRow';
 import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -18,7 +18,7 @@ import { arrive } from '../lib/motion';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
-import { downloadWave, patchWave, reportShare, setViewing, stashWave, toggle, useViewing, type Wave } from '../lib/waves';
+import { downloadWave, patchWave, reportShare, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave } from '../lib/waves';
 import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
@@ -26,8 +26,15 @@ import { Avatar, Icon, Press, T } from './ui';
 
 type Person = { id: number; name: string; username?: string; avatar?: string };
 
-export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onClose: () => void; onRemoved?: (id: number) => void }) {
+/** The next time the sheet opens, it opens on this page of it. */
+let startAt: 'main' | 'privacy' = 'main';
+export const openMoreAt = (v: 'privacy') => { startAt = v; };
+
+export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | null; onClose: () => void; onRemoved?: (id: number) => void }) {
   const { t, colors, rtl, font } = useSettings();
+  // As it is now: a wave that passes its check while the sheet is open can be sent at once.
+  useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
+  const wave = given ? withChanges(given) : null;
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const viewing = useViewing();
@@ -41,7 +48,9 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const y = useSharedValue(600);
   useEffect(() => {
     if (!wave) return;
-    setShown(true); setView('main');
+    setShown(true); setView(startAt);
+    if (startAt === 'privacy') setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false });
+    startAt = 'main';
     y.value = 600; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
   }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = () => { setShown(false); onClose(); };
@@ -221,7 +230,8 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
           </View>
         ) : (
           <>
-            <SendRow key={wave.id} what={{ body: link }} onSent={counted} />
+            {/* Being checked: it can't be sent to people here yet; the row comes by itself once it passes. */}
+            {wave.state === 'checking' ? <T weight="bold" size={15} style={{ textAlign: 'center' }}>{t('shareTo')}</T> : <SendRow key={wave.id} what={{ body: link }} onSent={counted} />}
             <View style={{ height: 12 }} />
             <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</RowScroll>
             <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />

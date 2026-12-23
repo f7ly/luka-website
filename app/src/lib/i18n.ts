@@ -1656,13 +1656,14 @@ const words = {
   checkSound_own: ['✅ Sound: not a song we know, so it has its own original sound', '✅ الصوت: مو أغنية معروفة، فصار له صوت أصلي باسمك'],
   checkSound_none: ['ℹ️ Sound: nothing to link', 'ℹ️ الصوت: ما فيه صوت ينربط'],
   checkSound_waiting: ['⏳ Sound: being listened to', '⏳ الصوت: ينسمع الحين'],
-  waveChecking: ['Checking your wave…', 'موجتك تنفحص…'],
-  waveCheckingHint: ['Goes out once it passes', 'تطلع للناس إذا خلص الفحص'],
-  waveCheckingPill: ['Being checked · only you can see it', 'قيد الفحص · ما يشوفها غيرك'],
-  shareAfterCheck: ['You can share it once the check is done.', 'تقدر تشاركها إذا خلص الفحص.'],
   waveBlocked: ['Taken down', 'انسحبت الموجة'],
   waveBlockedTitle: ['This wave breaks the rules', 'هالموجة تخالف القوانين'],
   waveBlockedBody: ['It was taken down automatically and nobody else can see it. It can’t be edited or shared, only deleted.', 'انسحبت تلقائي وما يشوفها أحد غيرك. ما تقدر تعدلها ولا تشاركها، بس تحذفها.'],
+  addFirst: ['Add 1st', 'أول تعليق'],
+  postedEveryone: ['Wave posted! Everyone can view. Share:', 'انتشرت موجتك! الكل يقدر يشوفها. شاركها:'],
+  postedFollowers: ['Wave posted! Followers can view. Share:', 'انتشرت موجتك! المتابعين يقدرون يشوفونها. شاركها:'],
+  postedFriends: ['Wave posted! Friends can view. Share:', 'انتشرت موجتك! الأصدقاء يقدرون يشوفونها. شاركها:'],
+  postedMe: ['Wave posted! Only you can view it.', 'انتشرت موجتك! ما يشوفها غيرك.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
