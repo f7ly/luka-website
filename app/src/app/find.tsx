@@ -263,7 +263,7 @@ export default function Find() {
       </View>
 
       {!q ? (
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
           {recentItems.length ? (
             <Animated.View entering={appear}>
               <T weight="bold" size={18} style={{ paddingHorizontal: 16, marginTop: 10, marginBottom: 6 }}>{t('recentSearches')}</T>
@@ -282,7 +282,7 @@ export default function Find() {
           )}
         </ScrollView>
       ) : (
-        <FlatList ref={list} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
+        <FlatList showsVerticalScrollIndicator={false} ref={list} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
           contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
           renderItem={({ item: r }) => (r.track ? trackRow(r.track, tracks) : r.person ? personRow(r.person) : r.list ? listRow(r.list) : r.artist ? artistRow(r.artist) : null)}
           ListHeaderComponent={suggestions.length ? (

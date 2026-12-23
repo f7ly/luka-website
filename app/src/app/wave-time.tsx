@@ -40,7 +40,7 @@ export default function WaveTime() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('screenTime')}</T>
         <View style={{ width: 44 }} />
       </View>
-      <ScrollView contentContainerStyle={{ gap: 12, paddingTop: 6, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 6, paddingBottom: insets.bottom + 40 }}>
         <View style={card}>
           <View style={{ flexDirection: dir, justifyContent: 'space-between' }}>
             <View style={{ gap: 2 }}><T muted size={13}>{t('todayWord')}</T><T weight="bold" size={26}>{spent(today)}</T></View>

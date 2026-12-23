@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeOutUp, runOnJS, SlideInUp, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeOutUp, runOnJS, SlideInUp, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -35,6 +35,14 @@ function Ring({ part }: { part: number }) {
   );
 }
 
+/** From where it was on the post page, big, to its corner. */
+function Fly({ children }: { children: React.ReactNode }) {
+  const p = useSharedValue(0);
+  useEffect(() => { p.value = withDelay(120, withTiming(1, { duration: 420, easing: Easing.bezier(0.3, 0, 0.1, 1) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * 28 }, { translateY: (1 - p.value) * 34 }, { scale: 1 + (1 - p.value) * 1.1 }] as any }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number }) {
   const { t, lang } = useSettings();
   const job = useUpload();
@@ -48,7 +56,8 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
     else if (job.scheduled) { dismissUpload(); router.push('/wave-scheduled'); }
   };
   return (
-    <View style={{ position: 'absolute', top, left: 12, zIndex: 30 }}>
+    <View key={job.id} style={{ position: 'absolute', top, left: 12, zIndex: 30 }}>
+      <Fly>
       <Press onPress={open} scaleTo={0.96} style={said ? { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 4, paddingRight: 12, borderRadius: 12, backgroundColor: '#1c1c1e' } : undefined}>
         <View style={{ width: 44, height: 58, borderRadius: 7, overflow: 'hidden', backgroundColor: '#222' }}>
           {job.cover ? <Image source={typeof job.cover === 'string' ? { uri: job.cover } : job.cover} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
@@ -59,6 +68,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
         {said ? <View style={{ gap: 2 }}><T weight="bold" size={13} style={{ color: '#fff' }}>{said[0]}</T><T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{said[1]}</T></View> : null}
         {said ? <Press onPress={dismissUpload} hitSlop={10}><Icon name="close" size={16} color="#fff" /></Press> : null}
       </Press>
+      </Fly>
     </View>
   );
 }

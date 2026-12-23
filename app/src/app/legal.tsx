@@ -73,7 +73,7 @@ export default function Legal() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{d.title}</T>
         <View style={{ width: 44 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: insets.bottom + 40 }}>
         <T muted size={13} style={{ textAlign: align }}>{d.updated}</T>
         {d.parts.map(([h, p]) => (
           <View key={h} style={{ gap: 6 }}>

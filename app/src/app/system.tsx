@@ -49,7 +49,7 @@ export default function System() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('systemNotes')}</T>
         <View style={{ width: 44 }} />
       </View>
-      <FlatList data={notes || []} keyExtractor={(n) => String(n.id)} onEndReached={further} onEndReachedThreshold={0.6}
+      <FlatList showsVerticalScrollIndicator={false} data={notes || []} keyExtractor={(n) => String(n.id)} onEndReached={further} onEndReachedThreshold={0.6}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }}
         refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />}
         ListEmptyComponent={notes ? (

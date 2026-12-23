@@ -31,7 +31,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
       <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={{ flex: 1 }} />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 8, paddingHorizontal: 14, paddingBottom: insets.bottom + 14 }}>
         <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: colors.muted, opacity: 0.5, marginBottom: 12 }} />
-        <ScrollView style={{ maxHeight: 460, borderRadius: 16, borderWidth: 0.5, borderColor: colors.line }}>
+        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460, borderRadius: 16, borderWidth: 0.5, borderColor: colors.line }}>
           {list.map((x, i) => {
             const here = x.listener.id === account.listener?.id;
             const p = x.listener.artist ? inWaves(x.listener.artist) : x.listener;

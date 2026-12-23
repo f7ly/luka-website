@@ -136,7 +136,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
           <T size={12} style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginTop: 3 }}>{r ? t('repostTotals', { n: r.total, f: r.following }) : ' '}</T>
           <Press onPress={onClose} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 13, [rtl ? 'left' : 'right']: 14 } as any}><Icon name="close" size={22} color="#fff" /></Press>
           {!r ? <ActivityIndicator color="#fff" style={{ marginTop: 26 }} /> : (
-            <FlatList data={r.items} keyExtractor={(i) => String(i.person.id)} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 10 }}
+            <FlatList showsVerticalScrollIndicator={false} data={r.items} keyExtractor={(i) => String(i.person.id)} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 10 }}
               ListEmptyComponent={<T size={14} style={{ color: 'rgba(255,255,255,0.6)', textAlign: 'center', padding: 24 }}>{t('noReposts')}</T>}
               renderItem={({ item: i }) => (
                 <View style={{ flexDirection: dir, gap: 11, paddingHorizontal: 14, paddingVertical: 9 }}>

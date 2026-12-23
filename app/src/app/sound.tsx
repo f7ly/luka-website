@@ -40,7 +40,7 @@ export default function SoundPage() {
   const artist = catalog.artistOf(track);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 56, paddingBottom: insets.bottom + 110 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 56, paddingBottom: insets.bottom + 110 }}>
         <View style={{ flexDirection: dir, gap: 16, paddingHorizontal: 16, alignItems: 'center' }}>
           <Cover uri={track.cover} size={112} radius={8} />
           <View style={{ flex: 1, gap: 6 }}>

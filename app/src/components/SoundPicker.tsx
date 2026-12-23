@@ -120,7 +120,7 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
             ))}
           </View>
         ) : null}
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
           {!data && tab === 'hot' ? <ActivityIndicator color={colors.muted} style={{ marginTop: 24 }} /> : !rows.length ? (
             <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{tab === 'saved' ? t('noSavedSounds') : t('nothingYet')}</T>
           ) : rows.slice(0, settled ? undefined : 7).map((x) => {

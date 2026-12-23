@@ -55,7 +55,7 @@ export default function WaveViewers() {
       </View>
       {!data ? <ActivityIndicator color={colors.muted} style={{ marginTop: 120 }} /> : data.off ? (
         <Animated.View key="off" entering={FadeIn.duration(180)} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 32, paddingTop: 26, paddingBottom: 24 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 32, paddingTop: 26, paddingBottom: 24 }}>
             <Image source={require('../../assets/viewers.png')} style={{ width: 240, height: 152, alignSelf: 'center' }} />
             <T weight="bold" size={20} style={{ textAlign: 'center', marginTop: 26, marginBottom: 24 }}>{t('viewersAsk')}</T>
             <View style={{ gap: 20 }}>{line('time-outline', t('viewersA'))}{line('lock-closed-outline', t('viewersB'))}{line('shield-checkmark-outline', t('viewersC'))}{line('eye-off-outline', t('viewersD'))}</View>
@@ -67,7 +67,7 @@ export default function WaveViewers() {
         </Animated.View>
       ) : (
         <Animated.View key="on" entering={FadeIn.duration(180)} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 30 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 30 }}>
             {data.people.map((p) => {
               const done = nudged.has(p.id);
               return (

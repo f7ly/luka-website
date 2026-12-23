@@ -45,7 +45,7 @@ export default function Following() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
         <T weight="bold" size={20}>{t('followingTitle')}</T>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 6, paddingBottom: insets.bottom + 120 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 6, paddingBottom: insets.bottom + 120 }}>
         <Press onPress={() => setBackOnly(!backOnly)} style={{ padding: 14, borderRadius: 14, backgroundColor: backOnly ? colors.text : colors.raised, marginBottom: 8 }}>
           <T weight="bold" size={14} style={{ color: backOnly ? colors.bg : colors.text }}>{t('followsBackTitle')}</T>
         </Press>

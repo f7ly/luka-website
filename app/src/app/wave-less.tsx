@@ -25,7 +25,7 @@ export default function WaveLess() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, paddingBottom: 8, flexDirection: dir, alignItems: 'center' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /><T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('lessTitle')}</T><View style={{ width: 44 }} /></View>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 6 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 6 }}>
         <T muted size={13} style={{ marginBottom: 8, textAlign: rtl ? 'right' : 'left' }}>{t('lessHint')}</T>
         {!items ? <ActivityIndicator color={colors.muted} /> : !items.length ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('lessNone')}</T> : items.map((x) => (
           <Animated.View key={x.kind + x.key} layout={reflow} exiting={leave} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 52 }}>

@@ -155,7 +155,7 @@ export default function StudioTrack() {
         <T weight="bold" size={16}>{isNew ? t('studioAdd') : t('studioEdit')}</T>
         <GlassText label={t(job && !file && job.state !== 'failed' ? 'done' : 'save')} onPress={save} busy={Boolean(busy)} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
         {busyLabel ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /><T muted size={13}>{busyLabel}</T></View> : null}
 
         {/* Cover, in its own shape. */}

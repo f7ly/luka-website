@@ -92,7 +92,7 @@ export default function NewMessage() {
         </View>
         <Press onPress={() => router.back()} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 60 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 60 }}>
         {!many && !q.trim() ? (
           <Press onPress={() => setMany(true)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.raised }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}><Icon name="people" size={21} color={colors.bg} /></View>

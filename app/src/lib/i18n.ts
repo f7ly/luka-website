@@ -1913,6 +1913,9 @@ const words = {
   addBackground: ['Add a background', 'أضف خلفية'],
   viewersWord: ['Viewers', 'الزوار'],
   todayPlain: ['Today', 'اليوم'],
+  previewWord: ['Preview', 'معاينة'],
+  moreRoom: ['More room to write', 'مساحة أكبر للكتابة'],
+  livePhotos: ['Live Photos', 'صور حية'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

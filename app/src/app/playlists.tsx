@@ -64,7 +64,7 @@ export default function Playlists() {
           </View>
         ) : null}
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 140 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 140 }}>
         {list.map((p) => (
           <Press key={p.id} onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <PlaylistArt items={p.items} size={60} />

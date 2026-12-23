@@ -40,7 +40,7 @@ export default function PublicPlaylist() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         <LinearGradient colors={[colors.dark ? '#3d3f46' : '#d6d7dc', colors.bg]} style={{ paddingTop: insets.top + 60, paddingHorizontal: 16, paddingBottom: 14, alignItems: 'center' }}>
           {list ? <PlaylistArt items={list.items} size={230} /> : <View style={{ width: 230, height: 230 }} />}
         </LinearGradient>

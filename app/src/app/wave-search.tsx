@@ -157,7 +157,7 @@ export default function WaveSearch() {
         {went && filtered ? <View pointerEvents="none" style={{ position: 'absolute', [rtl ? 'left' : 'right']: 14, bottom: 32, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' } as any} /> : null}
       </View>
       {q.trim() && !went ? (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
           {suggestions.map((s) => (
             <Press key={s.kind + s.text} onPress={() => (s.person ? (remember(), openPerson(s.person)) : search(s.text))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 46 }}>
               {s.person ? <Avatar name={s.person.name} uri={s.person.avatar || undefined} size={30} /> : <View style={{ width: 30, alignItems: 'center' }}><Icon name={s.kind === 'past' ? 'time-outline' : 'search'} size={18} color={colors.muted} /></View>}
@@ -175,7 +175,7 @@ export default function WaveSearch() {
               </Press>
             ))}
           </RowScroll>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
             <View style={{ paddingHorizontal: 16 }}>
               {tab === 'top' ? <>
                 {(found?.people || []).slice(0, 3).map(personRow)}
@@ -191,7 +191,7 @@ export default function WaveSearch() {
           </ScrollView>
         </>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={nearEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={nearEnd} scrollEventThrottle={100} contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingTop: 12, gap: 22 }}>
           {history.length ? (
             <View style={{ paddingHorizontal: 16 }}>
               {history.map((h) => (

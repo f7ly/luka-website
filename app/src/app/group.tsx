@@ -198,7 +198,7 @@ export default function Group() {
         </Press>
         <GlassIcon icon="information-circle-outline" size={40} iconSize={21} onPress={() => setInfo(true)} label={t('groupInfo')} />
       </View>
-      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} contentContainerStyle={{ padding: 14, paddingBottom: 18, flexGrow: 1 }}
+      <ScrollView showsVerticalScrollIndicator={false} ref={scroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} contentContainerStyle={{ padding: 14, paddingBottom: 18, flexGrow: 1 }}
         onContentSizeChange={() => { if (near.current) scroll.current?.scrollToEnd({ animated: settled.current }); setTimeout(() => { settled.current = true; }, 500); }}
         onScroll={(e) => { const { contentOffset: o, contentSize: c, layoutMeasurement: l } = e.nativeEvent; const close = o.y + l.height > c.height - 160; near.current = close; setAway(!close && c.height > l.height * 1.4); }}>
         {rows}
@@ -261,7 +261,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
           <T weight="bold" size={18} style={{ flex: 1 }}>{t('groupInfo')}</T>
           <Press onPress={() => { saveName(); onClose(); }} hitSlop={8}><T weight="bold" size={15}>{t('done')}</T></Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 18 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 18 }}>
           <View style={{ alignItems: 'center', gap: 14 }}>
             <GroupFace faces={g.people.filter((p) => p.id !== me)} size={92} />
             <TextInput value={name} onChangeText={setName} onSubmitEditing={saveName} maxLength={40} placeholder={t('groupName')} placeholderTextColor={colors.faint} returnKeyType="done"

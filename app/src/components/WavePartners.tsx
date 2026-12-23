@@ -38,7 +38,7 @@ export function PartnersSheet({ wave, open, onClose }: { wave: Wave; open: boole
   );
   return (
     <Sheet open={open} onClose={onClose} title={t('madeTogether')}>
-      <ScrollView style={{ maxHeight: 380 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
         {line(wave.author as any, t('madeIt'), false)}
         {(wave.partners || []).map((p) => line(p, p.username ? '@' + p.username : t('partnerWord'), wave.mine || p.id === me))}
         {(wave.partnersAsked || []).map((p) => line(p, t('waitingForThem'), true))}

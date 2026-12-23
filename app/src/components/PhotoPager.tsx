@@ -5,6 +5,7 @@
 // The dots under them follow your finger, and the photos after this one are fetched ahead.
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
+import { posted } from '../lib/justPosted';
 import { MovingPhoto, WholePhoto, type Edits } from './WaveLook';
 import { Pressable, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -107,7 +108,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
         onMomentumScrollEnd={(e) => { if (settle.current) clearTimeout(settle.current); if (touching.current) settled(e.nativeEvent.contentOffset.x); }}>
         {photos.map((u, i) => (
           <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height, overflow: 'hidden' }}>
-            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={PHOTO_SECONDS}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
+            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={PHOTO_SECONDS}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: posted(u) }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
           </Pressable>
         ))}
       </Animated.ScrollView>

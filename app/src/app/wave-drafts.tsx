@@ -47,7 +47,7 @@ export default function WaveDrafts() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('drafts')}{list?.length ? ' · ' + list.length : ''}</T>
         <Press onPress={() => { setChoosing(!choosing); setChosen([]); }} hitSlop={8} style={{ width: 70, alignItems: rtl ? 'flex-start' : 'flex-end', opacity: list?.length ? 1 : 0 }}><T weight="bold" size={14}>{choosing ? t('cancel') : t('selectWord')}</T></Press>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 100, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 100, gap: 14 }}>
         <T muted size={13} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('draftsHint')}</T>
         {broken.length ? (
           <Press onPress={() => drop(broken.map((d) => d.id))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: 'rgba(254,44,85,0.12)' }}>

@@ -55,7 +55,7 @@ export default function PersonScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <PageScroll.Provider value={pull}>
-      <Animated.ScrollView onScroll={onPull} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+      <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={onPull} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         <LinearGradient colors={[colors.dark ? '#3a3b40' : '#d9d9de', colors.bg]} style={{ paddingTop: insets.top + 56, paddingBottom: 22, alignItems: 'center', gap: 14 }}>
           <PictureGlow uri={person?.avatar} />
           {person ? <Avatar name={person.name} uri={person.avatar} size={150} /> : <View style={{ width: 150, height: 150 }} />}

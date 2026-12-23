@@ -143,7 +143,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
           </View>
         ) : null}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves ? 2 : 16, gap: waves ? 0 : 4, paddingBottom: insets.bottom + 120 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves ? 2 : 16, gap: waves ? 0 : 4, paddingBottom: insets.bottom + 120 }}>
         {waves && !needle ? <InboxTop /> : null}
         {!threads ? waves ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !all.length && !lines.length && !sysRow ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : all.map(({ x, g }, i) => [i === sysAt ? sysRow : null, g ? (
           <Animated.View key={'g' + g.id} entering={arrive(i)} layout={reflow}>

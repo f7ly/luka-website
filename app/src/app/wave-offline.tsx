@@ -41,7 +41,7 @@ export default function WaveOffline() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('offlineWaves')}</T>
         {list.length ? <GlassIcon icon="trash-outline" onPress={() => setSure(true)} label={t('delete')} /> : <View style={{ width: 44 }} />}
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18, gap: 14 }}>
           <T muted size={14} style={{ textAlign: rtl ? 'right' : 'left' }}>{offlineReady ? t('offlineHint') : t('offlineAppOnly')}</T>
           {job ? (

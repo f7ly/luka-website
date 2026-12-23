@@ -14,7 +14,7 @@ export function ReportSheet({ open, onClose, onSend }: { open: boolean; onClose:
   useEffect(() => { if (open) { setPicked([]); setNote(''); } }, [open]);
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
         <View style={{ flexDirection: dir, alignItems: 'center' }}>
           <T weight="bold" size={20} style={{ flex: 1 }}>{t('reportTitle')}</T>
           <GlassIcon icon="close" size={36} iconSize={18} onPress={onClose} label={t('cancel')} />

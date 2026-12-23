@@ -31,7 +31,7 @@ export default function WaveWords() {
         <T weight="bold" size={17}>{t('waveWords')}</T>
         {dirty ? <GlassText label={t('save')} onPress={save} busy={busy} /> : <View style={{ width: 44 }} />}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 40 }}>
         {!wave ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !lines.length ? (
           <View style={{ alignItems: 'center', gap: 12, marginTop: 60, paddingHorizontal: 24 }}><Icon name="chatbox-ellipses-outline" size={44} color={colors.muted} /><T muted size={15} style={{ textAlign: 'center', lineHeight: 23 }}>{t('noWaveWords')}</T></View>
         ) : (

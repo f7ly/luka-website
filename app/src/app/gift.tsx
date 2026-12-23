@@ -53,7 +53,7 @@ export default function Gift() {
   const input = { color: colors.text, fontSize: 16, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: colors.raised, textAlign: (rtl ? 'right' : 'left') as 'right' | 'left' };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 16, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 16, gap: 14 }}>
         <View style={[row, { gap: 12 }]}>
           <GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} />
           <T weight="bold" size={20} style={{ flex: 1 }}>{t('giftTitle')}</T>

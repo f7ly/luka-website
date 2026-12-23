@@ -107,7 +107,7 @@ function ChallengeMaker({ tag, open, onClose, onMade }: { tag: string; open: boo
   return (
     <>
       <Sheet open={open && !picking} onClose={onClose} title={t('challengeOn', { tag })}>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>
           {field(title, setTitle, t('challengeName'), 60)}
           {field(about, setAbout, t('challengeAbout'), 300, true)}
           {field(prize, setPrize, t('challengePrize'), 80)}

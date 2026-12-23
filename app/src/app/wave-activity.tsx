@@ -74,7 +74,7 @@ export default function WaveActivity() {
           </Press>
         ))}
       </RowScroll>
-      <ScrollView refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
+      <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
         {requests.count && filter === 'all' ? (
           <Press onPress={() => router.push('/wave-requests')} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9, marginBottom: 6 }}>
             <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="person-add" size={21} color="#fff" /></View>

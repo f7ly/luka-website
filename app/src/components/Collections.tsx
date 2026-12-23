@@ -81,7 +81,7 @@ export function CollectionPicker({ wave, onClose }: { wave: Wave | null; onClose
           <T weight="bold" size={16} style={{ flex: 1 }}>{t('addToCollection')}</T>
           <Press onPress={onClose} hitSlop={10}><T weight="bold" size={15} style={{ color: '#fe2c55' }}>{t('done')}</T></Press>
         </View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 18 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18 }}>
           <Press onPress={() => setMaking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <View style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={26} /></View>
             <T weight="bold" size={15}>{t('newCollection')}</T>

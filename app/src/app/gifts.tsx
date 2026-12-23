@@ -26,7 +26,7 @@ export default function Gifts() {
   const list = (gifts || []).filter((g) => catalog.byId(g.item_id));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 14 }}>
         <View style={[row, { gap: 12 }]}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         </View>

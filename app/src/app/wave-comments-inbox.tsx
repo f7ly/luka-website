@@ -53,7 +53,7 @@ export default function CommentsInbox() {
         {([['open', 'notAnswered'], ['asks', 'questionsWord'], ['all', 'allActivity']] as [typeof filter, any][]).map(([k, l]) => <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: filter === k ? colors.text : colors.raised, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: filter === k ? colors.bg : colors.text }}>{t(l)}</T></Press>)}
       </RowScroll>
       {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : (
-        <FlatList data={shown} keyExtractor={(c) => String(c.id)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" refreshing={again} onRefresh={() => { setAgain(true); load().finally(() => setAgain(false)); }} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
+        <FlatList showsVerticalScrollIndicator={false} data={shown} keyExtractor={(c) => String(c.id)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" refreshing={again} onRefresh={() => { setAgain(true); load().finally(() => setAgain(false)); }} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
           ListEmptyComponent={<T muted style={{ textAlign: 'center', marginTop: 50, paddingHorizontal: 30 }}>{t(filter === 'all' ? 'noCommentsYet' : 'allAnswered')}</T>}
           renderItem={({ item: c, index }) => (
             <Animated.View entering={arrive(index)}>

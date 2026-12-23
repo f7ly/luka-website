@@ -89,7 +89,7 @@ export default function EditTrack() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 110 }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 110 }} keyboardShouldPersistTaps="handled">
         {tab === 'info' ? (
           <>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 14 }}>

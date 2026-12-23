@@ -58,7 +58,7 @@ export default function Uploads() {
           ) : null}
         </View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 140 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 140 }}>
         {!rows ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted style={{ textAlign: 'center', marginTop: 24 }}>{t('nothingYet')}</T> : list.map((x) => (
           <Press key={x.id} onPress={() => player.playList(list, x.id)} onLongPress={() => menu.open(x)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Cover uri={x.cover} size={56} radius={6} />
