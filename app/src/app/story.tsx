@@ -17,7 +17,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { CLOSE_GREEN, sliding, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
-import { Avatar, Glass, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, Glass, Icon, Press, smallCover, T, VerifiedBadge } from '../components/ui';
 import { FilterTint } from '../components/WaveLook';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -72,6 +72,8 @@ export default function StoryScreen() {
   }, [latest, si, gi]); // eslint-disable-line react-hooks/exhaustive-deps
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
+  // Its song: the one added to it, or the one heard in the video's own sound.
+  const song = track || (story?.matchedTrackId ? catalog.byId(story.matchedTrackId) : undefined);
   // A long video plays just the part its maker chose.
   const part = story?.kind === 'video' ? story.layout?.trim : undefined;
   const length = story ? (story.kind === 'video' ? Math.max(1, Math.min(61, part ? part.to - part.from : story.duration || 15)) : track ? 15 : 6) : 6;
@@ -655,14 +657,9 @@ export default function StoryScreen() {
               </View>
             ) : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press> : null}
+            {song ? <SongMark cover={song.cover} label={song.title + ' · ' + catalog.artistOf(song).name} onPress={() => { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={28} color="#fff" /></Press>
           </View>
-          {track ? (
-            <Press onPress={() => { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(track.id) } }), 250); }} style={{ flexDirection: dir, alignItems: 'center', gap: 6, paddingHorizontal: 6, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
-              <Icon name="musical-notes" size={13} color="#fff" />
-              <T size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track.title} · {catalog.artistOf(track).name}</T>
-            </Press>
-          ) : null}
         </Animated.View>
 
         {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
@@ -830,5 +827,18 @@ function Neighbour({ group, frame, dir }: { group: StoryGroup; frame: { top: num
         <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff' }}>{group.owner.name}</T>
       </View>
     </View>
+  );
+}
+
+/** The story's song: its cover, with a note over the corner. Opens the song. */
+function SongMark({ cover, label, onPress }: { cover?: string; label: string; onPress: () => void }) {
+  return (
+    <Press onPress={onPress} hitSlop={10} accessibilityLabel={label} style={{ width: 28, height: 28 }}>
+      <Animated.View entering={FadeIn.duration(220)} style={{ width: 26, height: 26 }}>
+        <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: '#333' }} contentFit="cover" />
+        <View style={{ position: 'absolute', right: -7, bottom: -7, opacity: 0.55 }}><Icon name="musical-notes" size={20} color="#000" /></View>
+        <View style={{ position: 'absolute', right: -5.5, bottom: -5.5 }}><Icon name="musical-notes" size={17} color="#fff" /></View>
+      </Animated.View>
+    </Press>
   );
 }
