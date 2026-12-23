@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 import { adoptMedia, keepAhead } from './mediaCache';
 import { noteStorySeen, storiesSeenLocal } from './localData';
-import { ONE_FILE, PIECE, put, putInPieces, type File, steady } from './waveUpload';
+import { ONE_FILE, PIECE, put, putInPieces, type File, ownCopy, steady } from './waveUpload';
 import type { Original } from './originals';
 import type { Overlay } from './waveDraft';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
@@ -45,6 +45,7 @@ function withLocalSeen(list: StoryGroup[]) {
 }
 
 export function loadStories(token: string | null) {
+  wakeStories(token);
   if (!token) { groups = []; changed(); return Promise.resolve(); }
   const cached = peek<{ groups: StoryGroup[] }>('/api/app/w/stories', token);
   if (cached && !groups.length) { groups = withPending(withLocalSeen(cached.groups || [])); changed(); }
@@ -194,7 +195,7 @@ export async function postStory(story: NewStory, token: string | null) {
 }
 const dropCopy = (story: NewStory) => {
   // The copy made for sending (from the photos) isn't needed any more.
-  if (Platform.OS !== 'web' && /\/(story-send|story-drafts)\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
+  if (Platform.OS !== 'web' && /\/(story-send|story-keep|story-drafts)\//.test(story.main.uri || '')) require('expo-file-system/legacy').deleteAsync(story.main.uri, { idempotent: true }).catch(() => {});
 };
 
 // Posting, like Instagram: no messages. It goes up in the background (tried twice); if it still can't,
@@ -239,11 +240,19 @@ export async function postStories(list: NewStory[], token: string | null, owner?
 async function sendWaiting(token: string | null) {
   while (waiting.length) {
     const one = waiting[0];
+    // A file still in Photos can't be sent from there: the app's own copy goes.
+    try {
+      const name = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+      one.main = await ownCopy(one.main, name, 'story-keep/');
+      if (one.poster) one.poster = await ownCopy(one.poster, name + '-cover', 'story-keep/');
+      if (one.drawing) one.drawing = await ownCopy(one.drawing, name + '-drawing', 'story-keep/');
+      keepWaiting();
+    } catch (problem) { require('./errors').reportError(problem, { place: 'story copy' }); }
     let ok = false;
     for (let attempt = 0; attempt < 2 && !ok; attempt++) {
       try { await postStory(one, token); ok = true; } catch (problem: any) {
         // The server said no for a reason of its own (a limit): don't keep trying that one.
-        if (problem?.message && problem.message !== 'story') { waiting.shift(); keepWaiting(); pending.delete(one); posting = 'failed'; refresh(); dropCopy(one); return; }
+        if (problem?.message && problem.message !== 'story') break;
         if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
       }
     }
@@ -271,9 +280,10 @@ export async function wakeStories(token: string | null) {
   if (woke || !token || Platform.OS === 'web') return; woke = true;
   try {
     const kept = JSON.parse((await require('./storage').default.getItem(WAITING)) || 'null');
-    if (!kept?.list?.length || running || Date.now() - kept.at > 864e5) return;
+    if (!kept?.list?.length || running || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const there: NewStory[] = [];
-    for (const n of kept.list as NewStory[]) if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n);
+    const { here } = require('./waveDraft');
+    for (const n of kept.list as NewStory[]) { for (const f of [n.main, n.poster, n.drawing]) if (f?.uri) f.uri = here(f.uri); if ((await FS.getInfoAsync(n.main.uri)).exists) there.push(n); }
     if (there.length) await postStories(there, token, kept.owner || undefined); else require('./storage').default.removeItem(WAITING);
   } catch { /* nothing to carry on */ }
 }
@@ -285,4 +295,6 @@ export function retryStories() {
   running = true;
   sendWaiting(waitingToken).finally(() => { running = false; });
 }
+/** Still going up right now (it plays over and over until it's there). */
+export const goingUp = (id: number) => groups.some((g) => g.mine && g.stories.some((x) => x.id === id && x.uploading));
 export const storiesVersion = () => version;

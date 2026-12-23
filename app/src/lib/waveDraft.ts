@@ -56,7 +56,7 @@ export const takeDraft = () => { const d = pendingDraft; if (d) soon(() => { if 
 
 /** The app's folder moves when the app is installed again: a file kept in it is found where it is now. */
 export const here = (uri: string) => {
-  const at = Platform.OS === 'web' ? -1 : uri.indexOf('/wave-drafts/');
+  const at = Platform.OS === 'web' ? -1 : uri.search(/\/(wave-drafts|wave-keep|story-keep)\//);
   return at < 0 ? uri : require('expo-file-system/legacy').documentDirectory + uri.slice(at + 1);
 };
 const KEY = 'luka.waveDrafts';
