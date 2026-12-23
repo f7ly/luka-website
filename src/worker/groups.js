@@ -1,5 +1,6 @@
 // Group chats: up to 50 people. You're only in one because someone you allow messages from added
 // you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { actOn, carriedMedia, hiddenOf } from './message-actions.js';
 import { EMOJI, mediaIn, mediaOut } from './messages-more.js';
 
 const MOST = 50;
@@ -80,7 +81,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     return reply({ id, left: want.length - ok.length });
   }
 
-  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react)(?:\/(\d+))?)?$/);
+  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react|hide)(?:\/(\d+))?)?$/);
   if (!x) return null;
   const id = Number(x[1]); const what = x[2] || ''; const target = Number(x[3]) || 0;
   const [group, members] = await Promise.all([
@@ -93,10 +94,11 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
 
   if (!what && method === 'GET') {
     const [all, who, blocks] = await Promise.all([
-      db.select('app_group_messages', 'select=id,from_id,body,track_id,media,reply_to,note,created_at&group_id=eq.' + id + '&gone_at=is.null&created_at=gte.' + encodeURIComponent(self.joined_at) + '&order=id.desc&limit=200').then((r) => r || []),
+      db.select('app_group_messages', 'select=id,from_id,body,track_id,media,reply_to,note,created_at,edited_at&group_id=eq.' + id + '&gone_at=is.null&created_at=gte.' + encodeURIComponent(self.joined_at) + '&order=id.desc&limit=200').then((r) => r || []),
       people(inside), db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
     ]);
-    const rows = all.filter((m) => !blocks.has(Number(m.from_id)));
+    const mineOff = await hiddenOf(db, 'group', me, nums(all, 'id')).catch(() => new Set());
+    const rows = all.filter((m) => !blocks.has(Number(m.from_id)) && !mineOff.has(Number(m.id)));
     // People who left are still named on what they said.
     const gone = [...new Set(nums(rows, 'from_id').filter((f) => !who.has(f)))];
     if (gone.length) for (const [k, v] of await people(gone)) who.set(k, v);
@@ -110,14 +112,14 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
       group: { id, name: group.name || '', mine: boss, muted: Boolean(self.muted), owner: Number(group.owner_id) || null, people: inside.map((p) => who.get(p)).filter(Boolean) },
       messages: rows.reverse().map((m) => {
         const o = m.reply_to ? byId.get(Number(m.reply_to)) : null; const p = who.get(Number(m.from_id));
-        return { id: Number(m.id), mine: Number(m.from_id) === me, by: { id: Number(m.from_id), name: p?.name || '', avatar: p?.avatar || '' }, body: m.body, trackId: Number(m.track_id) || null, at: m.created_at, note: m.note || '', media: mediaOut(m.media, origin), reactions: marks.filter((r) => Number(r.message_id) === Number(m.id)).map((r) => ({ emoji: r.emoji, mine: Number(r.account_id) === me })),
+        return { id: Number(m.id), mine: Number(m.from_id) === me, by: { id: Number(m.from_id), name: p?.name || '', avatar: p?.avatar || '' }, body: m.body, trackId: Number(m.track_id) || null, ...(m.edited_at ? { edited: true } : {}), at: m.created_at, note: m.note || '', media: mediaOut(m.media, origin), reactions: marks.filter((r) => Number(r.message_id) === Number(m.id)).map((r) => ({ emoji: r.emoji, mine: Number(r.account_id) === me })),
           replyTo: m.reply_to ? { id: Number(m.reply_to), mine: o ? Number(o.from_id) === me : false, gone: !o, body: o ? String(o.body || '').slice(0, 140) : '', trackId: Number(o?.track_id) || null, media: o?.media?.kind || '', by: o ? who.get(Number(o.from_id))?.name || '' : '' } : null };
       }),
     });
   }
   if (!what && method === 'POST') {
     const data = await body(request);
-    const message = text(data.body, 1000); const track = Number(data.track_id) || null; const media = mediaIn(data.media, me);
+    const message = text(data.body, 1000); const track = Number(data.track_id) || null; const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me);
     if (!message && !track && !media) return fail('Write a message.');
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
     const recent = (await db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30')) || [];
@@ -182,6 +184,12 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     }
     tell(inside, { t: 'group', id });
     return reply({ ok: true });
+  }
+  // Changed, or deleted for yourself only.
+  if (target && ((what === 'message' && method === 'PATCH') || (what === 'hide' && method === 'POST'))) {
+    const m = ((await db.select('app_group_messages', 'select=id,from_id,body,track_id,media,note,created_at,first_body&id=eq.' + target + '&group_id=eq.' + id + '&gone_at=is.null&note=is.null&limit=1')) || [])[0];
+    if (!m) return fail('This message is gone.', 404);
+    return actOn({ kind: 'group', act: what === 'message' ? 'edit' : what, m, me, data: method === 'PATCH' ? await body(request) : {}, db, reply, fail, text, ring: () => tell(inside, { t: 'group', id }) });
   }
   // Taking back your own message: gone for everyone, words and file.
   if (what === 'message' && method === 'DELETE' && target) {

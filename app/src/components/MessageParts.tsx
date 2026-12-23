@@ -8,7 +8,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
-import { arrive, pop, settle } from '../lib/motion';
+import { arrive, settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import type { Msg } from '../lib/social';
 import { clock } from '../lib/waves';
@@ -73,9 +73,11 @@ export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; 
 /** Emoji left on a message, over its corner. */
 export function Reactions({ list, mine }: { list: { emoji: string; mine: boolean }[]; mine: boolean }) {
   const { colors } = useSettings();
-  const s = useSharedValue(0.3);
+  const s = useSharedValue(1);
+  const met = useRef(false);
   const key = list.map((r) => r.emoji).join('');
-  useEffect(() => { s.value = 0.3; s.value = withSpring(1, pop); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A small nudge when one is added; still when the chat opens.
+  useEffect(() => { if (!met.current) { met.current = true; return; } s.value = 0.8; s.value = withTiming(1, { duration: 140 }); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   if (!list.length) return null;
   const kinds = [...new Set(list.map((r) => r.emoji))];
@@ -85,6 +87,33 @@ export function Reactions({ list, mine }: { list: { emoji: string; mine: boolean
       {list.length > kinds.length ? <T muted weight="bold" size={11}>{list.length}</T> : null}
     </Animated.View>
   );
+}
+
+/** Over the box while a message is being changed. */
+export function EditingBar({ body, onCancel }: { body: string; onCancel: () => void }) {
+  const { t, colors, rtl } = useSettings();
+  return (
+    <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
+      <Icon name="pencil" size={17} color={colors.muted} />
+      <View style={{ flex: 1 }}><T weight="bold" size={12} style={{ textAlign: rtl ? 'right' : 'left' }}>{t('editingMessage')}</T><T muted size={13} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>{body}</T></View>
+      <Press onPress={onCancel} hitSlop={10} accessibilityLabel={t('cancel')}><Icon name="close" size={20} color={colors.muted} /></Press>
+    </View>
+  );
+}
+
+/** Your own words can be changed for an hour. */
+export const canEdit = (m: Msg) => m.mine && m.id > 0 && Boolean(m.body) && !m.media && !m.story && !/\/wave\?id=\d+\s*$/.test(m.body) && Date.now() - Date.parse(m.at) < 60 * 60e3;
+
+/** What a long press offers, the same in a chat of two and in a group. */
+export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void }): MenuItem[] {
+  return [
+    { icon: 'arrow-undo-outline', label: t('reply'), onPress: on.answer },
+    ...(canEdit(m) ? [{ icon: 'pencil-outline', label: t('editMessage'), onPress: on.edit }] : []),
+    ...(m.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(m.body).catch(() => {}); on.copied(); } }] : []),
+    ...(m.story ? [] : [{ icon: 'arrow-redo-outline', label: t('forwardWord'), onPress: on.forward }]),
+    { icon: 'trash-outline', label: t('deleteForMe'), onPress: on.hide },
+    ...(m.mine ? [{ icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: on.takeBack }] : []),
+  ] as MenuItem[];
 }
 
 export function PhotoBubble({ url, w, h, onOpen, onLong }: { url: string; w: number; h: number; onOpen: () => void; onLong: () => void }) {

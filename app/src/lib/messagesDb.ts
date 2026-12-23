@@ -21,10 +21,10 @@ const accOf = (token: string) => token.slice(-12);
 const upTo = new Map<string, number>();
 
 /** Keeps a conversation's lines (only the ones not kept yet are written). */
-export function keepLines(token: string | null, person: number, list: { id: number; mine: boolean; body: string; at: string }[]) {
+export function keepLines(token: string | null, person: number, list: { id: number; mine: boolean; body: string; at: string; edited?: boolean }[]) {
   if (!token || !sqliteReady || !list.length) return;
   const acc = accOf(token); const key = acc + person; const last = upTo.get(key) || 0;
-  const fresh = list.filter((m) => m.id > last && m.body);
+  const fresh = list.filter((m) => (m.id > last || m.edited) && m.body);
   const top = Math.max(last, ...list.map((m) => m.id));
   if (!fresh.length) return;
   const ok = quietly((d) => { if (!db()) throw new Error('no table'); d.withTransactionSync(() => { for (const m of fresh) d.runSync('INSERT OR REPLACE INTO chat_lines (acc, id, person, mine, words, body, at) VALUES (?, ?, ?, ?, ?, ?, ?)', acc, m.id, person, m.mine ? 1 : 0, plain(m.body), m.body, m.at); }); });

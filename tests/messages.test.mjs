@@ -67,3 +67,35 @@ run('the banner’s glance: who wrote and a picture of what they sent, only to t
   const g = (await s.call('POST', '/api/app/s/groups', { token: a, body: { people: [2], name: 'x' } })).data.id;
   assert.equal((await see(c, 'group=' + g)).person, null);
 });
+
+run('a message changed, deleted for one side; forwarded media is only from a chat you’re in', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  const say = async (token, to, body) => (await s.call('POST', '/api/app/s/messages/' + to, { token, body })).data.id;
+  const one = await say(a, 2, { body: 'helo' }); const two = await say(b, 1, { body: 'hi' });
+  const chat = async (token, other) => (await s.call('GET', '/api/app/s/messages/' + other, { token })).data;
+  assert.equal((await s.call('PATCH', '/api/app/s/message/' + one, { token: b, body: { body: 'x' } })).status, 403);
+  assert.equal((await s.call('PATCH', '/api/app/s/message/' + one, { token: c, body: { body: 'x' } })).status, 404);
+  assert.equal((await s.call('PATCH', '/api/app/s/message/' + one, { token: a, body: { body: 'hello' } })).status, 200);
+  let m = (await chat(b, 1)).messages[0]; assert.deepEqual([m.body, m.edited], ['hello', true]);
+  assert.equal(s.db.rows('app_messages')[0].first_body, 'helo');
+  s.db.rows('app_messages')[0].created_at = new Date(Date.now() - 2 * 36e5).toISOString();
+  assert.equal((await s.call('PATCH', '/api/app/s/message/' + one, { token: a, body: { body: 'late' } })).status, 403);
+  await s.call('POST', `/api/app/s/message/${two}/hide`, { token: a });
+  assert.equal((await chat(a, 2)).messages.length, 1); assert.equal((await chat(b, 1)).messages.length, 2, 'the other side keeps it');
+  assert.equal((await s.call('GET', '/api/app/s/inbox', { token: a })).data.threads[0].body, 'hello', 'the line before it');
+  const pic = await say(a, 2, { media: { kind: 'photo', path: FILE(1, 'jpg'), w: 8, h: 6 } });
+  assert.equal((await s.call('POST', '/api/app/s/messages/1', { token: c, body: { forward: pic } })).status, 404, 'not from a chat of others');
+});
+
+run('active: between people who write to each other, and only when both show it; marked unread until opened', async (s) => {
+  const a = await s.person(1); const b = await s.person(2);
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hi' } });
+  await s.call('POST', '/api/app/s/here', { token: a }); await s.call('POST', '/api/app/s/here', { token: b });
+  const row = async (token) => (await s.call('GET', '/api/app/s/inbox', { token })).data.threads[0];
+  assert.equal((await row(b)).active.now, true); assert.equal((await row(a)).active, undefined, 'they haven’t written back');
+  await s.call('GET', '/api/app/s/messages/1', { token: b }); assert.equal((await row(a)).seen, true);
+  await s.call('POST', '/api/app/s/messages/1/unread', { token: b }); assert.equal((await row(b)).flagged, true);
+  await s.call('GET', '/api/app/s/messages/1', { token: b }); assert.equal((await row(b)).flagged, false);
+  await s.call('PATCH', '/api/app/w/settings', { token: a, body: { show_active: false } });
+  assert.equal((await row(b)).active, undefined);
+});
