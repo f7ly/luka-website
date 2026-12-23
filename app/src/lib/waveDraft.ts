@@ -51,9 +51,17 @@ export async function startWave(go: (to: any) => void, params: Record<string, st
 }
 export const takeDraft = () => { const d = pendingDraft; pendingDraft = null; return d; };
 
+/** The app's folder moves when the app is installed again: a file kept in it is found where it is now. */
+export const here = (uri: string) => {
+  const at = Platform.OS === 'web' ? -1 : uri.indexOf('/wave-drafts/');
+  return at < 0 ? uri : require('expo-file-system/legacy').documentDirectory + uri.slice(at + 1);
+};
 const KEY = 'luka.waveDrafts';
 export async function listDrafts(): Promise<Draft[]> {
-  try { return JSON.parse((await AsyncStorage.getItem(KEY)) || '[]'); } catch { return []; }
+  try {
+    const list: Draft[] = JSON.parse((await AsyncStorage.getItem(KEY)) || '[]');
+    return list.map((d) => ({ ...d, media: d.media.map((m) => ({ ...m, uri: here(m.uri) })), ...(d.edits?.voice?.uri ? { edits: { ...d.edits, voice: { ...d.edits.voice, uri: here(d.edits.voice.uri) } } } : {}) }));
+  } catch { return []; }
 }
 export async function saveDraft(d: Draft) {
   let media = d.media;
@@ -65,6 +73,7 @@ export async function saveDraft(d: Draft) {
       media = await Promise.all(d.media.map(async (m, i) => {
         if (!/^file:/.test(m.uri) || m.uri.startsWith(dir)) return m;
         const to = dir + d.id + '-' + i + (m.type === 'video' ? '.mp4' : '.jpg');
+        await FS.deleteAsync(to, { idempotent: true }).catch(() => {});
         await FS.copyAsync({ from: m.uri, to });
         return { ...m, uri: to };
       }));

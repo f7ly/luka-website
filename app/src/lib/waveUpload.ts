@@ -5,7 +5,7 @@
 import { Linking, Platform, Share } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { API_BASE, api } from './api';
-import { removeDraft, saveDraft, type Draft } from './waveDraft';
+import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import type { Wave } from './waves';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
@@ -80,10 +80,28 @@ async function sizeOf(file: File) {
   return 1;
 }
 
+/** iOS lets an upload read only the app's own files: one still in Photos is copied over first. */
+async function ownCopy(file: File, name: string): Promise<File> {
+  if (Platform.OS === 'web' || file.blob || !file.uri || !/^file:/.test(file.uri)) return file;
+  const FS = require('expo-file-system/legacy');
+  const from = here(file.uri.split('#')[0]);
+  if (from.startsWith(FS.cacheDirectory) || from.startsWith(FS.documentDirectory)) return { ...file, uri: from };
+  const dir = FS.cacheDirectory + 'wave-send/';
+  await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+  const to = dir + name + '.' + (from.match(/\.([a-z0-9]{2,5})$/i)?.[1] || 'mp4').toLowerCase();
+  await FS.deleteAsync(to, { idempotent: true }).catch(() => {});
+  await FS.copyAsync({ from, to });
+  return { ...file, uri: to };
+}
+const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.cacheDirectory + 'wave-send/', { idempotent: true }).catch(() => {}); };
+
 async function run(input: Input) {
   const id = input.draft.id;
   set({ id, cover: input.cover, progress: 0.02, state: 'up' });
   try {
+    input.main = await ownCopy(input.main, id + '-0');
+    input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
+    if (input.poster) input.poster = await ownCopy(input.poster, id + '-cover');
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
     const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
@@ -122,6 +140,7 @@ async function run(input: Input) {
     } });
     removeDraft(id).catch(() => {});
     last = null;
+    cleanCopies();
     if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
       const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);
@@ -130,6 +149,7 @@ async function run(input: Input) {
     set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
     setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
   } catch (problem: any) {
+    require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.
     saveDraft(input.draft).catch(() => {});
     set({ id, cover: input.cover, progress: job?.progress || 0, state: 'failed', error: problem?.message });

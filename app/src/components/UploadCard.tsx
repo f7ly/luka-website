@@ -27,7 +27,7 @@ export function UploadCard({ top }: { top: number }) {
   };
   return (
     <Animated.View style={[{ position: 'absolute', top, left: 12, zIndex: 30 }, card]}>
-      <Press onPress={open} scaleTo={0.96} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: job.state === 'up' ? 4 : 12, padding: 4, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+      <Press onPress={open} scaleTo={0.96} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: job.state === 'up' ? 4 : 12, padding: 4, borderRadius: 12, backgroundColor: '#1c1c1e' }}>
         <View style={{ width: 40, height: 54, borderRadius: 6, overflow: 'hidden', backgroundColor: '#222' }}>
           {job.cover ? <Image source={typeof job.cover === 'string' ? { uri: job.cover } : job.cover} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
           {job.state === 'up' ? (

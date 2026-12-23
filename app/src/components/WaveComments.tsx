@@ -20,7 +20,6 @@ import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
-import { arrive, leave, reflow } from '../lib/motion';
 import { Pop } from './Moving';
 import { RichText } from './RichText';
 import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
@@ -447,7 +446,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               <T muted size={13}>{t('startTheConversation')}</T>
             </View>
           ) : !looked.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noneMatch')}</T> : <View key={sort}>{looked.slice(0, shownCount).map((c) => (
-            <Animated.View key={c.k || c.id} entering={c.id < 0 ? arrive(0) : undefined} exiting={leave} layout={reflow}>
+            <View key={c.k || c.id}>
               {row(c)}
               {c.replies?.length ? (
                 <View style={{ [rtl ? 'paddingRight' : 'paddingLeft']: 44 }}>
@@ -459,7 +458,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
                   </Press>
                 </View>
               ) : null}
-            </Animated.View>
+            </View>
           ))}</View>}
         </Animated.ScrollView>
         </GestureDetector>
