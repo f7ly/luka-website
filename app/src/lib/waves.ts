@@ -32,6 +32,10 @@ export type Wave = {
   nudge?: boolean;
   /** Why For You showed it (follow, tag:…, sound, …). */
   why?: string[];
+  /** What you said with your repost. */
+  myNote?: string;
+  /** People you follow who liked it. */
+  likedBy?: { id: number; artistId?: number; name: string; avatar: string }[];
   /** People you follow who reposted it. */
   repostedBy?: { id: number; artistId?: number; name: string; avatar: string; /** What they said with it. */ note?: string }[];
   /** The comment it answers. */

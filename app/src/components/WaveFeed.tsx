@@ -40,6 +40,7 @@ import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
 import { RepostNudge } from './WaveRepost';
+import { FriendFaces, RepostButton, RepostedBar } from './FriendFaces';
 
 // Whose story was opened from here: their ring goes quiet at once on all their waves.
 const storiesWatched = new Set<string>();
@@ -253,6 +254,17 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
     // Just saved: a pill to put it in a collection, for a few seconds.
     if (on) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 3500); } else setSavedNow(false);
   };
+  const [reposted, setReposted] = useState(false);
+  const repostTimer = useRef<any>(null);
+  useEffect(() => { if (!active) setReposted(false); return () => clearTimeout(repostTimer.current); }, [active]);
+  const canRepost = !wave.mine && !wave.state && (!wave.visibility || wave.visibility === 'everyone');
+  const repost = (on = !wave.reposted) => {
+    if (!account.token) { signIn(); return; }
+    patchWave(wave.id, on ? { reposted: true } : { reposted: false, myNote: '' });
+    toggle(wave.id, 'repost', on, account.token);
+    clearTimeout(repostTimer.current); setReposted(on);
+    if (on) repostTimer.current = setTimeout(() => setReposted(false), 3500);
+  };
   // The share arrow opens TikTok's share sheet (send to people, apps, download and the rest).
   const share = () => onMore(wave);
   const [justFollowed, setJustFollowed] = useState(false);
@@ -394,28 +406,18 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         </View>
         <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
+        {canRepost ? <RepostButton on={wave.reposted} onPress={() => repost()} /> : null}
         <SideButton icon="bookmark" color={wave.saved ? '#facd00' : SOFT_WHITE} label={wave.saves ? full(wave.saves) : t('saveWord')} says={t('saveWord')} onPress={save} on={wave.saved} />
         {wave.mine ? <SideButton icon="ellipsis-horizontal" label="" says={t('more')} onPress={more} /> : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
         <Disc cover={heardSong?.cover} spinning={active && !paused} onPress={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
+      {reposted && !clear ? <RepostedBar top={insets.top + 52} onUndo={() => repost(false)} /> : null}
+
       {/* Bottom left: name, caption, sound */}
       <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setWords((x) => (x === h ? x : h)); }} style={{ position: 'absolute', left: 12, right: 84, bottom: bottom + 9, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
-        {wave.repostedBy?.length ? (
-          <Press onPress={() => { const p = wave.repostedBy![0]; router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } }); }}
-            style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)' }}>
-            <View style={{ flexDirection: 'row' }}>{wave.repostedBy.map((p, i) => <View key={p.id} style={{ marginLeft: i ? -7 : 0 }}><Avatar name={p.name} uri={p.avatar || undefined} size={18} /></View>)}</View>
-            <Icon name="repeat" size={13} color="#facd00" />
-            <T weight="bold" size={12} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{wave.repostedBy.length > 1 ? t('repostedMany', { name: wave.repostedBy[0].name, n: wave.repostedBy.length - 1 }) : t('repostedOne', { name: wave.repostedBy[0].name })}</T>
-          </Press>
-        ) : null}
-        {/* What someone you follow said when they reposted it. */}
-        {wave.repostedBy?.find((p) => p.note) ? ((p) => (
-          <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', maxWidth: '100%', flexDirection: rtl ? 'row-reverse' : 'row', gap: 7, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.45)' }}>
-            <Avatar name={p.name} uri={p.avatar || undefined} size={22} /><T weight="medium" size={13} numberOfLines={2} style={{ color: '#fff', flexShrink: 1 }}>{p.note}</T>
-          </View>
-        ))(wave.repostedBy.find((p) => p.note)!) : null}
-        <RepostNudge wave={wave} active={active} />
+        <FriendFaces wave={wave} active={active && !clear} />
+        <RepostNudge wave={wave} active={active} onRepost={() => repost(true)} />
         {/* Where it is, over the name. */}
         {wave.location || wave.people?.length ? (
           <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
