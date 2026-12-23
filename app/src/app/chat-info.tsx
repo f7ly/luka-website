@@ -64,7 +64,7 @@ export default function ChatInfo() {
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 6 }}><T weight="bold" size={20} numberOfLines={1}>{group ? (g ? groupTitle(g.group, Number(listener?.id)) : '') : person?.name}</T>{person?.verified ? <VerifiedBadge size={16} owner={person.owner} /> : null}</View>
             <T muted size={13}>{group ? t('peopleN', { n: g?.group.people.length || 0 }) : activeLine(convo?.active, t) || (person?.username ? '@' + person.username : '')}</T>
             <View style={{ flexDirection: dir, justifyContent: 'center', marginTop: 14 }}>
-              {group ? null : button('person-outline', t('profileWord'), () => { if (!person) return; router.push(person.artistId ? { pathname: '/artist', params: { id: String(person.artistId) } } : { pathname: '/person', params: { id: String(person.id) } }); })}
+              {group ? null : button('person-outline', t('profileWord'), () => { if (!person) return; router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); })}
               {button(muted ? 'notifications-off' : 'notifications-outline', t(muted ? 'unmuteChat' : 'muteChat'), mute)}
               {button('search', t('search'), () => setFinding(true))}
             </View>

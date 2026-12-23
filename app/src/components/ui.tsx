@@ -192,6 +192,7 @@ export function Cover({ uri: original, size, radius = 6, style, natural = false,
 /** A listener's round picture, or the first letter of their name when there is none. */
 export function Avatar({ name, uri, size }: { name: string; uri?: string; size: number }) {
   const { colors, font, flags } = useSettings();
+  if (uri === 'gone') return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: '#c9cacd', alignItems: 'center' }}><View style={{ marginTop: size * 0.24, width: size * 0.34, height: size * 0.34, borderRadius: size, backgroundColor: '#f1f1f2' }} /><View style={{ marginTop: size * 0.06, width: size * 0.74, height: size * 0.6, borderRadius: size, backgroundColor: '#f1f1f2' }} /></View>;
   const src = uri ? lighter(absoluteUrl(uri), flags.dataSaver) ?? '' : '';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>

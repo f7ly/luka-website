@@ -21,6 +21,7 @@ import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
+import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
 import { useSettings } from '../lib/settings';
@@ -33,7 +34,7 @@ import { PullSpinner, usePullToRefresh } from '../components/PullSpinner';
 import { StoryHighlights } from '../components/StoryHighlights';
 
 type Profile = {
-  author: WaveAuthor & { bio?: string }; mine: boolean; stats: { following: number; followers: number; likes: number };
+  author: WaveAuthor & { bio?: string; gone?: boolean }; mine: boolean; stats: { following: number; followers: number; likes: number };
   waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
   showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
   /** Blocked either way; youBlocked when it was you (then you can unblock). */
@@ -48,6 +49,7 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
   if (!waves.length) return null;
   return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
+const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile({ me }: { /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
@@ -60,7 +62,8 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
-  const [data, setData] = useState<Profile | null>(() => peek<Profile>(path, account.token) || sketch(which, Number(id), account.token));
+  const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token));
+  const setData = (p: Profile | null) => setRaw(gone(p));
   const [tab, setTab] = useState<Tab>('waves');
   const [busy, setBusy] = useState(false);
   const [sort, setSort] = useState<'latest' | 'popular' | 'oldest'>('latest');
@@ -72,7 +75,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const [tagged, setTagged] = useState<Wave[] | null>(null);
   const tagId = Number(data?.author.id) || 0;
   useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
-  const load = () => api<Profile>(path, { token: account.token }).then(setData).catch(() => {});
+  const load = () => api<Profile>(path, { token: account.token }).then((p) => setData(p)).catch(() => {});
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
@@ -281,7 +284,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
 
         {suggest && !data?.mine ? <SuggestedPeople /> : null}
         {/* Highlights: stories kept on the profile. */}
-        {id ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
+        {id && !data?.blocked ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
         <GestureDetector gesture={sideways}>
         <View collapsable={false} style={{ minHeight: 420 }}>
@@ -300,8 +303,9 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         {tab === 'saved' && folders && data?.mine ? <CollectionGrid width={width} /> : null}
         {data?.blocked ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>
-            <Icon name="ban-outline" size={40} color={colors.muted} />
-            <T weight="bold" size={16} style={{ textAlign: 'center' }}>{data.youBlocked ? t('youBlockedThem') : t('accountUnavailable')}</T>
+            {data.youBlocked ? <Icon name="ban-outline" size={40} color={colors.muted} /> : null}
+            <T weight="bold" size={17} style={{ textAlign: 'center' }}>{data.youBlocked ? t('youBlockedThem') : t('noPostsWord')}</T>
+            {data.youBlocked ? null : <T muted size={14}>{t('accountGone')}</T>}
           </View>
         ) : data?.locked ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 40 }}>

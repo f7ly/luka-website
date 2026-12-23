@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { blockersOf, nobody } from './blocks.js';
 import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -703,9 +704,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const userX = path.match(/^\/api\/app\/w\/profile\/user\/([A-Za-z0-9._]{1,30})$/);
   if (userX && method === 'GET') {
     const name = userX[1];
-    const a = ((await db.select('app_artists', 'select=id&listener_page=eq.0&username=ilike.' + encodeURIComponent(name) + '&limit=1').catch(() => [])) || [])[0];
+    const a = ((await db.select('app_artists', 'select=id,account_id&listener_page=eq.0&username=ilike.' + encodeURIComponent(name) + '&limit=1').catch(() => [])) || [])[0];
     const p = a ? null : ((await db.select('app_listeners', 'select=id&username=ilike.' + encodeURIComponent(name) + '&limit=1').catch(() => [])) || [])[0];
     if (!a && !p) return fail('Not found.', 404);
+    const owner = a ? Number(a.account_id) : Number(p.id); if (owner && (await blockersOf(db, me, [owner])).size) return fail('Not found.', 404);
     return reply({ kind: a ? 'artist' : 'person', id: Number((a || p).id) });
   }
   const profX = path.match(/^\/api\/app\/w\/profile\/(person|artist)\/(\d+)$/);
@@ -730,7 +732,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
     if (!mine && accountId && (await blockedWith()).has(accountId)) {
       const youBlocked = ((await db.select('app_message_blocks', 'select=blocker_id&blocker_id=eq.' + me + '&blocked_id=eq.' + accountId + '&limit=1').catch(() => [])) || []).length > 0;
-      return reply({ author: { ...author, bio: '', following: false }, mine: false, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [], blocked: true, youBlocked });
+      // They blocked you: there's nobody here (only you can undo a block of yours).
+      const shut = (await blockersOf(db, me, [accountId])).size > 0 && !youBlocked;
+      return reply({ author: shut ? { ...nobody(accountId), following: false } : { ...author, bio: '', following: false }, mine: false, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [], blocked: true, youBlocked });
     }
     const filter = artistId ? 'artist_id=eq.' + artistId : 'account_id=eq.' + accountId + '&artist_id=is.null';
     const cnt = (table, q) => db.count(table, 'select=*&' + q).catch(() => 0);

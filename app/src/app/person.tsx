@@ -91,7 +91,7 @@ export default function PersonScreen() {
         </LinearGradient>
 
         {!person && !failed ? <ActivityIndicator style={{ marginTop: 30 }} color={colors.muted} /> : null}
-        {failed ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('somethingWrong')}</T> : null}
+        {failed ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('accountGone')}</T> : null}
 
         {person ? <ProfileExtras personId={person.id} pageId={person.uploadsPage || 0} mine={Number(account.listener?.id) === Number(person.id)} hasPhoto={Boolean(person.avatar)} hasUsername={Boolean(person.username)} /> : null}
         {person ? (

@@ -75,7 +75,7 @@ export function Comments({ trackId }: { trackId: number }) {
           {draft.trim() ? <Press onPress={send} hitSlop={8}><Icon name="arrow-up-circle" size={30} /></Press> : null}
         </View>
         {shown.map((c) => (
-          <Press key={c.id} onLongPress={() => remove(c)} onPress={() => c.person && router.push({ pathname: '/person', params: { id: String(c.person.id) } })} scaleTo={0.99} style={{ flexDirection: dir, gap: 10 }}>
+          <Press key={c.id} onLongPress={() => remove(c)} onPress={() => c.person && router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(c.person.id) } })} scaleTo={0.99} style={{ flexDirection: dir, gap: 10 }}>
             <Avatar name={c.person?.name || '?'} uri={c.person?.avatar || undefined} size={30} />
             <View style={{ flex: 1, gap: 2 }}>
               <T muted size={12}>{c.person?.username ? '@' + c.person.username : c.person?.name}{c.at != null ? ' · ' + clock(c.at) : ''} · {ago(c.created)}</T>

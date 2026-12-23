@@ -6,6 +6,7 @@ import { handleSafetyAdmin } from './safety-admin.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
+import { blockersOf } from './blocks.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
@@ -1123,6 +1124,9 @@ export async function handleAppApi(request, env, url, ctx) {
       return reply({ people });
     }
     // A listener's public profile: name, picture, badge and the playlists they show on their profile.
+    // Someone who blocked you can't be found, nor their lists.
+    const theirs = method === 'GET' && request.headers.get('authorization') ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
+    if (theirs) { const asks = await listenerFrom(request, db).catch(() => null); if (asks && (await blockersOf(db, Number(asks.id), [Number(theirs[1])])).size) return fail('Not found.', 404); }
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
@@ -1195,9 +1199,10 @@ export async function handleAppApi(request, env, url, ctx) {
         const mine = looker ? new Set(((await db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + Number(looker.id) + '&followee_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.followee_id))) : new Set();
         const byId = new Map(rows.map((r) => [Number(r.id), r]));
         const page = new Map(pages.map((a) => [Number(a.account_id), a]));
+        const gone = looker ? await blockersOf(db, Number(looker.id), ids) : new Set();
         return ids.map((pid) => {
           const r = byId.get(pid);
-          if (!r) return null;
+          if (!r || gone.has(pid)) return null;
           const a = page.get(pid);
           return a
             ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id), following: mine.has(pid) }

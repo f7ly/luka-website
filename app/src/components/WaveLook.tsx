@@ -16,14 +16,18 @@ export function fitFor(width: number, height: number, screenW: number, screenH: 
   return Math.abs(ratio - screen) / screen < 0.12 ? 'cover' : 'contain';
 }
 
+/** In the feed the picture goes all the way down, behind the floating bar: a tall one fills the screen, any
+ *  other shape shows whole in the middle. */
+export const feedFit = (width: number, height: number): 'cover' | 'contain' => (width && height && height / width >= 1.6 ? 'cover' : 'contain');
+
 /** A wave's photo: whole, in its own shape, on plain black.
- *  One nearly as tall as the screen starts at the very top (what's left goes under the words). */
+ *  One nearly as tall as the screen stands on the bar under it, no gap there (what's left goes behind the clock). */
 export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: number; height: number; /** Height over width, when known. */ ratio?: number }) {
   const [r, setR] = useState(ratio || 0);
   const tall = r > 0 && r * width >= height * 0.8;
   return (
     <View style={{ width, height, overflow: 'hidden', backgroundColor: '#000' }}>
-      <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'top' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
+      <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'bottom' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
         onLoad={(e) => { const s = e.source; if (s?.width && s?.height) setR(s.height / s.width); }} />
     </View>
   );

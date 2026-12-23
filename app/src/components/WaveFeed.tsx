@@ -27,7 +27,7 @@ import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
 import { dropWave } from '../lib/wavesDb';
 import { originalTrack } from '../lib/originals';
-import { FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
+import { FilterTint, fitFor, feedFit, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
@@ -314,7 +314,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // The picture ends where the bar under it begins.
   const area = height - bottomInset;
   // Photos keep their own shape, whole, never cut; only a tall video fills the screen.
-  const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
+  // The feed's bar floats, so the picture is there behind it, with no empty band between one wave and the next.
+  const stage = opened ? area : height; const under = height - stage;
+  const fit = !opened ? feedFit(wave.width, wave.height) : wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
   const side = rtl ? 'left' : 'right';
   // A strip along the foot of the picture: its playlist, a search that goes with it, or (your own) sending it round.
   const look = opened && wave.mine ? '' : searchFor(wave, heardSong && heardSong.id > 0 ? heardSong.title : undefined);
@@ -327,13 +329,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused || !awake} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
+        <WavePhoto wave={wave} track={track} active={active} paused={paused || !awake} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
       ) : wave.poster ? (
-        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: bottomInset }} contentFit={fit} />
+        <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} />
       ) : null}
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: area }}><FilterTint filter={wave.edits?.filter} /></View>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
       <WaveOverlays width={width} height={area} overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />
       <Pressable onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
@@ -373,7 +375,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
       {wave.poll ? <Placed x={wave.poll.x} y={wave.poll.y} w={width} h={area}><WavePoll wave={wave} width={Math.min(260, width * 0.66)} /></Placed> : null}
       {/* A soft shade under the text so it reads on bright videos. */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: bottomInset, height: 260, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: under, height: 260 + bottomInset - under, backgroundColor: 'transparent', experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' } as any} />
 
       {/* The buttons down the side: who made it, like, comments, save, send on, and the sound's disc. */}
       <View style={{ position: 'absolute', [side]: 3, width: 56, bottom: bottom + 14, alignItems: 'center' }}>
@@ -614,7 +616,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
-        <SeekBar bottom={barBottom} quiet={!paused && under > 0} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
+        <SeekBar bottom={barBottom} quiet={!paused && barBottom > 0} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
           onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); } catch { /* gone */ } }}
           onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
           onEnd={(sec) => {

@@ -38,7 +38,7 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
       {!list ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={15} style={{ textAlign: 'center', marginTop: 24 }}>{t(only === 'waiting' ? 'allAnswered' : 'noCommentsOnSongs')}</T> : null}
       {(few ? (list || []).slice(0, few) : list || []).map((c) => (
         <View key={c.id} style={{ flexDirection: dir, gap: 11 }}>
-          <Press onPress={() => c.person && router.push({ pathname: '/person', params: { id: String(c.person.id) } })} scaleTo={0.94}><Avatar name={c.person?.name || '?'} uri={c.person?.avatar || undefined} size={38} /></Press>
+          <Press onPress={() => c.person && router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(c.person.id) } })} scaleTo={0.94}><Avatar name={c.person?.name || '?'} uri={c.person?.avatar || undefined} size={38} /></Press>
           <View style={{ flex: 1, gap: 5 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <T weight="bold" size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person?.name || '?'}</T><T muted size={12}>{ago(c.created)}</T>

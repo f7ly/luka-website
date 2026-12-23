@@ -15,6 +15,7 @@ import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
+import { stopChatSong } from '../lib/chatSong';
 import { ChatSong } from '../components/ChatSong';
 import { Streak } from '../components/Streak';
 import { usePlayer } from '../lib/player';
@@ -194,7 +195,7 @@ export default function Chat() {
   const startTalking = async () => {
     try {
       if (!(await requestRecordingPermissionsAsync()).granted) { toast(t('micAccess')); return; }
-      if (player.playing) player.toggle();
+      stopChatSong(); if (player.playing) player.toggle();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync(); recorder.record(); setTalked(0); setTalkSince(Date.now());
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
@@ -363,7 +364,7 @@ export default function Chat() {
       <View style={{ padding: 10, paddingBottom: insets.bottom + 10, gap: 8, borderTopWidth: 0.5, borderTopColor: colors.line }}>
         {shut ? (
           <View style={{ gap: 10, paddingVertical: 6 }}>
-            <T muted size={13} style={{ textAlign: 'center' }}>{convo.blocked ? t('youBlocked') : t('theyBlocked')}</T>
+            <T muted size={13} style={{ textAlign: 'center' }}>{convo.blocked ? t('youBlocked') : t('accountGone')}</T>
             {convo.blocked ? (
               <Press onPress={() => act('block', false)} style={{ height: 42, borderRadius: 21, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                 <T weight="bold" size={14}>{t('unblockChat')}</T>

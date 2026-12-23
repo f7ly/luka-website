@@ -45,7 +45,7 @@ export default function SoundPage() {
           <Cover uri={track.cover} size={112} radius={8} />
           <View style={{ flex: 1, gap: 6 }}>
             <T weight="bold" size={20} numberOfLines={2}>{own ? t('originalSound') : track.title}</T>
-            <Press onPress={() => track.artistId && router.push({ pathname: '/artist', params: { id: String(track.artistId) } })}><T muted size={14}>{own ? track.title : artist.name}</T></Press>
+            <Press onPress={() => track.artistId && router.push({ pathname: '/wave-profile', params: { kind: 'artist', id: String(track.artistId) } })}><T muted size={14}>{own ? track.title : artist.name}</T></Press>
             <T muted size={13}>{short(count)} {t('wavesWord')}</T>
           </View>
         </View>
