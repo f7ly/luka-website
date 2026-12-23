@@ -7,7 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
-import { cleanSteps, highlightSet, storyViewers } from './story-activity.js';
+import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
 import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
@@ -1098,6 +1098,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (options.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < options.length) out.push({ ...base, type: 'quiz', question: text(k.question, 120), options, answer });
       } else if (k?.type === 'slider') out.push({ ...base, type: 'slider', question: text(k.question, 120), emoji: /^\p{Extended_Pictographic}/u.test(String(k.emoji || '')) ? String(k.emoji).slice(0, 12) : '😍' });
       else if (k?.type === 'add' && !out.some((x) => x.type === 'add')) { const add = await chainSticker(db, base, k, { text, blockedWith }); if (add) out.push(add); }
+      else if (k?.type === 'story' && !out.some((x) => x.type === 'story')) { const shared = await storySticker(db, base, k, { me, blockedWith, settingsOf, authors, publicFile }); if (shared) out.push(shared); }
       else if (k?.type === 'question') out.push({ ...base, type: 'question', prompt: text(k.prompt, 120) || 'Ask me a question' });
       else if (k?.type === 'mention') {
         const handle = text(k.username, 30).replace(/^@/, '').toLowerCase();
@@ -1309,6 +1310,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (pieces > 1 || (!photo && !poster)) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     const s = Array.isArray(rows) ? rows[0] : rows;
     if (s?.id && stickers.some((k) => k.type === 'add')) s.stickers = await joinChain(db, s, stickers, me, viewer?.name).catch(() => stickers);
+    if (s?.id && row.audience === 'everyone') ctx.waitUntil(noteReshares(db, s, stickers, me, viewer?.name));
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
       const hits = await moderate([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
@@ -1353,6 +1355,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // With who saw each one, like on your story.
     const mineAll = (await storyGroups(rows)).filter((g) => g.mine).flatMap((g) => g.stories).sort((a, b) => String(b.at).localeCompare(String(a.at)));
     return reply({ stories: mineAll.map((x) => ({ ...x, seen: true, expired: !live.has(x.id) })) });
+  }
+  // The last 30 days of yours in numbers, with the people who watch the most.
+  if (path === '/api/app/w/stories/month' && method === 'GET') {
+    const m = (await db.rpc('app_story_month', { p_owner: me }).catch(() => null)) || { stories: 0, views: 0, people: 0, likes: 0, average: 0, best: null, fans: [] };
+    const face = await faces((m.fans || []).map((x) => x.id));
+    return reply({ ...m, fans: (m.fans || []).map((x) => { const p = face(x.id); return p && { ...p, n: Number(x.n) }; }).filter(Boolean) });
   }
   // Highlights on a profile: the circles, then one opened (its stories, for anyone who may see them).
   const hlOf = path.match(/^\/api\/app\/w\/highlights\/of\/(person|artist)\/(\d+)$/);

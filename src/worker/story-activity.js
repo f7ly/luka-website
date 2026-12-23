@@ -47,6 +47,27 @@ export async function storyViewers({ db, story, me, faces, blockedWith }) {
   return { count: people.length, likes: people.filter((p) => p.liked).length, people, replies, stickers };
 }
 
+/** A story shared to your own: yours, or one for everyone (from an open account) that mentions you. */
+export async function storySticker(db, base, k, { me, blockedWith, settingsOf, authors, publicFile }) {
+  const s = ((await db.select('app_stories', 'select=id,account_id,artist_id,kind,media_path,poster_path,status,audience,expires_at,stickers&id=eq.' + (Number(k.storyId) || 0) + '&limit=1').catch(() => [])) || [])[0];
+  if (!s || s.status !== 'live' || s.audience !== 'everyone' || Date.parse(s.expires_at) < Date.now()) return null;
+  const owner = Number(s.account_id);
+  if (owner !== me) {
+    if (!(s.stickers || []).some((x) => x.type === 'mention' && Number(x.id) === me)) return null;
+    if ((await blockedWith()).has(owner) || (!s.artist_id && (await settingsOf([owner]))(owner).private)) return null;
+  }
+  const who = (await authors([s]))(s);
+  return { ...base, type: 'story', storyId: Number(s.id), cover: publicFile(s.poster_path || (s.kind === 'photo' ? s.media_path : '')), by: who?.username || who?.name || '' };
+}
+/** Kept, and its maker told. */
+export async function noteReshares(db, story, stickers, me, name) {
+  const from = stickers.filter((k) => k.type === 'story').map((k) => k.storyId)[0];
+  if (!from) return;
+  await db.insert('app_story_reshares', { story_id: Number(story.id), from_story: from, account_id: me }, { returning: false }).catch(() => {});
+  const s = ((await db.select('app_stories', 'select=account_id&id=eq.' + from + '&limit=1').catch(() => [])) || [])[0];
+  if (s && Number(s.account_id) !== me) await db.insert('app_alerts', { title: name || 'LuKa', body: 'Shared your story to their story', listener_id: Number(s.account_id), link: '/wave-profile?kind=person&id=' + me }, { returning: false }).catch(() => {});
+}
+
 /** One profile's highlights, each with the stories this viewer may see, in their order. */
 export async function highlightSet({ db, q, me, storyColumns, storyGroups, publicFile }) {
   const list = (await db.select('app_story_highlights', 'select=id,account_id,title,cover_story_id,position,created_at,updated_at&' + q + '&order=position.asc,created_at.asc&limit=100').catch(() => [])) || [];
