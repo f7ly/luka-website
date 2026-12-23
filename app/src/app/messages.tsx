@@ -1,5 +1,6 @@
 // Messages (like SoundCloud): your conversations, newest first, a filter (all or unread), a search,
 // and a button to start a new message. The list shows at once from memory, then refreshes.
+import { saidOf } from '../lib/systemNotes';
 import { Streak } from '../components/Streak';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -63,6 +64,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   const threads = useInbox();
   const account = useAccount();
   const groups = useGroups();
+  const { system } = useBadge();
   const [q, setQ] = useState('');
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -74,6 +76,16 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   // Groups sit among the chats, by time (pinned chats stay on top).
   const crews = (groups || []).filter((g) => (!onlyUnread || g.unread > 0) && (!needle || (g.name + ' ' + g.names.join(' ') + ' ' + (g.last?.body || '')).toLowerCase().includes(needle)));
   const all: ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[] = ([...shown.map((x) => ({ x })), ...crews.map((g) => ({ g }))] as ({ x: (typeof shown)[number]; g?: undefined } | { g: GroupRow; x?: undefined })[]).sort((a, b) => Number(Boolean(b.x?.pinned)) - Number(Boolean(a.x?.pinned)) || String((b.x || b.g)!.at).localeCompare(String((a.x || a.g)!.at)));
+  // LuKaMusic's own notifications sit among them too, by time.
+  const sys = waves && system.last && !needle && (!onlyUnread || system.unread) ? system.last : null;
+  const sysAt = sys ? ((i) => (i < 0 ? all.length : i))(all.findIndex((r) => !r.x?.pinned && String((r.x || r.g)!.at) < sys.at)) : -1;
+  const sysRow = sys ? (
+    <Press key="system" onPress={() => { setMenu(false); router.push('/system' as any); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#33343c', alignItems: 'center', justifyContent: 'center' }}><Icon name="file-tray" size={26} color="#fff" /></View>
+      <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{t('systemNotes')}</T><T muted={!system.unread} weight={system.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{saidOf(sys, t).title} · {ago(sys.at)}</T></View>
+      {system.unread ? <View style={{ width: 10, height: 10, borderRadius: 5, marginHorizontal: 6, backgroundColor: '#fe2c55' }} /> : null}
+    </Press>
+  ) : null;
   const said = (g: GroupRow) => { const l = g.last; if (!l) return ''; const by = l.mine ? t('youWord') : l.by; if (l.note) return groupNote(t, l.note, l.mine, l.by, l.body); return (rtl ? '\u200f' : '') + by + ': ' + (l.media ? (l.media === 'photo' ? '📷' : '🎤') : /\/wave\?id=\d+\s*$/.test(l.body) ? '🎬' : l.body || '🎵'); };
   // The chats most likely to be opened are fetched ahead, so each opens full (and can be searched).
   useEffect(() => { const id = setTimeout(() => (threads || []).slice(0, 8).forEach((x) => warmChat(x.person.id)), 600); return () => clearTimeout(id); }, [Boolean(threads)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,7 +133,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves ? 2 : 16, gap: waves ? 0 : 4, paddingBottom: insets.bottom + 120 }}>
         {waves && !needle ? <InboxTop /> : null}
-        {!threads ? waves ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !all.length && !lines.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : all.map(({ x, g }, i) => g ? (
+        {!threads ? waves ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !all.length && !lines.length && !sysRow ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : all.map(({ x, g }, i) => [i === sysAt ? sysRow : null, g ? (
           <Animated.View key={'g' + g.id} entering={arrive(i)} layout={reflow}>
           <Press onPress={() => { setMenu(false); router.push({ pathname: '/group' as any, params: { id: String(g.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
             <GroupFace faces={g.faces} size={52} />
@@ -152,7 +164,8 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
             {waves && !x.unread ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={10} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null}
           </Press>
           </Animated.View>
-        ))}
+        )])}
+        {sysRow && sysAt === all.length ? sysRow : null}
         {lines.length ? <T weight="bold" size={17} style={{ marginTop: 14, marginBottom: 4 }}>{t('inMessages')}</T> : null}
         {lines.map((l) => {
           const p = who.get(l.person)!;

@@ -3,6 +3,7 @@
 // (drag it around). Then the post screen: a title and description, the cover (automatic, or pick
 // one), more photos, #/@, location, who can view, more options, Drafts and Post. The trdd is never
 // mixed into the file; it plays from the song itself in step with the wave.
+import { useAwake } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
 import * as ImagePicker from 'expo-image-picker';
 import { checkFiles, checkRules, type Finding } from '../lib/waveCheck';
@@ -180,7 +181,7 @@ export default function WavePost() {
     setMedia((m) => [...m.filter((x) => x.type === 'photo'), ...more]);
   };
   useEffect(() => {
-    if (music.playing) music.toggle();
+    if (music.playing) music.hush();
     if (media.length) return;
     // With the camera in the app, making a wave starts there; otherwise the library opens.
     if (Platform.OS !== 'web') pick();
@@ -209,7 +210,8 @@ export default function WavePost() {
   useEffect(() => () => { try { player.pause(); sound.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Sound and video play only while editing: Next (the post screen), cropping or a tap pauses them, and
   // coming back carries on from where they were.
-  const playingNow = step === 'edit' && !held && !cropping && !posting && !covering;
+  const awake = useAwake();
+  const playingNow = awake && step === 'edit' && !held && !cropping && !posting && !covering;
   useEffect(() => {
     try {
       if (playingNow) { if (track?.audioUrl) sound.play(); if (video) player.play(); }

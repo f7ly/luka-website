@@ -45,6 +45,8 @@ type Player = {
   /** A coming song goes right after this one. */
   moveToNext: (at: number) => void;
   toggle: () => void;
+  /** Pauses, quietly, whatever is on. */ hush: () => void;
+  /** Stops the song and puts its bar away; it doesn't come back by itself. */ close: () => void;
   next: () => void;
   previous: () => void;
   seek: (seconds: number) => void;
@@ -753,6 +755,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [listener?.id, token, allTracks.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearHistory = useCallback(() => { forgetListens(owner.current || 0); setHistory([]); setRecents([]); AsyncStorage.multiRemove([HISTORY_KEY, RECENTS_KEY]).catch(() => {}); }, []);
+  const hush = useCallback(() => pauseAll(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = useCallback(() => {
+    pauseAll();
+    if (restTimer.current) clearTimeout(restTimer.current);
+    try { playlistRef.current?.clear(); playlistRef.current?.clearLockScreenControls?.(); } catch { /* already empty */ }
+    lockShown.current = false;
+    ytRef.current?.stop();
+    dropPlaylist();
+    modeRef.current = null;
+    queueRef.current = []; setQueue([]); setBase([]); indexRef.current = 0; setIndex(0);
+    setProgress(0, 0); setSleep(null);
+    AsyncStorage.setItem('luka.play.' + (owner.current ?? 0), JSON.stringify({ history: mine.current.history, recents: mine.current.recents })).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const visitArtist = useCallback((id: number) => pushRecent('artist', id), [pushRecent]);
 
   const value = useMemo<Player>(() => ({
@@ -760,7 +775,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playing: status.playing,
     buffering: status.buffering,
     shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
-    playList, addToQueue, removeFromQueue, moveToNext, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
+    playList, addToQueue, removeFromQueue, moveToNext, toggle, hush, close, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
     crossfade, setCrossfade,
   }), [crossfade, setCrossfade, recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, removeFromQueue, moveToNext, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 

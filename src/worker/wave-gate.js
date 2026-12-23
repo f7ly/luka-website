@@ -1,6 +1,7 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
+import { systemNote } from './system-notes.js';
 
 const RULES = {
   nudity: 'Do the pictures show nudity or sexual content?',
@@ -29,14 +30,14 @@ const against = (r) => Boolean(r) && !['ok', 'cover'].includes(r);
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id) {
-  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,content_checked_at,check_file,check_rules&id=eq.' + Number(id) + '&limit=1')) || [])[0];
+  const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,content_checked_at,check_file,check_rules,poster_path&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
   if (why) {
     const down = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=in.(checking,live,scheduled,processing)', { status: 'blocked', publish_at: null });
     if (down?.length) {
       if (why !== 'file') await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + why }, { returning: false }).catch(() => {});
-      await db.insert('app_alerts', { title: 'LuKa Waves', body: why === 'file' ? 'Your wave’s video can’t be played. Delete it and post it again.' : 'Your wave was taken down: it breaks the community rules. Delete it.', listener_id: Number(w.account_id), link: '/wave?id=' + Number(w.id) }, { returning: false }).catch(() => {});
+      await systemNote(db, w.account_id, why === 'file' ? 'waveBroken' : 'waveDown', { why, waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
     }
     return 'blocked';
   }

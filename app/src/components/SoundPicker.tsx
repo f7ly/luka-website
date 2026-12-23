@@ -1,6 +1,7 @@
 // Pick the trdd a wave plays, like TikTok's sounds: Hot (most used in Waves lately), For You (your
 // likes first), Saved, Recent (what you used), and search. A tap picks the sound and plays it.
 // Only LuKa trdds can be picked, so every sound is one the artist agreed to.
+import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
@@ -30,6 +31,7 @@ export function SoundPicker({ open, onClose, onPick, selected, quiet, playing = 
   const [saved, setSaved] = useState<number[]>(data?.saved || []);
   const [hearing, setHearing] = useState<number | null>(null);
   const preview = useAudioPlayer(null);
+  useQuietAway(preview);
   useEffect(() => {
     if (!open) { try { preview.pause(); } catch { /* gone */ } setHearing(null); return; }
     soundsList(account.token).then((r) => { setData(r); setSaved(r.saved); }).catch(() => setData((d) => d || { hot: [], saved: [], recent: [], counts: {} }));

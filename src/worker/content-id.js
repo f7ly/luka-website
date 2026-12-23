@@ -1,6 +1,7 @@
 // Content ID, like TikTok's: finds the song in a video's own sound. The listening runs on GitHub
 // (scripts/content-id.py); this gives it what to listen to and keeps what it heard.
 
+import { systemNote } from './system-notes.js';
 import { judge, settleWave } from './wave-gate.js';
 
 const KINDS = {
@@ -66,7 +67,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     for (const it of items) {
       const id = Number(it.id); const k = KINDS[it.kind];
       if (!id || !k) continue;
-      const row = (await db.select(k.table, 'select=id,account_id,track_id,matched_track_id' + (it.kind === 'wave' ? ',visibility,caption,check_rules' : '') + '&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
+      const row = (await db.select(k.table, 'select=id,account_id,track_id,matched_track_id,poster_path' + (it.kind === 'wave' ? ',visibility,caption,check_rules' : '') + '&id=eq.' + id + '&limit=1').catch(() => []))?.[0];
       if (!row) continue;
       const change = { content_checked_at: new Date().toISOString() };
       if (typeof it.print === 'string' && PRINT.test(it.print)) change.sound_print = it.print;
@@ -92,11 +93,13 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       if (it.kind === 'wave') await settleWave(db, id).catch(() => {});
       if (!fresh || Number(row.matched_track_id) === wanted) continue;
       linked++;
+      const song = String(track.title || '').split('|')[0].trim().slice(0, 80);
+      await systemNote(db, row.account_id, 'soundLinked', { song, trackId: wanted, story: it.kind !== 'wave' }, { link: it.kind === 'wave' ? '/wave?id=' + id : '/sound?id=' + wanted, cover: row.poster_path || null });
       // The song's artist is told about waves everyone can see (never about a story, or a private wave).
       if (it.kind !== 'wave' || (row.visibility && row.visibility !== 'everyone')) continue;
       const artist = (await db.select('app_artists', 'select=account_id&id=eq.' + Number(track.artist_id) + '&limit=1').catch(() => []))?.[0];
       if (artist?.account_id && Number(artist.account_id) !== Number(row.account_id)) {
-        await db.insert('app_alerts', { title: 'Content ID', body: ('Your song “' + String(track.title || '').split('|')[0].trim() + '” was found in a wave').slice(0, 140), listener_id: Number(artist.account_id), link: '/wave?id=' + id }, { returning: false }).catch(() => {});
+        await systemNote(db, artist.account_id, 'soundFound', { song, waveId: id }, { link: '/wave?id=' + id, cover: row.poster_path || null });
       }
     }
     return reply({ ok: true, linked });

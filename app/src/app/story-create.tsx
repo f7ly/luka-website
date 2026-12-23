@@ -5,6 +5,9 @@
 // stickers (mention, poll, question, link, hashtag, place, emoji, song); a suggested song; filters;
 // the video's own sound on or off; save to your phone; who can reply; a caption; then Your story,
 // Close friends, or the arrow. Several picked at once are each edited on their own and go up in order.
+import { peek } from '../lib/api';
+import type { Sounds } from '../lib/waves';
+import { useQuietAway } from '../lib/awake';
 import { RowScroll } from '../components/WaveSheets';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
@@ -376,6 +379,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
     try { if (track?.audioUrl) { song.loop = true; song.seekTo(0); song.play(); } else song.pause(); } catch { /* not ready */ }
   }, [track?.id, at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { song.pause(); video.pause(); } catch { /* gone */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useQuietAway(song);
   // Back from another app: the video (and its song) carry on where they were, not stopped.
   const playingRef = useRef({ kind: picked.kind, track: Boolean(track?.audioUrl) });
   playingRef.current = { kind: picked.kind, track: Boolean(track?.audioUrl) };
@@ -402,12 +406,14 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
   }, [picked.uri]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
 
-  // A song to try, like Instagram's "Suggested audio": what you were listening to, else something from LuKa.
+  // A song to try, like Instagram's "Suggested audio": one that's used a lot in Waves lately, else something
+  // from LuKa. Never what you've been playing in the app: that's yours, and no one asked for it here.
   const suggestion = useMemo(() => {
-    const now = player.current?.audioUrl ? player.current : null;
-    if (now) return now;
-    const pool = catalog.tracks.filter((x) => x.audioUrl);
-    return pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 30))] : null;
+    const mine = new Set([player.current?.id, ...player.history, ...player.recents.filter((r) => r.type === 'track').map((r) => r.id)]);
+    const fits = (x?: Track): x is Track => Boolean(x && x.audioUrl && x.kind !== 'video' && !mine.has(x.id));
+    const hot = (peek<Sounds>('/api/app/w/sounds', account.token)?.hot || []).map((id) => catalog.byId(id)).filter(fits);
+    const pool = hot.length ? hot.slice(0, 12) : catalog.tracks.filter(fits).slice(0, 60);
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filterName = (key: string) => { const f = FILTERS.find((x) => x.key === key); return f ? (lang === 'ar' ? f.ar : f.en) : ''; };

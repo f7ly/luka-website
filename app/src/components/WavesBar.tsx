@@ -1,56 +1,75 @@
-// The bar under Waves: Home, Friends, the big +, Inbox with what's waiting, and your profile.
-// White on black, right under the video.
+// The bar under Waves: a glass capsule floating over the page, with Home, Friends, the +, Inbox (with
+// what's waiting) and your profile. A lighter oval sits behind the one you're on and slides between them.
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useEffect } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
 import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
-import { Icon, Press, T } from './ui';
+import { Glass, Icon, Press, T } from './ui';
 
-export const WAVES_BAR = 49;
+const TALL = 60, SIDE = 18, OVAL = 73;
+/** From the screen's bottom: where the bar begins to float, and where its top is. */
+const under = (inset: number) => Math.max(10, inset - 16);
+export const wavesBarTop = (inset: number) => under(inset) + TALL;
 
 export function WavesBar({ inset }: { inset: number }) {
-  const { t, rtl } = useSettings();
+  const { t, rtl, colors } = useSettings();
   const account = useAccount();
   const tab = useWavesTab();
   const place = useWavesPlace();
+  const { width } = useWindowDimensions();
   const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
+  // Over the videos it's always dark; over the Inbox and your profile it follows the app.
+  const dark = place === 'feed' || colors.dark;
+  const ink = dark ? '#fff' : '#111';
   // From the Inbox or your profile, Home and Friends only go back to where they were.
   const feed = (to: 'foryou' | 'friends') => { if (place !== 'feed') { goWaves('feed'); if ((to === 'friends') !== (tab === 'friends')) tapWaves(to); } else tapWaves(to); };
   const badge = useBadge();
   const unread = useUnread();
-  const waiting = badge.activity + badge.requests + (Number(unread) || 0);
+  const waiting = badge.activity + badge.requests + badge.system.unread + (Number(unread) || 0);
   const me = account.listener;
   const signIn = () => router.push('/account');
+  const wide = Math.min(width - SIDE * 2, 480), step = (wide - 12) / 5;
+  const at = home ? 0 : friends ? 1 : place === 'inbox' ? 3 : 4;
+  const spot = 6 + (rtl ? 4 - at : at) * step + (step - Math.min(OVAL, step)) / 2;
+  const x = useSharedValue(spot);
+  useEffect(() => { x.value = withSpring(spot, { damping: 19, stiffness: 210, mass: 0.8 }); }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
+  const oval = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const item = (key: string, icon: any, label: string, on: boolean, press: () => void, count = 0) => (
-    <Press key={key} haptic onPress={press} scaleTo={0.88} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ flex: 1, height: WAVES_BAR, alignItems: 'center', paddingTop: 6, gap: 2 }}>
+    <Press key={key} haptic onPress={press} scaleTo={0.88} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count}` : label} accessibilityState={{ selected: on }} style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
       <View>
-        <Icon name={icon} size={24} color={on ? '#fff' : 'rgba(255,255,255,0.92)'} />
+        <Icon name={icon} size={25} color={ink} />
         {count > 0 ? (
-          <View style={{ position: 'absolute', top: -5, left: 13, minWidth: 18, height: 17, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-            <T weight="bold" size={11} style={{ color: '#fff', lineHeight: 14 }}>{count > 99 ? '99+' : count}</T>
+          <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+            <T weight="bold" size={11.5} style={{ color: '#fff', lineHeight: 15 }}>{count > 99 ? '99+' : count}</T>
           </View>
         ) : null}
       </View>
-      <T size={10.5} weight={on ? 'bold' : 'medium'} numberOfLines={1} style={{ color: on ? '#fff' : 'rgba(255,255,255,0.92)', textAlign: 'center' }}>{label}</T>
     </Press>
   );
   return (
-    <View style={{ height: WAVES_BAR + inset, backgroundColor: '#000', flexDirection: rtl ? 'row-reverse' : 'row' }}>
-      {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
-      {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'))}
-      <View style={{ flex: 1, alignItems: 'center', paddingTop: 10 }}>
-        <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 46, height: 29 }}>
-          <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 26, borderRadius: 9, backgroundColor: '#c9ced6' }} />
-          <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 26, borderRadius: 9, backgroundColor: '#7d828b' }} />
-          <View style={{ position: 'absolute', left: 4, right: 4, top: 0, bottom: 0, borderRadius: 8, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={23} color="#000" /></View>
-        </Press>
-      </View>
-      {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), waiting)}
-      {item('profile', place === 'profile' ? 'person' : 'person-outline', t('profile'), place === 'profile', () => (me ? goWaves('profile') : signIn()))}
+    <View pointerEvents="box-none" style={{ height: wavesBarTop(inset), alignItems: 'center' }}>
+      <Glass radius={TALL / 2} interactive scheme={dark ? 'dark' : 'light'} intensity={55} style={{ width: wide, height: TALL }}>
+        <View style={{ height: TALL, paddingHorizontal: 6, flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: dark ? 'rgba(28,28,30,0.55)' : 'rgba(255,255,255,0.35)' }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 4, width: Math.min(OVAL, step), height: TALL - 8, borderRadius: (TALL - 8) / 2, backgroundColor: dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.09)' }, oval]} />
+          {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
+          {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'))}
+          <View style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
+            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 40, height: 26 }}>
+              <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 22, borderRadius: 8.5, backgroundColor: dark ? '#c9ced6' : '#5b6069' }} />
+              <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 22, borderRadius: 8.5, backgroundColor: dark ? '#7d828b' : '#9aa0a8' }} />
+              <View style={{ position: 'absolute', left: 3.5, right: 3.5, top: 0, bottom: 0, borderRadius: 7.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={21} color={dark ? '#000' : '#fff'} /></View>
+            </Press>
+          </View>
+          {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), waiting)}
+          {item('profile', place === 'profile' ? 'person' : 'person-outline', t('profile'), place === 'profile', () => (me ? goWaves('profile') : signIn()))}
+        </View>
+      </Glass>
     </View>
   );
 }

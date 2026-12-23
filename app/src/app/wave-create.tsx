@@ -3,6 +3,7 @@
 // and the gallery bottom left. Phones without the camera part yet go straight to the photo library.
 // The chosen sound plays while you film (so you can move to it), pinch zooms, and a double tap flips
 // the camera, like TikTok. Videos are filmed at a size that goes up quickly.
+import { useQuietAway } from '../lib/awake';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -62,6 +63,7 @@ function Camera({ t }: { t: (k: any) => string }) {
   const canHold = () => { try { return Boolean(ref.current?.getSupportedFeatures?.().toggleRecordingAsyncAvailable); } catch { return false; } };
   // The sound plays along while filming (from its start, as the editor will line it up).
   const along = useAudioPlayer(sound?.audioUrl ? { uri: sound.audioUrl } : null);
+  useQuietAway(along);
   const playAlong = async (on: boolean) => {
     try {
       if (on && sound?.audioUrl) {
@@ -88,7 +90,7 @@ function Camera({ t }: { t: (k: any) => string }) {
     Gesture.Tap().numberOfTaps(2).onEnd((_e, ok) => { if (ok) runOnJS(flip)(); }),
   );
   function pinchTo(scale: number) { setZoomJS(Math.max(0, Math.min(1, zoomAtStart.current + (scale - 1) * 0.35))); }
-  useEffect(() => { if (music.playing) music.toggle(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (music.playing) music.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cam && !cam.granted && cam.canAskAgain) askCam(); else if (cam?.granted && mic && !mic.granted && mic.canAskAgain) askMic(); }, [cam?.granted, mic?.granted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!recording || held) return;

@@ -216,11 +216,14 @@ export async function downloadWave(w: Wave) {
 }
 
 // The dot on the bell: activity since you last looked, and people waiting to follow you.
-let badge = { activity: 0, requests: 0 };
+type SystemNow = { unread: number; last: { kind: string; data: Record<string, any>; at: string } | null };
+const NO_SYSTEM: SystemNow = { unread: 0, last: null };
+let badge: { activity: number; requests: number; system: SystemNow } = { activity: 0, requests: 0, system: NO_SYSTEM };
 const badgeWatchers = new Set<() => void>();
 const setBadge = (next: typeof badge) => { badge = next; badgeWatchers.forEach((f) => f()); };
 export const useBadge = () => useSyncExternalStore((f) => { badgeWatchers.add(f); return () => { badgeWatchers.delete(f); }; }, () => badge, () => badge);
-export const loadBadge = (token: string | null) => { if (!token) { setBadge({ activity: 0, requests: 0 }); return; } api<typeof badge>('/api/app/w/badge', { token }).then((r) => setBadge({ activity: r.activity || 0, requests: r.requests || 0 })).catch(() => {}); };
+export const loadBadge = (token: string | null) => { if (!token) { setBadge({ activity: 0, requests: 0, system: NO_SYSTEM }); return; } api<typeof badge>('/api/app/w/badge', { token }).then((r) => setBadge({ activity: r.activity || 0, requests: r.requests || 0, system: r.system || NO_SYSTEM })).catch(() => {}); };
+export const systemSeen = (token: string | null) => { if (!badge.system.unread) return; setBadge({ ...badge, system: { ...badge.system, unread: 0 } }); if (token) api('/api/app/w/system/read', { method: 'POST', token }).catch(() => {}); };
 export const activitySeen = (token: string | null) => { setBadge({ ...badge, activity: 0 }); if (token) api('/api/app/w/activity/seen', { method: 'POST', token }).catch(() => {}); };
 
 export type Collection = { id: number; name: string; public: boolean; count: number; covers: string[]; has?: boolean };
