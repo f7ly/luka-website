@@ -15,7 +15,6 @@ import { RadioCard } from '../../components/RadioCard';
 import { MixCard } from '../../components/MixCard';
 import { HomeExtras } from '../../components/HomeExtras';
 import { startUpload } from '../../lib/upload';
-import { useUnread } from '../../lib/social';
 import { forYou, type Mix } from '../../lib/forYou';
 import { PostCard, type Post } from '../../components/Social';
 import { api, peek } from '../../lib/api';
@@ -79,7 +78,6 @@ export default function Home() {
   const { t, colors, flags } = useSettings();
   const catalog = useCatalog();
   const account = useAccount();
-  const unread = useUnread();
   const player = usePlayer();
   const row = useRow();
   const [chip, setChip] = useState<Chip>('all');
@@ -237,14 +235,10 @@ export default function Home() {
             </Press>
           ))}
         </RowScroll>
-        {/* Like SoundCloud: upload a song, and your messages (a dot when something is unread). */}
+        {/* Like SoundCloud: upload a song. (Messages are in Waves › Inbox.) */}
         {account.listener ? (
           <>
             <GlassIcon icon="cloud-upload-outline" size={32} iconSize={17} onPress={() => startUpload(account as any, t)} label={t('uploadSong')} />
-            <View>
-              <GlassIcon icon="paper-plane-outline" size={32} iconSize={16} onPress={() => router.push('/messages')} label={t('messages')} />
-              {unread ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#f5a04a', borderWidth: 1.5, borderColor: colors.bg }} /> : null}
-            </View>
           </>
         ) : null}
       </View>
