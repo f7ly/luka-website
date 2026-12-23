@@ -10,6 +10,8 @@ type Settings = {
   lang: Lang;
   rtl: boolean;
   appearance: Appearance;
+  /** Text a step larger, for the whole app: 1 is as designed. */
+  bigger: number; setBigger: (n: number) => void;
   colors: Palette;
   font: typeof fonts.latin;
   t: (key: WordKey, vars?: Record<string, string | number>) => string;
@@ -59,6 +61,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [appearance, setAppearanceState] = useState<Appearance>('system');
   const [ready, setReady] = useState(false);
   const [flags, setFlags] = useState<Flags>(DEFAULT_FLAGS);
+  const [bigger, setBiggerNow] = useState(1);
+  useEffect(() => { AsyncStorage.getItem('luka.textSize').then((v) => { const n = Number(v); if (n >= 1 && n <= 1.3) setBiggerNow(n); }).catch(() => {}); }, []);
+  const setBigger = useCallback((n: number) => { setBiggerNow(n); AsyncStorage.setItem('luka.textSize', String(n)); }, []);
   const [privateUntil, setPrivateUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
 
@@ -112,11 +117,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setAppearance,
       ready,
       flags,
+      bigger, setBigger,
       setFlag,
       privateSession: privateUntil > now,
       setPrivateSession,
     };
-  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, setFlag, privateUntil, now, setPrivateSession]);
+  }, [lang, appearance, scheme, setLang, setAppearance, ready, flags, bigger, setBigger, setFlag, privateUntil, now, setPrivateSession]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

@@ -1,6 +1,7 @@
 // One conversation (like SoundCloud): messages and shared songs, a "+" to share a song, "Say Hi 👋"
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
+import { LinkCard, linkIn } from '../components/LinkCard';
 import { LaterSheet, OnceBubble, PollBubble, PollSheet, starMessage } from '../components/ChatMore';
 import { Translated } from '../components/Translated';
 import { foreign, translate } from '../lib/translate';
@@ -298,6 +299,7 @@ export default function Chat() {
                 ) : waveId ? <WaveLink id={waveId} /> : m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
               </Press>
               ) : null}
+              {m.id > 0 && !covered && !waveId && linkIn(m.body) ? <LinkCard url={linkIn(m.body)} onLong={() => bodyMenu(m)} /> : null}
               </View>
               )}
               </SwipeToReply>

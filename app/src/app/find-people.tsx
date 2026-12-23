@@ -2,7 +2,7 @@
 // (those who follow you first), each with Follow.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, TextInput, View } from 'react-native';
+import { FlatList, Share, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FollowButton, whySuggested, type Suggested } from '../components/SuggestedPeople';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -46,6 +46,10 @@ export default function FindPeople() {
               <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}><Icon name="qr-code-outline" size={22} color="#fff" /></View>
               <T weight="bold" size={15} style={{ flex: 1 }}>{t('shareProfile')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} />
             </Press> : null}
+            <Press onPress={() => { const u = me?.artist ? inWaves(me.artist).username : me?.username; Share.share({ message: t('inviteWords') + '\nhttps://app.lukahere.com' + (u ? '/@' + u : '') }).catch(() => {}); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
+              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={21} color="#fff" /></View>
+              <T weight="bold" size={15} style={{ flex: 1 }}>{t('inviteFriendsWord')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} />
+            </Press>
             {suggested.length ? <T muted weight="bold" size={14} style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>{t('suggestedAccounts')}</T> : null}
           </View>
         )}

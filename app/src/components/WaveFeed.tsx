@@ -368,7 +368,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       ) : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
       <WaveOverlays width={width} height={area} overlays={wave.overlays} now={wave.kind === 'photo' ? undefined : wordsOn} run={active} />
-      <Pressable onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      <Pressable accessible accessibilityLabel={wave.alt || wave.caption || undefined} onPress={tap} onPressIn={(e) => { pressX.current = e.nativeEvent.pageX ?? e.nativeEvent.locationX; }} onLongPress={hold} onPressOut={() => setFast(false)} delayLongPress={380} pointerEvents={near && wave.kind === 'photo' && (wave.photos?.length || 0) > 1 ? 'box-none' : 'auto'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         {paused ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.75)" /></View> : null}
         {hearts.map((h) => <Heart key={h.id} x={h.x} y={h.y} />)}
         {!heard && active ? (

@@ -3,6 +3,7 @@
 // (drag it around). Then the post screen: a title and description, the cover (automatic, or pick
 // one), more photos, #/@, location, who can view, more options, Drafts and Post. The trdd is never
 // mixed into the file; it plays from the song itself in step with the wave.
+import { AltField } from '../components/AltField';
 import { useAwake } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -100,7 +101,7 @@ export default function WavePost() {
   const [caption, setCaption] = useState(d?.caption ?? String(params.caption || ''));
   const [location, setLocation] = useState(d?.location || '');
   const [visibility, setVisibility] = useState<'everyone' | 'followers' | 'friends' | 'me'>(d?.visibility || 'everyone');
-  const [comments, setComments] = useState(d?.allowComments ?? true);
+  const [comments, setComments] = useState(d?.allowComments ?? true); const [alt, setAlt] = useState(String((d as any)?.alt || ''));
   const [downloads, setDownloads] = useState(d?.allowDownload ?? true);
   const [ai, setAi] = useState(d?.ai ?? false);
   const [overlays, setOverlays] = useState<Overlay[]>(d?.overlays || []);
@@ -250,7 +251,7 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
+    alt, title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
   });
   const [leaving, setLeaving] = useState(false);
   // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
@@ -358,7 +359,7 @@ export default function WavePost() {
         shareText: (title || caption || '').slice(0, 120),
         main: { uri: main.uri, type }, extra: extra.map((m) => ({ uri: m.uri, type: 'image/jpeg' })), poster,
         body: {
-          title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
+          alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
           allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
@@ -544,6 +545,7 @@ export default function WavePost() {
             </View>
           ))}
           <T muted size={12} style={{ marginBottom: 8 }}>{t('aiGeneratedHint')}</T>
+          <AltField value={alt} onChange={setAlt} />
           {artist ? (
             <View style={{ gap: 8, paddingVertical: 8 }}>
               <T muted weight="bold" size={13}>{t('postAs')}</T>

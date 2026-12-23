@@ -1,5 +1,6 @@
 // Edit post, like TikTok: change the title, description, cover, location, who can view and the
 // other options of a wave already posted, then Save.
+import { AltField } from '../components/AltField';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -28,7 +29,7 @@ export default function WaveEdit() {
   const [wave, setWave] = useState<Wave | null>(() => stashedWave(Number(id)));
   const [title, setTitle] = useState(''); const [caption, setCaption] = useState(''); const [location, setLocation] = useState('');
   const [visibility, setVisibility] = useState<Vis>('everyone');
-  const [comments, setComments] = useState(true); const [downloads, setDownloads] = useState(true); const [ai, setAi] = useState(false);
+  const [comments, setComments] = useState(true); const [alt, setAlt] = useState(''); const [downloads, setDownloads] = useState(true); const [ai, setAi] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'people'>('');
   const [saving, setSaving] = useState(false);
@@ -43,7 +44,7 @@ export default function WaveEdit() {
     if (!wave || filled.current) return;
     filled.current = true;
     setTagged(wave.people || []); setTitle(wave.title || ''); setCaption(wave.caption || ''); setLocation(wave.location || '');
-    setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai)); setReuse(wave.allowReuse !== false);
+    setVisibility(wave.visibility || 'everyone'); setComments(wave.allowComments); setAlt(wave.alt || ''); setDownloads(wave.allowDownload !== false); setAi(Boolean(wave.ai)); setReuse(wave.allowReuse !== false);
   }, [wave]);
 
   const pickCover = async () => {
@@ -54,7 +55,7 @@ export default function WaveEdit() {
     if (!wave || saving) return;
     setSaving(true);
     try {
-      const body: any = { title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged.map((p) => p.id), ...(dropPoll ? { poll: null } : {}) };
+      const body: any = { alt: alt.trim(), title: title.trim(), caption: caption.trim(), location: location.trim(), visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged.map((p) => p.id), ...(dropPoll ? { poll: null } : {}) };
       if (cover) {
         const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
         const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: await (await fetch(cover)).blob() });
@@ -62,7 +63,7 @@ export default function WaveEdit() {
         body.poster = slots.poster.path;
       }
       await api(`/api/app/w/waves/${wave.id}`, { method: 'PATCH', body, token: account.token });
-      patchWave(wave.id, { title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(cover ? { poster: cover } : {}) });
+      patchWave(wave.id, { alt: body.alt, title: body.title, caption: body.caption, location: body.location, visibility, allowComments: comments, allowDownload: downloads, allowReuse: reuse, ai, people: tagged as any, ...(dropPoll ? { poll: null } : {}), ...(cover ? { poster: cover } : {}) });
       router.back();
     } catch (problem: any) { setSaving(false); toast(problem?.message || t('somethingWrong')); }
   };
@@ -133,6 +134,7 @@ export default function WaveEdit() {
         <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
       </Sheet>
       <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
+        <AltField value={alt} onChange={setAlt} />
         {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('reuseContent'), reuse, setReuse], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (
           <View key={label} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 }}>
             <T weight="medium" size={15} style={{ flex: 1 }}>{label}</T>

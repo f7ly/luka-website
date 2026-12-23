@@ -7,9 +7,10 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
-import { blockersOf, nobody } from './blocks.js';
+import { blockersOf, nobody, pausedOnes } from './blocks.js';
 import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -63,7 +64,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
+const WAVE_COLUMNS = 'id,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -295,7 +296,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       kind: w.kind === 'photo' ? 'photo' : 'video',
       video: publicFile(w.video_path),
       poster: publicFile(w.poster_path),
-      caption: w.caption || '',
+      caption: w.caption || '', ...(w.alt ? { alt: w.alt } : {}),
       trackId: w.track_id ? Number(w.track_id) : null,
       // Found by Content ID: the song heard in the wave's own sound (shown, not played on top).
       matchedTrackId: !w.track_id && w.matched_track_id ? Number(w.matched_track_id) : null,
@@ -397,9 +398,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // neither can comment on, mention or follow the other.
   let blocksCache = null;
   const blockedWith = () => (blocksCache ||= (async () => {
-    if (!me) return new Set();
+    const off = await pausedOnes(db, me);
+    if (!me) return off;
     const rows = (await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')').catch(() => [])) || [];
-    return new Set(rows.map((r) => (Number(r.blocker_id) === me ? Number(r.blocked_id) : Number(r.blocker_id))));
+    return new Set([...off, ...rows.map((r) => (Number(r.blocker_id) === me ? Number(r.blocked_id) : Number(r.blocker_id)))]);
   })());
   // A wave you're allowed to see (live, its privacy lets you, no block between you): the row, or null.
   const canSee = async (id) => {
@@ -484,6 +486,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // ---------- Watching (open to everyone) ----------
 
   { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
+  // Paused: hidden from everyone and signed out everywhere, until it's signed in to again.
+  if (path === '/api/app/w/pause' && method === 'POST') {
+    await db.upsert('app_paused', [{ account_id: me, paused_at: new Date().toISOString() }], { onConflict: 'account_id', returning: false });
+    await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false });
+    return reply({ ok: true });
+  }
+  if (path === '/api/app/w/link' && method === 'GET') return linkCard({ url, me, reply, fail, ctx, allowed });
   { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }); if (answer) return answer; }
   { const answer = await handleNotes({ path, method, request, env, db, me, reply, fail, text, body, faces, blockedWith, settingsOf, myFollows, allowed }); if (answer) return answer; }
   { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, faces, blockedWith, settingsOf, myFollows, canSee, allowed }); if (answer) return answer; }
@@ -1993,7 +2002,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const row = {
       ...(soundWave ? { sound_wave_id: soundWave } : {}),
       kind: photo ? 'photo' : 'video', account_id: me, artist_id: artistId, video_path: videoPath, poster_path: posterPath,
-      caption: text(data.caption, 2200), track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'friends', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
+      caption: text(data.caption, 2200), alt: text(data.alt, 500) || null, track_id: trackId, tags: tagsOf(data.caption), visibility: ['everyone', 'followers', 'friends', 'me'].includes(data.visibility) ? data.visibility : 'everyone',
       sound_start: num(data.soundStart, 0, 3600), sound_volume: num(data.soundVolume, 0, 1, 1), video_volume: num(data.videoVolume, 0, 1, 1),
       duration: num(data.duration, 0, MAX_SECONDS + 5), width: Math.round(num(data.width, 0, 10000)), height: Math.round(num(data.height, 0, 10000)),
       allow_comments: data.allowComments !== false,
@@ -2111,6 +2120,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const patch = {};
     if (['everyone', 'followers', 'friends', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
+    if (data.alt !== undefined) patch.alt = text(data.alt, 500) || null;
     if (data.allowReuse !== undefined) patch.allow_reuse = Boolean(data.allowReuse);
     if (data.remove) { patch.status = 'removed'; patch.removed_at = new Date().toISOString(); }
     if (ids.length && Object.keys(patch).length) await db.update('app_waves', 'account_id=eq.' + me + '&status=neq.removed&id=in.(' + ids.join(',') + ')', patch, { returning: false });
@@ -2264,6 +2274,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.caption !== undefined) { patch.caption = text(data.caption, 2200); patch.tags = tagsOf(patch.caption); }
     if (['everyone', 'followers', 'friends', 'me'].includes(data.visibility)) patch.visibility = data.visibility;
     if (data.allowComments !== undefined) patch.allow_comments = Boolean(data.allowComments);
+    if (data.alt !== undefined) patch.alt = text(data.alt, 500) || null;
     if (data.allowDownload !== undefined) patch.allow_download = Boolean(data.allowDownload);
     if (data.allowReuse !== undefined) patch.allow_reuse = Boolean(data.allowReuse);
     if (data.ai !== undefined) patch.ai = Boolean(data.ai);

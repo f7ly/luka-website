@@ -1,5 +1,6 @@
 // A group chat: messages with who said them, songs, photos, voice notes and answers; its page
 // (name, people, mute, leave) opens from the top.
+import { LinkCard, linkIn } from '../components/LinkCard';
 import { LaterSheet, PollBubble, PollSheet, ReadersSheet, starMessage, TimerSheet, timerWord } from '../components/ChatMore';
 import { Translated } from '../components/Translated';
 import { foreign, translate } from '../lib/translate';
@@ -185,6 +186,7 @@ export default function Group() {
                   {m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
                 </Press>
                 ) : null}
+                {m.id > 0 && linkIn(m.body) ? <LinkCard url={linkIn(m.body)} onLong={() => hold(m)} /> : null}
                 </View>
               )}
             </SwipeToReply>

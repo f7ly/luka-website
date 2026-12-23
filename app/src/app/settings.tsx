@@ -158,6 +158,10 @@ export default function SettingsScreen() {
             <T weight="medium" size={16}>{t('appearance')}</T>
             <Choice value={settings.appearance} options={[['system', t('system')], ['dark', t('darkMode')], ['light', t('lightMode')]]} onChange={settings.setAppearance} />
           </View>
+          <View style={{ gap: 8, paddingVertical: 10 }}>
+            <T weight="medium" size={16}>{t('textSizeWord')}</T>
+            <Choice value={String(settings.bigger)} options={[['1', t('sizeNormal')], ['1.12', t('sizeBig')], ['1.25', t('sizeBigger')]]} onChange={(v) => settings.setBigger(Number(v))} />
+          </View>
           {switchRow(t('createButtonLabel'), t('createButtonHint'), settings.flags.createButton, (on) => settings.setFlag('createButton', on))}
           {group(t('videosGroup'))}
           {switchRow(t('showExclusives'), t('showExclusivesHint'), settings.flags.homeExclusives, (on) => settings.setFlag('homeExclusives', on))}

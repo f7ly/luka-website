@@ -73,6 +73,8 @@ async function startSession(db, listenerId, request = null, by = null) {
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   const who = request ? await whoIsAsking(request) : null;
   const agent = request?.headers.get('user-agent') || '';
+  // A paused account is back the moment it's signed in to.
+  await db.remove('app_paused', 'account_id=eq.' + Number(listenerId), { returning: false }).catch(() => {});
   await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires, made_by: by, place: who?.place || null, phone: request ? (/ipad/i.test(agent) ? 'iPad' : /iphone|cfnetwork|darwin/i.test(agent) ? 'iPhone' : /android/i.test(agent) ? 'Android' : 'Browser') : null });
   if (who) await noteSecurity(db, 'signin', { account: listenerId, who });
   // Twenty phones at most: the ones opened longest ago are signed out.
