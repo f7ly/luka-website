@@ -1,5 +1,6 @@
 // A listener's profile (like SoundCloud): bio and city, play/shuffle, Complete your profile (yours),
 // Spotlight (up to 5 pinned songs), Top tracks, Reposts and Likes.
+import { RowScroll } from './WaveSheets';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -118,7 +119,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
         <View style={{ marginTop: 22, gap: 10 }}>
           <T weight="bold" size={22} style={{ paddingHorizontal: 16 }}>{t('spotlight')}</T>
           {mine ? <T muted size={14} style={{ paddingHorizontal: 16 }}>{t('spotlightHint')}</T> : null}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
+          <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
             {spot.map((s) => (
               <Press key={s.id} onPress={() => player.playList(spot, s.id)} onLongPress={() => menu.open(s)} style={{ width: 150, gap: 6 }}>
                 <Cover uri={s.cover} size={150} radius={6} />
@@ -130,7 +131,7 @@ export function ProfileExtras({ personId, pageId, mine, hasPhoto, hasUsername }:
                 <Icon name="add" size={26} color={colors.muted} />
               </Press>
             )) : null}
-          </ScrollView>
+          </RowScroll>
         </View>
       ) : null}
       {section(t('topTracks'), top.slice(0, 3), uploads.length > 3 ? () => router.push(mine ? '/uploads' : { pathname: '/shelf', params: { kind: 'page', m: String(pageId) } }) : undefined)}

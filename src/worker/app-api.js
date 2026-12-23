@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { ringingAlerts } from './live-notes.js';
@@ -1260,7 +1261,7 @@ export async function handleAppApi(request, env, url, ctx) {
           for (const q of queues) { if (top.length >= 50) break; const id = q.shift(); if (id) { have.add(id); top.push({ id, listeners: 0 }); } }
         }
       }
-      topCache = { at: Date.now(), data: { tracks: top, since } };
+      topCache = { at: Date.now(), data: { tracks: await withMoves(db, top), since } };
       return reply(topCache.data);
     }
     // An artist's posts (Community), newest first.

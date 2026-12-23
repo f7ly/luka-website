@@ -22,6 +22,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           {children}
         </View>
       </KeyboardAvoidingView>
+      {open ? <ToastHost /> : null}
     </Modal>
   );
 }

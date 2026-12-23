@@ -1,4 +1,5 @@
 // On Home: the song of the day and the moods the artists tagged their songs with.
+import { RowScroll } from './WaveSheets';
 import { router } from 'expo-router';
 import AsyncStorage from '../lib/storage';
 import { useEffect, useState } from 'react';
@@ -67,7 +68,7 @@ export function HomeExtras() {
       {moods.length ? (
         <View style={{ gap: 10 }}>
           <T weight="bold" size={21} style={{ paddingHorizontal: 16 }}>{t('moods')}</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+          <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 8, flexDirection: rtl ? 'row-reverse' : 'row' }}>
             {moods.map((m) => (
               <Press key={m} onPress={() => router.push({ pathname: '/shelf', params: { kind: 'mood', m } })} scaleTo={0.95}
                 style={{ width: 120, height: 72, borderRadius: 12, padding: 10, justifyContent: 'space-between', backgroundColor: colors.raised }}>
@@ -75,7 +76,7 @@ export function HomeExtras() {
                 <T weight="bold" size={14}>{t(('mood_' + m) as any)}</T>
               </Press>
             ))}
-          </ScrollView>
+          </RowScroll>
         </View>
       ) : null}
     </View>

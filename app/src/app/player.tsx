@@ -1,5 +1,6 @@
 // Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
 // sleep timer, share, what plays next, and the artist card underneath.
+import { RowScroll } from '../components/WaveSheets';
 import { PlayIcon } from '../components/Moving';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
@@ -32,7 +33,7 @@ function Explore({ title, items, onPick, showArtist = false }: { title: string; 
   return (
     <Animated.View entering={FadeInDown.duration(380)} style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 18 }}>
       <T weight="bold" size={17} style={{ paddingHorizontal: 16, marginBottom: 14 }}>{title}</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12, flexGrow: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+      <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 12, flexGrow: 1, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         {items.map((item) => (
           <Press key={item.id} onPress={() => onPick(item)} scaleTo={0.95} style={{ width: 132, height: 196, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.bg }}>
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', marginLeft: -98, width: 196 }}>
@@ -45,7 +46,7 @@ function Explore({ title, items, onPick, showArtist = false }: { title: string; 
             </View>
           </Press>
         ))}
-      </ScrollView>
+      </RowScroll>
     </Animated.View>
   );
 }

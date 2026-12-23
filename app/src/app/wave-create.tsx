@@ -132,10 +132,15 @@ function Camera({ t }: { t: (k: any) => string }) {
       if (v?.uri) go([{ uri: v.uri, type: 'video', width: 1080, height: 1920, duration: Math.min(limit, seconds) }]);
     } catch (problem: any) { setRecording(false); playAlong(false); Alert.alert(problem?.message || t('somethingWrong')); }
   };
+  // The countdown stops when the screen closes, and a second tap on the button calls it off.
+  const counting = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callOff = () => { if (counting.current) clearInterval(counting.current); counting.current = null; setCount(0); };
+  useEffect(() => () => { if (counting.current) clearInterval(counting.current); }, []);
   const press = () => {
+    if (counting.current) { callOff(); return; }
     if (recording || !timer) { shoot(); return; }
     let left = timer; setCount(left);
-    const id = setInterval(() => { left -= 1; setCount(left); if (left <= 0) { clearInterval(id); shoot(); } }, 1000);
+    counting.current = setInterval(() => { left -= 1; setCount(left); if (left <= 0) { callOff(); shoot(); } }, 1000);
   };
 
   if (!cam) return <View style={{ flex: 1, backgroundColor: '#000' }} />;

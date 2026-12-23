@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { absolute, api } from './api';
 import { useLists } from './extras';
-import { setOnline } from './online';
+import { missed, setOnline } from './online';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -205,7 +205,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setError('');
       setOnline(true);
     } catch (problem: any) {
-      setOnline(false);
+      missed(() => api('/api/app/version'));
       if (!quiet) setError(problem?.message || 'offline');
     } finally {
       if (!quiet) setLoading(false);
@@ -223,7 +223,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       if (version.current && v !== version.current) load(true);
       version.current = v;
       setOnline(true);
-    }).catch(() => setOnline(false));
+    }).catch(() => missed(() => api('/api/app/version')));
     let fast: ReturnType<typeof setInterval> | null = setInterval(check, 5000);
     let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 600000);
     check();

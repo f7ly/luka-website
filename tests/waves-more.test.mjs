@@ -161,3 +161,11 @@ run('story quiz and slider: the answer is told only after answering; the slider 
   k = await see(fan); assert.equal(k[0].answer, 0); assert.deepEqual([k[1].voted, k[1].average, k[1].count], [80, 60, 2]);
   assert.equal((await see(maker))[1].average, 60, 'its maker sees it');
 });
+
+run('your data: what you made and wrote, never the other side of a chat', async (s) => {
+  const me = await s.person(1); await s.person(2);
+  s.db.seed('app_messages', [{ id: 1, from_id: 1, to_id: 2, body: 'mine', created_at: new Date().toISOString() }, { id: 2, from_id: 2, to_id: 1, body: 'theirs', created_at: new Date().toISOString() }]);
+  s.db.seed('app_tag_follows', [{ account_id: 1, tag: 'oud' }, { account_id: 2, tag: 'rap' }]);
+  const d = (await s.call('GET', '/api/app/w/export', { token: me })).data;
+  assert.deepEqual(d.messages.map((m) => m.body), ['mine']); assert.deepEqual(d.followedTags.map((x) => x.tag), ['oud']); assert.equal(d.account.id, 1);
+});

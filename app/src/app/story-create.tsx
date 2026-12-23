@@ -5,6 +5,7 @@
 // stickers (mention, poll, question, link, hashtag, place, emoji, song); a suggested song; filters;
 // the video's own sound on or off; save to your phone; who can reply; a caption; then Your story,
 // Close friends, or the arrow. Several picked at once are each edited on their own and go up in order.
+import { RowScroll } from '../components/WaveSheets';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -182,7 +183,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
         // Your drafts (kept on the phone), like Instagram's: tap to carry on, hold to throw one away.
         <View style={{ gap: 8 }}>
           <T weight="bold" size={15} style={{ color: '#fff', paddingHorizontal: 14, textAlign: rtl ? 'right' : 'left' }}>{t('drafts')}</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 10, flexDirection: dir }}>
+          <RowScroll contentContainerStyle={{ gap: 8, paddingHorizontal: 10, flexDirection: dir }}>
             {drafts.map((d) => (
               <Press key={d.id} onPress={() => onDraft(d)} onLongPress={() => Alert.alert(t('deleteDraftQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => { deleteStoryDraft(d.id); setDrafts(storyDrafts()); } }])}
                 scaleTo={0.95} style={{ width: 74, height: 118, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222' }}>
@@ -191,7 +192,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
                 {(d.data.items || []).length > 1 ? <T weight="bold" size={11} style={{ position: 'absolute', top: 5, right: 6, color: '#fff' }}>{(d.data.items || []).length}</T> : null}
               </Press>
             ))}
-          </ScrollView>
+          </RowScroll>
         </View>
       ) : null}
       {perm?.granted ? (

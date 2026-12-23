@@ -2,21 +2,42 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Cover, GlassIcon, Press, T } from '../components/ui';
-import { api } from '../lib/api';
+import { Cover, GlassIcon, Icon, Press, T } from '../components/ui';
+import { useTrackMenu } from '../components/TrackMenu';
+import { arrive, reflow } from '../lib/motion';
+import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+
+type Place = { id: number; listeners: number; was?: number | null; best?: number; days?: number };
+
+/** Up, down, new or the same since the day before. */
+function Move({ was, now }: { was?: number | null; now: number }) {
+  const { t, colors } = useSettings();
+  if (was === undefined) return null;
+  if (was === null) return <T weight="bold" size={9} style={{ color: '#3d8bff' }}>{t('chartNew')}</T>;
+  if (was === now) return <View style={{ width: 8, height: 2, borderRadius: 1, marginVertical: 5, backgroundColor: colors.faint }} />;
+  const up = was > now;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Icon name={up ? 'caret-up' : 'caret-down'} size={10} color={up ? '#1db954' : '#e5484d'} />
+      <T size={10} style={{ color: up ? '#1db954' : '#e5484d' }}>{Math.abs(was - now)}</T>
+    </View>
+  );
+}
 
 export default function Top() {
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const player = usePlayer();
   const insets = useSafeAreaInsets();
-  const [rows, setRows] = useState<{ id: number; listeners: number }[] | null>(null);
-  useEffect(() => { api<{ tracks: { id: number; listeners: number }[] }>('/api/app/charts/top').then((r) => setRows(r.tracks || [])).catch(() => setRows([])); }, []);
-  const list = useMemo(() => (rows || []).map((x) => ({ track: catalog.byId(x.id), listeners: x.listeners })).filter((x): x is { track: Track; listeners: number } => Boolean(x.track)).slice(0, 50), [rows, catalog.tracks]);
+  const menu = useTrackMenu();
+  const [rows, setRows] = useState<Place[] | null>(peek<{ tracks: Place[] }>('/api/app/charts/top')?.tracks || null);
+  useEffect(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setRows(r.tracks || [])).catch(() => setRows((r) => r || [])); }, []);
+  const list = useMemo(() => (rows || []).map((x) => ({ ...x, track: catalog.byId(x.id) })).filter((x): x is Place & { track: Track } => Boolean(x.track)).slice(0, 50), [rows, catalog.tracks]);
   const tracks = list.map((x) => x.track);
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
@@ -33,16 +54,21 @@ export default function Top() {
           </Press>
         ) : null}
         {rows === null ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted size={14}>{t('top50Empty')}</T> : null}
-        {list.map(({ track, listeners }, i) => (
-          <Press key={track.id} onPress={() => player.playList(tracks, track.id)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-            <T weight="bold" size={16} style={{ width: 28, textAlign: 'center', color: i < 3 ? colors.text : colors.muted }}>{i + 1}</T>
+        {list.map(({ track, listeners, was, best, days }, i) => (
+          <Animated.View key={track.id} entering={arrive(i, 12)} layout={reflow}>
+          <Press onPress={() => player.playList(tracks, track.id)} onLongPress={() => menu.open(track)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+            <View style={{ width: 30, alignItems: 'center', gap: 1 }}>
+              <T weight="bold" size={i < 3 ? 20 : 16} style={{ textAlign: 'center', color: i < 3 ? colors.text : colors.muted }}>{i + 1}</T>
+              <Move was={was} now={i + 1} />
+            </View>
             <Cover uri={track.cover} ratio={track.coverRatio} size={50} radius={4} />
             <View style={{ flex: 1, gap: 2 }}>
               <T weight="medium" size={15} numberOfLines={1} style={{ color: player.current?.id === track.id ? colors.text : undefined }}>{track.title}</T>
-              <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}</T>
+              <T muted size={13} numberOfLines={1}>{catalog.artistOf(track).name}{days && days > 6 && best ? ' · ' + t('chartBest', { n: best }) : ''}</T>
             </View>
             {listeners > 0 ? <T muted size={12}>{listeners}</T> : null}
           </Press>
+          </Animated.View>
         ))}
       </ScrollView>
     </View>

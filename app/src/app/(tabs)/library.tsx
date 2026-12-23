@@ -1,5 +1,6 @@
 // Library (like SoundCloud): a list of places (likes, playlists, albums, following, stations,
 // insights, uploads, downloads, listen later), then Recently played, Listening history and Import.
+import { RowScroll } from '../../components/WaveSheets';
 import { wavesOn } from '../../components/TabBar';
 import { router } from 'expo-router';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -72,7 +73,7 @@ export default function Library() {
           <View style={[row, { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 10 }]}>
             <T weight="bold" size={22}>{t('recentlyPlayed')}</T>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
+          <RowScroll contentContainerStyle={[row, { gap: 12, paddingHorizontal: 16 }]}>
             {recent.map((r) => r.kind === 'track' ? (
               <Press key={'t' + r.x!.id} onPress={() => { const x = r.x as Track; player.playList([x], x.id); }} scaleTo={0.96} style={{ width: 150, gap: 6 }}>
                 <Cover uri={(r.x as Track).cover} size={150} radius={4} />
@@ -85,7 +86,7 @@ export default function Library() {
                 <T weight="bold" size={14} numberOfLines={1}>{(r.x as any).name}</T>
               </Press>
             ))}
-          </ScrollView>
+          </RowScroll>
         </View>
       ) : null}
 
