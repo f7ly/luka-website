@@ -9,7 +9,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
-import Animated, { FadeInDown, FadeInUp, ZoomIn, ZoomOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, ZoomIn, ZoomOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
@@ -22,10 +22,10 @@ import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
 import { oneWave, type Wave } from '../lib/waves';
 import { liveOn, onLive, subscribeLive } from '../lib/live';
-import { chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
+import { activeLine, chatNow, inboxNow, loadInbox, refreshUnread, setChat, setInbox, withWaiting, type Conversation, type Msg, type StoryRef } from '../lib/social';
 import { handStories, oneStory, storiesOf } from '../lib/stories';
-import { MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
-import { SongPicker, WaveLink } from '../components/ChatParts';
+import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
+import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
 import { put } from '../lib/waveUpload';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
@@ -60,17 +60,32 @@ export default function Chat() {
   // A long press on a message: emoji, answer, copy, take back. Answering shows the message over the box.
   const [holding, setHolding] = useState<Msg | null>(null);
   const [answering, setAnswering] = useState<Msg | null>(null);
+  const [editing, setEditing] = useState<Msg | null>(null);
+  const [passing, setPassing] = useState<Msg | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
   const [lit, setLit] = useState(0);
   const box = useRef<any>(null); const spots = useRef(new Map<number, number>());
   const bodyMenu = (m: Msg) => { if (m.id < 0) return; if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); };
-  const answer = (m: Msg) => { if (m.id < 0) return; setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
+  const answer = (m: Msg) => { if (m.id < 0) return; stopEditing(); setAnswering(m); setTimeout(() => box.current?.focus(), 60); };
   const goTo = (id: number) => { const y = spots.current.get(id); if (y === undefined) return; scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); setLit(id); setTimeout(() => setLit(0), 1400); };
   const react = (m: Msg, emoji: string) => {
     if (m.id < 0) return;
     const had = m.reactions?.find((r) => r.mine)?.emoji; const off = had === emoji;
     update({ ...convoRef.current, messages: convoRef.current.messages.map((x) => (x.id === m.id ? { ...x, reactions: [...(x.reactions || []).filter((r) => !r.mine), ...(off ? [] : [{ emoji, mine: true }])] } : x)) });
     api(`/api/app/s/message/${m.id}/react`, { method: off ? 'DELETE' : 'POST', ...(off ? {} : { body: { emoji } }), token: account.token }).catch(() => load());
+  };
+  // Changing what was said: the words go back in the box; sending puts them in place.
+  const before = useRef('');
+  const edit = (m: Msg) => { before.current = draft; setAnswering(null); setEditing(m); setDraft(m.body); setTimeout(() => box.current?.focus(), 60); };
+  const stopEditing = () => { if (editing) { setEditing(null); setDraft(before.current); before.current = ''; } };
+  const change = (m: Msg, body: string) => {
+    if (body === m.body) return;
+    update({ ...convoRef.current, messages: convoRef.current.messages.map((x) => (x.id === m.id ? { ...x, body, edited: true } : x)) });
+    api(`/api/app/s/message/${m.id}`, { method: 'PATCH', body: { body }, token: account.token }).then(() => loadInbox()).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); });
+  };
+  const hide = (m: Msg) => {
+    update({ ...convoRef.current, messages: convoRef.current.messages.filter((x) => x.id !== m.id) });
+    api(`/api/app/s/message/${m.id}/hide`, { method: 'POST', token: account.token }).then(() => loadInbox()).catch(() => load());
   };
   const takeBack = (m: Msg) => {
     update({ ...convoRef.current, messages: convoRef.current.messages.filter((x) => x.id !== m.id) });
@@ -113,6 +128,7 @@ export default function Chat() {
 
   const send = async (text?: string) => {
     const body = (text ?? draft).trim();
+    if (text === undefined && editing) { const m = editing; if (!body) return; stopEditing(); change(m, body); return; }
     if (!body && !attach) return;
     if (text === undefined) setDraft('');
     const trackId = text === undefined ? attach : null;
@@ -237,7 +253,7 @@ export default function Chat() {
           return (
             <Fragment key={m.id < 0 ? 'w' + (m.media ? m.id : m.body) + i : m.id}>
             {newDay ? <T muted size={12} weight="medium" style={{ alignSelf: 'center', marginTop: i ? 14 : 2, marginBottom: 4 }}>{dayOf(m.at)}</T> : null}
-            <Animated.View entering={just ? (m.mine ? FadeInDown : FadeInUp).springify().damping(18).stiffness(240) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); if (foundAt === String(m.id)) scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); }}
+            <Animated.View entering={just && (m.id < 0 || !m.mine) ? FadeIn.duration(110) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); if (foundAt === String(m.id)) scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); }}
               style={{ transform: [{ scale: lit === m.id ? 1.04 : 1 }], alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 4, opacity: m.id < 0 && m.media ? 0.55 : 1, marginTop: joined && !prev?.reactions?.length ? -5 : 0, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.story ? <StoryAbout s={m.story} mine={m.mine} emoji={bigEmoji ? m.body : ''} /> : null}
               <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
@@ -261,6 +277,7 @@ export default function Chat() {
               </View>
               )}
               </SwipeToReply>
+              {m.edited ? <T muted size={11}>{t('editedWord')}</T> : null}
               {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
               {last && m.mine && convo.seenAt ? <T muted size={11} style={{ alignSelf: 'flex-end' }}>{t('seen')}</T> : null}
             </Animated.View>
@@ -273,10 +290,13 @@ export default function Chat() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <Press onPress={() => person && (person.artistId ? router.push({ pathname: '/artist', params: { id: String(person.artistId) } }) : router.push({ pathname: '/person', params: { id: String(person.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
           <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={36} />
-          <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, flexShrink: 1 }}>
-            <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
-            {person?.verified ? <VerifiedBadge size={14} owner={person.owner} /> : null}
-            <Streak s={convo.streak} name={person?.name || ''} size={15} />
+          <View style={{ flexShrink: 1 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
+              <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
+              {person?.verified ? <VerifiedBadge size={14} owner={person.owner} /> : null}
+              <Streak s={convo.streak} name={person?.name || ''} size={15} />
+            </View>
+            {typing && !shut ? <T weight="bold" size={12} style={{ color: '#30a14e', textAlign: rtl ? 'right' : 'left' }}>{t('typingWord')}</T> : activeLine(convo.active, t) ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>{convo.active?.now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30d158' }} /> : null}<T muted size={12}>{activeLine(convo.active, t)}</T></View> : null}
           </View>
         </Press>
         <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('reportChat')} />
@@ -334,8 +354,9 @@ export default function Chat() {
         ) : (
           <>
             {attach ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{song(attach)}</View><Press onPress={() => setAttach(null)} hitSlop={8}><Icon name="close" size={20} /></Press></View> : null}
+            {editing ? <EditingBar body={editing.body} onCancel={stopEditing} /> : null}
             {answering ? (
-              <Animated.View entering={FadeInDown.duration(180)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
+              <Animated.View entering={FadeIn.duration(110)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 6 }}>
                 <Icon name="arrow-undo" size={17} color={colors.muted} />
                 <View style={{ flex: 1 }}><Quote to={{ id: answering.id, mine: answering.mine, gone: false, body: answering.body, trackId: answering.trackId, media: answering.media?.kind || '' }} /></View>
                 <Press onPress={() => setAnswering(null)} hitSlop={10}><Icon name="close" size={20} color={colors.muted} /></Press>
@@ -346,7 +367,7 @@ export default function Chat() {
               <GlassIcon icon="add" size={42} iconSize={22} onPress={() => setAdding(true)} label={t('shareSong')} />
               <TextInput ref={box} value={draft} onChangeText={onDraft} placeholder={t('writeMessage')} placeholderTextColor={colors.faint} multiline maxLength={1000}
                 style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-              {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name="arrow-up-circle" size={40} /></Press> : <GlassIcon icon="mic-outline" size={42} iconSize={21} onPress={startTalking} label={t('voiceNoteWord')} />}
+              {draft.trim() || attach ? <Press onPress={() => send()} hitSlop={8} accessibilityLabel={t('sendWord')}><Icon name={editing ? 'checkmark-circle' : 'arrow-up-circle'} size={40} /></Press> : <GlassIcon icon="mic-outline" size={42} iconSize={21} onPress={startTalking} label={t('voiceNoteWord')} />}
             </View>}
           </>
         )}
@@ -356,11 +377,8 @@ export default function Chat() {
         { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
-      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
-        { icon: 'arrow-undo-outline', label: t('reply'), onPress: () => answer(holding) },
-        ...(holding.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(holding.body).catch(() => {}); toast(t('copied')); } }] : []),
-        ...(holding.mine ? [{ icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: () => takeBack(holding) }] : []),
-      ] : []} />
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }) : []} />
+      <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
       <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => {

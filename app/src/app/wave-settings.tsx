@@ -14,7 +14,7 @@ import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
+type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
 type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
@@ -159,7 +159,7 @@ export default function WaveSettings() {
         case 'reuse': return <>{radios('duets', t('whoCanDuet'), who)}{group('', row('', tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'), () => open('manage-reuse')))}</>;
         case 'messages': return <>
           {radios('messages', t('whoCanMessage'), messageWho)}
-          {group(tr('Message preferences', 'تفضيلات الرسائل'), toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v })))}
+          {group(tr('Message preferences', 'تفضيلات الرسائل'), <>{toggleRow(tr('Activity status', 'حالة النشاط'), tr('People you write to can see when you’re active, and you can see them. Only when both of you have it on.', 'اللي تراسلهم يشوفون متى تكون نشط وأنت تشوفهم، بس إذا الاثنين مفعّلينها.'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
           {group(tr('Safety tools', 'أدوات الأمان'), toggleRow(tr('Safe mode', 'الوضع الآمن'), tr('Links from people you don\'t follow stay covered until you tap them.', 'الروابط من ناس ما تتابعهم تبقى مخفية لين تضغط عليها.'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
           {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}</>)}
         </>;

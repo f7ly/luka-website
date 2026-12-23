@@ -16,7 +16,8 @@ import { StoryRing, StoryTray } from '../components/StoryTray';
 import { GroupFace } from '../components/GroupFace';
 import { groupNote, groupTitle, loadGroups, useGroups, type GroupRow } from '../lib/groups';
 import { useSettings } from '../lib/settings';
-import { ago, loadInbox, refreshUnread, searchChats, useInbox, warmChat } from '../lib/social';
+import { activeLine, ago, loadInbox, refreshUnread, searchChats, setInbox, useInbox, useWriting, warmChat, type Thread } from '../lib/social';
+import { MenuSheet, toast } from '../components/WaveSheets';
 import { arrive, reflow } from '../lib/motion';
 import Animated from 'react-native-reanimated';
 
@@ -65,13 +66,22 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   const account = useAccount();
   const groups = useGroups();
   const { system } = useBadge();
+  const writing = useWriting();
+  const typingLine = (words: string) => <T weight="bold" size={13} numberOfLines={1} style={{ color: '#30a14e', textAlign: rtl ? 'right' : 'left' }}>{words}</T>;
   const [q, setQ] = useState('');
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [menu, setMenu] = useState(false);
+  // Held down: what can be done with a chat without opening it.
+  const [held, setHeld] = useState<Thread | null>(null);
+  const mark = (x: Thread, what: 'pin' | 'mute' | 'unread' | 'archive', on: boolean) => {
+    const list = threads || [];
+    setInbox(what === 'archive' ? list.filter((y) => y !== x) : list.map((y) => (y === x ? { ...y, ...(what === 'pin' ? { pinned: on } : what === 'mute' ? { muted: on } : { flagged: on, ...(on ? {} : { unread: 0 }) }) } : y)));
+    api(`/api/app/s/messages/${x.person.id}/${what}`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { refreshUnread(); loadInbox(); }).catch((e: any) => { toast(e?.message || t('somethingWrong')); loadInbox(); });
+  };
   useFocusEffect(useCallback(() => { loadInbox().then(refreshUnread); loadGroups(account.token); }, [account.token]));
   const needle = q.trim().toLowerCase();
   const shown = (threads || [])
-    .filter((x) => !onlyUnread || x.unread > 0)
+    .filter((x) => !onlyUnread || x.unread > 0 || x.flagged)
     .filter((x) => !needle || (x.person.name + ' ' + x.person.username + ' ' + x.body).toLowerCase().includes(needle));
   // Groups sit among the chats, by time (pinned chats stay on top).
   const crews = (groups || []).filter((g) => (!onlyUnread || g.unread > 0) && (!needle || (g.name + ' ' + g.names.join(' ') + ' ' + (g.last?.body || '')).toLowerCase().includes(needle)));
@@ -86,6 +96,8 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
       {system.unread ? <View style={{ width: 10, height: 10, borderRadius: 5, marginHorizontal: 6, backgroundColor: '#fe2c55' }} /> : null}
     </Press>
   ) : null;
+  // Nothing new in it: here now or a while ago, else whether yours was seen (like TikTok's list).
+  const statusOf = (x: Thread) => (x.unread ? '' : activeLine(x.active, t, 1) || (x.mine ? (x.seen ? t('seen') : t('sentAgo', { ago: ago(x.at) })) : ''));
   const said = (g: GroupRow) => { const l = g.last; if (!l) return ''; const by = l.mine ? t('youWord') : l.by; if (l.note) return groupNote(t, l.note, l.mine, l.by, l.body); return (rtl ? '\u200f' : '') + by + ': ' + (l.media ? (l.media === 'photo' ? '📷' : '🎤') : /\/wave\?id=\d+\s*$/.test(l.body) ? '🎬' : l.body || '🎵'); };
   // The chats most likely to be opened are fetched ahead, so each opens full (and can be searched).
   useEffect(() => { const id = setTimeout(() => (threads || []).slice(0, 8).forEach((x) => warmChat(x.person.id)), 600); return () => clearTimeout(id); }, [Boolean(threads)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -139,17 +151,17 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
             <GroupFace faces={g.faces} size={52} />
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{groupTitle(g)}</T><Icon name="people" size={13} color={colors.muted} />{g.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}</View>
-              <T muted={!g.unread} weight={g.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{said(g)} · {ago(g.at)}</T>
+              {writing.has('g' + g.id) ? typingLine(t('someoneTyping', { name: writing.get('g' + g.id) || '' })) : <T muted={!g.unread} weight={g.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{said(g)} · {ago(g.at)}</T>}
             </View>
             {g.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{g.unread > 29 ? '29+' : g.unread}</T></View> : null}
           </Press>
           </Animated.View>
         ) : (
           <Animated.View key={x.person.id} entering={arrive(i)} layout={reflow}>
-          <Press onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+          <Press onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} onLongPress={() => setHeld(x)} delayLongPress={320} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
             {ringOf(x.person.id) ? (
               <Press onPress={() => router.push({ pathname: '/story', params: { key: ringOf(x.person.id)!.key } })} accessibilityLabel={t('yourStory') + ' ' + x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={56} fresh={!ringOf(x.person.id)!.allSeen} close={ringOf(x.person.id)!.closeFriends} /></Press>
-            ) : <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={waves ? 56 : 52} />}
+            ) : <View><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={waves ? 56 : 52} />{x.active?.now ? <View style={{ position: 'absolute', right: 1, bottom: 1, width: 15, height: 15, borderRadius: 8, backgroundColor: '#30d158', borderWidth: 2.5, borderColor: colors.bg }} /> : null}</View>}
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.person.name}</T>
@@ -158,10 +170,10 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
                 {x.pinned ? <Icon name="pin" size={12} color={colors.muted} /> : null}
                 {x.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}
               </View>
-              <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</T>
+              {writing.has('p' + x.person.id) ? typingLine(t('typingWord')) : <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{statusOf(x) || <>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</>}</T>}
             </View>
-            {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{x.unread}</T></View> : null}
-            {waves && !x.unread ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={10} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null}
+            {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{x.unread}</T></View> : x.flagged ? <View style={{ width: 11, height: 11, borderRadius: 6, marginHorizontal: 5, backgroundColor: waves ? '#fe2c55' : colors.text }} /> : null}
+            {waves && !x.unread && !x.flagged ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={10} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null}
           </Press>
           </Animated.View>
         )])}
@@ -180,6 +192,12 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
           );
         })}
       </ScrollView>
+      <MenuSheet open={Boolean(held)} onClose={() => setHeld(null)} title={held?.person.name} items={held ? [
+        held.unread || held.flagged ? { icon: 'mail-open-outline', label: t('markRead'), onPress: () => mark(held, 'unread', false) } : { icon: 'mail-unread-outline', label: t('markUnread'), onPress: () => mark(held, 'unread', true) },
+        { icon: held.pinned ? 'pin' : 'pin-outline', label: t(held.pinned ? 'unpinChat' : 'pinChat'), onPress: () => mark(held, 'pin', !held.pinned) },
+        { icon: held.muted ? 'notifications-outline' : 'notifications-off-outline', label: t(held.muted ? 'unmuteChat' : 'muteChat'), onPress: () => mark(held, 'mute', !held.muted) },
+        { icon: 'archive-outline', label: t('archiveChat'), onPress: () => mark(held, 'archive', true) },
+      ] : []} />
     </View>
   );
 }

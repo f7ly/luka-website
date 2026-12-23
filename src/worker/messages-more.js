@@ -1,3 +1,4 @@
+import { actOn, markHere } from './message-actions.js';
 // More of messages: photos and voice notes, replies, reactions, taking a message back, pinned and muted chats.
 export const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*$/u;
 
@@ -36,14 +37,16 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     return reply({ url: base + (String(out.url).startsWith('/') ? '' : '/') + out.url, path: file });
   }
 
-  const oneX = path.match(/^\/api\/app\/s\/message\/(\d+)(\/react)?$/);
+  const oneX = path.match(/^\/api\/app\/s\/message\/(\d+)(\/react|\/hide)?$/);
   if (oneX) {
     const id = Number(oneX[1]);
-    const m = ((await db.select('app_messages', 'select=id,from_id,to_id,media,gone_at&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    const m = ((await db.select('app_messages', 'select=id,from_id,to_id,body,track_id,media,story_note,gone_at,created_at,first_body&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     const inIt = m && (Number(m.from_id) === me || Number(m.to_id) === me);
     if (!inIt || m.gone_at) return fail('This message is gone.', 404);
     const other = Number(m.from_id) === me ? Number(m.to_id) : Number(m.from_id);
     const ring = () => { tellLive(env, ctx, other, { t: 'message', from: me }); tellLive(env, ctx, me, { t: 'message', from: me, to: other }); };
+    const acts = { '/hide': 'hide', '': method === 'PATCH' ? 'edit' : '' }[oneX[2] || ''];
+    if (acts) return actOn({ kind: 'chat', act: acts, m, me, data: method === 'PATCH' ? await body(request) : {}, db, reply, fail, text: (v, n) => String(v ?? '').trim().slice(0, n), ring });
     if (oneX[2]) {
       if (method === 'DELETE') { await db.remove('app_message_reactions', 'message_id=eq.' + id + '&account_id=eq.' + me, { returning: false }); ring(); return reply({ ok: true }); }
       if (method !== 'POST') return fail('Not found.', 404);
@@ -67,13 +70,18 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
     }
   }
 
+  // Here now: once a minute while the app is on screen.
+  if (path === '/api/app/s/here' && method === 'POST') { await markHere(db, me).catch(() => {}); return reply({ ok: true }); }
+
   // Pinned to the top of your list, or quiet (no alerts from this chat). Only you know.
-  const markX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(pin|mute)$/);
+  const markX = path.match(/^\/api\/app\/s\/messages\/(\d+)\/(pin|mute|unread)$/);
   if (markX && (method === 'POST' || method === 'DELETE')) {
     const other = Number(markX[1]); const on = method === 'POST';
     if (!other || other === me) return fail('Pick someone else.');
     if (markX[2] === 'pin' && on && (await db.count('app_message_marks', 'select=other_id&listener_id=eq.' + me + '&pinned_at=not.is.null').catch(() => 0)) >= 5) return fail('You can pin up to 5 chats.');
-    await db.upsert('app_message_marks', [{ listener_id: me, other_id: other, ...(markX[2] === 'pin' ? { pinned_at: on ? new Date().toISOString() : null } : { muted: on }) }], { onConflict: 'listener_id,other_id', returning: false });
+    await db.upsert('app_message_marks', [{ listener_id: me, other_id: other, ...(markX[2] === 'pin' ? { pinned_at: on ? new Date().toISOString() : null } : markX[2] === 'unread' ? { unread: on } : { muted: on }) }], { onConflict: 'listener_id,other_id', returning: false });
+    // Marked as read from the list, without opening it (they aren't shown "Seen" for that).
+    if (markX[2] === 'unread' && !on) { await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }); tellLive(env, ctx, me, { t: 'read', with: other }); }
     return reply({ ok: true });
   }
   return null;

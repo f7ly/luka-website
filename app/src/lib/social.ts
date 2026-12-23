@@ -35,9 +35,41 @@ const check = () => {
 };
 setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
 onLive((note) => { if (note.t === 'message' || note.t === 'read' || note.t === 'group') { check(); loadInbox(); } });
-export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); };
+export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); here(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);
+
+// Who is writing to you right now, for the Inbox: 'p7' a person, 'g3' a group (with the name of who writes).
+// Told every 3 seconds while they write; it goes by itself after 4.5, or when what they wrote arrives.
+let writing = new Map<string, string>();
+const writingOff = new Map<string, ReturnType<typeof setTimeout>>();
+const writingHeard = new Set<() => void>();
+const setWriting = (key: string, name: string | null) => {
+  const off = writingOff.get(key); if (off) clearTimeout(off);
+  writingOff.delete(key);
+  if (name !== null) writingOff.set(key, setTimeout(() => setWriting(key, null), 4500));
+  if (name === null ? !writing.has(key) : writing.get(key) === name) return;
+  writing = new Map(writing); if (name === null) writing.delete(key); else writing.set(key, name);
+  writingHeard.forEach((f) => f());
+};
+onLive((n) => {
+  if (n.t === 'typing' && n.from) setWriting('p' + n.from, '');
+  else if (n.t === 'group-typing' && n.id) setWriting('g' + n.id, n.name || '');
+  else if (n.t === 'message' && n.from) setWriting('p' + n.from, null);
+  else if (n.t === 'group' && n.id) setWriting('g' + n.id, null);
+});
+export const useWriting = () => useSyncExternalStore((f) => { writingHeard.add(f); return () => { writingHeard.delete(f); }; }, () => writing, () => writing);
+
+// Here: told once a minute while the app is on screen, so friends see "Active now".
+const here = () => { if (token && AppState.currentState === 'active') api('/api/app/s/here', { method: 'POST', token }).catch(() => {}); };
+setInterval(here, 60000);
+AppState.addEventListener('change', (state) => { if (state === 'active') here(); });
+/** "Active now", "Active 19m ago"; nothing past `within` hours. */
+export function activeLine(a: Active | null | undefined, t: (k: any, v?: any) => string, within = 24) {
+  if (!a) return '';
+  if (a.now) return t('activeNow');
+  return Date.now() - Date.parse(a.at) < within * 36e5 ? t('activeAgo', { ago: ago(a.at) }) : '';
+}
 
 /** "2m", "3h", "5d", "2mo", "1y" (like SoundCloud). */
 export function ago(at: string) {
@@ -55,14 +87,16 @@ export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/
 // Messages kept in memory: the list and each conversation show at once, then refresh behind.
 /** Days in a row you both wrote; whether today counts already, and whether you wrote today. */
 export type StreakNow = { days: number; today: boolean; mineToday: boolean };
-export type Thread = { streak?: StreakNow | null; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
+/** Someone here now, or when they were last here (only when both of you show it). */
+export type Active = { now: boolean; at: string };
+export type Thread = { streak?: StreakNow | null; active?: Active; /** Your last message was read. */ seen?: boolean; /** Marked as unread by you. */ flagged?: boolean; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
 export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
-export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
+export type Msg = { /** Its words were changed after it was sent. */ edited?: boolean; id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
   media?: { kind: 'photo' | 'voice'; url: string; w: number; h: number; seconds: number } | null;
   /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
   reactions?: { emoji: string; mine: boolean }[] };
-export type Conversation = { streak?: StreakNow | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
+export type Conversation = { streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
 let inbox: Thread[] | null = null;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();

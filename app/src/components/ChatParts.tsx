@@ -2,12 +2,16 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
+import { loadInbox, type Msg } from '../lib/social';
 import { oneWave, type Wave } from '../lib/waves';
+import { SendToPeople } from './SendToPeople';
+import { toast } from './WaveSheets';
 import { Avatar, Cover, Icon, Press, T } from './ui';
 
 /** Pick a song to share in the conversation (search the catalog). */
@@ -67,5 +71,42 @@ export function WaveLink({ id }: { id: number }) {
         </View>
       ) : null}
     </Press>
+  );
+}
+
+/** Sending a message on to other people: tick them, send. */
+export function ForwardSheet({ message, group, onClose }: { message: Msg | null; /** It comes from a group. */ group?: boolean; onClose: () => void }) {
+  const { t, colors, rtl } = useSettings();
+  const { token } = useAccount();
+  const insets = useSafeAreaInsets();
+  const [to, setTo] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (message) { setTo([]); setBusy(false); } }, [message?.id]);
+  const send = async () => {
+    if (!message || !to.length || busy) return;
+    setBusy(true);
+    const body = message.media ? { forward: message.id, forward_group: Boolean(group) } : { body: message.body, track_id: message.trackId };
+    const out = await Promise.allSettled(to.map((id) => api(`/api/app/s/messages/${id}`, { method: 'POST', body, token })));
+    const bad = out.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    onClose(); loadInbox();
+    toast(bad.length ? (bad.length === to.length ? bad[0].reason?.message || t('somethingWrong') : t('sentToSome', { n: to.length - bad.length })) : t('sentWord'));
+  };
+  return (
+    <Modal visible={Boolean(message)} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1 }} onPress={onClose} />
+      <View style={{ height: '72%', borderTopLeftRadius: 18, borderTopRightRadius: 18, backgroundColor: colors.bg, paddingTop: 14, paddingBottom: insets.bottom + 10, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 18 }}>
+        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8 }}>
+          <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ width: 60, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="close" size={24} /></Press>
+          <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('forwardTo')}</T>
+          <View style={{ width: 60 }} />
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}>
+          <SendToPeople chosen={to} onToggle={(p) => setTo((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : l.length < 10 ? [...l, p.id] : l))} />
+        </ScrollView>
+        <Press onPress={send} disabled={!to.length || busy} style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: to.length ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+          {busy ? <ActivityIndicator color={colors.bg} /> : <T weight="bold" size={15} style={{ color: to.length ? colors.bg : colors.muted }}>{t('sendWord')}{to.length > 1 ? ` (${to.length})` : ''}</T>}
+        </Press>
+      </View>
+    </Modal>
   );
 }
