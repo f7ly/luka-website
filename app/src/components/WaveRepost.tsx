@@ -1,13 +1,13 @@
-// "Repost to followers", over the name: it comes up by itself on some waves (after a few seconds) and
-// right after a like. Tapped, the wave is reposted and the pill turns into your picture with "Say
-// something": the pill takes a few words, the picture opens who reposted it.
+// "Repost to followers", over the name: it comes up by itself on some waves (after a few seconds) and right after a
+// like. Then your note with it, and everyone who reposted.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import Animated, { Easing, FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
@@ -17,18 +17,13 @@ import { Avatar, Icon, Press, T } from './ui';
 const EMOJI = ['😂', '😍', '🔥', '👏', '😮', '🥹', '💯', '🤍'];
 type Row = { person: { id: number; name: string; username: string; avatar: string; verified?: boolean }; at: string; note: string; mine: boolean; following: boolean; likes: number; liked: boolean };
 type List = { total: number; following: number; items: Row[] };
-// Reposted from here since the app opened: the pill stays "Say something" on those.
-const doneHere = new Map<number, string>();
 
-const useMe = () => { const { listener, asArtist } = useAccount(); const a = asArtist && listener?.artist ? listener.artist : listener; return { name: a?.name || '', avatar: (a as any)?.avatar || '' }; };
+export const useMe = () => { const { listener, asArtist } = useAccount(); const a = asArtist && listener?.artist ? inWaves(listener.artist) : listener; return { name: a?.name || '', avatar: (a as any)?.avatar || '' }; };
 
-export function RepostNudge({ wave, active }: { wave: Wave; active: boolean }) {
+export function RepostNudge({ wave, active, onRepost }: { wave: Wave; active: boolean; onRepost: () => void }) {
   const { token } = useAccount();
   const { t, rtl } = useSettings();
-  const me = useMe();
   const [up, setUp] = useState(false);
-  const [note, setNote] = useState(false);
-  const [list, setList] = useState(false);
   const told = useRef(false);
   const can = Boolean(token) && !wave.mine && (!wave.visibility || wave.visibility === 'everyone');
   const offer = () => { setUp(true); if (!told.current) { told.current = true; api(`/api/app/w/waves/${wave.id}/repost-offer`, { method: 'POST', token, body: {} }).catch(() => {}); } };
@@ -43,67 +38,53 @@ export function RepostNudge({ wave, active }: { wave: Wave; active: boolean }) {
   const liked = useRef(wave.liked);
   useEffect(() => { const now = wave.liked && !liked.current; liked.current = wave.liked; if (now && active && can && !wave.reposted) { const id = setTimeout(offer, 350); return () => clearTimeout(id); } }, [wave.liked]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!can) return null;
-  const said = doneHere.get(wave.id);
-  const mine = wave.reposted && said !== undefined;
-  const repost = () => {
-    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    doneHere.set(wave.id, '');
-    patchWave(wave.id, { reposted: true });
-    toggle(wave.id, 'repost', true, token);
-    api(`/api/app/w/waves/${wave.id}/repost-offer`, { method: 'POST', token, body: { took: true } }).catch(() => {});
-  };
+  const took = () => { if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); onRepost(); api(`/api/app/w/waves/${wave.id}/repost-offer`, { method: 'POST', token, body: { took: true } }).catch(() => {}); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  return (
-    <>
-      {mine ? (
-        <Animated.View key="mine" entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', flexDirection: dir, alignItems: 'center', gap: 5, marginBottom: 4, maxWidth: '100%' }}>
-          <Press onPress={() => setList(true)} hitSlop={6} accessibilityLabel={t('reposts')}><Avatar name={me.name} uri={me.avatar || undefined} size={26} /></Press>
-          <Press onPress={() => setNote(true)} scaleTo={0.96} style={{ flexDirection: dir, alignItems: 'center', gap: 5, height: 26, borderRadius: 13, [rtl ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: 4, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.92)', flexShrink: 1 }}>
-            {said ? null : <Icon name="pencil" size={12} color="#222" />}
-            <T weight="medium" size={13} numberOfLines={1} style={{ color: said ? '#111' : 'rgba(0,0,0,0.5)', flexShrink: 1 }}>{said || t('saySomething')}</T>
-          </Press>
-        </Animated.View>
-      ) : up && !wave.reposted ? (
-        <Animated.View key="offer" entering={ZoomIn.duration(260).easing(Easing.out(Easing.back(1.4)))} exiting={FadeOut.duration(150)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 4 }}>
-          <Press onPress={repost} scaleTo={0.95} style={{ flexDirection: dir, alignItems: 'center', gap: 5, height: 28, borderRadius: 7, paddingHorizontal: 9, backgroundColor: 'rgba(70,70,70,0.78)' }}>
-            <Icon name="repeat" size={15} color="#fff" /><T weight="bold" size={13.5} style={{ color: '#fff' }}>{t('repostToFollowers')}</T>
-          </Press>
-        </Animated.View>
-      ) : null}
-      {note ? <NoteCard wave={wave} me={me} was={said || ''} onClose={() => setNote(false)} /> : null}
-      {list ? <Reposts wave={wave} me={me} onClose={() => setList(false)} /> : null}
-    </>
-  );
+  return up && !wave.reposted ? (
+    <Animated.View key="offer" entering={ZoomIn.duration(260).easing(Easing.out(Easing.back(1.4)))} exiting={FadeOut.duration(150)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginBottom: 4 }}>
+      <Press onPress={took} scaleTo={0.95} style={{ flexDirection: dir, alignItems: 'center', gap: 5, height: 28, borderRadius: 7, paddingHorizontal: 9, backgroundColor: 'rgba(70,70,70,0.78)' }}>
+        <Icon name="repeat" size={15} color="#fff" /><T weight="bold" size={13.5} style={{ color: '#fff' }}>{t('repostToFollowers')}</T>
+      </Press>
+    </Animated.View>
+  ) : null;
 }
 
-/** A few words with your repost, in a card over the wave. */
-function NoteCard({ wave, me, was, onClose }: { wave: Wave; me: { name: string; avatar: string }; was: string; onClose: () => void }) {
+/** Your note on it, like Instagram's: your face in the middle with the words in a bubble over it, faces to tap, Save. */
+export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string; avatar: string }; onClose: () => void }) {
   const { token } = useAccount();
   const { t, rtl, font } = useSettings();
+  const insets = useSafeAreaInsets();
+  const was = wave.myNote || '';
   const [text, setText] = useState(was);
-  const [faces, setFaces] = useState(false);
-  const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const ready = Boolean(text.trim());
-  const add = () => { if (!ready) return; const note = text.trim(); doneHere.set(wave.id, note); patchWave(wave.id, { reposted: true }); api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note } }).catch(() => {}); onClose(); };
+  const save = () => {
+    const note = text.trim();
+    if (note !== was) { patchWave(wave.id, { reposted: true, myNote: note }); api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note } }).catch((e) => { patchWave(wave.id, { myNote: was }); Alert.alert(e?.message || t('somethingWrong')); }); }
+    onClose();
+  };
+  const remove = () => { patchWave(wave.id, { reposted: false, myNote: '' }); toggle(wave.id, 'repost', false, token); onClose(); };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)' }}>
         <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-        <T weight="bold" size={15} style={{ color: '#fff' }}>{t('addNoteToRepost')}</T>
-        <View style={{ width: '84%', maxWidth: 420, borderRadius: 16, backgroundColor: '#3a3a3c', padding: 12, gap: 10 }}>
-          <View style={{ flexDirection: dir, gap: 10 }}>
-            <Avatar name={me.name} uri={me.avatar || undefined} size={36} />
-            <TextInput autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('saySomethingDots')} placeholderTextColor="rgba(255,255,255,0.45)" selectionColor="#fe2c55"
-              style={{ flex: 1, minHeight: 46, maxHeight: 96, color: '#fff', fontSize: 15.5, fontFamily: font.medium, paddingTop: 7, textAlign: rtl ? 'right' : 'left' }} />
+        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ minWidth: 120, maxWidth: '74%', borderRadius: 22, backgroundColor: '#3a3a3e', paddingHorizontal: 18, paddingVertical: 11, zIndex: 2 }}>
+            <TextInput autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('addThought')} placeholderTextColor="rgba(255,255,255,0.5)" selectionColor="#fff"
+              style={{ color: '#fff', fontSize: 16, fontFamily: font.medium, paddingVertical: 0, minWidth: 90, maxHeight: 84, textAlign: 'center', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           </View>
-          {faces ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{EMOJI.map((e) => <Press key={e} onPress={() => setText((x) => (x + e).slice(0, 80))} hitSlop={4} accessibilityLabel={e}><T size={24}>{e}</T></Press>)}</View> : null}
-          <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'flex-end', gap: 16 }}>
-            <Press onPress={() => setText((x) => (x + '@').slice(0, 80))} hitSlop={8} accessibilityLabel={t('mentionWord')}><Icon name="at" size={23} color="#fff" /></Press>
-            <Press onPress={() => setFaces((x) => !x)} hitSlop={8} accessibilityLabel={t('emojiWord')}><Icon name="happy-outline" size={23} color="#fff" /></Press>
-            <Press onPress={add} disabled={!ready} scaleTo={0.95} style={{ height: 34, borderRadius: 17, paddingHorizontal: 22, justifyContent: 'center', backgroundColor: '#fe2c55', opacity: ready ? 1 : 0.45 }}><T weight="bold" size={14} style={{ color: '#fff' }}>{t('addNote')}</T></Press>
+          <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: '#3a3a3e', marginTop: -4, marginBottom: 1, transform: [{ translateX: -26 }] }} />
+          <View>
+            <Avatar name={me.name} uri={me.avatar || undefined} size={112} />
+            <View style={{ position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18, backgroundColor: '#7a3df0', alignItems: 'center', justifyContent: 'center' }}><Image source={require('../../assets/repost.png')} style={{ width: 25, height: 25 }} /></View>
           </View>
         </View>
-        <Press onPress={onClose} hitSlop={12} accessibilityLabel={t('closeWord')} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={24} color="#fff" /></Press>
+        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(12, Platform.OS === 'ios' ? 12 : insets.bottom), gap: 14 }}>
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'center', gap: 5 }}>
+            <T size={12.5} style={{ color: 'rgba(255,255,255,0.65)' }}>{t('youReposted')}</T>
+            <Press onPress={remove} hitSlop={10}><T weight="bold" size={12.5} style={{ color: '#fff' }}>{t('delete')}</T></Press>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>{EMOJI.map((e) => <Press key={e} onPress={() => setText((x) => (x + e).slice(0, 80))} hitSlop={4} accessibilityLabel={e}><T size={27}>{e}</T></Press>)}</View>
+          <Press onPress={save} scaleTo={0.97} style={{ height: 46, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#000' }}>{t('save')}</T></Press>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -129,7 +110,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
     api(`/api/app/w/waves/${wave.id}/reposts/${row.person.id}/like`, { method: on ? 'POST' : 'DELETE', token }).catch(load);
   };
   const remove = () => Alert.alert(t('deleteRepostQ'), undefined, [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: () => {
-    doneHere.delete(wave.id); patchWave(wave.id, { reposted: false }); toggle(wave.id, 'repost', false, token);
+    patchWave(wave.id, { reposted: false, myNote: '' }); toggle(wave.id, 'repost', false, token);
     setR((x) => x && { ...x, total: Math.max(0, x.total - 1), items: x.items.filter((i) => !i.mine) });
     say(t('deletedWord')); setTimeout(onClose, 900);
   } }]);
@@ -139,7 +120,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
     setText('');
     try {
       if (to && !to.mine) { await api(`/api/app/w/waves/${wave.id}/comments`, { method: 'POST', token, body: { body: ('@' + (to.person.username || to.person.name) + ' ' + v).slice(0, 500) } }); patchWave(wave.id, { comments: wave.comments + 1 }); say(t('sentWord')); }
-      else { doneHere.set(wave.id, v); patchWave(wave.id, { reposted: true }); await api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note: v } }); await load(); }
+      else { patchWave(wave.id, { reposted: true, myNote: v }); await api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note: v } }); await load(); }
     } catch (e: any) { say(e?.message || t('somethingWrong')); }
     setTo(null); input.current?.blur();
   };

@@ -1862,6 +1862,10 @@ const words = {
   onItsWayStory: ['Going up on your story', 'تنزل الحين في قصتك'],
   accountGone: ['Account not found', 'الحساب غير موجود'],
   noPostsWord: ['No posts', 'ما فيه منشورات'],
+  addThought: ['Add a thought…', 'أضف فكرة…'],
+  youReposted: ['You reposted this.', 'سويت لها ريبوست.'],
+  likesShown: ['Your face on waves you liked', 'صورتك على الموجات اللي عجبتك'],
+  likesShownHint: ['People who follow you see your picture with a heart on them.', 'اللي يتابعونك يشوفون صورتك وعليها قلب.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

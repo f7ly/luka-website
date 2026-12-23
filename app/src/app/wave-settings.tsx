@@ -14,8 +14,8 @@ import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
 
-type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
-type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'following' | 'viewers'
+type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
+type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'account-history' | 'language' | 'display';
@@ -67,7 +67,7 @@ export default function WaveSettings() {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
     private: t('privateAccount'), blocked: t('blockedAccounts'), close: tr('Close friends', 'الأصدقاء المقربين'), comments: t('commentsTitle'),
     keywords: tr('Filter keywords', 'فلترة الكلمات'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
-    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), following: tr('Following list', 'قائمة اللي تتابعهم'), viewers: tr('Viewers', 'المشاهدين'),
+    downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: tr('Following list', 'قائمة اللي تتابعهم'), viewers: tr('Viewers', 'المشاهدين'),
     manage: t('managePosts'), deleted: tr('Recently deleted', 'المحذوفة مؤخرًا'), 'manage-visibility': tr('Manage post visibility', 'مين يشوف منشوراتك'),
     'manage-comments': tr('Manage comments permission', 'التعليقات على منشوراتك'), 'manage-reuse': tr('Manage post reuse permission', 'إعادة استخدام منشوراتك'),
     account: t('account'), info: tr('Account information', 'معلومات الحساب'), security: tr('Security & permissions', 'الأمان والأذونات'),
@@ -153,6 +153,7 @@ export default function WaveSettings() {
           {group('', row('refresh-outline', t('refreshFeed'), () => setAsk(true)), t('refreshFeedHint'))}
         </>;
         case 'liked': return choices(tr('Who can see your liked waves', 'مين يشوف الموجات اللي عجبتك'), s.show_liked ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_liked: k === 'everyone' }));
+        case 'faces': return group('', toggleRow(t('likesShown'), t('likesShownHint'), s.show_likes !== false, (v) => save({ show_likes: v })));
         case 'following': return choices(tr('Who can see your following list', 'مين يشوف قائمة اللي تتابعهم'), s.show_following ? 'everyone' : 'me', [['everyone', t('everyone')], ['me', t('onlyMe')]], (k) => save({ show_following: k === 'everyone' }));
         case 'downloads': return group('', toggleRow(t('waveDownloads'), t('allowDownloadsWavesHint'), s.downloads, (v) => save({ downloads: v })));
         case 'mentions': return radios('mentions', t('whoCanMention'), who);
@@ -400,6 +401,7 @@ export default function WaveSettings() {
           {row('download', t('downloadsTitle'), () => open('downloads'), s.downloads ? t('on') : t('off'))}
           {row('people', tr('Following list', 'قائمة اللي تتابعهم'), () => open('following'), s.show_following ? t('everyone') : t('onlyMe'))}
           {row('heart', t('likedWavesTitle'), () => open('liked'), s.show_liked ? t('everyone') : t('onlyMe'))}
+          {row('happy', t('likesShown'), () => open('faces'), s.show_likes !== false ? t('on') : t('off'))}
           {row('footsteps', tr('Viewers', 'المشاهدين'), () => open('viewers'), s.viewer_history ? t('on') : t('off'))}
         </>)}
         {group(t('preferences'), <>
