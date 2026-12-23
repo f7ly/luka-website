@@ -17,7 +17,7 @@ import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
 import { tidySongFiles } from './song-files.js';
-import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -781,6 +781,9 @@ export default {
         if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
         const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
         if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
+        // app.lukahere.com/@name goes to whoever has the name now (their Waves name for an artist).
+        const appName = path.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/);
+        if (appName && ['GET', 'HEAD'].includes(request.method)) return await namePage(env, url, appName[1]);
         const appPerson = path.match(/^\/u\/(\d{1,12})\/?$/);
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
         const appInvite = path.match(/^\/(j|p)\/([A-Za-z0-9]{4,16})\/?$/);

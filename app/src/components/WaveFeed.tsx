@@ -13,7 +13,7 @@ import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { API_BASE, api, lastMade } from '../lib/api';
@@ -794,16 +794,19 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   );
 }
 
-/** In one place: the two lines (the rest of what can be done with it), and every 6 seconds the song's picture for 6. */
+/** In one place: the two lines (the rest of what can be done with it), and after 6 seconds the song's picture for 8.7, and so on. */
 function LinesOrSong({ cover, active, spinning, says, name, onLines, onSong }: { cover?: string; active: boolean; spinning: boolean; says: string; name: string; onLines: () => void; onSong: () => void }) {
   const [song, setSong] = useState(false);
   const look = useSharedValue(0);
+  // Opened the song from it: on the way back it's still there, turning.
+  const went = useRef(false);
+  useEffect(() => { if (!active && !went.current) setSong(false); }, [active, cover]);
   useEffect(() => {
-    setSong(false);
     if (!active || !cover) return;
-    const id = setInterval(() => setSong((x) => !x), 6000);
-    return () => clearInterval(id);
-  }, [active, cover]);
+    went.current = false;
+    const id = setTimeout(() => setSong(!song), song ? 8700 : 6000);
+    return () => clearTimeout(id);
+  }, [active, cover, song]);
   useEffect(() => { look.value = withTiming(song ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [song]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useAnimatedStyle(() => ({ opacity: 1 - look.value, transform: [{ scale: 1 - look.value * 0.3 }] }));
   const disc = useAnimatedStyle(() => ({ opacity: look.value, transform: [{ scale: 0.7 + look.value * 0.3 }] }));
@@ -816,7 +819,7 @@ function LinesOrSong({ cover, active, spinning, says, name, onLines, onSong }: {
         </Press>
       </Animated.View>
       {/* Holding the picture opens the lines' page too. */}
-      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={onSong} onLongPress={onLines} /></Animated.View> : null}
+      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={() => { went.current = true; onSong(); }} onLongPress={onLines} /></Animated.View> : null}
     </View>
   );
 }
@@ -826,7 +829,7 @@ function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string;
   const turn = useSharedValue(0);
   useEffect(() => {
     if (spinning) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 8000, easing: Easing.linear }), -1, false);
-    else { const at = turn.value % 360; turn.value = at; }
+    else { cancelAnimation(turn); turn.value = turn.value % 360; }
   }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (

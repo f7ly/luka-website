@@ -3,14 +3,14 @@
 // this screen with ?page=…, so the back gesture walks back through them.
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { inWaves, useAccount } from '../lib/account';
-import { api, peek } from '../lib/api';
+import { api, making, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
@@ -23,6 +23,8 @@ type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments
 type Person = { id: number; name: string; username: string; avatar: string; at?: string };
 type Tile = { id: number; kind: string; poster: string; caption: string; visibility: string; allowComments: boolean; allowReuse: boolean; at: string; removedAt?: string };
 
+// One after another, in the order they were pressed: two quick changes never land the wrong way round.
+let line: Promise<unknown> = Promise.resolve();
 export default function WaveSettings() {
   const { page } = useLocalSearchParams<{ page?: Page }>();
   const settings = useSettings();
@@ -37,18 +39,19 @@ export default function WaveSettings() {
   const [word, setWord] = useState('');
   const [switcher, setSwitcher] = useState(false);
   const [ask, setAsk] = useState(false);
+  const [isPublic, setPublic] = useState(false);
   // Read again each time the page comes back on screen, so what was changed deeper in shows here.
-  const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => setS(r.settings)).catch(() => {});
+  const read = () => api<{ settings: S }>('/api/app/w/settings', { token: account.token }).then((r) => { if (!making()) setS(r.settings); }).catch(() => {});
   useFocusEffect(useCallback(() => { read(); }, [account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (patch: Partial<S>) => {
     setS((x) => (x ? { ...x, ...patch } : x));
-    api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token }).catch(() => { toast(t('somethingWrong')); read(); });
+    line = line.then(() => api('/api/app/w/settings', { method: 'PATCH', body: patch, token: account.token })).catch(() => { toast(t('somethingWrong')); read(); });
   };
   const open = (p: Page) => router.push({ pathname: '/wave-settings', params: { page: p } });
 
   // What each page loads.
   const sources: Partial<Record<Page, string>> = {
-    blocked: '/api/app/s/blocks', close: '/api/app/w/close-friends', viewers: '/api/app/w/viewers', manage: '/api/app/w/manage',
+    blocked: '/api/app/s/blocks', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
     'manage-visibility': '/api/app/w/manage', 'manage-comments': '/api/app/w/manage', 'manage-reuse': '/api/app/w/manage',
     deleted: '/api/app/w/manage/deleted', watch: '/api/app/w/history/watch', 'comment-history': '/api/app/w/history/comments',
     'account-history': '/api/app/w/history/account', devices: '/api/app/w/history/account',
@@ -140,11 +143,13 @@ export default function WaveSettings() {
 
   if (!s) return <View style={{ flex: 1, backgroundColor: colors.bg }}>{header(page ? titles[page] : t('privacyTitle'), !page)}</View>;
 
+  // Links from before: it has a page of its own.
+  if (page === 'viewers') return <Redirect href={'/wave-viewers' as any} />;
   if (page) {
     const body = (() => {
       switch (page) {
         case 'private': return <>
-          {group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => save({ private: v })))}
+          {group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => (v ? save({ private: true }) : setPublic(true))))}
           {s.private ? group('', row('person-add-outline', t('followRequests'), () => router.push('/wave-requests'))) : null}
         </>;
         case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
@@ -249,10 +254,6 @@ export default function WaveSettings() {
             {found.length ? group(word.trim() ? t('search') : tr('Your followers', 'متابعينك'), found.map((p) => personRow(p, tick(false, p)))) : null}
           </>;
         }
-        case 'viewers': return <>
-          {group('', toggleRow(tr('Viewer history', 'سجل المشاهدين'), tr('See who viewed your profile in the past 30 days. They see you too, if they have it on.', 'تشوف مين زار بروفايلك آخر 30 يوم، وهم يشوفونك إذا كانوا مفعّلينه.'), s.viewer_history, (v) => { save({ viewer_history: v }); setTimeout(load, 400); }))}
-          {s.viewer_history ? (!data ? spinner : data.people?.length ? group('', data.people.map((p: Person) => personRow(p))) : empty(tr('No viewers yet', 'ما فيه زوار للحين'))) : null}
-        </>;
         case 'manage': return group('', <>
           {row('trash-outline', tr('Recently deleted', 'المحذوفة مؤخرًا'), () => open('deleted'))}
           {row('eye-outline', tr('Manage post visibility', 'مين يشوف منشوراتك'), () => open('manage-visibility'))}
@@ -296,8 +297,9 @@ export default function WaveSettings() {
           </>)}
         </>;
         case 'info': return group('', <>
-          {row('', t('usernameLabel'), () => router.push('/wave-edit-profile'), ((u) => (u ? '@' + u : ''))(account.listener?.artist ? inWaves(account.listener.artist).username : account.listener?.username))}
-          {row('', t('emailLabel'), () => {}, account.listener?.email || '', null)}
+          {row('', t('name'), () => router.push({ pathname: '/wave-name', params: { what: 'name' } }), (account.listener?.artist ? inWaves(account.listener.artist).name : account.listener?.name) || '')}
+          {row('', t('usernameLabel'), () => router.push({ pathname: '/wave-name', params: { what: 'username' } }), ((u) => (u ? '@' + u : ''))(account.listener?.artist ? inWaves(account.listener.artist).username : account.listener?.username))}
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 54 }}><T weight="medium" size={16} style={{ flex: 1 }}>{t('emailLabel')}</T><T muted size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{account.listener?.email || ''}</T></View>
         </>);
         case 'security': return <>
           {group(tr('Security', 'الأمان'), <>
@@ -358,6 +360,7 @@ export default function WaveSettings() {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {header(titles[page])}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
+        <MenuSheet open={isPublic} onClose={() => setPublic(false)} title={t('privateOffAsk')} items={[{ icon: 'lock-open-outline', label: t('makePublic'), onPress: () => save({ private: false }) }]} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'refresh-outline', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>
     );
@@ -403,7 +406,7 @@ export default function WaveSettings() {
           {row('people', tr('Following list', 'قائمة اللي تتابعهم'), () => open('following'), s.show_following ? t('everyone') : t('onlyMe'))}
           {row('heart', t('likedWavesTitle'), () => open('liked'), s.show_liked ? t('everyone') : t('onlyMe'))}
           {row('happy', t('likesShown'), () => open('faces'), s.show_likes !== false ? t('on') : t('off'))}
-          {row('footsteps', tr('Viewers', 'المشاهدين'), () => open('viewers'), s.viewer_history ? t('on') : t('off'))}
+          {row('footsteps', tr('Viewers', 'المشاهدين'), () => router.push('/wave-viewers' as any), s.viewer_history ? t('on') : t('off'))}
         </>)}
         {group(t('preferences'), <>
           {row('options', t('contentPrefs'), () => open('content'))}

@@ -1,142 +1,106 @@
-// Edit your Waves profile, like TikTok's: the background picture on top (Change background), your
-// picture with a camera on it (Edit photo), then rows for Name, Username and your profile link (copy),
-// and Basic info: Bio and Links. Each row opens a small editor.
+// Edit your Waves profile: the background on top (tap it to change it), your picture with a small camera on its edge, then
+// Name, Username and your link, Bio and Links (who sees what stays in Settings). Each opens a page of its own; what changes here shows on
+// the profile at once.
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
-import { inWaves, useAccount } from '../lib/account';
-import { API_BASE, api } from '../lib/api';
-import { changeBackground, changePicture } from '../lib/profilePhotos';
+import { useBackgroundMenu } from '../components/BackgroundMenu';
+import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
+import { useAccount } from '../lib/account';
+import { absolute, api, making } from '../lib/api';
+import { mineNow, myArtist, myLink, myPath, putMine, type Mine } from '../lib/myProfile';
+import { changePicture } from '../lib/profilePhotos';
 import { useSettings } from '../lib/settings';
 
-type Field = 'name' | 'username' | 'bio' | 'links' | null;
-
 export default function WaveEditProfile() {
-  const { t, colors, font, rtl } = useSettings();
+  const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const start = rtl ? 'right' as const : 'left' as const;
   const me = account.listener;
-  const asArtist = Boolean(account.asArtist && me?.artist);
   // An artist's Waves profile is its own; the artist page is changed in LuKa Studio.
-  const page = asArtist && me?.artist ? inWaves(me.artist) : null;
+  const page = myArtist(me);
   const face = page ? { name: page.name, username: page.username || '', avatar: page.avatar || '' } : { name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' };
-  const [bio, setBio] = useState('');
-  const [links, setLinks] = useState<string[]>([]);
-  const [background, setBackground] = useState('');
-  const [busy, setBusy] = useState('');
-  const [field, setField] = useState<Field>(null);
-  const [draft, setDraft] = useState('');
-  useEffect(() => {
+  const [mine, setMine] = useState<Mine | null>(() => mineNow(account));
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const read = () => {
     if (!me) return;
-    const kind = asArtist && me.artist ? `artist/${me.artist.id}` : `person/${me.id}`;
-    api<{ author: { bio?: string }; links?: string[]; background?: string }>(`/api/app/w/profile/${kind}`, { token: account.token })
-      .then((r) => { setBio(r.author.bio || ''); setLinks(r.links || []); setBackground(r.background || ''); }).catch(() => {});
-  }, [me?.id, asArtist]); // eslint-disable-line react-hooks/exhaustive-deps
+    api<Mine>(myPath(me), { token: account.token }).then((r) => { if (!making()) setMine(r); }).catch(() => {});
+  };
+  // Back from one of its pages: what was changed there is here already, then as the server has it.
+  useFocusEffect(useCallback(() => { const kept = mineNow(account); if (kept) setMine(kept); if (!making()) read(); }, [me?.id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = useBackgroundMenu({
+    has: Boolean(mine?.background), now: () => (mine?.background ? { uri: mine.background, video: mine.backgroundVideo } : null),
+    shown: (b) => { const put = (d: any) => ({ ...d, background: b?.uri || '', backgroundVideo: b?.video || '' }); setMine((d) => put(d || { author: {} })); putMine(account, put); }, after: read,
+  });
   if (!me) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
-  const changeBack = async () => {
-    const before = background;
-    setBusy('bg');
-    try { await changeBackground(account, (uri) => setBackground(uri || before)); }
-    catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-    finally { setBusy(''); }
+  const photo = async (job: () => Promise<unknown>) => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    try { await job(); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); } finally { setPhotoBusy(false); }
   };
-  const changePhoto = () => { changePicture(account).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong'))); };
-  const open = (f: Field) => {
-    if (f === 'name' || f === 'username') { router.push({ pathname: '/wave-name', params: { what: f } }); return; }
-    setField(f);
-    setDraft(f === 'bio' ? bio : f === 'links' ? links.join('\n') : '');
-  };
-  const save = async () => {
-    const value = draft.trim();
-    const f = field;
-    setField(null);
-    try {
-      // The bio of the page being edited: your artist's Waves profile in artist mode, else your own.
-      if (f === 'bio') {
-        const before = bio;
-        setBio(value);
-        try {
-          if (asArtist && me.artist) await account.setInWaves({ bio: value });
-          else await api('/api/app/s/profile', { method: 'PATCH', body: { bio: value }, token: account.token });
-        } catch (problem) { setBio(before); throw problem; }
-      }
-      if (f === 'links') {
-        const list = value.split(/\s+/).map((l) => (l && !/^https?:\/\//i.test(l) ? 'https://' + l : l)).filter(Boolean).slice(0, 5);
-        setLinks(list);
-        await api('/api/app/w/settings', { method: 'PATCH', body: { links: list }, token: account.token });
-      }
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
-  };
-  const link = asArtist && me.artist ? `${API_BASE.replace(/^https?:\/\//, '')}/a/${me.artist.id}` : `${API_BASE.replace(/^https?:\/\//, '')}/u/${me.id}`;
-  const row = (label: string, value: string, onPress: () => void, placeholder = '') => (
-    <Press onPress={onPress} style={{ flexDirection: dir, alignItems: 'flex-start', gap: 14, paddingHorizontal: 16, paddingVertical: 15 }}>
-      <T size={16} style={{ width: 110 }}>{label}</T>
-      <T size={16} weight={value ? 'bold' : 'regular'} muted={!value} numberOfLines={3} style={{ flex: 1, writingDirection: 'auto' as any }}>{value || placeholder}</T>
-      <Icon name="chevron-forward" flip size={18} color={colors.muted} />
+  const editPhoto = () => { if (!page && me.avatar) setPhotoMenu(true); else photo(() => changePicture(account)); };
+  const link = myLink(me);
+  const TALL = Math.max(insets.top + 150, (width * 9) / 16);
+  const line = { height: 0.5, backgroundColor: colors.line, marginHorizontal: 16 };
+  const row = (label: string, value: string, onPress: () => void, placeholder = '', lines = 1) => (
+    <Press onPress={onPress} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 54, paddingVertical: 12 }}>
+      <T size={15.5} muted style={{ width: 106, textAlign: start }}>{label}</T>
+      <T size={15.5} weight={value ? 'bold' : 'regular'} muted={!value} numberOfLines={lines} style={{ flex: 1, textAlign: start, lineHeight: 21 }}>{value || placeholder}</T>
+      <Icon name="chevron-forward" flip size={16} color={colors.faint} />
     </Press>
   );
+  const card = { marginHorizontal: 12, borderRadius: 16, backgroundColor: colors.raised, overflow: 'hidden' as const };
+  const title = (text: string) => <T muted size={13.5} style={{ marginHorizontal: 28, marginTop: 24, marginBottom: 8, textAlign: start }}>{text}</T>;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>
-        <View style={{ height: insets.top + 180 }}>
-          {background ? <Image source={{ uri: background }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.raised }} />}
-          <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.25)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 80 }} />
-        </View>
-        <View style={{ marginTop: -36, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: colors.bg, alignItems: 'center', paddingTop: 0 }}>
-          <Press onPress={changePhoto} style={{ marginTop: -70 }}>
-            <Avatar name={face.name} uri={face.avatar || undefined} size={140} />
-            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 52, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={26} color="#000" /></View>
-            </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 50 }} showsVerticalScrollIndicator={false}>
+        <Pressable onPress={back.open} accessibilityLabel={t('changeBackground')} style={{ height: TALL, backgroundColor: colors.raised }}>
+          {mine?.background ? <Image source={{ uri: absolute(mine.background) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null}
+          <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 70 }} />
+        </Pressable>
+        <View style={{ alignItems: 'center', marginTop: -54 }}>
+          <Press onPress={editPhoto} disabled={photoBusy} scaleTo={0.97} accessibilityLabel={t('editPhoto')} style={{ padding: 4, borderRadius: 60, backgroundColor: colors.bg }}>
+            <Avatar name={face.name} uri={face.avatar || undefined} size={108} />
+            {photoBusy ? <View style={{ position: 'absolute', top: 4, left: 4, width: 108, height: 108, borderRadius: 54, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
+            <View style={{ position: 'absolute', right: 4, bottom: 4, width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: colors.bg, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={15} color="#fff" /></View>
           </Press>
-          <Press onPress={changePhoto} style={{ marginTop: 14 }}><T weight="medium" size={16} style={{ color: '#20b8f0' }}>{t('editPhoto')}</T></Press>
+          <Press onPress={editPhoto} disabled={photoBusy} hitSlop={8} style={{ marginTop: 6 }}><T weight="bold" size={15} style={{ color: '#20b8f0' }}>{t('editPhoto')}</T></Press>
         </View>
-        <View style={{ marginHorizontal: 12, marginTop: 22, borderRadius: 14, backgroundColor: colors.raised }}>
-          {row(t('name'), face.name, () => open('name'))}
-          {row(t('usernameLabel'), face.username, () => open('username'))}
-          <Press onPress={() => { Clipboard.setStringAsync('https://' + link).catch(() => {}); Alert.alert(t('copied')); }} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 15 }}>
-            <View style={{ width: 110 }} />
-            <T weight="bold" size={15} numberOfLines={1} style={{ flex: 1 }}>{link}</T>
-            <Icon name="copy-outline" size={18} color={colors.muted} />
-          </Press>
+        <View style={{ ...card, marginTop: 20 }}>
+          {row(t('name'), face.name, () => router.push({ pathname: '/wave-name', params: { what: 'name' } }))}<View style={line} />
+          {row(t('usernameLabel'), face.username ? '@' + face.username : '', () => router.push({ pathname: '/wave-name', params: { what: 'username' } }), t('addWord2'))}<View style={line} />
+          <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 54 }}>
+            <T size={15.5} muted style={{ width: 106, textAlign: start }}>{t('linkWord')}</T>
+            <T size={13.5} numberOfLines={1} style={{ flex: 1, textAlign: start }}>{link.replace(/^https?:\/\//, '')}</T>
+            <Press onPress={() => { Clipboard.setStringAsync(link).catch(() => {}); toast(t('copied')); }} hitSlop={10} accessibilityLabel={t('copyLink')}><Icon name="copy-outline" size={19} color={colors.muted} /></Press>
+            <Press onPress={() => router.push({ pathname: '/wave-qr' as any, params: { kind: page ? 'artist' : 'person', id: String(page ? page.id : me.id), ...face, verified: (page ? page.verified : me.verified) ? '1' : '', owner: page?.owner ? '1' : '' } })} hitSlop={10} accessibilityLabel={t('qrCode')}><Icon name="qr-code-outline" size={19} color={colors.muted} /></Press>
+          </View>
         </View>
-        <T muted size={14} style={{ marginHorizontal: 28, marginTop: 22, marginBottom: 8 }}>{t('basicInfo')}</T>
-        <View style={{ marginHorizontal: 12, borderRadius: 14, backgroundColor: colors.raised }}>
-          {row(t('bioLabel'), bio, () => open('bio'), t('bioPlaceholder'))}
-          {row(t('linksLabel'), links.map((l) => l.replace(/^https?:\/\//, '')).join('\n'), () => open('links'))}
+        {title(t('basicInfo'))}
+        <View style={card}>
+          {row(t('bioLabel'), mine?.author.bio || '', () => router.push({ pathname: '/wave-about' as any, params: { what: 'bio' } }), t('bioPlaceholder'), 4)}<View style={line} />
+          {row(t('linksLabel'), (mine?.links || []).map((l) => l.replace(/^https?:\/\//, '')).join('\n'), () => router.push({ pathname: '/wave-about' as any, params: { what: 'links' } }), t('addWord2'), 5)}
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: dir, alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <View style={{ flex: 1 }} />
-        <Press onPress={changeBack} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.55)' }}>
-          {busy === 'bg' ? <ActivityIndicator color="#fff" size="small" /> : null}
-          <T weight="bold" size={14} style={{ color: '#fff' }}>{t('changeBackground')}</T>
-        </Press>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}><GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+          <Press onPress={back.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 13, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            {back.busy ? <ActivityIndicator color="#fff" size="small" /> : <Icon name="camera" size={15} color="#fff" />}
+            <T weight="bold" size={13} style={{ color: '#fff' }}>{t(mine?.background ? 'changeBackground' : 'addBackground')}</T>
+          </Press>
       </View>
-      <Modal visible={Boolean(field)} transparent animationType="slide" onRequestClose={() => setField(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' }}>
-          <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, paddingBottom: insets.bottom + 16, gap: 12 }}>
-            <View style={{ flexDirection: dir, alignItems: 'center' }}>
-              <Press onPress={() => setField(null)} hitSlop={8}><T size={15}>{t('cancel')}</T></Press>
-              <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{field === 'name' ? t('name') : field === 'username' ? t('usernameLabel') : field === 'bio' ? t('bioLabel') : t('linksLabel')}</T>
-              <Press onPress={save} hitSlop={8}><T weight="bold" size={15} style={{ color: '#fe2c55' }}>{t('save')}</T></Press>
-            </View>
-            <TextInput value={draft} onChangeText={setDraft} autoFocus multiline={field === 'bio' || field === 'links'} maxLength={field === 'bio' ? 300 : 600}
-              autoCapitalize={field === 'name' || field === 'bio' ? 'sentences' : 'none'} autoCorrect={field === 'bio'}
-              placeholder={field === 'links' ? t('linksPlaceholder') : field === 'bio' ? t('bioPlaceholder') : ''} placeholderTextColor={colors.faint}
-              style={{ minHeight: field === 'bio' || field === 'links' ? 110 : 46, padding: 12, borderRadius: 10, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />
-            {field === 'bio' ? <T muted size={12}>{draft.length}/300</T> : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {back.sheet}
+      <MenuSheet open={photoMenu} onClose={() => setPhotoMenu(false)} title={t('profilePhoto')} items={[{ icon: 'image-outline', label: t('choosePhotoBack'), onPress: () => photo(() => changePicture(account)) }, { icon: 'trash-outline', label: t('removePhoto'), danger: true, onPress: () => photo(() => account.setPhoto('')) }]} />
+      <ToastHost />
     </View>
   );
 }

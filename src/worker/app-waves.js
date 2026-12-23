@@ -25,6 +25,7 @@ import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES 
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
+import { profileLook } from './judge.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
 const BIG_PARTS = 16;
@@ -800,7 +801,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author: { ...author, following: Boolean(iFollow) }, mine, requested, followsMe,
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, showLiked, locked, private: Boolean(conf.private),
-      background: conf.background_path ? publicFile(conf.background_path) : '', links: conf.links || [],
+      background: conf.background_path ? publicFile(conf.background_path) : '', backgroundVideo: conf.background_path && conf.background_video ? publicFile(conf.background_video) : '', links: conf.links || [],
     });
   }
 
@@ -1043,10 +1044,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const since = conf.activity_seen_at || new Date(Date.now() - 3 * 864e5).toISOString();
     const [system, fresh, requests] = await Promise.all([
       systemNow(db, me),
-      db.count('app_alerts', 'select=id&listener_id=eq.' + me + '&link=like.' + encodeURIComponent('/wave*') + '&created_at=gt.' + encodeURIComponent(since)).catch(() => 0),
+      db.select('app_alerts', 'select=title,body&listener_id=eq.' + me + '&link=like.' + encodeURIComponent('/wave*') + '&created_at=gt.' + encodeURIComponent(since) + '&order=created_at.desc&limit=1000').then((r) => r || []).catch(() => []),
       db.count('app_follow_requests', 'select=requester_id&owner_id=eq.' + me).catch(() => 0),
     ]);
-    return reply({ activity: Number(fresh) || 0, requests: Number(requests) || 0, system });
+    // What they are, for the bubble over the Inbox.
+    const of = (test) => fresh.filter(test).length;
+    const kinds = { likes: of((x) => /❤️ liked your/.test(x.body)), comments: of((x) => /^New (comment|reply)/.test(x.title)), followers: of((x) => /👤 started following you$/.test(x.body)) };
+    return reply({ activity: fresh.length, kinds, requests: Number(requests) || 0, system });
   }
   if (path === '/api/app/w/activity/seen' && method === 'POST') {
     await db.upsert('app_wave_settings', [{ account_id: me, activity_seen_at: new Date().toISOString() }], { onConflict: 'account_id', returning: false });
@@ -1817,9 +1821,21 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.show_active !== undefined) row.show_active = Boolean(data.show_active);
       if (data.safe_mode !== undefined) row.safe_mode = Boolean(data.safe_mode);
       if (data.two_step !== undefined) row.two_step = Boolean(data.two_step);
-      if (data.background && (await lookAt([text(data.background, 200)], '', { kind: 'profile', ref: me })).hits.length) return fail('This name or picture breaks the community rules.');
-      if (typeof data.background === 'string' && (data.background === '' || new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(data.background))) row.background_path = data.background || null;
-      if (Array.isArray(data.links)) row.links = data.links.map((l) => text(l, 200)).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 5);
+      // The background: a picture, or a short video with its first picture (and a few more, only looked at). Empty takes it off.
+      if (typeof data.background === 'string') {
+        const own = (p, kinds) => new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(' + kinds + ')$').test(p);
+        const film = data.background_video ? text(data.background_video, 200) : '';
+        if ((data.background && !own(data.background, 'jpg|jpeg|png|webp')) || (film && (!data.background || !own(film, 'mp4|mov|m4v')))) return fail('Send a photo.');
+        const looks = (Array.isArray(data.looks) ? data.looks : []).map((p) => text(p, 200)).filter((p) => own(p, 'jpg|jpeg')).slice(0, 4);
+        if (data.background && (await lookAt([data.background, ...looks], '', { kind: 'profile', ref: me })).hits.length) return fail('This name or picture breaks the community rules.');
+        row.background_path = data.background || null; row.background_video = film || null;
+      }
+      if (Array.isArray(data.links)) {
+        const links = [...new Set(data.links.map((l) => text(l, 200)).filter(Boolean))];
+        if (links.some((l) => !/^https?:\/\/[^\s.]+(\.[^\s.]+)+/i.test(l))) return fail('Check the links.');
+        const no = links.length ? await profileLook(env, db, me, { words: links.join(' ') }) : ''; if (no) return fail(no);
+        row.links = links.slice(0, 5);
+      }
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
       await db.upsert('app_wave_settings', [row], { onConflict: 'account_id', returning: false });
       // Starting the feed over: the waves you marked "not interested" may come back too.
@@ -1890,14 +1906,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (path === '/api/app/w/upload' && method === 'POST') {
     const data = await body(request);
     // Several taken down lately: posting rests for a day (see judge.js).
-    const rest = /^(mp4|mov|m4v|webm)$/i.test(String(data.ext || '')) ? await restingUntil(db, me) : 0;
+    const back = data.what === 'background';
+    const rest = !back && /^(mp4|mov|m4v|webm)$/i.test(String(data.ext || '')) ? await restingUntil(db, me) : 0;
     if (rest) return reply({ error: 'Posting is paused for a day: several of your posts broke the community rules. See System notifications.', restUntil: new Date(rest).toISOString() }, 403);
     const recent = (await db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
     const young = false;
     if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
     const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : 'mp4';
     // A video on its way: the check gets ready meanwhile, so it's done soon after the video is up.
-    if (/^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
+    if (!back && /^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
     const key = 'waves/' + me + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const sign = async (p) => {
       const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json' }, body: '{}' });
@@ -2107,8 +2124,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!(await settingsOf([me]))(me).viewer_history) return reply({ people: [], off: true });
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const rows = (await db.select('app_profile_views', 'select=viewer_id,viewed_at&owner_id=eq.' + me + '&viewed_at=gte.' + since + '&order=viewed_at.desc&limit=200').catch(() => [])) || [];
-    const ppl = new Map((await peopleOf(nums(rows, 'viewer_id'))).map((p) => [p.id, p]));
-    return reply({ people: rows.map((r) => ppl.get(Number(r.viewer_id)) && { ...ppl.get(Number(r.viewer_id)), at: r.viewed_at }).filter(Boolean) });
+    const ids = nums(rows, 'viewer_id');
+    // Both have it on, now too; and nobody who's blocked either way.
+    const [face, conf, blocked, f] = await Promise.all([faces(ids), settingsOf(ids), blockedWith(), myFollows()]);
+    return reply({ people: rows.filter((r) => conf(r.viewer_id).viewer_history && !blocked.has(Number(r.viewer_id))).map((r) => {
+      const p = face(r.viewer_id); return p?.name ? { ...p, following: p.artistId ? f.artists.has(p.artistId) : f.people.has(p.id), at: r.viewed_at } : null;
+    }).filter(Boolean) });
   }
   // Activity center: what you watched, your comments, and when your account was signed in.
   if (path === '/api/app/w/history/watch' && method === 'GET') {

@@ -23,7 +23,8 @@ import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/Wa
 import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
-import { changeBackground, changePicture } from '../lib/profilePhotos';
+import { changePicture } from '../lib/profilePhotos';
+import { useBackgroundMenu } from '../components/BackgroundMenu';
 import { useFresh } from '../lib/fresh';
 import { useWavesPlace } from '../lib/wavesNav';
 import { orGone } from '../lib/gone';
@@ -41,7 +42,7 @@ import { StoryHighlights } from '../components/StoryHighlights';
 type Profile = {
   author: WaveAuthor & { bio?: string; gone?: boolean }; mine: boolean; stats: { following: number; followers: number; likes: number };
   waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
-  showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
+  showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; backgroundVideo?: string; links?: string[];
   /** Blocked either way; youBlocked when it was you (then you can unblock). */
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
@@ -69,6 +70,8 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
   const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token));
   const [switcher, setSwitcher] = useState(false);
+  // Something waits in another of your accounts: a red dot by your name.
+  const others = account.saved.some((x) => x.listener.id !== account.listener?.id && (x.listener.unread || 0) > 0);
   const setData = (p: Profile | null) => setRaw(gone(p));
   const [tab, setTab] = useState<Tab>('waves');
   const [busy, setBusy] = useState(false);
@@ -126,13 +129,14 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   };
   const link = a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
   const [big, setBig] = useState<Big | null>(null);
+  // A new background shows at once; what was there comes back if it doesn't go up.
+  const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (b) => setRaw((d) => (d ? { ...d, background: b?.uri || '', backgroundVideo: b?.video || '' } : d)), now: () => (data?.background ? { uri: data.background, video: data.backgroundVideo } : null), after: () => load() });
   const faceRef = useRef<any>(null);
   const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x, y, size: w || 116 } })); };
   // From the picture opened big: a new one, there at once.
   const changeBig = () => {
-    const was = data;
     const said = (e: any) => toast(e?.message || t('somethingWrong'));
-    if (big?.kind === 'back') changeBackground(account, (uri) => setData(was && uri ? { ...was, background: uri } : was)).then((ok) => { if (ok) load(); }).catch(said);
+    if (big?.kind === 'back') backMenu.open();
     else changePicture(account).then((ok) => { if (ok) load(); }).catch(said);
   };
   const share = () => {
@@ -226,18 +230,18 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
-        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
+        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, video: data.backgroundVideo || undefined, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
               <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
+                {data?.private ? <Icon name="lock-closed" size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
                 {a?.verified ? <VerifiedBadge size={22} owner={a.owner} /> : null}
-                {data?.mine ? <Icon name="caret-down" size={14} /> : null}
+                {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fe2c55' }} /> : null}</View> : null}
               </Press>
             </View>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-              {data?.private ? <Icon name="lock-closed" size={12} color={colors.muted} /> : null}
               {a?.username ? <T muted size={15}>@{a.username}</T> : null}
             </View>
             <View style={{ flexDirection: dir, gap: 26, marginTop: 14 }}>
@@ -269,7 +273,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
           {data?.mine ? (
             <>
               {!a?.bio ? (
-                <Press onPress={() => router.push('/wave-edit-profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
+                <Press onPress={() => router.push({ pathname: '/wave-about' as any, params: { what: 'bio' } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.raised }}>
                   <Icon name="add" size={18} /><T weight="bold" size={14}>{t('addBio')}</T>
                 </Press>
               ) : null}
@@ -372,16 +376,17 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
       </Animated.View>
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
       <BigPicture open={big} mine={Boolean(data?.mine)} link={link} onClose={() => setBig(null)} onChange={changeBig} />
+      {backMenu.sheet}
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
-      <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
         {me ? null : <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />}
         {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} size={36} label={t('editProfile')} /> : null}
-        <View style={{ flex: 1 }} />
+        <View pointerEvents="none" style={{ flex: 1 }} />
         {data?.mine ? (
           <>
-            <GlassIcon icon="footsteps-outline" onPress={() => router.push({ pathname: '/wave-settings', params: { page: 'viewers' } })} size={36} label={t('profileViewersWord')} />
+            <GlassIcon icon="footsteps-outline" onPress={() => router.push('/wave-viewers' as any)} size={36} label={t('profileViewersWord')} />
             {me ? null : <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />}
             <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} size={36} label={t('findPeople')} />
             <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
