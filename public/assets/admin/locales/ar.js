@@ -1018,6 +1018,10 @@ export default {
   "Take this wave down everywhere?": "تشيل هالموجة من كل مكان؟",
   "Restored": "رجعت",
   "Kept": "انقفلت البلاغات",
+  "Appeals": "الاعتراضات",
+  "What they say": "وش يقول",
+  "Keep it down": "خلّها مسحوبة",
+  "Kept down": "بقت مسحوبة",
 };
 
 /** Explanation lines that are left out of the interface in both languages. */

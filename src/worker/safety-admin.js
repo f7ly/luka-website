@@ -2,6 +2,7 @@
 // doing. Taking something down or putting it back tells whoever posted it and whoever reported it.
 import { clearStrike, logLook, noteStrike } from './judge.js';
 import { systemNote } from './system-notes.js';
+import { waitingAppeals } from './wave-appeals.js';
 
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
@@ -27,6 +28,7 @@ export async function handleSafetyAdmin({ path, method, request, env, db, json, 
     const count = {};
     for (const l of log || []) count[l.result] = (count[l.result] || 0) + 1;
     return json({
+      appeals: await waitingAppeals(db, base),
       stories: [...(held || []), ...(reported || [])].map((s) => ({ id: Number(s.id), author: who.get(Number(s.account_id)) || '', media: base + s.media_path, poster: s.poster_path || s.kind === 'photo' ? base + (s.poster_path || s.media_path) : '', caption: s.caption || '', status: s.status, why: why(sr, 'story_id', Number(s.id)) || rulesOf('story', Number(s.id)), at: s.created_at })),
       comments: (comments || []).map((c) => ({ id: Number(c.id), waveId: Number(c.wave_id), author: who.get(Number(c.account_id)) || '', body: c.body || '', media: c.media_path && c.media_kind !== 'voice' ? base + c.media_path : '', why: why(cr, 'comment_id', Number(c.id)), at: c.created_at })),
       week: { looked: (log || []).length, ok: count.ok || 0, down: count.down || 0, held: count.held || 0, failed: count.failed || 0 },

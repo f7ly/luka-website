@@ -61,6 +61,15 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   );
 }
 
+/** In the browser, the link being opened, kept for after signing in. */
+function webNext() {
+  if (Platform.OS !== 'web') return '';
+  const at = location.pathname + location.search;
+  if (location.pathname === '/') return '';
+  try { sessionStorage.setItem('luka.next', at); } catch { /* private mode */ }
+  return at;
+}
+
 function Shell() {
   const { colors, ready } = useSettings();
   const pathname = usePathname();
@@ -78,8 +87,14 @@ function Shell() {
     if (!accountReady) return;
     const place = segments[0] as string | undefined;
     const outside = place === 'welcome' || place === 'who' || place === 'account' || place === 'for-artists';
-    if (!token && !outside) router.replace(saved.length ? '/who' : '/welcome');
+    if (!token && !outside) { const next = webNext(); if (next && /^\/@/.test(next)) { location.reload(); return; } router.replace(saved.length ? '/who' : '/welcome'); }
   }, [accountReady, token, saved.length, segments]);
+  // In the browser: signed in after coming from a link, that link is where you land.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !accountReady || !token) return;
+    let next = ''; try { next = sessionStorage.getItem('luka.next') || ''; sessionStorage.removeItem('luka.next'); } catch { /* private mode */ }
+    if (/^\/(?!\/)[@\w]/.test(next)) setTimeout(() => router.replace(next as any), 120);
+  }, [accountReady, token]);
   const catalog = useCatalog();
   const player = usePlayer();
   useEffect(() => { if (catalog.tracks.length) warmSearch(catalog.tracks, catalog.artistOf); }, [catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -166,6 +181,7 @@ function Shell() {
         <Stack.Screen name="system" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-activity" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="wave-note" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="wave-name" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="wave-edit-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="insights" options={{ animation: 'slide_from_right' }} />

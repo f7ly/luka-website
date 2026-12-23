@@ -6,7 +6,7 @@ export type SystemNote = { id: number; kind: string; data: Record<string, any>; 
 type Look = { icon: string; color: string };
 const RED: Look = { icon: 'alert-circle', color: '#e5484d' }, GREEN: Look = { icon: 'checkmark-circle', color: '#2fa36b' }, GREY: Look = { icon: 'file-tray-full', color: '#4b4b55' }, BLUE: Look = { icon: 'shield-checkmark', color: '#3b82f6' };
 const LOOKS: Record<string, Look> = {
-  waveDown: RED, waveBroken: RED, waveFailed: RED, storyDown: RED, storyFailed: RED, commentDown: RED, coverDown: RED, staffDown: RED, postingRest: RED,
+  waveDown: RED, waveBroken: RED, waveFailed: RED, storyDown: RED, storyFailed: RED, commentDown: RED, coverDown: RED, staffDown: RED, appealNo: RED, postingRest: RED,
   waveHeld: { icon: 'hourglass', color: '#f08c2e' }, storyHeld: { icon: 'hourglass', color: '#f08c2e' }, storyBack: GREEN,
   wavePosted: GREEN, staffBack: GREEN, waveRestored: GREEN, waveDeleted: { icon: 'trash', color: '#4b4b55' },
   soundLinked: { icon: 'musical-notes', color: '#8b5cf6' }, soundFound: { icon: 'musical-notes', color: '#8b5cf6' },

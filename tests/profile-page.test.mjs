@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { setup } from './helpers.mjs';
-import { namePage } from '../src/worker/app-api.js';
+import { namePage, wavePage } from '../src/worker/app-api.js';
 
 const open = async (s, name, lang = 'en-US') => { const url = new URL('https://app.lukahere.com/@' + name); const r = await namePage(s.env, url, name, new Request(url, { headers: { 'accept-language': lang } })); return { status: r.status, html: await r.text() }; };
 
@@ -21,5 +21,17 @@ test('app.lukahere.com/@name shows that profile, only what anyone may see', asyn
     s.db.seed('app_wave_settings', [{ account_id: 1, private: true }]);
     p = await open(s, 'NORA'); assert.match(p.html, /This account is private/); assert.ok(!p.html.includes('waves/1/')); assert.match(p.html, /noindex/);
     assert.equal((await open(s, 'nobody')).status, 404);
+  } finally { s.done(); }
+});
+
+test('app.lukahere.com/wave?id= shows a wave everyone may watch, and nothing else', async () => {
+  const s = setup();
+  try {
+    await s.person(1, { name: 'Nora', username: 'nora' }); await s.person(2);
+    s.wave(1, 1, { caption: 'jeddah <i>' }); s.wave(2, 1, { visibility: 'followers' }); s.wave(3, 1, { status: 'checking' }); s.wave(4, 2);
+    s.db.seed('app_wave_settings', [{ account_id: 2, private: true }]);
+    const get = async (id) => { const url = new URL('https://app.lukahere.com/wave?id=' + id); const r = await wavePage(s.env, url, id, new Request(url)); return [r.status, await r.text()]; };
+    const [status, html] = await get(1); assert.equal(status, 200); assert.match(html, /<video/); assert.match(html, /jeddah &lt;i&gt;/); assert.match(html, /luka:\/\/wave\?id=1/);
+    for (const id of [2, 3, 4, 9]) assert.equal((await get(id))[0], 404, String(id));
   } finally { s.done(); }
 });

@@ -6,12 +6,12 @@ import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, 
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, TextInput, View, Share } from 'react-native';
 import Animated, { FadeIn, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
 import { GroupFace } from '../components/GroupFace';
-import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
+import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, VideoBubble, FilmView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
@@ -24,6 +24,8 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { refreshUnread } from '../lib/social';
 import { put } from '../lib/waveUpload';
+import { draftOf, keepDraft } from '../lib/drafts';
+import { pickChatVideo, sendChatVideo, type ChatVideo } from '../lib/chatVideo';
 import { keepSticker, StickerBubble, StickerSheet, type Sticker } from '../components/Stickers';
 
 const TONES = ['#ff8a65', '#4fc3f7', '#aed581', '#ba68c8', '#ffd54f', '#f06292', '#4db6ac', '#9fa8da'];
@@ -40,9 +42,9 @@ export default function Group() {
   const [d, setD] = useState<GroupPage | null>(peek<GroupPage>(path, token) || null);
   const [gone, setGone] = useState(false);
   const [waiting, setWaiting] = useState<GroupMsg[]>([]);
-  const [draft, setDraft] = useState(''); const [attach, setAttach] = useState<number | null>(null);
+  const [draft, setDraft] = useState(() => draftOf(me + ':g' + id)); const [attach, setAttach] = useState<number | null>(null);
   const [answering, setAnswering] = useState<GroupMsg | null>(null); const [holding, setHolding] = useState<GroupMsg | null>(null);
-  const [looking, setLooking] = useState<string | null>(null);
+  const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null);
   const [adding, setAdding] = useState(false); const [picker, setPicker] = useState(false); const [info, setInfo] = useState(false);
   const [away, setAway] = useState(false); const [typing, setTyping] = useState('');
   const scroll = useRef<any>(null); const box = useRef<any>(null); const near = useRef(!params.at); const settled = useRef(false); const opened = useRef(Date.now());
@@ -77,6 +79,10 @@ export default function Group() {
   });
   const [sticking, setSticking] = useState(false);
   const sendSticker = (st: Sticker) => push(mineNow({ media: { kind: 'sticker', url: st.url, w: st.width, h: st.height, seconds: 0 } }), async () => ({ media: { kind: 'sticker', path: st.path } }));
+  const pickVideo = async () => {
+    let v: ChatVideo | null = null; try { v = await pickChatVideo(t('videoTooHeavy')); } catch (e: any) { toast(e?.message || t('somethingWrong')); } if (!v) return; const film = v;
+    push(mineNow({ media: { kind: 'video', url: film.uri, poster: film.poster, w: film.w, h: film.h, seconds: film.seconds } }), async () => ({ media: await sendChatVideo(film, token) }));
+  };
   const pickPhotos = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled) return;
@@ -110,6 +116,7 @@ export default function Group() {
   const [editing, setEditing] = useState<GroupMsg | null>(null); const [passing, setPassing] = useState<GroupMsg | null>(null); const before = useRef('');
   const edit = (m: GroupMsg) => { before.current = draft; setAnswering(null); setEditing(m); setDraft(m.body); setTimeout(() => box.current?.focus(), 60); };
   const stopEditing = () => { if (editing) { setEditing(null); setDraft(before.current); before.current = ''; } };
+  useEffect(() => { if (!editing) keepDraft(me + ':g' + id, draft); }, [draft, editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const put1 = (id: number, patch: Partial<GroupMsg>) => setD((x) => (x ? { ...x, messages: x.messages.map((y) => (y.id === id ? { ...y, ...patch } : y)) } : x));
   const oops = (e: any) => { toast(e?.message || t('somethingWrong')); load(); };
   const hide = (m: GroupMsg) => { setD((x) => (x ? { ...x, messages: x.messages.filter((y) => y.id !== m.id) } : x)); api(`${path}/hide/${m.id}`, { method: 'POST', token }).catch(oops); };
@@ -155,6 +162,8 @@ export default function Group() {
             <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
+              ) : m.media?.kind === 'video' ? (
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); setFilm(m.media!.url); }} onLong={() => hold(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => hold(m)} /></View>
               ) : waveId ? <WaveLink id={waveId} /> : (
@@ -226,6 +235,7 @@ export default function Group() {
       </View>
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
         { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'videocam-outline', label: t('videoOne'), onPress: () => { setTimeout(pickVideo, 250); } },
         { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
@@ -235,6 +245,7 @@ export default function Group() {
       ] : []} />
       <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} group onClose={() => setPassing(null)} />
+      <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
       {d ? <Info open={info} onClose={() => setInfo(false)} page={d} me={me} path={path} token={token} reload={load} /> : null}
@@ -270,6 +281,8 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
           <View style={{ borderRadius: 14, backgroundColor: colors.raised, overflow: 'hidden' }}>
             {([['images-outline', 'sharedHere', ''], ['search', 'searchThisChat', '1']] as const).map(([icon, label, find]) => <Press key={icon} onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/chat-info', params: { group: String(g.id), ...(find ? { find } : {}) } }), 300); }} style={line}><Icon name={icon} size={20} /><T weight="medium" size={15} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t(label)}</T><Icon name="chevron-forward" size={17} color={colors.muted} flip /></Press>)}
             <View style={line}><Icon name="notifications-off-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('muteChat')}</T><Switch value={muted} onValueChange={(v) => { setMuted(v); act('/mute', v ? 'POST' : 'DELETE'); }} /></View>
+            <Press onPress={() => api<{ code: string }>(path + '/invite', { method: 'POST', token }).then((r) => { const link = 'https://app.lukahere.com/g/' + r.code; Share.share({ message: link, url: link }).catch(() => {}); }).catch((e: any) => toast(e?.message || t('somethingWrong')))} style={line}><Icon name="link-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('groupLink')}</T></Press>
+            {g.mine ? <Press onPress={() => sure(t('groupLinkOffAsk'), t('groupLinkOff'), () => { act('/invite', 'DELETE'); toast(t('done')); })} style={line}><Icon name="unlink-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('groupLinkOff')}</T></Press> : null}
             <Press onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/new-message', params: { group: String(g.id), have: g.people.map((p) => p.id).join(',') } }), 300); }} style={line}><Icon name="person-add-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('addPeople')}</T></Press>
           </View>
           <View style={{ gap: 8 }}>

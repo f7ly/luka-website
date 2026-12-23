@@ -10,6 +10,8 @@ import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { api } from '../lib/api';
+import { useNotes, type Note, type NoteOf } from '../lib/notes';
+import { Bubble, NoteSheet } from './Notes';
 import { MenuSheet, RowScroll } from './WaveSheets';
 import { CLOSE_GREEN } from './StoryLayers';
 import { Avatar, Icon, Press, T } from './ui';
@@ -55,7 +57,7 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning, t
   );
 }
 
-export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dark?: boolean }) {
+export function StoryTray({ dark, notes }: { /** Over black, whatever the theme. */ dark?: boolean; /** In the Inbox: each one's note over their picture, and people who only wrote one. */ notes?: boolean }) {
   const account = useAccount();
   const { t, colors, rtl } = useSettings();
   const groups = useStories();
@@ -68,6 +70,11 @@ export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dar
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
   const SIZE = 68;
+  const wrote = useNotes(); const [reading, setReading] = useState<NoteOf | null>(null);
+  const noteBy = new Map(notes ? wrote.notes.map((n) => [n.person.id, n] as const) : []);
+  const noteOnly = notes ? wrote.notes.filter((n) => !others.some((g) => g.owner.id === n.person.id)) : [];
+  // The bubble has its own room above the picture; a tap on it is the note, a tap on the picture the story.
+  const over = (note: Note | null, go: () => void, hint?: string) => (notes ? <View style={{ height: 34, width: 86, zIndex: 2, marginBottom: -4, justifyContent: 'flex-end', alignItems: 'center' }}>{note || hint ? <Press onPress={go} hitSlop={4} scaleTo={0.94} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={hint} width={86} lines={2} /></Press> : null}</View> : null);
   const { width } = useWindowDimensions();
   // Holding someone's: their profile, or their stories muted (they go to the end, faded).
   const [held, setHeld] = useState<StoryGroup | null>(null);
@@ -75,8 +82,9 @@ export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dar
   return (
     <>
     <RowScroll style={{ flexGrow: 0, marginTop: 10 }}
-      contentContainerStyle={{ minWidth: width, paddingHorizontal: 12, gap: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-      <View style={{ width: 74, alignItems: 'center', gap: 5 }}>
+      contentContainerStyle={{ ...(notes ? { paddingTop: 18 } : {}), minWidth: width, paddingHorizontal: 12, gap: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+      <View style={{ width: notes ? 86 : 74, alignItems: 'center', gap: 5 }}>
+        {over(wrote.mine, () => router.push('/wave-note' as any), t('noteHint'))}
         <Press onPress={posting === 'failed' ? retryStories : mine ? () => open(mine) : add} onLongPress={add} scaleTo={0.94} accessibilityLabel={t('yourStory')}>
           <StoryRing uri={me.avatar || undefined} name={me.name} size={SIZE} fresh={Boolean(mine)} spinning={posting === 'up'}>
             <Press onPress={posting === 'failed' ? retryStories : add} hitSlop={6} accessibilityLabel={posting === 'failed' ? t('tapToRetry') : t('addStory')}
@@ -88,12 +96,25 @@ export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dar
         <T size={12} numberOfLines={1} muted={!mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
       </View>
       {others.map((g) => (
-        <Press key={g.key} onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
+        <View key={g.key} style={{ alignItems: 'center', gap: 5 }}>
+        {over(noteBy.get(g.owner.id) || null, () => setReading(noteBy.get(g.owner.id) || null))}
+        <Press onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
           <StoryRing uri={g.owner.avatar || undefined} name={g.owner.name} size={SIZE} fresh={!g.allSeen} close={g.closeFriends} />
           <T size={12} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: 74, ...(dark ? { color: '#fff' } : {}) }}>{g.owner.name}</T>
         </Press>
+        </View>
+      ))}
+      {noteOnly.map((n) => (
+        <View key={'n' + n.person.id} style={{ alignItems: 'center', gap: 5 }}>
+          {over(n, () => setReading(n))}
+          <Press onPress={() => setReading(n)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5 }} accessibilityLabel={n.person.name}>
+            <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}><Avatar name={n.person.name} uri={n.person.avatar || undefined} size={SIZE - 8} /></View>
+            <T size={12} numberOfLines={1} muted style={{ textAlign: 'center', width: 74 }}>{n.person.name}</T>
+          </Press>
+        </View>
       ))}
     </RowScroll>
+    {reading ? <NoteSheet open onClose={() => setReading(null)} note={reading} /> : null}
     <MenuSheet open={Boolean(held)} onClose={() => setHeld(null)} title={held?.owner.name} items={held ? [
       { icon: 'person-outline', label: t('viewProfile'), onPress: () => router.push({ pathname: '/wave-profile', params: held.owner.artistId ? { kind: 'artist', id: String(held.owner.artistId) } : { kind: 'person', id: String(held.owner.id) } }) },
       { icon: held.muted ? 'volume-high-outline' : 'volume-mute-outline', label: held.muted ? t('unmuteStories') : t('muteStories'), onPress: () => mute(held) },

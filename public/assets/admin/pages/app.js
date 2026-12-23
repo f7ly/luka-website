@@ -132,6 +132,8 @@ async function wavesTab() {
   const storyRow = (s) => html`<tr><td class="start"><a href="${s.media}" target="_blank" rel="noopener" style="display:inline-flex;gap:10px;align-items:center">${pic(s.poster)}<span><b>${s.author}</b><br><span class="muted">${s.caption || '—'}</span></span></a></td><td>${s.status === 'review' ? t('Waiting for review') : t('Published')}</td><td>${rules(s.why)}</td><td>${act('story', s.id)}</td></tr>`;
   const commentRow = (c) => html`<tr><td class="start"><b>${c.author}</b><br><span class="muted">${c.body || (c.media ? '📷' : '🎤')}</span></td><td>${rules(c.why)}</td><td>${act('comment', c.id)}</td></tr>`;
   const logRow = (l) => html`<tr><td class="start"><b>${l.author || '—'}</b></td><td>${t({ wave: 'Wave', story: 'Story', comment: 'Comment', cover: 'Cover', profile: 'Profile' }[l.kind] || l.kind)}</td><td>${t(RESULT[l.result] || l.result)}</td><td>${rules(l.rules)}</td><td dir="ltr">${Object.values(l.scores || {}).length ? Math.round(Math.max(...Object.values(l.scores)) * 100) + '%' : '—'}</td><td>${new Date(l.at).toLocaleString('ar-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })}</td></tr>`;
+  const appeals = safety.appeals || [];
+  const appealRow = (a) => html`<tr><td class="start"><a href="${a.media}" target="_blank" rel="noopener" style="display:inline-flex;gap:10px;align-items:center">${pic(a.poster)}<span><b>${a.author}</b><br><span class="muted">${a.caption || '—'}</span></span></a></td><td class="start">${a.words || '—'}</td><td>${rules(a.why)}</td><td>${manager ? html`${rowButton('appeal-yes', a.id, t('Put back'))} ${rowButton('appeal-no', a.id, t('Keep it down'), 'danger')}` : ''}</td></tr>`;
   const waitingStories = safety.stories || [], saidComments = safety.comments || [], week = safety.week || {};
   const reported = (data.waves || []).filter((w) => w.reports);
   const rest = (data.waves || []).filter((w) => !w.reports);
@@ -139,11 +141,12 @@ async function wavesTab() {
   return html`
     ${kpis([
       kpi(t('Waves'), String(data.total || 0)),
-      kpi(t('Waiting for review'), String(reported.length + waitingStories.length + saidComments.length)),
+      kpi(t('Waiting for review'), String(reported.length + waitingStories.length + saidComments.length + appeals.length)),
       kpi(t('Checked this week'), String(week.looked || 0)),
       kpi(t('Taken down this week'), String(week.down || 0)),
       kpi(t('Not looked at'), String(week.failed || 0)),
     ])}
+    ${appeals.length ? panel(t('Appeals'), table([t('Wave'), t('What they say'), t('Reason'), ''], appeals.map(appealRow))) : ''}
     ${panel(t('Reported'), reported.length ? table(head, reported.map(card)) : empty(t('No reports. All good.')))}
     ${waitingStories.length ? panel(t('Stories'), table([t('Story'), t('Status'), t('Reason'), ''], waitingStories.map(storyRow))) : ''}
     ${saidComments.length ? panel(t('Comments'), table([t('Comment'), t('Reason'), ''], saidComments.map(commentRow))) : ''}
@@ -829,6 +832,8 @@ export default {
       [kind + '-down', async (id) => { if (!(await confirmAction(t('Take this down?'), { danger: true, label: t('Remove') }))) return; await api(`/api/admin/app/safety/${kind}/${id}`, { method: 'PATCH', body: { remove: true } }); toast(t('Removed')); reload(); }],
       [kind + '-fine', async (id) => { await api(`/api/admin/app/safety/${kind}/${id}`, { method: 'PATCH', body: { remove: false } }); toast(t('Kept')); reload(); }],
     ])),
+    'appeal-yes': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { status: 'live' } }); toast(t('Restored')); reload(); },
+    'appeal-no': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { appeal: false } }); toast(t('Kept down')); reload(); },
     'wave-keep': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { keep: true } }); toast(t('Kept')); reload(); },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),

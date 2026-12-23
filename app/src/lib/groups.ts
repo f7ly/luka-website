@@ -26,6 +26,7 @@ export function groupNote(t: (k: any, v?: any) => string, note: string, mine: bo
   const v = { name, who: body, to: body };
   if (note === 'made') return t(mine ? 'youMade' : 'groupMade', v);
   if (note === 'added') return t(mine ? 'youAdded' : 'groupAdded', v);
+  if (note === 'joined') return t('noteJoined', v);
   if (note === 'left') return t('groupLeft', v);
   if (note === 'removed') return t(mine ? 'youRemoved' : 'groupRemoved', v);
   return body ? t(mine ? 'youNamed' : 'groupNamed', v) : t(mine ? 'youUnnamed' : 'groupUnnamed', v);

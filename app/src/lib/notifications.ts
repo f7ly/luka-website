@@ -42,10 +42,16 @@ const FLAG_OF: Partial<Record<AlertKind, string>> = { messages: 'alertMessages',
 const PAUSE = 'luka.alertsPausedUntil';
 export async function pausedUntil() { return Number(await AsyncStorage.getItem(PAUSE).catch(() => null)) || 0; }
 export async function pauseAlerts(hours: number) { await AsyncStorage.setItem(PAUSE, String(hours > 0 ? Date.now() + hours * 36e5 : 0)).catch(() => {}); }
+// Quiet hours: every day between these two hours nothing shows on the phone (it's all in Activity after).
+const QUIET = 'luka.quietHours';
+export type Quiet = { from: number; to: number };
+export async function quietHours(): Promise<Quiet | null> { try { const q = JSON.parse((await AsyncStorage.getItem(QUIET)) || 'null'); return q && Number.isInteger(q.from) && Number.isInteger(q.to) && q.from !== q.to ? q : null; } catch { return null; } }
+export async function setQuietHours(q: Quiet | null) { await (q ? AsyncStorage.setItem(QUIET, JSON.stringify(q)) : AsyncStorage.removeItem(QUIET)).catch(() => {}); }
+export const isQuiet = (q: Quiet | null, hour = new Date().getHours()) => Boolean(q && (q.from < q.to ? hour >= q.from && hour < q.to : hour >= q.from || hour < q.to));
 async function shownKinds() {
   let flags: Record<string, boolean> = {};
   try { flags = JSON.parse((await AsyncStorage.getItem('luka.flags')) || '{}'); } catch { flags = {}; }
-  const paused = (await pausedUntil()) > Date.now();
+  const paused = (await pausedUntil()) > Date.now() || isQuiet(await quietHours());
   return (kind: AlertKind) => {
     // Sign-ins on another phone and replies from support always come, even paused.
     if (kind === 'security' || kind === 'support') return true;

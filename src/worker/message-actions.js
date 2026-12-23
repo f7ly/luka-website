@@ -36,10 +36,15 @@ export async function carriedMedia({ id, group, me, db, env }) {
   if (group ? !((await db.select('app_group_members', 'select=group_id&group_id=eq.' + Number(m.group_id) + '&account_id=eq.' + me + '&limit=1')) || []).length : Number(m.from_id) !== me && Number(m.to_id) !== me) return null;
   // A sticker is the same file for everyone.
   if (m.media.kind === 'sticker') return m.media;
-  const to = 'dm/' + me + '/' + crypto.randomUUID() + (m.media.kind === 'photo' ? '.jpg' : '.m4a');
+  const copy = async (from) => {
+  const to = 'dm/' + me + '/' + crypto.randomUUID() + (String(from).match(/\.[a-z0-9]{2,4}$/)?.[0] || '.jpg');
   const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const r = await fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/copy', { method: 'POST', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: 'luka-media', sourceKey: m.media.path, destinationKey: to }) });
-  return r.ok ? { ...m.media, path: to } : null;
+  const r = await fetch(String(env.SUPABASE_URL || '').replace(/\/$/, '') + '/storage/v1/object/copy', { method: 'POST', headers: { apikey: key, ...(key.startsWith('eyJ') ? { authorization: 'Bearer ' + key } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: 'luka-media', sourceKey: from, destinationKey: to }) });
+  return r.ok ? to : null;
+  };
+  const path = await copy(m.media.path); if (!path) return null;
+  const poster = m.media.poster ? await copy(m.media.poster).catch(() => null) : null;
+  return { ...m.media, path, ...(m.media.poster ? { poster: poster || undefined } : {}) };
 }
 
 const HERE = 100e3;

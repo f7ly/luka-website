@@ -25,6 +25,8 @@ import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES 
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
+import { handleNotes } from './wave-notes.js';
+import { handleAppeals } from './wave-appeals.js';
 import { profileLook } from './judge.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
@@ -142,6 +144,8 @@ export async function cleanWaves(db, storage) {
     db.select('app_stories', 'select=matched_wave_id&matched_wave_id=in.(' + ids + ')&limit=1000'),
   ]);
   const used = new Set([...nums(a, 'sound_wave_id'), ...nums(a, 'matched_wave_id'), ...nums(b, 'matched_wave_id')]);
+  // One being appealed stays until somebody has looked.
+  for (const a of (await db.select('app_wave_appeals', 'select=wave_id&state=eq.waiting&wave_id=in.(' + ids + ')').catch(() => [])) || []) used.add(Number(a.wave_id));
   const go = rows.filter((r) => !used.has(Number(r.id)));
   if (!go.length) return 0;
   const files = [...new Set(go.flatMap((r) => [r.video_path, r.poster_path, r.own_sound_path, ...(Array.isArray(r.media) ? r.media : [])]).filter((p) => typeof p === 'string' && /^waves\//.test(p)))];
@@ -477,6 +481,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Watching (open to everyone) ----------
 
+  { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }); if (answer) return answer; }
+  { const answer = await handleNotes({ path, method, request, env, db, me, reply, fail, text, body, faces, blockedWith, settingsOf, myFollows, allowed }); if (answer) return answer; }
   { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, faces, blockedWith, settingsOf, myFollows, canSee, allowed }); if (answer) return answer; }
   if (path === '/api/app/w/feed' && method === 'GET') {
     // The city's own tab carries its name.

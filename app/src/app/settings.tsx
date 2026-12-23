@@ -17,7 +17,7 @@ import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } fro
 import { useSettings } from '../lib/settings';
 import { api, peek } from '../lib/api';
 import { translate, type WordKey } from '../lib/i18n';
-import { pauseAlerts, pausedUntil } from '../lib/notifications';
+import { pauseAlerts, pausedUntil, quietHours, setQuietHours, type Quiet } from '../lib/notifications';
 import { clearMedia, mediaSpace } from '../lib/mediaCache';
 
 type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'devices' | 'storage' | 'about';
@@ -53,6 +53,10 @@ export default function SettingsScreen() {
   useEffect(() => { if (account.token) api<{ settings: any }>('/api/app/w/settings', { token: account.token }).then((r) => setWs(r.settings)).catch(() => {}); }, [account.token, part]);
   const [paused, setPaused] = useState(0);
   useEffect(() => { pausedUntil().then(setPaused); }, [part]);
+  const [quiet, setQuiet] = useState<Quiet | null>(null);
+  useEffect(() => { quietHours().then(setQuiet); }, [part]);
+  const changeQuiet = (q: Quiet | null) => { setQuiet(q); setQuietHours(q); };
+  const hourOf = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString(settings.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric' });
   // Room the songs take, shown on the storage page (counted when it opens).
   const [space, setSpace] = useState<{ downloads: number; count: number; cache: number } | null>(null);
   const countSpace = () => {
@@ -228,6 +232,16 @@ export default function SettingsScreen() {
                 })}
               </View>
             </View>
+            {switchRow(t('quietHours'), quiet ? t('quietNow', { from: hourOf(quiet.from), to: hourOf(quiet.to) }) : t('quietHint'), Boolean(quiet), (on) => changeQuiet(on ? { from: 23, to: 7 } : null))}
+            {quiet ? (
+              <View style={[row, { gap: 10, paddingBottom: 8 }]}>
+                {(['from', 'to'] as const).map((k) => (
+                  <View key={k} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 46, borderRadius: 23, paddingHorizontal: 6, backgroundColor: colors.raised }}>
+                    {[-1, 0, 1].map((d) => (d ? <Press key={d} onPress={() => { let h = (quiet[k] + d + 24) % 24; if (h === quiet[k === 'from' ? 'to' : 'from']) h = (h + d + 24) % 24; changeQuiet({ ...quiet, [k]: h }); }} hitSlop={8} accessibilityLabel={d < 0 ? '-' : '+'} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={20}>{d < 0 ? '−' : '+'}</T></Press> : <View key={0} style={{ alignItems: 'center' }}><T muted size={11}>{t(k === 'from' ? 'quietFrom' : 'quietTo')}</T><T weight="bold" size={14}>{hourOf(quiet[k])}</T></View>))}
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {group(t('messages'))}
             {switchRow(t('directMessages'), t('alertMessagesHint'), settings.flags.alertMessages, (on) => settings.setFlag('alertMessages', on))}
             {group('Waves')}
