@@ -1,5 +1,6 @@
 // Group chats: up to 50 people. You're only in one because someone you allow messages from added
 // you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { stickerIn } from './chat-shared.js';
 import { actOn, carriedMedia, hiddenOf } from './message-actions.js';
 import { EMOJI, mediaIn, mediaOut } from './messages-more.js';
 
@@ -119,7 +120,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   }
   if (!what && method === 'POST') {
     const data = await body(request);
-    const message = text(data.body, 1000); const track = Number(data.track_id) || null; const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me);
+    const message = text(data.body, 1000); const track = Number(data.track_id) || null; const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me) || (await stickerIn(db, data.media, me));
     if (!message && !track && !media) return fail('Write a message.');
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
     const recent = (await db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30')) || [];
@@ -131,7 +132,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     tell(inside, { t: 'group', id, from: me });
     // Not to people who muted it, nor to anyone with a block between you.
     const blocked = new Set(((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')&limit=1000')) || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
-    const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : '🎤') : '🎵');
+    const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : media.kind === 'sticker' ? '🌟' : '🎤') : '🎵');
     ctx.waitUntil(Promise.all(members.filter((m) => Number(m.account_id) !== me && !m.muted && !blocked.has(Number(m.account_id))).map((m) => alert(Number(m.account_id), (viewer.name + (group.name ? ' · ' + group.name : '')).slice(0, 80), line, '/group?id=' + id))).catch(() => {}));
     return reply({ ok: true, id: Number((Array.isArray(saved) ? saved[0] : saved)?.id) || null });
   }

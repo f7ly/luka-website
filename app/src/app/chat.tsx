@@ -27,6 +27,7 @@ import { handStories, oneStory, storiesOf } from '../lib/stories';
 import { EditingBar, messageItems, MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { ForwardSheet, SongPicker, WaveLink } from '../components/ChatParts';
 import { put } from '../lib/waveUpload';
+import { keepSticker, StickerBubble, StickerSheet, type Sticker } from '../components/Stickers';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
@@ -94,7 +95,12 @@ export default function Chat() {
   const pending = useRef(0);
   const convoRef = useRef(convo); convoRef.current = convo;
   const update = (next: Conversation) => { convoRef.current = next; setChat(other, next); setConvo(next); };
-  const load = useCallback(() => api<Conversation>(`/api/app/s/messages/${other}`, { token: account.token }).then((r) => {
+  // How many messages back are read (more when you reach the top, or open one that's older).
+  const far = useRef(200); const [deeper, setDeeper] = useState(false);
+  const load: () => Promise<void> = useCallback(() => api<Conversation>(`/api/app/s/messages/${other}` + (far.current > 200 ? '?n=' + far.current : ''), { token: account.token }).then((r) => {
+    setDeeper(r.messages.length >= far.current * 0.9 && far.current < 1000);
+    // A line found by searching that's further back than this page.
+    if (foundAt && far.current < 1000 && r.messages.length > 150 && !r.messages.some((m) => String(m.id) === foundAt)) { far.current = 1000; setTimeout(() => load(), 0); }
     if (pending.current) return; // a message on its way: keep it on screen until it lands
     update(withWaiting(other, r)); setLoaded(true); refreshUnread();
   }).catch(() => setLoaded(true)), [other, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -166,6 +172,14 @@ export default function Chat() {
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
   };
   useEffect(() => { if (!photo) return; const w = setTimeout(() => { pickPhotos(); }, 450); return () => clearTimeout(w); }, [photo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sticking, setSticking] = useState(false);
+  const sendSticker = async (st: Sticker) => {
+    const mine: Msg = { id: -Date.now() - Math.random(), mine: true, body: '', trackId: null, at: new Date().toISOString(), media: { kind: 'sticker', url: st.url, w: st.width, h: st.height, seconds: 0 } };
+    near.current = true; setRising((l) => [...l, mine]); const to = answering; setAnswering(null);
+    try { await api(`/api/app/s/messages/${other}`, { method: 'POST', body: { body: '', media: { kind: 'sticker', path: st.path }, ...(to ? { reply_to: to.id } : {}) }, token: account.token }); await load(); }
+    catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
+    setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
+  };
   const pickPhotos = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled || !r.assets?.length) return;
@@ -259,6 +273,8 @@ export default function Chat() {
               <SwipeToReply mine={m.mine} off={m.id < 0 || shut} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => bodyMenu(m)} /></View>
+              ) : m.media?.kind === 'sticker' ? (
+                <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => bodyMenu(m)} /></View>
               ) : bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
               <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
               {m.trackId ? <ChatSong id={m.trackId} onLong={() => bodyMenu(m)} /> : null}
@@ -288,7 +304,7 @@ export default function Chat() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line, zIndex: 3 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <Press onPress={() => person && (person.artistId ? router.push({ pathname: '/artist', params: { id: String(person.artistId) } }) : router.push({ pathname: '/person', params: { id: String(person.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
+        <Press onPress={() => person && router.push({ pathname: '/chat-info', params: { id: String(other) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
           <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={36} />
           <View style={{ flexShrink: 1 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
@@ -304,6 +320,8 @@ export default function Chat() {
           <View style={{ position: 'absolute', top: insets.top + 56, [rtl ? 'left' : 'right']: 16, zIndex: 5 }}>
             <Glass radius={16} style={{ paddingVertical: 6, minWidth: 190 }}>
               {[
+                { icon: 'images-outline', label: t('sharedHere'), go: () => { setMenu(false); router.push({ pathname: '/chat-info', params: { id: String(other) } }); } },
+                { icon: 'search', label: t('searchThisChat'), go: () => { setMenu(false); router.push({ pathname: '/chat-info', params: { id: String(other), find: '1' } }); } },
                 { icon: convo.pinned ? 'pin' : 'pin-outline', label: convo.pinned ? t('unpinChat') : t('pinChat'), go: () => mark('pin', !convo.pinned) },
                 { icon: convo.muted ? 'notifications-outline' : 'notifications-off-outline', label: convo.muted ? t('unmuteChat') : t('muteChat'), go: () => mark('mute', !convo.muted) },
                 { icon: 'flag-outline', label: t('reportChat'), go: () => { setMenu(false); setReport(true); } },
@@ -331,6 +349,7 @@ export default function Chat() {
             </Press>
           </View>
         ) : null}
+        {deeper ? <Press onPress={() => { near.current = false; far.current = Math.min(1000, far.current + 400); load(); }} style={{ alignSelf: 'center', height: 34, paddingHorizontal: 18, borderRadius: 17, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={13}>{t('olderMessages')}</T></Press> : null}
         {rows}
         {typing && !shut ? <TypingBubble /> : null}
       </ScrollView>
@@ -375,9 +394,11 @@ export default function Chat() {
 
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
         { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
-      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }) : []} />
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(account.token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }) : []} />
+      <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />

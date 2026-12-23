@@ -1838,6 +1838,19 @@ const words = {
   outAsReady: ['As soon as it’s ready', 'أول ما تجهز'],
   outAlready: ['It’s out', 'نازلة'],
   outNowShort: ['Now', 'الحين'],
+  // A chat's own page, and stickers in chats.
+  addSticker: ['Add a sticker', 'ضيف ملصق'],
+  noStickersChat: ['No stickers yet. Tap + and pick a picture, or keep one from a chat or a comment.', 'ما عندك ملصقات للحين. اضغط + واختر صورة، أو احفظ ملصق من محادثة أو تعليق.'],
+  stickerKept: ['Kept with your stickers', 'انحفظ مع ملصقاتك'],
+  songsWord: ['Songs', 'أغاني'],
+  linksWord: ['Links', 'روابط'],
+  voiceNotesWord: ['Voice notes', 'تسجيلات'],
+  searchThisChat: ['Search in this chat', 'دوّر في المحادثة'],
+  nothingFound: ['Nothing found', 'ما لقينا شي'],
+  nothingSharedYet: ['Nothing like this was sent here yet', 'ما انرسل هنا شي من هذا للحين'],
+  profileWord: ['Profile', 'الملف'],
+  sharedHere: ['Photos, songs and links', 'الصور والأغاني والروابط'],
+  olderMessages: ['Older messages', 'رسائل أقدم'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

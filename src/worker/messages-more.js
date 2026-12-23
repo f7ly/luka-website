@@ -10,9 +10,9 @@ export function mediaIn(m, me) {
   const n = (v, hi) => Math.max(0, Math.min(hi, Number(v) || 0));
   return m.kind === 'photo' ? { kind: 'photo', path, w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
 }
-export const mediaOut = (m, origin) => (m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0 } : null);
+export const mediaOut = (m, origin) => (m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
 /** One line for the list of chats and the alert. */
-export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'voice' ? '🎤 Voice note' : '');
+export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
 
 export async function reactionsOf(db, ids, me) {
   const rows = ids.length ? ((await db.select('app_message_reactions', 'select=message_id,account_id,emoji&message_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];

@@ -1,0 +1,102 @@
+// A chat's own page: who it's with, mute and the rest, its words searched, and every photo, song, wave, link and
+// voice note that was ever sent in it.
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChatSong } from '../components/ChatSong';
+import { WaveLink } from '../components/ChatParts';
+import { GroupFace } from '../components/GroupFace';
+import { PhotoView, VoiceBubble } from '../components/MessageParts';
+import { Chips } from '../components/StudioNumbers';
+import { toast, ToastHost } from '../components/WaveSheets';
+import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { useAccount } from '../lib/account';
+import { api, peek } from '../lib/api';
+import { groupTitle, type GroupPage } from '../lib/groups';
+import { useSettings } from '../lib/settings';
+import { activeLine, ago, chatNow, inboxNow, loadInbox, setChat } from '../lib/social';
+
+type Kind = 'photos' | 'songs' | 'waves' | 'links' | 'voice';
+type Item = { id: number; mine: boolean; by: string; at: string; body: string; trackId: number | null; media: { url: string; w: number; h: number; seconds: number } | null };
+const NAMES: Record<Kind, any> = { photos: 'photosWord', songs: 'songsWord', waves: 'onWaves', links: 'linksWord', voice: 'voiceNotesWord' };
+
+export default function ChatInfo() {
+  const p = useLocalSearchParams<{ id?: string; group?: string; find?: string }>(); const group = Number(p.group) || 0; const id = group || Number(p.id);
+  const { t, colors, font, rtl } = useSettings(); const { token, listener } = useAccount(); const insets = useSafeAreaInsets(); const { width } = useWindowDimensions();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const; const side = { textAlign: rtl ? 'right' as const : 'left' as const };
+  const base = `/api/app/s/shared/${group ? 'group' : 'chat'}/${id}`;
+  const g = group ? peek<GroupPage>(`/api/app/s/groups/${group}`, token) : null;
+  const convo = group ? null : chatNow(id); const person = convo?.person || inboxNow()?.find((x) => x.person.id === id)?.person || null;
+  const [muted, setMuted] = useState(Boolean(group ? g?.group.muted : convo?.muted));
+  const [kind, setKind] = useState<Kind>('photos'); const [q, setQ] = useState(''); const [finding, setFinding] = useState(p.find === '1');
+  const word = finding ? q.trim() : ''; const at = finding ? `${base}?q=${encodeURIComponent(word)}` : `${base}?kind=${kind}`;
+  const [page, setPage] = useState<{ at: string; items: Item[]; more: boolean; last: number } | null>(null); const [looking, setLooking] = useState<string | null>(null);
+  const load = useCallback((before = 0) => api<{ items: Item[]; more: boolean; last: number }>(at + (before ? '&before=' + before : ''), { token }).then((r) => setPage((o) => ({ at, more: r.more, last: r.last, items: before && o?.at === at ? [...o.items, ...r.items] : r.items }))).catch(() => setPage((o) => (o?.at === at ? o : { at, items: [], more: false, last: 0 }))), [at, token]);
+  useEffect(() => { if (finding && word.length < 2) return; const w = setTimeout(() => load(), finding ? 260 : 0); return () => clearTimeout(w); }, [load, finding, word]);
+  const now = page?.at === at ? page : null; const items = now?.items || []; const cell = (width - 4) / 3;
+  const mute = () => {
+    const on = !muted; setMuted(on);
+    api(group ? `/api/app/s/groups/${group}/mute` : `/api/app/s/messages/${id}/mute`, { method: on ? 'POST' : 'DELETE', token }).then(() => { if (convo) setChat(id, { ...convo, muted: on }); toast(t(on ? 'chatMuted' : 'chatUnmuted')); loadInbox(); }).catch((e: any) => { setMuted(!on); toast(e?.message || t('somethingWrong')); });
+  };
+  const open = (m: Item) => { if (router.canGoBack()) router.back(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };
+  const button = (icon: any, label: string, go: () => void) => <Press key={icon} onPress={go} scaleTo={0.94} style={{ alignItems: 'center', gap: 7, width: 84 }}><View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} /></View><T size={12} weight="medium" numberOfLines={1}>{label}</T></Press>;
+  const who = (m: Item) => <T muted size={12} style={side}>{m.mine ? t('youWord') : m.by} · {ago(m.at)}</T>;
+  const linkOf = (b: string) => (b.match(/https?:\/\/\S+/) || [''])[0];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12 }}>
+        <GlassIcon icon="chevron-back" flip onPress={() => (finding && !p.find ? (setFinding(false), setQ('')) : router.back())} label={t('back')} />
+        {finding ? (
+          <View style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: colors.raised, flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 14 }}>
+            <Icon name="search" size={17} color={colors.muted} />
+            <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t('searchThisChat')} placeholderTextColor={colors.muted} style={[{ flex: 1, height: 44, color: colors.text, fontFamily: font.medium, fontSize: 15 }, side]} />
+            {q ? <Press onPress={() => setQ('')} hitSlop={10}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
+          </View>
+        ) : null}
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 50 }}>
+        {finding ? null : (
+          <View style={{ alignItems: 'center', gap: 6, paddingBottom: 22 }}>
+            {group ? <GroupFace faces={(g?.group.people || []).filter((x) => x.id !== Number(listener?.id))} size={88} /> : <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={92} />}
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 6 }}><T weight="bold" size={20} numberOfLines={1}>{group ? (g ? groupTitle(g.group, Number(listener?.id)) : '') : person?.name}</T>{person?.verified ? <VerifiedBadge size={16} owner={person.owner} /> : null}</View>
+            <T muted size={13}>{group ? t('peopleN', { n: g?.group.people.length || 0 }) : activeLine(convo?.active, t) || (person?.username ? '@' + person.username : '')}</T>
+            <View style={{ flexDirection: dir, justifyContent: 'center', marginTop: 14 }}>
+              {group ? null : button('person-outline', t('profileWord'), () => { if (!person) return; router.push(person.artistId ? { pathname: '/artist', params: { id: String(person.artistId) } } : { pathname: '/person', params: { id: String(person.id) } }); })}
+              {button(muted ? 'notifications-off' : 'notifications-outline', t(muted ? 'unmuteChat' : 'muteChat'), mute)}
+              {button('search', t('search'), () => setFinding(true))}
+            </View>
+          </View>
+        )}
+        {finding ? null : <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}><Chips items={(Object.keys(NAMES) as Kind[]).map((k) => [k, t(NAMES[k])] as [Kind, string])} value={kind} onPick={setKind} /></View>}
+        {!now && !(finding && word.length < 2) ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !items.length && !(finding && word.length < 2) ? <T muted size={15} style={{ textAlign: 'center', marginTop: 40, paddingHorizontal: 30 }}>{t(finding ? 'nothingFound' : 'nothingSharedYet')}</T> : null}
+        {!finding && kind === 'photos' ? (
+          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 2 }}>
+            {items.map((m) => <Press key={m.id} onPress={() => setLooking(m.media?.url || null)} onLongPress={() => open(m)} scaleTo={0.98}><Image source={{ uri: m.media?.url }} style={{ width: cell, height: cell, backgroundColor: colors.raised }} contentFit="cover" cachePolicy="memory-disk" recyclingKey={String(m.id)} /></Press>)}
+          </View>
+        ) : (
+          <View style={{ paddingHorizontal: 16, gap: 16 }}>
+            {(finding && word.length < 2 ? [] : items).map((m) => (
+              finding ? (
+                <Press key={m.id} onPress={() => open(m)} scaleTo={0.985} style={{ gap: 3 }}>{who(m)}<T size={15} numberOfLines={3} style={[side, { writingDirection: 'auto' as any }]}>{m.body}</T></Press>
+              ) : (
+                <View key={m.id} style={{ gap: 6, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+                  {kind === 'songs' && m.trackId ? <ChatSong id={m.trackId} onLong={() => open(m)} /> : null}
+                  {kind === 'waves' ? <WaveLink id={Number((m.body.match(/\/wave\?id=(\d+)/) || [])[1]) || 0} /> : null}
+                  {kind === 'voice' && m.media ? <View style={{ borderRadius: 18, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 10 }}><VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={m.id % 23} mine={false} /></View> : null}
+                  {kind === 'links' ? <Press onPress={() => Linking.openURL(linkOf(m.body)).catch(() => {})} onLongPress={() => open(m)} style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}><View style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="link" size={19} /></View><T size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{linkOf(m.body).replace(/^https?:\/\/(www\.)?/, '')}</T></Press> : null}
+                  {who(m)}
+                </View>
+              )
+            ))}
+          </View>
+        )}
+        {now?.more ? <Press onPress={() => load(now.last)} style={{ alignSelf: 'center', marginTop: 20, height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>{t('seeMore')}</T></Press> : null}
+      </ScrollView>
+      <PhotoView url={looking} onClose={() => setLooking(null)} />
+      <ToastHost />
+    </View>
+  );
+}

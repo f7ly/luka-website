@@ -58,7 +58,7 @@ export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; 
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const ink = dark ? colors.bg : colors.text;
-  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
+  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'sticker' ? '🌟 ' + t('stickerWord') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
   return (
     <Press onPress={onPress} disabled={!onPress || to.gone} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, opacity: 0.75, maxWidth: 240 }}>
       <View style={{ width: 3, borderRadius: 2, backgroundColor: ink, opacity: 0.6 }} />
@@ -105,11 +105,12 @@ export function EditingBar({ body, onCancel }: { body: string; onCancel: () => v
 export const canEdit = (m: Msg) => m.mine && m.id > 0 && Boolean(m.body) && !m.media && !m.story && !/\/wave\?id=\d+\s*$/.test(m.body) && Date.now() - Date.parse(m.at) < 60 * 60e3;
 
 /** What a long press offers, the same in a chat of two and in a group. */
-export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void }): MenuItem[] {
+export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void; /** A sticker kept with yours. */ keep?: () => void }): MenuItem[] {
   return [
     { icon: 'arrow-undo-outline', label: t('reply'), onPress: on.answer },
     ...(canEdit(m) ? [{ icon: 'pencil-outline', label: t('editMessage'), onPress: on.edit }] : []),
     ...(m.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(m.body).catch(() => {}); on.copied(); } }] : []),
+    ...(m.media?.kind === 'sticker' && m.media.path && on.keep ? [{ icon: 'happy-outline', label: t('addToStickers'), onPress: on.keep }] : []),
     ...(m.story ? [] : [{ icon: 'arrow-redo-outline', label: t('forwardWord'), onPress: on.forward }]),
     { icon: 'trash-outline', label: t('deleteForMe'), onPress: on.hide },
     ...(m.mine ? [{ icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: on.takeBack }] : []),
