@@ -107,8 +107,11 @@ test('guessing passwords stops after eight wrong tries', async () => {
   try {
     await s.person(10, { password_hash: 'pbkdf2$1$c2FsdA$aGFzaA' });
     let last;
-    for (let i = 0; i < 9; i++) last = await s.call('POST', '/api/app/login', { body: { email: 'p10@luka.test', password: 'wrong' + i }, headers: { 'cf-connecting-ip': '203.0.113.' + i } });
+    for (let i = 0; i < 9; i++) last = await s.call('POST', '/api/app/login', { body: { email: 'p10@luka.test', password: 'wrong' + i }, headers: { 'cf-connecting-ip': '203.0.113.7' } });
     assert.equal(last.status, 429);
+    // The owner, from their own phone, isn't locked out by a stranger's tries.
+    assert.equal((await s.call('POST', '/api/app/login', { body: { email: 'p10@luka.test', password: 'x' }, headers: { 'cf-connecting-ip': '198.51.100.4' } })).status, 401);
+    assert.equal(s.db.rows('app_system_notes').filter((n) => n.kind === 'signInTries').length, 1);
   } finally { s.done(); }
 });
 

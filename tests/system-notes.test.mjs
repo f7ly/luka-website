@@ -47,6 +47,6 @@ run('rules: doubtful waits for a person, whose answer reaches the maker; bad wor
   assert.deepEqual(s.db.rows('app_wave_comments').map((c) => c.body), ['حلو']);
   assert.equal(s.db.rows('app_system_notes').find((n) => n.kind === 'commentDown').account_id, 2);
   score = 0.99; for (const n of [3, 4, 5]) assert.equal(row(await post(n)).status, 'blocked');
-  assert.equal((await s.call('POST', '/api/app/w/upload', { token: a, body: { ext: 'jpg' } })).status, 403, 'three in a week: a day’s rest');
+  assert.equal((await s.call('POST', '/api/app/w/upload', { token: a, body: { ext: 'mp4' } })).status, 403, 'three in a week: a day’s rest');
   assert.equal(s.db.rows('app_system_notes').filter((n) => n.kind === 'postingRest').length, 1);
 });

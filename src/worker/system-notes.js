@@ -33,6 +33,7 @@ const SAID = {
   reportGot: 'We got your report.',
   reportDone: 'We looked at your report.',
   signIn: '🔐 New sign-in on another phone. Not you? Sign it out from Settings › Security.',
+  signInTries: '🔐 Someone keeps trying to sign in to your account.',
   passwordNew: '🔐 Your password was changed.',
   welcome: 'Welcome to LuKaMusic.',
 };

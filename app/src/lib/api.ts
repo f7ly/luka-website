@@ -1,5 +1,6 @@
 // The app's own server: app.lukahere.com (part of the LuKa project, separate from the website).
 // The app never holds database keys.
+import { inWords } from './serverWords';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from './storage';
@@ -38,7 +39,8 @@ export const apiReady = () => reachable;
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  /** As the server said it (the message is in the app's language). */ said: string;
+  constructor(message: string, status: number) { super(inWords(message)); this.said = message; this.status = status; }
 }
 
 // This phone's own random id, kept in the Keychain (it stays after reinstalling). The server keeps

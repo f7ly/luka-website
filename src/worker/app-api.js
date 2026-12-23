@@ -1,6 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
-import { clearStrike, logLook, noteStrike } from './judge.js';
+import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
+import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
@@ -34,6 +35,8 @@ const text = (value, max) => String(value ?? '').trim().slice(0, max);
 const toBase64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const fromBase64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 
+// A password nobody has: checked when there's no account (or no password) by that name.
+const NOBODY = 'pbkdf2$100000$bHVrYS1ub2JvZHktc2FsdA==$' + 'A'.repeat(43) + '=';
 async function hashPassword(password, salt = crypto.getRandomValues(new Uint8Array(16)), rounds = 100000) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, key, 256);
@@ -55,13 +58,19 @@ async function sha256(value) {
   return toBase64(digest).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function startSession(db, listenerId) {
+async function startSession(db, listenerId, request = null, by = null) {
   // A locked account (under 13) gets no new session.
   const lock = ((await db.select('app_listeners', 'select=locked&id=eq.' + Number(listenerId) + '&limit=1').catch(() => [])) || [])[0]?.locked;
   if (lock) { const e = new Error('This account can\u2019t be used.'); e.locked = true; throw e; }
   const token = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
-  await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires });
+  const who = request ? await whoIsAsking(request) : null;
+  const agent = request?.headers.get('user-agent') || '';
+  await db.insert('app_sessions', { token_hash: await sha256(token), listener_id: listenerId, expires_at: expires, made_by: by, place: who?.place || null, phone: request ? (/ipad/i.test(agent) ? 'iPad' : /iphone|cfnetwork|darwin/i.test(agent) ? 'iPhone' : /android/i.test(agent) ? 'Android' : 'Browser') : null });
+  if (who) await noteSecurity(db, 'signin', { account: listenerId, who });
+  // Twenty phones at most: the ones opened longest ago are signed out.
+  const old = (await db.select('app_sessions', 'select=token_hash&listener_id=eq.' + Number(listenerId) + '&order=created_at.desc&offset=20&limit=50').catch(() => [])) || [];
+  if (old.length) await db.remove('app_sessions', 'token_hash=in.(' + old.map((x) => x.token_hash).join(',') + ')', { returning: false }).catch(() => {});
   return token;
 }
 
@@ -202,16 +211,6 @@ async function logError(db, e) {
   } catch { /* never let logging break anything */ }
 }
 
-// Too many tries at signing in (a wrong password or code): this email, or this address, waits a while.
-async function tooMany(db, keys, max, minutes) {
-  const since = new Date(Date.now() - minutes * 60e3).toISOString();
-  for (const key of keys.filter(Boolean)) {
-    const rows = (await db.select('app_action_marks', 'select=id&who=eq.' + encodeURIComponent(key) + '&kind=eq.signin-fail&created_at=gt.' + since + '&limit=' + max).catch(() => [])) || [];
-    if (rows.length >= max) return true;
-  }
-  return false;
-}
-const markFailed = (db, keys) => Promise.all(keys.filter(Boolean).map((who) => db.insert('app_action_marks', { who, kind: 'signin-fail' }, { returning: false }).catch(() => {})));
 
 // How app updates are being released: { start, runtimes: { [runtime]: { id, percent, since } }, rollback: { [runtime]: { of, id, at } } }.
 async function readRollout(db) {
@@ -840,62 +839,79 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!validEmail(email)) return fail('Enter a valid email.');
       if (handle && !USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
       if (password.length < 8) return fail('Use at least 8 characters for the password.');
+      const weak = weakPassword(password, email, name, handle);
+      if (weak) return fail(weak);
       const [taken, handleTaken] = await Promise.all([
         db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'),
         handle ? usernameTaken(db, handle) : Promise.resolve(false),
       ]);
       if (taken?.length) return fail('This email already has an account.', 409);
       if (handleTaken) return fail('That username is taken.', 409);
-      const created = await db.insert('app_listeners', { email, name: name || handle || email.split('@')[0], username: handle || (await freeUsername(db, name || email.split('@')[0])), password_hash: await hashPassword(password) });
-      const listener = created[0];
-      later(ctx, systemNote(db, listener.id, 'welcome'));
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+      // The account is made once the code sent to that email comes back, so nobody can open one on
+      // someone else's email and wait for them inside it.
+      const who = await whoIsAsking(request);
+      if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
+      const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
+      await db.insert('app_signups', { ticket_hash: await sha256(ticket), email, name: name || handle || email.split('@')[0], username: handle || null, password_hash: await hashPassword(password), expires_at: new Date(Date.now() + 60 * 60e3).toISOString() }, { returning: false });
+      const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
+      if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
+      return reply({ needCode: true, ticket, sentTo: maskEmail(email), digits: await codeDigits(db) });
     }
     const twoStepOn = async (id) => ((await db.select('app_wave_settings', 'select=two_step&account_id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]?.two_step === true;
     if (path === '/api/app/login' && method === 'POST') {
       const data = await body(request);
       const email = await emailFor(db, text(data.email, 254));
-      // Guessing passwords: 8 wrong tries per account (or 30 per address) in 15 minutes, then a wait.
-      const ip = request.headers.get('cf-connecting-ip') || '';
-      const keys = [email ? 'e:' + email : '', ip ? 'ip:' + ip : ''];
-      if (await tooMany(db, [keys[0]], 8, 15) || await tooMany(db, [keys[1]], 30, 15)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      // Guessing passwords: a few wrong tries in 15 minutes, then a wait (see account-guard.js).
+      const who = await whoIsAsking(request);
+      const guard = tries(db, 'e', email || '?', who.ip);
+      if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const rows = email ? await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,password_hash&email=eq.' + encodeURIComponent(email) + '&limit=1') : [];
       const listener = rows?.[0];
-      if (!listener || !(await passwordMatches(String(data.password || ''), listener.password_hash))) { await markFailed(db, keys); return fail('Wrong email, username or password.', 401); }
+      // As much work for an account that isn't there, so the time it takes says nothing.
+      const right = await passwordMatches(String(data.password || '').slice(0, 200), String(listener?.password_hash || '').startsWith('pbkdf2$') ? listener.password_hash : NOBODY);
+      if (!listener || !right || !String(listener.password_hash || '').startsWith('pbkdf2$')) {
+        await guard.wrong(); await noteSecurity(db, 'wrong-password', { account: listener?.id, who });
+        if (listener && await guard.spent()) await warnOfTries(db, listener.id, who);
+        return fail('Wrong email, username or password.', 401);
+      }
       // 2-step verification: after the password, a code sent to the email (Supabase Auth sends it).
       if (await twoStepOn(listener.id)) {
         const ticket = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
         await db.insert('app_login_tickets', { ticket_hash: await sha256(ticket), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString() }, { returning: false });
         const sent = await supabaseAuth(env, '/otp', { email: listener.email, create_user: false });
         if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
-        return reply({ needCode: true, ticket, sentTo: maskEmail(listener.email) });
+        return reply({ needCode: true, ticket, sentTo: maskEmail(listener.email), digits: await codeDigits(db) });
       }
       // An account that runs an artist page opens as the artist (unless the listener @username was typed).
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
       const asArtist = Boolean(runs) && typed !== String(listener.username || '').toLowerCase();
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
+      return reply({ token: await startSession(db, listener.id, request, 'password'), listener: publicListener(listener), asArtist });
     }
 
-    // Sign in with a 6-digit code sent by email (Supabase Auth sends the email).
+    // Sign in with a code sent by email (Supabase Auth sends the email).
     if (path === '/api/app/code' && method === 'POST') {
       if (await consumeRateLimit(request, 'app-code', 20, 15 * 60)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const typed = text((await body(request)).email, 254);
       const email = await emailFor(db, typed);
       if (!validEmail(email)) return fail(typed.includes('@') && !typed.startsWith('@') ? 'Enter a valid email.' : 'No account has that username.');
+      const who = await whoIsAsking(request);
+      if (!(await maySendCode(db, email, who.ip))) return fail('Too many codes. Wait 15 minutes and try again.', 429);
       const sent = await supabaseAuth(env, '/otp', { email, create_user: true });
       if (!sent.ok) return fail('We could not send the code. Try again in a minute.', 502);
-      return reply({ ok: true, sentTo: maskEmail(email) });
+      return reply({ ok: true, sentTo: maskEmail(email), digits: await codeDigits(db) });
     }
     if (path === '/api/app/code/verify' && method === 'POST') {
       const data = await body(request);
       const email = await emailFor(db, text(data.email, 254));
       const code = text(data.code, 10).replace(/\D/g, '');
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
-      // Guessing codes: 8 wrong ones per email in 15 minutes, then a wait.
-      if (await tooMany(db, ['c:' + email], 8, 15)) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      const who = await whoIsAsking(request);
+      const guard = tries(db, 'c', email, who.ip);
+      if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
-      if (!checked.ok) { await markFailed(db, ['c:' + email]); return fail('That code is wrong or has expired.', 401); }
+      if (!checked.ok) { await guard.wrong(); await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401); }
+      later(ctx, learnDigits(db, code.length));
       const found = await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1');
       let listener = found?.[0];
       // With 2-step on, a code alone is not enough: it must follow the password step.
@@ -907,13 +923,24 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       if (!listener) {
         if (!(await switchOn(db, 'signups'))) return fail('New accounts are paused for a little while. Try again later.', 503);
-        const created = await db.insert('app_listeners', { email, name: text(data.name, 60) || email.split('@')[0], username: await freeUsername(db, text(data.name, 60) || email.split('@')[0]), password_hash: 'code$' });
-        listener = created[0];
+        // Signing up with a password: what was filled in before the code. Only the newest try with this email's
+        // own ticket counts, and every other one waiting for this email goes.
+        const ticket = text(data.ticket, 80);
+        const asked = ticket ? ((await db.select('app_signups', 'select=email,name,username,password_hash,expires_at&ticket_hash=eq.' + encodeURIComponent(await sha256(ticket)) + '&limit=1').catch(() => [])) || [])[0] : null;
+        const mine = asked && asked.email === email && Date.parse(asked.expires_at) > Date.now() ? asked : null;
+        const name = mine?.name || text(data.name, 60) || email.split('@')[0];
+        const free = mine?.username && !(await usernameTaken(db, mine.username)) ? mine.username : await freeUsername(db, name);
+        const row = { email, name, username: free, password_hash: mine?.password_hash || 'code$' };
+        // Someone else may take the name, or the same tap come twice, in the same moment.
+        const created = await db.insert('app_listeners', row).catch(async () => ((await db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.length ? null : db.insert('app_listeners', { ...row, username: await freeUsername(db, name + Math.floor(Math.random() * 90 + 10)) })));
+        listener = created?.[0] || (await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&email=eq.' + encodeURIComponent(email) + '&limit=1'))?.[0];
+        await db.remove('app_signups', 'email=eq.' + encodeURIComponent(email), { returning: false }).catch(() => {});
+        if (created?.[0]) { await noteSecurity(db, 'signup', { account: listener.id, who }); later(ctx, systemNote(db, listener.id, 'welcome')); }
       }
       const typed = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
       const runs = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(listener.id) + '&limit=1').catch(() => []))?.[0];
       const asArtist = Boolean(runs) && typed !== String(listener.username || '').toLowerCase();
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener), asArtist });
+      return reply({ token: await startSession(db, listener.id, request, 'code'), listener: publicListener(listener), asArtist });
     }
 
     // Sign in with Apple: the app sends Apple's signed token; we check it against Apple's keys.
@@ -930,7 +957,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const created = await db.insert('app_listeners', { email, name, username: await freeUsername(db, name), password_hash: 'apple$' + claims.sub });
         listener = created[0];
       }
-      return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
+      return reply({ token: await startSession(db, listener.id, request, 'apple'), listener: publicListener(listener) });
     }
 
     // Notification tokens can be saved before signing in.
@@ -1638,6 +1665,8 @@ export async function handleAppApi(request, env, url, ctx) {
       if (data.name !== undefined) {
         const name = text(data.name, 60);
         if (!name) return fail('Write a name.');
+        const no = name !== listener.name ? await profileLook(env, db, me, { words: name }) : '';
+        if (no) return fail(no);
         patch.name = name;
       }
       if (data.avatar === '') patch.avatar_url = '';
@@ -1660,6 +1689,8 @@ export async function handleAppApi(request, env, url, ctx) {
       // GIFs (moving pictures) may be bigger than photos.
       if (!bytes.byteLength || bytes.byteLength > (ext === 'gif' ? 10 : 6) * 1024 * 1024) return fail('The photo is too big.', 413);
       if (ext === 'gif' && new TextDecoder().decode(new Uint8Array(bytes, 0, 4)) !== 'GIF8') return fail('Send a photo.', 415);
+      const no = ext === 'heic' ? '' : await profileLook(env, db, me, { image: bytes, type });
+      if (no) return fail(no);
       const key = `listeners/${me}-${crypto.randomUUID()}.${ext}`;
       await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
       const avatar_url = `/media/${key}`;
@@ -1669,12 +1700,25 @@ export async function handleAppApi(request, env, url, ctx) {
     if (path === '/api/app/me/password' && method === 'POST') {
       const data = await body(request);
       const next = String(data.password || '');
-      if (next.length < 8) return fail('Use at least 8 characters.');
+      const weak = weakPassword(next, listener.email, listener.name, listener.username);
+      if (weak) return fail(weak);
       const row = (await db.select('app_listeners', 'select=password_hash&id=eq.' + me + '&limit=1'))?.[0];
       // People who only ever logged in with a code or Apple have no password yet, so they set one freely.
       const hasPassword = String(row?.password_hash || '').startsWith('pbkdf2$');
-      if (hasPassword && !(await passwordMatches(String(data.current || ''), row.password_hash))) return fail('Your current password is wrong.', 403);
+      const hash = await sha256((request.headers.get('authorization') || '').slice(7).trim());
+      // Forgotten: someone who has just signed in with a code from their email sets a new one without it.
+      const session = ((await db.select('app_sessions', 'select=made_by,created_at&token_hash=eq.' + encodeURIComponent(hash) + '&limit=1').catch(() => [])) || [])[0];
+      const proven = session?.made_by === 'code' && Date.now() - Date.parse(session.created_at) < 30 * 60e3;
+      const who = await whoIsAsking(request);
+      const guard = tries(db, 'p', 'me' + me, who.ip);
+      if (hasPassword && !proven) {
+        if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+        if (!(await passwordMatches(String(data.current || '').slice(0, 200), row.password_hash))) { await guard.wrong(); return fail('Your current password is wrong.', 403); }
+      }
       await db.update('app_listeners', 'id=eq.' + me, { password_hash: await hashPassword(next) }, { returning: false });
+      // Everyone else signed in to this account is signed out.
+      await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + encodeURIComponent(hash), { returning: false }).catch(() => {});
+      await noteSecurity(db, 'password', { account: me, who });
       later(ctx, systemNote(db, me, 'passwordNew', {}, { link: '/wave-settings?page=devices' }));
       return reply({ ok: true });
     }

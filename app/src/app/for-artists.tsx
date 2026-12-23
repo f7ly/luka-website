@@ -66,7 +66,7 @@ export default function ForArtists() {
     pending.current = code;
     // Log in: that account becomes the artist. Create: a new account that is the artist.
     if (haveAccount) await account.signIn(login.trim(), password);
-    else await account.signUp(artist?.name || '', login.trim(), password);
+    else { const n = await account.signUp(artist?.name || '', login.trim(), password); router.push({ pathname: '/account', params: { ticket: n.ticket, to: n.sentTo, digits: String(n.digits), email: login.trim() } }); }
   });
 
   const field = (value: string, onChange: (v: string) => void, extra: object = {}) => (

@@ -1,5 +1,6 @@
 import { clearOldNotes, systemNote } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
+import { watchSignIns } from './account-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
@@ -1950,6 +1951,7 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env)).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch(() => {}));
     // Every hour: two more songs get their print for Content ID (few at a time: storage traffic is limited).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '2' }).catch(() => {}));

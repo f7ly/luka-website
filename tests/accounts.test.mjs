@@ -1,0 +1,54 @@
+// Opening an account, signing in, forgetting a password, and the phones an account is open on.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.mjs';
+const run = (name, fn) => test(name, async () => {
+  const s = setup(); const real = globalThis.fetch;
+  // Supabase Auth, standing in: the right code is 123456.
+  globalThis.fetch = async (url, init) => (/\/auth\/v1\/otp/.test(String(url)) ? new Response('{}') : /\/auth\/v1\/verify/.test(String(url)) ? new Response('{}', { status: JSON.parse(init.body).token === '123456' ? 200 : 401 }) : real(url, init));
+  try { await fn(s); } finally { globalThis.fetch = real; s.done(); }
+});
+const from = (ip) => ({ 'cf-connecting-ip': ip });
+
+run('signing up: no account until the email is proven; a stranger’s try gives them nothing', async (s) => {
+  const make = (email, password, extra = {}) => s.call('POST', '/api/app/signup', { body: { email, password, name: 'Omar', ...extra }, headers: from('203.0.113.1') });
+  assert.equal((await make('a@luka.test', '12345678')).status, 400, 'easy to guess');
+  const stranger = (await make('a@luka.test', 'stranger-pass')).data; assert.equal(stranger.needCode, true); assert.equal(stranger.token, undefined);
+  assert.equal(s.db.rows('app_listeners').length, 0);
+  assert.equal((await s.call('POST', '/api/app/login', { body: { email: 'a@luka.test', password: 'stranger-pass' } })).status, 401);
+  // The email's owner signs up later, with their own ticket.
+  const mine = (await make('a@luka.test', 'owner-pass-1', { username: 'omar' })).data;
+  assert.equal((await s.call('POST', '/api/app/code/verify', { body: { email: 'a@luka.test', code: '999999', ticket: mine.ticket } })).status, 401);
+  const done = await s.call('POST', '/api/app/code/verify', { body: { email: 'a@luka.test', code: '123456', ticket: mine.ticket } });
+  assert.equal(done.status, 200); assert.ok(done.data.token); assert.equal(done.data.listener.username, 'omar');
+  assert.equal((await s.call('POST', '/api/app/login', { body: { email: 'a@luka.test', password: 'owner-pass-1' } })).status, 200);
+  assert.equal((await s.call('POST', '/api/app/login', { body: { email: 'a@luka.test', password: 'stranger-pass' } })).status, 401);
+  assert.equal(s.db.rows('app_signups').length, 0); assert.equal(s.db.rows('app_system_notes').filter((n) => n.kind === 'welcome').length, 1);
+});
+
+run('a forgotten password: set again right after a code; the other phones are signed out', async (s) => {
+  const old = await s.person(1, { email: 'b@luka.test', password_hash: 'pbkdf2$1$c2FsdA==$aGFzaA==' });
+  assert.equal((await s.call('POST', '/api/app/me/password', { token: old, body: { password: 'new-pass-123' } })).status, 403, 'needs the current one');
+  const token = (await s.call('POST', '/api/app/code/verify', { body: { email: 'b@luka.test', code: '123456' } })).data.token;
+  assert.equal((await s.call('POST', '/api/app/me/password', { token, body: { password: 'new-pass-123' } })).status, 200);
+  assert.equal((await s.call('GET', '/api/app/me', { token: old })).status, 401); assert.equal((await s.call('GET', '/api/app/me', { token })).status, 200);
+  assert.equal((await s.call('POST', '/api/app/login', { body: { email: 'b@luka.test', password: 'new-pass-123' } })).status, 200);
+});
+
+run('devices: this one is marked; one or all the others go, never this one', async (s) => {
+  const here = await s.person(1, { email: 'c@luka.test' });
+  const open = async () => (await s.call('POST', '/api/app/code/verify', { body: { email: 'c@luka.test', code: '123456' }, headers: { 'user-agent': 'LuKaMusic/1 CFNetwork/1 Darwin/25' } })).data.token;
+  const two = await open(); const three = await open();
+  const list = (await s.call('GET', '/api/app/w/history/account', { token: here })).data.sessions;
+  assert.equal(list.length, 3); assert.equal(list.filter((x) => x.current).length, 1); assert.ok(list.some((x) => x.phone === 'iPhone'));
+  const other = (await s.call('GET', '/api/app/w/history/account', { token: two })).data.sessions.find((x) => x.current).id;
+  await s.call('DELETE', '/api/app/w/history/account/' + other, { token: here });
+  assert.equal((await s.call('GET', '/api/app/me', { token: two })).status, 401); assert.equal((await s.call('GET', '/api/app/me', { token: three })).status, 200);
+  await s.call('DELETE', '/api/app/w/history/account', { token: here });
+  assert.equal((await s.call('GET', '/api/app/me', { token: three })).status, 401); assert.equal((await s.call('GET', '/api/app/me', { token: here })).status, 200);
+});
+
+run('codes: only so many are sent to one email', async (s) => {
+  let last; for (let i = 0; i < 6; i++) last = await s.call('POST', '/api/app/code', { body: { email: 'd@luka.test' }, headers: from('203.0.113.' + i) });
+  assert.equal(last.status, 429);
+});
