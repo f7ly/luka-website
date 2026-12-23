@@ -1,5 +1,6 @@
 // Bottom tabs like Spotify's: a dark fade with Home, Search, Your Library and Create,
 // and the playing song's bar sitting just above.
+import { useUnread } from '../lib/social';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,6 +32,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
+  const unread = useUnread();
   const onWaves = state.routes[state.index]?.name === 'waves';
   // Over the Waves videos the tabs are white on black, like TikTok.
   const on1 = onWaves ? '#fff' : colors.text;
@@ -102,7 +104,11 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <View>
+                <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+                {/* Messages live in Waves › Inbox: a dot when one is unread. */}
+                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' }} /> : null}
+              </View>
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );
@@ -134,7 +140,11 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
               accessibilityState={{ selected: focused }}
               onPress={() => (route.name === 'create' ? create() : !focused && navigateToTab(route.key))}
             >
-              <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+              <View>
+                <TabIcon on={focused} name={on} off={off} size={route.name === 'create' ? 28 : 25} color={focused ? on1 : off1} />
+                {/* Messages live in Waves › Inbox: a dot when one is unread. */}
+                {route.name === 'waves' && unread && !focused ? <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: '#fe2c55' }} /> : null}
+              </View>
               <T size={10} weight={focused ? 'bold' : 'regular'} style={{ textAlign: 'center', color: focused ? on1 : off1 }}>{label}</T>
             </Press>
           );
