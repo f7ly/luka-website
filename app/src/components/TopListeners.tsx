@@ -37,7 +37,7 @@ export function TopListeners() {
         ) : null}
       </View>
       {(all ? fans : fans.slice(0, 5)).map((fan) => (
-        <Press key={fan.id} onPressIn={() => warmPerson(fan.id, account.token)} onPress={() => router.push({ pathname: '/person', params: { id: String(fan.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
+        <Press key={fan.id} onPressIn={() => warmPerson(fan.id, account.token)} onPress={() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(fan.id) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12 }}>
           <Avatar name={fan.name} uri={fan.avatar || undefined} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>

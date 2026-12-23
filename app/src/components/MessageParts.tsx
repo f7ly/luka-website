@@ -8,6 +8,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCatalog } from '../lib/catalog';
+import { stopChatSong } from '../lib/chatSong';
 import { arrive, settle } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import type { Msg } from '../lib/social';
@@ -180,7 +181,7 @@ function PlayingVoice({ url, seconds, seed, mine }: VoiceProps) {
   const stop = () => { try { player.pause(); } catch { /* gone */ } setOpen(false); };
   const stopRef = useRef(stop); stopRef.current = stop;
   const quiet = useRef(() => stopRef.current()).current;
-  const start = () => { try { if (quietOther && quietOther !== quiet) quietOther(); quietOther = quiet; (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true); } catch { /* gone */ } };
+  const start = () => { stopChatSong(); try { if (quietOther && quietOther !== quiet) quietOther(); quietOther = quiet; (player as any).setPlaybackRate?.(fast); player.play(); setOpen(true); } catch { /* gone */ } };
   useEffect(() => { start(); return () => { if (quietOther === quiet) quietOther = null; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status.didJustFinish) { stop(); try { player.seekTo(0); } catch { /* gone */ } } }, [status.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
   const speed = () => { const n = fast === 1 ? 1.5 : fast === 1.5 ? 2 : 1; setFast(n); try { (player as any).setPlaybackRate?.(n); } catch { /* gone */ } };

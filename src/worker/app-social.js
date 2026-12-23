@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { blockersOf, nobody } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
@@ -65,14 +66,15 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const commentsX = path.match(/^\/api\/app\/s\/comments\/(\d+)$/);
   if (commentsX && method === 'GET') {
     const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at,reply,hearted&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
-    const who = await people(nums(rows, 'listener_id'));
-    return reply({ comments: rows.map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, reply: c.reply || '', hearted: Boolean(c.hearted), mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
+    const who = await people(nums(rows, 'listener_id')); const gone = await blockersOf(db, me, nums(rows, 'listener_id'));
+    return reply({ comments: rows.filter((c) => !gone.has(Number(c.listener_id))).map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, reply: c.reply || '', hearted: Boolean(c.hearted), mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
   }
 
   // A listener's profile extras: about, city, spotlight, likes, reposts and plays of their songs.
   const personX = path.match(/^\/api\/app\/s\/person\/(\d+)$/);
   if (personX && method === 'GET') {
     const pid = Number(personX[1]);
+    if ((await blockersOf(db, me, [pid])).size) return fail('Not found.', 404);
     const [row, likes, reposts, page] = await Promise.all([
       db.select('app_listeners', 'select=bio,city,spotlight&id=eq.' + pid + '&limit=1').then((r) => r?.[0]).catch(() => null),
       db.select('app_likes', 'select=item_id&listener_id=eq.' + pid + '&order=created_at.desc&limit=50').catch(() => []),
@@ -277,6 +279,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
     const [who, runs, here] = await Promise.all([people([...last.keys()]), streaksOf(db, me), presenceOf(db, me, [...last.keys()].slice(0, 100)).catch(() => ({ active: new Map(), seen: () => false }))]);
+    for (const id of await blockersOf(db, me, [...last.keys()])) { who.set(id, nobody(id)); runs.delete(id); here.active.delete(id); }
     // Someone's 'active' shows once they've written to you.
     const wrote = new Set((inbox || []).map((m) => Number(m.from_id)));
     return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
@@ -349,6 +352,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       streaksOf(db, me, [other]),
       presenceOf(db, me, [other]).catch(() => ({ active: new Map() })),
     ]);
+    if (blocks.some((b) => Number(b.blocker_id) === other)) { who.set(other, nobody(other)); runs.delete(other); here.active.delete(other); }
     const mineOff = await hiddenOf(db, 'chat', me, every.map((m) => Number(m.id))).catch(() => new Set());
     const all = every.filter((m) => !mineOff.has(Number(m.id)));
     // Opened: it's not 'marked as unread' any more.

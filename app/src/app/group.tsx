@@ -1,5 +1,6 @@
 // A group chat: messages with who said them, songs, photos, voice notes and answers; its page
 // (name, people, mute, leave) opens from the top.
+import { stopChatSong } from '../lib/chatSong';
 import { ChatSong } from '../components/ChatSong';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
@@ -90,7 +91,7 @@ export default function Group() {
   const talk = async () => {
     try {
       if (!(await requestRecordingPermissionsAsync()).granted) { toast(t('micAccess')); return; }
-      if (player.playing) player.toggle();
+      stopChatSong(); if (player.playing) player.toggle();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync(); recorder.record(); setTalked(0); setSince(Date.now());
     } catch (e: any) { toast(e?.message || t('somethingWrong')); }
@@ -148,7 +149,7 @@ export default function Group() {
         {day}
         <Animated.View entering={just && (m.id < 0 || !m.mine) ? FadeIn.duration(110) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); if (params.at === String(m.id)) { near.current = false; scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); } }}
           style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '84%', flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: first ? 10 : 2, opacity: m.id < 0 && m.media ? 0.55 : 1 }}>
-          {!m.mine ? <View style={{ width: 28 }}>{last ? <Press onPress={() => router.push({ pathname: '/person', params: { id: String(m.by.id) } })}><Avatar name={m.by.name} uri={m.by.avatar || undefined} size={28} /></Press> : null}</View> : null}
+          {!m.mine ? <View style={{ width: 28 }}>{last ? <Press onPress={() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(m.by.id) } })}><Avatar name={m.by.name} uri={m.by.avatar || undefined} size={28} /></Press> : null}</View> : null}
           <View style={{ flexShrink: 1, gap: 3, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
             {first && !m.mine ? <T weight="bold" size={12} style={{ color: TONES[m.by.id % TONES.length], paddingHorizontal: 6 }}>{m.by.name}</T> : null}
             <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
@@ -275,7 +276,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
             <T muted weight="bold" size={12} style={{ paddingHorizontal: 4 }}>{t('peopleN', { n: g.people.length })}</T>
             <View style={{ borderRadius: 14, backgroundColor: colors.raised, overflow: 'hidden' }}>
               {g.people.map((p) => (
-                <Press key={p.id} onPress={() => { onClose(); setTimeout(() => router.push({ pathname: '/person', params: { id: String(p.id) } }), 250); }} style={{ ...line, paddingVertical: 9 }}>
+                <Press key={p.id} onPress={() => { onClose(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(p.id) } }), 250); }} style={{ ...line, paddingVertical: 9 }}>
                   <Avatar name={p.name} uri={p.avatar || undefined} size={40} />
                   <View style={{ flex: 1 }}><T weight="bold" size={14} numberOfLines={1}>{p.id === me ? t('youWord') : p.name}</T>{p.id === g.owner ? <T muted size={12}>{t('groupOwner')}</T> : null}</View>
                   {g.mine && p.id !== me ? <Press onPress={() => sure(t('removeFromGroup', { name: p.name }), t('remove'), () => act('/people/' + p.id, 'DELETE'))} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={19} color={colors.muted} /></Press> : null}

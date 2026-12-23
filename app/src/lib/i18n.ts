@@ -1860,6 +1860,8 @@ const words = {
   storyWithout: ['Your story goes up without: {what}', 'القصة بتنزل بدون: {what}'],
   postStoryAnyway: ['Post to your story', 'نزّلها في قصتك'],
   onItsWayStory: ['Going up on your story', 'تنزل الحين في قصتك'],
+  accountGone: ['Account not found', 'الحساب غير موجود'],
+  noPostsWord: ['No posts', 'ما فيه منشورات'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

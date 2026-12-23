@@ -1,12 +1,13 @@
 // Like SoundCloud: a song's numbers, comments, reposts, messages and the unread count.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { orGone } from './gone';
 import { shownLang } from './i18n';
 import { api, peek, waitingFor, warm } from './api';
 import { dropMissing, keepLines, searchLines } from './messagesDb';
 import { liveOn, onLive, setLiveToken } from './live';
 
-export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number };
+export type Person = { id: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; artistId?: number; /** Can't be found (see gone.ts). */ gone?: boolean };
 export type TrackStats = { plays: number; likes: number; comments: number; reposts: number; reposted: boolean };
 
 export function useTrackStats(id: number | undefined, token: string | null) {
@@ -103,10 +104,10 @@ const chats = new Map<number, Conversation>();
 // The phone's own copy (its database keeps the server's last answer): Messages and each chat open at
 // once, also after a restart and with no connection; the server's answer replaces it a moment later.
 export const inboxNow = () => {
-  if (!inbox && token) { const kept = peek<{ threads: Thread[] }>('/api/app/s/inbox', token); if (kept?.threads) inbox = kept.threads; }
+  if (!inbox && token) { const kept = peek<{ threads: Thread[] }>('/api/app/s/inbox', token); if (kept?.threads) inbox = kept.threads.map((x) => ({ ...x, person: orGone(x.person) })); }
   return inbox;
 };
-export const setInbox = (next: Thread[]) => { inbox = next; inboxWatchers.forEach((f) => f()); };
+export const setInbox = (next: Thread[]) => { inbox = next.map((x) => (x.person?.gone ? { ...x, person: orGone(x.person) } : x)); inboxWatchers.forEach((f) => f()); };
 export function loadInbox() {
   if (!token) return Promise.resolve();
   return api<{ threads: Thread[] }>('/api/app/s/inbox', { token }).then((r) => setInbox(r.threads)).catch(() => {});
@@ -121,11 +122,12 @@ export const chatNow = (id: number) => {
 };
 /** Messages written with no connection (still on the phone) stay in the chat, marked as on their way. */
 export function withWaiting(id: number, c: Conversation): Conversation {
+  if (c.person?.gone) c = { ...c, person: orGone(c.person) };
   const waiting = waitingFor(`/api/app/s/messages/${id}`);
   if (!waiting.length) return c;
   return { ...c, messages: [...c.messages, ...waiting.map((w) => ({ id: -w.id, mine: true, body: String(w.body?.body || ''), trackId: Number(w.body?.track_id) || null, at: new Date(w.at).toISOString() }))] };
 }
-export const setChat = (id: number, c: Conversation) => { chats.set(id, c); keepLines(token, id, c.messages); dropMissing(token, id, c.messages); };
+export const setChat = (id: number, c: Conversation) => { chats.set(id, c.person?.gone ? { ...c, person: orGone(c.person) } : c); keepLines(token, id, c.messages); dropMissing(token, id, c.messages); };
 /** What was said, in any chat the phone has. */
 export const searchChats = (term: string) => searchLines(token, term);
 /** Start loading a conversation before it opens (a finger on the row is enough). */
