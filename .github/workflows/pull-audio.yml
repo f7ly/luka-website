@@ -70,14 +70,18 @@ jobs:
             [ -z "$id" ] && continue
             rm -f work/*
             # Live streams and their recordings (or anything over an hour) are skipped: they are not songs.
-            if ! yt-dlp --no-progress --no-playlist --no-warnings --cookies cookies.txt -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
+            if ! yt-dlp --no-progress --no-playlist --no-warnings --cookies cookies.txt \
+                 --retries 5 --fragment-retries 5 --extractor-retries 3 --socket-timeout 30 -f "ba[ext=m4a]/ba" -x --audio-format m4a --audio-quality 0 \
                  --match-filter "!is_live & !was_live & live_status!=?is_upcoming & live_status!=?post_live & duration<?3600 & duration>?60 & original_url!*=/shorts/ & title!~='(?i)(مهرجان|مسرح|festival|theat(er|re)|#shorts)'" \
                  -o "work/a.%(ext)s" "https://www.youtube.com/watch?v=$yid" > work/out.txt 2> work/err.txt; then
               reason=$(grep -m1 -i "error" work/err.txt | sed 's/^ERROR: //' | cut -c1-280)
               echo "✗ $id ($yid) could not be pulled: $reason"; bad=$((bad+1))
               # Counted on the server with the reason; after 3 tries it waits in the dashboard (App › Audio files).
-              jq -n --arg r "${reason:-Could not be pulled}" '{reason:$r}' | curl -s -o /dev/null -X POST -H "Authorization: Bearer $(token)" \
+              jq -n --arg r "${reason:-Could not be pulled}" '{reason:$r}' | curl -s -o work/f.json -X POST -H "Authorization: Bearer $(token)" \
                 -H 'content-type: application/json' --data-binary @- "https://lukahere.com/api/app/audio/$id/failed"
+              # The YouTube sign-in ran out: stop here, the songs keep their tries for the next one.
+              if [ "$(jq -r '.stop // false' work/f.json 2>/dev/null)" = "true" ]; then echo "The YouTube sign-in has run out. Stopped."; break; fi
+              sleep 4
               continue
             fi
             f=$(ls work/a.* 2>/dev/null | head -1 || true)

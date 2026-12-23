@@ -31,13 +31,13 @@ export class ApiError extends Error {
  * @param {{method?: string, body?: object|FormData, background?: boolean}} options
  *   `background: true` keeps the request alive across page changes (polling).
  */
-export async function api(path, { method = 'GET', body, background = false } = {}) {
+export async function api(path, { method = 'GET', body, background = false, timeout = TIMEOUT_MS } = {}) {
   const headers = new Headers();
   const isForm = body instanceof FormData;
   if (body !== undefined && !isForm) headers.set('content-type', 'application/json');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout);
   const pageSignal = method === 'GET' && !background ? pageController.signal : null;
   const cancel = () => controller.abort(new DOMException('page changed', 'AbortError'));
   pageSignal?.addEventListener('abort', cancel, { once: true });

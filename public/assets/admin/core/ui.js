@@ -122,10 +122,10 @@ export const segmented = (label, name, value, options, { wide = true } = {}) => 
   </div>`;
 
 /** File inputs are turned into drag-and-drop zones automatically (see dropzone.js). */
-export const fileInput = (label, name, accept, { hint = '', wide = true, required = false, compact = false } = {}) => html`
+export const fileInput = (label, name, accept, { hint = '', wide = true, required = false, compact = false, multiple = false } = {}) => html`
   <div class="field ${wide ? 'wide' : ''} ${compact ? 'compact' : ''}">
     <label>${label}</label>
-    <input type="file" name="${name}" accept="${accept}" ${required ? raw('required') : ''}>
+    <input type="file" name="${name}" accept="${accept}" ${required ? raw('required') : ''} ${multiple ? raw('multiple') : ''}>
     ${hintLine(hint)}
   </div>`;
 
