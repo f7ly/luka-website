@@ -5,12 +5,13 @@
  */
 import { api, uploadFile } from '../core/api.js';
 import { requireSquareCrop } from '../core/cropper.js';
-import { $, fileOf, formValues, html, render } from '../core/dom.js';
+import { $, fileOf, formValues, html, raw, render } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { go, reload } from '../core/router.js';
 import { can, role } from '../core/session.js';
 import { button, cancelButton, closeModal, confirmAction, empty, fileInput, formActions, input, kpi, kpis, notice, openModal, pageHeading, panel, segmented, select, statusLine, table, textarea, thumb, toast, toggle } from '../core/ui.js';
 import { rowButton } from './shared/row-buttons.js';
+import { matchFiles } from './shared/song-match.js';
 
 // The app as it runs in any browser (the same build the phones get).
 const SRC = 'https://app.lukahere.com/';
@@ -242,18 +243,58 @@ async function audioTab() {
       kpi(t('Failed'), String(data.failed || 0)),
       kpi(t('Artists complete'), String(audioArtists.filter((a) => a.total && !a.waiting && !a.failed).length) + ' / ' + audioArtists.length),
     ])}
+    ${data.signInExpiredAt ? notice(t('The YouTube sign-in ran out on {d}. Pulling is stopped until you save new cookies below. No song lost its tries.', { d: new Date(data.signInExpiredAt).toLocaleString() }), { error: true }) : ''}
+    ${can('managers') ? importPanel() : ''}
     ${panel(t('Artists'), rows.length ? html`<ul class="media-list">${rows}</ul>` : empty(t('No artists yet.')), {
       note: t('The puller runs every hour, one artist at a time: whoever has the fewest songs left goes first. Finished artists are never touched again.'),
       aside: button(t('Refresh'), { action: 'audio-refresh' }),
     })}
     ${panel(t('YouTube sign-in for pulling audio'), owner ? html`
       <form id="appCookiesForm">
-        <p><span class="badge ${data.cookiesAt ? 'good' : 'warn'}">${data.cookiesAt ? t('Saved {d}', { d: new Date(data.cookiesAt).toLocaleString() }) : t('Not added yet')}</span></p>
+        <p><span class="badge ${data.signInExpiredAt ? 'bad' : data.cookiesAt ? 'good' : 'warn'}">${data.signInExpiredAt ? t('Ran out') + ' · ' : ''}${data.cookiesAt ? t('Saved {d}', { d: new Date(data.cookiesAt).toLocaleString() }) : t('Not added yet')}</span></p>
         <div class="form-grid">
           ${textarea(t('cookies.txt from YouTube'), 'cookies', '', { rows: 6, placeholder: '# Netscape HTTP Cookie File', wide: true })}
         </div>
         ${formActions(button(t('Save'), { type: 'submit', kind: 'primary' }))}
       </form>` : notice(t('Only the owner can do this.')), { note: t('Use a second YouTube account, not your main one. The file is kept on the server and is never shown again.') })}`;
+}
+
+// Your own files: many at once from the phone, or links to them. Each finds its song by name; you
+// check the pairs, then they go in.
+let bringing = [];
+let missingSongs = [];
+function importPanel() {
+  return panel(t('Bring in your own files'), html`
+    <div class="form-grid">
+      ${fileInput(t('Choose files (as many as you like)'), 'own_files', AUDIO_TYPES, { multiple: true })}
+      ${textarea(t('Or paste links, one on each line'), 'own_links', '', { rows: 3, placeholder: 'https://drive.google.com/file/d/…', wide: true })}
+    </div>
+    ${formActions(button(t('Find their songs'), { action: 'own-find', kind: 'primary' }))}
+    <div id="ownFiles"></div>`, { note: t('Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.') });
+}
+function paintBringing() {
+  const box = document.getElementById('ownFiles');
+  if (!box) return;
+  const ready = bringing.filter((x) => x.songId && x.state !== 'done').length;
+  render(box, bringing.length ? html`
+    <ul class="media-list" style="margin-top:14px">
+      ${bringing.map((x, i) => html`
+        <li class="media-row" style="flex-wrap:wrap">
+          <div class="media-info" style="flex:1 1 100%"><b dir="auto">${x.name}</b><small>${x.note || ''}</small></div>
+          <select data-own="${i}" aria-label="${t('Song')}" style="flex:1 1 0;min-width:0;height:40px;border-radius:12px;padding:0 10px;font-size:16px" ${x.state === 'done' || x.state === 'busy' ? raw('disabled') : ''}>
+            <option value="">${t('Not one of these')}</option>
+            ${missingSongs.map((s) => html`<option value="${s.id}" ${String(s.id) === String(x.songId) ? raw('selected') : ''}>${s.title} · ${String(s.artist).split('|')[0].trim()}</option>`)}
+          </select>
+          <span class="badge ${x.state === 'done' ? 'good' : x.state === 'failed' ? 'bad' : x.songId && x.sure ? 'good' : 'warn'}">${x.state === 'done' ? t('Ready') : x.state === 'failed' ? t('Failed') : x.state === 'busy' ? x.progress || '…' : x.songId ? (x.sure ? t('Found') : t('Check it')) : t('Pick the song')}</span>
+        </li>`)}
+    </ul>
+    ${ready ? formActions(button(t('Bring in {n}', { n: ready }), { action: 'own-save', kind: 'primary' })) : ''}` : '');
+  box.querySelectorAll('[data-own]').forEach((el) => { el.onchange = () => {
+    const at = Number(el.dataset.own); const id = Number(el.value) || null;
+    // One file for each song.
+    if (id) bringing.forEach((x, i) => { if (i !== at && x.songId === id && x.state !== 'done') x.songId = null; });
+    bringing[at].songId = id; bringing[at].sure = true; paintBringing();
+  }; });
 }
 
 let audioOpen = null;
@@ -655,6 +696,37 @@ export default {
     'open-artist': (id) => go('app', { tab: 'artists', artist: id }),
     'artists-back': () => go('app', { tab: 'artists' }),
     // Audio files, one artist at a time.
+    'own-find': async () => {
+      const files = [...(document.querySelector('[name="own_files"]')?.files || [])];
+      const links = String(document.querySelector('[name="own_links"]')?.value || '').split(/\s+/).filter((x) => /^https:\/\//.test(x)).slice(0, 40);
+      if (!files.length && !links.length) throw new Error(t('Choose files or paste links first.'));
+      ({ tracks: missingSongs = [] } = await api('/api/admin/app/audio/missing'));
+      if (!missingSongs.length) { toast(t('Every song already has its file.')); return; }
+      bringing = files.map((file) => (file.size > 48 * 1024 * 1024 ? { name: file.name, state: 'failed', note: t('The file is too big (48 MB at most).') } : { name: file.name, file }));
+      // A link's name is only known once its file is here, so links are fetched first.
+      for (const [i, link] of links.entries()) {
+        toast(t('Getting link {n} of {m}…', { n: i + 1, m: links.length }));
+        try { const got = await api('/api/admin/app/audio/from-link', { method: 'POST', body: { url: link }, timeout: 90000 }); bringing.push({ name: got.name || link, url: got.url }); }
+        catch (error) { bringing.push({ name: link, state: 'failed', note: t(error.message) }); }
+      }
+      const open = bringing.filter((x) => x.state !== 'failed');
+      matchFiles(open.map((x) => x.name), missingSongs).forEach((m, i) => { open[i].songId = m.id; open[i].sure = m.sure; });
+      paintBringing();
+    },
+    'own-save': async () => {
+      const list = bringing.filter((x) => x.songId && x.state !== 'done' && x.state !== 'busy');
+      let done = 0;
+      for (const x of list) {
+        x.state = 'busy'; x.note = ''; paintBringing();
+        try {
+          if (!x.url) x.url = (await uploadFile(x.file, (p) => { const now = Math.round(p * 100) + '%'; if (now !== x.progress) { x.progress = now; paintBringing(); } })).url;
+          await api('/api/admin/app/audio/attach', { method: 'POST', body: { id: x.songId, url: x.url } });
+          x.state = 'done'; done++;
+        } catch (error) { x.state = 'failed'; x.note = t(error.message); }
+        paintBringing();
+      }
+      toast(t('{n} songs got their files.', { n: done }));
+    },
     'audio-refresh': () => refreshAudio().then(() => toast(t('Updated'))),
     'audio-artist': (id) => openAudioArtist(id),
     'audio-filter': (key) => { audioFilter = key; paintAudioModal(); },
@@ -680,9 +752,11 @@ export default {
       const left = Number(a.waiting || 0) + Number(a.failed || 0);
       if (!left) {
         toast(t('All {n} files are there. Complete.', { n: checked }));
+      } else if (!Number(a.audio_ok)) {
+        // Checking never says yes for the artist: that's only the "Turn pulling on" button, which asks.
+        toast(t('{n} songs are missing. Pulling is off for this artist, so they were left alone.', { n: left }));
       } else {
         if (a.failed) await api(`/api/admin/app/audio/artists/${id}/retry`, { method: 'POST' });
-        if (!Number(a.audio_ok)) await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { audio_ok: true } });
         await api(`/api/admin/app/audio/artists/${id}/priority`, { method: 'POST', body: { on: true } });
         toast(t('{n} songs are missing. Pulling goes on for this artist first.', { n: left }));
       }

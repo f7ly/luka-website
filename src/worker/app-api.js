@@ -3,6 +3,7 @@
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
+import { handleAudioImport, needsSignIn, signInRefused, signInState, signInWorks } from './audio-import.js';
 import { ringingAlerts } from './live-notes.js';
 import { readConfig, saveConfig, switchOn } from './app-config.js';
 import { aiReply, supportAiOn } from './support-ai.js';
@@ -366,6 +367,8 @@ export async function handleAppApi(request, env, url, ctx) {
     // (no pause in the background, lock-screen controls).
     if (path === '/api/app/audio/pending' && method === 'GET') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
+      // The YouTube sign-in has run out: nothing can be pulled, so nothing is tried until there's a new one.
+      if ((await signInState(db)).expiredAt) return reply({ tracks: [], total: 0, signIn: 'expired' });
       // Only artists who agreed (their own channel or a written OK) get their sound copied.
       const okRows = (await db.select('app_artists', 'select=id,sort_order,audio_priority&audio_ok=eq.1&order=sort_order.asc,id.asc')) || [];
       const okArtists = okRows.map((a) => a.id);
@@ -822,6 +825,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const key = 'audio/yt-' + track.youtube_id.replace(/[^\w-]/g, '') + '.m4a';
       await createSupabaseStorage(env).upload(key, bytes, { contentType: 'audio/mp4' });
       await db.update('app_tracks', 'id=eq.' + id, { media_url: '/media/' + key, audio_error: '', audio_fast: false }, { returning: false });
+      await signInWorks(db);
       // A new release (out in the last week) can be played now: tell the app's listeners.
       const fresh = (await db.select('app_tracks', 'select=id,title,artist_id,released_at,created_at,published,kind&id=eq.' + id + '&limit=1'))?.[0];
       // Only songs with a real release date from the last week: old songs found later while reading a
@@ -842,6 +846,12 @@ export async function handleAppApi(request, env, url, ctx) {
       const reason = String(data.reason || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Could not be pulled';
       const row = (await db.select('app_tracks', 'select=audio_tries&id=eq.' + id + '&limit=1'))?.[0];
       if (!row) return fail('Not found.', 404);
+      // Not the song's fault: YouTube wants a new sign-in. The song keeps its tries.
+      if (!data.stream && needsSignIn(reason)) {
+        const stop = await signInRefused(db);
+        await db.update('app_tracks', 'id=eq.' + id, { audio_error: reason }, { returning: false });
+        return reply({ ok: true, stop });
+      }
       // A live stream (or its recording), or a video YouTube blocks for good: it can never play,
       // so it is removed from the app and never added again.
       const blocked = /video unavailable|blocked|private video|removed by the uploader|account associated with this video has been terminated|copyright/i.test(reason);
@@ -2374,7 +2384,8 @@ export async function handleAppAdmin(request, env, url, role) {
     if (path === '/api/admin/app/audio' && request.method === 'GET') {
       // Every song, page by page (the database gives 1000 at a time): newer songs were left out
       // once there were more than 5000.
-      const [people, secret, all] = await Promise.all([
+      const [signIn, people, secret, all] = await Promise.all([
+        signInState(db),
         db.select('app_artists', 'select=id,name,avatar_url,published,audio_ok,audio_priority,synced_at,channel_url,topic_url&order=sort_order.asc,id.asc'),
         db.select('app_private', 'select=updated_at,value&key=eq.youtube_cookies&limit=1'),
         allRows(db, 'app_tracks', 'select=artist_id,media_url,audio_tries,youtube_id,published&order=id.asc'),
@@ -2393,8 +2404,10 @@ export async function handleAppAdmin(request, env, url, role) {
       }
       const list = (people || []).map((a) => ({ ...a, ...(stats.get(a.id) || { total: 0, done: 0, failed: 0, waiting: 0, hidden: 0 }) }));
       const sum = (k) => list.reduce((n, a) => n + a[k], 0);
-      return json({ artists: list, done: sum('done'), total: sum('total'), failed: sum('failed'), waiting: sum('waiting'), cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null });
+      return json({ artists: list, done: sum('done'), total: sum('total'), failed: sum('failed'), waiting: sum('waiting'), cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null, signInExpiredAt: signIn.expiredAt });
     }
+    const imported = await handleAudioImport({ path, method: request.method, request, db, json, body, manager, storage: () => createSupabaseStorage(env) });
+    if (imported) return imported;
     // One artist's frequencies with the state of each file.
     const audioArtist = path.match(/^\/api\/admin\/app\/audio\/artists\/(\d+)(?:\/(priority|verify|retry|files|settings))?$/);
     if (audioArtist) {
@@ -2487,6 +2500,7 @@ export async function handleAppAdmin(request, env, url, role) {
       await db.upsert('app_private', [{ key: 'youtube_cookies', value, updated_at: new Date().toISOString() }], { onConflict: 'key', returning: false });
       // New sign-in: the songs YouTube held back for it ("confirm you're not a bot") go round again now.
       if (value) {
+        await signInWorks(db);
         await db.update('app_tracks', 'and=(or(media_url.is.null,media_url.eq.),or(audio_error.ilike.*not%20a%20bot*,audio_error.ilike.*sign%20in*))', { audio_tries: 0, audio_error: '' }, { returning: false }).catch(() => {});
         await kickWorkflow(env, 'pull-audio.yml').catch(() => {});
       }

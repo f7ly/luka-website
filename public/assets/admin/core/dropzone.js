@@ -42,9 +42,9 @@ function enhance(input) {
     render(preview, html`
       ${file.type.startsWith('image/') ? html`<img src="${objectUrl}" alt="">` : html`<span class="file-icon">${extension}</span>`}
       <div class="grow">
-        <b>${file.name}</b>
-        <small class="muted">${bytes(file.size)} · ${t('Click or drop to replace')}</small>
-        ${file.type.startsWith('audio/') ? html`<audio controls src="${objectUrl}"></audio>` : ''}
+        <b>${input.files.length > 1 ? t('{n} files', { n: input.files.length }) : file.name}</b>
+        <small class="muted">${bytes([...input.files].reduce((n, f) => n + f.size, 0))} · ${t('Click or drop to replace')}</small>
+        ${file.type.startsWith('audio/') && input.files.length === 1 ? html`<audio controls src="${objectUrl}"></audio>` : ''}
       </div>`);
   };
 
@@ -54,10 +54,10 @@ function enhance(input) {
   zone.addEventListener('drop', (event) => {
     event.preventDefault();
     zone.classList.remove('is-over');
-    const file = event.dataTransfer?.files?.[0];
-    if (!file) return;
+    const dropped = [...(event.dataTransfer?.files || [])].slice(0, input.multiple ? 100 : 1);
+    if (!dropped.length) return;
     const transfer = new DataTransfer();
-    transfer.items.add(file);
+    for (const file of dropped) transfer.items.add(file);
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });

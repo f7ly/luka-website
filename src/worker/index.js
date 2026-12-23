@@ -6,6 +6,7 @@ import { handleIg } from './ig-dl.js';
 import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { nearDb } from './near-db.js';
+import { signInState } from './audio-import.js';
 import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -704,6 +705,7 @@ async function startAudioPuller(env) {
   if (!env.GITHUB_DISPATCH_TOKEN) return;
   try {
     const db = createSupabase(env);
+    if ((await signInState(db)).expiredAt) return;
     const waiting = await db.select('app_tracks', 'select=id,app_artists!inner(audio_ok)&youtube_id=neq.&audio_tries=lt.3&or=(media_url.is.null,media_url.eq.)&app_artists.audio_ok=eq.1&limit=1').catch(() => []);
     if (!waiting?.length) return;
     const res = await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/pull-audio.yml/dispatches', {
