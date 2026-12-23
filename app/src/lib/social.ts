@@ -34,7 +34,7 @@ const check = () => {
   }).catch(() => {});
 };
 setInterval(() => { if (AppState.currentState === 'active' && !liveOn()) check(); }, 20000);
-onLive((note) => { if (note.t === 'message' || note.t === 'read') { check(); loadInbox(); } });
+onLive((note) => { if (note.t === 'message' || note.t === 'read' || note.t === 'group') { check(); loadInbox(); } });
 export const syncUnread = (next: string | null) => { if (next !== token) { inbox = null; chats.clear(); } token = next; setLiveToken(next); check(); loadInbox(); };
 export const refreshUnread = check;
 export const useUnread = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => unread, () => unread);

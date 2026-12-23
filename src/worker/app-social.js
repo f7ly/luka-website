@@ -5,6 +5,7 @@ import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
 import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf } from './messages-more.js';
 import { switchOn } from './app-config.js';
+import { groupUnread, handleGroups } from './groups.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -226,6 +227,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     ctx.waitUntil(db.insert('app_action_marks', { who, kind, target: null }, { returning: false }).catch(() => {}));
     return true;
   };
+  const group = await handleGroups({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, text, tellLive, alert, allowed, people, switchOn });
+  if (group) return group;
   const more = await handleMessagesMore({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, tellLive, alert, allowed });
   if (more) return more;
   if (path === '/api/app/s/inbox' && method === 'GET') {
@@ -251,7 +254,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   }
   if (path === '/api/app/s/unread' && method === 'GET') {
     const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').catch(() => [])) || [];
-    return reply({ unread: rows.length });
+    return reply({ unread: rows.length + (await groupUnread(db, me)) });
   }
   // Downloads belong to the account (like Spotify): the same list on every phone it signs into.
   if (path === '/api/app/s/downloads') {

@@ -19,13 +19,13 @@ export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'
 const tick = () => { if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Light).catch(() => {}); };
 
 /** A long press: emoji over the menu. */
-export function MessageMenu({ message, onClose, onReact, items }: { message: Msg | null; onClose: () => void; onReact: (emoji: string) => void; items: MenuItem[] }) {
+export function MessageMenu({ message, onClose, onReact, items }: { message: Msg | null; onClose: () => void; /** Left out: no emoji row. */ onReact?: (emoji: string) => void; items: MenuItem[] }) {
   const { colors } = useSettings();
   const mine = message?.reactions?.find((r) => r.mine)?.emoji;
   const [kept, setKept] = useState(items);
   useEffect(() => { if (message) setKept(items); }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <MenuSheet open={Boolean(message)} onClose={onClose} items={message ? items : kept} header={
+    <MenuSheet open={Boolean(message)} onClose={onClose} items={message ? items : kept} header={!onReact ? undefined :
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 }}>
         {QUICK_REACTIONS.map((e, i) => (
           <Animated.View key={e} entering={arrive(i)}><Press haptic scaleTo={0.8} onPress={() => { onReact(e); onClose(); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: mine === e ? colors.raised : 'transparent' }}><T style={{ fontSize: 30, lineHeight: 38 }}>{e}</T></Press></Animated.View>
