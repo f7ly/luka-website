@@ -22,7 +22,7 @@ type Account = {
   ready: boolean;
   saved: Saved[];
   /** Opens a saved account; false when its session ended (log in again). */
-  switchTo: (token: string, asArtist?: boolean) => Promise<boolean>;
+  switchTo: (token: string, asArtist?: boolean, /** Nothing on screen says so (the page slides in instead). */ quiet?: boolean) => Promise<boolean>;
   /** True while moving to another account (the dimmed screen with three dots, like Spotify). */
   switching: boolean;
   /** Using the app as the linked artist (like a separate account) instead of as a listener. */
@@ -225,24 +225,25 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ready, saved,
       // An account that runs an artist page is always that artist.
       asArtist: Boolean(listener?.artist), setAsArtist,
-      switchTo: async (next, artistMode = false) => {
+      switchTo: async (next, artistMode = false, quiet = false) => {
         if (!next) return false;
         // Straight away, like Instagram: the saved name and photo, and this account's likes and
         // playlists from the copy on the phone. The server is asked afterwards, in the background.
         const entry = saved.find((x) => x.token === next);
         // First the dots over the account being left (its picture and song stay until the screen
         // goes dark), then everything changes underneath.
-        setSwitching(true);
+        if (!quiet) setSwitching(true);
         forgetFollows();
         const started = Date.now();
         let cached: { likes?: number[]; playlists?: Playlist[]; follows?: number[] } = {};
         if (entry) { try { cached = JSON.parse((await AsyncStorage.getItem(CACHE_KEY + entry.listener.id)) || '{}'); } catch { /* none */ } }
-        await new Promise((r) => setTimeout(r, Math.max(0, 550 - (Date.now() - started))));
+        if (!quiet) await new Promise((r) => setTimeout(r, Math.max(0, 550 - (Date.now() - started))));
         setAsArtist(artistMode);
         setToken(next);
         if (entry) setListener(entry.listener);
         setLikes(cached.likes || []); setPlaylists(cached.playlists || []); setFollows(cached.follows || []);
         SecureStore.setItemAsync(TOKEN_KEY, next).catch(() => {});
+        if (quiet) { reload(next).catch(() => {}); return true; }
         // The dots stay while the account's own data arrives (never more than 2.5 s).
         await Promise.race([reload(next), new Promise((r) => setTimeout(r, 2500))]);
         const left = 1300 - (Date.now() - started);
@@ -408,6 +409,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 
+/** What's inside sees another of your accounts (its page, coming in before the app itself has changed). */
+export function AsAccount({ token, listener, children }: { token: string; listener: Listener; children: ReactNode }) {
+  const real = useContext(AccountContext)!;
+  const value = useMemo(() => ({ ...real, token, listener, asArtist: Boolean(listener.artist) }), [real, token, listener]);
+  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
+}
 export function useAccount() {
   const value = useContext(AccountContext);
   if (!value) throw new Error('useAccount outside AccountProvider');

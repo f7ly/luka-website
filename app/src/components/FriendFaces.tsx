@@ -49,21 +49,22 @@ function Face({ one, at, from, active, rtl, onPress }: { one: One; at: number; f
   const { t } = useSettings();
   // Its place in the row: the others make room when yours comes in.
   const x = useSharedValue(from); const y = useSharedValue(at % 2 ? LOW : 0);
-  useEffect(() => { x.value = withSpring(from, { damping: 16, stiffness: 160 }); y.value = withSpring(at % 2 ? LOW : 0, { damping: 16, stiffness: 160 }); }, [at, from]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { x.value = withSpring(from, { damping: 26, stiffness: 190 }); y.value = withSpring(at % 2 ? LOW : 0, { damping: 26, stiffness: 190 }); }, [at, from]); // eslint-disable-line react-hooks/exhaustive-deps
   // Drifting, each at its own pace, only on the wave being watched.
   const a = useSharedValue(0); const b = useSharedValue(0);
   useEffect(() => {
-    if (!active) { cancelAnimation(a); cancelAnimation(b); return; }
+    // Yours comes in with one small hop and stays put.
+    if (!active || one.mine) { cancelAnimation(a); cancelAnimation(b); return; }
     const sway = (ms: number) => withRepeat(withSequence(withTiming(1, { duration: ms, easing: Easing.inOut(Easing.sin) }), withTiming(-1, { duration: ms, easing: Easing.inOut(Easing.sin) })), -1, true);
     a.value = withDelay(at * 250, sway(2300 + (one.id % 5) * 160)); b.value = withDelay(at * 400, sway(1700 + (one.id % 7) * 130));
     return () => { cancelAnimation(a); cancelAnimation(b); };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const place = useAnimatedStyle(() => ({ transform: [{ translateX: (rtl ? -1 : 1) * x.value + a.value * 3.5 }, { translateY: -y.value + b.value * 3 }] as any }));
+  const place = useAnimatedStyle(() => ({ transform: [{ translateX: (rtl ? -1 : 1) * x.value + a.value * 2 }, { translateY: -y.value + b.value * 2 }] as any }));
   const words = one.note || (one.mine ? t('addThought') : '');
   const side = rtl ? 'right' : 'left';
   return (
     <Animated.View style={[{ position: 'absolute', bottom: 3, [side]: 2, width: SIZE, height: SIZE, zIndex: words ? 3 : 1 } as any, place]}>
-      <Animated.View entering={ZoomIn.springify().damping(13).stiffness(190)} exiting={ZoomOut.duration(140)} style={{ width: SIZE, height: SIZE }}>
+      <Animated.View entering={ZoomIn.duration(280).easing(Easing.out(Easing.back(1.25)))} exiting={ZoomOut.duration(140)} style={{ width: SIZE, height: SIZE }}>
         <Press haptic onPress={onPress} scaleTo={0.92} accessibilityLabel={one.mine ? t('addThought') : one.name + ' ' + t(one.what === 'like' ? 'likeWord' : 'repostWave')}>
           <Avatar name={one.name} uri={one.avatar || undefined} size={SIZE} />
           {one.what === 'like'
@@ -112,7 +113,7 @@ export function RepostedBar({ top, onUndo }: { top: number; onUndo: () => void }
   const { t, rtl } = useSettings();
   return (
     <Animated.View entering={FadeInUp.duration(260)} exiting={FadeOutUp.duration(200)} style={{ position: 'absolute', top, left: 12, right: 12, zIndex: 20 }}>
-      <Glass radius={22} scheme="dark" style={{ height: 48 }}>
+      <Glass radius={22} scheme="dark" light style={{ height: 48 }}>
         <View style={{ height: 48, paddingHorizontal: 16, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
           <Image source={require('../../assets/repost.png')} style={{ width: 22, height: 22 }} />
           <T weight="bold" size={14.5} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t('repostedToast')}</T>

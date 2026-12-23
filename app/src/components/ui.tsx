@@ -81,19 +81,19 @@ export function Press({ children, style, scaleTo = 0.94, haptic, ...props }: Pre
 /** Apple's own Liquid Glass (iOS 26 and later); older iPhones get the blurred glass. */
 export const liquid = Platform.OS === 'ios' && (() => { try { return isLiquidGlassAvailable(); } catch { return false; } })();
 
-export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive, scheme }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean; /** Dark or light whatever the app's look (e.g. over a story: dark). */ scheme?: 'dark' | 'light' }) {
+export function Glass({ children, style, radius = 22, intensity = 40, tint, interactive, scheme, light }: { /** Barely there: what's behind stays clear. */ light?: boolean; children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; intensity?: number; tint?: string; interactive?: boolean; /** Dark or light whatever the app's look (e.g. over a story: dark). */ scheme?: 'dark' | 'light' }) {
   const settings = useSettings();
   const colors = scheme ? { ...settings.colors, dark: scheme === 'dark', glass: scheme === 'dark' ? 'rgba(30,30,34,0.35)' : 'rgba(255,255,255,0.35)', glassEdge: scheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)' } : settings.colors;
   if (liquid) {
     return (
-      <GlassView glassEffectStyle="regular" isInteractive={interactive} tintColor={tint} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+      <GlassView glassEffectStyle={light ? 'clear' : 'regular'} isInteractive={interactive} tintColor={tint} colorScheme={colors.dark ? 'dark' : 'light'} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
         {children}
       </GlassView>
     );
   }
   return (
     <View style={[{ borderRadius: radius, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.glassEdge }, style]}>
-      <BlurView intensity={intensity} tint={colors.dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={light ? 10 : intensity} tint={colors.dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
       {children}
     </View>

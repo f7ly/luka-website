@@ -242,7 +242,7 @@ export default function WavesTab() {
       {tab === 'friends' && onFeed && !clear ? <Animated.View pointerEvents={tray ? 'box-none' : 'none'} style={[{ position: 'absolute', top: top + 34, left: 0, right: 0 }, trayLook]}><StoryTray dark /></Animated.View> : null}
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'inbox' ? 'flex' : 'none' }}><Inbox waves /></View> : null}
-      {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile me={myProfile} /></View> : null}
+      {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></View> : null}
     </View>
   );
 }
