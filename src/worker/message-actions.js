@@ -33,7 +33,7 @@ export async function actOn({ kind, act, m, me, data, db, reply, fail, text, rin
 /** A photo or voice note from a message you can see, copied into your own folder to be sent on. */
 export async function carriedMedia({ id, group, me, db, env }) {
   const m = ((await db.select(group ? 'app_group_messages' : 'app_messages', 'select=id,media,' + (group ? 'group_id' : 'from_id,to_id') + '&id=eq.' + Number(id) + '&gone_at=is.null&limit=1')) || [])[0];
-  if (!m?.media?.path) return null;
+  if (!m?.media?.path || m.media.once) return null;
   if (group ? !((await db.select('app_group_members', 'select=group_id&group_id=eq.' + Number(m.group_id) + '&account_id=eq.' + me + '&limit=1')) || []).length : Number(m.from_id) !== me && Number(m.to_id) !== me) return null;
   // A sticker is the same file for everyone.
   if (m.media.kind === 'sticker') return m.media;

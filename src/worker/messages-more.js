@@ -1,9 +1,11 @@
+import { pollIn } from './chat-more.js';
 import { actOn, markHere } from './message-actions.js';
 // More of messages: photos and voice notes, replies, reactions, taking a message back, pinned and muted chats.
 export const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*$/u;
 
 /** A photo or a voice note, only from the sender's own folder. */
 export function mediaIn(m, me) {
+  if (m?.kind === 'poll') return pollIn(m);
   if (!m || !['photo', 'voice', 'video'].includes(m.kind)) return null;
   const path = String(m.path || '');
   if (m.kind === 'video') {
@@ -14,11 +16,14 @@ export function mediaIn(m, me) {
   }
   if (!new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.(jpg|m4a)$').test(path) || path.endsWith('.jpg') !== (m.kind === 'photo')) return null;
   const n = (v, hi) => Math.max(0, Math.min(hi, Number(v) || 0));
-  return m.kind === 'photo' ? { kind: 'photo', path, w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
+  return m.kind === 'photo' ? { kind: 'photo', path, ...(m.once ? { once: true } : {}), w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
 }
-export const mediaOut = (m, origin) => (m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: origin + '/media/' + String(m.poster).split('/').map(encodeURIComponent).join('/') } : {}), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
+export const mediaOut = (m, origin) => (m?.kind === 'poll' ? { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, question: m.question || '', options: m.options || [] }
+  // Looked at once: its address is only given when it's opened.
+  : m?.once ? { kind: 'photo', url: '', w: m.w || 0, h: m.h || 0, seconds: 0, once: true, opened: Boolean(m.opened) }
+  : m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: origin + '/media/' + String(m.poster).split('/').map(encodeURIComponent).join('/') } : {}), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
 /** One line for the list of chats and the alert. */
-export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
+export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'poll' ? '📊 Poll' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
 
 export async function reactionsOf(db, ids, me) {
   const rows = ids.length ? ((await db.select('app_message_reactions', 'select=message_id,account_id,emoji&message_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];

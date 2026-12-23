@@ -1,0 +1,15 @@
+alter table public.app_messages add column if not exists expires_at timestamptz;
+alter table public.app_group_messages add column if not exists expires_at timestamptz;
+create index if not exists app_messages_expires on public.app_messages (expires_at) where expires_at is not null and gone_at is null;
+create index if not exists app_group_messages_expires on public.app_group_messages (expires_at) where expires_at is not null and gone_at is null;
+alter table public.app_group_members add column if not exists admin boolean not null default false;
+create table if not exists public.app_chat_timers (kind text not null, a bigint not null, b bigint not null default 0, hours int not null, set_by bigint references public.app_listeners(id) on delete set null, primary key (kind, a, b));
+create table if not exists public.app_message_votes (kind text not null, message_id bigint not null, account_id bigint not null references public.app_listeners(id) on delete cascade, option int not null, created_at timestamptz not null default now(), primary key (kind, message_id, account_id));
+create table if not exists public.app_message_stars (account_id bigint not null references public.app_listeners(id) on delete cascade, kind text not null, message_id bigint not null, created_at timestamptz not null default now(), primary key (account_id, kind, message_id));
+create table if not exists public.app_messages_later (id bigint generated always as identity primary key, account_id bigint not null references public.app_listeners(id) on delete cascade, kind text not null, to_id bigint not null, body text not null default '', track_id bigint, send_at timestamptz not null, state text not null default 'waiting', created_at timestamptz not null default now());
+create index if not exists app_messages_later_due on public.app_messages_later (send_at) where state = 'waiting';
+create index if not exists app_messages_later_account on public.app_messages_later (account_id);
+create index if not exists app_message_votes_account on public.app_message_votes (account_id);
+create index if not exists app_chat_timers_by on public.app_chat_timers (set_by);
+alter table public.app_chat_timers enable row level security; alter table public.app_message_votes enable row level security; alter table public.app_message_stars enable row level security; alter table public.app_messages_later enable row level security;
+revoke all on public.app_chat_timers, public.app_message_votes, public.app_message_stars, public.app_messages_later from anon, authenticated;

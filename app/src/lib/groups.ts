@@ -7,7 +7,7 @@ import type { Msg, Person } from './social';
 export type GroupRow = { id: number; name: string; count: number; faces: { name: string; avatar: string }[]; names: string[]; muted: boolean; at: string; unread: number;
   last: { mine: boolean; by: string; body: string; note: string; media: string; song: boolean } | null };
 export type GroupMsg = Msg & { by: { id: number; name: string; avatar: string }; note: string };
-export type GroupPage = { group: { id: number; name: string; mine: boolean; muted: boolean; owner: number | null; people: Person[] }; messages: GroupMsg[] };
+export type GroupPage = { timer?: number; read?: { id: number; at: string }[]; group: { admins?: number[]; /** You own it, or help run it. */ runs?: boolean; id: number; name: string; mine: boolean; muted: boolean; owner: number | null; people: Person[] }; messages: GroupMsg[] };
 
 let rows: GroupRow[] | null = null; let token: string | null = null;
 const heard = new Set<() => void>();

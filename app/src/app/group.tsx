@@ -1,5 +1,6 @@
 // A group chat: messages with who said them, songs, photos, voice notes and answers; its page
 // (name, people, mute, leave) opens from the top.
+import { LaterSheet, PollBubble, PollSheet, ReadersSheet, starMessage, TimerSheet, timerWord } from '../components/ChatMore';
 import { Translated } from '../components/Translated';
 import { foreign, translate } from '../lib/translate';
 import { stopChatSong } from '../lib/chatSong';
@@ -85,8 +86,12 @@ export default function Group() {
     let v: ChatVideo | null = null; try { v = await pickChatVideo(t('videoTooHeavy')); } catch (e: any) { toast(e?.message || t('somethingWrong')); } if (!v) return; const film = v;
     push(mineNow({ media: { kind: 'video', url: film.uri, poster: film.poster, w: film.w, h: film.h, seconds: film.seconds } }), async () => ({ media: await sendChatVideo(film, token) }));
   };
-  const pickPhotos = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
+  const [polling, setPolling] = useState(false); const [later, setLater] = useState(false); const [readers, setReaders] = useState<GroupMsg | null>(null);
+  const sendPoll = (p: { question: string; options: string[] }) => push(mineNow({ media: { kind: 'poll', url: '', w: 0, h: 0, seconds: 0, ...p, results: p.options.map(() => 0), total: 0, voted: null } }), async () => ({ media: { kind: 'poll', ...p } }));
+  const star = (m: GroupMsg) => { put1(m.id, { starred: !m.starred }); starMessage('group', id, m, token).then(() => toast(t(m.starred ? 'unstarred' : 'starredNow'))).catch(() => load()); };
+  const pickPhotos = async (from: 'library' | 'camera' = 'library') => {
+    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) { toast(t('cameraAccess')); return; }
+    const r = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 } as any) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled) return;
     for (const a of (r.assets || []).slice(0, 5)) {
       let out = { uri: a.uri, width: a.width || 0, height: a.height || 0 };
@@ -164,6 +169,8 @@ export default function Group() {
             <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
+              ) : m.media?.kind === 'poll' ? (
+                <PollBubble kind="group" id={id} m={m} onLong={() => hold(m)} />
               ) : m.media?.kind === 'video' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<VideoBubble m={m.media} onOpen={() => { if (player.playing) player.toggle(); setFilm(m.media!.url); }} onLong={() => hold(m)} /></View>
               ) : m.media?.kind === 'sticker' ? (
@@ -181,7 +188,7 @@ export default function Group() {
                 </View>
               )}
             </SwipeToReply>
-            {m.edited ? <T muted size={11} style={{ paddingHorizontal: 6 }}>{t('editedWord')}</T> : null}
+            {m.edited || m.starred ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6 }}>{m.starred ? <Icon name="star" size={11} color="#f5b301" /> : null}{m.edited ? <T muted size={11}>{t('editedWord')}</T> : null}</View> : null}
             {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
           </View>
         </Animated.View>
@@ -236,17 +243,23 @@ export default function Group() {
         )}
       </View>
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
-        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(() => pickPhotos(), 250); } },
+        { icon: 'camera-outline', label: t('cameraWord'), onPress: () => { setTimeout(() => pickPhotos('camera'), 300); } },
         { icon: 'videocam-outline', label: t('videoOne'), onPress: () => { setTimeout(pickVideo, 250); } },
         { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
+        { icon: 'stats-chart-outline', label: t('pollWord'), onPress: () => { setTimeout(() => setPolling(true), 320); } },
+        { icon: 'time-outline', label: t('laterWord'), onPress: () => { setTimeout(() => setLater(true), 320); } },
       ]} />
       <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
-        ...messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }),
+        ...messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), star: () => star(holding), readers: holding.mine ? () => { const m = holding; setTimeout(() => setReaders(m), 320); } : undefined, translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }),
         ...(holding.mine ? [] : [{ icon: 'flag-outline' as const, label: t('reportChat'), danger: true, onPress: () => { api(`${path}/report/${holding.id}`, { method: 'POST', token }).catch(() => {}); toast(t('reportSent')); } }]),
       ] : []} />
       <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} group onClose={() => setPassing(null)} />
+      <PollSheet open={polling} onClose={() => setPolling(false)} onDone={sendPoll} />
+      <LaterSheet kind="group" id={id} open={later} onClose={() => setLater(false)} draft={draft} track={attach} onSaved={() => { setDraft(''); setAttach(null); }} />
+      <ReadersSheet m={readers} onClose={() => setReaders(null)} people={d?.group.people || []} read={d?.read || []} me={me} />
       <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
@@ -261,7 +274,8 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
   const insets = useSafeAreaInsets();
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const g = page.group;
-  const [name, setName] = useState(g.name); const [muted, setMuted] = useState(g.muted);
+  const [name, setName] = useState(g.name); const [muted, setMuted] = useState(g.muted); const [timing, setTiming] = useState(false); const [hours, setHours] = useState(page.timer || 0);
+  useEffect(() => { setHours(page.timer || 0); }, [page.timer]);
   useEffect(() => { if (open) { setName(g.name); setMuted(g.muted); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = (p: string, method: 'POST' | 'DELETE' | 'PATCH', body?: any) => api(path + p, { method, ...(body ? { body } : {}), token }).then(() => { reload(); loadGroups(token); }).catch((e: any) => toast(e?.message || t('somethingWrong')));
   const saveName = () => { if (name.trim() !== g.name) act('', 'PATCH', { name: name.trim() }); };
@@ -284,7 +298,8 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
             {([['images-outline', 'sharedHere', ''], ['search', 'searchThisChat', '1']] as const).map(([icon, label, find]) => <Press key={icon} onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/chat-info', params: { group: String(g.id), ...(find ? { find } : {}) } }), 300); }} style={line}><Icon name={icon} size={20} /><T weight="medium" size={15} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t(label)}</T><Icon name="chevron-forward" size={17} color={colors.muted} flip /></Press>)}
             <View style={line}><Icon name="notifications-off-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('muteChat')}</T><Switch value={muted} onValueChange={(v) => { setMuted(v); act('/mute', v ? 'POST' : 'DELETE'); }} /></View>
             <Press onPress={() => api<{ code: string }>(path + '/invite', { method: 'POST', token }).then((r) => { const link = 'https://app.lukahere.com/g/' + r.code; Share.share({ message: link, url: link }).catch(() => {}); }).catch((e: any) => toast(e?.message || t('somethingWrong')))} style={line}><Icon name="link-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('groupLink')}</T></Press>
-            {g.mine ? <Press onPress={() => sure(t('groupLinkOffAsk'), t('groupLinkOff'), () => { act('/invite', 'DELETE'); toast(t('done')); })} style={line}><Icon name="unlink-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('groupLinkOff')}</T></Press> : null}
+            <Press onPress={() => setTiming(true)} style={line}><Icon name="timer-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('timerWord')}</T><T muted size={14}>{timerWord(hours, t)}</T></Press>
+            {g.runs ? <Press onPress={() => sure(t('groupLinkOffAsk'), t('groupLinkOff'), () => { act('/invite', 'DELETE'); toast(t('done')); })} style={line}><Icon name="unlink-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('groupLinkOff')}</T></Press> : null}
             <Press onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/new-message', params: { group: String(g.id), have: g.people.map((p) => p.id).join(',') } }), 300); }} style={line}><Icon name="person-add-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('addPeople')}</T></Press>
           </View>
           <View style={{ gap: 8 }}>
@@ -293,8 +308,9 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
               {g.people.map((p) => (
                 <Press key={p.id} onPress={() => { onClose(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(p.id) } }), 250); }} style={{ ...line, paddingVertical: 9 }}>
                   <Avatar name={p.name} uri={p.avatar || undefined} size={40} />
-                  <View style={{ flex: 1 }}><T weight="bold" size={14} numberOfLines={1}>{p.id === me ? t('youWord') : p.name}</T>{p.id === g.owner ? <T muted size={12}>{t('groupOwner')}</T> : null}</View>
-                  {g.mine && p.id !== me ? <Press onPress={() => sure(t('removeFromGroup', { name: p.name }), t('remove'), () => act('/people/' + p.id, 'DELETE'))} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={19} color={colors.muted} /></Press> : null}
+                  <View style={{ flex: 1 }}><T weight="bold" size={14} numberOfLines={1}>{p.id === me ? t('youWord') : p.name}</T>{p.id === g.owner ? <T muted size={12}>{t('groupOwner')}</T> : g.admins?.includes(p.id) ? <T muted size={12}>{t('groupAdmin')}</T> : null}</View>
+                  {g.mine && p.id !== me ? <Press onPress={() => act('/people/' + p.id, 'PATCH', { admin: !g.admins?.includes(p.id) })} hitSlop={8} accessibilityLabel={t(g.admins?.includes(p.id) ? 'adminOff' : 'adminOn')} style={{ height: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={12}>{t(g.admins?.includes(p.id) ? 'adminOff' : 'adminOn')}</T></Press> : null}
+                  {p.id !== me && (g.mine || (g.runs && p.id !== g.owner && !g.admins?.includes(p.id))) ? <Press onPress={() => sure(t('removeFromGroup', { name: p.name }), t('remove'), () => act('/people/' + p.id, 'DELETE'))} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={19} color={colors.muted} /></Press> : null}
                 </Press>
               ))}
             </View>
@@ -303,6 +319,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
             <T weight="bold" size={15} style={{ color: colors.danger }}>{t('leaveGroup')}</T>
           </Press>
         </ScrollView>
+        <TimerSheet kind="group" id={g.id} open={timing} onClose={() => setTiming(false)} hours={hours} onSet={setHours} />
         <ToastHost />
       </View>
     </Modal>

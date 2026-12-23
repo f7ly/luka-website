@@ -90,14 +90,14 @@ export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/
 export type StreakNow = { days: number; today: boolean; mineToday: boolean };
 /** Someone here now, or when they were last here (only when both of you show it). */
 export type Active = { now: boolean; at: string };
-export type Thread = { streak?: StreakNow | null; active?: Active; /** Your last message was read. */ seen?: boolean; /** Marked as unread by you. */ flagged?: boolean; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | 'sticker' | 'video' | 'sticker' | null; /** About a story: reply, react or answer. */ story?: string | null };
+export type Thread = { streak?: StreakNow | null; active?: Active; /** Your last message was read. */ seen?: boolean; /** Marked as unread by you. */ flagged?: boolean; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | 'sticker' | 'video' | 'poll' | null; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
 export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
-export type Msg = { /** Its words were changed after it was sent. */ edited?: boolean; id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
-  media?: { kind: 'photo' | 'voice' | 'sticker' | 'video'; url: string; /** A video's first picture. */ poster?: string; w: number; h: number; seconds: number; /** A sticker's own file, to keep it. */ path?: string } | null;
+export type Msg = { /** Kept in your starred ones. */ starred?: boolean; /** Its words were changed after it was sent. */ edited?: boolean; id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
+  media?: { kind: 'photo' | 'voice' | 'sticker' | 'video' | 'poll'; /** A poll: what's asked, the answers, how many each has, and yours. */ question?: string; options?: string[]; results?: number[]; total?: number; voted?: number | null; /** A photo that can be looked at once. */ once?: boolean; opened?: boolean; url: string; /** A video's first picture. */ poster?: string; w: number; h: number; seconds: number; /** A sticker's own file, to keep it. */ path?: string } | null;
   /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
   reactions?: { emoji: string; mine: boolean }[] };
-export type Conversation = { streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
+export type Conversation = { /** Hours until messages here go by themselves (0: they stay). */ timer?: number; streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
 let inbox: Thread[] | null = null;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();
