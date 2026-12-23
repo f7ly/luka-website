@@ -5,7 +5,8 @@ import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T } from '../components/ui';
-import { inWaves, useAccount } from '../lib/account';
+import { useAccount } from '../lib/account';
+import { myArtist } from '../lib/myProfile';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
@@ -18,7 +19,7 @@ export default function WaveName() {
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const me = account.listener;
-  const page = account.asArtist && me?.artist ? inWaves(me.artist) : null;
+  const page = myArtist(me);
   const was = (handle ? (page ? page.username : me?.username) : page ? page.name : me?.name) || '';
   const max = handle ? (page ? 24 : 10) : 30;
   const [text, setText] = useState(was);

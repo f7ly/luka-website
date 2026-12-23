@@ -2235,6 +2235,17 @@ export async function personSharePage(env, url, id) {
   return new Response(html, { status: person ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 
+/** app.lukahere.com/@name: that artist's page or that person's. */
+export async function namePage(env, url, name) {
+  const db = createSupabase(env); const like = likeHandle(name);
+  const [pages, people] = await Promise.all([
+    db.select('app_artists', 'select=id&published=eq.1&listener_page=eq.0&or=(wave_username.ilike.' + like + ',and(wave_username.is.null,username.ilike.' + like + '))&limit=1').catch(() => []),
+    db.select('app_listeners', 'select=id&username=ilike.' + like + '&limit=1').catch(() => []),
+  ]);
+  if (pages?.[0]) return artistSharePage(env, url, pages[0].id);
+  return personSharePage(env, url, people?.[0]?.id || 0);
+}
+
 /** robots.txt and sitemap.xml for app.lukahere.com: every artist, frequency and listener page. */
 export function appRobots(url) {
   return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app-updates/\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
