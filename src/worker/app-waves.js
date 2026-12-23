@@ -777,10 +777,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const conf = confs(accountId);
     const requested = !iFollow && asked; const followsMe = theyFollow;
     const locked = !mine && conf.private && !iFollow;
-    // Profile viewers, like TikTok: kept only when both people have it on.
-    if (me && !mine && accountId && conf.viewer_history) {
+    // Every visit counts, whether or not you turned viewer history on. Its name is kept for you only when the visitor had
+    // theirs on at the time; the others are just part of the number.
+    if (me && !mine && accountId) {
+      const at = new Date().toISOString();
       ctx.waitUntil(settingsOf([me]).then((c) => (c(me).viewer_history
-        ? db.upsert('app_profile_views', [{ owner_id: accountId, viewer_id: me, viewed_at: new Date().toISOString() }], { onConflict: 'owner_id,viewer_id', returning: false }) : null)).catch(() => {}));
+        ? db.upsert('app_profile_views', [{ owner_id: accountId, viewer_id: me, viewed_at: at, named: true }], { onConflict: 'owner_id,viewer_id', returning: false })
+        : db.upsert('app_profile_views', [{ owner_id: accountId, viewer_id: me, viewed_at: at, named: false }], { onConflict: 'owner_id,viewer_id', returning: false, ignoreDuplicates: true })
+          // Been here before: one with a name keeps its own time, so a quiet visit never shows.
+          .then(() => db.update('app_profile_views', 'owner_id=eq.' + accountId + '&viewer_id=eq.' + me + '&named=is.false', { viewed_at: at }, { returning: false })))).catch(() => {}));
     }
     const showLiked = mine || (conf.show_liked && !locked);
     const reposts = locked ? [] : reposted;
@@ -2121,13 +2126,17 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   // Profile viewers (last 30 days), when Viewer history is on.
   if (path === '/api/app/w/viewers' && method === 'GET') {
-    if (!(await settingsOf([me]))(me).viewer_history) return reply({ people: [], off: true });
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
-    const rows = (await db.select('app_profile_views', 'select=viewer_id,viewed_at&owner_id=eq.' + me + '&viewed_at=gte.' + since + '&order=viewed_at.desc&limit=200').catch(() => [])) || [];
+    const [on, all, shut] = await Promise.all([settingsOf([me]).then((c) => c(me).viewer_history),
+      db.select('app_profile_views', 'select=viewer_id,viewed_at,named&owner_id=eq.' + me + '&viewed_at=gte.' + since + '&order=viewed_at.desc&limit=1000').then((r) => r || []).catch(() => []), blockedWith()]);
+    const seen = all.filter((r) => !shut.has(Number(r.viewer_id)));
+    // Off: how many came, never who.
+    if (!on) return reply({ people: [], off: true, count: seen.length });
+    const rows = seen.filter((r) => r.named !== false).slice(0, 200);
     const ids = nums(rows, 'viewer_id');
     // Both have it on, now too; and nobody who's blocked either way.
-    const [face, conf, blocked, f] = await Promise.all([faces(ids), settingsOf(ids), blockedWith(), myFollows()]);
-    return reply({ people: rows.filter((r) => conf(r.viewer_id).viewer_history && !blocked.has(Number(r.viewer_id))).map((r) => {
+    const [face, conf, f] = await Promise.all([faces(ids), settingsOf(ids), myFollows()]);
+    return reply({ count: seen.length, people: rows.filter((r) => conf(r.viewer_id).viewer_history).map((r) => {
       const p = face(r.viewer_id); return p?.name ? { ...p, following: p.artistId ? f.artists.has(p.artistId) : f.people.has(p.id), at: r.viewed_at } : null;
     }).filter(Boolean) });
   }

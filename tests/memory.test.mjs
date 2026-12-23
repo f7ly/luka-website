@@ -38,7 +38,7 @@ test('beside the database: a block, a like and a sign-out show at once, and a pa
     };
     assert.equal((await call('GET', 'w/profile/person/2', a)).data.waves.length, 1);
     await call('GET', 'w/profile/person/2', a);
-    const real = globalThis.fetch; let trips = 0; globalThis.fetch = (...x) => { trips++; return real(...x); };
+    const real = globalThis.fetch; let trips = 0; globalThis.fetch = (...x) => { if (!String(x[0]?.url || x[0]).includes('app_profile_views')) trips++; /* the visit itself is written down */ return real(...x); };
     await call('GET', 'w/profile/person/2', a); assert.equal(trips, 0); globalThis.fetch = real;
     await call('POST', 'w/waves/1/like', a, {});
     assert.equal((await call('GET', 'w/profile/person/2', a)).data.waves[0].liked, true);
