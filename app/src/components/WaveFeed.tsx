@@ -27,6 +27,7 @@ import { Backdrop, FilterTint, fitFor, MovingPhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
+import { JoinCard, partnersName, PartnersSheet } from './WavePartners';
 import { SeriesBar } from './WavePlaylists';
 import { CollectionPicker } from './Collections';
 import { WaveComments } from './WaveComments';
@@ -229,6 +230,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // The share arrow opens TikTok's share sheet (send to people, apps, download and the rest).
   const share = () => onMore(wave);
   const [justFollowed, setJustFollowed] = useState(false);
+  const [together, setTogether] = useState(false);
   usePeopleFollows();
   const follow = async () => {
     if (!account.token) { signIn(); return; }
@@ -308,6 +310,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
       ) : null}
       {clear || fast ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, chrome]}>
       {/* The comment this wave answers: tap it to go to that comment. */}
+      {active ? <JoinCard wave={wave} top={insets.top + 62} /> : null}
+      {together ? <PartnersSheet wave={wave} open={together} onClose={() => setTogether(false)} /> : null}
       {wave.replyTo ? <ReplyCard reply={wave.replyTo} top={insets.top + 62} /> : null}
       {wave.poll ? <Placed x={wave.poll.x} y={wave.poll.y} w={width} h={height}><WavePoll wave={wave} width={Math.min(260, width * 0.66)} /></Placed> : null}
       {/* A soft shade under the text so it reads on bright videos. */}
@@ -349,9 +353,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
             <Avatar name={p.name} uri={p.avatar || undefined} size={22} /><T weight="medium" size={13} numberOfLines={2} style={{ color: '#fff', flexShrink: 1 }}>{p.note}</T>
           </View>
         ))(wave.repostedBy.find((p) => p.note)!) : null}
-        <Press onPress={openAuthor} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
-          <T weight="bold" size={16} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{wave.author.name}</T>
-          {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
+        <Press onPress={() => (wave.partners?.length || wave.partnersAsked?.length ? setTogether(true) : openAuthor())} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
+          <T weight="bold" size={16} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{partnersName(wave, t)}</T>
+          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
           {/* Like TikTok: a Photo mark on photo posts, and when it was posted. */}
           {wave.kind === 'photo' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.18)', marginStart: 2 }}>

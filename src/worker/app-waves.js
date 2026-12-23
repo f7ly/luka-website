@@ -9,6 +9,7 @@
 
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
+import { handlePartners, invitePartners, partnersOf, sharedWaves } from './wave-partners.js';
 import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
@@ -242,7 +243,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const shape = async (rows) => {
     const list = (rows || []).filter(Boolean);
-    const [who, did, conf, answers, extra] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith })]);
+    const [who, did, conf, answers, extra, together] = await Promise.all([authors(list), marks(list.map((w) => Number(w.id))), settingsOf(list.map((w) => w.account_id)), answeredComments(list), dressed(list, { db, me, faces, nums, blockedWith }), partnersOf(db, list.map((w) => Number(w.id)), me, { faces, blockedWith })]);
     return list.map((w) => ({
       id: Number(w.id),
       kind: w.kind === 'photo' ? 'photo' : 'video',
@@ -280,6 +281,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       replyTo: answers.get(Number(w.reply_comment_id)) || null,
       // The poll on it, who's tagged, and the playlist it's in (only when it has them).
       ...extra(w),
+      // Made with others: who shares it, or whether you're asked to.
+      ...together(Number(w.id), Number(w.account_id)),
     }));
   };
   // The comment a wave answers (Reply with a wave): who wrote it and what it says, shown on the wave.
@@ -405,6 +408,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
 
+  const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
+  if (partner) return partner;
   // Playlists, polls, tagged people, followed hashtags and trending words.
   const more = await handleWavesMore({ path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num });
   if (more) return more;
@@ -426,7 +431,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         aids = runs.filter((r) => Number(r.account_id) && (back.has(Number(r.account_id)))).map((r) => Number(r.id));
       }
       if (!pids.length && !aids.length) return reply({ waves: [] });
-      const or = [pids.length ? 'and(artist_id.is.null,account_id.in.(' + pids.slice(0, 500).join(',') + '))' : '', aids.length ? 'artist_id.in.(' + aids.slice(0, 500).join(',') + ')' : ''].filter(Boolean).join(',');
+      const shared = await sharedWaves(db, pids, 150);
+      const or = [pids.length ? 'and(artist_id.is.null,account_id.in.(' + pids.slice(0, 500).join(',') + '))' : '', aids.length ? 'artist_id.in.(' + aids.slice(0, 500).join(',') + ')' : '', shared.length ? 'id.in.(' + shared.join(',') + ')' : ''].filter(Boolean).join(',');
       // Pages by time. Ones you may not see are left out, so it reads on until a page is full (or there's no more).
       let before = text(url.searchParams.get('before'), 40); const got = []; let more = true;
       for (let i = 0; i < 5 && got.length < PAGE && more; i++) {
@@ -675,6 +681,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         : db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + accountId).then((r) => (r || []).length > 0).catch(() => false)) : Promise.resolve(false),
       accountId ? db.select('app_wave_likes', 'select=wave_id&account_id=eq.' + accountId + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []) : Promise.resolve([]),
     ]);
+    // Waves they share with someone else sit among their own, by time (pinned ones stay first).
+    const joined = accountId ? await sharedWaves(db, [accountId]) : [];
+    if (joined.length) {
+      const have = new Set(rows.map((w) => Number(w.id)));
+      const more = ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&visibility=eq.everyone&id=in.(' + joined.join(',') + ')').catch(() => [])) || []).filter((w) => !have.has(Number(w.id)));
+      rows.push(...more.map((w) => ({ ...w, pinned_at: null })));
+      rows.sort((a, b) => String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) || String(b.created_at).localeCompare(String(a.created_at)));
+    }
     const conf = (await settingsOf([accountId]))(accountId);
     const [requested, followsMe] = me && !mine && accountId ? await Promise.all([
       iFollow ? false : db.select('app_follow_requests', 'select=owner_id&requester_id=eq.' + me + '&owner_id=eq.' + accountId + '&limit=1').then((r) => (r || []).length > 0).catch(() => false),
@@ -701,7 +715,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const likedRows = likedIds.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + likedIds.join(',') + ')').catch(() => [])) || []) : [];
     const order = new Map(likedIds.map((x, i) => [x, i]));
     likedRows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id)));
-    const likes = rows.filter((w) => w.status === 'live').reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
+    const likes = rows.filter((w) => w.status === 'live' && Number(w.account_id) === accountId).reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
     return reply({
       author: { ...author, following: Boolean(iFollow) }, mine, requested, followsMe,
       stats: { following: Number(followingP) + Number(followingA), followers: Number(followers), likes },
@@ -1807,6 +1821,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       overlays: Array.isArray(data.overlays) ? data.overlays.slice(0, 10).map((o) => ({ text: text(o.text, 120), x: num(o.x, 0, 1, 0.5), y: num(o.y, 0, 1, 0.5), color: /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '#ffffff', style: ['plain', 'box', 'outline', 'emoji'].includes(o.style) ? o.style : 'plain', size: num(o.size, 12, 220, 26), rotate: num(o.rotate, -180, 180, 0), font: text(o.font, 30), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', ...(TEXT_MOVES.includes(o.move) ? { move: o.move } : {}), ...(num(o.to, 0, MAX_SECONDS, 0) > num(o.from, 0, MAX_SECONDS, 0) ? { from: num(o.from, 0, MAX_SECONDS, 0), to: num(o.to, 0, MAX_SECONDS, 0) } : {}) })).filter((o) => o.text) : [],
     };
     Object.assign(row, await carried(data, { text, num, db, me, settingsOf, blockedWith, nums }));
+    // Shared with others: invited once it's up (only a wave everyone can watch, so they can open it).
+    const invited = Array.isArray(data.partners) && data.partners.length && row.visibility === 'everyone' ? (await carried({ people: data.partners }, { text, num, db, me, settingsOf, blockedWith, nums })).people || [] : [];
     // Answering a comment with a wave: a comment on one of your own waves.
     let answered = null;
     if (Number(data.replyTo)) {
@@ -1819,6 +1835,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (pieces > 1) { row.big_parts = pieces; if (row.status !== 'scheduled') row.status = 'processing'; }
     const rows = await db.insert('app_waves', row);
     const w = Array.isArray(rows) ? rows[0] : rows;
+    if (w?.id && invited.length) await invitePartners(db, Number(w.id), me, viewer.name, invited).catch(() => {});
     // A video with its own sound: Content ID listens to it soon (the check runs on GitHub).
     if (pieces > 1) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     else if (!photo) ctx.waitUntil(kickContentId(env));

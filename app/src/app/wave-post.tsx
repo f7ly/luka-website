@@ -23,7 +23,7 @@ import { VoicePanel, WaveVoice } from '../components/VoiceOver';
 import { PollCard, PollMaker, type PollDraft } from '../components/WavePoll';
 import { TagPeople, type Tagged } from '../components/TagPeople';
 import { ReplyCard } from '../components/WaveFeed';
-import { MenuSheet } from '../components/WaveSheets';
+import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { MovingWords, OverlayText, showsAt } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
@@ -101,13 +101,14 @@ export default function WavePost() {
   const [poll, setPoll] = useState<PollDraft | null>(d?.poll || null);
   const [polling, setPolling] = useState(false);
   const [tagged, setTagged] = useState<Tagged[]>(d?.people || []);
+  const [partners, setPartners] = useState<Tagged[]>(d?.partners || []);
   const [cover, setCover] = useState<string | null>(d?.cover || null);
   const artist = account.listener?.artist;
   const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');
   const [posting, setPosting] = useState('');
-  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when' | 'people'>('');
+  const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when' | 'people' | 'partners'>('');
   // Post later: the time it goes up (null = now).
   const [publishAt, setPublishAt] = useState<Date | null>(null);
   const [editing, setEditing] = useState<{ index: number; o: Overlay } | null>(null);
@@ -238,12 +239,12 @@ export default function WavePost() {
 
   const draftNow = () => ({
     id: draftId, media, trackId: track?.id || null, soundStart: start, soundVolume: soundVol, videoVolume: videoVol,
-    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, savedAt: '',
+    title, caption, location, visibility, allowComments: comments, allowDownload: downloads, ai, overlays, cover, edits, replyTo, poll, people: tagged, partners, savedAt: '',
   });
   const [leaving, setLeaving] = useState(false);
   // Written down as it changes; gone once it's posted, kept as a draft or thrown away (leaving the page).
   const now = useRef(draftNow); now.current = draftNow;
-  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!media.length) return; const id = setTimeout(() => noteUnsaved(now.current()), 1200); return () => clearTimeout(id); }, [media, track?.id, start, title, caption, location, visibility, overlays, cover, edits, poll, tagged, partners]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setTimeout(() => noteUnsaved(null), 50); }, []);
   const keepDraft = async () => {
     try { player.pause(); sound.pause(); } catch { /* gone */ }
@@ -302,7 +303,7 @@ export default function WavePost() {
         body: {
           title: title.trim(), caption: caption.trim(), location: location.trim(), trackId: track?.id || null, soundStart: start,
           soundVolume: track ? soundVol : 0, videoVolume: videoVol, duration: length, width: main.width, height: main.height,
-          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id),
+          allowComments: comments, allowDownload: downloads, ai, asArtist, visibility, overlays, edits, replyTo: replyTo?.id, poll, people: tagged.map((p) => p.id), partners: visibility === 'everyone' ? partners.map((p) => p.id) : [],
           ...(publishAt && publishAt.getTime() > Date.now() + 5 * 60e3 ? { publishAt: publishAt.toISOString() } : {}),
         },
       });
@@ -402,6 +403,7 @@ export default function WavePost() {
           </View>
           <View style={{ height: 0.5, backgroundColor: colors.faint, opacity: 0.5, marginVertical: 6 }} />
           {row('person-outline', t('tagPeople'), tagged.length > 1 ? t('taggedMany', { name: tagged[0].name, n: tagged.length - 1 }) : tagged[0]?.name || '', () => setSheet('people'))}
+          {row('people-outline', t('shareWithPartner'), visibility !== 'everyone' ? t('onlyForEveryone') : partners.length > 1 ? t('taggedMany', { name: partners[0].name, n: partners.length - 1 }) : partners[0]?.name || '', () => (visibility === 'everyone' ? setSheet('partners') : toast(t('onlyForEveryone'))))}
           {row('location-outline', t('location'), location, () => setSheet('location'))}
           {!location && recentPlaces.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>
@@ -451,6 +453,10 @@ export default function WavePost() {
         </Sheet>
         <Sheet open={sheet === 'people'} onClose={() => setSheet('')} title={t('tagPeople')}>
           <TagPeople value={tagged} onChange={setTagged} onDone={() => setSheet('')} />
+        </Sheet>
+        <Sheet open={sheet === 'partners'} onClose={() => setSheet('')} title={t('shareWithPartner')}>
+          <T muted size={13} style={{ paddingBottom: 10 }}>{t('partnerHint')}</T>
+          <TagPeople value={partners} onChange={setPartners} onDone={() => setSheet('')} most={3} />
         </Sheet>
         <Sheet open={sheet === 'when'} onClose={() => setSheet('')} title={t('postLater')}>
           <WhenPicker value={publishAt} onPick={(at) => { setPublishAt(at); setSheet(''); }} />

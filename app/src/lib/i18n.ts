@@ -1523,6 +1523,19 @@ const words = {
   leaveGroup: ['Leave the group', 'اطلع من المجموعة'],
   leaveGroupQ: ['Leave this group?', 'تطلع من المجموعة؟'],
   removeFromGroup: ['Remove {name}?', 'تشيل {name}؟'],
+  nameAndName: ['{a} and {b}', '{a} و{b}'],
+  madeTogether: ['Made together', 'موجة مشتركة'],
+  madeIt: ['Posted it', 'هو اللي نزّلها'],
+  partnerWord: ['Shares it', 'مشارك فيها'],
+  waitingForThem: ['Hasn’t accepted yet', 'ما قبل للحين'],
+  stepOut: ['Step out', 'اطلع منها'],
+  asksToShare: ['{name} wants to share this wave with you', '{name} يبي يشاركك هالموجة'],
+  asksToShareHint: ['Your name goes on it, and it shows on your profile.', 'ينكتب اسمك عليها، وتطلع في صفحتك.'],
+  youShareIt: ['It’s on your profile now', 'صارت في صفحتك'],
+  inviteDeclined: ['Declined', 'رفضتها'],
+  shareWithPartner: ['Share with others', 'موجة مشتركة مع'],
+  partnerHint: ['Up to 3 people. When they accept, it shows on their profile too.', 'لين 3 أشخاص. إذا قبلوا، تطلع في صفحتهم بعد.'],
+  onlyForEveryone: ['Only for waves everyone can watch', 'بس للموجات اللي يشوفها الكل'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
@@ -1531,7 +1544,9 @@ export type WordKey = keyof typeof words;
 export function translate(lang: Lang, key: WordKey, vars: Record<string, string | number> = {}) {
   const entry = words[key];
   let out: string = lang === 'ar' ? entry[1] : entry[0];
-  for (const [name, value] of Object.entries(vars)) out = out.replace(`{${name}}`, String(value));
+  // An Arabic line that starts with someone's name stays right to left when the name is in English.
+  if (lang === 'ar' && out.startsWith('{')) out = '\u200f' + out;
+  for (const [name, value] of Object.entries(vars)) out = out.replace(`{${name}}`, () => String(value));
   return out;
 }
 
