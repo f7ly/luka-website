@@ -13,7 +13,7 @@ import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 
 type Viewer = { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean; owner?: boolean; at: string };
-type Views = { people: Viewer[]; off?: boolean };
+type Views = { people: Viewer[]; off?: boolean; /** Everyone who came in the last 30 days, with a name or not. */ count?: number };
 const PATH = '/api/app/w/viewers';
 // Nudged since the app opened: once each is enough.
 const nudged = new Set<number>();
@@ -33,7 +33,7 @@ export default function WaveViewers() {
   useFresh(load);
   const turn = async (on: boolean) => {
     if (busy) return;
-    const was = data; setBusy(true); if (!on) put({ people: [], off: true });
+    const was = data; setBusy(true); if (!on) put({ people: [], off: true, count: data?.count });
     try { await api('/api/app/w/settings', { method: 'PATCH', body: { viewer_history: on }, token: account.token }); if (on) put(await api<Views>(PATH, { token: account.token })); }
     catch (problem: any) { if (was) put(was); toast(problem?.message || t('somethingWrong')); }
     finally { setBusy(false); }
@@ -45,6 +45,7 @@ export default function WaveViewers() {
   };
   const day = (at: string) => { const d = Math.floor((Date.now() - new Date(at).getTime()) / 864e5); return d < 1 ? t('todayPlain') : new Date(at).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US', { month: 'short', day: 'numeric' }); };
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const n = data?.count || 0; const came = n === 1 ? t('viewedOne') : t('viewedMany', { n: n.toLocaleString('en-US') });
   const line = (icon: any, text: string) => <View key={icon} style={{ flexDirection: dir, gap: 14, alignItems: 'flex-start' }}><Icon name={icon} size={22} color={colors.muted} /><T muted size={15} style={{ flex: 1, lineHeight: 21.5, textAlign: start }}>{text}</T></View>;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6 }}>
@@ -57,7 +58,8 @@ export default function WaveViewers() {
         <Animated.View key="off" entering={FadeIn.duration(180)} style={{ flex: 1 }}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 32, paddingTop: 26, paddingBottom: 24 }}>
             <Image source={require('../../assets/viewers.png')} style={{ width: 240, height: 152, alignSelf: 'center' }} />
-            <T weight="bold" size={20} style={{ textAlign: 'center', marginTop: 26, marginBottom: 24 }}>{t('viewersAsk')}</T>
+            <T weight="bold" size={20} style={{ textAlign: 'center', marginTop: 26 }}>{t('viewersAsk')}</T>
+            <T muted size={15} style={{ textAlign: 'center', marginTop: 8, marginBottom: 24 }}>{came}</T>
             <View style={{ gap: 20 }}>{line('time-outline', t('viewersA'))}{line('lock-closed-outline', t('viewersB'))}{line('shield-checkmark-outline', t('viewersC'))}{line('eye-off-outline', t('viewersD'))}</View>
           </ScrollView>
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12 }}>
@@ -68,6 +70,7 @@ export default function WaveViewers() {
       ) : (
         <Animated.View key="on" entering={FadeIn.duration(180)} style={{ flex: 1 }}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 30 }}>
+            {n ? <T muted size={14} style={{ textAlign: 'center', paddingTop: 4, paddingBottom: 8 }}>{came}</T> : null}
             {data.people.map((p) => {
               const done = nudged.has(p.id);
               return (

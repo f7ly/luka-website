@@ -1899,7 +1899,7 @@ const words = {
   turnOn: ['Turn on', 'شغّله'],
   viewerHistory: ['Viewer history', 'سجل الزوار'],
   viewerHistoryHint: ['See who viewed your profile in the past 30 days. If they have this on too, they also see that you viewed theirs.', 'تشوف مين زار بروفايلك آخر 30 يوم. واللي مشغّلينه مثلك يشوفون إنك زرت بروفايلهم.'],
-  viewersNote: ['People who turned on viewer history and viewed your profile in the past 30 days show here. They can also see when you view theirs. You can turn this off anytime.', 'يطلع هنا اللي مشغّلين سجل الزوار وزاروا بروفايلك آخر 30 يوم. وهم بعد يشوفون إذا زرت بروفايلهم. تقدر تطفيه أي وقت.'],
+  viewersNote: ["People who turned on viewer history and viewed your profile in the past 30 days show here. The rest are counted but never named. They can also see when you view theirs. You can turn this off anytime.", 'يطلع هنا اللي مشغّلين سجل الزوار وزاروا بروفايلك آخر 30 يوم. والباقي ينحسبون بالعدد بدون أسماء. وهم بعد يشوفون إذا زرت بروفايلهم. تقدر تطفيه أي وقت.'],
   nudge: ['Nudge', 'نغزة'],
   nudged: ['Nudged', 'تم'],
   noViewersYet: ['No views yet', 'ما فيه زوار للحين'],
@@ -1916,6 +1916,8 @@ const words = {
   previewWord: ['Preview', 'معاينة'],
   moreRoom: ['More room to write', 'مساحة أكبر للكتابة'],
   livePhotos: ['Live Photos', 'صور حية'],
+  viewedOne: ['1 person viewed your profile.', 'شخص واحد زار بروفايلك.'],
+  viewedMany: ['{n} people viewed your profile.', '{n} شخص زاروا بروفايلك.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
