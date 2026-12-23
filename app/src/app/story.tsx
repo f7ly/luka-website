@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, Linking, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardSpace } from '../components/KeyboardSpace';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withRepeat, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DragSheet } from '../components/DragSheet';
 import { CLOSE_GREEN, sliding, placedBox, STORY_BAR, StoryBackdrop, storyFrame, StoryLayers } from '../components/StoryLayers';
@@ -28,12 +28,15 @@ import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
-import { ROW, rowPlace, StoryActivity } from '../components/StoryActivity';
+import { ROW, StoryActivity } from '../components/StoryActivity';
 import { MenuSheet, RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
-import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, oneStory, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
+import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
+
+// From the phone when it's there; else it plays as it arrives, and stays on the phone after.
+const videoSource = (url: string) => { const own = cachedFile(url); return own || (Platform.OS !== 'web' && /^https?:/.test(url) ? { uri: url, useCaching: true } : url); };
 
 export default function StoryScreen() {
   const { key, from, start } = useLocalSearchParams<{ key?: string; from?: string; start?: string }>();
@@ -139,7 +142,7 @@ export default function StoryScreen() {
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
-  const video = useVideoPlayer(story?.kind === 'video' ? cachedFile(story.media) || story.media : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; });
+  const video = useVideoPlayer(story?.kind === 'video' ? videoSource(story.media) : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; });
   const status = useEvent(video, 'statusChange', { status: video.status } as any);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   // The app's own music waits while stories play, and comes back after.
@@ -156,12 +159,15 @@ export default function StoryScreen() {
   // While this one plays, the next ones come onto the phone.
   useEffect(() => {
     if (!group) return;
-    const next = group.stories.slice(si + 1, si + 3).filter((s) => s.kind === 'video').map((s) => ({ url: s.media, until: Date.parse(s.at) + 24 * 36e5 }));
+    const next = group.stories.slice(si + 1, si + 3).filter((s) => s.kind === 'video').map((s) => ({ url: s.media, until: keepUntil(s.at) }));
     if (next.length) keepAhead(next);
     if (si === 0) fetchAhead(list.slice(gi + 1, gi + 3), 2);
   }, [gi, si]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A wheel only if it's still loading after a moment (the cover shows meanwhile).
+  // Still arriving after a moment: the cover stays and the bar at the top breathes. Never a wheel.
   const [slow, setSlow] = useState(false);
+  const [painted, setPainted] = useState(0);
+  // (In case the phone doesn't say so.)
+  useEffect(() => { if (!ready || story?.kind !== 'video') return; const id = story.id; const wait = setTimeout(() => setPainted(id), 500); return () => clearTimeout(wait); }, [ready, story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSlow(false); if (ready) return; const id = setTimeout(() => setSlow(true), 700); return () => clearTimeout(id); }, [story?.id, ready]);
   useEffect(() => {
     if (!story) return;
@@ -177,6 +183,10 @@ export default function StoryScreen() {
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A highlight opened: its ring goes quiet for you.
   useEffect(() => { if (group?.highlight && !group.mine) highlightSeen(group.highlight, account.token); }, [group?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const breath = useSharedValue(1);
+  const waiting = slow && !ready;
+  // Who saw yours, asked for as it plays, so Activity opens with the answer already there.
+  useEffect(() => { if (story?.mine && story.id > 0 && !viewersKept.has(story.id)) viewersOfStory(story.id, account.token).catch(() => {}); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1900); return () => clearTimeout(id); }, [toast]);
 
   const endedFor = useRef(0);
@@ -205,6 +215,8 @@ export default function StoryScreen() {
   }, [story?.id, length]); // eslint-disable-line react-hooks/exhaustive-deps
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
+  useEffect(() => { if (waiting || (buffering && !held)) breath.value = withRepeat(withTiming(0.35, { duration: 650 }), -1, true); else { cancelAnimation(breath); breath.value = withTiming(1, { duration: 150 }); } }, [waiting, buffering]); // eslint-disable-line react-hooks/exhaustive-deps
+  const breathing = useAnimatedStyle(() => ({ opacity: breath.value }));
   const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
@@ -303,30 +315,31 @@ export default function StoryScreen() {
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, drop.value) }, { scale: 1 - Math.min(0.14, Math.max(0, drop.value) / 2200) }] as any }));
   const behind = useAnimatedStyle(() => ({ opacity: 1 - Math.min(0.6, Math.max(0, drop.value) / 500) }));
-  const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value }));
+  // 1 while who saw it is open (the story small in its row), 0 when it fills the screen.
+  const vp = useSharedValue(0);
+  const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value * Math.max(0, 1 - vp.value * 4) }));
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   const openViewers = () => { if (story && story.id > 0) { Keyboard.dismiss(); setViewersOpen(true); } };
   // Opening who saw it, like Instagram: the story shrinks into its place in the row at the top.
   const THUMB = { w: ROW.w, top: insets.top + ROW.head };
-  const thumbCenter = rowPlace(group?.stories.length || 1, si, width, rtl).center;
-  const vp = useSharedValue(0);
-  useEffect(() => { vp.value = viewersOpen ? withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }) : 0; }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { vp.value = viewersOpen ? withTiming(1, { duration: 380, easing: Easing.bezier(0.22, 1, 0.36, 1) }) : 0; }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing: the story grows back out of its place (a pull down does it too, following the finger).
   const shutViewers = () => setViewersOpen(false);
-  const closeViewers = () => { vp.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(shutViewers)(); }); };
+  const closeViewers = () => { vp.value = withTiming(0, { duration: 360, easing: Easing.bezier(0.22, 1, 0.36, 1) }, (done) => { if (done) runOnJS(shutViewers)(); }); };
   const viewersDrag = Gesture.Pan().activeOffsetY([-9999, 12]).failOffsetX([-20, 20])
     .onUpdate((e) => { vp.value = Math.max(0, Math.min(1, 1 - Math.max(0, e.translationY) / 420)); })
     .onEnd((e) => {
       if (e.translationY > 120 || e.velocityY > 800) vp.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(shutViewers)(); });
       else vp.value = withTiming(1, { duration: 200 });
     });
-  const viewersLook = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (vp.value - 0.6) / 0.4)) }));
+  // Its corners stay as round as the row's while it shrinks.
+  const corners = useAnimatedStyle(() => ({ borderRadius: 14 + (10 / (THUMB.w / frame.w) - 14) * vp.value }));
   const thumbLook = useAnimatedStyle(() => {
     const k = 1 - (1 - THUMB.w / frame.w) * vp.value;
     const ty = (THUMB.top - (height / 2 + (frame.top - height / 2) * (THUMB.w / frame.w))) * vp.value;
-    const tx = (thumbCenter - width / 2) * vp.value;
-    return { transform: [{ translateX: tx }, { translateY: ty }, { scale: k }] as any, borderRadius: 14 * vp.value };
+    // Settled in the row, the small picture there takes over.
+    return { opacity: vp.value >= 0.999 ? 0 : 1, transform: [{ translateY: ty }, { scale: k }] as any };
   });
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
   const openHighlights = () => {
@@ -557,21 +570,20 @@ export default function StoryScreen() {
       <Animated.View style={[{ flex: 1, backgroundColor: '#000' }, curLook]}>
         {/* The story, in its frame (the same frame it was made in). */}
         <GestureDetector gesture={touches}>
-        <View collapsable={false} style={{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }}>
+        <Animated.View collapsable={false} style={[{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }, corners]}>
           <Animated.View style={{ flex: 1 }}>
             {/* What's behind the picture, then the picture where its maker put it. */}
             <StoryBackdrop layout={story.layout} still={story.poster || (story.kind === 'photo' ? story.media : null)} />
             <View pointerEvents="none" style={placedBox(story.layout, frame.w, frame.h)}>
               {story.kind === 'video' ? (
                 <>
-                  {/* The cover first (already on the phone), the video over it once it can play. */}
-                  {story.poster && !ready ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-                  <VideoView player={video} style={{ flex: 1, opacity: ready ? 1 : 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+                  <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false}  onFirstFrameRender={() => setPainted(story.id)} />
+                  {/* The cover stays over it until the video's own first picture is there. */}
+                  {story.poster && painted !== story.id ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
                 </>
               ) : <Image source={{ uri: story.media }} style={{ flex: 1 }} contentFit="cover" cachePolicy="memory-disk" onLoad={() => setReady(true)} onError={() => setReady(true)} />}
             </View>
             <FilterTint filter={story.filter} />
-            {(!ready && slow) || buffering ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
           </Animated.View>
           {story.drawing ? <Image pointerEvents="none" source={{ uri: story.drawing }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }} contentFit="fill" cachePolicy="memory-disk" /> : null}
           <View pointerEvents="box-none" onTouchStart={() => { stickerAt.current = Date.now(); }} style={{ position: 'absolute', top: 0, left: 0, width: frame.w, height: frame.h }}>
@@ -615,16 +627,16 @@ export default function StoryScreen() {
               <T weight="bold" size={14} style={{ color: '#fff' }}>{toast}</T>
             </View>
           ) : null}
-        </View>
+        </Animated.View>
         </GestureDetector>
 
         {/* Top: a bar per story, then who posted it. */}
         <Animated.View pointerEvents={held ? 'none' : 'box-none'} style={[{ position: 'absolute', top: frame.top + 8, left: 8, right: 8, gap: 10 }, chrome]}>
           <View style={{ flexDirection: dir, gap: 3 }}>
             {group.stories.map((s, i) => (
-              <View key={s.id} style={{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+              <Animated.View key={s.id} style={[{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }, i === si ? breathing : null]}>
                 {i < si ? <View style={{ width: '100%', height: '100%', backgroundColor: '#fff' }} /> : i === si ? <Animated.View style={[{ height: '100%', backgroundColor: '#fff' }, fill]} /> : null}
-              </View>
+              </Animated.View>
             ))}
           </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
@@ -791,7 +803,7 @@ export default function StoryScreen() {
       </DragSheet>
       {/* Who saw it, and its numbers. */}
       {viewersOpen ? (
-        <StoryActivity stories={group.stories} si={si} look={viewersLook} drag={viewersDrag} onPick={setSi} onClose={closeViewers} say={say}
+        <StoryActivity stories={group.stories} si={si} open={vp} drag={viewersDrag} onPick={setSi} onClose={closeViewers} say={say}
           onCounts={(id, views, likes) => patch(id, (x) => ({ ...x, views, likes }))}
           onSettings={() => leave(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }))} onAdd={() => leave(() => router.push('/story-create'))}
           onHighlight={openHighlights} onDelete={() => ownAction('delete')} onSend={() => setSendOpen(true)} onShare={shareOn}

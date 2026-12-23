@@ -108,6 +108,18 @@ export function keepMedia(url: string, until = 0): Promise<string | null> {
   return job;
 }
 
+/** A file already on the phone (one you just posted) kept as the copy of its address: nothing to download. */
+export async function adoptMedia(url: string, from: string, until = 0) {
+  if (!DIR || !url || !/^file:/.test(from) || kept.has(url)) return;
+  try {
+    await ready;
+    const path = DIR + nameOf(url);
+    await FS.copyAsync({ from, to: path });
+    const e = { path, size: (await FS.getInfoAsync(path, { size: true }))?.size || 0, used: Date.now(), expires: until };
+    kept.set(url, e); persist(url, e); trim();
+  } catch { /* it's downloaded when it's watched */ }
+}
+
 /** Many files ahead of time, two at a time; not with Data Saver on or with no network. */
 export async function keepAhead(items: { url: string; until?: number }[]) {
   if (!DIR || songSaverOn() || !isOnline()) return;
