@@ -127,7 +127,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
     if (following) { setMenu({ title: t('unfollowName', { name: a?.name || '' }), items: [{ icon: 'person-remove-outline', label: t('unfollowWord'), danger: true, onPress: () => setFollow(false) }] }); return; }
     setFollow(true);
   };
-  const link = a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
+  const link = a?.username ? `https://app.lukahere.com/@${a.username}` : a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
   const [big, setBig] = useState<Big | null>(null);
   // A new background shows at once; what was there comes back if it doesn't go up.
   const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (b) => setRaw((d) => (d ? { ...d, background: b?.uri || '', backgroundVideo: b?.video || '' } : d)), now: () => (data?.background ? { uri: data.background, video: data.backgroundVideo } : null), after: () => load() });

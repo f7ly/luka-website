@@ -7,6 +7,7 @@ import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf } from './blocks.js';
+import { langOf, profileData, profileHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
 import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
@@ -2236,14 +2237,11 @@ export async function personSharePage(env, url, id) {
 }
 
 /** app.lukahere.com/@name: that artist's page or that person's. */
-export async function namePage(env, url, name) {
-  const db = createSupabase(env); const like = likeHandle(name);
-  const [pages, people] = await Promise.all([
-    db.select('app_artists', 'select=id&published=eq.1&listener_page=eq.0&or=(wave_username.ilike.' + like + ',and(wave_username.is.null,username.ilike.' + like + '))&limit=1').catch(() => []),
-    db.select('app_listeners', 'select=id&username=ilike.' + like + '&limit=1').catch(() => []),
-  ]);
-  if (pages?.[0]) return artistSharePage(env, url, pages[0].id);
-  return personSharePage(env, url, people?.[0]?.id || 0);
+export async function namePage(env, url, name, request) {
+  const media = (v) => (v && !/^(https?:|\/)/.test(v) ? mediaUrl(env, url, '/media/' + v) : mediaUrl(env, url, v));
+  const who = await profileData(createSupabase(env), name, media);
+  // The browser's language decides the words; the address is the same.
+  return new Response(profileHtml(who, { origin: url.origin, lang: langOf(request), media }), { status: who ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', vary: 'accept-language' } });
 }
 
 /** robots.txt and sitemap.xml for app.lukahere.com: every artist, frequency and listener page. */

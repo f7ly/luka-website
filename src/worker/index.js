@@ -783,7 +783,7 @@ export default {
         if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
         // app.lukahere.com/@name goes to whoever has the name now (their Waves name for an artist).
         const appName = path.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/);
-        if (appName && ['GET', 'HEAD'].includes(request.method)) return await namePage(env, url, appName[1]);
+        if (appName && ['GET', 'HEAD'].includes(request.method)) return await namePage(env, url, appName[1], request);
         const appPerson = path.match(/^\/u\/(\d{1,12})\/?$/);
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
         const appInvite = path.match(/^\/(j|p)\/([A-Za-z0-9]{4,16})\/?$/);
