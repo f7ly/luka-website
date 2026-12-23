@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Share, TextInput, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 import { Avatar, Cover, GlassText, Icon, Press, T } from './ui';
 
 type Tools = {
@@ -43,6 +44,7 @@ export function StudioTools({ tracks }: { tracks: Song[] | null }) {
   const [pickPin, setPickPin] = useState(false);
 
   const load = useCallback(() => api<Tools>('/api/app/x/studio', { token: account.token }).then((d) => { lastTools = d; setData(d); }).catch(() => {}), [account.token]);
+  useFresh(load, { every: 30, mine: false });
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (compare.length !== 2) { setLines(null); return; }

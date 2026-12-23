@@ -11,6 +11,7 @@ import { api, peek } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import type { Person } from '../lib/social';
+import { useFresh } from '../lib/fresh';
 
 type Who = Person & { followsBack: boolean };
 
@@ -24,6 +25,7 @@ export default function Following() {
   const [backOnly, setBackOnly] = useState(false);
   const [off, setOff] = useState<Set<string>>(new Set());
   useEffect(() => { api<{ artists: number[]; people: Who[] }>('/api/app/s/following', { token: account.token }).then(setData).catch(() => setData({ artists: [], people: [] })); }, [account.token]);
+  useFresh(() => { api<{ artists: number[]; people: Who[] }>('/api/app/s/following', { token: account.token }).then(setData).catch(() => setData({ artists: [], people: [] })); });
   const toggle = async (key: string, run: (on: boolean) => Promise<unknown>) => {
     const next = new Set(off); const on = next.has(key);
     if (on) next.delete(key); else next.add(key);

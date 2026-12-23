@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 
 type Gift = { id: number; item_id: number; note: string; created_at: string; from: { id: number; name: string; username: string; avatar: string } };
 
@@ -21,6 +22,7 @@ export default function Gifts() {
   const row = useRow();
   const [gifts, setGifts] = useState<Gift[] | null>(null);
   useEffect(() => { api<{ gifts: Gift[] }>('/api/app/gifts', { token: account.token }).then((r) => setGifts(r.gifts || [])).catch(() => setGifts([])); }, [account.token]);
+  useFresh(() => { api<{ gifts: Gift[] }>('/api/app/gifts', { token: account.token }).then((r) => setGifts(r.gifts || [])).catch(() => setGifts([])); }, { every: 60 });
   const list = (gifts || []).filter((g) => catalog.byId(g.item_id));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>

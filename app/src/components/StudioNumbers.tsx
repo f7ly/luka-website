@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 import { Change, StudioChart } from './StudioChart';
 import { RowScroll } from './WaveSheets';
 import { Press, T } from './ui';
@@ -138,6 +139,7 @@ export function SongNumbers({ id }: { id: number }) {
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const at = `/api/app/x/studio/song/${id}?days=28`;
   const [d, setD] = useState<SongNumbersData | null>(() => peek<SongNumbersData>(at, token) || null);
   useEffect(() => { api<SongNumbersData>(at, { token }).then(setD).catch(() => {}); }, [at, token]);
+  useFresh(() => { api<SongNumbersData>(at, { token }).then(setD).catch(() => {}); }, { every: 30 });
   if (!d) return null;
   const cells: [any, number][] = [['plays', d.plays], ['listenersWord', d.listeners], ['cameBack', d.again], ['studioLikes', d.likes], ['comments', d.comments], ['addedToPlaylists', d.saves], ['repostsWord', d.reposts], ['onWaves', d.waves]];
   return (

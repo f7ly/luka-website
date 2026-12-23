@@ -13,17 +13,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
-import { askedPerson, followPerson, followsPerson, forgetFollows, noteAsked, usePeopleFollows } from '../lib/people';
+import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
 import { PlaylistRow } from '../components/WavePlaylists';
 import { Count } from '../components/Count';
 import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
-import { API_BASE, api, peek } from '../lib/api';
+import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
 import { changeBackground, changePicture } from '../lib/profilePhotos';
+import { useFresh } from '../lib/fresh';
+import { useWavesPlace } from '../lib/wavesNav';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
@@ -79,7 +81,13 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const tagId = Number(data?.author.id) || 0;
   useEffect(() => { if (tab === 'tagged' && tagId) api<{ waves: Wave[] }>(`/api/app/w/tagged/${tagId}`, { token: account.token }).then((r) => setTagged(r.waves)).catch(() => setTagged((l) => l || [])); }, [tab, tagId, account.token]);
   const load = () => api<Profile>(path, { token: account.token }).then((p) => setData(p)).catch(() => {});
-  useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!making()) load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Followed or unfollowed anywhere: your number moves on the phone at once, and in what's kept there.
+  const mineNow = Boolean(data?.mine);
+  useEffect(() => (mineNow ? onFollowMoved((by) => setRaw((d) => { if (!d) return d; const next = { ...d, stats: { ...d.stats, following: Math.max(0, d.stats.following + by) } }; keepAnswer(path, account.token, next); return next; })) : undefined), [mineNow, path, account.token]);
+  // As it really is, without pulling.
+  const place = useWavesPlace();
+  useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, { on: !me || place === 'profile' });
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.

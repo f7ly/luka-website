@@ -10,6 +10,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { leave, reflow } from '../lib/motion';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 
 type Item = { kind: 'person' | 'sound' | 'tag'; key: string; label: string };
 export default function WaveLess() {
@@ -18,6 +19,7 @@ export default function WaveLess() {
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Item[] | null>(peek<{ items: Item[] }>('/api/app/w/less', account.token)?.items || null);
   useEffect(() => { api<{ items: Item[] }>('/api/app/w/less', { token: account.token }).then((r) => setItems(r.items)).catch(() => setItems((l) => l || [])); }, [account.token]);
+  useFresh(() => { api<{ items: Item[] }>('/api/app/w/less', { token: account.token }).then((r) => setItems(r.items)).catch(() => setItems((l) => l || [])); }, { every: 60 });
   const back = (x: Item) => { setItems((l) => (l || []).filter((y) => y !== x)); api('/api/app/w/less', { method: 'DELETE', body: { kind: x.kind, key: x.key }, token: account.token }).catch(() => { setItems((l) => [x, ...(l || [])]); toast(t('somethingWrong')); }); };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (

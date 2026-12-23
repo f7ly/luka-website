@@ -15,6 +15,7 @@ import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { clock, handWaves, short, type Wave, type WaveAuthor } from '../lib/waves';
 import { seenOf } from '../lib/wavesDb';
+import { useFresh } from '../lib/fresh';
 
 type Data = { playlist: { id: number; name: string; mine: boolean; author?: WaveAuthor | null }; waves: Wave[] };
 
@@ -29,6 +30,7 @@ export default function WavePlaylistPage() {
   const [menu, setMenu] = useState<'' | 'menu' | 'sure'>('');
   const [editing, setEditing] = useState<Wave[] | null>(null);
   const load = () => api<Data>(path, { token: account.token }).then(setData).catch(() => setGone(true));
+  useFresh(load, { every: 30 });
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const waves = data?.waves || [];
   const seen = useMemo(() => seenOf(account.token, waves.map((w) => w.id)), [data]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1952,7 +1952,7 @@ export default {
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
-    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env)).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
+    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch(() => {}));
     // Every hour: song files left half way are given up, and one still waiting is started again.

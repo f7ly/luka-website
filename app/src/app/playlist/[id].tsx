@@ -11,6 +11,7 @@ import { Cover, Icon, Press, T, useRow } from '../../components/ui';
 import { useAccount } from '../../lib/account';
 import { API_BASE } from '../../lib/api';
 import { useCatalog, type Track } from '../../lib/catalog';
+import { useFresh } from '../../lib/fresh';
 import { useSettings } from '../../lib/settings';
 import { plain } from '../../lib/wavesDb';
 import { MenuSheet } from '../../components/WaveSheets';
@@ -23,6 +24,8 @@ export default function PlaylistScreen() {
   const menu = useTrackMenu();
   const liked = id === 'liked';
   const playlist = liked ? null : account.playlists.find((list) => String(list.id) === id);
+  // Shared with friends: what they add shows by itself.
+  useFresh(() => { if (playlist?.collab) account.reload().catch(() => {}); }, { on: Boolean(playlist?.collab), every: 15, mine: false });
   const ids = liked ? account.likes : playlist?.items ?? [];
   const list = ids.map((x) => catalog.byId(x)).filter((item): item is Track => Boolean(item));
   const row = useRow();

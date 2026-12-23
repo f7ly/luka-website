@@ -16,6 +16,7 @@ import { useCatalog, type Track } from '../lib/catalog';
 import { arrive, part, settle } from '../lib/motion';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 
 type Data = { person: { id: number; name: string; avatar: string }; state: 'none' | 'asked' | 'asks' | 'on'; match?: number; tracks?: { id: number; by: 'both' | 'me' | 'them' }[]; artists?: number[] };
 
@@ -27,6 +28,7 @@ export default function BlendPage() {
   const [data, setData] = useState<Data | null>(peek<Data>(path, account.token) || null);
   const [busy, setBusy] = useState(false); const [leaving, setLeaving] = useState(false); const [failed, setFailed] = useState('');
   const load = () => api<Data>(path, { token: account.token }).then(setData).catch((e: any) => setFailed(e?.message || t('somethingWrong')));
+  useFresh(load, { every: 60 });
   useEffect(() => { if (!account.token) { router.replace('/account'); return; } load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = async () => { setBusy(true); try { await api(path, { method: 'POST', token: account.token }); await load(); } catch (e: any) { toast(e?.message || t('somethingWrong')); } setBusy(false); };
   const leave = () => api(path, { method: 'DELETE', token: account.token }).then(() => router.back()).catch(() => toast(t('somethingWrong')));

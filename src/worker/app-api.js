@@ -7,6 +7,7 @@ import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf } from './blocks.js';
+import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
 import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
@@ -296,6 +297,12 @@ async function leanCatalog(env, db, ctx) {
 }
 
 export async function handleAppApi(request, env, url, ctx) {
+  const asker = request.method !== 'GET' && env?.LIVE ? new Request(url.toString(), { headers: request.headers }) : null;
+  const answer = await appApi(request, env, url, ctx);
+  if (asker && answer) { const db = createSupabase(env); ringChange({ env, ctx, db, method: request.method, path: url.pathname, status: answer.status, account: async () => Number((await listenerFrom(asker, db).catch(() => null))?.id) || 0 }); }
+  return answer;
+}
+async function appApi(request, env, url, ctx) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/')) return null;
   const method = request.method;

@@ -16,8 +16,9 @@ import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withDelay, withSequence, withSpring, withTiming, Extrapolation, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
-import { API_BASE, api } from '../lib/api';
+import { API_BASE, api, lastMade } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
+import { onChange } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
@@ -229,6 +230,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // Words with their own time come and go with the video.
   const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
   const [wordsOn, setWordsOn] = useState(() => onNow(wave.overlays, 0));
+  const now = useRef(wave); now.current = wave;
   const [paused, setPaused] = useState(false);
   // Out of the app: held where it is, and on again from there.
   const awake = useAwake();
@@ -236,6 +238,22 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { if (!active) setPaused(false); }, [active]);
+  // Its numbers move by themselves while it's being watched.
+  useEffect(() => {
+    if (!active || wave.state) return;
+    const look = () => {
+      const asked = Date.now();
+      api<{ waves: (Partial<Wave> & { id: number })[] }>('/api/app/w/numbers?ids=' + wave.id, { token: account.token }).then((r) => {
+        const n = r.waves?.[0]; const w = now.current;
+        if (!n || lastMade() > asked - 3000) return;
+        const next: Partial<Wave> = { likes: Math.max(n.likes || 0, w.liked ? 1 : 0), comments: n.comments, saves: Math.max(n.saves || 0, w.saved ? 1 : 0), shares: n.shares, ...(n.reposts !== undefined ? { reposts: Math.max(n.reposts, w.reposted ? 1 : 0) } : {}) };
+        if ((Object.keys(next) as (keyof Wave)[]).some((k) => (w[k] || 0) !== (next[k] || 0))) patchWave(w.id, next);
+      }).catch(() => {});
+    };
+    const first = setTimeout(look, 900); const tick = setInterval(look, 10000);
+    const off = onChange((c) => { if (!c.mine && c.note?.id === wave.id) look(); });
+    return () => { clearTimeout(first); clearInterval(tick); off(); };
+  }, [active, wave.id, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const signIn = () => { router.push('/account'); };
   const like = (on = !wave.liked) => {
     if (!account.token) { signIn(); return; }

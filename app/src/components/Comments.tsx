@@ -7,6 +7,7 @@ import { api, peek } from '../lib/api';
 import { useProgress } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { ago, compact, toggleRepost, useTrackStats, type Person } from '../lib/social';
+import { useFresh } from '../lib/fresh';
 import { Avatar, Icon, Press, T } from './ui';
 
 type Comment = { id: number; body: string; at: number | null; created: string; mine: boolean; person: Person | null; reply?: string; hearted?: boolean };
@@ -22,6 +23,7 @@ export function Comments({ trackId }: { trackId: number }) {
   const [open, setOpen] = useState(false);
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const load = () => api<{ comments: Comment[] }>(`/api/app/s/comments/${trackId}`, { token: account.token }).then((r) => setComments(r.comments)).catch(() => {});
+  useFresh(load, { every: 10 });
   useEffect(() => { setComments(peek<{ comments: Comment[] }>(`/api/app/s/comments/${trackId}`, account.token)?.comments || []); setOpen(false); load(); }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const repost = async () => {

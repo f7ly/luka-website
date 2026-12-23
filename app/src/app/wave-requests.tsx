@@ -7,6 +7,7 @@ import { SuggestedPeople, type Suggested } from '../components/SuggestedPeople';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { loadBadge } from '../lib/waves';
@@ -21,6 +22,7 @@ export default function WaveRequests() {
   const path = '/api/app/w/follow-requests';
   const [people, setPeople] = useState<Asker[] | null>(peek<{ people: Asker[] }>(path, account.token)?.people || null);
   useEffect(() => { api<{ people: Asker[] }>(path, { token: account.token }).then((r) => setPeople(r.people)).catch(() => setPeople((x) => x || [])); }, [account.token]);
+  useFresh(() => { api<{ people: Asker[] }>(path, { token: account.token }).then((r) => setPeople(r.people)).catch(() => {}); }, { mine: false });
   const answer = async (p: Asker, yes: boolean) => {
     setPeople((l) => (l || []).filter((x) => x.id !== p.id));
     try { await api(`${path}/${p.id}`, { method: yes ? 'POST' : 'DELETE', token: account.token }); loadBadge(account.token); }

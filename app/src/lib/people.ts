@@ -17,6 +17,11 @@ const bump = () => { version++; watchers.forEach((f) => f()); };
 /** Re-draws the screen when anyone is followed or unfollowed. */
 export const usePeopleFollows = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => version, () => version);
 
+// Your own "Following" number moves on the phone the moment you tap; the server's answer follows.
+const movers = new Set<(by: number) => void>();
+export const onFollowMoved = (f: (by: number) => void) => { movers.add(f); return () => { movers.delete(f); }; };
+export const followMoved = (by: number) => movers.forEach((f) => f(by));
+
 /** Whether you follow this person: your latest choice here, or what the server said. */
 export const followsPerson = (id: number, fromServer?: boolean) => (known.has(id) ? Boolean(known.get(id)) : Boolean(fromServer));
 
@@ -24,14 +29,16 @@ export const followsPerson = (id: number, fromServer?: boolean) => (known.has(id
 export async function followPerson(id: number, on: boolean, token: string | null): Promise<boolean> {
   if (!id) return false;
   const before = known.get(id);
+  const by = asked.get(id) ? 0 : on ? 1 : -1;
+  if (by) followMoved(by);
   known.set(id, on); asked.set(id, false); bump();
   try {
     const r = await api<{ requested?: boolean }>(`/api/app/people/${id}/follow`, { method: on ? 'PUT' : 'DELETE', token });
-    if (r?.requested) { noteAsked(id, true); return true; }
+    if (r?.requested) { if (by) followMoved(-by); noteAsked(id, true); return true; }
     return false;
   } catch (problem) {
     // Turned down by the server (blocked, signed out): back as it was.
-    if (problem instanceof ApiError) { if (before === undefined) known.delete(id); else known.set(id, before); bump(); }
+    if (problem instanceof ApiError) { if (by) followMoved(-by); if (before === undefined) known.delete(id); else known.set(id, before); bump(); }
     throw problem;
   }
 }

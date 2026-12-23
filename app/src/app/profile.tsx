@@ -12,6 +12,7 @@ import { countsCache, preloadProfileCounts } from '../lib/profileCounts';
 import { useAccount } from '../lib/account';
 import { useEffect, useState } from 'react';
 import { api, API_BASE } from '../lib/api';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 
 export default function Profile() {
@@ -28,6 +29,7 @@ export default function Profile() {
     if (!me) return;
     preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); });
   }, [me?.id, account.follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(() => { if (me) preloadProfileCounts(me.id).then((next) => { if (next) setCounts(next); }); });
   const [headHeight, setHeadHeight] = useState(0);
   if (!me) { router.replace('/account'); return null; }
   // Using the app as the artist: the profile shows the artist's picture, name, @username and badge,

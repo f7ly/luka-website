@@ -16,7 +16,8 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
-import { api, keepAnswer, peek } from '../lib/api';
+import { api, keepAnswer, lastMade, peek } from '../lib/api';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
@@ -168,6 +169,21 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
       setMaker(r.creator || null);
     }).catch(() => setList((l) => l || []));
   }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Open: what others write, like and delete shows by itself. What you're reading stays where it is, new ones come first.
+  useFresh(() => {
+    if (!opened || !path || !list || list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) return;
+    const asked = Date.now();
+    api<{ comments: C[] }>(path, { token: account.token }).then((r) => {
+      if (lastMade() > asked - 1500) return;
+      const got = new Map((r.comments || []).map((c) => [c.id, c]));
+      setList((l) => {
+        if (!l || l.some((c) => c.id < 0)) return l;
+        const next = [...(r.comments || []).filter((c) => !l.some((x) => x.id === c.id)), ...l.filter((c) => got.has(c.id)).map((c) => got.get(c.id)!)];
+        return JSON.stringify(next) === JSON.stringify(l) ? l : next;
+      });
+    }).catch(() => {});
+  }, { on: Boolean(opened), every: 8, mine: false, when: (c) => !c.note?.id || c.note.id === opened?.id });
 
   // What's on the sheet is what it opens with next time (written, deleted, liked).
   useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker }); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
