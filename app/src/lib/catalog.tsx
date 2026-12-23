@@ -194,6 +194,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         const heard = fresh.listeners || {};
         setData((d: any) => ((d.artists || []).some((a: any) => heard[a.id] !== undefined && Number(heard[a.id]) !== Number(a.listeners)) ? { ...d, artists: d.artists.map((a: any) => ({ ...a, listeners: heard[a.id] ?? a.listeners })) } : d));
       } else {
+        // A broken answer never replaces the songs already here.
+        if (!Array.isArray(fresh.tracks)) throw new Error('empty');
         const next = String(fresh.mark || '');
         if (!next || next !== mark.current) {
           mark.current = next;
@@ -243,7 +245,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Show the last copy straight away, then fetch the latest.
-    AsyncStorage.multiGet([CACHE_KEY, MARK_KEY]).then(([[, saved], [, m]]) => { if (saved) { try { const old = JSON.parse(saved); setData(old); if (m && old.mark === m) mark.current = m; } catch { /* ignore */ } } }).catch(() => {}).finally(refresh);
+    AsyncStorage.multiGet([CACHE_KEY, MARK_KEY]).then(([[, saved], [, m]]) => { if (saved) { try { const old = JSON.parse(saved); if (!old || !Array.isArray(old.tracks)) return; setData(old); if (m && old.mark === m) mark.current = m; } catch { /* ignore */ } } }).catch(() => {}).finally(refresh);
   }, [refresh]);
 
   // Songs this account hid never show in lists (they can still be found from the artist page).
