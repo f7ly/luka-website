@@ -1615,6 +1615,9 @@ const words = {
   addToRepost: ['Add to your repost…', 'أضف لريبوستك…'],
   replyingToName: ['Replying to {name}', 'رد على {name}'],
   addNote: ['Add', 'إضافة'],
+  newFollowersWord: ['New followers', 'متابعين جدد'],
+  startedFollowingLine: ['{name} started following you.', '{name} بدأ يتابعك.'],
+  newFollowersHint: ['People who follow you show up here', 'اللي يتابعونك يطلعون هنا'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

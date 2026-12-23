@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
-import { api, peek } from '../lib/api';
+import { api, peek, warm } from '../lib/api';
 import { askedPerson, followPerson, followsPerson, noteAsked, usePeopleFollows } from '../lib/people';
 import { useSettings } from '../lib/settings';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
@@ -56,9 +56,9 @@ export function SuggestedPeople({ dark, title = true, onFollowed }: { dark?: boo
   return (
     <View style={{ gap: 10, marginVertical: 12, alignSelf: 'stretch', marginHorizontal: dark ? -30 : 0 }}>
       {title ? <T weight="bold" size={15} style={{ paddingHorizontal: 16, color: ink }}>{t('suggestedAccounts')}</T> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, alignItems: 'flex-start' }}>
         {list.map((p) => (
-          <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.98}
+          <Press key={p.id} onPressIn={() => warm(`/api/app/w/profile/${p.artistId ? 'artist' : 'person'}/${p.artistId || p.id}`, account.token)} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.98}
             style={{ width: 154, padding: 12, gap: 8, borderRadius: 12, alignItems: 'center', backgroundColor: dark ? 'rgba(255,255,255,0.08)' : colors.surface }}>
             <Press onPress={() => setGone((g) => [...g, p.id])} hitSlop={10} style={{ position: 'absolute', top: 6, right: 6 }}><Icon name="close" size={16} color={dark ? 'rgba(255,255,255,0.6)' : colors.muted} /></Press>
             <Avatar name={p.name} uri={p.avatar || undefined} size={74} />
