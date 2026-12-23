@@ -15,7 +15,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { api, keepAnswer, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
@@ -509,7 +509,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           ) : (
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 }}>
             {account.listener?.artist
-              ? <Avatar name={account.listener.artist.name} uri={account.listener.artist.avatar || undefined} size={32} />
+              ? <Avatar name={inWaves(account.listener.artist).name} uri={inWaves(account.listener.artist).avatar || undefined} size={32} />
               : <Avatar name={account.listener?.name || ''} uri={account.listener?.avatar || undefined} size={32} />}
             <TextInput ref={input} onFocus={() => setPanel(false)} value={draft} onChangeText={setDraft} placeholder={replyTo ? t('addReply') : t('addComment')} placeholderTextColor={colors.faint} maxLength={500} onSubmitEditing={send} returnKeyType="send" blurOnSubmit={false}
               style={{ flex: 1, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 14, writingDirection: 'auto', outlineStyle: 'none' } as any} />

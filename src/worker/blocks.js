@@ -6,5 +6,5 @@ export async function blockersOf(db, me, ids = null) {
   if (!me || (ids && !ids.length)) return new Set();
   return nums(await db.select('app_message_blocks', 'select=blocker_id&blocked_id=eq.' + Number(me) + (ids ? '&blocker_id=in.(' + ids.join(',') + ')' : '') + '&limit=5000').catch(() => []), 'blocker_id');
 }
-/** What's left of them to see: nobody. */
-export const nobody = (id) => ({ id: Number(id), name: '', username: '', avatar: '', verified: false, gone: true });
+/** What's left of them to see: their @username, and nobody behind it. */
+export const nobody = (id, username = '') => ({ id: Number(id), name: '', username: username || '', avatar: '', verified: false, gone: true });

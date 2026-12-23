@@ -14,7 +14,7 @@ import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { PostedCard } from '../../components/PostedCard';
 import { onWaveUp, wakeUpload } from '../../lib/waveUpload';
-import { useAccount } from '../../lib/account';
+import { inWaves, useAccount } from '../../lib/account';
 import { warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
 import { usePlayer } from '../../lib/player';
@@ -195,8 +195,8 @@ export default function WavesTab() {
       <GestureDetector gesture={sideways}>
       <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
       {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
-      {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height }} contentFit={fitFor(w.width, w.height, width, height)} /> : null; })}
-      <WaveFeed key={tab + fresh} waves={lists[tab]} height={height} focused={focused && onFeed && !resting} loading={loading && !tabIsFresh(tab, account.token)} bottomInset={bottomInset} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
+      {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height: height - bottomInset }} contentFit={w.kind === 'photo' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /> : null; })}
+      <WaveFeed key={tab + fresh} waves={lists[tab]} height={height - bottomInset} focused={focused && onFeed && !resting} loading={loading && !tabIsFresh(tab, account.token)} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
         onEnd={() => load(tab, true)} onRemoved={remove} onRefresh={() => load(tab)}
         empty={
           <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
@@ -223,7 +223,7 @@ export default function WavesTab() {
         {tab === 'friends' && account.listener ? (
           // Your picture and whoever has a story up: a tap brings the stories down.
           <Press onPress={() => (others.length ? setTray((x) => !x) : router.push('/story-create'))} hitSlop={10} accessibilityLabel={t('yourStory')} style={{ position: 'absolute', left: 14, top: 0, height: 28, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View><Avatar name={account.listener.artist?.name || account.listener.name} uri={account.listener.artist?.avatar || account.listener.avatar || undefined} size={26} /><View style={{ position: 'absolute', right: -3, bottom: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: '#20b8f0', borderWidth: 1.5, borderColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={9} color="#fff" /></View></View>
+            <View><Avatar name={(account.listener.artist && inWaves(account.listener.artist))?.name || account.listener.name} uri={(account.listener.artist && inWaves(account.listener.artist))?.avatar || account.listener.avatar || undefined} size={26} /><View style={{ position: 'absolute', right: -3, bottom: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: '#20b8f0', borderWidth: 1.5, borderColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={9} color="#fff" /></View></View>
             <View style={{ flexDirection: 'row' }}>{others.slice(0, 2).map((g, i) => <View key={g.key} style={{ marginLeft: i ? -9 : 0, borderRadius: 14, borderWidth: 1.5, borderColor: g.allSeen ? 'rgba(255,255,255,0.4)' : '#54cde8' }}><Avatar name={g.owner.name} uri={g.owner.avatar || undefined} size={23} /></View>)}</View>
           </Press>
         ) : (

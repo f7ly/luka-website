@@ -30,7 +30,7 @@ import { StoryTrim } from '../components/StoryTrim';
 import { NEW_WORDS, StickerForm, StickerSheet, StoryTextTool, type StickerKind } from '../components/StoryMaker';
 import { Avatar, Icon, Press, T } from '../components/ui';
 import { FILTERS, FilterTint } from '../components/WaveLook';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
@@ -491,7 +491,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
       { text: t('keepEditing'), style: 'cancel' },
     ]);
   };
-  const me = account.asArtist && account.listener?.artist ? { name: account.listener.artist.name, avatar: account.listener.artist.avatar } : { name: account.listener?.name || '', avatar: account.listener?.avatar };
+  const me = account.asArtist && account.listener?.artist ? { name: inWaves(account.listener.artist).name, avatar: inWaves(account.listener.artist).avatar } : { name: account.listener?.name || '', avatar: account.listener?.avatar };
 
   const save = async () => {
     try {
@@ -564,7 +564,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
       const asArtist = Boolean(account.asArtist && account.listener?.artist);
       const l = account.listener;
       postStories(ready, account.token, l ? (asArtist && l.artist
-        ? { id: l.id, artistId: Number(l.artist.id), name: l.artist.name, username: (l.artist as any).username || l.username || '', avatar: l.artist.avatar || '', verified: true }
+        ? { id: l.id, artistId: Number(l.artist.id), name: inWaves(l.artist).name, username: inWaves(l.artist).username || l.username || '', avatar: inWaves(l.artist).avatar || '', verified: true }
         : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: Boolean((l as any).verified) }) : undefined);
       // A draft that's now posted leaves the drafts (its files go once they're up).
       if (saved) deleteStoryDraft(saved.id, false);

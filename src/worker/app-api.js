@@ -7,6 +7,7 @@ import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf } from './blocks.js';
+import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
@@ -123,7 +124,7 @@ async function usernameTaken(db, name, exceptListener = 0, exceptArtist = 0) {
   const n = likeHandle(name);
   const [a, b] = await Promise.all([
     db.select('app_listeners', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
-    db.select('app_artists', 'select=id&username=ilike.' + n + '&limit=2').catch(() => []),
+    db.select('app_artists', 'select=id&or=(username.ilike.' + n + ',wave_username.ilike.' + n + ')&limit=3').catch(() => []),
   ]);
   if ((a || []).some((r) => Number(r.id) !== Number(exceptListener)) || (b || []).some((r) => Number(r.id) !== Number(exceptArtist))) return true;
   // An artist's @username with numbers after it (abusaud1) is never given to anyone else.
@@ -158,7 +159,7 @@ async function emailFor(db, input) {
   const rows = await db.select('app_listeners', 'select=email&username=ilike.' + likeHandle(handle) + '&limit=1').catch(() => []);
   if (rows?.[0]?.email) return String(rows[0].email).toLowerCase();
   // An artist's @username opens the account linked to the artist page.
-  const artist = (await db.select('app_artists', 'select=account_id&username=ilike.' + likeHandle(handle) + '&account_id=not.is.null&listener_page=eq.0&limit=1').catch(() => []))?.[0];
+  const artist = (await db.select('app_artists', 'select=account_id&or=(username.ilike.' + likeHandle(handle) + ',wave_username.ilike.' + likeHandle(handle) + ')&account_id=not.is.null&listener_page=eq.0&limit=1').catch(() => []))?.[0];
   if (!artist) return '';
   const owner = (await db.select('app_listeners', 'select=email&id=eq.' + Number(artist.account_id) + '&limit=1').catch(() => []))?.[0];
   return String(owner?.email || '').toLowerCase();
@@ -350,7 +351,7 @@ export async function handleAppApi(request, env, url, ctx) {
     const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: bumpCatalog });
     if (extra) return extra;
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
-    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken });
     if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (social) return social;
@@ -1047,11 +1048,11 @@ export async function handleAppApi(request, env, url, ctx) {
       if (!ids.length) return reply({ accounts: [] });
       const [people, runs] = await Promise.all([
         db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')'),
-        db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').catch(() => []),
+        db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').catch(() => []),
       ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
-      const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) }]));
+      const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
     }
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
@@ -1192,7 +1193,7 @@ export async function handleAppApi(request, env, url, ctx) {
         if (!ids.length) return [];
         const [rows, pages] = await Promise.all([
           db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')').then((r) => r || []),
-          db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []),
+          db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').then((r) => (r || []).map(waveFace)).catch(() => []),
         ]);
         // Which of them the person looking already follows (for the button beside each).
         const looker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
@@ -1382,7 +1383,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // A listener's uploads page (like SoundCloud) keeps the account a listener.
       const mine = page && !Number(page.listener_page) ? page : null;
       const uploadsPage = page && Number(page.listener_page) ? Number(page.id) : 0;
-      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member) } : null;
+      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(mine)) } : null;
       return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist, uploadsPage } });
     }
     // Posts from the artists this listener follows (for Home).
@@ -1659,7 +1660,7 @@ export async function handleAppApi(request, env, url, ctx) {
           patch.username = handle;
         }
         if (!Object.keys(patch).length) return fail('Nothing to change.');
-        await db.update('app_artists', 'id=eq.' + aid, patch, { returning: false });
+        await db.update('app_artists', 'id=eq.' + aid, { ...wavesStart(artist), ...patch }, { returning: false });
         return reply({ ok: true });
       }
       if ((studioMatch[1] === 'avatar' || studioMatch[1] === 'cover') && method === 'POST') {
@@ -1671,7 +1672,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const key = `artists/${aid}-${studioMatch[1]}-${crypto.randomUUID()}.${ext}`;
         await createSupabaseStorage(env).upload(key, bytes, { contentType: type });
         const field = studioMatch[1] === 'cover' ? 'cover_url' : 'avatar_url';
-        await db.update('app_artists', 'id=eq.' + aid, { [field]: `/media/${key}` }, { returning: false });
+        await db.update('app_artists', 'id=eq.' + aid, { ...wavesStart(artist), [field]: `/media/${key}` }, { returning: false });
         return reply({ url: mediaUrl(env, url, `/media/${key}`) });
       }
     }

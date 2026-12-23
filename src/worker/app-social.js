@@ -279,7 +279,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
     const [who, runs, here] = await Promise.all([people([...last.keys()]), streaksOf(db, me), presenceOf(db, me, [...last.keys()].slice(0, 100)).catch(() => ({ active: new Map(), seen: () => false }))]);
-    for (const id of await blockersOf(db, me, [...last.keys()])) { who.set(id, nobody(id)); runs.delete(id); here.active.delete(id); }
+    for (const id of await blockersOf(db, me, [...last.keys()])) { who.set(id, nobody(id, runs.get(id)?.username || who.get(id)?.username)); runs.delete(id); here.active.delete(id); }
     // Someone's 'active' shows once they've written to you.
     const wrote = new Set((inbox || []).map((m) => Number(m.from_id)));
     return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
@@ -352,7 +352,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       streaksOf(db, me, [other]),
       presenceOf(db, me, [other]).catch(() => ({ active: new Map() })),
     ]);
-    if (blocks.some((b) => Number(b.blocker_id) === other)) { who.set(other, nobody(other)); runs.delete(other); here.active.delete(other); }
+    if (blocks.some((b) => Number(b.blocker_id) === other)) { who.set(other, nobody(other, runs.get(other)?.username || who.get(other)?.username)); runs.delete(other); here.active.delete(other); }
     const mineOff = await hiddenOf(db, 'chat', me, every.map((m) => Number(m.id))).catch(() => new Set());
     const all = every.filter((m) => !mineOff.has(Number(m.id)));
     // Opened: it's not 'marked as unread' any more.

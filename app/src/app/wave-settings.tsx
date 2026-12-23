@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { forgetTaste } from '../lib/waves';
@@ -294,7 +294,7 @@ export default function WaveSettings() {
           </>)}
         </>;
         case 'info': return group('', <>
-          {row('', t('usernameLabel'), () => router.push('/wave-edit-profile'), account.listener?.username ? '@' + account.listener.username : '')}
+          {row('', t('usernameLabel'), () => router.push('/wave-edit-profile'), ((u) => (u ? '@' + u : ''))(account.listener?.artist ? inWaves(account.listener.artist).username : account.listener?.username))}
           {row('', t('emailLabel'), () => {}, account.listener?.email || '', null)}
         </>);
         case 'security': return <>
@@ -363,7 +363,7 @@ export default function WaveSettings() {
 
   const me = account.listener;
   const shareProfile = () => {
-    router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: me.artist.name, username: (me.artist as any).username || me.username || '', avatar: me.artist.avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
+    router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: inWaves(me.artist).name, username: inWaves(me.artist).username || me.username || '', avatar: inWaves(me.artist).avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
   };
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => { account.signOut(); router.back(); } }]);
   return (
@@ -415,7 +415,7 @@ export default function WaveSettings() {
           {row('information-circle', tr('Terms of Service', 'شروط الاستخدام'), () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
         </>)}
         {me ? group(t('login'), <>
-          {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={me.artist?.name || me.name} uri={(me.artist ? me.artist.avatar : me.avatar) || undefined} size={30} />)}
+          {row('swap-horizontal', t('switchAccount'), () => setSwitcher(true), '', <Avatar name={(me.artist && inWaves(me.artist))?.name || me.name} uri={(me.artist ? inWaves(me.artist).avatar : me.avatar) || undefined} size={30} />)}
           {row('log-out', t('signOut'), signOut, '', null, '#fe2c55')}
         </>) : null}
         <T muted size={13} style={{ textAlign: 'center', marginTop: 28 }}>v{Constants.expoConfig?.version || ''}</T>
@@ -447,13 +447,13 @@ function SwitchAccount({ open, onClose, tr }: { open: boolean; onClose: () => vo
               <Press key={x.listener.id} onPress={async () => { if (here) { onClose(); return; } onClose(); if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/'); else router.push('/welcome'); }}
                 style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
                 {/* An account that runs an artist page shows as the artist (picture, name, @, badge). */}
-                <Avatar name={x.listener.artist?.name || x.listener.name} uri={(x.listener.artist ? x.listener.artist.avatar : x.listener.avatar) || undefined} size={48} />
+                <Avatar name={(x.listener.artist && inWaves(x.listener.artist))?.name || x.listener.name} uri={(x.listener.artist ? inWaves(x.listener.artist).avatar : x.listener.avatar) || undefined} size={48} />
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-                    <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.listener.artist?.name || x.listener.name}</T>
+                    <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{(x.listener.artist && inWaves(x.listener.artist))?.name || x.listener.name}</T>
                     {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge size={14} owner={x.listener.artist?.owner} /> : null}
                   </View>
-                  {(x.listener.artist?.username || x.listener.username) ? <T muted size={13}>@{x.listener.artist?.username || x.listener.username}</T> : null}
+                  {((x.listener.artist && inWaves(x.listener.artist))?.username || x.listener.username) ? <T muted size={13}>@{(x.listener.artist && inWaves(x.listener.artist))?.username || x.listener.username}</T> : null}
                 </View>
                 {here ? <Icon name="checkmark" size={22} color="#fe2c55" /> : null}
               </Press>

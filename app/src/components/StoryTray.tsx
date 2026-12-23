@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
 import { api } from '../lib/api';
@@ -64,7 +64,7 @@ export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dar
   if (!account.listener) return null;
   const mine = groups.find((g) => g.mine);
   const others = groups.filter((g) => !g.mine);
-  const me = account.asArtist && account.listener.artist ? { name: account.listener.artist.name, avatar: account.listener.artist.avatar } : { name: account.listener.name, avatar: account.listener.avatar };
+  const me = account.asArtist && account.listener.artist ? { name: inWaves(account.listener.artist).name, avatar: inWaves(account.listener.artist).avatar } : { name: account.listener.name, avatar: account.listener.avatar };
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
   const SIZE = 68;
