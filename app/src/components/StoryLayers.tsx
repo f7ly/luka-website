@@ -26,6 +26,7 @@ export type StorySticker = At & (
   | { type: 'quiz'; question: string; options: string[]; /** The right one (told once you've answered). */ answer?: number; voted?: number | null; results?: number[] | null }
   | { type: 'slider'; question: string; emoji: string; voted?: number | null; average?: number | null; count?: number }
   | { type: 'question'; prompt: string }
+  | { type: 'add'; prompt: string; /** Its number, once it's up. */ chain?: number }
   | { type: 'mention'; username: string; id?: number }
   | { type: 'link'; url: string; label?: string }
   | { type: 'hashtag'; tag: string }
@@ -148,6 +149,18 @@ export function StickerLook({ s, k, face, onVote, onAsk, onOpen, editing }: {
           <T allowFontScaling={false} numberOfLines={1} style={{ fontFamily: font.regular, fontSize: f(13), color: '#6b6b6b' }}>{catalog.artistOf(tr).name}</T>
         </View>
         <Icon name="musical-notes" size={f(16)} color="#ee5a6f" />
+      </Press>
+    );
+  }
+  if (s.type === 'add') {
+    // Add yours: tap to see everyone's, and add your own.
+    return (
+      <Press disabled={!onOpen} onPress={onOpen} scaleTo={0.96} style={{ width: f(230), borderRadius: f(18), backgroundColor: '#fff', padding: f(14), paddingTop: f(24), alignItems: 'center', gap: f(10), shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: f(10) }}>
+        <View style={{ position: 'absolute', top: -f(18), width: f(36), height: f(36), borderRadius: f(18), borderWidth: f(2.5), borderColor: '#fff', overflow: 'hidden' }}>
+          <LinearGradient colors={[...STORY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={f(17)} color="#fff" /></LinearGradient>
+        </View>
+        <T allowFontScaling={false} style={word(18, '#111', { textAlign: 'center' })}>{s.prompt}</T>
+        <View style={{ alignSelf: 'stretch', borderRadius: f(10), backgroundColor: '#efefef', paddingVertical: f(9), alignItems: 'center' }}><T allowFontScaling={false} style={word(14, '#111')}>{t('addYours')}</T></View>
       </Press>
     );
   }

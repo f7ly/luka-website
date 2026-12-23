@@ -7,6 +7,8 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { chainSticker, joinChain, openChain } from './story-chains.js';
+import { bestTimes } from './best-times.js';
 import { carried, dressed, extraEdits, FILTER_KEYS, handleWavesMore, TEXT_MOVES } from './waves-more.js';
 import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
@@ -959,6 +961,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const top = (await shape(rows)).map((w) => ({ ...w, views: views.get(w.id) || 0 })).sort((a, b) => b.views - a.views);
     return reply({ ...data, range: days, top });
   }
+  // The hours your people are here, to post at.
+  if (path === '/api/app/w/best-times' && method === 'GET') return reply(await bestTimes(db, me));
   const statX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/insights$/);
   if (statX && method === 'GET') {
     const id = Number(statX[1]);
@@ -1062,6 +1066,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const options = (Array.isArray(k.options) ? k.options : []).map((o) => text(o, 40)).filter(Boolean).slice(0, 4); const answer = Number(k.answer);
         if (options.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < options.length) out.push({ ...base, type: 'quiz', question: text(k.question, 120), options, answer });
       } else if (k?.type === 'slider') out.push({ ...base, type: 'slider', question: text(k.question, 120), emoji: /^\p{Extended_Pictographic}/u.test(String(k.emoji || '')) ? String(k.emoji).slice(0, 12) : '😍' });
+      else if (k?.type === 'add' && !out.some((x) => x.type === 'add')) { const add = await chainSticker(db, base, k, { text, blockedWith }); if (add) out.push(add); }
       else if (k?.type === 'question') out.push({ ...base, type: 'question', prompt: text(k.prompt, 120) || 'Ask me a question' });
       else if (k?.type === 'mention') {
         const handle = text(k.username, 30).replace(/^@/, '').toLowerCase();
@@ -1272,9 +1277,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
     if (pieces > 1 || (!photo && !poster)) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     const s = Array.isArray(rows) ? rows[0] : rows;
+    if (s?.id && stickers.some((k) => k.type === 'add')) s.stickers = await joinChain(db, s, stickers, me, viewer?.name).catch(() => stickers);
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
-      const hits = await moderate([poster || media], row.caption + ' ' + row.overlays.map((o) => o.text).join(' '));
+      const hits = await moderate([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
       if (!hits.length || !s?.id) return;
       await db.update('app_stories', 'id=eq.' + Number(s.id), { status: 'review' }, { returning: false }).catch(() => {});
       await db.insert('app_alerts', { title: 'LuKa', body: 'Your story was taken down: it doesn’t follow the community rules.', listener_id: me }, { returning: false }).catch(() => {});
@@ -1292,6 +1298,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Sent to people too (or only to them, when it's "direct"): to their Messages.
     if (s?.id && Array.isArray(data.to) && data.to.length) await sendStoryTo(Number(s.id), data.to, true).catch(() => 0);
     return reply({ story: storyOut(s || row, false) });
+  }
+  // "Add yours": the stories under the same words.
+  const chainX = path.match(/^\/api\/app\/w\/stories\/chain\/(\d+)$/);
+  if (chainX && method === 'GET') {
+    const d = await openChain(db, Number(chainX[1]), me, { storyGroups, storyColumns, liveStories, faces, blockedWith });
+    return d ? reply(d) : fail('This is gone.', 404);
   }
   // One story by itself (opened from Messages): for anyone who may watch it.
   const storyOneX = path.match(/^\/api\/app\/w\/stories\/one\/(\d+)$/);

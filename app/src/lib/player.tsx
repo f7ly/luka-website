@@ -40,6 +40,10 @@ type Player = {
   playList: (tracks: Track[], startId?: number, options?: { shuffle?: boolean }) => void;
   /** Play next (right after this song) or Play last (end of the queue). */
   addToQueue: (track: Track, next: boolean) => void;
+  /** Takes a coming song out of the queue (never the one playing or the ones before it). */
+  removeFromQueue: (at: number) => void;
+  /** A coming song goes right after this one. */
+  moveToNext: (at: number) => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
@@ -528,6 +532,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Only songs still to come change, so what's playing never stops. When they're already in the
+  // phone's player, it's told the same thing.
+  const takeOut = (at: number) => {
+    const track = queueRef.current[at];
+    if (!track || at <= indexRef.current) return null;
+    if (fadeRef.current && fadeRef.current.nextIndex >= at) cancelFade();
+    queueRef.current = queueRef.current.filter((_, i) => i !== at);
+    const run = runRef.current;
+    if (run && at >= run.start && at <= run.end) {
+      try { playlistRef.current?.remove(at - run.start); } catch { /* it's skipped when reached */ }
+      run.end -= 1;
+    } else if (run && at < run.start) { run.start -= 1; run.end -= 1; }
+    return track;
+  };
+  const removeFromQueue = useCallback((at: number) => { if (takeOut(at)) { setQueue(queueRef.current); Haptics.selectionAsync().catch(() => {}); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const moveToNext = useCallback((at: number) => { if (at <= indexRef.current + 1) return; const track = takeOut(at); if (track) addToQueue(track, true); }, [addToQueue]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const next = useCallback(() => {
     cancelFade();
     const run = runRef.current;
@@ -738,9 +759,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playing: status.playing,
     buffering: status.buffering,
     shuffle, repeat, sleepAt, sleepAtEnd, history, recents, visitArtist,
-    playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
+    playList, addToQueue, removeFromQueue, moveToNext, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep, clearHistory,
     crossfade, setCrossfade,
-  }), [crossfade, setCrossfade, recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
+  }), [crossfade, setCrossfade, recents, visitArtist, clearHistory, current, queue, index, status, shuffle, repeat, sleepAt, sleepAtEnd, history, playList, addToQueue, removeFromQueue, moveToNext, toggle, next, previous, seek, jumpTo, setShuffle, cycleRepeat, setSleep]);
 
   // What rows need to know (is this the song, is it playing), apart from everything else: a list of a
   // hundred songs redraws two rows when the song changes, not a hundred.

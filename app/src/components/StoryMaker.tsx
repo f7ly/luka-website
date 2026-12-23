@@ -119,7 +119,7 @@ export function StoryTextTool({ start, k, onDone, moves }: { start: Overlay; k: 
   );
 }
 
-export type StickerKind = 'mention' | 'poll' | 'quiz' | 'slider' | 'question' | 'link' | 'hashtag' | 'place' | 'countdown';
+export type StickerKind = 'add' | 'mention' | 'poll' | 'quiz' | 'slider' | 'question' | 'link' | 'hashtag' | 'place' | 'countdown';
 
 /** The stickers sheet, like Instagram's: a search, the kinds to fill in, then the iPhone's own emoji
  *  (every one, in its keyboard's groups, with the ones you used last first). */
@@ -148,6 +148,7 @@ export function StickerSheet({ visible, onClose, onPick, onEmoji, onMusic }: { v
     { kind: 'place', icon: 'location', label: t('placeWord'), color: '#8a3ab9' },
     { kind: 'mention', icon: 'at', label: t('mentionWord'), color: '#c2399b' },
     { kind: 'music', icon: 'musical-notes', label: t('musicWord'), color: '#ee5a6f' },
+    { kind: 'add', icon: 'camera', label: t('addYours'), color: '#b34fd8' },
     { kind: 'poll', icon: 'stats-chart', label: t('pollWord'), color: '#ee5a6f' },
     { kind: 'quiz', icon: 'school', label: t('quizWord'), color: '#5b51d8' },
     { kind: 'slider', icon: 'happy', label: t('sliderWord'), color: '#ee5a6f' },
@@ -221,7 +222,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
   const [question, setQuestion] = useState(start?.type === 'poll' || start?.type === 'quiz' || start?.type === 'slider' ? start.question : '');
   const [right, setRight] = useState(start?.type === 'quiz' ? start.answer || 0 : 0); const [emoji, setEmoji] = useState(start?.type === 'slider' ? start.emoji : '😍');
   const [options, setOptions] = useState<string[]>(start?.type === 'poll' || start?.type === 'quiz' ? start.options : ['', '']);
-  const [prompt, setPrompt] = useState(start?.type === 'question' ? start.prompt : t('askMeQuestion'));
+  const [prompt, setPrompt] = useState(start?.type === 'question' || start?.type === 'add' ? start.prompt : kind === 'add' ? '' : t('askMeQuestion'));
   const [word, setWord] = useState(start?.type === 'mention' ? start.username : start?.type === 'hashtag' ? start.tag : start?.type === 'place' ? start.place : start?.type === 'link' ? start.url : '');
   const [label, setLabel] = useState(start?.type === 'link' ? start.label || '' : '');
   const [when, setWhen] = useState<Date | null>(start?.type === 'countdown' ? new Date(start.at) : null);
@@ -255,6 +256,9 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
     else if (kind === 'countdown') {
       if (!when) return;
       onDone({ ...at, type: 'countdown', title: title.trim(), at: when.toISOString() });
+    } else if (kind === 'add') {
+      if (!prompt.trim()) return onCancel();
+      onDone({ ...at, type: 'add', prompt: prompt.trim() });
     } else if (kind === 'question') onDone({ ...at, type: 'question', prompt: prompt.trim() || t('askMeQuestion') });
     else if (kind === 'mention') {
       const name = (picked?.username || word).replace(/^@/, '').trim();
@@ -341,6 +345,11 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
             <View style={{ width: '100%', paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.bg, paddingVertical: 10 }}>
               <WhenPicker value={when} onPick={setWhen} />
             </View>
+          </View>
+        ) : kind === 'add' ? (
+          <View style={{ width: f(230), borderRadius: f(18), backgroundColor: '#fff', padding: f(14), paddingTop: f(24), alignItems: 'center', gap: f(10) }}>
+            <TextInput autoFocus value={prompt} onChangeText={setPrompt} placeholder={t('addYoursHint')} placeholderTextColor="#b9b9b9" maxLength={80} multiline style={{ fontFamily: font.bold, fontSize: f(18), color: '#111', textAlign: 'center', alignSelf: 'stretch' }} />
+            <View style={{ alignSelf: 'stretch', borderRadius: f(10), backgroundColor: '#efefef', paddingVertical: f(9), alignItems: 'center' }}><T weight="bold" size={f(14)} style={{ color: '#111' }}>{t('addYours')}</T></View>
           </View>
         ) : kind === 'question' ? (
           <View style={{ width: f(260), alignItems: 'center' }}>

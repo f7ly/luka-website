@@ -474,6 +474,7 @@ export default function StoryScreen() {
     if (k.type === 'mention' && k.id) openProfile({ kind: 'person', id: k.id });
     else if (k.type === 'hashtag') { close(); setTimeout(() => router.push({ pathname: '/wave-tag', params: { tag: k.tag } }), 250); }
     else if (k.type === 'wave') { close(); setTimeout(() => router.push({ pathname: '/wave', params: { id: String(k.waveId) } }), 250); }
+    else if (k.type === 'add' && k.chain) { close(); setTimeout(() => router.push({ pathname: '/story-chain' as any, params: { id: String(k.chain) } }), 250); }
     else if (k.type === 'music') { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(k.trackId) } }), 250); }
     else if (k.type === 'link') {
       setMenu(true);

@@ -1,10 +1,12 @@
 // Picking when a wave goes up: a day (today and the next 29) and a time every 15 minutes, never
 // sooner than 10 minutes from now. Times are the phone's own.
 import { RowScroll } from './WaveSheets';
-import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
 import { useSettings } from '../lib/settings';
-import { Press, T } from './ui';
+import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
+import { Icon, Press, T } from './ui';
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -17,6 +19,10 @@ export function whenLabel(at: Date | string, lang: string) {
 }
 
 export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at: Date | null) => void }) {
+  const account = useAccount();
+  // Where your people are: the best hours, one tap each.
+  const [best, setBest] = useState<string[]>([]);
+  useEffect(() => { if (account.token) api<{ times: { next: string }[] }>('/api/app/w/best-times', { token: account.token }).then((r) => setBest((r.times || []).map((x) => x.next))).catch(() => {}); }, [account.token]);
   const { t, colors, lang, rtl } = useSettings();
   const soonest = useMemo(() => new Date(Date.now() + 10 * 60e3), []);
   const days = useMemo(() => Array.from({ length: 30 }, (_, i) => { const d = startOfDay(new Date()); d.setDate(d.getDate() + i); return d; }), []);
@@ -36,6 +42,18 @@ export function WhenPicker({ value, onPick }: { value: Date | null; onPick: (at:
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
     <View style={{ gap: 14, paddingBottom: 8 }}>
+      {best.length ? (
+        <View style={{ gap: 8 }}>
+          <T weight="bold" size={14} style={{ paddingHorizontal: 2 }}>{t('bestTimes')}</T>
+          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
+            {best.map((x) => { const at = new Date(x); const on = value?.getTime() === at.getTime(); return (
+              <Press key={x} onPress={() => { setDay(startOfDay(at)); onPick(at); }} scaleTo={0.94} style={[chip(Boolean(on)), { flexDirection: dir, alignItems: 'center', gap: 6 }]}>
+                <Icon name="flame" size={14} color="#fe2c55" /><T weight="bold" size={13} style={{ color: on ? colors.bg : colors.text }}>{whenLabel(at, lang)}</T>
+              </Press>
+            ); })}
+          </View>
+        </View>
+      ) : null}
       <RowScroll contentContainerStyle={{ gap: 8, flexDirection: dir }}>
         {days.map((d, i) => (
           <Press key={d.getTime()} onPress={() => setDay(d)} scaleTo={0.94} style={chip(d.getTime() === day.getTime())}>

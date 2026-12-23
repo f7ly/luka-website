@@ -405,6 +405,7 @@ export default function WaveSettings() {
           {row('options', t('contentPrefs'), () => open('content'))}
           {row('cloud-download-outline', t('offlineWaves'), () => router.push('/wave-offline' as any))}
           {row('language', t('language'), () => open('language'), lang === 'ar' ? 'العربية' : 'English')}
+          {row('hourglass', t('screenTime'), () => router.push('/wave-time' as any))}
           {row('moon', tr('Display', 'العرض'), () => open('display'), settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system'))}
         </>)}
         {group(tr('Support & About', 'الدعم ومعلومات'), <>

@@ -1,6 +1,7 @@
 // LuKa Waves tab: Following | Friends | For You at the top like TikTok (tap one, or swipe sideways between
 // them; from For You a swipe opens the maker's profile), the feed under it, and + to post.
 // The song playing in the app stops while you watch, and picks up from the same place after.
+import { useResting, WaveRest } from '../../components/WaveRest';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { fitFor } from '../../components/WaveLook';
@@ -46,6 +47,7 @@ export default function WavesTab() {
   // Your profile opens straight away: an account that runs an artist page is that page.
   const myProfile = account.listener?.artist ? { kind: 'artist', id: String(account.listener.artist.id) } : { kind: 'person', id: String(account.listener?.id) };
   useEffect(() => { if (account.token && account.listener) warm(`/api/app/w/profile/${myProfile.kind}/${Number(myProfile.id)}`, account.token); }, [account.token, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resting = useResting();
   const player = usePlayer();
   const { clear } = useViewing();
   const insets = useSafeAreaInsets();
@@ -155,7 +157,7 @@ export default function WavesTab() {
       <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
       {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
       {([-1, 1] as const).map((side) => { const to = ORDER[ORDER.indexOf(tab) + side]; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height }} contentFit={fitFor(w.width, w.height, width, height)} /> : null; })}
-      <WaveFeed key={tab} waves={lists[tab]} height={height} focused={focused} loading={loading} bottomInset={bottomInset} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
+      <WaveFeed key={tab} waves={lists[tab]} height={height} focused={focused && !resting} loading={loading} bottomInset={bottomInset} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
         onEnd={() => load(tab, true)} onRemoved={remove} onRefresh={() => load(tab)}
         empty={
           <View style={{ alignItems: 'center', gap: 12 }}>
@@ -171,6 +173,7 @@ export default function WavesTab() {
         } />
       </Animated.View>
       </GestureDetector>
+      <WaveRest active={focused} />
       <UploadCard top={top + 46} />
       <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
         { icon: 'play-forward-outline', label: t('carryOn'), onPress: () => { handOverDraft(unsaved); router.push('/wave-post'); } },

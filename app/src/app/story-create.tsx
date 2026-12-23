@@ -50,14 +50,14 @@ type Preset = { song?: number; wave?: { id: number; cover: string; by: string } 
 
 export default function StoryCreate() {
   // "Add to story" from a song or a wave: straight to the editor with it on a colour.
-  const params = useLocalSearchParams<{ song?: string; wave?: string; cover?: string; by?: string }>();
+  const params = useLocalSearchParams<{ /** Adding to an "Add yours". */ chain?: string; prompt?: string; song?: string; wave?: string; cover?: string; by?: string }>();
   const preset: Preset | null = params.song ? { song: Number(params.song) } : params.wave ? { wave: { id: Number(params.wave), cover: String(params.cover || ''), by: String(params.by || '') } } : null;
   const [items, setItems] = useState<Picked[] | null>(() => (preset ? [{ uri: '', kind: 'text', width: 1080, height: 1920, duration: 0, music: true }] : null));
   // A draft reopened: its photos and videos with the edits they had.
   const [fromDraft, setFromDraft] = useState<{ id: number; drafts: any[] } | null>(null);
   const back = () => { setFromDraft(null); if (preset) router.back(); else setItems(null); };
   return items?.length
-    ? <StoryEditor key={fromDraft?.id || 'new'} items={items} preset={preset} saved={fromDraft} onBack={back} />
+    ? <StoryEditor key={fromDraft?.id || 'new'} items={items} preset={preset} saved={fromDraft} onBack={back} chain={params.chain ? { id: Number(params.chain), prompt: String(params.prompt || '') } : null} />
     : <StoryPicker onPick={(list) => { setFromDraft(null); setItems(list); }} onDraft={(d) => { setFromDraft({ id: d.id, drafts: d.data.drafts || [] }); setItems(d.data.items || []); }} />;
 }
 
@@ -284,7 +284,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
 type Draft = { overlays: Overlay[]; stickers: StorySticker[]; filter: string; track: Track | null; muted: boolean; caption: string; layout: StoryLayout | null; back: number; thumb: any; strokes: Stroke[] };
 type Setter<V> = (v: V | ((old: V) => V)) => void;
 
-function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack: () => void; preset?: Preset | null; saved?: { id: number; drafts: any[] } | null }) {
+function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: number; prompt: string } | null; items: Picked[]; onBack: () => void; preset?: Preset | null; saved?: { id: number; drafts: any[] } | null }) {
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -299,7 +299,8 @@ function StoryEditor({ items, onBack, preset, saved }: { items: Picked[]; onBack
     track: preset?.song ? catalog.byId(preset.song) || null : null,
     back: preset?.wave ? 5 : 0,
     stickers: preset?.song ? [{ type: 'music', trackId: preset.song, x: 0.5, y: 0.5, scale: 1.5 } as StorySticker]
-      : preset?.wave ? [{ type: 'wave', waveId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker] : [],
+      : preset?.wave ? [{ type: 'wave', waveId: preset.wave.id, cover: preset.wave.cover, by: preset.wave.by, x: 0.5, y: 0.47, scale: 1.25 } as StorySticker]
+      : chain && !i ? [{ type: 'add', chain: chain.id, prompt: chain.prompt, x: 0.5, y: 0.24, scale: 1 } as StorySticker] : [],
     layout: p.kind === 'text' ? null : { ...firstLayout(p.width / Math.max(1, p.height), frame.w, frame.h), ...(p.kind === 'video' && p.duration > STORY_SECONDS + 0.5 ? { trim: { from: 0, to: STORY_SECONDS } } : {}) },
   })));
   const [at, setAt] = useState(0);
