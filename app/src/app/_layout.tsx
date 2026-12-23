@@ -163,6 +163,7 @@ function Shell() {
         <Stack.Screen name="system" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-activity" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="wave-name" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="wave-edit-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="insights" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="following" options={{ animation: 'slide_from_right' }} />

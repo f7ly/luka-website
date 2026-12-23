@@ -63,16 +63,15 @@ export default function WaveEditProfile() {
     (asArtist ? upload(uri).then((p) => account.setInWaves({ avatar: p }, uri)) : account.setPhoto(uri)).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
   };
   const open = (f: Field) => {
+    if (f === 'name' || f === 'username') { router.push({ pathname: '/wave-name', params: { what: f } }); return; }
     setField(f);
-    setDraft(f === 'name' ? face.name : f === 'username' ? face.username : f === 'bio' ? bio : f === 'links' ? links.join('\n') : '');
+    setDraft(f === 'bio' ? bio : f === 'links' ? links.join('\n') : '');
   };
   const save = async () => {
     const value = draft.trim();
     const f = field;
     setField(null);
     try {
-      if (f === 'name' && value && value !== face.name) await (asArtist ? account.setInWaves({ name: value }) : account.rename(value));
-      if (f === 'username' && value !== face.username) await (asArtist ? account.setInWaves({ username: value }) : account.setUsername(value));
       // The bio of the page being edited: your artist's Waves profile in artist mode, else your own.
       if (f === 'bio') {
         const before = bio;
@@ -144,7 +143,7 @@ export default function WaveEditProfile() {
               <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{field === 'name' ? t('name') : field === 'username' ? t('usernameLabel') : field === 'bio' ? t('bioLabel') : t('linksLabel')}</T>
               <Press onPress={save} hitSlop={8}><T weight="bold" size={15} style={{ color: '#fe2c55' }}>{t('save')}</T></Press>
             </View>
-            <TextInput value={draft} onChangeText={setDraft} autoFocus multiline={field === 'bio' || field === 'links'} maxLength={field === 'bio' ? 300 : field === 'links' ? 600 : 40}
+            <TextInput value={draft} onChangeText={setDraft} autoFocus multiline={field === 'bio' || field === 'links'} maxLength={field === 'bio' ? 300 : 600}
               autoCapitalize={field === 'name' || field === 'bio' ? 'sentences' : 'none'} autoCorrect={field === 'bio'}
               placeholder={field === 'links' ? t('linksPlaceholder') : field === 'bio' ? t('bioPlaceholder') : ''} placeholderTextColor={colors.faint}
               style={{ minHeight: field === 'bio' || field === 'links' ? 110 : 46, padding: 12, borderRadius: 10, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 16, textAlignVertical: 'top', writingDirection: 'auto', outlineStyle: 'none' } as any} />

@@ -16,24 +16,18 @@ import { Icon, Press, T } from './ui';
 
 export type WavePlaylist = { id: number; name: string; count: number; views: number; cover: string };
 
-export function PlaylistRow({ kind, id, mine, waves }: { kind: 'artist' | 'person'; id: number; mine: boolean; waves: Wave[] }) {
+export function PlaylistRow({ kind, id }: { kind: 'artist' | 'person'; id: number }) {
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const path = `/api/app/w/playlists/of/${kind}/${id}`;
   const [list, setList] = useState<WavePlaylist[]>(peek<{ playlists: WavePlaylist[] }>(path, account.token)?.playlists || []);
-  const [making, setMaking] = useState(false);
   const load = () => api<{ playlists: WavePlaylist[] }>(path, { token: account.token }).then((r) => setList(r.playlists)).catch(() => {});
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  if (!list.length && !(mine && waves.length >= 2)) return null;
+  if (!list.length) return null;
   return (
     <>
-      <RowScroll style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingTop: 10 }}>
-        {mine ? (
-          <Press onPress={() => setMaking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 52, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.raised }}>
-            <Icon name="add" size={20} /><T weight="bold" size={13}>{t('newWavePlaylist')}</T>
-          </Press>
-        ) : null}
+      <RowScroll style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
         {list.map((l, i) => (
           <Animated.View key={l.id} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave-playlist' as any, params: { id: String(l.id), name: l.name } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, height: 52, maxWidth: 230, borderRadius: 8, backgroundColor: colors.raised, overflow: 'hidden', [rtl ? 'paddingLeft' : 'paddingRight']: 14 } as any}>
@@ -43,9 +37,6 @@ export function PlaylistRow({ kind, id, mine, waves }: { kind: 'artist' | 'perso
           </Animated.View>
         ))}
       </RowScroll>
-      <PlaylistMaker open={making} waves={waves} onClose={() => setMaking(false)} onSave={async (v) => {
-        await api('/api/app/w/playlists', { method: 'POST', body: { ...v, asArtist: kind === 'artist' }, token: account.token }); await load();
-      }} />
     </>
   );
 }

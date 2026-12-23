@@ -27,3 +27,18 @@ test('an artist in Waves: its own name, @username and bio; LuKa Studio changes o
     assert.equal((await s.call('GET', '/api/app/w/profile/user/lukahere', { token: b })).status, 200);
   } finally { s.done(); }
 });
+
+test('a name changes once in 7 days and a @username once in 30; the editor is told when, and what is free', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1, { name: 'Sara', username: 'sara' }); await s.person(2, { name: 'Omar', username: 'omar' });
+    const me = (body) => s.call('PATCH', '/api/app/me', { token: a, body }); const ask = async (q = '') => (await s.call('GET', '/api/app/w/identity' + q, { token: a })).data;
+    assert.deepEqual(await ask(), { nameAfter: '', usernameAfter: '' });
+    assert.equal((await ask('?u=omar')).available, false); assert.equal((await ask('?u=new.one')).available, true); assert.equal((await ask('?u=sara')).mine, true); assert.equal((await ask('?u=a..')).reason, 'invalid');
+    assert.equal((await me({ username: 'sara2' })).status, 200); assert.equal((await me({ username: 'sara3' })).status, 429); assert.equal((await me({ username: 'Sara2' })).status, 200, 'capitals are free');
+    assert.equal((await me({ name: 'Sara A' })).status, 200); assert.equal((await me({ name: 'Sara B' })).status, 429);
+    const d = await ask(); assert.ok(Date.parse(d.usernameAfter) > Date.now() + 29 * 864e5); assert.ok(Date.parse(d.nameAfter) > Date.now() + 6 * 864e5);
+    s.db.rows('app_listeners')[0].username_at = new Date(Date.now() - 31 * 864e5).toISOString();
+    assert.equal((await me({ username: 'sara3' })).status, 200);
+  } finally { s.done(); }
+});

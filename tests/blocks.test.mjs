@@ -23,3 +23,16 @@ test('blocked: nobody there for the one blocked; the blocker still sees who it w
     assert.equal((await get('/api/app/w/profile/person/1', b)).data.author.name, 'Sara');
   } finally { s.done(); }
 });
+
+test('blocking ends following an artist page too, both ways, and unblocking brings nothing back', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1, { name: 'Sara', username: 'sara' }); await s.person(2, { name: 'Omar', username: 'omar' }); await s.person(3, { name: 'Lina', username: 'lina' });
+    s.db.seed('app_artists', [{ id: 7, account_id: 2, name: 'Omar', listener_page: 0, published: 1 }, { id: 8, account_id: 1, name: 'Sara', listener_page: 0, published: 1 }]);
+    s.db.seed('app_follows', [{ listener_id: 1, artist_id: 7 }, { listener_id: 2, artist_id: 8 }, { listener_id: 3, artist_id: 7 }]);
+    s.db.seed('app_people_follows', [{ follower_id: 1, followee_id: 2 }, { follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }]);
+    await s.call('POST', '/api/app/s/messages/2/block', { token: a }); await s.call('DELETE', '/api/app/s/messages/2/block', { token: a });
+    assert.deepEqual(s.db.rows('app_follows').map((r) => [r.listener_id, r.artist_id]), [[3, 7]]);
+    assert.deepEqual(s.db.rows('app_people_follows').map((r) => [r.follower_id, r.followee_id]), [[3, 1]]);
+  } finally { s.done(); }
+});

@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
-import { askedPerson, followPerson, followsPerson, noteAsked, usePeopleFollows } from '../lib/people';
+import { askedPerson, followPerson, followsPerson, forgetFollows, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
 import { PlaylistRow } from '../components/WavePlaylists';
 import { Count } from '../components/Count';
@@ -21,6 +21,7 @@ import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
+import { SwitchAccount } from '../components/SwitchAccount';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
@@ -63,10 +64,10 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const path = `/api/app/w/profile/${which}/${Number(id)}`;
   const [data, setRaw] = useState<Profile | null>(() => gone(peek<Profile>(path, account.token)) || sketch(which, Number(id), account.token));
+  const [switcher, setSwitcher] = useState(false);
   const setData = (p: Profile | null) => setRaw(gone(p));
   const [tab, setTab] = useState<Tab>('waves');
   const [busy, setBusy] = useState(false);
-  const [sort, setSort] = useState<'latest' | 'popular' | 'oldest'>('latest');
   const [folders, setFolders] = useState(false);
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null);
   const [suggest, setSuggest] = useState(false);
@@ -120,7 +121,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   // Someone else's profile, like TikTok's "…": share, block (or unblock) and report.
   const block = (on: boolean) => {
     if (!a?.id || !account.token) { router.push('/account'); return; }
-    const go = () => { api(`/api/app/s/messages/${a.id}/block`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { if (on) dropWavesBy(which, Number(id)); return load(); }).catch(() => toast(t('somethingWrong'))); };
+    const go = () => { api(`/api/app/s/messages/${a.id}/block`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { if (on) dropWavesBy(which, Number(id)); forgetFollows(); account.reload().catch(() => {}); return load(); }).catch(() => toast(t('somethingWrong'))); };
     if (!on) { go(); return; }
     setMenu({ title: t('blockConfirmName').replace('{name}', a.name) + '\n' + t('blockHint'), items: [{ icon: 'ban-outline', label: t('blockWord'), danger: true, onPress: go }] });
   };
@@ -151,7 +152,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   ];
   const found = (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [];
   // Latest, Popular or Oldest (their waves), like TikTok's profile.
-  const list = tab !== 'waves' || sort === 'latest' ? found : [...found].sort((x, y) => (sort === 'popular' ? y.views - x.views : String(x.at).localeCompare(String(y.at))));
+  const list = found;
   const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
   const pulled = useSharedValue(0);
@@ -209,8 +210,11 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
-              <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
-              {a?.verified ? <VerifiedBadge size={22} owner={a.owner} /> : null}
+              <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
+                <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
+                {a?.verified ? <VerifiedBadge size={22} owner={a.owner} /> : null}
+                {data?.mine ? <Icon name="caret-down" size={14} /> : null}
+              </Press>
             </View>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
               {data?.private ? <Icon name="lock-closed" size={12} color={colors.muted} /> : null}
@@ -288,12 +292,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
         <GestureDetector gesture={sideways}>
         <View collapsable={false} style={{ minHeight: 420 }}>
-        {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} mine={Boolean(data?.mine)} waves={[...(data?.waves || []), ...(data?.privateWaves || [])]} /> : null}
-        {tab === 'waves' && !data?.locked && !data?.blocked && found.length > 2 ? (
-          <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
-            {(['latest', 'popular', 'oldest'] as const).map((k) => <Chip key={k} on={sort === k} label={t(k === 'latest' ? 'sortLatest' : k === 'popular' ? 'sortPopular' : 'sortOldest')} onPress={() => setSort(k)} />)}
-          </View>
-        ) : null}
+        {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
         {tab === 'saved' && data?.mine ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
             <Chip on={!folders} label={t('postsWordTab')} onPress={() => setFolders(false)} />
@@ -331,7 +330,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
                 ) : null}
               </View>
             ) : null}
-            {list.length ? <Animated.View key={tab + sort} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
+            {list.length ? <Animated.View key={tab} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
           </>
         ) : tab === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>
@@ -351,6 +350,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         <View style={{ height: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 110 }}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></View>
         {tabRow}
       </Animated.View>
+      {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}

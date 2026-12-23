@@ -7,6 +7,7 @@ import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf } from './blocks.js';
+import { changed, noteChange, tooSoon } from './name-rules.js';
 import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
 import { handleSongFile, songFilesApi } from './song-files.js';
 import { withMoves } from './chart.js';
@@ -1053,7 +1054,9 @@ export async function handleAppApi(request, env, url, ctx) {
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
       const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
-      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
+      // What's waiting in each one's messages (the red number beside it).
+      const waiting = new Map(); for (const m of (await db.select('app_messages', 'select=to_id&read_at=is.null&to_id=in.(' + ids.join(',') + ')&limit=1000').catch(() => [])) || []) waiting.set(Number(m.to_id), (waiting.get(Number(m.to_id)) || 0) + 1);
+      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), unread: waiting.get(Number(p.id)) || 0, artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
     }
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
     if (path === '/api/app/plays' && method === 'POST') {
@@ -1694,7 +1697,10 @@ export async function handleAppApi(request, env, url, ctx) {
         patch.username = handle;
       }
       if (!Object.keys(patch).length) return fail('Nothing to change.');
+      const moved = { name: changed(patch.name, listener.name), username: changed(patch.username, listener.username) };
+      const wait = await tooSoon(db, me, moved); if (wait) return fail(wait, 429);
       await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
+      await noteChange(db, me, moved);
       return reply({ listener: publicListener({ ...listener, ...patch }) });
     }
     // Profile picture: a small image sent straight from the phone.

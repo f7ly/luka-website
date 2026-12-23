@@ -104,5 +104,7 @@ const AR: Record<string, string> = {
   'You’re not in this group.': 'أنت مو في هالقروب.',
   'This name or picture breaks the community rules.': 'هذا يخالف قوانين المجتمع. اختر غيره.',
 };
+// "You can change your name again after 2026-12-30."
+const again = (said: string) => { const m = /^You can change your (name|username) again after (\S+)\.$/.exec(said); return m ? `تقدر تغير ${m[1] === 'name' ? 'الاسم' : 'اليوزر'} بعد ${m[2]}.` : ''; };
 /** The server's words, in the language the app is showing. */
-export const inWords = (said: string) => (shownLang() === 'ar' ? AR[said] || (/^Request failed/.test(said) ? 'صار خطأ. جرّب مرة ثانية.' : said) : said);
+export const inWords = (said: string) => (shownLang() === 'ar' ? AR[said] || again(said) || (/^Request failed/.test(said) ? 'صار خطأ. جرّب مرة ثانية.' : said) : said);

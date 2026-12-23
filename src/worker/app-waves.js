@@ -8,7 +8,7 @@
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
 import { WAVE_FACE, waveFace } from './faces.js';
-import { handleWaveIdentity } from './wave-identity.js';
+import { handleWaveIdentity, waveNames } from './wave-identity.js';
 import { blockersOf, nobody } from './blocks.js';
 import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
@@ -339,7 +339,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   // Who of the people you follow reposted or liked these waves, up to three faces each, and your own note with a repost.
   const withReposts = async (waves) => {
-    if (!me || !waves.length) return waves;
+    if (!waves.length) return waves;
+    const counted = db.rpc('app_repost_counts', { p_ids: waves.map((w) => w.id) }).then((r) => new Map((r || []).map((x) => [Number(x.wave_id), Number(x.n)]))).catch(() => new Map());
+    const withCounts = async () => { const n = await counted; return waves.map((w) => (n.get(w.id) ? { ...w, reposts: n.get(w.id) } : w)); };
+    if (!me) return withCounts();
     const f = await myFollows();
     // An artist you follow is the account that runs the page.
     const artists = f.artists.size ? nums(await db.select('app_artists', 'select=account_id&account_id=not.is.null&listener_page=eq.0&id=in.(' + [...f.artists].slice(0, 300).join(',') + ')').catch(() => []), 'account_id') : [];
@@ -349,13 +352,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       db.select('app_wave_reposts', 'select=account_id,wave_id,created_at,note' + on + '&account_id=in.(' + [me, ...people].join(',') + ')&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       people.length ? db.select('app_wave_likes', 'select=account_id,wave_id,created_at' + on + '&account_id=in.(' + people.join(',') + ')&order=created_at.desc&limit=400').then((r) => r || []).catch(() => []) : [],
     ]);
-    if (!rows.length && !liked.length) return waves;
+    if (!rows.length && !liked.length) return withCounts();
     const ids = [...rows, ...liked].map((r) => Number(r.account_id));
     const [face, conf, blocked] = await Promise.all([faces(ids), settingsOf(ids), blockedWith()]);
     const three = (list, w) => list.filter((r) => Number(r.wave_id) === w.id && Number(r.account_id) !== me && Number(r.account_id) !== w.author.id && !blocked.has(Number(r.account_id))).slice(0, 3)
       .map((r) => { const p = face(r.account_id); return p && { id: p.id, artistId: p.artistId, name: p.name, avatar: p.avatar, ...(r.note ? { note: r.note } : {}) }; }).filter(Boolean);
     const hearts = liked.filter((r) => conf(r.account_id).show_likes !== false);
-    return waves.map((w) => {
+    return (await withCounts()).map((w) => {
       const by = three(rows, w); const likedBy = three(hearts, w);
       const myNote = rows.find((r) => Number(r.wave_id) === w.id && Number(r.account_id) === me)?.note;
       return by.length || likedBy.length || myNote ? { ...w, ...(by.length ? { repostedBy: by } : {}), ...(likedBy.length ? { likedBy } : {}), ...(myNote ? { myNote } : {}) } : w;
@@ -711,6 +714,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ wave: (await withReposts(await shape([w])))[0] });
   }
 
+  if (path === '/api/app/w/identity' && method === 'GET') return me ? waveNames({ url, db, me, reply, handleTaken }) : fail('Sign in first.', 401);
   if (path === '/api/app/w/identity' && method === 'PATCH') return handleWaveIdentity({ request, env, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken });
   // A Waves profile, like TikTok's: picture, name, @username, Following / Followers / Likes, bio,
   // their waves, and (on your own) the waves you liked.

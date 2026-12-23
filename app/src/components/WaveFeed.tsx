@@ -260,7 +260,7 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const canRepost = !wave.mine && !wave.state && (!wave.visibility || wave.visibility === 'everyone');
   const repost = (on = !wave.reposted) => {
     if (!account.token) { signIn(); return; }
-    patchWave(wave.id, on ? { reposted: true } : { reposted: false, myNote: '' });
+    patchWave(wave.id, on ? { reposted: true, reposts: (wave.reposts || 0) + (wave.reposted ? 0 : 1) } : { reposted: false, myNote: '', reposts: Math.max(0, (wave.reposts || 0) - (wave.reposted ? 1 : 0)) });
     toggle(wave.id, 'repost', on, account.token);
     clearTimeout(repostTimer.current); setReposted(on);
     if (on) repostTimer.current = setTimeout(() => setReposted(false), 3500);
@@ -406,9 +406,10 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         </View>
         <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
-        {canRepost ? <RepostButton on={wave.reposted} onPress={() => repost()} /> : null}
+        {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
         <SideButton icon="bookmark" color={wave.saved ? '#facd00' : SOFT_WHITE} label={wave.saves ? full(wave.saves) : t('saveWord')} says={t('saveWord')} onPress={save} on={wave.saved} />
-        {wave.mine ? <SideButton icon="ellipsis-horizontal" label="" says={t('more')} onPress={more} /> : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
+        {wave.mine ? null : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
+        <Lines onPress={() => { if (!wave.mine) openMoreAt('options'); more(); }} says={t('moreOptions')} />
         <Disc cover={heardSong?.cover} spinning={active && !paused} onPress={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
@@ -773,6 +774,16 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
         <View style={flip ? { transform: [{ scaleX: -1 }] } : undefined}><Icon name={icon} size={label ? 33 : 27} color={color} /></View>
       </Animated.View>
       {label ? <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T> : null}
+    </Press>
+  );
+}
+
+/** The rest of what can be done with it: two lines. */
+function Lines({ onPress, says }: { onPress: () => void; says: string }) {
+  const line = (w: number) => <View style={{ width: w, height: 2.4, borderRadius: 2, backgroundColor: SOFT_WHITE, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }} />;
+  return (
+    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={says} style={{ width: 56, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 24, gap: 6 }}>{line(24)}{line(16)}</View>
     </Press>
   );
 }
