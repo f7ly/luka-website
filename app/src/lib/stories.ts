@@ -7,11 +7,12 @@ import { api, peek } from './api';
 import { adoptMedia, keepAhead } from './mediaCache';
 import { noteStorySeen, storiesSeenLocal } from './localData';
 import { ONE_FILE, PIECE, put, putInPieces, type File } from './waveUpload';
+import type { Original } from './originals';
 import type { Overlay } from './waveDraft';
 import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 
 export type Story = {
-  id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
+  id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Another wave's original sound heard in it. */ original?: Original; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
   overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; /** Yours, sent only to people in Messages. */ onlySent?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
   /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;
   /** Yours: how many saw it (and liked it), and the last few faces. */ views?: number; likes?: number; /** The faces of the ones who liked it (for the hearts floating up). */ likers?: { name: string; avatar: string }[]; viewers?: { name: string; avatar: string }[];

@@ -22,6 +22,14 @@ export async function originalsFor(db, rows, { authors, publicFile, nums }) {
   return out;
 }
 
+/** Original sounds by the wave they come from (for a story one was heard in). */
+export async function soundsByWave(db, ids, { authors, publicFile }) {
+  const want = [...new Set(ids.filter(Boolean))]; if (!want.length) return new Map();
+  const rows = ((await db.select('app_waves', 'select=' + COLUMNS + '&id=in.(' + want.join(',') + ')').catch(() => [])) || []).filter(usable);
+  const who = await authors(rows);
+  return new Map(rows.map((s) => { const by = who(s); return [Number(s.id), { waveId: Number(s.id), by: by.name, cover: by.avatar, url: publicFile(s.own_sound_path), seconds: Number(s.duration) || 0, played: false, open: true }]; }));
+}
+
 /** The wave whose sound this one is made with, when it may be used. */
 export async function soundToUse(db, id) {
   const s = id ? ((await db.select('app_waves', 'select=' + COLUMNS + '&id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0] : null;

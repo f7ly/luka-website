@@ -1,32 +1,15 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
+import { noteStrike } from './judge.js';
 import { systemNote } from './system-notes.js';
-
-const RULES = {
-  nudity: 'Do the pictures show nudity or sexual content?',
-  gore: 'Do the pictures show graphic violence, gore, or self-harm?',
-  hate: 'Do the pictures show hate symbols or extremist propaganda?',
-};
-/** Looks at pictures (data addresses) and words: { done } says whether they could be looked at at all. */
-export async function judge(env, images, caption) {
-  if (!env.AI || !images.length) return { done: false, hits: [] };
-  try {
-    const res = await env.AI.run('@cf/cloudflare/clef-omni', {
-      model: 'clef-omni',
-      state: { task: 'Pictures posted publicly in a music app used by all ages. Judge them against its community rules.', caption: String(caption || '').slice(0, 500) },
-      images,
-      questions: Object.fromEntries(Object.entries(RULES).map(([k, instructions]) => [k, { type: 'noul', instructions }])),
-    });
-    const answers = res?.answers || res?.result?.answers;
-    if (!answers) return { done: false, hits: [] };
-    return { done: true, hits: Object.entries(answers).filter(([k, v]) => RULES[k] && Number(v?.noul) >= 0.85).map(([k]) => k) };
-  } catch { return { done: false, hits: [] }; }
-}
 
 const LATE = 15 * 60e3; // a check that can't be made doesn't hold a wave longer than this
 const passed = (r) => r === 'ok';
-const against = (r) => Boolean(r) && !['ok', 'cover'].includes(r);
+const doubtful = (r) => String(r || '').startsWith('maybe:');
+const against = (r) => Boolean(r) && !['ok', 'cover'].includes(r) && !doubtful(r);
+/** What `check_rules` says after a look: broken for sure, 'maybe:' with what's doubtful, or `fine`. */
+export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') : seen.maybe.length ? 'maybe:' + seen.maybe.join(',') : fine).slice(0, 80);
 
 /** Moves a wave on from what's known about it; gives its state. */
 export async function settleWave(db, id) {
@@ -38,8 +21,18 @@ export async function settleWave(db, id) {
     if (down?.length) {
       if (why !== 'file') await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + why }, { returning: false }).catch(() => {});
       await systemNote(db, w.account_id, why === 'file' ? 'waveBroken' : 'waveDown', { why, waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
+      if (why !== 'file') await noteStrike(db, w.account_id);
     }
     return 'blocked';
+  }
+  // Doubtful: only its maker sees it until a person has looked (LuKa Studio › Waves).
+  if (doubtful(w.check_rules)) {
+    const held = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=in.(checking,live,scheduled)', { status: 'review', publish_at: null });
+    if (held?.length) {
+      await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto? ' + w.check_rules.slice(6) }, { returning: false }).catch(() => {});
+      await systemNote(db, w.account_id, 'waveHeld', { why: w.check_rules.slice(6), waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
+    }
+    return held?.length ? 'review' : w.status;
   }
   if (w.status !== 'checking') return w.status;
   const ready = passed(w.check_rules) && (w.kind === 'photo' || w.content_checked_at);

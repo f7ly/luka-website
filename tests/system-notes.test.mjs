@@ -32,3 +32,21 @@ run('system: a wave against the rules is told once, with the reason', async (s) 
   const notes = s.db.rows('app_system_notes');
   assert.equal(notes.length, 1); assert.deepEqual([notes[0].kind, notes[0].data.why, notes[0].link], ['waveDown', 'gore', '/wave?id=9']);
 });
+
+run('rules: doubtful waits for a person, whose answer reaches the maker; bad words in a comment go', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); let score = 0.7;
+  s.env.AI = { run: async (_, input) => ({ answers: Object.fromEntries(Object.keys(input.questions).map((k) => [k, { noul: k === 'p_danger' ? score : k === 'w_harass' && /كلب/.test(input.state.text) ? 0.95 : 0.01 }])) }) };
+  const post = async (n) => (await s.call('POST', '/api/app/w/waves', { token: a, body: { video: `waves/1/p${n}.jpg`, photos: [], caption: 'x', duration: 10 } })).data.wave.id;
+  const one = await post(1);
+  const row = (id) => s.db.rows('app_waves').find((w) => w.id === id);
+  assert.equal(row(one).status, 'review'); assert.equal((await s.call('GET', '/api/app/w/waves/' + one, { token: b })).status, 404);
+  assert.equal(s.db.rows('app_system_notes').find((n) => n.kind === 'waveHeld').data.why, 'danger');
+  score = 0; const two = await post(2); assert.equal(row(two).status, 'live');
+  await s.call('POST', `/api/app/w/waves/${two}/comments`, { token: b, body: { body: 'يا كلب' } });
+  await s.call('POST', `/api/app/w/waves/${two}/comments`, { token: b, body: { body: 'حلو' } });
+  assert.deepEqual(s.db.rows('app_wave_comments').map((c) => c.body), ['حلو']);
+  assert.equal(s.db.rows('app_system_notes').find((n) => n.kind === 'commentDown').account_id, 2);
+  score = 0.99; for (const n of [3, 4, 5]) assert.equal(row(await post(n)).status, 'blocked');
+  assert.equal((await s.call('POST', '/api/app/w/upload', { token: a, body: { ext: 'jpg' } })).status, 403, 'three in a week: a day’s rest');
+  assert.equal(s.db.rows('app_system_notes').filter((n) => n.kind === 'postingRest').length, 1);
+});

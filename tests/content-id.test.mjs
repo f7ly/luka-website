@@ -19,11 +19,12 @@ test('stories and waves: the song in the video is found, shown, and never guesse
     const db = createSupabase(s.env); const url = new URL('https://lukahere.com/api/app/contentid/x');
     const ask = async (method, path, data) => (await contentIdApi('/api/app/contentid/' + path, method, null, url, { db, env: s.env, body: async () => data, reply: (x) => ({ json: x }), mediaUrl: (e, u, v) => 'x' + v })).json;
     const todo = await ask('GET', 'pending');
-    assert.deepEqual(todo.videos.map((v) => v.kind + v.id).sort(), ['story1', 'story4', 'wave1', 'wave2']);
+    assert.deepEqual(todo.videos.map((v) => v.kind + v.id).sort(), ['story1', 'story2', 'story3', 'story4', 'wave1', 'wave2']);
+    assert.deepEqual(todo.videos.filter((v) => v.look).map((v) => v.id).sort(), [2, 3], 'a chosen song or sound off: only its pictures');
     const cut = todo.videos.find((v) => v.kind === 'story' && v.id === 1);
     assert.equal(cut.from, 4); assert.equal(cut.to, 9);
     assert.equal(await soundsWaiting(db), true);
-    await ask('POST', 'results', { items: [{ kind: 'story', id: 1, trackId: 70, offset: 3, score: 0.9 }, { kind: 'story', id: 4, trackId: 71 }, { kind: 'wave', id: 1, trackId: 70 }, { kind: 'wave', id: 2, trackId: 70 }] });
+    await ask('POST', 'results', { items: [{ kind: 'story', id: 1, trackId: 70, offset: 3, score: 0.9 }, { kind: 'story', id: 4, trackId: 71 }, { kind: 'wave', id: 1, trackId: 70 }, { kind: 'wave', id: 2, trackId: 70 }, { kind: 'story', id: 2 }, { kind: 'story', id: 3 }] });
     const shown = (await s.call('GET', '/api/app/w/stories', { token: me })).data.groups.flatMap((g) => g.stories);
     assert.equal(shown.find((x) => x.id === 1).matchedTrackId, 70);
     assert.equal(shown.find((x) => x.id === 4).matchedTrackId, undefined, 'a hidden song is not linked');
