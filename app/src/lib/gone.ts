@@ -2,5 +2,5 @@
 import { shownLang, translate } from './i18n';
 export const GONE = 'gone';
 export function orGone<P>(p: P): P {
-  return (p as any)?.gone ? { ...p, name: translate(shownLang(), 'accountGone'), username: '', avatar: GONE, verified: false } : p;
+  return (p as any)?.gone ? { ...p, name: translate(shownLang(), 'accountGone'), avatar: GONE, verified: false } : p;
 }

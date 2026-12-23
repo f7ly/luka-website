@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 
@@ -23,7 +23,9 @@ export default function WaveEditProfile() {
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const me = account.listener;
   const asArtist = Boolean(account.asArtist && me?.artist);
-  const face = asArtist && me?.artist ? { name: me.artist.name, username: me.artist.username || '', avatar: me.artist.avatar || '' } : { name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' };
+  // An artist's Waves profile is its own; the artist page is changed in LuKa Studio.
+  const page = asArtist && me?.artist ? inWaves(me.artist) : null;
+  const face = page ? { name: page.name, username: page.username || '', avatar: page.avatar || '' } : { name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' };
   const [bio, setBio] = useState('');
   const [links, setLinks] = useState<string[]>([]);
   const [background, setBackground] = useState('');
@@ -55,13 +57,12 @@ export default function WaveEditProfile() {
     finally { setBusy(''); }
   };
   const changePhoto = async () => {
-    if (asArtist) { router.push('/studio'); return; }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 } as any);
     if (r.canceled || !r.assets?.[0]) return;
-    account.setPhoto(r.assets[0].uri).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
+    const uri = r.assets[0].uri;
+    (asArtist ? upload(uri).then((p) => account.setInWaves({ avatar: p }, uri)) : account.setPhoto(uri)).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
   };
   const open = (f: Field) => {
-    if (asArtist && (f === 'name' || f === 'username')) { router.push('/studio'); return; }
     setField(f);
     setDraft(f === 'name' ? face.name : f === 'username' ? face.username : f === 'bio' ? bio : f === 'links' ? links.join('\n') : '');
   };
@@ -70,14 +71,14 @@ export default function WaveEditProfile() {
     const f = field;
     setField(null);
     try {
-      if (f === 'name' && value && value !== me.name) await account.rename(value);
-      if (f === 'username' && value !== (me.username || '')) await account.setUsername(value);
-      // The bio of the page being edited: your artist page's in artist mode, else your own.
+      if (f === 'name' && value && value !== face.name) await (asArtist ? account.setInWaves({ name: value }) : account.rename(value));
+      if (f === 'username' && value !== face.username) await (asArtist ? account.setInWaves({ username: value }) : account.setUsername(value));
+      // The bio of the page being edited: your artist's Waves profile in artist mode, else your own.
       if (f === 'bio') {
         const before = bio;
         setBio(value);
         try {
-          if (asArtist && me.artist) await api('/api/app/artist/studio', { method: 'PATCH', body: { bio: value }, token: account.token });
+          if (asArtist && me.artist) await account.setInWaves({ bio: value });
           else await api('/api/app/s/profile', { method: 'PATCH', body: { bio: value }, token: account.token });
         } catch (problem) { setBio(before); throw problem; }
       }

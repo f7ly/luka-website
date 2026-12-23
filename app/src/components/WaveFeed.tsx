@@ -27,7 +27,7 @@ import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
 import { dropWave } from '../lib/wavesDb';
 import { originalTrack } from '../lib/originals';
-import { FilterTint, fitFor, feedFit, MovingPhoto, WholePhoto } from './WaveLook';
+import { FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
@@ -156,7 +156,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
       bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
   ), [opened, width, height, focused, active, bottomInset, openComments, openMore, ended, calm]);
   // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
-  const room = height * (1 - COMMENTS_PART) - insetsTop - 6;
+  const room = (opened ? height : screen) * (1 - COMMENTS_PART) - insetsTop - 6;
   const shrink = useAnimatedStyle(() => ({
     transform: [{ translateY: interpolate(calm.value, [0, 1], [0, insetsTop], Extrapolation.CLAMP) }, { scale: interpolate(calm.value, [0, 1], [1, Math.max(0.2, room / height)], Extrapolation.CLAMP) }],
     transformOrigin: 'top',
@@ -314,9 +314,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // The picture ends where the bar under it begins.
   const area = height - bottomInset;
   // Photos keep their own shape, whole, never cut; only a tall video fills the screen.
-  // The feed's bar floats, so the picture is there behind it, with no empty band between one wave and the next.
-  const stage = opened ? area : height; const under = height - stage;
-  const fit = !opened ? feedFit(wave.width, wave.height) : wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
+  // The same size wherever it's opened: the picture stands on the bar under it (in the feed the page itself ends there).
+  const stage = area; const under = bottomInset;
+  const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
   const side = rtl ? 'left' : 'right';
   // A strip along the foot of the picture: its playlist, a search that goes with it, or (your own) sending it round.
   const look = opened && wave.mine ? '' : searchFor(wave, heardSong && heardSong.id > 0 ? heardSong.title : undefined);
@@ -616,7 +616,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
       {waiting ? <BufferLine bottom={barBottom} /> : null}
       {/* How far into the wave, like TikTok: drag along the bar to move through it. */}
       {active && length ? (
-        <SeekBar bottom={barBottom} quiet={!paused && barBottom > 0} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
+        <SeekBar bottom={barBottom} quiet={!paused} length={length} at={scrub ?? Math.max(0, (Number(time?.currentTime) || 0) - from)}
           onStart={() => { setScrub(Math.max(0, (player.currentTime || 0) - from)); try { player.pause(); sound.pause(); } catch { /* gone */ } }}
           onMove={(sec) => { setScrub(sec); try { player.currentTime = from + sec; } catch { /* gone */ } }}
           onEnd={(sec) => {

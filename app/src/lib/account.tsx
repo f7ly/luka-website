@@ -11,7 +11,9 @@ import { syncLists } from './extras';
 import { syncUnread } from './social';
 import { useSettings } from './settings';
 
-export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean };
+export type ArtistIdentity = { id: number; name: string; username: string; avatar: string; verified: boolean; owner: boolean; /** Its Waves profile, its own since: LuKa Studio doesn't change it. */ waves?: { name: string; username: string; avatar: string } };
+/** The artist as Waves shows it (its own name, @username and picture there). */
+export const inWaves = <A extends ArtistIdentity>(a: A): A => (a.waves ? { ...a, ...a.waves } : a);
 export type Listener = { id: number; email: string; name: string; username?: string; avatar?: string; verified?: boolean; artistId?: number; artist?: ArtistIdentity | null; /** The page holding this listener's own uploads (0 = none). */ uploadsPage?: number; /** False until the birthday is given (asked once). */ born?: boolean };
 export type Playlist = { id: number; name: string; items: number[]; on_profile?: number; collab?: number; invite?: string; mine?: boolean; owner?: { id: number; name: string; username: string }; people?: number };
 export type Saved = { token: string; listener: Listener };
@@ -53,6 +55,8 @@ type Account = {
   setUsername: (username: string) => Promise<void>;
   /** Sends a photo from the phone (a local file address) as the profile picture; '' removes it. */
   setPhoto: (uri: string) => Promise<void>;
+  /** An artist's Waves profile only: name, @username, picture (a path already sent up; `shown` from the phone meanwhile), bio. */
+  setInWaves: (change: { name?: string; username?: string; avatar?: string; bio?: string }, shown?: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -307,6 +311,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setListener((old) => (old ? { ...old, username } : old));
         const { listener: updated } = await call('/api/app/me', { method: 'PATCH', body: { username } }).catch((e) => { setListener((old) => (old && before ? { ...old, username: before.username } : old)); throw e; });
         setListener((old) => ({ ...updated, avatar: old?.avatar?.startsWith('file:') ? old.avatar : updated.avatar }));
+      },
+      setInWaves: async (change, shown) => {
+        const before = listenerRef.current?.artist?.waves;
+        const put = (waves?: ArtistIdentity['waves']) => setListener((old) => (old?.artist ? { ...old, artist: { ...old.artist, waves } } : old));
+        const now = listenerRef.current?.artist ? inWaves(listenerRef.current.artist) : null;
+        if (now) put({ name: change.name ?? now.name, username: change.username ?? now.username, avatar: shown ?? now.avatar });
+        try {
+          const { waves } = await call('/api/app/w/identity', { method: 'PATCH', body: change });
+          if (shown && waves.avatar) await ExpoImage.prefetch(absolute(waves.avatar)).catch(() => false);
+          put(waves);
+        } catch (problem) { put(before); throw problem; }
       },
       setPhoto: async (uri) => {
         if (!uri) {

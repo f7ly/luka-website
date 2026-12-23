@@ -33,7 +33,7 @@ import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../compone
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
-import { useAccount } from '../lib/account';
+import { inWaves, useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
@@ -107,7 +107,7 @@ export default function WavePost() {
   const [tagged, setTagged] = useState<Tagged[]>(d?.people || []);
   const [partners, setPartners] = useState<Tagged[]>(d?.partners || []);
   const [cover, setCover] = useState<string | null>(d?.cover || null);
-  const artist = account.listener?.artist;
+  const artist = account.listener?.artist ? inWaves(account.listener.artist) : null;
   const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');

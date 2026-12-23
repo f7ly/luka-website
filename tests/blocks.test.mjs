@@ -11,7 +11,7 @@ test('blocked: nobody there for the one blocked; the blocker still sees who it w
     const get = (p, token) => s.call('GET', p, { token });
     assert.equal((await get('/api/app/w/profile/user/sara', b)).status, 200);
     await s.call('POST', '/api/app/s/messages/2/block', { token: a });
-    const prof = (await get('/api/app/w/profile/person/1', b)).data; assert.equal(prof.author.gone, true); assert.equal(prof.author.name, ''); assert.equal(prof.author.username, ''); assert.equal(prof.youBlocked, false);
+    const prof = (await get('/api/app/w/profile/person/1', b)).data; assert.equal(prof.author.gone, true); assert.equal(prof.author.name, ''); assert.equal(prof.author.username, 'sara'); assert.equal(prof.youBlocked, false);
     assert.equal((await get('/api/app/w/profile/user/sara', b)).status, 404); assert.equal((await get('/api/app/people/1', b)).status, 404); assert.equal((await get('/api/app/people/1/followers', b)).status, 404);
     assert.equal((await get('/api/app/people?q=sara', b)).data.people.length, 0);
     const inbox = (await get('/api/app/s/inbox', b)).data.threads; assert.equal(inbox.length, 1); assert.equal(inbox[0].person.gone, true); assert.equal(inbox[0].active, undefined);
