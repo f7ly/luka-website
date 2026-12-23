@@ -37,7 +37,7 @@ export default function WaveTop() {
         {(['waves', 'people'] as const).map((k) => <Press key={k} onPress={() => setTab(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: tab === k ? colors.text : 'transparent' }}><T weight="bold" size={15} muted={tab !== k}>{t(k === 'waves' ? 'wavesTab' : 'accountsTab')}</T></Press>)}
       </View>
       <View style={{ flexDirection: dir, gap: 8, padding: 12 }}>{([[1, 'todayWord'], [7, 'thisWeekWord'], [30, 'thisMonthWord']] as [number, any][]).map(([d, l]) => chip(days === d, t(l), () => setDays(d)))}</View>
-      <ScrollView key={tab + days} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} key={tab + days} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {!data ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : (tab === 'waves' ? !data.waves.length : !data.people.length) ? <T muted style={{ textAlign: 'center', marginTop: 50 }}>{t('nothingInThisTime')}</T> : tab === 'waves' ? data.waves.map((w, i) => (
           <Animated.View key={w.id} entering={arrive(i)}>
             <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id), list: 'hand:' + handWaves(data.waves) } })} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 7 }}>

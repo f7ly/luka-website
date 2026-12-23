@@ -42,6 +42,8 @@ import { cameraReady, noteUnsaved, removeDraft, saveDraft, takeDraft, takeEdits,
 import { startUpload, uploading } from '../lib/waveUpload';
 import { postStories } from '../lib/stories';
 import { firstLayout } from '../components/StoryLayers';
+import { FilterSwipe } from '../components/FilterSwipe';
+import { goWaves } from '../lib/wavesNav';
 import { WhenPicker, whenLabel } from '../components/WhenPicker';
 import { clock, MAX_WAVE_SECONDS, short, soundsList, type Wave } from '../lib/waves';
 
@@ -111,6 +113,10 @@ export default function WavePost() {
   const [asArtist, setAsArtist] = useState(Boolean(account.asArtist && artist));
   const [picker, setPicker] = useState(false);
   const [step, setStep] = useState<'edit' | 'details'>('edit');
+  // Looked at as it will be, from the post page.
+  const [previewing, setPreviewing] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [stripOff, setStripOff] = useState(false);
   const [posting, setPosting] = useState('');
   const [sheet, setSheet] = useState<'' | 'location' | 'visibility' | 'more' | 'when' | 'people' | 'partners'>('');
   // Post later: the time it goes up (null = now).
@@ -362,7 +368,9 @@ export default function WavePost() {
       noteUnsaved(null);
       // Close the camera and the editor; back on the Waves feed.
       if (router.canDismiss()) router.dismissAll();
-      setTimeout(() => router.navigate('/waves' as any), 300);
+      // The feed itself, wherever Waves was left (its Inbox, your profile): the small picture and the wave show there.
+      goWaves('feed');
+      setTimeout(() => router.navigate('/waves' as any), 60);
     } catch (problem: any) {
       setPosting('');
       Alert.alert(problem?.message || t('somethingWrong'));
@@ -402,13 +410,14 @@ export default function WavePost() {
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <Press onPress={() => setStep('edit')} hitSlop={10} style={{ width: 44 }}><Icon name="chevron-back" size={28} flip /></Press>
           <View style={{ flex: 1 }} />
+          <Press onPress={() => { setHeld(false); setPreviewing(true); setStep('edit'); }} hitSlop={10}><T weight="bold" size={15.5}>{t('previewWord')}</T></Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 120 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 120 }}>
           {isPhoto ? (
             // Photos, like TikTok: all of them along the top (the first is the cover), + to add more.
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
               {photos.map((p, i) => (
-                <Press key={p.uri + i} onPress={() => (i === 0 ? pickCover() : undefined)} style={{ width: 84, height: 112, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
+                <Press key={p.uri + i} onPress={() => (i === 0 ? pickCover() : undefined)} style={{ width: 88, height: 88, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>
                   <Image source={{ uri: i === 0 && cover ? cover : p.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                   {i === 0 ? <View style={{ position: 'absolute', top: 4, left: 4, paddingHorizontal: 6, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.55)' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{t('coverWord')}</T></View> : null}
                   {photos.length > 1 ? (
@@ -419,7 +428,7 @@ export default function WavePost() {
                 </Press>
               ))}
               {photos.length < MAX_PHOTOS ? (
-                <Press onPress={addPhotos} style={{ width: 84, height: 112, borderRadius: 8, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+                <Press onPress={addPhotos} style={{ width: 88, height: 88, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="add" size={30} />
                 </Press>
               ) : null}
@@ -428,9 +437,9 @@ export default function WavePost() {
           <View style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ flex: 1 }}>
               <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}
-                style={{ color: colors.text, fontFamily: font.bold, fontSize: 18, paddingVertical: 6, writingDirection: 'auto' } as any} />
+                style={{ color: colors.text, fontFamily: font.bold, fontSize: 16.5, height: 46, paddingVertical: 0, borderBottomWidth: 0.5, borderBottomColor: colors.line, writingDirection: 'auto' } as any} />
               <TextInput ref={captionRef} value={caption} onChangeText={setCaption} placeholder={t('waveDescription')} placeholderTextColor={colors.faint} multiline maxLength={2200}
-                style={{ minHeight: 96, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
+                style={{ minHeight: writing ? 280 : 118, paddingTop: 12, color: colors.text, fontFamily: font.medium, fontSize: 15.5, lineHeight: 22, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
             </View>
             {isPhoto ? null : (
               <View style={{ width: 96, height: 128, borderRadius: 8, overflow: 'hidden', backgroundColor: '#111' }}>
@@ -448,14 +457,13 @@ export default function WavePost() {
           <CaptionHelp caption={caption} onChange={setCaption} />
           <View style={{ flexDirection: dir, gap: 8, marginTop: 6, marginBottom: 6 }}>
             {[['#', t('hashtags')], ['@', t('mention')]].map(([mark, label]) => (
-              <Press key={mark} onPress={() => insert(mark)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 32, borderRadius: 6, backgroundColor: colors.surface }}>
-                <T weight="bold" size={14}>{mark}</T><T weight="medium" size={13}>{label}</T>
-              </Press>
+              <Press key={mark} onPress={() => insert(mark)} accessibilityLabel={label} style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}><T weight="bold" size={17}>{mark}</T></Press>
             ))}
+            <View style={{ flex: 1 }} />
+            <Press onPress={() => { setWriting((x) => !x); captionRef.current?.focus(); }} accessibilityLabel={t('moreRoom')} style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}><Icon name={writing ? 'contract-outline' : 'expand-outline'} size={17} /></Press>
           </View>
           <View style={{ height: 0.5, backgroundColor: colors.faint, opacity: 0.5, marginVertical: 6 }} />
           {row('person-outline', t('tagPeople'), tagged.length > 1 ? t('taggedMany', { name: tagged[0].name, n: tagged.length - 1 }) : tagged[0]?.name || '', () => setSheet('people'))}
-          {row('people-outline', t('shareWithPartner'), visibility !== 'everyone' ? t('onlyForEveryone') : partners.length > 1 ? t('taggedMany', { name: partners[0].name, n: partners.length - 1 }) : partners[0]?.name || '', () => (visibility === 'everyone' ? setSheet('partners') : toast(t('onlyForEveryone'))))}
           {row('location-outline', t('location'), location, () => setSheet('location'))}
           {!location && recentPlaces.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>
@@ -467,8 +475,7 @@ export default function WavePost() {
             </ScrollView>
           ) : null}
           {row(visIcon, visLabel, '', () => setSheet('visibility'))}
-          {row('time-outline', t('postLater'), publishAt ? whenLabel(publishAt, lang) : '', () => setSheet('when'))}
-          {row('ellipsis-horizontal', t('waveMoreOptions'), '', () => setSheet('more'))}
+          {row('settings-outline', t('waveMoreOptions'), publishAt ? whenLabel(publishAt, lang) : partners.length ? partners[0].name : '', () => setSheet('more'))}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
             <Icon name="arrow-redo-outline" size={21} />
             <T weight="medium" size={15} style={{ flex: 1 }}>{t('shareTo')}</T>
@@ -479,6 +486,7 @@ export default function WavePost() {
             ))}
           </View>
 
+          {checked.found.length ? (
           <Press onPress={runCheck} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 12 }}>
             <Icon name="shield-checkmark-outline" size={21} />
             <View style={{ flex: 1, gap: 2 }}>
@@ -488,6 +496,7 @@ export default function WavePost() {
             </View>
             {checked.busy ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon name={checked.found.some((f) => f.stops) ? 'alert-circle' : checked.found.length ? 'warning' : 'checkmark-circle'} size={20} color={checked.found.some((f) => f.stops) ? '#fe2c55' : checked.found.length ? '#f5a623' : '#22b573'} />}
           </Press>
+          ) : null}
           {track ? (
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 14 }}>
               <Icon name="musical-notes-outline" size={21} />
@@ -495,13 +504,13 @@ export default function WavePost() {
             </View>
           ) : null}
         </ScrollView>
-        <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: dir, gap: 10 }}>
-          <Press onPress={keepDraft} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 8, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
-            <Icon name="document-outline" size={18} />
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 10, flexDirection: dir, gap: 8 }}>
+          <Press onPress={keepDraft} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+            <Icon name="file-tray-outline" size={19} />
             <T weight="bold" size={16}>{t('drafts')}</T>
           </Press>
-          <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1.3, height: 50, borderRadius: 8, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
-            {posting ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up" size={18} color="#fff" />}
+          <Press onPress={post} disabled={Boolean(posting)} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+            {posting ? <ActivityIndicator color="#fff" /> : <Icon name="arrow-up-circle" size={20} color="#fff" />}
             <T weight="bold" size={16} numberOfLines={1} style={{ color: '#fff' }}>{posting || (publishAt ? t('scheduleWord') : t('post'))}</T>
           </Press>
         </View>
@@ -526,6 +535,8 @@ export default function WavePost() {
           <VisibilityChoices value={visibility} onPick={(v) => { setVisibility(v); setSheet(''); }} />
         </Sheet>
         <Sheet open={sheet === 'more'} onClose={() => setSheet('')} title={t('waveMoreOptions')}>
+          {row('people-outline', t('shareWithPartner'), visibility !== 'everyone' ? t('onlyForEveryone') : partners.length > 1 ? t('taggedMany', { name: partners[0].name, n: partners.length - 1 }) : partners[0]?.name || '', () => (visibility === 'everyone' ? setSheet('partners') : toast(t('onlyForEveryone'))))}
+          {row('time-outline', t('postLater'), publishAt ? whenLabel(publishAt, lang) : '', () => setSheet('when'))}
           {[[t('allowComments'), comments, setComments], [t('waveDownloads'), downloads, setDownloads], [t('aiGenerated'), ai, setAi]].map(([label, on, set]: any) => (
             <View key={label} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 }}>
               <T weight="medium" size={15} style={{ flex: 1 }}>{label}</T>
@@ -551,9 +562,8 @@ export default function WavePost() {
   }
 
   const tool = (icon: any, label: string, onPress: () => void, on = false, node?: React.ReactNode) => (
-    <Press key={label} onPress={onPress} hitSlop={4} style={{ alignItems: 'center', gap: 3 }}>
-      {node || <Icon name={icon} size={26} color={on ? '#fe2c55' : '#fff'} />}
-      <T size={10} weight="medium" style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{label}</T>
+    <Press key={label} onPress={onPress} hitSlop={7} accessibilityLabel={label} style={{ width: 40, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+      {node || <Icon name={icon} size={27} color={on ? '#fe2c55' : '#fff'} />}
     </Press>
   );
   const togglePanel = (p: typeof panel) => setPanel((x) => (x === p ? '' : p));
@@ -563,28 +573,32 @@ export default function WavePost() {
     </Press>
   );
   const EMOJI = ['😂', '🔥', '❤️', '😍', '😎', '🥹', '👏', '💯', '✨', '🎶', '🎧', '🚗', '🌙', '⭐', '😭', '🙏', '👀', '💔', '🤍', '🇸🇦'];
-  const fit = fitFor(shape.width, shape.height, screen.width, screen.height);
+  // The picture stands on a card with round corners; the buttons are on the black under it.
+  const cardTop = insets.top; const cardH = screen.height - cardTop - insets.bottom - 74;
+  const bare = dragging || trimming || previewing;
+  const fit = fitFor(shape.width, shape.height, screen.width, cardH);
   const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <View style={{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0c0c0d' }}>
       {video
         ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
         : photos.length > 1 ? (
           // Several photos: swipe through them, like TikTok's editor.
-          <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: screen.height }}
+          <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}
             onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screen.width))}>
-            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: screen.height, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, screen.height)} /></MovingPhoto></View></Pressable>)}
+            {photos.map((p, i) => <Pressable key={p.uri + i} onPress={() => (panel ? setPanel('') : setHeld((h) => !h))}><View style={{ width: screen.width, height: cardH, overflow: 'hidden' }}><MovingPhoto motion={edits.motion} on={playingNow && i === slide} show={i === slide} seconds={6}><Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} contentFit={fitFor(p.width, p.height, screen.width, cardH)} /></MovingPhoto></View></Pressable>)}
           </ScrollView>
         ) : <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}><MovingPhoto key={edits.motion || ''} motion={edits.motion} on={playingNow} seconds={6}><Image source={{ uri: photos[0].uri }} transition={250} style={{ width: '100%', height: '100%' }} contentFit={fit} /></MovingPhoto></View>}
-      <FilterTint filter={edits.filter} />
+      <FilterSwipe filter={edits.filter} width={screen.width} off={photos.length > 1 || Boolean(panel) || talking || previewing} onTap={() => setHeld((h) => !h)} onPick={(k) => setEdits((e) => ({ ...e, filter: k || undefined }))} />
       {edits.voice && !talking ? <WaveVoice key={edits.voice.uri} voice={edits.voice} on={playingNow} at={video ? at / (edits.speed || 1) : undefined} /> : null}
       {panel && !talking ? <Pressable onPress={() => setPanel('')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-        : photos.length > 1 ? null : <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
+        : previewing ? <Pressable onPress={() => setHeld((h) => !h)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
       {held ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={72} color="rgba(255,255,255,0.8)" /></View> : null}
       {/* Words and emoji: drag, pinch and turn them; a tap changes the words, the bin takes them off. */}
       {overlays.map((o, i) => (editing?.index === i || (following && !dragging && !showsAt(o, at)) ? null : (
-        <Placed key={i} x={o.x} y={o.y} w={screen.width} h={screen.height} scale={o.size / 30} rotate={o.rotate}
-          move={{ top: 0, onDrag: setDragging, off: Boolean(panel) || trimming,
+        <Placed key={i} x={o.x} y={o.y} w={screen.width} h={cardH} scale={o.size / 30} rotate={o.rotate}
+          move={{ top: cardTop, onDrag: setDragging, off: Boolean(panel) || trimming || previewing,
             onOver: (on) => { setOver(on); if (on && Platform.OS === 'ios') require('expo-haptics').selectionAsync().catch(() => {}); },
             onMove: (p) => setOverlays((l) => l.map((v, j) => (j === i ? { ...v, x: p.x, y: p.y, size: Math.round(p.scale * 30), rotate: p.rotate } : v))),
             onTap: () => { if (video) setWordsMenu(i); else if (o.style !== 'emoji') setEditing({ index: i, o }); },
@@ -593,30 +607,32 @@ export default function WavePost() {
         </Placed>
       )))}
       {poll ? (
-        <Placed x={poll.x} y={poll.y} w={screen.width} h={screen.height} scale={1} move={{ top: 0, min: 1, max: 1, onDrag: setDragging, off: Boolean(panel) || trimming, onOver: setOver,
+        <Placed x={poll.x} y={poll.y} w={screen.width} h={cardH} scale={1} move={{ top: cardTop, min: 1, max: 1, onDrag: setDragging, off: Boolean(panel) || trimming || previewing, onOver: setOver,
           onMove: (p) => setPoll((v) => (v ? { ...v, x: p.x, y: p.y } : v)), onTap: () => setPolling(true), onDrop: () => setPoll(null) }}>
           <PollCard poll={poll} width={Math.min(260, screen.width * 0.66)} />
         </Placed>
       ) : null}
       {replyTo && !dragging ? (
         <>
-          <View pointerEvents="none"><ReplyCard reply={{ ...replyTo, waveId: 0 }} top={insets.top + 62} /></View>
-          <Pressable onPress={() => setReplyTo(null)} hitSlop={10} style={{ position: 'absolute', top: insets.top + 54, left: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></Pressable>
+          <View pointerEvents="none"><ReplyCard reply={{ ...replyTo, waveId: 0 }} top={62} /></View>
+          <Pressable onPress={() => setReplyTo(null)} hitSlop={10} style={{ position: 'absolute', top: 54, left: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></Pressable>
         </>
       ) : null}
-      {dragging ? <StoryBin over={over} w={screen.width} h={screen.height} /> : null}
-      {dragging || trimming ? null : <>
+      {dragging ? <StoryBin over={over} w={screen.width} h={cardH} /> : null}
+      </View>
+      {previewing ? <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => { setPreviewing(false); setStep('details'); }} label={t('back')} /></View> : null}
+      {bare ? null : <>
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassIcon icon="close" onPress={leave} label={t('cancel')} />
         <Press onPress={() => setPicker(true)} scaleTo={0.95} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '62%', paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)' }}>
           <Icon name="musical-notes" size={15} color="#fff" />
           <T weight="bold" size={14} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{track ? `${track.title} · ${catalog.artistOf(track).name}` : t('addSound')}</T>
-          {track ? <Pressable onPress={() => setTrack(null)} hitSlop={8}><Icon name="close-circle" size={16} color="#fff" /></Pressable> : null}
+          {track ? <><View style={{ width: 1, height: 15, marginLeft: 5, backgroundColor: 'rgba(255,255,255,0.35)' }} /><Pressable onPress={() => setTrack(null)} hitSlop={10} accessibilityLabel={t('removeWord')} style={{ paddingLeft: 5 }}><Icon name="close" size={16} color="#fff" /></Pressable></> : null}
         </Press>
         <View style={{ width: 44 }} />
       </View>
       {/* Tools down the side, like TikTok */}
-      <ScrollView showsVerticalScrollIndicator={false} style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, maxHeight: screen.height - insets.top - insets.bottom - (isPhoto ? 210 : 150) }} contentContainerStyle={{ gap: 16, alignItems: 'center', paddingBottom: 10 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ position: 'absolute', top: insets.top + 62, right: 4, width: 60, maxHeight: screen.height - insets.top - insets.bottom - (isPhoto ? 210 : 150) }} contentContainerStyle={{ gap: 15, alignItems: 'center', paddingBottom: 10 }}>
         {tool('musical-notes-outline', t('soundTool'), () => setPicker(true))}
         {track ? tool('cut-outline', t('soundPart'), () => togglePanel('sound'), panel === 'sound' || start > 0) : null}
         {tool('', t('text'), () => setEditing({ index: -1, o: { ...NEW_WORDS } }), false, <T weight="bold" size={24} style={{ color: '#fff' }}>Aa</T>)}
@@ -681,7 +697,7 @@ export default function WavePost() {
         </View>
       ) : null}
 
-      <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
+      <View style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 10, flexDirection: 'row', gap: 8 }}>
         {/* Straight to your story, as it is here; the draft is in the way out. */}
         <Press onPress={toStory} disabled={Boolean(posting)} scaleTo={0.96} accessibilityLabel={t('yourStory')} style={{ flex: 1, height: 50, borderRadius: 25, backgroundColor: '#fff', flexDirection: dir, gap: 8, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: '#25c8d8', alignItems: 'center', justifyContent: 'center' }}><Avatar name={(asArtist && artist ? artist.name : account.listener?.name) || ''} uri={(asArtist && artist ? artist.avatar : account.listener?.avatar) || undefined} size={27} /></View>
@@ -692,7 +708,7 @@ export default function WavePost() {
         </Press>
       </View>
       {isPhoto && !panel ? (
-        <PhotoStrip photos={photos.map((p) => p.uri)} current={slide} bottom={insets.bottom + 76} canAdd={photos.length < MAX_PHOTOS} onAdd={addPhotos}
+        <PhotoStrip away={stripOff} onAway={setStripOff} photos={photos.map((p) => p.uri)} current={slide} bottom={insets.bottom + 68} canAdd={photos.length < MAX_PHOTOS} onAdd={addPhotos}
           onGo={goPhoto} onDragging={() => {}}
           onMove={(from, to) => { setMedia((m) => { const a = [...m]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; }); setTimeout(() => goPhoto(to), 50); }}
           onDelete={(i) => { setMedia((m) => m.filter((_, j) => j !== i)); const to = Math.max(0, Math.min(slide, photos.length - 2)); setTimeout(() => goPhoto(to), 50); }} />

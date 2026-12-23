@@ -75,7 +75,7 @@ export default function ChatInfo() {
           </View>
         ) : null}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 50 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 50 }}>
         {finding ? null : (
           <View style={{ alignItems: 'center', gap: 6, paddingBottom: 22 }}>
             {group ? <GroupFace faces={(g?.group.people || []).filter((x) => x.id !== Number(listener?.id))} size={88} /> : <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={92} />}

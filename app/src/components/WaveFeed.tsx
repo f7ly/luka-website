@@ -20,6 +20,7 @@ import { API_BASE, api, lastMade } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
+import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
 import { arrive, leave } from '../lib/motion';
@@ -541,7 +542,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
   const sound = useAudioPlayer(track?.audioUrl ? { uri: localSong(track.audioUrl) || track.audioUrl } : null);
-  const player = useVideoPlayer(waveSource(wave.video) as any, (p) => {
+  const player = useVideoPlayer((isPosted(wave.video) ? { uri: posted(wave.video) } : waveSource(wave.video)) as any, (p) => {
     p.loop = true;
     // Starts as soon as the first frames arrive (short videos: a fast start matters more than a
     // big buffer); the thin line at the bottom shows if it has to wait later.
@@ -628,7 +629,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {wave.poster ? <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
+      {wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={Number(time?.currentTime) || 0} bottom={saidBottom} /> : null}

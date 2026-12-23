@@ -297,7 +297,7 @@ export default function Chat() {
         <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => router.push({ pathname: '/chat-info', params: { id: String(other) } })} label={t('moreOptions')} />
       </View>
 
-      <ScrollView ref={scroll} onContentSizeChange={() => { if (!foundAt && near.current) scroll.current?.scrollToEnd({ animated: settled.current }); }} onLayout={() => { setTimeout(() => { settled.current = true; }, 900); }} scrollEventThrottle={64}
+      <ScrollView showsVerticalScrollIndicator={false} ref={scroll} onContentSizeChange={() => { if (!foundAt && near.current) scroll.current?.scrollToEnd({ animated: settled.current }); }} onLayout={() => { setTimeout(() => { settled.current = true; }, 900); }} scrollEventThrottle={64}
         onScroll={(e) => { const { contentOffset: o, contentSize: c, layoutMeasurement: l } = e.nativeEvent; const close = o.y + l.height > c.height - 160; near.current = close; setAway(!close && c.height > l.height * 1.5); }} contentContainerStyle={{ padding: 16, gap: 8, flexGrow: 1 }}>
         {loaded && !convo.messages.length && !shut ? (
           <View style={{ gap: 8, marginTop: 6 }}>

@@ -359,7 +359,7 @@ export default function WaveSettings() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {header(titles[page])}
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 60 }}>{body}</ScrollView>
         <MenuSheet open={isPublic} onClose={() => setPublic(false)} title={t('privateOffAsk')} items={[{ icon: 'lock-open-outline', label: t('makePublic'), onPress: () => save({ private: false }) }]} />
         <MenuSheet open={ask} onClose={() => setAsk(false)} title={t('refreshFeedHint')} items={[{ icon: 'refresh-outline', label: t('refreshFeed'), danger: true, onPress: () => { api('/api/app/w/settings', { method: 'PATCH', body: { feed_reset: true }, token: account.token }).then(() => { forgetTaste(); toast(t('refreshFeedDone')); }).catch(() => toast(t('somethingWrong'))); } }]} />
       </View>
@@ -374,7 +374,7 @@ export default function WaveSettings() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {header(t('privacyTitle'), true)}
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {group(t('activity'), <>
           {row('albums', t('managePosts'), () => open('manage'))}
           {row('stats-chart', t('wavesInsights'), () => router.push('/wave-insights'))}

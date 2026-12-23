@@ -87,7 +87,7 @@ export default function WaveEdit() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('editPost')}</T>
         <View style={{ width: 60 }} />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 110 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 110 }}>
         <View style={{ flexDirection: dir, gap: 12 }}>
           <View style={{ flex: 1 }}>
             <TextInput value={title} onChangeText={setTitle} placeholder={t('waveTitle')} placeholderTextColor={colors.faint} maxLength={90}

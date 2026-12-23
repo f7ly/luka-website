@@ -35,7 +35,7 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
         </View>
         <TextInput value={q} onChangeText={setQ} autoFocus placeholder={t('searchSongs')} placeholderTextColor={colors.faint}
           style={{ height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4, paddingBottom: insets.bottom + 40 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4, paddingBottom: insets.bottom + 40 }}>
           {found.map((x) => (
             <Press key={x.id} onPress={() => onPick(x.id)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
               <Cover uri={x.cover} size={46} radius={6} />
@@ -100,7 +100,7 @@ export function ForwardSheet({ message, group, onClose }: { message: Msg | null;
           <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('forwardTo')}</T>
           <View style={{ width: 60 }} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}>
           <SendToPeople chosen={to} onToggle={(p) => setTo((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : l.length < 10 ? [...l, p.id] : l))} />
         </ScrollView>
         <Press onPress={send} disabled={!to.length || busy} style={{ marginHorizontal: 16, height: 48, borderRadius: 24, backgroundColor: to.length ? colors.text : colors.raised, alignItems: 'center', justifyContent: 'center' }}>

@@ -72,7 +72,7 @@ function OneWave({ id }: { id: number }) {
   const fans = d.reached ? Math.round((d.followers / d.reached) * 100) : 0;
   const hold = d.hold || [];
   return (
-    <ScrollView contentContainerStyle={{ gap: 12, paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 8, paddingBottom: insets.bottom + 40 }}>
       <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(w.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16 }}>
         <Image source={{ uri: w.poster || w.video }} style={{ width: 66, height: 88, borderRadius: 8, backgroundColor: colors.raised }} contentFit="cover" />
         <View style={{ flex: 1, gap: 8 }}>
@@ -149,7 +149,7 @@ function Overview() {
   const days = fillDays(d?.days || [], range);
   const hours = Array.from({ length: 24 }, (_, h) => Number(d?.hours?.find((x) => x.hour === h)?.views || 0));
   return (
-    <ScrollView contentContainerStyle={{ gap: 12, paddingTop: 4, paddingBottom: insets.bottom + 40 }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 4, paddingBottom: insets.bottom + 40 }}>
       <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 14 }}>
         {[7, 28, 60].map((n) => (
           <Press key={n} onPress={() => setRange(n)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: range === n ? colors.text : colors.raised }}><T weight="bold" size={13} style={{ color: range === n ? colors.bg : colors.text }}>{t('lastDays', { d: n })}</T></Press>

@@ -457,7 +457,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           </View>
         ) : null}
         <GestureDetector gesture={Gesture.Simultaneous(pullList, listGesture)}>
-        <Animated.ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
+        <Animated.ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false} onScroll={onList} onMomentumScrollEnd={nearEnd} onScrollEndDrag={nearEnd} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: barH + kb + 20 }}>
           {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
@@ -482,7 +482,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         </GestureDetector>
         <Animated.View onLayout={(e) => setBarH(e.nativeEvent.layout.height)} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopWidth: 0.5, borderTopColor: colors.line, paddingBottom: kb ? 8 : insets.bottom + 8 }, rides]}>
           {people.length ? (
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }}>
               {people.map((p) => (
                 <Press key={p.id} onPress={() => mention(p.username)} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
                   <Avatar name={p.name} uri={p.avatar || undefined} size={34} />
@@ -542,7 +542,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
             </View>
           ) : null}
           {panel ? (
-            <ScrollView style={{ maxHeight: 260, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 260, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
               {recent.length ? <T muted weight="bold" size={12} style={{ marginBottom: 6 }}>{t('recentlyUsed')}</T> : null}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {recent.map((st) => (

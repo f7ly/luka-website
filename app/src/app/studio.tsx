@@ -390,7 +390,7 @@ export default function StudioPage() {
         ) : null}
       </View>
 
-      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
         {body()}
       </ScrollView>
 

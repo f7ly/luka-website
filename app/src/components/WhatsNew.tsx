@@ -38,7 +38,7 @@ export function WhatsNew() {
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 22 }}>
         <View style={{ borderRadius: 22, backgroundColor: colors.raised, padding: 22, gap: 16, maxHeight: '80%' }}>
           <T weight="bold" size={22}>{t('whatsNew')}</T>
-          <ScrollView contentContainerStyle={{ gap: 14 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
             {ITEMS.map((item) => (
               <View key={item.en} style={{ flexDirection: lang === 'ar' ? 'row-reverse' : 'row', alignItems: 'center', gap: 12 }}>
                 <Icon name={item.icon as any} size={22} />

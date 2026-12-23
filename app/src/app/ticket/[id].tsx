@@ -147,7 +147,7 @@ export default function TicketPage() {
         </View>
       </View>
 
-      <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} contentContainerStyle={{ padding: 18, gap: 18, paddingBottom: 30 }}>
+      <ScrollView showsVerticalScrollIndicator={false} ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} contentContainerStyle={{ padding: 18, gap: 18, paddingBottom: 30 }}>
         {!ticket && !error ? <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} /> : null}
         {error && !ticket ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{error}</T> : null}
         {ticket?.messages.map((m, i) => {

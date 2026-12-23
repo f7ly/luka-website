@@ -41,7 +41,7 @@ export default function WaveCollection() {
         </View>
         {c?.mine || c?.public ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setMenu('menu')} label={t('moreOptions')} /> : <View style={{ width: 44 }} />}
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {data?.waves.length ? <WaveTiles waves={data.waves} list="" width={width} /> : data || gone ? <T muted style={{ textAlign: 'center', marginTop: 60, paddingHorizontal: 40 }}>{t('emptyCollection')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />}
       </ScrollView>
       <MenuSheet open={menu === 'menu'} onClose={() => setMenu('')} title={c?.name} items={[

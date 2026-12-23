@@ -294,7 +294,7 @@ export function StickerForm({ kind, start, k, face, onDone, onCancel }: {
         <Press onPress={onCancel} hitSlop={10}><T size={16} style={{ color: '#fff' }}>{t('cancel')}</T></Press>
         <Press onPress={done} hitSlop={10}><T weight="bold" size={17} style={{ color: '#fff' }}>{t('done')}</T></Press>
       </View>
-      <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24, gap: 14 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24, gap: 14 }}>
         {kind === 'poll' ? (
           <View style={card}>
             <TextInput autoFocus value={question} onChangeText={setQuestion} placeholder={t('askAQuestion')} placeholderTextColor="#b9b9b9" maxLength={120} multiline

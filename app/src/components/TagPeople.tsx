@@ -45,7 +45,7 @@ export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How man
           ))}
         </View>
       ) : null}
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ height: height * 0.36 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: height * 0.36 }}>
         {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : list.length ? list.map((p) => (
           <Press key={p.id + '-' + (p.artistId || 0)} onPress={() => flip(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={42} />
@@ -87,7 +87,7 @@ export function TaggedSheet({ wave, open, onClose }: { wave: Wave; open: boolean
   };
   return (
     <Sheet open={open} onClose={onClose} title={t('inThisWave')}>
-      <ScrollView style={{ maxHeight: 360 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
         {people.map((p) => (
           <Press key={p.id} onPress={() => { onClose(); router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } }); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={46} />

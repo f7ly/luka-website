@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ReactNode, useState } from 'react';
 import { View } from 'react-native';
+import { dropPosted, isPosted, posted } from '../lib/justPosted';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 export type Edits = { filter?: string; speed?: number; trimStart?: number; trimEnd?: number; /** How photos move while they show. */ motion?: 'zoom' | 'out' | 'drift'; /** A voice recorded over it: `uri` while it's being made, `url` once posted. */ voice?: { uri?: string; url?: string; path?: string; from: number; seconds: number; volume: number } };
@@ -19,11 +20,11 @@ export function fitFor(width: number, height: number, screenW: number, screenH: 
 /** A wave's photo: whole, in its own shape, on plain black.
  *  One nearly as tall as the screen stands on the bar under it, no gap there (what's left goes behind the clock). */
 export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: number; height: number; /** Height over width, when known. */ ratio?: number }) {
-  const [r, setR] = useState(ratio || 0);
+  const [r, setR] = useState(ratio || 0); const [, again] = useState(0);
   const tall = r > 0 && r * width >= height * 0.8;
   return (
     <View style={{ width, height, overflow: 'hidden', backgroundColor: '#000' }}>
-      <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'bottom' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
+      <Image source={{ uri: posted(uri) }} onError={() => { if (isPosted(uri)) { dropPosted(uri); again((n) => n + 1); } }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'bottom' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
         onLoad={(e) => { const s = e.source; if (s?.width && s?.height) setR(s.height / s.width); }} />
     </View>
   );

@@ -30,7 +30,7 @@ export default function Wrapped() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 18 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, paddingHorizontal: 18, gap: 18 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
           {data ? <GlassText label={t('shareYear')} onPress={share} /> : null}

@@ -64,7 +64,7 @@ export function PlaylistMaker({ open, waves, start, onClose, onSave }: { open: b
         <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('playlistNameWaves')} placeholderTextColor={colors.faint}
           style={{ marginHorizontal: 16, height: 48, borderRadius: 10, backgroundColor: colors.raised, paddingHorizontal: 14, color: colors.text, fontFamily: font.bold, fontSize: 16, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
         <T muted size={13} style={{ paddingHorizontal: 16, paddingVertical: 12, textAlign: rtl ? 'right' : 'left' }}>{t('pickInOrder')}</T>
-        <ScrollView contentContainerStyle={{ flexDirection: dir, flexWrap: 'wrap', gap: 2, paddingBottom: insets.bottom + 30 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexDirection: dir, flexWrap: 'wrap', gap: 2, paddingBottom: insets.bottom + 30 }}>
           {waves.map((x) => {
             const at = picked.indexOf(x.id);
             return (

@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { API_BASE, api } from './api';
 import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
+import { keepPosted } from './justPosted';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
@@ -169,7 +170,11 @@ async function run(input: Input) {
     } });
     removeDraft(id).catch(() => {});
     last = null; keepLast();
-    cleanCopies();
+    // It plays from the phone's own copies (they go the next time the app opens): nothing black while it's fetched back.
+    const w = r.wave;
+    if (w.kind === 'photo') (w.photos?.length ? w.photos : [w.video]).forEach((u, i) => keepPosted(u, (i ? input.extra[i - 1] : input.main)?.uri));
+    else keepPosted(w.video, parts ? null : input.main.uri);
+    keepPosted(w.poster, input.poster?.uri);
     // Up: it plays for you straight away. It's checked behind the scenes (its pictures and words, then its
     // sound); once it passes it's out for everyone, and the card offers to share it.
     const mine = () => !job || job.id === id || job.state !== 'up';
@@ -209,7 +214,8 @@ export async function wakeUpload(token: string | null) {
   if (woke || !token || Platform.OS === 'web') return; woke = true;
   try {
     const kept = JSON.parse((await require('./storage').default.getItem(LAST)) || 'null');
-    if (!kept?.main?.uri || job || last || Date.now() - kept.at > 7 * 864e5) return;
+    if (!kept?.main?.uri) { cleanCopies(); return; }
+    if (job || last || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const at = (f: File) => ({ ...f, uri: here(f.uri || '') });
     const input: Input = { ...kept, token, main: at(kept.main), extra: (kept.extra || []).map(at), poster: kept.poster?.uri ? at(kept.poster) : null };
     for (const f of [input.main, ...input.extra]) if (!(await FS.getInfoAsync(f.uri)).exists) { require('./storage').default.removeItem(LAST); return; }

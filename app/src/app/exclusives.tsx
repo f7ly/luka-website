@@ -48,7 +48,7 @@ export default function Exclusives() {
   const catalog = useCatalog();
   const ordered = id ? [...catalog.videos].sort((a, b) => (String(a.id) === id ? -1 : String(b.id) === id ? 1 : 0)) : catalog.videos;
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }}>
+    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }}>
       <ListHeader title={t('exclusives')} subtitle={t('tracks', { n: ordered.length })} list={[]} art={<View />} />
       <View style={{ paddingHorizontal: 16 }}>
         {ordered.length ? ordered.map((video, i) => <Clip key={video.id} video={video} focused={i === 0} />) : <T muted style={{ textAlign: 'center', padding: 24 }}>{t('nothingYet')}</T>}

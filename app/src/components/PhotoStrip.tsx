@@ -11,11 +11,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../lib/settings';
 import { Icon, Press, T } from './ui';
 
-const W = 40; const H = 52; const GAP = 6; const PAD = 16;
+const W = 42; const H = 42; const GAP = 6; const PAD = 16;
 
-export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, canAdd, bottom, onDragging }: {
+export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, canAdd, bottom, onDragging, away = false, onAway }: {
   photos: string[]; current: number; onGo: (i: number) => void; onMove: (from: number, to: number) => void; onDelete: (i: number) => void;
-  onAdd: () => void; canAdd: boolean; bottom: number; onDragging: (on: boolean) => void;
+  onAdd: () => void; canAdd: boolean; bottom: number; /** Folded away, to see the whole picture. */ away?: boolean; onAway?: (away: boolean) => void; onDragging: (on: boolean) => void;
 }) {
   const { t } = useSettings();
   const insets = useSafeAreaInsets();
@@ -48,20 +48,23 @@ export function PhotoStrip({ photos, current, onGo, onMove, onDelete, onAdd, can
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center' }}>
+        {onAway ? <Press onPress={() => onAway(!away)} hitSlop={12} accessibilityLabel={t(away ? 'photos' : 'closeWord')} style={{ width: 44, height: 22, alignItems: 'center', justifyContent: 'center' }}><Icon name={away ? 'chevron-up' : 'chevron-down'} size={17} color="#fff" /></Press> : null}
+        {away ? null : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={held === null} contentContainerStyle={{ gap: GAP, paddingHorizontal: PAD, alignItems: 'center' }}>
           {photos.map((uri, i) => (
             <GestureDetector key={uri + i} gesture={gestureFor(i)}>
-              <View style={{ width: W, height: H, borderRadius: 6, overflow: 'hidden', borderWidth: 2, borderColor: i === current ? '#fff' : 'transparent', opacity: held === i ? 0.25 : i === current ? 1 : 0.75 }}>
+              <View style={{ width: W, height: H, borderRadius: 9, overflow: 'hidden', borderWidth: 2, borderColor: i === current ? '#fff' : 'transparent', opacity: held === i ? 0.25 : i === current ? 1 : 0.75 }}>
                 <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
               </View>
             </GestureDetector>
           ))}
           {canAdd ? (
-            <Press onPress={onAdd} style={{ width: W, height: H, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+            <Press onPress={onAdd} style={{ width: W, height: H, borderRadius: 9, backgroundColor: 'rgba(80,80,84,0.85)', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="add" size={24} color="#fff" />
             </Press>
           ) : null}
         </ScrollView>
+        )}
       </View>
       {held !== null ? (
         <>

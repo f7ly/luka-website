@@ -90,7 +90,7 @@ export default function WaveDetail() {
         ) : null}
         <Press onPress={() => router.push('/wave-search')} hitSlop={8}><Icon name="search" size={24} /></Press>
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
         <View style={{ width, height: mediaH, backgroundColor: '#000', overflow: 'hidden' }}>
           {wave.kind === 'photo' ? (
             <WavePhoto wave={wave} track={track} active={focused} paused={held} fit="contain" barBottom={2} width={width} height={mediaH} counterTop={10} onTap={() => setHeld((h) => !h)} />

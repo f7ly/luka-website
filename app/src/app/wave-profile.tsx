@@ -191,6 +191,9 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
   const barH = top + 42;
   useAnimatedReaction(() => pulled.value > tabsAt.value - barH, (on, was) => { if (on !== was) runOnJS(setStuck)(on); }, [barH]);
   const pinnedBar = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [tabsAt.value - barH - 40, tabsAt.value - barH], [0, 1], Extrapolation.CLAMP) }));
+  // Moved up: the buttons and the clock stand on a plain bar, never on the name or the picture; the name comes into it.
+  const topBar = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [6, 34], [0, 1], Extrapolation.CLAMP) }));
+  const topName = useAnimatedStyle(() => ({ opacity: interpolate(pulled.value, [64, 96], [0, 1], Extrapolation.CLAMP), transform: [{ translateY: interpolate(pulled.value, [64, 96], [8, 0], Extrapolation.CLAMP) }] }));
   // A swipe sideways over the waves goes to the next tab.
   const step = (left: boolean) => { const i = tabs.findIndex(([k]) => k === tab); const to = tabs[i + ((left !== rtl) ? 1 : -1)]; if (to) setTab(to[0]); };
   const sideways = Gesture.Pan().activeOffsetX([-30, 30]).failOffsetY([-14, 14]).hitSlop({ left: -34 }).onEnd((e) => { if (Math.abs(e.translationX) > 50 || Math.abs(e.velocityX) > 600) runOnJS(step)(e.translationX < 0); });
@@ -227,7 +230,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
           <LinearGradient colors={['rgba(0,0,0,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 131 }} />
         </Animated.View>
       ) : null}
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+      <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
         <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, video: data.backgroundVideo || undefined, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
@@ -370,8 +373,11 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         </View>
         </GestureDetector>
       </Animated.ScrollView>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: barH + 2, paddingTop: top, backgroundColor: colors.bg }, topBar]}>
+        <Animated.View style={[{ height: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: data?.mine ? 140 : 104 }, topName]}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></Animated.View>
+      </Animated.View>
       <Animated.View pointerEvents={stuck ? 'auto' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg, paddingTop: top }, pinnedBar]}>
-        <View style={{ height: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 110 }}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></View>
+        <View style={{ height: 42, alignItems: 'center', justifyContent: 'center', paddingBottom: 4, paddingHorizontal: data?.mine ? 140 : 104 }}><T weight="bold" size={16} numberOfLines={1}>{a?.name}</T></View>
         {tabRow}
       </Animated.View>
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}

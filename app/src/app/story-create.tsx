@@ -221,7 +221,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
         <View style={{ width: 30 }} />
       </View>
       {perm?.granted ? (
-        <FlatList data={assets} keyExtractor={(a) => a.id} numColumns={3} ListHeaderComponent={head} columnWrapperStyle={{ gap: 2, flexDirection: dir }}
+        <FlatList showsVerticalScrollIndicator={false} data={assets} keyExtractor={(a) => a.id} numColumns={3} ListHeaderComponent={head} columnWrapperStyle={{ gap: 2, flexDirection: dir }}
           contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + (selecting ? 90 : 20) }} onEndReached={() => { if (more) load(false); }} onEndReachedThreshold={0.6}
           extraData={[chosen, selecting, opening, heavy]}
           renderItem={({ item }) => {
@@ -241,7 +241,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
             );
           }} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingTop: 8 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8 }}>
           {head}
           <View style={{ alignItems: 'center', paddingHorizontal: 30, paddingTop: 30, gap: 14 }}>
             <Icon name="images-outline" size={44} color="#fff" />
@@ -268,7 +268,7 @@ function StoryPicker({ onPick, onDraft }: { onPick: (p: Picked[]) => void; onDra
         <Pressable onPress={() => setAlbumsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} />
         <View style={{ maxHeight: '70%', backgroundColor: '#1c1c1e', borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: insets.bottom + 10 }}>
           <T weight="bold" size={16} style={{ color: '#fff', textAlign: 'center', paddingVertical: 14 }}>{t('albumsWord')}</T>
-          <ScrollView>
+          <ScrollView showsVerticalScrollIndicator={false}>
             {[null, ...albums].map((a) => (
               <Pressable key={a?.id || 'recents'} onPress={() => { setAlbum(a); setAlbumsOpen(false); }} style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flex: 1, textAlign: rtl ? 'right' : 'left' }}>{a ? a.title : t('recentsWord')}</T>

@@ -50,7 +50,7 @@ export default function WaveScheduled() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('scheduledWaves')}</T>
         <View style={{ width: 44 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40 }}>
         {!list ? <ActivityIndicator style={{ marginTop: 30 }} /> : !list.length ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('noScheduled')}</T> : list.map((w) => (
           <View key={w.id} style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ width: 72, height: 96, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>

@@ -59,7 +59,7 @@ export function BirthdayGate() {
           ))}
         </View>
         <View style={{ flex: 1, borderRadius: 16, backgroundColor: colors.raised, overflow: 'hidden' }}>
-          <ScrollView contentContainerStyle={{ paddingVertical: 6 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 6 }}>
             {years.map((y) => (
               <Press key={y} onPress={() => setYear(y)} accessibilityState={{ selected: year === y }} scaleTo={0.98}
                 style={{ height: 44, marginHorizontal: 6, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: year === y ? colors.text : 'transparent' }}>

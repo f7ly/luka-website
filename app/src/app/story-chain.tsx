@@ -34,7 +34,7 @@ export default function StoryChain() {
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
       </View>
       {!d ? (gone ? <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('chainGone')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 60 }} />) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 110, gap: 20 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 110, gap: 20 }}>
           <Animated.View entering={part(0)} style={{ alignItems: 'center', gap: 8, paddingVertical: 10 }}>
             <Icon name="camera" size={34} />
             <T weight="bold" size={24} style={{ textAlign: 'center' }}>{d.chain.prompt}</T>

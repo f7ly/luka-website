@@ -44,7 +44,7 @@ export default function Top() {
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 6 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120, paddingHorizontal: 16, gap: 6 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, marginBottom: 12 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         </View>

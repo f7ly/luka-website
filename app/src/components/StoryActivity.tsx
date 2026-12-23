@@ -370,7 +370,7 @@ function Numbers({ n, bottom, lang, dir, align }: { n: StoryNumbers; bottom: num
   const hours = n.hours.length ? Array.from({ length: Math.min(24, Math.max(6, Math.round((Date.parse(n.hours[n.hours.length - 1].at) - from) / 36e5) + 1)) }, (_, i) => ({ at: from + i * 36e5, n: by.get(from + i * 36e5) || 0 })) : [];
   const clock = (at: number) => new Date(at).toLocaleTimeString(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { hour: 'numeric' });
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottom }}>
       {part(t('reachedWord'), n.views, (
         <View style={{ gap: 8, paddingTop: 14 }}>
           <View style={{ height: 10, borderRadius: 5, overflow: 'hidden', flexDirection: dir, backgroundColor: 'rgba(255,255,255,0.22)' }}><View style={{ width: `${share}%`, backgroundColor: '#fff' }} /></View>

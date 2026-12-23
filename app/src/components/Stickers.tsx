@@ -42,7 +42,7 @@ export function StickerSheet({ open, onClose, onPick }: { open: boolean; onClose
   const cell = { width: '22.75%' as const, aspectRatio: 1, borderRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const };
   return (
     <Sheet open={open} onClose={onClose} title={t('stickersWord')}>
-      <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: '3%' as any, rowGap: 10, paddingVertical: 6 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 340 }} contentContainerStyle={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: '3%' as any, rowGap: 10, paddingVertical: 6 }}>
         <Press onPress={add} disabled={busy} accessibilityLabel={t('addSticker')} style={[cell, { backgroundColor: colors.raised }]}>{busy ? <ActivityIndicator color={colors.muted} /> : <Icon name="add" size={28} />}</Press>
         {[...(list || [])].sort((a, b) => at(a) - at(b)).map((s) => (
           <Press key={s.path} onPress={() => pick(s)} onLongPress={() => drop(s)} scaleTo={0.9} style={cell}><Image source={{ uri: s.url }} style={{ width: '100%', height: '100%' }} contentFit="contain" autoplay /></Press>

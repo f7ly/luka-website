@@ -78,7 +78,7 @@ export default function StoryArchive() {
           <T muted size={14} style={{ textAlign: 'center' }}>{t('archiveEmptyHint')}</T>
         </View>
       ) : (
-        <FlatList data={list} numColumns={3} ListHeaderComponent={summary} keyExtractor={(s) => String(s.id)} columnWrapperStyle={{ gap: 2, flexDirection: rtl ? 'row-reverse' : 'row' }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 20 }}
+        <FlatList showsVerticalScrollIndicator={false} data={list} numColumns={3} ListHeaderComponent={summary} keyExtractor={(s) => String(s.id)} columnWrapperStyle={{ gap: 2, flexDirection: rtl ? 'row-reverse' : 'row' }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 20 }}
           extraData={[chosen, selecting]}
           renderItem={({ item }) => {
             const d = day(item.at);

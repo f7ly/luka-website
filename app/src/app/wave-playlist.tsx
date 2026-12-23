@@ -52,7 +52,7 @@ export default function WavePlaylistPage() {
         <View style={{ flex: 1 }} />
         {data ? <GlassIcon icon="ellipsis-horizontal" onPress={() => setMenu('menu')} label={t('moreOptions')} /> : null}
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 14 }}>
           <T weight="bold" size={26} style={{ textAlign: rtl ? 'right' : 'left' }}>{data?.playlist.name || name || ''}</T>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>

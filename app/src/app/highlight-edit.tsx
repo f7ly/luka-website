@@ -90,7 +90,7 @@ export default function HighlightEdit() {
           <Press onPress={load} style={{ height: 42, paddingHorizontal: 22, borderRadius: 21, justifyContent: 'center', backgroundColor: colors.text }}><T weight="bold" size={14} style={{ color: colors.bg }}>{t('tryAgain')}</T></Press>
         </View>
       ) : !list ? <ActivityIndicator style={{ marginTop: 40 }} /> : (
-        <FlatList data={list} numColumns={3} keyExtractor={(s) => String(s.id)} ListHeaderComponent={head} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+        <FlatList showsVerticalScrollIndicator={false} data={list} numColumns={3} keyExtractor={(s) => String(s.id)} ListHeaderComponent={head} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           columnWrapperStyle={{ gap: 2, flexDirection: dir }} contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 30 }} extraData={[chosen, covering, cover]}
           ListEmptyComponent={<View style={{ alignItems: 'center', padding: 30, gap: 8 }}><T weight="bold" size={16}>{t('archiveEmpty')}</T><T muted size={14} style={{ textAlign: 'center' }}>{t('archiveEmptyHint')}</T></View>}
           ListFooterComponent={id ? <Press onPress={remove} disabled={busy} style={{ alignItems: 'center', paddingVertical: 24 }}><T weight="bold" size={15} style={{ color: '#ff3b30' }}>{t('deleteHighlight')}</T></Press> : null}

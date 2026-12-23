@@ -35,7 +35,7 @@ export default function WaveRequests() {
         <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('followRequests')}{people?.length ? ` (${people.length})` : ''}</T>
         <View style={{ width: 44 }} />
       </View>
-      <FlatList data={people || []} keyExtractor={(p) => String(p.id)} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+      <FlatList showsVerticalScrollIndicator={false} data={people || []} keyExtractor={(p) => String(p.id)} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         ListEmptyComponent={people ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 70, paddingBottom: 30 }}><Icon name="person-add-outline" size={42} color={colors.muted} /><T weight="bold" size={16}>{t('noRequests')}</T></View>
         ) : <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />}

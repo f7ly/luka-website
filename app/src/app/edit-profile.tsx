@@ -115,7 +115,7 @@ export default function EditProfile() {
         <GlassText label={t('save')} onPress={save} busy={busy} color={colors.accent === '#ffffff' || colors.accent === '#fff' ? colors.text : colors.accent} />
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 260 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingBottom: insets.bottom + 260 }}>
       <View style={{ alignItems: 'center', marginTop: 28, gap: 14 }}>
         <Press onPress={changePhoto} scaleTo={0.95}>
           <Avatar name={name || me.name} uri={shown || undefined} size={150} />

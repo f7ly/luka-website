@@ -120,7 +120,7 @@ export function DragSheet({ visible, onClose, onGone, header, children }: { visi
           <View style={{ alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginTop: 9 }} />
           <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (Math.abs(h - headerHeight) > 2) setHeaderHeight(h); }}>{header}</View>
           <GestureDetector gesture={listGesture}>
-            <Animated.ScrollView
+            <Animated.ScrollView showsVerticalScrollIndicator={false}
               scrollEnabled={full}
               bounces={false}
               onScroll={onList}

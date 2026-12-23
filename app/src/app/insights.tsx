@@ -31,7 +31,7 @@ export default function Insights() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} />
         <T weight="bold" size={20}>{t('yourInsights')}</T>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 120 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 120 }}>
         <View style={{ flexDirection: dir, gap: 8 }}>
           {[7, 30, 90].map((d) => (
             <Press key={d} onPress={() => setDays(d)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: days === d ? colors.text : colors.raised }}>
