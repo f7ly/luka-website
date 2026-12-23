@@ -7,7 +7,7 @@ import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
-import { tapWaves, useWavesTab } from '../lib/wavesNav';
+import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
 import { Icon, Press, T } from './ui';
 
 export const WAVES_BAR = 49;
@@ -16,6 +16,10 @@ export function WavesBar({ inset }: { inset: number }) {
   const { t, rtl } = useSettings();
   const account = useAccount();
   const tab = useWavesTab();
+  const place = useWavesPlace();
+  const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
+  // From the Inbox or your profile, Home and Friends only go back to where they were.
+  const feed = (to: 'foryou' | 'friends') => { if (place !== 'feed') { goWaves('feed'); if ((to === 'friends') !== (tab === 'friends')) tapWaves(to); } else tapWaves(to); };
   const badge = useBadge();
   const unread = useUnread();
   const waiting = badge.activity + badge.requests + (Number(unread) || 0);
@@ -36,8 +40,8 @@ export function WavesBar({ inset }: { inset: number }) {
   );
   return (
     <View style={{ height: WAVES_BAR + inset, backgroundColor: '#000', flexDirection: rtl ? 'row-reverse' : 'row' }}>
-      {item('home', tab !== 'friends' ? 'home' : 'home-outline', t('home'), tab !== 'friends', () => tapWaves('foryou'))}
-      {item('friends', tab === 'friends' ? 'people' : 'people-outline', t('friends'), tab === 'friends', () => tapWaves('friends'))}
+      {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
+      {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'))}
       <View style={{ flex: 1, alignItems: 'center', paddingTop: 10 }}>
         <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 46, height: 29 }}>
           <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 26, borderRadius: 9, backgroundColor: '#c9ced6' }} />
@@ -45,8 +49,8 @@ export function WavesBar({ inset }: { inset: number }) {
           <View style={{ position: 'absolute', left: 4, right: 4, top: 0, bottom: 0, borderRadius: 8, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={23} color="#000" /></View>
         </Press>
       </View>
-      {item('inbox', 'chatbubble-ellipses-outline', t('inboxWord'), false, () => (me ? router.push('/wave-activity') : signIn()), waiting)}
-      {item('profile', 'person-outline', t('profile'), false, () => (me ? router.push({ pathname: '/wave-profile', params: me.artist ? { kind: 'artist', id: String(me.artist.id) } : { kind: 'person', id: String(me.id) } }) : signIn()))}
+      {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), waiting)}
+      {item('profile', place === 'profile' ? 'person' : 'person-outline', t('profile'), place === 'profile', () => (me ? goWaves('profile') : signIn()))}
     </View>
   );
 }

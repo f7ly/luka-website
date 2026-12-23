@@ -55,7 +55,7 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
   );
 }
 
-export function StoryTray() {
+export function StoryTray({ dark }: { /** Over black, whatever the theme. */ dark?: boolean }) {
   const account = useAccount();
   const { t, colors, rtl } = useSettings();
   const groups = useStories();
@@ -85,12 +85,12 @@ export function StoryTray() {
             </Press>
           </StoryRing>
         </Press>
-        <T size={12} numberOfLines={1} muted={!mine} style={{ textAlign: 'center' }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
+        <T size={12} numberOfLines={1} muted={!mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
       </View>
       {others.map((g) => (
         <Press key={g.key} onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
           <StoryRing uri={g.owner.avatar || undefined} name={g.owner.name} size={SIZE} fresh={!g.allSeen} close={g.closeFriends} />
-          <T size={12} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: 74 }}>{g.owner.name}</T>
+          <T size={12} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: 74, ...(dark ? { color: '#fff' } : {}) }}>{g.owner.name}</T>
         </Press>
       ))}
     </RowScroll>

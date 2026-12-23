@@ -30,7 +30,7 @@ import { STORY_GRADIENT } from '../components/StoryLayers';
 const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
 
 export default function Chat() {
-  const { id, track, at: foundAt } = useLocalSearchParams<{ id: string; track?: string; /** A line found by searching: the chat opens there. */ at?: string }>();
+  const { id, track, at: foundAt, photo } = useLocalSearchParams<{ id: string; /** Opened from the camera beside a chat: straight to choosing a photo. */ photo?: string; track?: string; /** A line found by searching: the chat opens there. */ at?: string }>();
   // No banner for this chat's own new messages while it's open.
   useFocusEffect(useCallback(() => { setOpenLink(`/chat?id=${id}`); return () => setOpenLink(''); }, [id]));
   const other = Number(id);
@@ -147,6 +147,7 @@ export default function Chat() {
     } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
     setRising((l) => l.filter((x) => x.id !== mine.id)); loadInbox();
   };
+  useEffect(() => { if (!photo) return; const w = setTimeout(() => { pickPhotos(); }, 450); return () => clearTimeout(w); }, [photo]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickPhotos = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled || !r.assets?.length) return;

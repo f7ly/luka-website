@@ -50,8 +50,9 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
 }
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
-export default function WaveProfile() {
-  const { kind, id } = useLocalSearchParams<{ kind?: string; id: string }>();
+export default function WaveProfile({ me }: { /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
+  const params = useLocalSearchParams<{ kind?: string; id: string }>();
+  const { kind, id } = me || params;
   const which = kind === 'artist' ? 'artist' : 'person';
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
@@ -176,14 +177,17 @@ export default function WaveProfile() {
       <TabLine at={Math.max(0, tabs.findIndex(([k]) => k === tab))} count={tabs.length} rtl={rtl} color={colors.text} />
     </View>
   );
-  // Still loading: a spinner, not an empty profile with a Follow button.
+  // Still on its way: the page's own shape, not a wheel in the middle of nothing.
   if (!data) {
+    const bar = (w: any, h: number, more = {}) => <View style={{ width: w, height: h, borderRadius: h / 2.4, backgroundColor: colors.raised, ...more }} />;
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={colors.muted} />
-        <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}>
-          <GlassIcon icon="chevron-back" size={36} flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: top + 60 }}>
+        <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12 }}>
+          <View style={{ flex: 1, gap: 12, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 28)}{bar('34%', 14)}<View style={{ flexDirection: dir, gap: 26, marginTop: 8 }}>{[0, 1, 2].map((i) => <View key={i} style={{ gap: 7 }}>{bar(40, 18)}{bar(56, 12)}</View>)}</View></View>
+          <View style={{ width: 116, height: 116, borderRadius: 58, backgroundColor: colors.raised }} />
         </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, marginTop: 90 }}>{Array.from({ length: 9 }, (_, i) => <View key={i} style={{ width: (width - 3) / 3, height: ((width - 3) / 3) * 1.33, backgroundColor: colors.raised, opacity: 0.6 }} />)}</View>
+        {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><GlassIcon icon="chevron-back" size={36} flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} /></View>}
       </View>
     );
   }
@@ -347,13 +351,13 @@ export default function WaveProfile() {
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
       <View style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />
+        {me ? null : <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />}
         {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} size={36} label={t('editProfile')} /> : null}
         <View style={{ flex: 1 }} />
         {data?.mine ? (
           <>
             <GlassIcon icon="footsteps-outline" onPress={() => router.push({ pathname: '/wave-settings', params: { page: 'viewers' } })} size={36} label={t('profileViewersWord')} />
-            <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />
+            {me ? null : <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />}
             <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} size={36} label={t('findPeople')} />
             <GlassIcon icon="menu" onPress={() => router.push('/wave-settings')} size={36} label={t('privacyTitle')} />
           </>

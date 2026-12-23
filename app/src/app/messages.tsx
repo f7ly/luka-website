@@ -6,6 +6,11 @@ import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
+import { api, peek } from '../lib/api';
+import { onLive } from '../lib/live';
+import { useStories } from '../lib/stories';
+import { loadBadge, useBadge } from '../lib/waves';
+import { StoryRing, StoryTray } from '../components/StoryTray';
 import { GroupFace } from '../components/GroupFace';
 import { groupNote, groupTitle, loadGroups, useGroups, type GroupRow } from '../lib/groups';
 import { useSettings } from '../lib/settings';
@@ -13,7 +18,42 @@ import { ago, loadInbox, refreshUnread, searchChats, useInbox, warmChat } from '
 import { arrive, reflow } from '../lib/motion';
 import Animated from 'react-native-reanimated';
 
-export default function Messages() {
+/** Over the chats in Waves' Inbox: the stories, then new followers and everything else that happened. */
+function InboxTop() {
+  const { t, colors, rtl } = useSettings();
+  const { token } = useAccount();
+  const badge = useBadge();
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  type Item = { kind: string; at: string; person: { name: string }; following?: boolean };
+  const [a, setA] = useState<{ items: Item[]; seenAt?: string | null; requests?: { count: number } } | null>(() => peek('/api/app/w/activity', token) || null);
+  useFocusEffect(useCallback(() => { loadBadge(token); api<any>('/api/app/w/activity', { token }).then(setA).catch(() => {}); }, [token]));
+  useEffect(() => onLive((n) => { if (n.t === 'alert') { loadBadge(token); api<any>('/api/app/w/activity', { token }).then(setA).catch(() => {}); } }), [token]);
+  const items = a?.items || [];
+  const fresh = (x: Item) => !a?.seenAt || x.at > a.seenAt;
+  const follows = items.filter((x) => x.kind === 'follow'), rest = items.filter((x) => x.kind !== 'follow');
+  const said: Record<string, any> = { like: 'likedYourWave', commentLike: 'likedYourComment', repost: 'repostedYourWave', comment: 'commentedOnWave', reply: 'repliedToYou', mention: 'mentionedYou' };
+  const newFollows = badge.activity ? follows.filter(fresh).length : 0;
+  const row = (icon: any, color: string, title: string, line: string, n: number, go: () => void) => (
+    <Press onPress={go} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={27} color="#fff" /></View>
+      <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{title}</T><T muted size={13} numberOfLines={1}>{line}</T></View>
+      {n ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{n > 99 ? '99+' : n}</T></View> : <Icon name="chevron-forward" flip size={17} color={colors.muted} />}
+    </Press>
+  );
+  return (
+    <View>
+      <View style={{ marginHorizontal: -16, marginBottom: 10 }}><StoryTray /></View>
+      {a?.requests?.count ? row('person-add', '#8b5cf6', t('followRequests'), String(a.requests.count), a.requests.count, () => router.push('/wave-requests')) : null}
+      {row('people', '#2f9bff', t('newFollowersWord'), follows[0] ? t('startedFollowingLine', { name: follows[0].person.name }) : t('newFollowersHint'), newFollows, () => router.push({ pathname: '/wave-activity', params: { only: 'follow' } }))}
+      {row('heart', '#ff4b78', t('activity'), rest[0] ? rest[0].person.name + ' ' + (said[rest[0].kind] ? t(said[rest[0].kind]) : '') : t('noActivity'), Math.max(0, badge.activity - newFollows), () => router.push('/wave-activity'))}
+    </View>
+  );
+}
+
+export default function Messages({ waves }: { /** As the Inbox behind Waves' bar: stories, new followers and activity over the chats. */ waves?: boolean }) {
+  const [searching, setSearching] = useState(false);
+  const stories = useStories();
+  const ringOf = (id: number) => (waves ? stories.find((g) => !g.mine && g.owner.id === id) : undefined);
   const { t, colors, font, rtl } = useSettings();
   // A reply, reaction or answer to a story reads like Instagram's ("Replied to your story").
   const storyLine = (x: { story?: string | null; mine: boolean; body: string }) =>
@@ -52,17 +92,23 @@ export default function Messages() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, gap: 12, zIndex: 2 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
+        {waves ? (
+          <View style={{ flexDirection: dir, alignItems: 'center', height: 32 }}>
+            <Press onPress={() => router.push('/find-people' as any)} hitSlop={10} accessibilityLabel={t('findPeople')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="person-add-outline" size={24} /></Press>
+            <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('inboxWord')}</T>
+            <View style={{ width: 40, alignItems: rtl ? 'flex-start' : 'flex-end' }}><Press onPress={() => { setSearching((x) => !x); setQ(''); }} hitSlop={10} accessibilityLabel={t('searchMessages')}><Icon name={searching ? 'close' : 'search'} size={24} /></Press></View>
+          </View>
+        ) : <View style={{ flexDirection: dir, alignItems: 'center', gap: 10 }}>
           <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
           <T weight="bold" size={22} style={{ flex: 1, textAlign: 'center' }}>{t('messages')}</T>
           <GlassIcon icon="options-outline" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('allMessages')} />
           <GlassIcon icon="create-outline" size={40} iconSize={19} onPress={() => router.push('/new-message')} label={t('newMessage')} />
-        </View>
-        <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised }}>
+        </View>}
+        {waves && !searching ? null : <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.raised }}>
           <Icon name="search" size={17} color={colors.muted} />
-          <TextInput value={q} onChangeText={setQ} placeholder={t('searchMessages')} placeholderTextColor={colors.faint}
+          <TextInput autoFocus={Boolean(waves)} value={q} onChangeText={setQ} placeholder={t('searchMessages')} placeholderTextColor={colors.faint}
             style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 15, writingDirection: 'auto' } as any} />
-        </View>
+        </View>}
         {menu ? (
           <View style={{ position: 'absolute', top: insets.top + 56, [rtl ? 'left' : 'right']: 60, zIndex: 5 }}>
             <Glass radius={16} style={{ paddingVertical: 6, minWidth: 200 }}>
@@ -76,8 +122,9 @@ export default function Messages() {
           </View>
         ) : null}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 120 }}>
-        {!threads ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !all.length && !lines.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : all.map(({ x, g }, i) => g ? (
+      <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setMenu(false)} contentContainerStyle={{ padding: 16, paddingTop: waves ? 2 : 16, gap: waves ? 0 : 4, paddingBottom: insets.bottom + 120 }}>
+        {waves && !needle ? <InboxTop /> : null}
+        {!threads ? waves ? null : <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !all.length && !lines.length ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noMessages')}</T> : all.map(({ x, g }, i) => g ? (
           <Animated.View key={'g' + g.id} entering={arrive(i)} layout={reflow}>
           <Press onPress={() => { setMenu(false); router.push({ pathname: '/group' as any, params: { id: String(g.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
             <GroupFace faces={g.faces} size={52} />
@@ -85,13 +132,15 @@ export default function Messages() {
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{groupTitle(g)}</T><Icon name="people" size={13} color={colors.muted} />{g.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}</View>
               <T muted={!g.unread} weight={g.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{said(g)} · {ago(g.at)}</T>
             </View>
-            {g.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: colors.bg }}>{g.unread > 29 ? '29+' : g.unread}</T></View> : null}
+            {g.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{g.unread > 29 ? '29+' : g.unread}</T></View> : null}
           </Press>
           </Animated.View>
         ) : (
           <Animated.View key={x.person.id} entering={arrive(i)} layout={reflow}>
           <Press onPressIn={() => warmChat(x.person.id)} onPress={() => { setMenu(false); router.push({ pathname: '/chat', params: { id: String(x.person.id) } }); }} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 10 }}>
-            <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={52} />
+            {ringOf(x.person.id) ? (
+              <Press onPress={() => router.push({ pathname: '/story', params: { key: ringOf(x.person.id)!.key } })} accessibilityLabel={t('yourStory') + ' ' + x.person.name}><StoryRing uri={x.person.avatar || undefined} name={x.person.name} size={56} fresh={!ringOf(x.person.id)!.allSeen} close={ringOf(x.person.id)!.closeFriends} /></Press>
+            ) : <Avatar name={x.person.name} uri={x.person.avatar || undefined} size={waves ? 56 : 52} />}
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.person.name}</T>
@@ -101,7 +150,8 @@ export default function Messages() {
               </View>
               <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</T>
             </View>
-            {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: colors.bg }}>{x.unread}</T></View> : null}
+            {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{x.unread}</T></View> : null}
+            {waves && !x.unread ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={10} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null}
           </Press>
           </Animated.View>
         ))}

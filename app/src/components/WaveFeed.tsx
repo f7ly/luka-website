@@ -301,7 +301,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   // Tall (about 9:16) fills the screen; anything wider shows whole, without zooming in.
   // The picture ends where the bar under it begins.
   const area = height - bottomInset;
-  const fit = fitFor(wave.width, wave.height, width, area);
+  // Photos keep their own shape, whole, never cut; only a tall video fills the screen.
+  const fit = wave.kind === 'photo' ? 'contain' : fitFor(wave.width, wave.height, width, area);
   const side = rtl ? 'left' : 'right';
   // A strip along the foot of the picture: its playlist, a search that goes with it, or (your own) sending it round.
   const look = opened && wave.mine ? '' : searchFor(wave, heardSong?.title);

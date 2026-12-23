@@ -9,3 +9,11 @@ export const setWavesTab = (tab: FeedTab) => { if (tab === on) return; on = tab;
 export const useWavesTab = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, () => on, () => on);
 export const tapWaves = (tab: FeedTab) => taps.forEach((f) => f(tab));
 export const onWavesTap = (f: (tab: FeedTab) => void) => { taps.add(f); return () => { taps.delete(f); }; };
+
+/** Which page the bar is on: the feed (with Friends), your Inbox or your profile. All of them stand
+ *  behind the one bar and stay as you left them; none is a page that slides in over the others. */
+export type WavesPlace = 'feed' | 'inbox' | 'profile';
+let place: WavesPlace = 'feed';
+export const goWaves = (to: WavesPlace) => { if (place === to) return; place = to; watchers.forEach((w) => w()); };
+export const placeNow = () => place;
+export const useWavesPlace = () => useSyncExternalStore((w) => { watchers.add(w); return () => { watchers.delete(w); }; }, placeNow, placeNow);
