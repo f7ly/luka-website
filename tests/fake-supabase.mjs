@@ -52,7 +52,8 @@ export function createFake() {
     if (expr.startsWith('not.')) { negate = true; expr = expr.slice(4); }
     const dot = expr.indexOf('.');
     const op = expr.slice(0, dot); const raw = decodeURIComponent(expr.slice(dot + 1));
-    const v = row[col];
+    const deep = decodeURIComponent(col).split('->>');
+    const v = deep.length > 1 ? row[deep[0]]?.[deep[1]] : row[col];
     let ok;
     switch (op) {
       case 'eq': ok = same(v, value(raw)); break;

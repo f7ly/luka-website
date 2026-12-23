@@ -89,11 +89,11 @@ export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/
 export type StreakNow = { days: number; today: boolean; mineToday: boolean };
 /** Someone here now, or when they were last here (only when both of you show it). */
 export type Active = { now: boolean; at: string };
-export type Thread = { streak?: StreakNow | null; active?: Active; /** Your last message was read. */ seen?: boolean; /** Marked as unread by you. */ flagged?: boolean; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
+export type Thread = { streak?: StreakNow | null; active?: Active; /** Your last message was read. */ seen?: boolean; /** Marked as unread by you. */ flagged?: boolean; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | 'sticker' | 'sticker' | null; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
 export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
 export type Msg = { /** Its words were changed after it was sent. */ edited?: boolean; id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
-  media?: { kind: 'photo' | 'voice'; url: string; w: number; h: number; seconds: number } | null;
+  media?: { kind: 'photo' | 'voice' | 'sticker'; url: string; w: number; h: number; seconds: number; /** A sticker's own file, to keep it. */ path?: string } | null;
   /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
   reactions?: { emoji: string; mine: boolean }[] };
 export type Conversation = { streak?: StreakNow | null; active?: Active | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };

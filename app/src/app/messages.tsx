@@ -98,7 +98,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
   ) : null;
   // Nothing new in it: here now or a while ago, else whether yours was seen (like TikTok's list).
   const statusOf = (x: Thread) => (x.unread ? '' : activeLine(x.active, t, 1) || (x.mine ? (x.seen ? t('seen') : t('sentAgo', { ago: ago(x.at) })) : ''));
-  const said = (g: GroupRow) => { const l = g.last; if (!l) return ''; const by = l.mine ? t('youWord') : l.by; if (l.note) return groupNote(t, l.note, l.mine, l.by, l.body); return (rtl ? '\u200f' : '') + by + ': ' + (l.media ? (l.media === 'photo' ? '📷' : '🎤') : /\/wave\?id=\d+\s*$/.test(l.body) ? '🎬' : l.body || '🎵'); };
+  const said = (g: GroupRow) => { const l = g.last; if (!l) return ''; const by = l.mine ? t('youWord') : l.by; if (l.note) return groupNote(t, l.note, l.mine, l.by, l.body); return (rtl ? '\u200f' : '') + by + ': ' + (l.media ? (l.media === 'photo' ? '📷' : l.media === 'sticker' ? '🌟' : '🎤') : /\/wave\?id=\d+\s*$/.test(l.body) ? '🎬' : l.body || '🎵'); };
   // The chats most likely to be opened are fetched ahead, so each opens full (and can be searched).
   useEffect(() => { const id = setTimeout(() => (threads || []).slice(0, 8).forEach((x) => warmChat(x.person.id)), 600); return () => clearTimeout(id); }, [Boolean(threads)]); // eslint-disable-line react-hooks/exhaustive-deps
   const who = useMemo(() => new Map((threads || []).map((x) => [x.person.id, x.person])), [threads]);
@@ -170,7 +170,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
                 {x.pinned ? <Icon name="pin" size={12} color={colors.muted} /> : null}
                 {x.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}
               </View>
-              {writing.has('p' + x.person.id) ? typingLine(t('typingWord')) : <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{statusOf(x) || <>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</>}</T>}
+              {writing.has('p' + x.person.id) ? typingLine(t('typingWord')) : <T muted={!x.unread} weight={x.unread ? 'bold' : 'medium'} size={13} numberOfLines={1}>{statusOf(x) || <>{x.story ? storyLine(x) : x.media ? (x.media === 'photo' ? '📷 ' + t('photoOne') : x.media === 'sticker' ? '🌟 ' + t('stickerWord') : '🎤 ' + t('voiceNoteWord')) : /\/wave\?id=\d+\s*$/.test(x.body || '') ? '🎬 ' + t('sentAWave') : x.body || '🎵'} · {ago(x.at)}</>}</T>}
             </View>
             {x.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: waves ? '#fe2c55' : colors.text, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><T weight="bold" size={11} style={{ color: waves ? '#fff' : colors.bg }}>{x.unread}</T></View> : x.flagged ? <View style={{ width: 11, height: 11, borderRadius: 6, marginHorizontal: 5, backgroundColor: waves ? '#fe2c55' : colors.text }} /> : null}
             {waves && !x.unread && !x.flagged ? <Press onPress={() => router.push({ pathname: '/chat', params: { id: String(x.person.id), photo: '1' } })} hitSlop={10} accessibilityLabel={t('photoOne')}><Icon name="camera-outline" size={24} color={colors.muted} /></Press> : null}

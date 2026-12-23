@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
 import { tellLive } from './live-notes.js';
 import { cardsOf } from './faces.js';
@@ -253,6 +254,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (group) return group;
   const more = await handleMessagesMore({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, tellLive, alert, allowed });
   if (more) return more;
+  const shared = await handleChatShared({ path, method, url, db, me, people, reply, fail, origin: new URL(request.url).origin });
+  if (shared) return shared;
   if (path === '/api/app/s/inbox' && method === 'GET') {
     const [inbox, sent, archived, marks] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,to_id,body,track_id,read_at,created_at,story_note,media&to_id=eq.' + me + '&gone_at=is.null&order=created_at.desc&limit=300').catch(() => []),
@@ -337,7 +340,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
     const [every, who, blocks, confs, iFollow, marked, runs, here] = await Promise.all([
-      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
+      db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at,edited_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=' + Math.max(200, Math.min(1000, Number(url.searchParams.get('n')) || 200))).then((r) => r || []).catch(() => []),
       people([other]),
       db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
       db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
@@ -398,7 +401,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const message = text(data.body, 1000);
     const track = Number(data.track_id) || null;
     // Forwarded from another chat: a copy of its photo or voice note.
-    const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me);
+    const media = Number(data.forward) ? await carriedMedia({ id: data.forward, group: Boolean(data.forward_group), me, db, env }) : mediaIn(data.media, me) || (await stickerIn(db, data.media, me));
     if (Number(data.forward) && !media) return fail('This message is gone.', 404);
     if (!message && !track && !media) return fail('Write a message.');
     if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);

@@ -23,11 +23,12 @@ import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { refreshUnread } from '../lib/social';
 import { put } from '../lib/waveUpload';
+import { keepSticker, StickerBubble, StickerSheet, type Sticker } from '../components/Stickers';
 
 const TONES = ['#ff8a65', '#4fc3f7', '#aed581', '#ba68c8', '#ffd54f', '#f06292', '#4db6ac', '#9fa8da'];
 
 export default function Group() {
-  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const params = useLocalSearchParams<{ id: string; /** A line found by searching. */ at?: string }>(); const id = Number(params.id);
   const path = `/api/app/s/groups/${id}`;
   useFocusEffect(useCallback(() => { setOpenLink(`/group?id=${id}`); return () => setOpenLink(''); }, [id]));
   const { t, colors, font, rtl, lang } = useSettings();
@@ -43,7 +44,7 @@ export default function Group() {
   const [looking, setLooking] = useState<string | null>(null);
   const [adding, setAdding] = useState(false); const [picker, setPicker] = useState(false); const [info, setInfo] = useState(false);
   const [away, setAway] = useState(false); const [typing, setTyping] = useState('');
-  const scroll = useRef<any>(null); const box = useRef<any>(null); const near = useRef(true); const settled = useRef(false); const opened = useRef(Date.now());
+  const scroll = useRef<any>(null); const box = useRef<any>(null); const near = useRef(!params.at); const settled = useRef(false); const opened = useRef(Date.now());
   const spots = useRef(new Map<number, number>());
 
   const load = useCallback(() => api<GroupPage>(path, { token }).then((r) => { setD(r); refreshUnread(); }).catch((e: any) => { if (e?.status === 404) setGone(true); }), [path, token]);
@@ -73,6 +74,8 @@ export default function Group() {
     await put(slot.url, { uri: f.uri, type: photo ? 'image/jpeg' : 'audio/mp4' } as any, () => {});
     return { media: { kind: f.kind, path: slot.path, w: f.w, h: f.h, seconds: f.seconds } };
   });
+  const [sticking, setSticking] = useState(false);
+  const sendSticker = (st: Sticker) => push(mineNow({ media: { kind: 'sticker', url: st.url, w: st.width, h: st.height, seconds: 0 } }), async () => ({ media: { kind: 'sticker', path: st.path } }));
   const pickPhotos = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 5, orderedSelection: true, quality: 0.9 } as any);
     if (r.canceled) return;
@@ -143,7 +146,7 @@ export default function Group() {
     return (
       <Fragment key={m.id < 0 ? 'w' + i : m.id}>
         {day}
-        <Animated.View entering={just && (m.id < 0 || !m.mine) ? FadeIn.duration(110) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); }}
+        <Animated.View entering={just && (m.id < 0 || !m.mine) ? FadeIn.duration(110) : undefined} onLayout={(e) => { spots.current.set(m.id, e.nativeEvent.layout.y); if (params.at === String(m.id)) { near.current = false; scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 160), animated: false }); } }}
           style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '84%', flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: first ? 10 : 2, opacity: m.id < 0 && m.media ? 0.55 : 1 }}>
           {!m.mine ? <View style={{ width: 28 }}>{last ? <Press onPress={() => router.push({ pathname: '/person', params: { id: String(m.by.id) } })}><Avatar name={m.by.name} uri={m.by.avatar || undefined} size={28} /></Press> : null}</View> : null}
           <View style={{ flexShrink: 1, gap: 3, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
@@ -151,6 +154,8 @@ export default function Group() {
             <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
+              ) : m.media?.kind === 'sticker' ? (
+                <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<StickerBubble url={m.media.url} w={m.media.w} h={m.media.h} onLong={() => hold(m)} /></View>
               ) : waveId ? <WaveLink id={waveId} /> : (
                 <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
                 {m.trackId ? <ChatSong id={m.trackId} onLong={() => hold(m)} /> : null}
@@ -220,12 +225,14 @@ export default function Group() {
       </View>
       <MenuSheet open={adding} onClose={() => setAdding(false)} items={[
         { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
+        { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
       <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
-        ...messageItems(holding, t, { answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }),
+        ...messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }),
         ...(holding.mine ? [] : [{ icon: 'flag-outline' as const, label: t('reportChat'), danger: true, onPress: () => { api(`${path}/report/${holding.id}`, { method: 'POST', token }).catch(() => {}); toast(t('reportSent')); } }]),
       ] : []} />
+      <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} group onClose={() => setPassing(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
@@ -260,6 +267,7 @@ function Info({ open, onClose, page, me, path, token, reload }: { open: boolean;
               style={{ alignSelf: 'stretch', height: 46, borderRadius: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.bold, fontSize: 16, textAlign: 'center', outlineStyle: 'none' } as any} />
           </View>
           <View style={{ borderRadius: 14, backgroundColor: colors.raised, overflow: 'hidden' }}>
+            {([['images-outline', 'sharedHere', ''], ['search', 'searchThisChat', '1']] as const).map(([icon, label, find]) => <Press key={icon} onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/chat-info', params: { group: String(g.id), ...(find ? { find } : {}) } }), 300); }} style={line}><Icon name={icon} size={20} /><T weight="medium" size={15} style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>{t(label)}</T><Icon name="chevron-forward" size={17} color={colors.muted} flip /></Press>)}
             <View style={line}><Icon name="notifications-off-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('muteChat')}</T><Switch value={muted} onValueChange={(v) => { setMuted(v); act('/mute', v ? 'POST' : 'DELETE'); }} /></View>
             <Press onPress={() => { saveName(); onClose(); setTimeout(() => router.push({ pathname: '/new-message', params: { group: String(g.id), have: g.people.map((p) => p.id).join(',') } }), 300); }} style={line}><Icon name="person-add-outline" size={20} /><T weight="medium" size={15} style={{ flex: 1 }}>{t('addPeople')}</T></Press>
           </View>
