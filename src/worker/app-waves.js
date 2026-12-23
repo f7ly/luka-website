@@ -29,15 +29,15 @@ async function kickWorkflowFile(env, file) {
   }).catch(() => {});
 }
 
-// Content ID's check is started at most every few minutes (each run takes every wave waiting).
+// Content ID's check: each run takes every video waiting (anything missed is started within 5 minutes).
 let contentIdKicked = 0;
 async function kickContentId(env) {
-  if (!env.GITHUB_DISPATCH_TOKEN || Date.now() - contentIdKicked < 3 * 60e3) return;
+  if (!env.GITHUB_DISPATCH_TOKEN || Date.now() - contentIdKicked < 20e3) return;
   contentIdKicked = Date.now();
   await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/content-id.yml/dispatches', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
-    body: JSON.stringify({ ref: 'main' }),
+    body: JSON.stringify({ ref: 'main', inputs: { more: '0' } }),
   }).catch(() => {});
 }
 
@@ -1169,6 +1169,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const storyOut = (s, seen, extra = {}) => ({
     id: Number(s.id), kind: s.kind, media: publicFile(s.media_path), poster: publicFile(s.poster_path || (s.kind === 'photo' ? s.media_path : '')),
     duration: Number(s.duration) || 0, trackId: s.track_id ? Number(s.track_id) : null, soundStart: Number(s.sound_start) || 0,
+    ...(!s.track_id && !s.video_muted && s.matched_track_id ? { matchedTrackId: Number(s.matched_track_id) } : {}),
     caption: s.caption || '', at: s.created_at, seen: Boolean(seen), mine: Number(s.account_id) === me,
     overlays: Array.isArray(s.overlays) ? s.overlays : [], stickers: Array.isArray(s.stickers) ? s.stickers : [],
     closeFriends: s.audience === 'friends', ...(Number(s.account_id) === me && s.audience === 'direct' ? { onlySent: true } : {}), videoMuted: Boolean(s.video_muted), replies: s.allow_replies !== false, filter: s.filter || '', layout: s.layout || null, drawing: s.drawing_path ? publicFile(s.drawing_path) : '',
@@ -1243,7 +1244,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Yours first, then the ones with something new (newest first), then the rest; muted at the end.
     return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.muted) - Number(b.muted)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
   };
-  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout,drawing_path';
+  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout,drawing_path,matched_track_id';
   const liveStories = () => 'status=eq.live&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
   if (path === '/api/app/w/stories' && method === 'GET') {
     const f = await myFollows();
@@ -1338,6 +1339,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const rows = await db.insert('app_stories', row);
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
     if (!photo) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    // Its own sound: Content ID finds the song in it (one sent in pieces is listened to once joined).
+    if (!photo && pieces < 2 && !trackId && !row.video_muted) ctx.waitUntil(kickContentId(env));
     const s = Array.isArray(rows) ? rows[0] : rows;
     if (s?.id && stickers.some((k) => k.type === 'add')) s.stickers = await joinChain(db, s, stickers, me, viewer?.name).catch(() => stickers);
     if (s?.id && row.audience === 'everyone') ctx.waitUntil(noteReshares(db, s, stickers, me, viewer?.name));

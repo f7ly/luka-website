@@ -1,11 +1,11 @@
-"""Content ID for LuKa: finds which song a wave's own sound contains, like TikTok does.
+"""Content ID for LuKa: finds which song a wave's or a story's own sound contains, like TikTok does.
 
-1. Songs of the artists with Content ID on are printed once (Chromaprint, the whole song) and the
-   print is saved to the server; prints are also kept in the Actions cache (prints/).
-2. Each wave still unchecked: its sound is printed and looked up. Candidates come from matching the
+1. Every public song is printed once (Chromaprint, the whole song), the most played first and a few
+   each run; the print is saved to the server and kept in the Actions cache (prints/).
+2. Each video still unchecked: its sound is printed and looked up. Candidates come from matching the
    top bits of each 1/8-second frame (fast); each candidate is then checked frame by frame (the share
    of bits that differ). Enough frames in a row that agree (about 5 seconds, even with talking or
-   noise over it) means the song is in the wave.
+   noise over it) means the song is in the video.
 """
 import base64, json, os, subprocess, sys, tempfile, urllib.request
 import numpy as np
@@ -63,11 +63,91 @@ def differ(a, b):
     return BITS[x].sum(axis=1) / 32.0
 
 
+def sound_of(video, path):
+    """The video's own sound (only the part that plays), as the printer likes it."""
+    start, end = float(video.get('from') or 0), float(video.get('to') or 0)
+    cut = (['-ss', str(start)] if start else []) + (['-t', str(end - start)] if end > start else ['-t', '600'])
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *cut, '-i', video['file'], '-vn', '-ac', '1', '-ar', '11025', path], check=True, timeout=300)
+
+
+class Shelf:
+    """Every song's print, looked up by the top 20 bits of a frame."""
+
+    def __init__(self, songs):
+        self.songs = songs
+        order_ids = sorted(songs)
+        keys = np.concatenate([songs[i] for i in order_ids]) >> 12
+        ids = np.concatenate([np.full(len(songs[i]), i, dtype=np.int32) for i in order_ids])
+        places = np.concatenate([np.arange(len(songs[i]), dtype=np.int32) for i in order_ids])
+        order = np.argsort(keys, kind='stable')
+        self.keys, self.ids, self.places = keys[order], ids[order], places[order]
+
+    def find(self, q, skip=()):
+        """(song, frames off, frames that agree, how close) for the song in this sound, or None."""
+        if len(q) < NEED:
+            return None
+        qk = q >> 12
+        lo = np.searchsorted(self.keys, qk, 'left'); hi = np.searchsorted(self.keys, qk, 'right')
+        # A frame everything shares (silence) is no help.
+        spans = [(i, lo[i], hi[i]) for i in range(len(q)) if 0 < hi[i] - lo[i] <= 1500]
+        if not spans:
+            return None
+        ids = np.concatenate([self.ids[a:b] for _, a, b in spans]).astype(np.int64)
+        offs = np.concatenate([self.places[a:b].astype(np.int64) - i for i, a, b in spans])
+        pairs, votes = np.unique(ids * (1 << 24) + offs + (1 << 23), return_counts=True)
+        best = None
+        for at in np.argsort(-votes, kind='stable')[:40]:
+            if votes[at] < 3:
+                break
+            tid = int(pairs[at] >> 24); off = int(pairs[at] & ((1 << 24) - 1)) - (1 << 23)
+            if tid in skip:
+                continue
+            ref = self.songs[tid]
+            a, b = max(0, -off), min(len(q), len(ref) - off)
+            if b - a < NEED:
+                continue
+            # Agreeing on a sound that hardly changes (a drone, silence) proves nothing.
+            err = differ(q[a:b], ref[a + off:b + off])
+            win = np.convolve(err, np.ones(WINDOW) / WINDOW, mode='valid')
+            ok = win < GOOD
+            if ok.any():
+                moving = np.convolve(np.r_[0, differ(q[a + 1:b], q[a:b - 1]) > 0.03].astype(float), np.ones(WINDOW), mode='valid')
+                ok &= moving >= WINDOW / 3
+            good = int(ok.sum())
+            if good >= NEED - WINDOW and (best is None or (good, 1 - win.min()) > (best[2], best[3])):
+                best = (tid, off, good, float(1 - win.min()))
+        return best
+
+
+def try_out(shelf, times=200):
+    """How well it does on the real songs: a noisy 15 seconds of one must give that song, and with
+    that song taken away, nothing (or the same song's other version). Only numbers are printed."""
+    rng = np.random.default_rng(7)
+    ids = [i for i in shelf.songs if len(shelf.songs[i]) > 400]
+    for noise in (0.08, 0.16, 0.24):
+        right = wrong = missed = other = 0
+        for tid in rng.choice(ids, min(times, len(ids)), replace=False):
+            tid = int(tid); ref = shelf.songs[tid]
+            at = int(rng.integers(0, len(ref) - 121))
+            flips = (rng.random((120, 32)) < noise)
+            q = ref[at:at + 120] ^ (flips * (1 << np.arange(32, dtype=np.uint64))).sum(axis=1).astype(np.uint32)
+            hit = shelf.find(q)
+            if not hit: missed += 1
+            elif hit[0] == tid: right += 1
+            else: wrong += 1
+            if noise < 0.1:
+                stranger = shelf.find(ref[at:at + 120], skip=(tid,))
+                if stranger:
+                    other += 1
+                    print('  without', tid, '->', stranger[0], 'agree', stranger[2], 'close', round(stranger[3], 2))
+        print('try-out noise', noise, 'right', right, 'another', wrong, 'missed', missed, 'found with the song away', other)
+
+
 def main():
     os.makedirs(HERE, exist_ok=True)
-    todo = call('/contentid/pending')
+    todo = call('/contentid/pending?more=' + str(int(os.environ.get('MORE') or 12)))
     # 1. New songs: print them, save the prints.
-    batch = []
+    batch, new = [], 0
     for song in todo['songs']:
         try:
             with tempfile.NamedTemporaryFile(suffix='.m4a') as f:
@@ -75,7 +155,9 @@ def main():
                 arr, secs = printed(f.name)
             if len(arr) < 40:
                 continue
-            open(os.path.join(HERE, f"{song['id']}.txt"), 'w').write(pack(arr))
+            with open(os.path.join(HERE, f"{song['id']}.txt"), 'w') as f:
+                f.write(pack(arr))
+            new += 1
             batch.append({'id': song['id'], 'print': pack(arr), 'seconds': secs})
             if len(batch) >= 20:
                 call('/contentid/prints', {'items': batch}); batch = []
@@ -83,74 +165,65 @@ def main():
             print('song', song['id'], 'skipped:', e)
     if batch:
         call('/contentid/prints', {'items': batch})
-    print('printed', len(todo['songs']), 'songs')
-    if not todo['waves']:
+    print('printed', new, 'songs,', max(0, todo['left'] - new), 'to go')
+    # Videos that had nothing before are looked up again when there are new songs.
+    asked = todo['videos'] + todo['again']
+    trial = os.environ.get('TRY') == 'yes'
+    if not asked and not trial:
         return
-    # Prints made before but not in this cache: fetched from the server.
+    # Only songs anyone can open now. Prints made before but not in this cache come from the server.
+    want = set(todo['printed']) | {x['id'] for x in todo['songs']}
     have = {int(n[:-4]) for n in os.listdir(HERE) if n.endswith('.txt')}
     missing = [i for i in todo['printed'] if i not in have]
     for k in range(0, len(missing), 300):
         for p in call('/contentid/prints?ids=' + ','.join(map(str, missing[k:k + 300])))['prints']:
-            open(os.path.join(HERE, f"{p['id']}.txt"), 'w').write(p['print'])
+            with open(os.path.join(HERE, f"{p['id']}.txt"), 'w') as f:
+                f.write(p['print'])
     songs = {}
     for n in os.listdir(HERE):
-        if n.endswith('.txt'):
+        if n.endswith('.txt') and int(n[:-4]) in want:
             try:
-                songs[int(n[:-4])] = unpack(open(os.path.join(HERE, n)).read())
+                with open(os.path.join(HERE, n)) as f:
+                    songs[int(n[:-4])] = unpack(f.read())
             except Exception:
                 pass
     if not songs:
-        call('/contentid/results', {'items': [{'waveId': w['id'], 'trackId': None} for w in todo['waves']]})
         return
-    # One index of every frame's top 20 bits: frame -> (song, place).
-    ids, keys, places = [], [], []
-    for tid, arr in songs.items():
-        ids.append(np.full(len(arr), tid, dtype=np.int64)); keys.append(arr >> 12); places.append(np.arange(len(arr), dtype=np.int64))
-    ids, keys, places = np.concatenate(ids), np.concatenate(keys), np.concatenate(places)
-    order = np.argsort(keys, kind='stable')
-    ids, keys, places = ids[order], keys[order], places[order]
-
+    shelf = Shelf(songs)
     results = []
-    for wave in todo['waves']:
-        found = {'waveId': wave['id'], 'trackId': None}
+    for video in asked:
+        found = {'kind': video['kind'], 'id': video['id'], 'trackId': None}
         try:
-            with tempfile.NamedTemporaryFile(suffix='.mp4') as f:
-                fetch(wave['url'], f.name)
-                q, _ = printed(f.name)
-            if len(q) >= NEED:
-                qk = q >> 12
-                lo = np.searchsorted(keys, qk, 'left'); hi = np.searchsorted(keys, qk, 'right')
-                votes = {}
-                for i in range(len(q)):
-                    if hi[i] - lo[i] > 400:  # a frame everything shares (silence): no help
-                        continue
-                    for j in range(lo[i], hi[i]):
-                        key = (int(ids[j]), int(places[j]) - i)
-                        votes[key] = votes.get(key, 0) + 1
-                best = None
-                for (tid, off), n in sorted(votes.items(), key=lambda kv: -kv[1])[:12]:
-                    if n < 3:
-                        break
-                    ref = songs[tid]
-                    a, b = max(0, -off), min(len(q), len(ref) - off)
-                    if b - a < NEED:
-                        continue
-                    err = differ(q[a:b], ref[a + off:b + off])
-                    win = np.convolve(err, np.ones(WINDOW) / WINDOW, mode='valid')
-                    good = int((win < GOOD).sum())
-                    if good >= NEED - WINDOW and (best is None or good > best[2]):
-                        best = (tid, off, good, float(1 - win.min()))
-                if best:
-                    found = {'waveId': wave['id'], 'trackId': best[0], 'offset': round(max(0, best[1]) * FRAME, 1), 'score': round(best[3], 3)}
+            if video.get('print'):
+                q = unpack(video['print'])
+            else:
+                with tempfile.TemporaryDirectory() as work:
+                    video['file'] = os.path.join(work, 'video')
+                    fetch(video['url'], video['file'])
+                    kinds = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', video['file']], capture_output=True, text=True)
+                    if kinds.returncode:
+                        raise RuntimeError('unreadable')
+                    if kinds.stdout.strip():
+                        sound_of(video, os.path.join(work, 'sound.wav'))
+                        q, _ = printed(os.path.join(work, 'sound.wav'))
+                    else:
+                        q = np.zeros(0, dtype=np.uint32)  # no sound at all
+                if len(q) >= NEED:
+                    found['print'] = pack(q)
+            best = shelf.find(q)
+            if best:
+                found.update(trackId=best[0], offset=round(max(0, best[1]) * FRAME, 1), score=round(best[3], 3))
         except Exception as e:
-            print('wave', wave['id'], 'not checked:', e)
+            print(video['kind'], video['id'], 'not checked:', e)
             continue
-        print('wave', wave['id'], '->', found.get('trackId'))
+        print(video['kind'], video['id'], '->', found['trackId'], found.get('score', ''))
         results.append(found)
         if len(results) >= 50:
             call('/contentid/results', {'items': results}); results = []
     if results:
         call('/contentid/results', {'items': results})
+    if trial:
+        try_out(shelf)
 
 
 if __name__ == '__main__':

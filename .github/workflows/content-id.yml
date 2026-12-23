@@ -1,10 +1,17 @@
-# Content ID, like TikTok's: prints the songs of the artists who have it on (once each), then listens
-# to every new wave with its own sound and links it to the song it contains. Started by the server when
-# a wave is posted, and every half hour in case one was missed.
+# Content ID, like TikTok's: prints the app's songs (once each, a few every run), then listens to every
+# new wave and story with its own sound and links it to the song in it. Started by the server when one
+# is posted, and every half hour in case one was missed.
 name: Content ID
 
 on:
   workflow_dispatch:
+    inputs:
+      more:
+        description: How many more songs to print
+        default: '12'
+      try:
+        description: Try it out on the songs (yes)
+        default: ''
   schedule:
     - cron: '11,41 * * * *'
 
@@ -31,3 +38,6 @@ jobs:
           key: content-id-prints-${{ github.run_id }}
           restore-keys: content-id-prints-
       - run: python3 scripts/content-id.py
+        env:
+          MORE: ${{ inputs.more || '12' }}
+          TRY: ${{ inputs.try }}
