@@ -4,7 +4,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassIcon, T } from '../components/ui';
+import { Icon, Press, T } from '../components/ui';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useResting, WaveRest } from '../components/WaveRest';
 import { WaveFeed } from '../components/WaveFeed';
 import { useAccount } from '../lib/account';
@@ -12,11 +13,15 @@ import { api, ApiError, peek } from '../lib/api';
 import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
-import { handedWaves, listOf, oneWave, savedWaves, type Wave } from '../lib/waves';
+import { handedWaves, listOf, oneWave, savedWaves, useViewing, type Wave } from '../lib/waves';
 
 export default function WaveScreen() {
   const { id, list, comment } = useLocalSearchParams<{ id?: string; list?: string; /** Opens the comments at this one. */ comment?: string }>();
-  const { t } = useSettings();
+  const { t, rtl } = useSettings();
+  const viewing = useViewing();
+  // The bar steps aside as the comments come up.
+  const calm = useSharedValue(0);
+  const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
   const account = useAccount();
   const resting = useResting();
   const player = usePlayer();
@@ -49,7 +54,7 @@ export default function WaveScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {waves ? (
-        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused && !resting} bottomInset={insets.bottom}
+        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused && !resting} bottomInset={insets.bottom + 49} opened calm={calm}
           openComment={Number(comment) || undefined}
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
@@ -57,9 +62,16 @@ export default function WaveScreen() {
         <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}
       <WaveRest active={focused && Boolean(waves)} /></T>} />
       )}
-      <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
-      </View>
+      {/* Back, and a search from here. */}
+      {viewing.clear ? null : <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: insets.top + 4, left: 0, right: 0, height: 36, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12 }, bar]}>
+        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 36, height: 36, justifyContent: 'center' }}><Icon name="chevron-back" size={25} color="#fff" flip /></Press>
+        <Press onPress={() => router.push('/wave-search')} scaleTo={0.985} accessibilityLabel={t('findRelated')} style={{ flex: 1, height: 36, borderRadius: 11, borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 12, gap: 7 }}>
+          <Icon name="search" size={18} color="rgba(255,255,255,0.75)" />
+          <T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, color: 'rgba(255,255,255,0.75)', textAlign: rtl ? 'right' : 'left' }}>{t('findRelated')}</T>
+          <View style={{ width: 0.5, height: 15, backgroundColor: 'rgba(255,255,255,0.45)' }} />
+          <T weight="bold" size={15.5} style={{ color: '#fff', marginHorizontal: 5 }}>{t('search')}</T>
+        </Press>
+      </Animated.View>}
     </View>
   );
 }

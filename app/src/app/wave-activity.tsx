@@ -14,7 +14,7 @@ import { activitySeen } from '../lib/waves';
 import { Icon } from '../components/ui';
 import { onLive } from '../lib/live';
 import { useSettings } from '../lib/settings';
-import { ago } from '../lib/social';
+import { ago , useUnread } from '../lib/social';
 
 type Item = { kind: 'like' | 'comment' | 'reply' | 'mention' | 'follow' | 'commentLike' | 'repost'; commentId?: number; at: string; person: { id: number; artistId?: number; name: string; avatar: string; verified: boolean; owner?: boolean }; waveId?: number; cover?: string; text?: string; following?: boolean };
 type Filter = 'all' | 'like' | 'comment' | 'mention' | 'follow' | 'repost';
@@ -52,6 +52,7 @@ export default function WaveActivity() {
   const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
   const [requests, setRequests] = useState<Requests>({ count: 0, faces: [] });
   const [busy, setBusy] = useState(false);
+  const unread = Number(useUnread()) || 0;
   const load = () => api<{ items: Item[]; seenAt?: string | null; requests?: Requests }>('/api/app/w/activity', { token: account.token }).then((r) => { setItems(r.items); setSeenAt((x) => (x === undefined ? r.seenAt || null : x)); setRequests(r.requests || { count: 0, faces: [] }); activitySeen(account.token); }).catch(() => setItems((x) => x || []));
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new like, comment or follower shows here the moment it happens.
@@ -64,7 +65,7 @@ export default function WaveActivity() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('activity')}</T>
+        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('inboxWord')}</T>
         <GlassIcon icon="chatbubbles-outline" onPress={() => router.push('/wave-comments-inbox' as any)} label={t('commentsInbox')} />
       </View>
       <RowScroll style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8, flexDirection: dir }}>
@@ -75,6 +76,14 @@ export default function WaveActivity() {
         ))}
       </RowScroll>
       <ScrollView refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
+        {filter === 'all' ? (
+          <Press onPress={() => router.push('/messages')} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
+            <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}><Icon name="paper-plane" size={20} color={colors.bg} /></View>
+            <T weight="bold" size={15} style={{ flex: 1 }}>{t('messages')}</T>
+            {unread ? <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: '#fff' }}>{unread}</T></View> : null}
+            <Icon name="chevron-forward" flip size={17} color={colors.muted} />
+          </Press>
+        ) : null}
         {requests.count && filter === 'all' ? (
           <Press onPress={() => router.push('/wave-requests')} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9, marginBottom: 6 }}>
             <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="person-add" size={21} color="#fff" /></View>

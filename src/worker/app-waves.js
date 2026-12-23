@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { cityOf, handleReposts, withNudge } from './wave-reposts.js';
 import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
 import { bestTimes } from './best-times.js';
@@ -434,7 +435,28 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Watching (open to everyone) ----------
 
+  { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, faces, blockedWith, settingsOf, myFollows, canSee, allowed }); if (answer) return answer; }
   if (path === '/api/app/w/feed' && method === 'GET') {
+    // The city's own tab carries its name.
+    const place = cityOf(request); const city = place ? { en: place.en, ar: place.ar } : null;
+    const other = url.searchParams.get('tab');
+    if (other === 'city' || other === 'community') {
+      let before = text(url.searchParams.get('before'), 40); const got = []; let more = true;
+      // City: waves that say they're from there. Community: the ones people talk about most this month.
+      const said = place ? place.all.flatMap((n) => ['location', 'caption', 'title'].map((k) => k + '.ilike.' + encodeURIComponent('*' + n.replace(/[,()*%"\\]/g, ' ') + '*'))).join(',') : '';
+      if (other === 'city' && !said) return reply({ waves: [], city });
+      if (other === 'community') {
+        if (before) return reply({ waves: [], city });
+        const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&created_at=gte.' + new Date(Date.now() - 45 * 864e5).toISOString() + '&order=comments.desc,shares.desc,likes.desc,created_at.desc&limit=80').catch(() => [])) || [];
+        return reply({ waves: await withReposts(await shape((await visible(rows)).slice(0, 40))), city });
+      }
+      for (let i = 0; i < 4 && got.length < PAGE && more; i++) {
+        const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + said + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2).catch(() => [])) || [];
+        more = rows.length === PAGE * 2; if (rows.length) before = rows[rows.length - 1].created_at;
+        got.push(...(await visible(rows)));
+      }
+      return reply({ waves: await withReposts(await shape(got.slice(0, PAGE))), city });
+    }
     const tab = ['following', 'friends'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'foryou';
     const skip = new Set(String(url.searchParams.get('skip') || '').split(',').map(Number).filter(Boolean).slice(0, 300));
     if (tab !== 'foryou') {
@@ -460,7 +482,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         got.push(...(await visible(rows)));
       }
       const page = got.slice(0, PAGE);
-      return reply({ waves: await withReposts(await shape(page)) });
+      return reply({ waves: await withNudge(db, await withReposts(await shape(page)), me), city });
     }
     // For You: what people did with each wave (finished, liked, saved, shared, commented against how
     // often it was shown), what you like (the trdds you like and play, the people whose waves you
@@ -641,7 +663,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       return r.slice(0, 3);
     };
     const reasons = new Map(out.map((w) => [Number(w.id), why(w)]));
-    return reply({ waves: (await withReposts(await shape(out))).map((w) => ({ ...w, why: reasons.get(w.id) })), version });
+    return reply({ waves: (await withNudge(db, await withReposts(await shape(out)), me)).map((w) => ({ ...w, why: reasons.get(w.id) })), version, city });
   }
 
   const oneX = path.match(/^\/api\/app\/w\/waves\/(\d+)$/);
