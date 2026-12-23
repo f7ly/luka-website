@@ -33,13 +33,13 @@ async function kickWorkflowFile(env, file) {
 
 // Content ID's check: each run takes every video waiting (anything missed is started within 5 minutes).
 let contentIdKicked = 0;
-async function kickContentId(env) {
+async function kickContentId(env, wait = false) {
   if (!env.GITHUB_DISPATCH_TOKEN || Date.now() - contentIdKicked < 20e3) return;
   contentIdKicked = Date.now();
   await fetch('https://api.github.com/repos/' + (env.GITHUB_REPO || 'f7ly/luka-website') + '/actions/workflows/content-id.yml/dispatches', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + env.GITHUB_DISPATCH_TOKEN, accept: 'application/vnd.github+json', 'user-agent': 'luka-studio', 'content-type': 'application/json' },
-    body: JSON.stringify({ ref: 'main', inputs: { more: '0' } }),
+    body: JSON.stringify({ ref: 'main', inputs: { more: '0', ...(wait ? { wait: 'yes' } : {}) } }),
   }).catch(() => {});
 }
 
@@ -423,6 +423,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       await db.insert('app_alerts', { title: 'You were mentioned', body: ((viewer?.name || 'Someone') + ' ' + what).slice(0, 140), listener_id: to, link: link || null }, { returning: false }).catch(() => {});
     }
   };
+  // (The database now counts by itself from the rows: likes, comments, saves, shares, views. See real_counts.)
   const bump = (wave, field, delta) => db.rpc('app_wave_bump', { p_wave: wave, p_field: field, p_delta: delta }).catch(() => {});
 
   const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
@@ -821,7 +822,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (shareX && method === 'POST') {
     // Counted once per person and wave in ten minutes, and only on waves they can see.
     const id = Number(shareX[1]);
-    if (await canSee(id) && await allowed('share', 1, 10, id)) ctx.waitUntil(bump(id, 'shares', 1));
+    if (await canSee(id) && await allowed('share', 1, 10, id)) ctx.waitUntil(Promise.all([bump(id, 'shares', 1), db.insert('app_wave_shares', { wave_id: id, account_id: me || null, device: device || null }, { returning: false }).catch(() => {})]));
     return reply({ ok: true });
   }
 
@@ -1837,6 +1838,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const young = false;
     if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
     const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : 'mp4';
+    // A video on its way: the check gets ready meanwhile, so it's done soon after the video is up.
+    if (/^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
     const key = 'waves/' + me + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const sign = async (p) => {
       const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json' }, body: '{}' });

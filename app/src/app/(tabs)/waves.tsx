@@ -12,7 +12,8 @@ import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
-import { UploadCard } from '../../components/UploadCard';
+import { PostedCard } from '../../components/PostedCard';
+import { onWaveUp } from '../../lib/waveUpload';
 import { useAccount } from '../../lib/account';
 import { warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
@@ -140,6 +141,11 @@ export default function WavesTab() {
   useEffect(() => { if (tab !== 'friends') { setTray(false); return; } if (!others.length) return; setTray(true); const id = setTimeout(() => setTray(false), 4500); return () => clearTimeout(id); }, [tab, others.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!focused || !account.listener) return; const id = setTimeout(() => setMade({ inbox: true, profile: true }), 2500); return () => clearTimeout(id); }, [focused, account.listener?.id]);
   const nowWave = lists[tab][at];
+  // One of yours has just gone up: on screen at once, first on the tab you're on.
+  const [fresh, setFresh] = useState(0);
+  const putUp = useRef((_: Wave) => {});
+  putUp.current = (w) => { goWaves('feed'); kept[tab] = [w, ...kept[tab].filter((x) => x.id !== w.id)]; feedAt[tab] = 0; setAt(0); setLists((l) => ({ ...l, [tab]: kept[tab] })); setFresh((n) => n + 1); };
+  useEffect(() => onWaveUp((w) => putUp.current(w)), []);
   // The bar under the waves: Home (again: new waves) and Friends.
   const tapped = useRef((_: Tab) => {});
   useEffect(() => onWavesTap((to) => tapped.current(to)), []);
@@ -190,7 +196,7 @@ export default function WavesTab() {
       <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
       {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
       {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height }} contentFit={fitFor(w.width, w.height, width, height)} /> : null; })}
-      <WaveFeed key={tab} waves={lists[tab]} height={height} focused={focused && onFeed && !resting} loading={loading && !tabIsFresh(tab, account.token)} bottomInset={bottomInset} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
+      <WaveFeed key={tab + fresh} waves={lists[tab]} height={height} focused={focused && onFeed && !resting} loading={loading && !tabIsFresh(tab, account.token)} bottomInset={bottomInset} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
         onEnd={() => load(tab, true)} onRemoved={remove} onRefresh={() => load(tab)}
         empty={
           <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
@@ -207,7 +213,7 @@ export default function WavesTab() {
       </Animated.View>
       </GestureDetector>
       <WaveRest active={focused && onFeed} />
-      <UploadCard top={top + 46} />
+      <PostedCard top={top + 46} bannerTop={insets.top + 4} />
       <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
         { icon: 'play-forward-outline', label: t('carryOn'), onPress: () => { handOverDraft(unsaved); router.push('/wave-post'); } },
         { icon: 'trash-outline', label: t('discard'), danger: true, onPress: () => noteUnsaved(null) },

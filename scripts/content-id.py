@@ -7,7 +7,7 @@
    of bits that differ). Enough frames in a row that agree (about 5 seconds, even with talking or
    noise over it) means the song is in the video.
 """
-import base64, json, os, re, subprocess, sys, tempfile, urllib.request
+import base64, json, os, re, subprocess, sys, tempfile, time, urllib.request
 import numpy as np
 
 API = 'https://lukahere.com/api/app'
@@ -201,7 +201,8 @@ def main():
     # Videos that had nothing before are looked up again when there are new songs.
     asked = todo['videos'] + todo['again']
     trial = os.environ.get('TRY') == 'yes'
-    if not asked and not trial:
+    wait = os.environ.get('WAIT') == 'yes'
+    if not asked and not trial and not wait:
         return
     # Only songs anyone can open now. Prints made before but not in this cache come from the server.
     want = set(todo['printed']) | {x['id'] for x in todo['songs']}
@@ -225,6 +226,12 @@ def main():
     for o in todo.get('originals') or []:
         songs[ORIGINALS + o['id']] = unpack(o['print'])
     shelf = Shelf(songs)
+    # Started while a video is still going up: ready here, it's checked the moment it's posted.
+    began = time.time()
+    while wait and not todo['videos'] and time.time() - began < 100:
+        time.sleep(2)
+        todo = call('/contentid/pending?more=0')
+        asked = todo['videos'] + todo['again']
     results = []
     for video in asked:
         found = {'kind': video['kind'], 'id': video['id'], 'trackId': None}
