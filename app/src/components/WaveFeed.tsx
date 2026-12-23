@@ -246,14 +246,13 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const savedTimer = useRef<any>(null);
   useEffect(() => { if (!active) setSavedNow(false); return () => clearTimeout(savedTimer.current); }, [active]);
   const [sorting, setSorting] = useState(false);
-  const save = () => {
-    if (!account.token) { signIn(); return; }
-    const on = !wave.saved;
-    patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) });
-    toggle(wave.id, 'save', on, account.token);
-    // Just saved: a pill to put it in a collection, for a few seconds.
-    if (on) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 3500); } else setSavedNow(false);
-  };
+  // Just saved (from the two lines): a pill to put it in a collection, for a few seconds.
+  const wasSaved = useRef(wave.saved);
+  useEffect(() => {
+    const now = wave.saved && !wasSaved.current; wasSaved.current = wave.saved;
+    if (!wave.saved) { setSavedNow(false); return; }
+    if (now && active) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 3500); }
+  }, [wave.saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reposted, setReposted] = useState(false);
   const repostTimer = useRef<any>(null);
   useEffect(() => { if (!active) setReposted(false); return () => clearTimeout(repostTimer.current); }, [active]);
@@ -407,10 +406,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
         <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
-        <SideButton icon="bookmark" color={wave.saved ? '#facd00' : SOFT_WHITE} label={wave.saves ? full(wave.saves) : t('saveWord')} says={t('saveWord')} onPress={save} on={wave.saved} />
         {wave.mine ? null : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
-        <Lines onPress={() => { if (!wave.mine) openMoreAt('options'); more(); }} says={t('moreOptions')} />
-        <Disc cover={heardSong?.cover} spinning={active && !paused} onPress={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
+        <LinesOrSong cover={heardSong?.cover} active={active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
+          onLines={() => { if (!wave.mine) openMoreAt('options'); more(); }} onSong={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
       {reposted && !clear ? <RepostedBar top={insets.top + 52} onUndo={() => repost(false)} /> : null}
@@ -778,18 +776,35 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   );
 }
 
-/** The rest of what can be done with it: two lines. */
-function Lines({ onPress, says }: { onPress: () => void; says: string }) {
+/** In one place: the two lines (the rest of what can be done with it), and every 6 seconds the song's picture for 6. */
+function LinesOrSong({ cover, active, spinning, says, name, onLines, onSong }: { cover?: string; active: boolean; spinning: boolean; says: string; name: string; onLines: () => void; onSong: () => void }) {
+  const [song, setSong] = useState(false);
+  const look = useSharedValue(0);
+  useEffect(() => {
+    setSong(false);
+    if (!active || !cover) return;
+    const id = setInterval(() => setSong((x) => !x), 6000);
+    return () => clearInterval(id);
+  }, [active, cover]);
+  useEffect(() => { look.value = withTiming(song ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [song]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useAnimatedStyle(() => ({ opacity: 1 - look.value, transform: [{ scale: 1 - look.value * 0.3 }] }));
+  const disc = useAnimatedStyle(() => ({ opacity: look.value, transform: [{ scale: 0.7 + look.value * 0.3 }] }));
   const line = (w: number) => <View style={{ width: w, height: 2.4, borderRadius: 2, backgroundColor: SOFT_WHITE, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }} />;
   return (
-    <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={says} style={{ width: 56, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: 24, gap: 6 }}>{line(24)}{line(16)}</View>
-    </Press>
+    <View style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View pointerEvents={song ? 'none' : 'auto'} accessibilityElementsHidden={song} style={[{ position: 'absolute' }, lines]}>
+        <Press haptic onPress={onLines} scaleTo={0.85} accessibilityLabel={says} style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 24, gap: 6 }}>{line(24)}{line(16)}</View>
+        </Press>
+      </Animated.View>
+      {/* Holding the picture opens the lines' page too. */}
+      {cover ? <Animated.View pointerEvents={song ? 'auto' : 'none'} accessibilityElementsHidden={!song} style={[{ position: 'absolute' }, disc]}><Disc cover={cover} name={name} spinning={spinning && song} onPress={onSong} onLongPress={onLines} /></Animated.View> : null}
+    </View>
   );
 }
 
 /** The sound's disc, turning: the song's cover, or a plain record for the wave's own sound. */
-function Disc({ cover, spinning, onPress }: { cover?: string; spinning: boolean; onPress: () => void }) {
+function Disc({ cover, name, spinning, onPress, onLongPress }: { cover?: string; name: string; spinning: boolean; onPress: () => void; onLongPress: () => void }) {
   const turn = useSharedValue(0);
   useEffect(() => {
     if (spinning) turn.value = withRepeat(withTiming(turn.value + 360, { duration: 8000, easing: Easing.linear }), -1, false);
@@ -797,7 +812,7 @@ function Disc({ cover, spinning, onPress }: { cover?: string; spinning: boolean;
   }, [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (
-    <Press onPress={onPress} disabled={!cover} scaleTo={0.9} style={{ marginTop: 5 }}>
+    <Press onPress={onPress} onLongPress={onLongPress} disabled={!cover} scaleTo={0.9} accessibilityLabel={name}>
       <Animated.View style={[{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: '#1b1b1b' }, style]}>
         <Image source={cover ? { uri: smallCover(cover) } : require('../../assets/vinyl.png')} style={{ width: 40, height: 40 }} contentFit="cover" />
       </Animated.View>

@@ -92,17 +92,19 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
       .then(() => { patchWave(wave.id, { pinned: on }); close(); })
       .catch((e: any) => toast(e?.message || t('pinLimit')));
   });
+  const saveRow: [any, string, () => void] = [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })];
   const actions: [any, string, () => void, string?][] = [
     ...(canDownload ? [[saving ? 'hourglass-outline' : 'download-outline', t('download'), download] as [any, string, () => void]] : []),
     ...(wave.mine ? [
       ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
       ['shield-checkmark-outline', t('checksWord'), () => { api<any>(`/api/app/w/waves/${wave.id}/checks`, { token: account.token }).then((r) => Alert.alert(t('checksWord'), [t(('checkFile_' + r.file) as any), t(('checkRules_' + (['ok', 'review'].includes(r.rules) ? r.rules : 'review')) as any), t(('checkSound_' + r.sound) as any)].join('\n\n'))).catch(() => Alert.alert(t('somethingWrong'))); }],
       ...(wave.kind !== 'photo' ? [['chatbox-ellipses-outline', t('waveWords'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-words', params: { id: String(wave.id) } }); }] as [any, string, () => void]] : []),
+      saveRow,
       ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
     ] as [any, string, () => void][] : [
-      [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })],
+      saveRow,
       ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
       ...(wave.why?.length ? [['help-circle-outline', t('whyThisWave'), () => setView('why')] as [any, string, () => void]] : []),
       ['heart-dislike-outline', t('notInterested'), need(() => setView('less'))],
