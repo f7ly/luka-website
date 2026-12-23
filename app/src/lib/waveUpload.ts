@@ -5,7 +5,7 @@
 import { Linking, Platform, Share } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { API_BASE, api } from './api';
-import { here, noteUnsaved, removeDraft, saveDraft, type Draft } from './waveDraft';
+import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
@@ -28,7 +28,7 @@ let last: Input | null = null;
 const watchers = new Set<() => void>();
 const set = (next: UploadJob | null) => { job = next; watchers.forEach((f) => f()); };
 export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => job, () => job);
-export const dismissUpload = () => { if (job && job.state !== 'up' && job.state !== 'checking') set(null); };
+export const dismissUpload = () => { if (job && job.state !== 'up' && job.state !== 'checking') { if (job.state === 'failed') { last = null; keepLast(); cleanCopies(); } set(null); } };
 
 /** A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it). */
 export const ONE_FILE = 48 * 1024 * 1024;
@@ -94,19 +94,20 @@ async function sizeOf(file: File) {
 }
 
 /** iOS lets an upload read only the app's own files: one still in Photos is copied over first. */
-async function ownCopy(file: File, name: string): Promise<File> {
+export async function ownCopy(file: File, name: string, folder = 'wave-keep/'): Promise<File> {
   if (Platform.OS === 'web' || file.blob || !file.uri || !/^file:/.test(file.uri)) return file;
   const FS = require('expo-file-system/legacy');
   const from = here(file.uri.split('#')[0]);
-  if (from.startsWith(FS.cacheDirectory) || from.startsWith(FS.documentDirectory)) return { ...file, uri: from };
-  const dir = FS.cacheDirectory + 'wave-send/';
+  // Kept where the phone doesn't clear it, until it's up: closing the app loses nothing.
+  const dir = FS.documentDirectory + folder;
+  if (from.startsWith(dir)) return { ...file, uri: from };
   await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
   const to = dir + name + '.' + (from.match(/\.([a-z0-9]{2,5})$/i)?.[1] || 'mp4').toLowerCase();
   await FS.deleteAsync(to, { idempotent: true }).catch(() => {});
   await FS.copyAsync({ from, to });
   return { ...file, uri: to };
 }
-const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.cacheDirectory + 'wave-send/', { idempotent: true }).catch(() => {}); };
+const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.documentDirectory + 'wave-keep/', { idempotent: true }).catch(() => {}); };
 
 /** Told when a wave of yours has gone up (the feed puts it on screen). */
 const up = new Set<(w: Wave) => void>();
@@ -125,12 +126,11 @@ export async function gateOf(id: number, token: string | null) {
 async function run(input: Input) {
   const id = input.draft.id;
   set({ id, cover: input.cover, progress: 0.02, state: 'up' });
-  // If the app is closed before it's up, it's offered again the next time (the post screen clears its own note as it closes).
-  setTimeout(() => { if (job?.id === id && job.state === 'up') noteUnsaved(input.draft); }, 1500);
   try {
     input.main = await ownCopy(input.main, id + '-0');
     input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
-    if (input.poster) input.poster = await ownCopy(input.poster, id + '-cover');
+    if (input.poster && !input.poster.blob) input.poster = await ownCopy(input.poster, id + '-cover');
+    keepLast();
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
     const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
@@ -168,8 +168,7 @@ async function run(input: Input) {
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } });
     removeDraft(id).catch(() => {});
-    noteUnsaved(null);
-    last = null;
+    last = null; keepLast();
     cleanCopies();
     // Up: it plays for you straight away. It's checked behind the scenes (its pictures and words, then its
     // sound); once it passes it's out for everyone, and the card offers to share it.
@@ -194,11 +193,29 @@ async function run(input: Input) {
     require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.
     saveDraft(input.draft).catch(() => {});
-    noteUnsaved(null);
     set({ id, cover: input.cover, progress: job?.progress || 0, state: 'failed', error: problem?.message });
   }
 }
 
+// Written down until it's up: one that failed, or was cut short by closing the app, is there the next time with "try again".
+const LAST = 'luka.waveUpload';
+const keepLast = () => {
+  if (Platform.OS === 'web') return;
+  const store = require('./storage').default;
+  (last ? store.setItem(LAST, JSON.stringify({ ...last, token: null, at: Date.now(), cover: typeof last.cover === 'string' ? last.cover : last.poster?.uri || '' })) : store.removeItem(LAST)).catch(() => {});
+};
+let woke = false;
+export async function wakeUpload(token: string | null) {
+  if (woke || !token || Platform.OS === 'web') return; woke = true;
+  try {
+    const kept = JSON.parse((await require('./storage').default.getItem(LAST)) || 'null');
+    if (!kept?.main?.uri || job || last || Date.now() - kept.at > 7 * 864e5) return;
+    const FS = require('expo-file-system/legacy'); const at = (f: File) => ({ ...f, uri: here(f.uri || '') });
+    const input: Input = { ...kept, token, main: at(kept.main), extra: (kept.extra || []).map(at), poster: kept.poster?.uri ? at(kept.poster) : null };
+    for (const f of [input.main, ...input.extra]) if (!(await FS.getInfoAsync(f.uri)).exists) { require('./storage').default.removeItem(LAST); return; }
+    last = input; set({ id: input.draft.id, cover: input.poster?.uri || input.cover, progress: 0, state: 'failed' });
+  } catch { /* nothing left behind */ }
+}
 export function startUpload(input: Input) { last = input; run(input); }
 export function retryUpload() { if (last && job?.state === 'failed') run(last); }
 export const uploading = () => job?.state === 'up';

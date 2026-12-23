@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
 import { PostedCard } from '../../components/PostedCard';
-import { onWaveUp } from '../../lib/waveUpload';
+import { onWaveUp, wakeUpload } from '../../lib/waveUpload';
 import { useAccount } from '../../lib/account';
 import { warm, warmNow } from '../../lib/api';
 import { settle } from '../../lib/motion';
@@ -84,7 +84,7 @@ export default function WavesTab() {
   const [focused, setFocused] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
   const [unsaved, setUnsaved] = useState<Draft | null>(null);
-  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); wakeStories(account.token); }, [account.token]);
+  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); wakeStories(account.token); wakeUpload(account.token); }, [account.token]);
   const away = useOffline();
   useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);

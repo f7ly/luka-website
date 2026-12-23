@@ -33,7 +33,7 @@ import { FloatingHearts } from '../components/FloatingHearts';
 import { ROW, StoryActivity } from '../components/StoryActivity';
 import { MenuSheet, RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
-import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
+import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
 
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
@@ -102,7 +102,8 @@ export default function StoryScreen() {
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState('');
   const [burst, setBurst] = useState<{ emoji: string; n: number } | null>(null);
-  const progress = useSharedValue(0);
+  // Whose bar `progress` is: a story just opened starts empty, never with what's left of the one before.
+  const progress = useSharedValue(0); const barOf = useSharedValue(0);
   const drop = useSharedValue(0);
   const chromeOn = useSharedValue(1);
   const heart = useSharedValue(1);
@@ -142,7 +143,8 @@ export default function StoryScreen() {
   const prevGroup = () => { if (gi > 0) { setGi(gi - 1); setSi(0); } };
   const nextRef = useRef(goNext);
   nextRef.current = goNext;
-  const finished = () => { ended.current = true; nextRef.current(); };
+  // Yours, still going up: again from the start, until it's there.
+  const finished = () => { if (story?.uploading && goingUp(story.id)) { restart(); return; } ended.current = true; nextRef.current(); };
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
@@ -153,7 +155,7 @@ export default function StoryScreen() {
   useEffect(() => { if (player.playing) player.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useQuietAway(sound);
 
-  useEffect(() => { endedFor.current = 0; progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { endedFor.current = 0; cancelAnimation(progress); progress.value = 0; barOf.value = story?.id || 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);
   // Starts at the chosen part's beginning.
   useEffect(() => { if (part && status?.status === 'readyToPlay') { try { video.currentTime = part.from; } catch { /* not ready */ } } }, [story?.id, status?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,12 +166,10 @@ export default function StoryScreen() {
     if (next.length) keepAhead(next);
     if (si === 0) fetchAhead(list.slice(gi + 1, gi + 3), 2);
   }, [gi, si]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Still arriving after a moment: the cover stays and the bar at the top breathes. Never a wheel.
-  const [slow, setSlow] = useState(false);
+  // Still arriving after a moment: the cover stays and the bar at the top waits. Never a wheel.
   const [painted, setPainted] = useState(0);
   // (In case the phone doesn't say so.)
   useEffect(() => { if (!ready || story?.kind !== 'video') return; const id = story.id; const wait = setTimeout(() => setPainted(id), 500); return () => clearTimeout(wait); }, [ready, story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSlow(false); if (ready) return; const id = setTimeout(() => setSlow(true), 700); return () => clearTimeout(id); }, [story?.id, ready]);
   useEffect(() => {
     if (!story) return;
     if (!story.mine && !story.seen) markSeen(story.id, account.token);
@@ -184,17 +184,17 @@ export default function StoryScreen() {
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A highlight opened: its ring goes quiet for you.
   useEffect(() => { if (group?.highlight && !group.mine) highlightSeen(group.highlight, account.token); }, [group?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const breath = useSharedValue(1);
-  const waiting = slow && !ready;
   // Who saw yours, asked for as it plays, so Activity opens with the answer already there.
   useEffect(() => { if (story?.mine && story.id > 0 && !viewersKept.has(story.id)) viewersOfStory(story.id, account.token).catch(() => {}); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1900); return () => clearTimeout(id); }, [toast]);
 
   const endedFor = useRef(0);
   const endOnce = () => { if (!story || endedFor.current === story.id) return; endedFor.current = story.id; finished(); };
-  const run = () => {
-    const left = Math.max(50, (1 - progress.value) * length * 1000);
-    progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done) runOnJS(endOnce)(); });
+  // A video says itself when it's over.
+  const byItself = story?.kind === 'video';
+  const run = (full = length) => {
+    const left = Math.max(50, (1 - progress.value) * full * 1000);
+    progress.value = withTiming(1, { duration: left, easing: Easing.linear }, (done) => { if (done && !byItself) runOnJS(endOnce)(); });
   };
   // A video drives its own bar (where it really is, so the two never drift apart, and a replay starts
   // both from the beginning); it moves on when the part chosen (or the video) ends.
@@ -208,7 +208,8 @@ export default function StoryScreen() {
       let full = length;
       try { if (!to && video.duration > 0) full = video.duration - from; } catch { /* not known yet */ }
       const at = Math.max(0, Math.min(1, (currentTime - from) / Math.max(0.5, full)));
-      progress.value = withTiming(at, { duration: 110, easing: Easing.linear });
+      // It runs by itself at an even pace; put right only when the video is really somewhere else.
+      if (Math.abs(progress.value - at) * full > 0.35) { cancelAnimation(progress); progress.value = at; run(full); }
       if (to && currentTime >= to - 0.08) endOnce();
     });
     const end = video.addListener('playToEnd', () => endOnce());
@@ -216,8 +217,6 @@ export default function StoryScreen() {
   }, [story?.id, length]); // eslint-disable-line react-hooks/exhaustive-deps
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
-  useEffect(() => { if (waiting || (buffering && !held)) breath.value = withRepeat(withTiming(0.35, { duration: 650 }), -1, true); else { cancelAnimation(breath); breath.value = withTiming(1, { duration: 150 }); } }, [waiting, buffering]); // eslint-disable-line react-hooks/exhaustive-deps
-  const breathing = useAnimatedStyle(() => ({ opacity: breath.value }));
   const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu;
   useEffect(() => {
     if (!story) return;
@@ -313,7 +312,8 @@ export default function StoryScreen() {
   const rightLook = useAnimatedStyle(cube(1));
   const leftLook = useAnimatedStyle(cube(-1));
 
-  const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  const shownId = story?.id || 0;
+  const fill = useAnimatedStyle(() => ({ width: `${barOf.value === shownId ? progress.value * 100 : 0}%` }), [shownId]);
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, drop.value) }, { scale: 1 - Math.min(0.14, Math.max(0, drop.value) / 2200) }] as any }));
   const shell = useAnimatedStyle(() => ({ backgroundColor: drop.value > 1 ? 'transparent' : '#000' }));
   const behind = useAnimatedStyle(() => ({ opacity: 1 - Math.min(0.6, Math.max(0, drop.value) / 500) }));
@@ -637,9 +637,9 @@ export default function StoryScreen() {
         <Animated.View pointerEvents={held ? 'none' : 'box-none'} style={[{ position: 'absolute', top: frame.top + 8, left: 8, right: 8, gap: 10 }, chrome]}>
           <View style={{ flexDirection: dir, gap: 3 }}>
             {group.stories.map((s, i) => (
-              <Animated.View key={s.id} style={[{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }, i === si ? breathing : null]}>
+              <View key={s.id} style={{ flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }}>
                 {i < si ? <View style={{ width: '100%', height: '100%', backgroundColor: '#fff' }} /> : i === si ? <Animated.View style={[{ height: '100%', backgroundColor: '#fff' }, fill]} /> : null}
-              </Animated.View>
+              </View>
             ))}
           </View>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
@@ -667,7 +667,7 @@ export default function StoryScreen() {
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chromeLow]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
-              {story.mine && story.uploading ? (
+              {story.mine && story.uploading && goingUp(story.id) ? (
                 // Still going up (playing from the phone meanwhile), like Instagram's "Uploading…".
                 <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 10 }}>
                   <ActivityIndicator color="#fff" size="small" />
