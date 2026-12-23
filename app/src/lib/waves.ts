@@ -20,6 +20,10 @@ export type Wave = {
   poll?: { question: string; options: string[]; x: number; y: number; voted: number | null; results: number[] | null; total: number } | null;
   /** People tagged in it. */
   people?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  /** Who shares it with its maker, who was asked (only its maker sees), and whether you are asked. */
+  partners?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  partnersAsked?: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean }[];
+  askedToJoin?: boolean;
   /** The playlist it's in, and where. */
   series?: { id: number; name: string; at: number; count: number };
   /** Why For You showed it (follow, tag:…, sound, …). */

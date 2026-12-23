@@ -13,7 +13,7 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 export type Tagged = { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean };
 const MAX = 10;
 
-export function TagPeople({ value, onChange, onDone }: { value: Tagged[]; onChange: (l: Tagged[]) => void; onDone: () => void }) {
+export function TagPeople({ value, onChange, onDone, most = MAX }: { /** How many at most. */ most?: number; value: Tagged[]; onChange: (l: Tagged[]) => void; onDone: () => void }) {
   const { t, colors, font, rtl } = useSettings();
   const account = useAccount();
   const { height } = useWindowDimensions();
@@ -29,7 +29,7 @@ export function TagPeople({ value, onChange, onDone }: { value: Tagged[]; onChan
     return () => { old = true; clearTimeout(id); };
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const has = (p: Tagged) => value.some((x) => x.id === p.id);
-  const flip = (p: Tagged) => { if (has(p)) onChange(value.filter((x) => x.id !== p.id)); else if (value.length >= MAX) toast(t('tagLimit', { n: MAX })); else onChange([...value, p]); };
+  const flip = (p: Tagged) => { if (has(p)) onChange(value.filter((x) => x.id !== p.id)); else if (value.length >= most) toast(t('tagLimit', { n: most })); else onChange([...value, p]); };
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>

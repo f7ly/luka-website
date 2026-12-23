@@ -183,3 +183,20 @@ run('add yours: starts with its words, others join it, told once, blocked people
   assert.equal((await s.call('GET', '/api/app/w/stories/chain/' + first.chain, { token: c })).status, 404);
   assert.deepEqual((await post(c, 3, { type: 'add', chain: first.chain })).data.story.stickers, []);
 });
+
+run('waves made together: nothing shows until they accept; then on both profiles and to their followers', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3); const d = await s.person(4);
+  s.db.seed('app_message_blocks', [{ blocker_id: 4, blocked_id: 1 }]); s.db.seed('app_people_follows', [{ follower_id: 3, followee_id: 2 }]);
+  const post = (extra) => s.call('POST', '/api/app/w/waves', { token: a, body: { video: 'waves/1/abc.mp4', duration: 5, partners: [2, 4], ...extra } });
+  const id = (await post({})).data.wave.id; const only = (await post({ visibility: 'followers' })).data.wave.id;
+  for (const w of s.db.rows('app_waves')) w.status = 'live';
+  assert.deepEqual(s.db.rows('app_wave_partners').map((x) => [x.wave_id, x.account_id]), [[id, 2]]);
+  const see = async (t) => (await s.call('GET', '/api/app/w/waves/' + id, { token: t })).data.wave;
+  assert.equal((await see(b)).askedToJoin, true); assert.equal((await see(c)).partners, undefined); assert.equal((await see(c)).partnersAsked, undefined); assert.equal((await see(a)).partnersAsked[0].id, 2);
+  const profile = async () => (await s.call('GET', '/api/app/w/profile/person/2', { token: c })).data.waves.map((w) => w.id); assert.deepEqual(await profile(), []);
+  assert.equal((await s.call('POST', `/api/app/w/waves/${id}/partners`, { token: c })).status, 404); assert.equal((await s.call('DELETE', `/api/app/w/waves/${id}/partners/2`, { token: d })).status, 403);
+  await s.call('POST', `/api/app/w/waves/${id}/partners`, { token: b });
+  assert.equal((await see(c)).partners[0].id, 2); assert.deepEqual(await profile(), [id]); assert.ok(only);
+  assert.deepEqual((await s.call('GET', '/api/app/w/feed?tab=following', { token: c })).data.waves.map((w) => w.id), [id]);
+  await s.call('DELETE', `/api/app/w/waves/${id}/partners`, { token: b }); assert.deepEqual(await profile(), []);
+});

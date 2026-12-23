@@ -16,6 +16,7 @@ export type Draft = {
   allowDownload: boolean; ai: boolean; overlays: Overlay[]; cover: string | null; savedAt: string;
   edits?: Edits;
   poll?: { question: string; options: string[]; x: number; y: number } | null;
+  partners?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];
   people?: { id: number; artistId?: number; name: string; username: string; avatar: string }[];
   /** The comment this wave answers. */
   replyTo?: { id: number; name: string; avatar: string; text: string } | null;

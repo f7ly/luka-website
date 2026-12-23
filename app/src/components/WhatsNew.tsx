@@ -7,6 +7,8 @@ import { GlassText, Icon, T } from './ui';
 
 const RELEASE = '2026-12-23';
 const ITEMS: { icon: string; en: string; ar: string }[] = [
+  { icon: 'people-circle-outline', en: 'Waves made together, on everyone’s profile', ar: 'موجة مشتركة تطلع في صفحة الكل' },
+  { icon: 'paper-plane-outline', en: 'Send a song or a wave to a chat or group in one tap', ar: 'أرسل أغنية أو موجة لمحادثة أو مجموعة بضغطة' },
   { icon: 'albums-outline', en: 'Playlists of your waves, polls, and tagging people', ar: 'قوائم لموجاتك، وتصويت، وتاغ للأشخاص' },
   { icon: 'mic-outline', en: 'Your voice over a wave, and words that move', ar: 'صوتك فوق الموجة، ونصوص تتحرك' },
   { icon: 'trophy-outline', en: 'Challenges on a hashtag, and the top waves', ar: 'تحديات على الهاشتاق، والأكثر رواجًا' },
