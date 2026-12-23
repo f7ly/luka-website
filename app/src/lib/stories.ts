@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
-import { keepAhead } from './mediaCache';
+import { adoptMedia, keepAhead } from './mediaCache';
 import { noteStorySeen, storiesSeenLocal } from './localData';
 import { ONE_FILE, PIECE, put, putInPieces, type File } from './waveUpload';
 import type { Overlay } from './waveDraft';
@@ -47,8 +47,11 @@ export function loadStories(token: string | null) {
   if (!token) { groups = []; changed(); return Promise.resolve(); }
   const cached = peek<{ groups: StoryGroup[] }>('/api/app/w/stories', token);
   if (cached && !groups.length) { groups = withPending(withLocalSeen(cached.groups || [])); changed(); }
-  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = withPending(withLocalSeen(r.groups || [])); changed(); fetchAhead(groups.filter((g) => !g.mine)); }).catch(() => {});
+  return api<{ groups: StoryGroup[] }>('/api/app/w/stories', { token }).then((r) => { groups = withPending(withLocalSeen(r.groups || [])); changed(); fetchAhead(groups); }).catch(() => {});
 }
+
+/** How long a story's file stays on the phone: its 24 hours, or for good when it's kept in a highlight. */
+export const keepUntil = (at: string) => { const end = (Date.parse(at) || Date.now()) + 24 * 36e5; return end > Date.now() ? end : 0; };
 
 /** Stories you haven't seen, onto the phone ahead of time (pictures and videos), so each one opens
  *  at once with no loading. Videos are kept until the story's 24 hours are over. */
@@ -56,9 +59,10 @@ export function fetchAhead(list: StoryGroup[], perGroup = 3) {
   const videos: { url: string; until: number }[] = [];
   const pictures: string[] = [];
   for (const g of list) {
-    const unseen = g.stories.filter((s) => !s.seen && !s.mine);
+    // Yours and a highlight's: from the first one; others': the ones you haven't seen.
+    const unseen = g.mine || g.highlight ? g.stories.filter((s) => s.id > 0) : g.stories.filter((s) => !s.seen);
     for (const s of (unseen.length ? unseen : g.stories.slice(-1)).slice(0, perGroup)) {
-      const until = (Date.parse(s.at) || Date.now()) + 24 * 36e5;
+      const until = keepUntil(s.at);
       if (s.kind === 'video') videos.push({ url: s.media, until });
       const still = s.kind === 'photo' ? s.media : s.poster;
       if (still) pictures.push(still);
@@ -137,7 +141,9 @@ export type StoryNumbers = { views: number; likes: number; reactions: number; fo
   steps: { forward: number; back: number; exits: number; nexts: number; done: number; replays: number; profile: number; link: number; shares: number; people: number; seconds: number } };
 export type StoryMonth = { stories: number; views: number; people: number; likes: number; average: number; best: number | null; fans: (StoryOwner & { n: number })[] };
 export const storyMonth = (token: string | null) => api<StoryMonth>('/api/app/w/stories/month', { token });
-export const viewersOfStory = (id: number, token: string | null) => api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token });
+// Kept while the app is open: the list is there at once each time, and refreshes behind.
+export const viewersKept = new Map<number, Viewers>();
+export const viewersOfStory = (id: number, token: string | null) => api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token }).then((r) => { viewersKept.set(id, r); return r; });
 export const numbersOfStory = (id: number, token: string | null) => api<StoryNumbers>(`/api/app/w/stories/${id}/numbers`, { token });
 
 export async function deleteStory(id: number, token: string | null) {
@@ -169,11 +175,13 @@ export async function postStory(story: NewStory, token: string | null) {
       story.poster ? put(slots.poster.url, story.poster, () => {}) : Promise.resolve(),
       story.drawing && slots.drawing ? put(slots.drawing.url, story.drawing, () => {}) : Promise.resolve(),
     ]);
-    await api('/api/app/w/stories', { method: 'POST', token, body: {
+    const posted = await api<{ story?: Story }>('/api/app/w/stories', { method: 'POST', token, body: {
       media: slots.video.path, parts, poster: story.poster ? slots.poster.path : '', duration: story.duration,
       trackId: story.trackId, soundStart: story.soundStart, caption: story.caption, asArtist: story.asArtist,
       overlays: story.overlays, stickers: story.stickers, audience: story.audience, to: story.to || [], videoMuted: story.videoMuted, allowReplies: story.allowReplies, filter: story.filter, layout: story.layout || null, drawing: story.drawing && slots.drawing ? slots.drawing.path : '',
     } });
+    // Your own video plays from this phone, never downloaded again.
+    if (posted?.story?.kind === 'video' && !parts && story.main.uri) await adoptMedia(posted.story.media, story.main.uri, Date.now() + 24 * 36e5);
     posting = null; changed();
     return true;
   } catch (problem: any) {

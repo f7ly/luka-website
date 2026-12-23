@@ -5,7 +5,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, useWindowDimensions, View } from 'react-native';
+import { Alert, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { reflow } from '../lib/motion';
@@ -21,24 +21,24 @@ export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist';
   const { t, colors, rtl } = useSettings();
   const { width } = useWindowDimensions();
   const [list, setList] = useState<Highlight[] | null>(() => highlightsKept(kind, id, account.token));
-  const [opening, setOpening] = useState(0);
+  const opening = useRef(false);
   const [held, setHeld] = useState<Highlight | null>(null);
   const seen = useRef(new Set<number>());
   const load = useCallback(() => { highlightsOf(kind, id, account.token).then(setList).catch(() => setList((l) => l || [])); }, [kind, id, account.token]);
   useFocusEffect(load);
   useEffect(() => onHighlights(load), [load]);
-  // The first story of each, onto the phone ahead of the tap.
+  // The first two stories of each, onto the phone ahead of the tap.
   const ready = (list || []).map((h) => h.id).join();
-  useEffect(() => { fetchAhead((list || []).slice(0, 5).map((h) => h.group && { ...h.group, stories: h.group.stories.slice(0, 1).map((s) => ({ ...s, seen: false, mine: false })) }).filter((g): g is NonNullable<typeof g> => Boolean(g)), 1); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchAhead((list || []).slice(0, 5).map((h) => h.group).filter((g): g is NonNullable<typeof g> => Boolean(g)), 2); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list || (!list.length && !mine)) return null;
   const open = async (h: Highlight) => {
-    if (opening) return;
-    setOpening(h.id);
+    if (opening.current) return;
+    opening.current = true;
     try {
       const key = await handHighlights(list, h.id, account.token);
       seen.current.add(h.id);
       router.push({ pathname: '/story', params: { key, from: 'profile' } });
-    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); load(); } finally { setTimeout(() => setOpening(0), 300); }
+    } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); load(); } finally { setTimeout(() => { opening.current = false; }, 300); }
   };
   const first = (h: Highlight) => {
     const next = [h, ...list.filter((x) => x.id !== h.id)];
@@ -61,7 +61,6 @@ export function StoryHighlights({ kind, id, mine }: { kind: 'person' | 'artist';
                 <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: fresh ? 2 : 1, borderColor: fresh ? colors.text : colors.line, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                     {h.cover ? <Image source={{ uri: h.cover }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="images-outline" size={24} color={colors.muted} />}
-                    {opening === h.id && !h.group ? <ActivityIndicator color="#fff" /> : null}
                   </View>
                 </View>
                 <T size={12} numberOfLines={1}>{h.title || t('highlightWord')}</T>

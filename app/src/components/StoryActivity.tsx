@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, runOnJS } from 'react-native-reanimated';
+import Animated, { FadeIn, runOnJS, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -14,35 +14,35 @@ import { liveOn, onLive } from '../lib/live';
 import { reflow } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { ago, compact } from '../lib/social';
-import { numbersOfStory, viewersOfStory, type StickerResult, type Story, type StoryNumbers, type Viewer, type Viewers } from '../lib/stories';
+import { numbersOfStory, viewersKept, viewersOfStory, type StickerResult, type Story, type StoryNumbers, type Viewer, type Viewers } from '../lib/stories';
 import { Bars, spent } from './Bars';
 import { FollowButton } from './SuggestedPeople';
 import { MenuSheet } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-export const ROW = { w: 104, h: 185, small: 82, smallH: 146, gap: 10, side: 16, head: 6 + 30 + 14 };
-/** Where the chosen story stands in the row, and how far the row is scrolled for it to be centred. */
-export function rowPlace(count: number, i: number, width: number, rtl: boolean) {
-  const whole = ROW.side * 2 + (count - 1) * (ROW.small + ROW.gap) + ROW.w + ROW.gap + ROW.small;
-  const content = Math.max(whole, width);
-  const near = ROW.side + i * (ROW.small + ROW.gap) + ROW.w / 2;
-  const at = rtl ? content - near : near;
-  const offset = Math.max(0, Math.min(content - width, at - width / 2));
-  return { offset, center: at - offset };
-}
+export const ROW = { w: 104, h: 185, small: 82, smallH: 146, gap: 10, head: 6 + 30 + 14 };
+/** How far the row is scrolled for the chosen story to stand in the middle of the screen (always, even alone). */
+const rowOffset = (count: number, i: number, rtl: boolean) => (rtl ? count - i : i) * (ROW.small + ROW.gap);
 
 const PANEL = '#1c1c1e', LINE = 'rgba(255,255,255,0.12)', SOFT = 'rgba(255,255,255,0.6)', FILL = 'rgba(255,255,255,0.1)', RED = '#ff3040';
 type Filter = 'all' | 'liked' | 'replied' | 'followers' | 'others';
+const NOBODY: Viewers = { count: 0, likes: 0, people: [] };
 type Kept = { people?: Viewers; numbers?: StoryNumbers; failed?: boolean };
 
-export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCounts, onSettings, onAdd, onHighlight, onDelete, onSend, onShare, onProfile, onChat, say }: {
-  stories: Story[]; si: number; look: any; drag: any; onPick: (i: number) => void; onClose: () => void; onCounts: (id: number, views: number, likes: number) => void;
+export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCounts, onSettings, onAdd, onHighlight, onDelete, onSend, onShare, onProfile, onChat, say }: {
+  stories: Story[]; si: number; /** 0 the story fills the screen, 1 it's in its place in the row. */ open: SharedValue<number>; drag: any; onPick: (i: number) => void; onClose: () => void; onCounts: (id: number, views: number, likes: number) => void;
   onSettings: () => void; onAdd: () => void; onHighlight: () => void; onDelete: () => void; onSend: () => void; onShare: () => void; onProfile: (id: number) => void; onChat: (id: number) => void; say: (text: string) => void;
 }) {
   const { token } = useAccount();
   const { t, rtl, lang } = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const height = useWindowDimensions().height;
+  // The story itself grows out of the row (under this page); the rest steps aside around it: the row
+  // fades, the lower part slides away, and the small picture hides so there's only ever one of it.
+  const around = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (open.value - 0.45) / 0.55)) }));
+  const below = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - open.value) * height * 0.75 }] }));
+  const settled = useAnimatedStyle(() => ({ opacity: open.value >= 0.999 ? 1 : 0 }));
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const align = rtl ? 'right' as const : 'left' as const;
   const story = stories[si];
@@ -53,9 +53,11 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
   const [pulling, setPulling] = useState(false);
   const [about, setAbout] = useState<Viewer | null>(null);
   // Kept per story, so going between them is instant; each is asked for again when it's chosen.
-  const [kept, setKept] = useState<Record<number, Kept>>({});
+  const [kept, setKept] = useState<Record<number, Kept>>(() => Object.fromEntries(stories.filter((s) => viewersKept.has(s.id)).map((s) => [s.id, { people: viewersKept.get(s.id) }])));
   const put = (sid: number, change: Kept) => setKept((k) => ({ ...k, [sid]: { ...k[sid], ...change } }));
-  const now = kept[id] || {};
+  // Nobody yet, as far as is known: said straight away, no waiting.
+  const known = kept[id] || {};
+  const now: Kept = known.people || known.failed || story?.views ? known : { ...known, people: NOBODY };
   const load = async (sid: number, numbersToo: boolean) => {
     if (sid <= 0) return;
     await Promise.all([
@@ -76,11 +78,17 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
 
   // The row follows the one chosen.
   const row = useRef<any>(null);
-  const first = useRef(rowPlace(stories.length, si, width, rtl).offset);
+  const first = useRef(rowOffset(stories.length, si, rtl));
   const placed = useRef(false);
-  const place = (animated: boolean) => row.current?.scrollTo({ x: rowPlace(stories.length, si, width, rtl).offset, animated });
+  const place = (animated: boolean) => row.current?.scrollTo({ x: rowOffset(stories.length, si, rtl), animated });
   useEffect(() => { if (placed.current) place(true); }, [si]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The row let go: the nearest story comes to the middle and becomes the chosen one.
+  const letGo = (x: number) => {
+    const n = Math.round(x / (ROW.small + ROW.gap)); const i = Math.max(0, Math.min(stories.length - 1, rtl ? stories.length - n : n));
+    if (i !== si) onPick(i); else place(true);
+  };
+  const shut = () => { place(true); onClose(); };
   const step = (d: number) => { const to = si + d; if (to >= 0 && to < stories.length) onPick(to); };
   const side = Gesture.Pan().activeOffsetX([-26, 26]).failOffsetY([-14, 14]).onEnd((e) => {
     if (Math.abs(e.translationX) < 60 && Math.abs(e.velocityX) < 600) return;
@@ -168,25 +176,28 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
 
   if (!story) return null;
   return (
-    <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, look]}>
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       <GestureDetector gesture={drag}>
         <View collapsable={false}>
-          <View style={{ paddingTop: insets.top + 6, height: insets.top + 36, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
+          <Animated.View style={[around, { paddingTop: insets.top + 6, height: insets.top + 36, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }]}>
             <Press onPress={onSettings} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
             <View style={{ alignItems: 'center' }}>
               <T weight="bold" size={14} style={{ color: '#fff' }}>{left}</T>
               <T size={11} style={{ color: SOFT }}>{audience}</T>
             </View>
-            <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
-          </View>
-          <ScrollView ref={row} horizontal style={{ flexGrow: 0 }} contentOffset={{ x: first.current, y: 0 }} showsHorizontalScrollIndicator={false}
+            <Press onPress={shut} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
+          </Animated.View>
+          <ScrollView ref={row} horizontal style={{ flexGrow: 0 }} decelerationRate="fast" scrollEventThrottle={32}
+            onMomentumScrollEnd={(e) => letGo(e.nativeEvent.contentOffset.x)} onScrollEndDrag={(e) => { if (Math.abs(e.nativeEvent.velocity?.x || 0) < 0.05) letGo(e.nativeEvent.contentOffset.x); }}
+            contentOffset={{ x: first.current, y: 0 }} showsHorizontalScrollIndicator={false}
             onContentSizeChange={() => { if (!placed.current) { place(false); setTimeout(() => { placed.current = true; }, 400); } }}
-            contentContainerStyle={{ minWidth: width, gap: ROW.gap, paddingHorizontal: ROW.side, paddingTop: 14, paddingBottom: 2, alignItems: 'center', flexDirection: dir }}>
+            contentContainerStyle={{ gap: ROW.gap, paddingHorizontal: (width - ROW.w) / 2, paddingTop: 14, paddingBottom: 2, alignItems: 'center', flexDirection: dir }}>
             {stories.map((s, i) => {
               const still = s.kind === 'photo' ? s.media : s.poster;
               const on = i === si;
               return (
-                <Press key={s.id} onPress={() => (on ? onClose() : onPick(i))} scaleTo={0.95} accessibilityLabel={t('storyN', { n: i + 1 })} style={{ alignItems: 'center' }}>
+                <Animated.View key={s.id} style={on ? settled : around}>
+                <Press onPress={() => (on ? shut() : onPick(i))} scaleTo={0.95} accessibilityLabel={t('storyN', { n: i + 1 })} style={{ alignItems: 'center' }}>
                   <View style={{ width: on ? ROW.w : ROW.small, height: on ? ROW.h : ROW.smallH, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222', opacity: on ? 1 : 0.7 }}>
                     {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={20} color="#fff" /></View>}
                     {s.id > 0 ? (
@@ -199,20 +210,21 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
                   </View>
                   {on ? <View style={{ width: 0, height: 0, marginTop: 8, borderLeftWidth: 9, borderRightWidth: 9, borderBottomWidth: 9, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: PANEL }} /> : <View style={{ height: 17 }} />}
                 </Press>
+                </Animated.View>
               );
             })}
-            <View style={{ alignItems: 'center' }}>
+            <Animated.View style={[{ alignItems: 'center' }, around]}>
               <Press onPress={onAdd} scaleTo={0.95} accessibilityLabel={t('addStory')} style={{ width: ROW.small, height: ROW.smallH, borderRadius: 10, backgroundColor: '#141414', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Icon name="camera-outline" size={28} color="#fff" />
                 <T size={11} style={{ color: SOFT }}>{t('newWord')}</T>
               </Press>
               <View style={{ height: 17 }} />
-            </View>
+            </Animated.View>
           </ScrollView>
         </View>
       </GestureDetector>
       <GestureDetector gesture={side}>
-        <View collapsable={false} style={{ flex: 1, backgroundColor: PANEL, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }}>
+        <Animated.View collapsable={false} style={[{ flex: 1, backgroundColor: PANEL, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }, below]}>
           <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 8, borderBottomWidth: 0.5, borderBottomColor: LINE }}>
             {([['people', 'eye-outline', compact(data?.count ?? story.views ?? 0), t('whoViewed')], ['numbers', 'stats-chart-outline', t('numbersWord'), t('numbersWord')]] as const).map(([k, icon, label, says]) => (
               <Press key={k} onPress={() => setTab(k)} accessibilityLabel={says} accessibilityState={{ selected: tab === k }} style={{ flexDirection: dir, alignItems: 'center', gap: 7, height: 50, paddingHorizontal: 10, marginHorizontal: 2, borderBottomWidth: 2, borderBottomColor: tab === k ? '#fff' : 'transparent' }}>
@@ -227,13 +239,13 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
           </View>
           {id < 0 ? <View style={{ alignItems: 'center', padding: 40, gap: 12 }}><ActivityIndicator color="#fff" /><T size={14} style={{ color: SOFT }}>{t('uploadingWord')}</T></View>
             : tab === 'numbers' ? (
-              !now.numbers ? (now.failed ? trouble : <ActivityIndicator color="#fff" style={{ marginTop: 30 }} />) : !now.numbers.views ? nobody : <Numbers n={now.numbers} bottom={insets.bottom + 24} lang={lang} dir={dir} align={align} />
+              !now.numbers ? (now.failed ? trouble : !story.views ? nobody : <Rows dir={dir} />) : !now.numbers.views ? nobody : <Numbers n={now.numbers} bottom={insets.bottom + 24} lang={lang} dir={dir} align={align} />
             ) : (
               <FlatList data={shown} keyExtractor={(p) => String(p.id)} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={14}
                 refreshControl={<RefreshControl refreshing={pulling} tintColor="#fff" onRefresh={() => { setPulling(true); load(id, false).finally(() => setPulling(false)); }} />}
                 contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
                 ListHeaderComponent={top}
-                ListEmptyComponent={!data ? (now.failed ? trouble : <ActivityIndicator color="#fff" style={{ marginTop: 30 }} />) : data.people.length ? <T size={14} style={{ color: SOFT, textAlign: 'center', padding: 30 }}>{t('noOneMatches')}</T> : nobody}
+                ListEmptyComponent={!data ? (now.failed ? trouble : <Rows dir={dir} />) : data.people.length ? <T size={14} style={{ color: SOFT, textAlign: 'center', padding: 30 }}>{t('noOneMatches')}</T> : nobody}
                 renderItem={({ item: p }) => (
                   <Animated.View layout={reflow}>
                     <Press onPress={() => onProfile(p.id)} onLongPress={() => setAbout(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
@@ -254,14 +266,28 @@ export function StoryActivity({ stories, si, look, drag, onPick, onClose, onCoun
                   </Animated.View>
                 )} />
             )}
-        </View>
+        </Animated.View>
       </GestureDetector>
       <MenuSheet open={Boolean(about)} onClose={() => setAbout(null)} title={about?.username || about?.name} items={about ? [
         { icon: 'person-outline', label: t('viewProfile'), onPress: () => onProfile(about.id) },
         { icon: 'chatbubble-outline', label: t('messageWord'), onPress: () => onChat(about.id) },
         { icon: 'eye-off-outline', label: t('hideStoryFromName', { name: about.username || about.name }), danger: true, onPress: () => { api(`/api/app/w/stories/hidden/${about.id}`, { method: 'POST', token }).then(() => say(t('storyHiddenFrom', { name: about.username || about.name }))).catch((e: any) => say(e?.message || t('somethingWrong'))); } },
       ] : []} />
-    </Animated.View>
+    </View>
+  );
+}
+
+/** The list's shape while the first answer is on its way. */
+function Rows({ dir }: { dir: 'row' | 'row-reverse' }) {
+  return (
+    <View style={{ paddingTop: 16 }}>
+      {[0.42, 0.55, 0.36, 0.48].map((w, i) => (
+        <View key={i} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9 }}>
+          <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: FILL }} />
+          <View style={{ height: 13, width: `${w * 100}%`, borderRadius: 7, backgroundColor: FILL }} />
+        </View>
+      ))}
+    </View>
   );
 }
 
