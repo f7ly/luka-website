@@ -300,6 +300,7 @@ export default function WaveSettings() {
                 await Share.share({ message: JSON.stringify(r, null, 2), title: 'LuKa data' });
               } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
             }, '', null, undefined, tr('Get a copy of your profile, waves, comments and settings.', 'نسخة من بروفايلك وموجاتك وتعليقاتك وإعداداتك.'))}
+            {row('', t('pauseAccount'), () => Alert.alert(t('pauseAccount'), t('pauseAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('pauseWord'), style: 'destructive', onPress: async () => { try { await api('/api/app/w/pause', { method: 'POST', token: account.token }); await account.signOut(); router.replace('/'); } catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); } } }]), '', null, undefined, t('pauseAccountHint'))}
             {row('', t('deleteAccount'), () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [{ text: t('cancel'), style: 'cancel' }, { text: t('delete'), style: 'destructive', onPress: async () => { await account.deleteAccount(); router.replace('/'); } }]), '', null, '#fe2c55')}
           </>)}
         </>;

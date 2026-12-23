@@ -1,3 +1,4 @@
+import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
 import { clearOldNotes, systemNote } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
@@ -1981,6 +1982,8 @@ export default {
     ctx.waitUntil(createSupabase(env).rpc('app_counts_check', { p_days: controller.cron === '0 3 * * *' ? null : 60 }).catch(() => {}));
     // At eight in the evening (Riyadh): streaks that end tonight.
     if (controller.cron !== '0 3 * * *' && new Date().getUTCHours() === 17) { ctx.waitUntil(remindStreaks(createSupabase(env)).catch(() => {})); ctx.waitUntil(clearOldNotes(createSupabase(env))); }
+    // Every hour: round numbers reached (followers, a wave's views).
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchMilestones(createSupabase(env)).catch(() => {}));
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).

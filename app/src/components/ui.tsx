@@ -17,18 +17,21 @@ type Weight = 'regular' | 'medium' | 'bold';
 
 /** Text in the right font for the language, aligned to the start of the reading direction. */
 export function T({ weight = 'regular', muted, faint, size = 15, style, ...props }: TextProps & { weight?: Weight; muted?: boolean; faint?: boolean; size?: number }) {
-  const { colors, font, rtl } = useSettings();
+  const { colors, font, rtl, bigger } = useSettings();
+  // Larger text (Settings): what a screen sized itself grows too, with its lines.
+  const own = bigger === 1 ? null : StyleSheet.flatten(style as StyleProp<TextStyle>);
+  const grown = own && (own.fontSize || own.lineHeight) ? { ...(own.fontSize ? { fontSize: own.fontSize * bigger } : {}), ...(own.lineHeight ? { lineHeight: own.lineHeight * bigger } : {}) } : null;
   return (
     <Text
       maxFontSizeMultiplier={1.5}
       {...props}
       style={[{
         fontFamily: font[weight],
-        fontSize: size,
+        fontSize: size * bigger,
         color: muted ? colors.muted : faint ? colors.faint : colors.text,
         textAlign: rtl ? 'right' : 'left',
         writingDirection: 'auto',
-      }, style as StyleProp<TextStyle>]}
+      }, style as StyleProp<TextStyle>, grown]}
     />
   );
 }

@@ -12,7 +12,7 @@ export type Wave = {
   trackId: number | null; /** The song Content ID heard in its own sound. */ matchedTrackId?: number | null; /** Its original sound (its own, or another wave's). */ original?: import('./originals').Original; soundStart: number; soundVolume: number; videoVolume: number;
   duration: number; width: number; height: number;
   views: number; likes: number; comments: number; saves: number; shares: number;
-  allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean; /** Yours only: being checked before it goes out, or taken down for breaking the rules. */ state?: 'checking' | 'blocked' | 'review';
+  /** What's in the picture, for whoever can't see it. */ alt?: string; allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean; /** Yours only: being checked before it goes out, or taken down for breaking the rules. */ state?: 'checking' | 'blocked' | 'review';
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
   /** What's said in it, by the second; shown to everyone when its maker turned it on. */ words?: Said[]; wordsShow?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
