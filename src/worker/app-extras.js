@@ -5,6 +5,9 @@
 
 import { handleBlend } from './blend.js';
 import { cardsOf } from './faces.js';
+import { handleStudioRoom } from './studio-room.js';
+import { profileLook } from './judge.js';
+import { createSupabaseStorage } from './supabase-db.js';
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
@@ -31,7 +34,7 @@ const presaveOut = (mediaUrl, r, mine, count) => ({ id: Number(r.id), title: r.t
 const eventOut = (r) => ({ id: Number(r.id), title: r.title, city: r.city, venue: r.venue, startsAt: r.starts_at, link: r.link });
 
 /** Answers /api/app/x/* (null when the path is something else). */
-export async function handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
+export async function handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, bump = async () => {} }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/x/')) return null;
   const method = request.method;
@@ -216,6 +219,8 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   const id = Number(idText) || 0;
   const ownTrack = async (tid) => (await db.select('app_tracks', 'select=id,title,artist_id&id=eq.' + Number(tid) + '&artist_id=eq.' + aid + '&limit=1').catch(() => []))?.[0];
 
+  const room = await handleStudioRoom({ part, id, method, url, request, artist, db, body, reply, fail, people: cardsOf(db, mediaUrl), mediaUrl, ctx, bump, remover: createSupabaseStorage, env, look: (words) => profileLook(env, db, me, { words }) });
+  if (room) return room;
   if (!part && method === 'GET') {
     const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
     const [presaves, events, questions, team, cities, tracks, followsNew, followsOld] = await Promise.all([

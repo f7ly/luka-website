@@ -346,7 +346,7 @@ export async function handleAppApi(request, env, url, ctx) {
     // The catalog's change number (see bumpCatalog).
     if (path === '/api/app/version') return reply({ v: await catalogVersion(env) });
     // Pre-saves, lyrics, polls, questions, listen later and the rest (app-extras.js).
-    const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl });
+    const extra = await handleExtras(request, env, url, ctx, { db, listenerFrom, mediaUrl, bump: bumpCatalog });
     if (extra) return extra;
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
     const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl });
@@ -1486,7 +1486,7 @@ export async function handleAppApi(request, env, url, ctx) {
       }
       // The artist's own frequencies and releases: rename, show or hide.
       if (studioMatch[1] === 'tracks' && !studioMatch[2] && method === 'GET') {
-        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url,file_state,file_note&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
+        const rows = (await db.select('app_tracks', 'select=id,title,kind,from_release,published,artwork_url,artwork_ratio,released_at,created_at,youtube_id,media_url,canvas_url,file_state,file_note,publish_at,private&artist_id=eq.' + aid + '&order=released_at.desc.nullslast,created_at.desc&limit=1000')) || [];
         const ids = rows.map((r) => r.id);
         // Counted in the database (exact however many listens there are).
         const counted = ids.length ? await db.rpc('app_studio_track_stats', { p_artist: aid }).catch(() => null) : [];
@@ -1497,7 +1497,7 @@ export async function handleAppApi(request, env, url, ctx) {
             return {
               id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
               artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
-              hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '',
+              hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '', publishAt: r.publish_at || '', isPrivate: Boolean(Number(r.private)),
               listens: Number(c.listens) || 0, listens28: Number(c.listens28) || 0, likes: Number(c.likes) || 0,
               reactions: c.reactions || {}, canvas: mediaUrl(env, url, r.canvas_url || ''),
             };
@@ -1514,7 +1514,7 @@ export async function handleAppApi(request, env, url, ctx) {
         return reply({ tracks: rows.map((r) => ({
           id: r.id, title: r.title, release: Boolean(Number(r.from_release)), published: Boolean(Number(r.published)),
           artwork: mediaUrl(env, url, r.artwork_url), ratio: Number(r.artwork_ratio) || 1, released: r.released_at || r.created_at || '',
-          hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '',
+          hasFile: Boolean(r.media_url), fromYoutube: Boolean(r.youtube_id), fileState: r.file_state || '', fileNote: r.file_note || '', publishAt: r.publish_at || '', isPrivate: Boolean(Number(r.private)),
           listens: count(listens, 'track_id', r.id), listens28: count(listens, 'track_id', r.id, (x) => x.day >= since), likes: count(likes, 'item_id', r.id),
           reactions: reactionsOf(r.id), canvas: mediaUrl(env, url, r.canvas_url || ''),
         })) });
@@ -1533,7 +1533,7 @@ export async function handleAppApi(request, env, url, ctx) {
         const data = await body(request);
         const title = text(data.title, 200);
         if (!title) return fail('Write a title.');
-        const created = await db.insert('app_tracks', { artist_id: aid, kind: 'frequency', title, from_release: data.release ? 1 : 0, published: 0, released_at: new Date().toISOString(), cover_checked: true, short_checked: true });
+        const created = await db.insert('app_tracks', { artist_id: aid, kind: 'frequency', title, from_release: data.release ? 1 : 0, published: 0, announced: false, released_at: new Date().toISOString(), cover_checked: true, short_checked: true });
         return reply({ id: Number(created?.[0]?.id) });
       }
       if (studioMatch[1] === 'tracks' && studioMatch[2]) {

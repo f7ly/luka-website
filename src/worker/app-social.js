@@ -63,9 +63,9 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   // Comments on a song, newest first (with the second of the song they were written at).
   const commentsX = path.match(/^\/api\/app\/s\/comments\/(\d+)$/);
   if (commentsX && method === 'GET') {
-    const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
+    const rows = (await db.select('app_comments', 'select=id,listener_id,body,at_seconds,created_at,reply,hearted&track_id=eq.' + Number(commentsX[1]) + '&order=created_at.desc&limit=200').catch(() => [])) || [];
     const who = await people(nums(rows, 'listener_id'));
-    return reply({ comments: rows.map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
+    return reply({ comments: rows.map((c) => ({ id: Number(c.id), body: c.body, at: c.at_seconds, created: c.created_at, reply: c.reply || '', hearted: Boolean(c.hearted), mine: Number(c.listener_id) === me, person: who.get(Number(c.listener_id)) || null })) });
   }
 
   // A listener's profile extras: about, city, spotlight, likes, reposts and plays of their songs.

@@ -15,13 +15,16 @@ import { short, studioTracks } from './studio';
 import { CanvasView } from '../components/Social';
 import { TrackExtras } from '../components/TrackExtras';
 import { SongProgress } from '../components/SongProgress';
+import { SongNumbers } from '../components/StudioNumbers';
+import { WhenPicker, whenLabel } from '../components/WhenPicker';
+import { Sheet } from '../components/WaveSheets';
 import { extOf, sendSong, sizeOfFile, useSongJobs, wakeSongs } from '../lib/songUpload';
 
 type Picked = { uri: string; type: string; name: string; size: number };
 const MOST = 600 * 1024 * 1024;
 
 export default function StudioTrack() {
-  const { t, colors, font, rtl } = useSettings();
+  const { t, colors, font, rtl, lang } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string; release?: string }>();
@@ -36,6 +39,10 @@ export default function StudioTrack() {
   const [visible, setVisible] = useState(track ? track.published : true);
   const [cover, setCover] = useState<{ uri: string; ratio: number; gif?: boolean; sent?: boolean } | null>(null);
   const [file, setFile] = useState<Picked | null>(null);
+  // On a day of its own: hidden until then, and followers hear about it when it's out.
+  const wasDay = track?.publishAt && Date.parse(track.publishAt) > Date.now() ? track.publishAt : '';
+  const [day, setDay] = useState<string>(wasDay || '');
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState('');
   // Canvas: a GIF/picture or a short video looping behind the player.
   const [canvas, setCanvas] = useState<{ uri: string; type: string; sent?: boolean } | null>(null);
@@ -117,6 +124,7 @@ export default function StudioTrack() {
       if (canvas && !canvas.sent) { setBusy('canvas'); await send(`/api/app/artist/studio/tracks/${id}/canvas`, canvas.uri, canvas.type); setCanvas((c) => (c ? { ...c, sent: true } : c)); }
       else if (!canvas && canvasGone && track?.canvas) await api(`/api/app/artist/studio/tracks/${id}/canvas`, { method: 'DELETE', token: account.token });
       setBusy('save');
+      if (day !== wasDay) await api(`/api/app/s/edit/${id}`, { method: 'PATCH', body: { publish_at: day || null }, token: account.token });
       // The sound file goes last and by itself: the page shows how far it is, and it can be left.
       const coming = Boolean(file || (job && job.state !== 'failed'));
       const hasSound = Boolean(track?.hasFile || track?.fromYoutube);
@@ -205,16 +213,32 @@ export default function StudioTrack() {
           <Switch value={visible} onValueChange={setVisible} />
         </View>
 
+        {visible && (day || !track?.published || wasDay) ? (
+          <Press onPress={() => setPicking(true)} scaleTo={0.985} style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
+            <Icon name="calendar-outline" size={24} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <T weight="bold" size={15}>{t('outWhen')}</T>
+              <T muted size={13}>{day ? whenLabel(day, lang) : t(track?.published ? 'outAlready' : 'outAsReady')}</T>
+            </View>
+            {day ? <Press onPress={() => setDay('')} hitSlop={10}><T weight="bold" size={14}>{t('outNowShort')}</T></Press> : <Icon name="chevron-forward" size={18} color={colors.muted} flip />}
+          </Press>
+        ) : null}
+        <Sheet open={picking} onClose={() => setPicking(false)} title={t('outWhen')}>
+          <T muted size={13} style={{ textAlign: 'center', marginBottom: 12 }}>{t('outWhenHint')}</T>
+          <WhenPicker value={day ? new Date(day) : null} onPick={(at) => { setDay(at ? at.toISOString() : ''); if (at) setPicking(false); }} />
+        </Sheet>
+
         {track ? (
-          <View style={[card, { padding: 16, gap: 8 }]}>
-            <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListens28')}</T><T size={13} weight="bold">{short(track.listens28)}</T></View>
-            <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioListensAll')}</T><T size={13} weight="bold">{short(track.listens)}</T></View>
-            <View style={{ flexDirection: dir, justifyContent: 'space-between' }}><T muted size={13}>{t('studioLikes')}</T><T size={13} weight="bold">{short(track.likes)}</T></View>
-            {Object.keys(track.reactions || {}).length ? (
-              <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
-                {Object.entries(track.reactions || {}).sort((a, b) => b[1] - a[1]).map(([e, n]) => <T key={e} size={14}>{e} {short(n)}</T>)}
-              </View>
-            ) : null}
+          <Press onPress={() => router.push({ pathname: '/edit-track', params: { id: String(track.id) } })} scaleTo={0.985} style={[card, { flexDirection: dir, alignItems: 'center', gap: 14, padding: 16 }]}>
+            <Icon name="options-outline" size={24} />
+            <View style={{ flex: 1, gap: 3 }}><T weight="bold" size={15}>{t('songDetails')}</T><T muted size={13}>{t('songDetailsHint')}</T></View>
+            <Icon name="chevron-forward" size={18} color={colors.muted} flip />
+          </Press>
+        ) : null}
+        {track ? <SongNumbers id={track.id} /> : null}
+        {track && Object.keys(track.reactions || {}).length ? (
+          <View style={[card, { padding: 16, flexDirection: dir, flexWrap: 'wrap', gap: 12 }]}>
+            {Object.entries(track.reactions || {}).sort((a, b) => b[1] - a[1]).map(([e, n]) => <T key={e} size={15}>{e} {short(n)}</T>)}
           </View>
         ) : null}
 
