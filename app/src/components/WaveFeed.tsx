@@ -24,7 +24,7 @@ import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
 import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
-import { Backdrop, FilterTint, fitFor, MovingPhoto } from './WaveLook';
+import { Backdrop, FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
@@ -313,8 +313,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const askComments = () => onComments(wave);
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
-      {/* Photos sit on plain black, like TikTok; only videos that don't fill the screen get a blurred copy behind. */}
-      {fit === 'contain' && wave.kind !== 'photo' ? <Backdrop uri={wave.poster} /> : null}
+      {/* What doesn't fill the screen gets a blurred copy behind it: no black edges. */}
+      {fit === 'contain' ? <Backdrop uri={wave.poster} /> : null}
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={active} paused={paused} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
@@ -605,6 +605,7 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   const heard = useSoundOn();
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
   const list = wave.photos?.length ? wave.photos : [wave.video];
+  const ratio = wave.width && wave.height ? wave.height / wave.width : undefined;
   const [index, setIndex] = useState(0);
   const watched = useRef({ seconds: 0, done: false });
   // Like TikTok's photo mode: the trdd plays on to its end (then again) while the photos turn over;
@@ -638,11 +639,11 @@ export function WavePhoto({ wave, track, active, paused, fit, barBottom, width, 
   return (
     <>
       {list.length > 1 ? (
-        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} motion={wave.edits?.motion} dotsBottom={dotsBottom ?? barBottom + 8}
+        <PhotoPager photos={list} width={width} height={height} fit={fit} playing={active && !paused} active={active} motion={wave.edits?.motion} ratio={ratio} dotsBottom={dotsBottom ?? barBottom + 8}
           onIndex={(i) => { setIndex(i); if (i === list.length - 1) watched.current.done = true; }} onTap={onTap} onLong={onLong} />
       ) : (
         <Pressable onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ position: 'absolute', top: 0, left: 0, right: 0, height }}>
-          <MovingPhoto motion={wave.edits?.motion} on={active && !paused} show={active} seconds={8}><Image source={{ uri: list[0] }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" /></MovingPhoto>
+          <MovingPhoto motion={wave.edits?.motion} on={active && !paused} show={active} seconds={8}><WholePhoto uri={list[0]} width={width} height={height} ratio={ratio} /></MovingPhoto>
         </Pressable>
       )}
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard} /> : null}

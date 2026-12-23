@@ -16,6 +16,21 @@ async function body(request) { try { return await request.json(); } catch { retu
 const dayOf = (offset = 0) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 
+// Days in a row two people have both written to each other (see app_streaks).
+async function streaksOf(db, me, people = null) {
+  const rows = (await db.rpc('app_streaks', { p_me: me, p_people: people }).catch(() => [])) || [];
+  return new Map((Array.isArray(rows) ? rows : []).map((r) => [Number(r.person), { days: Number(r.days), today: Boolean(r.today), mineToday: Boolean(r.mine_today) }]));
+}
+/** In the evening: whoever still has to write to keep a streak of three days or more is told, once a day. */
+export async function remindStreaks(db) {
+  const rows = (await db.rpc('app_streaks_ending', {}).catch(() => [])) || [];
+  if (!Array.isArray(rows) || !rows.length) return 0;
+  const names = new Map(((await db.select('app_listeners', 'select=id,name&id=in.(' + [...new Set(rows.map((r) => Number(r.person)))].join(',') + ')')) || []).map((p) => [Number(p.id), p.name]));
+  const list = rows.filter((r) => names.get(Number(r.person))).slice(0, 500);
+  if (list.length) await db.insert('app_alerts', list.map((r) => ({ title: '🔥 ' + Number(r.days), body: ('Write to ' + names.get(Number(r.person)) + ' today to keep your streak').slice(0, 140), listener_id: Number(r.account), link: '/chat?id=' + Number(r.person) })), { returning: false });
+  return list.length;
+}
+
 export async function handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl: media }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/s/') || path === '/api/app/s/import') return null;
@@ -249,8 +264,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const mark = new Map((marks || []).map((x) => [Number(x.other_id), x]));
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
-    const who = await people([...last.keys()]);
-    return reply({ threads: order.map(([other, m]) => ({ pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
+    const [who, runs] = await Promise.all([people([...last.keys()]), streaksOf(db, me)]);
+    return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
   }
   if (path === '/api/app/s/unread' && method === 'GET') {
     const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').catch(() => [])) || [];
@@ -310,13 +325,14 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const chatX = path.match(/^\/api\/app\/s\/messages\/(\d+)$/);
   if (chatX && method === 'GET') {
     const other = Number(chatX[1]);
-    const [all, who, blocks, confs, iFollow, marked] = await Promise.all([
+    const [all, who, blocks, confs, iFollow, marked, runs] = await Promise.all([
       db.select('app_messages', 'select=id,from_id,body,track_id,read_at,created_at,story_id,story_note,reply_to,media,gone_at&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
       people([other]),
       db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + other + '),and(blocker_id.eq.' + other + ',blocked_id.eq.' + me + '))').then((r) => r || []).catch(() => []),
       db.select('app_wave_settings', 'select=account_id,read_status,safe_mode&account_id=in.(' + me + ',' + other + ')').then((r) => r || []).catch(() => []),
       db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + other + '&limit=1').then((r) => (r || []).length > 0).catch(() => false),
       db.select('app_message_marks', 'select=pinned_at,muted&listener_id=eq.' + me + '&other_id=eq.' + other + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
+      streaksOf(db, me, [other]),
     ]);
     const rows = all.filter((m) => !m.gone_at);
     const [reacts, older] = await Promise.all([reactionsOf(db, rows.map((m) => Number(m.id)), me), (async () => {
@@ -357,7 +373,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
     };
-    return reply({ seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: storyOf(m), at: m.created_at, media: mediaOut(m.media, origin), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
+    return reply({ streak: runs.get(other) || null, seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: storyOf(m), at: m.created_at, media: mediaOut(m.media, origin), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);

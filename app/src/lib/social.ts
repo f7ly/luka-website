@@ -53,14 +53,16 @@ export function ago(at: string) {
 export const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 
 // Messages kept in memory: the list and each conversation show at once, then refresh behind.
-export type Thread = { person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
+/** Days in a row you both wrote; whether today counts already, and whether you wrote today. */
+export type StreakNow = { days: number; today: boolean; mineToday: boolean };
+export type Thread = { streak?: StreakNow | null; person: Person; body: string; trackId: number | null; at: string; mine: boolean; unread: number; pinned?: boolean; muted?: boolean; media?: 'photo' | 'voice' | null; /** About a story: reply, react or answer. */ story?: string | null };
 /** A story a message is about (id and poster only while the story is still there). */
 export type StoryRef = { kind: string; id: number | null; poster: string; video?: boolean; owner: { kind: 'person' | 'artist'; id: number } | null; prompt: string };
 export type Msg = { id: number; mine: boolean; body: string; trackId: number | null; at: string; story?: StoryRef | null;
   media?: { kind: 'photo' | 'voice'; url: string; w: number; h: number; seconds: number } | null;
   /** The message it answers (gone: taken back). */ replyTo?: { id: number; mine: boolean; gone: boolean; body: string; trackId: number | null; media: string } | null;
   reactions?: { emoji: string; mine: boolean }[] };
-export type Conversation = { person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
+export type Conversation = { streak?: StreakNow | null; person: Person | null; messages: Msg[]; blocked: boolean; blockedBy: boolean; seenAt?: string | null; safeMode?: boolean; trusted?: boolean; pinned?: boolean; muted?: boolean };
 let inbox: Thread[] | null = null;
 const inboxWatchers = new Set<() => void>();
 const chats = new Map<number, Conversation>();

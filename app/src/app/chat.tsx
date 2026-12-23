@@ -15,6 +15,8 @@ import { Avatar, Cover, Glass, GlassIcon, Icon, Press, T, VerifiedBadge } from '
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
+import { ChatSong } from '../components/ChatSong';
+import { Streak } from '../components/Streak';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
 import { setOpenLink } from '../lib/notifications';
@@ -242,10 +244,12 @@ export default function Chat() {
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => bodyMenu(m)} /></View>
               ) : bigEmoji ? <T size={44} style={{ lineHeight: 54 }}>{m.body}</T> : (
+              <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
+              {m.trackId ? <ChatSong id={m.trackId} onLong={() => bodyMenu(m)} /> : null}
+              {m.body || m.replyTo || m.media ? (
               <Press onLongPress={() => bodyMenu(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: joins ? 6 : 18, [m.mine ? 'borderTopRightRadius' : 'borderTopLeftRadius']: joined ? 6 : 18, backgroundColor: m.mine ? colors.text : colors.raised, opacity: m.id < 0 ? 0.75 : 1, ...(foundAt === String(m.id) ? { borderWidth: 2, borderColor: '#fe2c55' } : {}) }}>
                 {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                 {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
-                {song(m.trackId, m.mine)}
                 {covered ? (
                   <Press onPress={() => setShown((x) => [...x, m.id])} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Icon name="eye-off-outline" size={16} />
@@ -253,6 +257,8 @@ export default function Chat() {
                   </Press>
                 ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
               </Press>
+              ) : null}
+              </View>
               )}
               </SwipeToReply>
               {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
@@ -270,6 +276,7 @@ export default function Chat() {
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, flexShrink: 1 }}>
             <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{person?.name}</T>
             {person?.verified ? <VerifiedBadge size={14} owner={person.owner} /> : null}
+            <Streak s={convo.streak} name={person?.name || ''} size={15} />
           </View>
         </Press>
         <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('reportChat')} />

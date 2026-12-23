@@ -2,7 +2,11 @@
 import { createFake, FAKE_URL } from './fake-supabase.mjs';
 import { handleAppApi } from '../src/worker/app-api.js';
 import { forgetRank } from '../src/worker/app-waves.js';
+import { OneTrip } from '../src/worker/one-trip.js';
 import { forgetConfig } from '../src/worker/app-config.js';
+
+// As in production, where calls run beside the database (ONE_TRIP=no: each read by itself).
+const ONE_TRIP = process.env.ONE_TRIP !== 'no';
 
 export function setup() {
   const db = createFake();
@@ -26,7 +30,7 @@ export function setup() {
       headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    const response = await handleAppApi(request, env, url, ctx);
+    const response = await handleAppApi(request, ONE_TRIP ? { ...env, TRIP: new OneTrip() } : env, url, ctx);
     await settle();
     const text = await response.text();
     let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }

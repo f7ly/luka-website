@@ -1,3 +1,4 @@
+import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -1949,6 +1950,8 @@ export default {
     // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
     // (Two quick calls, so they always go out, even when the heavier work below runs out of time.)
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')]).catch(() => {}));
+    // At eight in the evening (Riyadh): streaks that end tonight.
+    if (controller.cron !== '0 3 * * *' && new Date().getUTCHours() === 17) ctx.waitUntil(remindStreaks(createSupabase(env)).catch(() => {}));
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).

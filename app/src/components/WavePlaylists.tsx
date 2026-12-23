@@ -28,7 +28,7 @@ export function PlaylistRow({ kind, id, mine, waves }: { kind: 'artist' | 'perso
   if (!list.length && !(mine && waves.length >= 2)) return null;
   return (
     <>
-      <RowScroll contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingTop: 10 }}>
+      <RowScroll style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingTop: 10 }}>
         {mine ? (
           <Press onPress={() => setMaking(true)} style={{ flexDirection: dir, alignItems: 'center', gap: 8, height: 52, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.raised }}>
             <Icon name="add" size={20} /><T weight="bold" size={13}>{t('newWavePlaylist')}</T>
