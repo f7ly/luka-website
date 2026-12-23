@@ -3,6 +3,7 @@
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
 // Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
 // photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
+import { useQuietAway } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
@@ -100,6 +101,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const [rec, setRec] = useState<number | null>(null);
   const [recSec, setRecSec] = useState(0);
   const voice = useAudioPlayer(null);
+  useQuietAway(voice);
   const voiceStatus = useAudioPlayerStatus(voice);
   const [hearing, setHearing] = useState<number | null>(null);
   useEffect(() => { if (voiceStatus.didJustFinish) setHearing(null); }, [voiceStatus.didJustFinish]);

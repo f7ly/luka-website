@@ -76,6 +76,10 @@ function Bar({ track }: { track: Track }) {
               <Press haptic onPress={player.toggle} hitSlop={8} scaleTo={0.85} accessibilityLabel={player.playing ? t('pause') : t('play')} style={{ padding: 6 }}>
                 <PlayIcon playing={player.playing} size={26} color="#fff" />
               </Press>
+              {/* Done with it: the song stops and the bar goes, until another one is played. */}
+              <Press haptic onPress={player.close} hitSlop={8} scaleTo={0.8} accessibilityLabel={t('closePlayer')} style={{ padding: 6 }}>
+                <Icon name="close" size={24} color="rgba(255,255,255,0.85)" />
+              </Press>
             </View>
             <Line />
           </Press>

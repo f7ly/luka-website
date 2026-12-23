@@ -33,12 +33,11 @@ export default function WaveScreen() {
   const [waves, setWaves] = useState<Wave[] | null>(known || null);
   const [gone, setGone] = useState(false);
   const [focused, setFocused] = useState(true);
-  const wasPlaying = useRef(false);
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    if (player.playing) { wasPlaying.current = true; player.toggle(); }
-    return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
-  }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => setFocused(false);
+  }, []));
+  useEffect(() => { if (focused && player.playing) player.hush(); }, [focused, player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Handed over by the grid it was opened from: already here.
     if (kind === 'hand' && known) return;

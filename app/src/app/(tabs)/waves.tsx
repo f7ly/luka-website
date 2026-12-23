@@ -27,7 +27,7 @@ import { useStories } from '../../lib/stories';
 import { StoryTray } from '../../components/StoryTray';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
-import { WAVES_BAR } from '../../components/WavesBar';
+import { wavesBarTop } from '../../components/WavesBar';
 import { MenuSheet } from '../../components/WaveSheets';
 import { handOverDraft, noteUnsaved, startWave, takeUnsaved, type Draft } from '../../lib/waveDraft';
 import { loadOffline, offlineWaves, useOffline } from '../../lib/offlineWaves';
@@ -88,13 +88,13 @@ export default function WavesTab() {
   const away = useOffline();
   useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);
-  const wasPlaying = useRef(false);
 
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    if (player.playing) { wasPlaying.current = true; player.toggle(); }
-    return () => { setFocused(false); if (wasPlaying.current) { wasPlaying.current = false; player.toggle(); } };
-  }, [player.playing])); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => setFocused(false);
+  }, []));
+  // The music stops on the way in, and stays stopped wherever you go in Waves.
+  useEffect(() => { if (focused && player.playing) player.hush(); }, [focused, player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // More at the end, or a refresh (pull down, or tap the tab you're on): a refresh never waits for a
   // page that's still loading, skips what you've just seen so new waves come up (like TikTok), and
@@ -167,7 +167,7 @@ export default function WavesTab() {
   const edge = tab === 'city' || tab === 'friends';
   const sideways = Gesture.Pan().activeOffsetX([-26, 26]).failOffsetY([-14, 14]).maxPointers(1)
     // Not over the progress line at the bottom, nor over photos you can swipe through.
-    .hitSlop({ bottom: -(insets.bottom + WAVES_BAR + 24) })
+    .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
     .enabled(!clear && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
     .onUpdate((e) => { slide.value = edge && e.translationX > 0 ? e.translationX * 0.2 : e.translationX; })
     .onEnd((e) => {
@@ -182,7 +182,7 @@ export default function WavesTab() {
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
 
   const top = insets.top + 6;
-  const bottomInset = insets.bottom + WAVES_BAR;
+  const bottomInset = wavesBarTop(insets.bottom) + 6;
   const header = (which: Tab, label: string) => (
     <Press onPress={() => pick(which)} hitSlop={8} style={{ alignItems: 'center', gap: 6 }}>
       <T weight="bold" size={16} numberOfLines={1} style={{ color: tab === which ? '#fff' : 'rgba(255,255,255,0.72)', textShadowColor: 'rgba(0,0,0,0.22)', textShadowRadius: 2 }}>{label}</T>
@@ -247,8 +247,8 @@ export default function WavesTab() {
       {/* The stories over Friends. */}
       {tab === 'friends' && onFeed && !clear ? <Animated.View pointerEvents={tray ? 'box-none' : 'none'} style={[{ position: 'absolute', top: top + 34, left: 0, right: 0 }, trayLook]}><StoryTray dark /></Animated.View> : null}
       {/* The bar's other pages, in place. */}
-      {account.listener && made.inbox ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: bottomInset, display: place === 'inbox' ? 'flex' : 'none' }}><Inbox waves /></View> : null}
-      {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: bottomInset, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile me={myProfile} /></View> : null}
+      {account.listener && made.inbox ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'inbox' ? 'flex' : 'none' }}><Inbox waves /></View> : null}
+      {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile me={myProfile} /></View> : null}
     </View>
   );
 }

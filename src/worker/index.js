@@ -1,3 +1,4 @@
+import { clearOldNotes, systemNote } from './system-notes.js';
 import { settleWaiting } from './wave-gate.js';
 import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
@@ -745,7 +746,7 @@ async function watchErrors(env) {
   if (!owner) return;
   const top = (fresh[0] || loud[0]).message.slice(0, 90);
   const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
-  await db.insert('app_alerts', { title: 'LuKa errors', body: body.slice(0, 180), listener_id: Number(owner.account_id) }, { returning: false }).catch(() => {});
+  await systemNote(db, owner.account_id, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
 }
 
 export default {
@@ -1954,7 +1955,7 @@ export default {
     // Every hour: the waves' numbers are counted again from what's behind them (all of them once a day).
     ctx.waitUntil(createSupabase(env).rpc('app_counts_check', { p_days: controller.cron === '0 3 * * *' ? null : 60 }).catch(() => {}));
     // At eight in the evening (Riyadh): streaks that end tonight.
-    if (controller.cron !== '0 3 * * *' && new Date().getUTCHours() === 17) ctx.waitUntil(remindStreaks(createSupabase(env)).catch(() => {}));
+    if (controller.cron !== '0 3 * * *' && new Date().getUTCHours() === 17) { ctx.waitUntil(remindStreaks(createSupabase(env)).catch(() => {})); ctx.waitUntil(clearOldNotes(createSupabase(env))); }
     // Every hour: tell the owner when new kinds of errors showed up (crashes, server failures).
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchErrors(env).catch(() => {}));
     // Every hour: For You's candidates ranked again (rising waves come up within the hour).

@@ -28,7 +28,7 @@ test('stories and waves: the song in the video is found, shown, and never guesse
     assert.equal(shown.find((x) => x.id === 1).matchedTrackId, 70);
     assert.equal(shown.find((x) => x.id === 4).matchedTrackId, undefined, 'a hidden song is not linked');
     assert.equal(shown.find((x) => x.id === 3).matchedTrackId, undefined, 'it has its own song');
-    assert.deepEqual(s.db.rows('app_alerts').map((a) => a.link), ['/wave?id=1'], 'the artist hears about public waves only');
+    assert.deepEqual(s.db.rows('app_system_notes').filter((a) => a.kind === 'soundFound').map((a) => a.link), ['/wave?id=1'], 'the artist hears about public waves only');
     assert.equal((await ask('GET', 'pending')).videos.length, 0);
   } finally { s.done(); }
 });

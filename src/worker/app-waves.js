@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { judge, settleWave } from './wave-gate.js';
 import { originalsFor, soundToUse } from './original-sounds.js';
 import { findWaves } from './vectors.js';
@@ -142,11 +143,11 @@ export async function cleanStories(db, storage) {
 /** Scheduled waves whose time has come go live (every 5 minutes); each maker is told. */
 export async function publishScheduled(db) {
   const now = new Date().toISOString();
-  const due = (await db.select('app_waves', 'select=id,account_id&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || [];
+  const due = (await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || [];
   for (const w of due) {
     await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.scheduled', { status: 'checking', publish_at: null, created_at: new Date().toISOString() }, { returning: false }).catch(() => {});
-    await settleWave(db, Number(w.id)).catch(() => {});
-    await db.insert('app_alerts', { title: 'LuKa Waves', body: '✅ Your scheduled wave is posted.', listener_id: Number(w.account_id), link: '/wave?id=' + Number(w.id) }, { returning: false }).catch(() => {});
+    if ((await settleWave(db, Number(w.id)).catch(() => null)) === 'blocked') continue;
+    await systemNote(db, w.account_id, 'wavePosted', { waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
   }
   return due.length;
 }
@@ -997,15 +998,18 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const people = ids.map((id) => { const p = face(id); return p && conf(id).suggest_me !== false && !(p.artistId && f.artists.has(p.artistId)) && (p.name || p.username) ? { ...p, reason: why.get(id), requested: asked.has(id) } : null; }).filter(Boolean).slice(0, 30);
     return reply({ people });
   }
+  const systemPage = await handleSystemNotes({ path, method, url, db, me, reply, fail, mediaUrl: publicFile });
+  if (systemPage) return systemPage;
   // The dot on the bell: activity since you last looked, and follow requests waiting.
   if (path === '/api/app/w/badge' && method === 'GET') {
     const conf = (await settingsOf([me]))(me);
     const since = conf.activity_seen_at || new Date(Date.now() - 3 * 864e5).toISOString();
-    const [fresh, requests] = await Promise.all([
+    const [system, fresh, requests] = await Promise.all([
+      systemNow(db, me),
       db.count('app_alerts', 'select=id&listener_id=eq.' + me + '&link=like.' + encodeURIComponent('/wave*') + '&created_at=gt.' + encodeURIComponent(since)).catch(() => 0),
       db.count('app_follow_requests', 'select=requester_id&owner_id=eq.' + me).catch(() => 0),
     ]);
-    return reply({ activity: Number(fresh) || 0, requests: Number(requests) || 0 });
+    return reply({ activity: Number(fresh) || 0, requests: Number(requests) || 0, system });
   }
   if (path === '/api/app/w/activity/seen' && method === 'POST') {
     await db.upsert('app_wave_settings', [{ account_id: me, activity_seen_at: new Date().toISOString() }], { onConflict: 'account_id', returning: false });
@@ -1347,7 +1351,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const hits = await moderate([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
       if (!hits.length || !s?.id) return;
       await db.update('app_stories', 'id=eq.' + Number(s.id), { status: 'review' }, { returning: false }).catch(() => {});
-      await db.insert('app_alerts', { title: 'LuKa', body: 'Your story was taken down: it doesn’t follow the community rules.', listener_id: me }, { returning: false }).catch(() => {});
+      await systemNote(db, me, 'storyDown', { why: hits.join(',') }, { cover: poster || null });
     })());
     // People mentioned on it are told (unless blocked, and for Close friends only if they're on the list).
     const mentioned = stickers.filter((k) => k.type === 'mention' && k.id !== me).map((k) => k.id);
@@ -1648,7 +1652,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const hits = await moderate([media.media_path], message);
       if (!hits.length) return;
       await db.remove('app_wave_comments', 'id=eq.' + Number(row.id), { returning: false }).catch(() => {});
-      await bump(id, 'comments', -1);
+      await systemNote(db, me, 'commentDown', { why: hits.join(','), text: message.slice(0, 120) }, { link: '/wave?id=' + id });
     })());
     return reply({ comment: { id: Number(row?.id) || 0, body: message, media: media ? mediaOf(media) : null, at: new Date().toISOString(), mine: true, creator: Number(w.account_id) === me, likes: 0, liked: false, creatorLiked: false, disliked: false, parentId, replies: [], person: (await faces([me]))(me) } });
   }
@@ -1739,6 +1743,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (reportX && method === 'POST') {
     const data = await body(request);
     await db.insert('app_wave_reports', { wave_id: Number(reportX[1]), reporter_id: me, reason: text(data.reason, 40), note: text(data.note, 1000) || null }, { returning: false });
+    ctx.waitUntil(systemNote(db, me, 'reportGot', { waveId: Number(reportX[1]) }));
     return reply({ ok: true });
   }
 
@@ -2004,10 +2009,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // not looked at yet: it comes back held for review; still in pieces: it waits to be joined.
     const id = Number(restoreX[1]);
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
-    const w = ((await db.select('app_waves', 'select=id,big_parts,check_rules,check_file&id=eq.' + id + '&account_id=eq.' + me + '&status=eq.removed&removed_at=gte.' + since + '&limit=1').catch(() => [])) || [])[0];
+    const w = ((await db.select('app_waves', 'select=id,big_parts,check_rules,check_file,poster_path&id=eq.' + id + '&account_id=eq.' + me + '&status=eq.removed&removed_at=gte.' + since + '&limit=1').catch(() => [])) || [])[0];
     if (!w) return fail('This wave can’t be restored.', 404);
     const held = await db.select('app_wave_reports', 'select=id&wave_id=eq.' + id + '&reporter_id=is.null&handled=eq.false&limit=1');
     await db.update('app_waves', 'id=eq.' + id, { status: (w.check_rules && !['ok', 'cover'].includes(w.check_rules)) || w.check_file === 'bad' ? 'blocked' : held?.length ? 'review' : Number(w.big_parts) > 1 ? 'processing' : 'live', removed_at: null }, { returning: false });
+    ctx.waitUntil(systemNote(db, me, 'waveRestored', { waveId: id }, { link: '/wave?id=' + id, cover: w.poster_path || null }));
     return reply({ ok: true });
   }
   if (path === '/api/app/w/manage' && method === 'PATCH') {
@@ -2152,6 +2158,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (w.status === 'blocked' && method !== 'DELETE') return fail('This wave breaks the community rules. It can only be deleted.', 403);
     if (method === 'DELETE') {
       await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString() }, { returning: false });
+      ctx.waitUntil(systemNote(db, me, 'waveDeleted', { waveId: id }, { link: '/wave-settings?page=deleted', cover: w.poster_path || null }));
       return reply({ ok: true });
     }
     const data = await body(request);
@@ -2189,6 +2196,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (!hits.length) return;
       await db.update('app_waves', 'id=eq.' + id, { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
       await db.insert('app_wave_reports', { wave_id: id, reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});
+      await systemNote(db, me, 'coverDown', { why: hits.join(','), waveId: id }, { link: '/wave?id=' + id, cover: patch.poster_path });
     })());
     return reply({ ok: true });
   }

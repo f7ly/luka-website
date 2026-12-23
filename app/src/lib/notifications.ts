@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
+import { saidOutside } from './systemNotes';
 import { sayMessage } from './messageBanner';
 import { liveOn, onLive } from './live';
 import * as SecureStore from './secure';
@@ -20,13 +21,14 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null };
+type Alert = { id: number; title: string; body: string; item_id: number | null; ticket_id?: number | null; link?: string | null; /** From LuKaMusic itself: its kind and details, said in the app's language. */ note?: { kind: string; data: Record<string, any> } | null };
 export type AlertKind = 'support' | 'security' | 'messages' | 'likes' | 'comments' | 'mentions' | 'followers' | 'yours' | 'releases';
 /** What an alert is about, for the switches in Settings › Notifications. */
 export function alertKind(a: Alert): AlertKind {
   const link = a.link || '';
   if (a.ticket_id) return 'support';
-  if (link.startsWith('/wave-settings')) return 'security';
+  if (link.startsWith('/wave-settings') || (link === '/system' && ['signIn', 'passwordNew'].includes(a.note?.kind || ''))) return 'security';
+  if (link === '/system') return 'yours';
   if (link.startsWith('/chat') || link.startsWith('/group')) return 'messages';
   if ((a.title === 'You were mentioned' || a.title === 'You were tagged')) return 'mentions';
   if (/👤/.test(a.body)) return 'followers';
@@ -77,6 +79,7 @@ export function checkAlerts(): Promise<number> {
       await AsyncStorage.setItem(LAST, String(last || saved));
       // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
       // already open on screen gets no banner.
+      for (const a of all) if (a.note) { const s = saidOutside(a.note); a.title = s.title; a.body = s.body; }
       const shows = await shownKinds();
       let alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
       // The app is on screen: a message is said by our own banner (the newest one; the rest are in Inbox).

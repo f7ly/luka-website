@@ -4,6 +4,7 @@
 // stories: a heart, quick reactions and replies (to Messages, if they take replies), polls to vote
 // on, questions to answer, mentions, links and songs to open, mute and report. On yours: who saw it
 // (hearts and reactions first) and a way to delete it.
+import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
 import { useEvent } from 'expo';
 import { Image } from 'expo-image';
@@ -147,12 +148,9 @@ export default function StoryScreen() {
   const video = useVideoPlayer(story?.kind === 'video' ? videoSource(story.media) : null, (p) => { p.loop = false; p.muted = Boolean(track) || Boolean(story?.videoMuted); p.timeUpdateEventInterval = 0.1; });
   const status = useEvent(video, 'statusChange', { status: video.status } as any);
   const sound = useAudioPlayer(track?.audioUrl ? { uri: track.audioUrl } : null);
-  // The app's own music waits while stories play, and comes back after.
-  useEffect(() => {
-    const was = player.playing;
-    if (was) player.toggle();
-    return () => { if (was) player.toggle(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The app's own music stops for stories; out of the app, the story's song stops too.
+  useEffect(() => { if (player.playing) player.hush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useQuietAway(sound);
 
   useEffect(() => { endedFor.current = 0; progress.value = 0; setReady(story?.kind === 'photo' ? false : status?.status === 'readyToPlay'); setReply(''); setAsking(null); }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (story?.kind === 'video' && status?.status === 'readyToPlay') setReady(true); }, [status?.status, story?.kind]);

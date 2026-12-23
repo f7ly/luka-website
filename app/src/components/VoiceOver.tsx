@@ -1,5 +1,6 @@
 // A voice recorded over a wave, like TikTok's voiceover: the panel that records it while the wave plays (its own
 // sound off, so only you are heard), and the player that keeps it in step with the wave when it's watched.
+import { useQuietAway } from '../lib/awake';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -16,6 +17,7 @@ export type Voice = NonNullable<Edits['voice']>;
 export function WaveVoice({ voice, on, at }: { voice: Voice; on: boolean; at?: number }) {
   const player = useAudioPlayer({ uri: voice.uri || voice.url || '' });
   const own = useRef(0);
+  useQuietAway(player);
   const step = (now: number) => {
     try {
       const v = now - voice.from;

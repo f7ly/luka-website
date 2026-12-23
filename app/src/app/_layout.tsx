@@ -158,6 +158,7 @@ function Shell() {
         <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-tag" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-search" options={{ animation: 'fade' }} />
+        <Stack.Screen name="system" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-activity" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-settings" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-edit-profile" options={{ animation: 'slide_from_right' }} />

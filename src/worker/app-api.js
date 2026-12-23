@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { withMoves } from './chart.js';
@@ -361,7 +362,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // Alerts for everyone, plus this listener's own (replies to their support tickets).
       const me = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
       const whose = me ? '&or=(listener_id.is.null,listener_id.eq.' + Number(me.id) + ')' : '&listener_id=is.null';
-      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
+      const rows = (await db.select('app_alerts', 'select=id,title,body,item_id,ticket_id,link,note,created_at&id=gt.' + Math.floor(after) + whose + '&created_at=gt.' + new Date(Date.now() - 3 * 86400000).toISOString() + '&order=id.asc&limit=20')) || [];
       // Where to start next time: the newest alert of all, so other people's alerts are skipped too.
       const newest = Number((await db.select('app_alerts', 'select=id&order=id.desc&limit=1'))?.[0]?.id || 0);
       const last = rows.length >= 20 ? rows[rows.length - 1].id : Math.max(after, newest);
@@ -725,7 +726,7 @@ export async function handleAppApi(request, env, url, ctx) {
           ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '0' }));
         } else {
           await db.update('app_waves', 'id=eq.' + id, { status: 'removed', removed_at: new Date().toISOString(), big_parts: null }, { returning: false });
-          await db.insert('app_alerts', { title: 'LuKa Waves', body: 'Your wave video couldn’t be posted. It’s still in your phone; try it again.', listener_id: Number(w.account_id) }, { returning: false }).catch(() => {});
+          await systemNote(db, w.account_id, 'waveFailed', { waveId: id });
         }
         if (pieces.length) await createSupabaseStorage(env).removeMany(pieces).catch(() => {});
         return reply({ ok: true });
@@ -743,7 +744,7 @@ export async function handleAppApi(request, env, url, ctx) {
         ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '0' }));
       } else {
         await db.update('app_stories', 'id=eq.' + id, { status: 'removed', big_parts: null }, { returning: false });
-        await db.insert('app_alerts', { title: 'LuKa', body: 'Your story video couldn’t be posted. Try it again.', listener_id: Number(row.account_id) }, { returning: false }).catch(() => {});
+        await systemNote(db, row.account_id, 'storyFailed');
       }
       if (pieces.length) await createSupabaseStorage(env).removeMany(pieces).catch(() => {});
       return reply({ ok: true });
@@ -845,6 +846,7 @@ export async function handleAppApi(request, env, url, ctx) {
       if (handleTaken) return fail('That username is taken.', 409);
       const created = await db.insert('app_listeners', { email, name: name || handle || email.split('@')[0], username: handle || (await freeUsername(db, name || email.split('@')[0])), password_hash: await hashPassword(password) });
       const listener = created[0];
+      later(ctx, systemNote(db, listener.id, 'welcome'));
       return reply({ token: await startSession(db, listener.id), listener: publicListener(listener) });
     }
     const twoStepOn = async (id) => ((await db.select('app_wave_settings', 'select=two_step&account_id=eq.' + Number(id) + '&limit=1').catch(() => [])) || [])[0]?.two_step === true;
@@ -1308,7 +1310,7 @@ export async function handleAppApi(request, env, url, ctx) {
       // to sign that phone out if it wasn't them (like big apps do).
       if (phones.length && !phones.some((p) => p.device_hash === deviceHash)) {
         const where = [request.cf?.city, request.cf?.country].filter(Boolean).join(', ');
-        later(ctx, db.insert('app_alerts', { title: 'LuKa', body: ('🔐 New sign-in on another phone' + (where ? ' · ' + where : '') + '. Not you? Sign it out from Settings › Security.').slice(0, 180), listener_id: Number(listener.id), link: '/wave-settings' }, { returning: false }));
+        later(ctx, systemNote(db, listener.id, 'signIn', { where }, { link: '/wave-settings?page=devices' }));
       }
     }
     const me = Number(listener.id);
@@ -1671,6 +1673,7 @@ export async function handleAppApi(request, env, url, ctx) {
       const hasPassword = String(row?.password_hash || '').startsWith('pbkdf2$');
       if (hasPassword && !(await passwordMatches(String(data.current || ''), row.password_hash))) return fail('Your current password is wrong.', 403);
       await db.update('app_listeners', 'id=eq.' + me, { password_hash: await hashPassword(next) }, { returning: false });
+      later(ctx, systemNote(db, me, 'passwordNew', {}, { link: '/wave-settings?page=devices' }));
       return reply({ ok: true });
     }
     if (path === '/api/app/logout' && method === 'POST') {
@@ -2559,7 +2562,15 @@ export async function handleAppAdmin(request, env, url, role) {
       if (!manager) return json({ error: 'Only managers can do this.' }, 403);
       const id = Number(adminWaveX[1]);
       let data = {}; try { data = await request.json(); } catch { /* empty */ }
-      if (data.status === 'removed' || data.status === 'live') await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null }, { returning: false });
+      const was = ((await db.select('app_waves', 'select=account_id,status,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+      const reporters = ((await db.select('app_wave_reports', 'select=reporter_id&wave_id=eq.' + id + '&handled=eq.false&reporter_id=not.is.null&limit=500').catch(() => [])) || []).map((r) => Number(r.reporter_id));
+      if (data.status === 'removed' || data.status === 'live') {
+        // Put back by a person: what the machine said about it no longer counts.
+        await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null, ...(data.status === 'live' ? { check_rules: 'ok' } : {}) }, { returning: false });
+        if (was && was.status !== data.status) later(ctx, systemNote(db, was.account_id, data.status === 'live' ? 'staffBack' : 'staffDown', { waveId: id }, { link: data.status === 'live' ? '/wave?id=' + id : null, cover: was.poster_path || null }));
+      }
+      // Whoever reported it hears how it ended.
+      later(ctx, Promise.all([...new Set(reporters)].map((r) => systemNote(db, r, 'reportDone', { removed: data.status === 'removed' }))));
       await db.update('app_wave_reports', 'wave_id=eq.' + id + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
       return json({ ok: true });
     }

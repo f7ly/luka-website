@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { useAwake } from '../lib/awake';
 import { handStories, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
 import { useAudioPlayer } from 'expo-audio';
@@ -228,6 +229,8 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const timed = Boolean(wave.overlays?.some((o) => Number(o.to) > 0));
   const [wordsOn, setWordsOn] = useState(() => onNow(wave.overlays, 0));
   const [paused, setPaused] = useState(false);
+  // Out of the app: held where it is, and on again from there.
+  const awake = useAwake();
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,9 +327,9 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {near && wave.kind === 'photo' ? (
-        <WavePhoto wave={wave} track={track} active={active} paused={paused} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
+        <WavePhoto wave={wave} track={track} active={active} paused={paused || !awake} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={active} paused={paused} fit={fit} barBottom={bottomInset} under={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} />
+        <WaveVideo wave={wave} track={track} active={active} paused={paused || !awake} fit={fit} barBottom={bottomInset} under={bottomInset} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} />
       ) : wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: bottomInset }} contentFit={fit} />
       ) : null}
