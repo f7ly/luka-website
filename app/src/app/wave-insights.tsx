@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bars, dayWord, fillDays, spent } from '../components/Bars';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
+import { whenLabel } from '../components/WhenPicker';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
@@ -112,6 +113,26 @@ function OneWave({ id }: { id: number }) {
   );
 }
 
+type Best = { people: number; times: { day: number; hour: number; strength: number; next: string }[]; grid: number[] };
+/** The hours your people are here, strongest first, each with the next time it comes round. */
+function BestTimes() {
+  const { t, colors, rtl, lang } = useSettings();
+  const account = useAccount();
+  const [d, setD] = useState<Best | null>(peek<Best>('/api/app/w/best-times', account.token) || null);
+  useEffect(() => { api<Best>('/api/app/w/best-times', { token: account.token }).then(setD).catch(() => {}); }, [account.token]);
+  if (!d) return null;
+  return (
+    <Card title={t('bestTimes')} hint={d.times.length ? t('bestTimesHint') : t('bestTimesFew')}>
+      {d.times.map((x, i) => (
+        <View key={x.day + '-' + x.hour} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
+          <T weight="bold" size={14} numberOfLines={1} style={{ width: 178 }}>{whenLabel(x.next, lang)}</T>
+          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.raised, overflow: 'hidden', flexDirection: rtl ? 'row-reverse' : 'row' }}><View style={{ width: `${x.strength}%`, borderRadius: 4, backgroundColor: i ? 'rgba(254,44,85,0.55)' : '#fe2c55' }} /></View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
 function Overview() {
   const { t, colors, rtl, lang } = useSettings();
   const account = useAccount();
@@ -143,6 +164,7 @@ function Overview() {
             <>
               <Card title={t('viewsPerDay')}><Bars values={days.map((x) => x.views)} label={(i) => dayWord(days[i].day, lang)} ends={[dayWord(days[0].day, lang), dayWord(days[days.length - 1].day, lang)]} /></Card>
               <Card title={t('activeHours')}><Bars values={hours} height={90} color="#25f4ee" label={(i) => String(i).padStart(2, '0') + ':00'} ends={['00:00', '12:00', '23:00']} /></Card>
+              <BestTimes />
               {d.top?.length ? <View style={{ gap: 10 }}><T weight="bold" size={16} style={{ paddingHorizontal: 16 }}>{t('topWavesWord')}</T><WaveTiles waves={d.top} list="" width={width} open={(w) => router.push({ pathname: '/wave-insights', params: { id: String(w.id) } })} /></View> : null}
             </>
           ) : <T muted style={{ textAlign: 'center', marginTop: 24, paddingHorizontal: 40 }}>{t('noNumbersYet')}</T>}

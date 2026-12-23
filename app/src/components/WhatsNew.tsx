@@ -14,6 +14,9 @@ const ITEMS: { icon: string; en: string; ar: string }[] = [
   { icon: 'chatbubbles-outline', en: 'Messages: replies, reactions, photos and voice notes', ar: 'الرسائل: ردود وتفاعل وصور وبصمات صوت' },
   { icon: 'git-merge-outline', en: 'A mix made from what you and a friend play', ar: 'مزيج من اللي تسمعه أنت وصديقك' },
   { icon: 'school-outline', en: 'Quizzes and an emoji slider in stories', ar: 'اختبارات وشريط إيموجي في القصص' },
+  { icon: 'camera-outline', en: 'Add yours: a story chain anyone can join', ar: 'أضف حقك: سلسلة قصص يشارك فيها الكل' },
+  { icon: 'hourglass-outline', en: 'Screen time, and the best hours to post', ar: 'وقت الشاشة، وأفضل وقت تنزّل فيه' },
+  { icon: 'trending-up-outline', en: 'What is climbing in the Top 50, on Search', ar: 'اللي تصعد في التوب 50، من صفحة البحث' },
   { icon: 'ribbon-outline', en: 'Badges for your listening', ar: 'أوسمة لاستماعك' },
 ];
 

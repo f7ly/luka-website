@@ -1,5 +1,6 @@
 // Full-screen player: big cover, like, seek bar, shuffle / previous / play / next / repeat,
 // sleep timer, share, what plays next, and the artist card underneath.
+import { arrive, leave, reflow } from '../lib/motion';
 import { RowScroll } from '../components/WaveSheets';
 import { PlayIcon } from '../components/Moving';
 import { router } from 'expo-router';
@@ -77,6 +78,8 @@ function PlayerScreenScreen() {
   const { width, height } = useWindowDimensions();
   const row = useRow();
   const [showQueue, setShowQueue] = useState(false);
+  // A part at a time: a queue of thousands never holds the page up.
+  const [queueShown, setQueueShown] = useState(25);
   const [artistSheet, setArtistSheet] = useState(false);
   const track = player.current;
   const who = catalog.artistOf(track);
@@ -267,12 +270,17 @@ function PlayerScreenScreen() {
         {showQueue && (
           <View style={{ marginTop: 26, borderRadius: 16, backgroundColor: colors.raised, paddingVertical: 8 }}>
             <T weight="bold" size={16} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>{t('upNext')}</T>
-            {upNext.length ? upNext.map((item, i) => (
-              <Press key={`${item.id}-${i}`} onPress={() => player.jumpTo(player.index + 1 + i)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6 }]}>
+            {upNext.length ? upNext.slice(0, queueShown).map((item, i) => (
+              <Animated.View key={item.id + '-' + upNext.slice(0, i).filter((x) => x.id === item.id).length} entering={i < 12 ? arrive(i, 12) : undefined} exiting={leave} layout={reflow}>
+              <Press onPress={() => player.jumpTo(player.index + 1 + i)} onLongPress={() => menu.open(item)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 14, paddingVertical: 6, alignItems: 'center' }]}>
                 <Cover uri={item.cover} ratio={item.coverRatio} size={42} radius={4} />
-                <T weight="medium" size={15} numberOfLines={1} style={{ flex: 1 }}>{item.title}</T>
+                <View style={{ flex: 1 }}><T weight="medium" size={15} numberOfLines={1}>{item.title}</T><T muted size={12} numberOfLines={1}>{catalog.artistOf(item).name}</T></View>
+                {i ? <Press onPress={() => player.moveToNext(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('playNext')}><Icon name="arrow-up" size={19} color={dim} /></Press> : null}
+                <Press onPress={() => player.removeFromQueue(player.index + 1 + i)} hitSlop={8} accessibilityLabel={t('remove')}><Icon name="close" size={20} color={dim} /></Press>
               </Press>
+              </Animated.View>
             )) : <T muted size={14} style={{ paddingHorizontal: 14, paddingBottom: 8 }}>{t('nothingYet')}</T>}
+            {upNext.length > queueShown ? <Press onPress={() => setQueueShown((n) => n + 40)} style={{ padding: 14, alignItems: 'center' }}><T weight="bold" size={14}>{t('moreSongs', { n: upNext.length - queueShown })}</T></Press> : null}
           </View>
         )}
 

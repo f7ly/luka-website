@@ -169,3 +169,17 @@ run('your data: what you made and wrote, never the other side of a chat', async 
   const d = (await s.call('GET', '/api/app/w/export', { token: me })).data;
   assert.deepEqual(d.messages.map((m) => m.body), ['mine']); assert.deepEqual(d.followedTags.map((x) => x.tag), ['oud']); assert.equal(d.account.id, 1);
 });
+
+run('add yours: starts with its words, others join it, told once, blocked people stay out', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  const post = (t, id, sticker) => s.call('POST', '/api/app/w/stories', { token: t, body: { media: `waves/${id}/abc${Math.random().toString(36).slice(2, 6)}.jpg`, stickers: [sticker] } });
+  const first = (await post(a, 1, { type: 'add', prompt: 'Your view' })).data.story.stickers[0]; assert.ok(first.chain);
+  assert.equal(s.db.rows('app_stories')[0].stickers[0].chain, first.chain);
+  await post(b, 2, { type: 'add', chain: first.chain, prompt: 'changed' }); await post(b, 2, { type: 'add', chain: first.chain });
+  const d = (await s.call('GET', '/api/app/w/stories/chain/' + first.chain, { token: a })).data;
+  assert.equal(d.chain.prompt, 'Your view'); assert.equal(d.groups.length, 2); assert.equal(d.added, true); assert.equal(d.groups.find((g) => !g.mine).stories[0].stickers[0].prompt, 'Your view');
+  assert.equal(s.db.rows('app_alerts').filter((x) => x.listener_id === 1 && /story-chain/.test(x.link || '')).length, 1);
+  s.db.seed('app_message_blocks', [{ blocker_id: 1, blocked_id: 3 }]);
+  assert.equal((await s.call('GET', '/api/app/w/stories/chain/' + first.chain, { token: c })).status, 404);
+  assert.deepEqual((await post(c, 3, { type: 'add', chain: first.chain })).data.story.stickers, []);
+});

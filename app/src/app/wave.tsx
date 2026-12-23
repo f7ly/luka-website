@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIcon, T } from '../components/ui';
+import { useResting, WaveRest } from '../components/WaveRest';
 import { WaveFeed } from '../components/WaveFeed';
 import { useAccount } from '../lib/account';
 import { api, ApiError, peek } from '../lib/api';
@@ -17,6 +18,7 @@ export default function WaveScreen() {
   const { id, list, comment } = useLocalSearchParams<{ id?: string; list?: string; /** Opens the comments at this one. */ comment?: string }>();
   const { t } = useSettings();
   const account = useAccount();
+  const resting = useResting();
   const player = usePlayer();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -47,12 +49,13 @@ export default function WaveScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {waves ? (
-        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused} bottomInset={insets.bottom}
+        <WaveFeed waves={waves} height={height} startIndex={start} focused={focused && !resting} bottomInset={insets.bottom}
           openComment={Number(comment) || undefined}
           onRemoved={(x) => { const rest = (waves || []).filter((w) => w.id !== x); if (!rest.length) { if (router.canGoBack()) router.back(); else router.replace('/'); } else setWaves(rest); }}
           empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
       ) : (
-        <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}</T>} />
+        <WaveFeed waves={[]} height={height} focused={false} loading={!gone} empty={<T weight="bold" style={{ color: '#fff' }}>{t('waveGone')}
+      <WaveRest active={focused && Boolean(waves)} /></T>} />
       )}
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />
