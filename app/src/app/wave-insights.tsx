@@ -11,6 +11,7 @@ import { WaveTiles } from '../components/WaveGrid';
 import { whenLabel } from '../components/WhenPicker';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
 
@@ -64,6 +65,7 @@ function OneWave({ id }: { id: number }) {
   const [d, setD] = useState<One | null>(peek<One>(path, account.token) || null);
   const [failed, setFailed] = useState(false);
   useEffect(() => { api<One>(path, { token: account.token }).then(setD).catch(() => setFailed(true)); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(() => { api<One>(path, { token: account.token }).then(setD).catch(() => {}); });
   if (!d) return failed ? <T muted style={{ textAlign: 'center', marginTop: 60 }}>{t('somethingWrong')}</T> : <ActivityIndicator color={colors.muted} style={{ marginTop: 40 }} />;
   const w = d.wave; const views = d.views || 0;
   const days = fillDays(d.days || [], 14);
@@ -143,6 +145,7 @@ function Overview() {
   const path = `/api/app/w/insights?days=${range}`;
   const [d, setD] = useState<All | null>(peek<All>(path, account.token) || null);
   useEffect(() => { setD(peek<All>(path, account.token) || null); api<All>(path, { token: account.token }).then(setD).catch(() => {}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(() => { api<All>(path, { token: account.token }).then(setD).catch(() => {}); });
   const days = fillDays(d?.days || [], range);
   const hours = Array.from({ length: 24 }, (_, h) => Number(d?.hours?.find((x) => x.hour === h)?.views || 0));
   return (

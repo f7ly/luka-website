@@ -166,12 +166,12 @@ export async function cleanStories(db, storage) {
 }
 
 /** Scheduled waves whose time has come go live (every 5 minutes); each maker is told. */
-export async function publishScheduled(db) {
+export async function publishScheduled(db, env = null) {
   const now = new Date().toISOString();
   const due = (await db.select('app_waves', 'select=id,account_id,poster_path&status=eq.scheduled&publish_at=lte.' + encodeURIComponent(now) + '&limit=200').catch(() => [])) || [];
   for (const w of due) {
     await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.scheduled', { status: 'checking', publish_at: null, created_at: new Date().toISOString() }, { returning: false }).catch(() => {});
-    if ((await settleWave(db, Number(w.id)).catch(() => null)) === 'blocked') continue;
+    if ((await settleWave(db, Number(w.id), env).catch(() => null)) === 'blocked') continue;
     await systemNote(db, w.account_id, 'wavePosted', { waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
   }
   return due.length;
@@ -1739,6 +1739,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ ok: true });
   }
 
+  // The numbers on the waves being watched, as they are now.
+  if (path === '/api/app/w/numbers' && method === 'GET') {
+    const ids = [...new Set((url.searchParams.get('ids') || '').split(',').map(Number).filter((x) => x > 0))].slice(0, 6);
+    if (!ids.length) return reply({ waves: [] });
+    const [rows, again] = await Promise.all([
+      db.select('app_waves', 'select=id,likes,comments,saves,shares,views&id=in.(' + ids.join(',') + ')&status=eq.live&or=(visibility.eq.everyone' + (me ? ',account_id.eq.' + me : '') + ')').then((r) => r || []).catch(() => []),
+      db.rpc('app_repost_counts', { p_ids: ids }).then((r) => new Map((r || []).map((x) => [Number(x.wave_id), Number(x.n)]))).catch(() => null),
+    ]);
+    return reply({ waves: rows.map((w) => ({ id: Number(w.id), likes: Number(w.likes) || 0, comments: Number(w.comments) || 0, saves: Number(w.saves) || 0, shares: Number(w.shares) || 0, views: Number(w.views) || 0, ...(again ? { reposts: again.get(Number(w.id)) || 0 } : {}) })) });
+  }
   const toggleX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(like|save|not-interested|repost)$/);
   if (toggleX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(toggleX[1]);
@@ -1927,7 +1937,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const w = ((await db.select('app_waves', 'select=account_id,kind,status,track_id,sound_wave_id,matched_track_id,matched_wave_id,own_sound_path,content_checked_at,check_file,check_rules,check_sound&id=eq.' + Number(checksX[1]) + '&limit=1')) || [])[0];
     if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
     const sound = w.track_id || w.sound_wave_id ? 'chosen' : w.matched_track_id ? 'song' : w.matched_wave_id ? 'original' : w.own_sound_path ? 'own' : w.kind === 'photo' ? 'none' : w.check_sound || (w.content_checked_at ? 'none' : 'waiting');
-    const state = ['checking', 'processing'].includes(w.status) ? (w.status === 'checking' ? await settleWave(db, Number(checksX[1])) : 'checking') : w.status;
+    const state = ['checking', 'processing'].includes(w.status) ? (w.status === 'checking' ? await settleWave(db, Number(checksX[1]), env) : 'checking') : w.status;
     return reply({ state, file: w.kind === 'photo' ? 'ok' : w.check_file || (w.content_checked_at ? 'ok' : 'waiting'), rules: ['review', 'blocked'].includes(state) ? 'review' : state === 'checking' && w.check_rules !== 'ok' ? 'waiting' : 'ok', sound, trackId: Number(w.matched_track_id) || null });
   }
   if (path === '/api/app/w/waves' && method === 'POST') {
@@ -2005,7 +2015,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       // (A video's own pictures may have been looked at first: 'fine so far' never replaces what was found.)
       const said = verdict(seen, photo ? 'ok' : 'cover');
       if (seen.done) await db.update('app_waves', 'id=eq.' + Number(w.id) + (said === 'cover' ? '&check_rules=is.null' : ''), { check_rules: said }, { returning: false });
-      await settleWave(db, Number(w.id));
+      await settleWave(db, Number(w.id), env);
     })().catch(() => {}));
     if (row.status === 'scheduled') return reply({ wave: (await shape([w]))[0], scheduled: row.publish_at });
     return reply({ wave: (await shape([w]))[0] });
@@ -2027,7 +2037,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const data = await body(request);
     if (data.now) {
       await db.update('app_waves', 'id=eq.' + id, { status: 'checking', publish_at: null, created_at: new Date().toISOString() }, { returning: false });
-      await settleWave(db, id);
+      await settleWave(db, id, env);
       return reply({ ok: true, posted: true });
     }
     const when = Date.parse(String(data.publishAt || ''));

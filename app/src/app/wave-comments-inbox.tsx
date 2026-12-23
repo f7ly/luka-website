@@ -14,6 +14,7 @@ import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { plain } from '../lib/wavesDb';
+import { useFresh } from '../lib/fresh';
 
 type C = { id: number; waveId: number; parentId: number | null; body: string; media: string; at: string; likes: number; liked: boolean; answered: boolean; cover: string; person: { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean } };
 const PATH = '/api/app/w/comments-inbox';
@@ -26,6 +27,7 @@ export default function CommentsInbox() {
   const [to, setTo] = useState<C | null>(null);
   const [draft, setDraft] = useState(''); const [busy, setBusy] = useState(false); const [again, setAgain] = useState(false);
   const load = () => api<{ comments: C[] }>(PATH, { token: account.token }).then((r) => setList(r.comments)).catch(() => setList((l) => l || []));
+  useFresh(load, { mine: false });
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   // A question: ends with a question mark, or starts like one.

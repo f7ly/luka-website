@@ -21,9 +21,10 @@ import { usePlayer } from '../../lib/player';
 import { useSettings } from '../../lib/settings';
 import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, takeFeed, useCity, useViewing, type FeedTab, type Wave } from '../../lib/waves';
 import { SuggestedPeople } from '../../components/SuggestedPeople';
+import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
 import { goWaves, onWavesTap, setWavesTab, useWavesPlace } from '../../lib/wavesNav';
-import { useStories, wakeStories } from '../../lib/stories';
+import { loadStories, useStories, wakeStories } from '../../lib/stories';
 import { StoryTray } from '../../components/StoryTray';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
@@ -126,6 +127,17 @@ export default function WavesTab() {
     return () => clearTimeout(id);
   }, [focused, account.token]);
   useEffect(() => onLive((note) => { if (note.t === 'alert') loadBadge(account.token); }), [account.token]);
+
+  // Stories, new waves and what's waiting come by themselves; the wave being watched stays where it is.
+  const looked = useRef(Date.now());
+  useFresh(() => { loadBadge(account.token); loadStories(account.token); }, { on: onFeed, every: 30, mine: false });
+  useFresh(() => {
+    if (!account.token) return;
+    if (tab !== 'foryou') load(tab, false, true);
+    // For You: only after a while away, so what's next doesn't keep changing.
+    else if (Date.now() - looked.current > 5 * 6e4) load(tab, false, true);
+    looked.current = Date.now();
+  }, { on: onFeed, every: 60, mine: false, when: (c) => c.note?.what === 'waves' });
 
   // Sideways: the page follows the finger, then the next tab slides in; past For You, the maker's profile.
   const { width } = useWindowDimensions();

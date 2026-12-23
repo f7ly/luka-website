@@ -9,6 +9,7 @@ import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/
 import { inWaves, useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 
 export default function FindPeople() {
   const { t, colors, font, rtl } = useSettings();
@@ -19,6 +20,7 @@ export default function FindPeople() {
   const [suggested, setSuggested] = useState<Suggested[]>(peek<{ people: Suggested[] }>('/api/app/w/suggested', account.token)?.people || []);
   const [found, setFound] = useState<Suggested[] | null>(null);
   useEffect(() => { api<{ people: Suggested[] }>('/api/app/w/suggested', { token: account.token }).then((r) => setSuggested(r.people || [])).catch(() => {}); }, [account.token]);
+  useFresh(() => { api<{ people: Suggested[] }>('/api/app/w/suggested', { token: account.token }).then((r) => setSuggested(r.people || [])).catch(() => {}); }, { every: 60, mine: false });
   useEffect(() => {
     const n = q.trim(); if (!n) { setFound(null); return; }
     const id = setTimeout(() => { api<{ people: Suggested[] }>('/api/app/w/search?q=' + encodeURIComponent('@' + n.replace(/^@/, '')), { token: account.token }).then((r) => setFound((r.people || []).filter((p) => p.id !== account.listener?.id))).catch(() => {}); }, 220);

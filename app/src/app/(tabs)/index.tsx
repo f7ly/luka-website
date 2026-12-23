@@ -23,6 +23,7 @@ import { useAccount } from '../../lib/account';
 import { useCatalog, type SectionId, type Track } from '../../lib/catalog';
 import { usePlayer, warmTrack } from '../../lib/player';
 import { StoryTray } from '../../components/StoryTray';
+import { useFresh } from '../../lib/fresh';
 import { useSettings } from '../../lib/settings';
 
 type Chip = 'all' | 'artists' | 'frequency';
@@ -110,6 +111,10 @@ export default function Home() {
     if (!account.token) { setPosts([]); return; }
     api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
   }, [account.token, account.follows.length]);
+  useFresh(() => {
+    api<{ tracks: { id: number; listeners: number }[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {});
+    if (account.token) api<{ posts: Post[] }>('/api/app/posts/feed', { token: account.token }).then((r) => setPosts(r.posts || [])).catch(() => {});
+  }, { every: 60, mine: false });
   // Mixes made for this account from what it plays (learned with the account, on any phone).
   const [mixes, setMixes] = useState<Mix[]>(peek<any>('/api/app/for-you', account.token)?.mixes || []);
   useEffect(() => { forYou(account.token).then((r) => { if (r.mixes?.length) setMixes(r.mixes); }); }, [account.token]);

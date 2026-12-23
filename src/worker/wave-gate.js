@@ -1,6 +1,7 @@
 // The gate: a new wave is only its maker's until it has been checked (its file, its pictures and words
 // against the rules, its sound). Sound: it goes out to everyone. Against the rules: it's taken down by
 // itself, and its maker sees why and can only delete it.
+import { ringWave } from './live-changes.js';
 import { noteStrike } from './judge.js';
 import { systemNote } from './system-notes.js';
 
@@ -12,7 +13,7 @@ const against = (r) => Boolean(r) && !['ok', 'cover'].includes(r) && !doubtful(r
 export const verdict = (seen, fine) => (seen.hits.length ? seen.hits.join(',') : seen.maybe.length ? 'maybe:' + seen.maybe.join(',') : fine).slice(0, 80);
 
 /** Moves a wave on from what's known about it; gives its state. */
-export async function settleWave(db, id) {
+export async function settleWave(db, id, env = null) {
   const w = ((await db.select('app_waves', 'select=id,kind,account_id,status,caption,visibility,people,reply_comment_id,created_at,content_checked_at,check_file,check_rules,poster_path&id=eq.' + Number(id) + '&limit=1')) || [])[0];
   if (!w || !['checking', 'live', 'scheduled', 'processing'].includes(w.status)) return w?.status || null;
   const why = against(w.check_rules) ? w.check_rules : w.check_file === 'bad' ? 'file' : '';
@@ -38,14 +39,14 @@ export async function settleWave(db, id) {
   const ready = passed(w.check_rules) && (w.kind === 'photo' || w.content_checked_at);
   if (!ready && Date.now() - Date.parse(w.created_at) < LATE) return 'checking';
   const out = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=eq.checking', { status: 'live' });
-  if (out?.length) await tellPeople(db, w).catch(() => {});
+  if (out?.length) { await tellPeople(db, w).catch(() => {}); if (env) await ringWave(env, db, w).catch(() => {}); }
   return 'live';
 }
 
 /** Every few minutes: the ones still at the gate. */
-export async function settleWaiting(db) {
+export async function settleWaiting(db, env = null) {
   const rows = (await db.select('app_waves', 'select=id&status=eq.checking&order=id.asc&limit=40').catch(() => [])) || [];
-  for (const r of rows) await settleWave(db, r.id).catch(() => {});
+  for (const r of rows) await settleWave(db, r.id, env).catch(() => {});
   return rows.length;
 }
 

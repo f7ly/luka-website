@@ -9,6 +9,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { useSongJobs } from '../lib/songUpload';
+import { useFresh } from '../lib/fresh';
 import { SongProgress } from './SongProgress';
 import { Change } from './StudioChart';
 import { StudioComments } from './StudioComments';
@@ -35,6 +36,7 @@ export function StudioHome({ data, tracks, todo, go, toMetric, toNeeds, add }: {
   const newest = [...list].filter((x) => x.published && soundOf(x)).sort((x, y) => (y.released || '').localeCompare(x.released || ''))[0];
   const at = newest ? `/api/app/x/studio/song/${newest.id}?days=28` : ''; const [song, setSong] = useState<SongNumbersData | null>(() => (at ? peek<SongNumbersData>(at, token) || null : null));
   useEffect(() => { if (at) api<SongNumbersData>(at, { token }).then(setSong).catch(() => {}); }, [at, token]);
+  useFresh(() => { if (at) api<SongNumbersData>(at, { token }).then(setSong).catch(() => {}); }, { every: 30 });
   const card = { borderRadius: 18, backgroundColor: colors.raised };
   return (
     <View style={{ gap: 26 }}>

@@ -11,6 +11,7 @@ import { api, peek } from '../lib/api';
 import { arrive } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
+import { useFresh } from '../lib/fresh';
 import { RowScroll, toast, ToastHost } from './WaveSheets';
 import { Icon, Press, T } from './ui';
 
@@ -22,6 +23,7 @@ export function PlaylistRow({ kind, id }: { kind: 'artist' | 'person'; id: numbe
   const path = `/api/app/w/playlists/of/${kind}/${id}`;
   const [list, setList] = useState<WavePlaylist[]>(peek<{ playlists: WavePlaylist[] }>(path, account.token)?.playlists || []);
   const load = () => api<{ playlists: WavePlaylist[] }>(path, { token: account.token }).then((r) => setList(r.playlists)).catch(() => {});
+  useFresh(load, { every: 60 });
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   if (!list.length) return null;

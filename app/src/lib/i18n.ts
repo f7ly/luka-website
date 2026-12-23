@@ -1882,6 +1882,7 @@ const words = {
   viewProfileWord: ['View profile', 'شوف الحساب'],
   muteMessages: ['Mute messages', 'اكتم الرسايل'],
   pinToTop: ['Pin to top', 'ثبّت فوق'],
+  suggestedWord: ['Suggested', 'مقترحين'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

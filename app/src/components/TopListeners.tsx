@@ -7,6 +7,7 @@ import { useAccount } from '../lib/account';
 import { followPerson } from '../lib/people';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 import { Avatar, Press, T, VerifiedBadge } from './ui';
 
 type Fan = { id: number; name: string; username: string; avatar: string; verified: boolean; plays: number; following: boolean };
@@ -19,6 +20,7 @@ export function TopListeners() {
   const [fans, setFans] = useState<Fan[] | null>(last);
   const [all, setAll] = useState(false);
   useEffect(() => { api<{ listeners: Fan[] }>('/api/app/x/studio/listeners', { token: account.token }).then((r) => { last = r.listeners; setFans(r.listeners); }).catch(() => {}); }, [account.token]);
+  useFresh(() => { api<{ listeners: Fan[] }>('/api/app/x/studio/listeners', { token: account.token }).then((r) => { last = r.listeners; setFans(r.listeners); }).catch(() => {}); }, { every: 60 });
   if (!fans?.length) return null;
   const follow = async (fan: Fan) => {
     const on = !fan.following;

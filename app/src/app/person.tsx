@@ -17,6 +17,7 @@ import { useAccount } from '../lib/account';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 
 type Person = { id: number; name: string; username?: string; avatar: string; verified: boolean; followers?: number; following?: number; isFollowing?: boolean; uploadsPage?: number };
@@ -38,11 +39,13 @@ export default function PersonScreen() {
   const [open, setOpen] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const read = () => {
     api<{ person: Person; playlists: List[] }>(`/api/app/people/${Number(id)}`, { token: account.token })
       .then((data) => { setPerson(data.person); setLists(data.playlists || []); })
-      .catch(() => setFailed(true));
-  }, [id]);
+      .catch(() => setFailed((f) => f || !person));
+  };
+  useEffect(read, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(read);
 
   // Pulling down: the blurred picture at the top stretches up (no empty gap).
   const pull = useSharedValue(0);

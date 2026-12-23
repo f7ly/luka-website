@@ -100,7 +100,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
         await storyLooked(db, { id, account: row.account_id, poster: row.poster_path, seen });
       }
       await db.update(k.table, 'id=eq.' + id, change, { returning: false }).catch(() => {});
-      if (it.kind === 'wave') await settleWave(db, id).catch(() => {});
+      if (it.kind === 'wave') await settleWave(db, id, env).catch(() => {});
       if (!fresh || Number(row.matched_track_id) === wanted) continue;
       linked++;
       const song = String(track.title || '').split('|')[0].trim().slice(0, 80);

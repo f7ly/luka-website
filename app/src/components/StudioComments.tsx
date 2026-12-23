@@ -7,6 +7,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
+import { useFresh } from '../lib/fresh';
 import { Chips } from './StudioNumbers';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -20,6 +21,8 @@ export function StudioComments({ few, onAll }: { /** Only the newest few (on the
   const [list, setList] = useState<SongComment[] | null>(() => peek<{ comments: SongComment[] }>(at, token)?.comments || null);
   const [more, setMore] = useState(false); const [writing, setWriting] = useState<number | null>(null); const [words, setWords] = useState(''); const [busy, setBusy] = useState(false);
   const load = useCallback((before = 0) => api<{ comments: SongComment[]; more: boolean }>(at + (before ? '&before=' + before : ''), { token }).then((r) => { setList((l) => (before ? [...(l || []), ...r.comments] : r.comments)); setMore(r.more); }).catch(() => setList((l) => l || [])), [at, token]);
+  // Only the first page, so what was opened further down stays.
+  useFresh(() => { if ((list?.length || 0) <= 40) load(); }, { every: 20 });
   useEffect(() => { setList(peek<{ comments: SongComment[] }>(at, token)?.comments || null); load(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   const put = (id: number, patch: Partial<SongComment>) => setList((l) => (l || []).map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const heart = (c: SongComment) => { put(c.id, { hearted: !c.hearted }); api(`/api/app/x/studio/comments/${c.id}`, { method: 'PATCH', body: { heart: !c.hearted }, token }).catch(() => put(c.id, { hearted: c.hearted })); };

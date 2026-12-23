@@ -11,6 +11,7 @@ import { api, peek } from '../lib/api';
 import { useCatalog, type Track } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 
 type Place = { id: number; listeners: number; was?: number | null; best?: number; days?: number };
 
@@ -37,6 +38,7 @@ export default function Top() {
   const menu = useTrackMenu();
   const [rows, setRows] = useState<Place[] | null>(peek<{ tracks: Place[] }>('/api/app/charts/top')?.tracks || null);
   useEffect(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setRows(r.tracks || [])).catch(() => setRows((r) => r || [])); }, []);
+  useFresh(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setRows(r.tracks || [])).catch(() => setRows((r) => r || [])); }, { every: 60 });
   const list = useMemo(() => (rows || []).map((x) => ({ ...x, track: catalog.byId(x.id) })).filter((x): x is Place & { track: Track } => Boolean(x.track)).slice(0, 50), [rows, catalog.tracks]);
   const tracks = list.map((x) => x.track);
   const dir = rtl ? 'row-reverse' as const : 'row' as const;

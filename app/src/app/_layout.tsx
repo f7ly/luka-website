@@ -14,6 +14,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
 import { ShareSheetHost } from '../components/ShareSheet';
 import { DownloadsSync } from '../lib/downloadSync';
+import { useKeptReady } from '../lib/keepReady';
 import { AccountSlide, PageHold } from '../components/AccountSlide';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
@@ -67,7 +68,8 @@ function Shell() {
   useEffect(() => { setPlace(pathname); }, [pathname]);
   // Kept so that after new code comes in, the app is back on this same screen.
   useEffect(() => { noteRoute(pathname, params as any); }, [pathname, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { token, ready: accountReady, saved } = useAccount();
+  const { token, ready: accountReady, saved, listener } = useAccount();
+  useKeptReady(listener, token);
   // Waves' first page loads at launch, so the tab opens with waves ready.
   useEffect(() => { if (accountReady) setTimeout(() => primeFeed(token).catch(() => {}), 600); }, [accountReady, token]);
   const segments = useSegments();

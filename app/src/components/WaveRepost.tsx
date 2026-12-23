@@ -12,6 +12,7 @@ import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 import { patchWave, toggle, type Wave } from '../lib/waves';
+import { useFresh } from '../lib/fresh';
 import { Avatar, Icon, Press, T } from './ui';
 
 const EMOJI = ['😂', '😍', '🔥', '👏', '😮', '🥹', '💯', '🤍'];
@@ -102,6 +103,7 @@ export function Reposts({ wave, me, onClose }: { wave: Wave; me: { name: string;
   const [toast, setToast] = useState('');
   const input = useRef<any>(null);
   const load = () => api<List>(`/api/app/w/waves/${wave.id}/reposts`, { token }).then(setR).catch(() => setR((x) => x || { total: 0, following: 0, items: [] }));
+  useFresh(load, { every: 10, mine: false });
   useEffect(() => { load(); }, [wave.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = (x: string) => { setToast(x); setTimeout(() => setToast(''), 1600); };
   const heart = (row: Row) => {

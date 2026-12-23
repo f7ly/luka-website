@@ -3,9 +3,10 @@ import AsyncStorage from './storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { onChange } from './fresh';
 import { Image as ExpoImage } from 'expo-image';
 import { API_BASE, ApiError, absolute, api, forgetAnswers } from './api';
-import { forgetFollows } from './people';
+import { forgetFollows, followMoved } from './people';
 import { preloadProfileCounts } from './profileCounts';
 import { syncLists } from './extras';
 import { syncUnread } from './social';
@@ -160,8 +161,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   // Coming back to the app brings likes, playlists and the name up to date (another phone may have changed them).
   useEffect(() => {
+    // Changed from another phone of yours, or by someone else: likes, playlists and follows as they are now.
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    const off = onChange((c) => { if (c.mine) return; if (soon) clearTimeout(soon); soon = setTimeout(() => { soon = null; reload(); }, 600); });
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') reload(); });
-    return () => sub.remove();
+    return () => { sub.remove(); off(); if (soon) clearTimeout(soon); };
   }, [reload]);
 
   useEffect(() => {
@@ -278,7 +282,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const next = on ? [artistId, ...cur] : cur.filter((x) => x !== artistId);
         followsRef.current = next; setFollows(next);
         if (!token) return false;
-        const undo = () => { const back = on ? followsRef.current.filter((x) => x !== artistId) : [artistId, ...followsRef.current]; followsRef.current = back; setFollows(back); };
+        followMoved(on ? 1 : -1);
+        const undo = () => { followMoved(on ? -1 : 1); const back = on ? followsRef.current.filter((x) => x !== artistId) : [artistId, ...followsRef.current]; followsRef.current = back; setFollows(back); };
         try { const r = await call(`/api/app/follows/${artistId}`, { method: on ? 'PUT' : 'DELETE' }); if ((r as any)?.requested) { undo(); return true; } return false; }
         catch { undo(); return false; }
       },

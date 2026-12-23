@@ -12,7 +12,7 @@ import { api, peek } from '../lib/api';
 import { FollowButton, SuggestedPeople } from '../components/SuggestedPeople';
 import { activitySeen } from '../lib/waves';
 import { Icon } from '../components/ui';
-import { onLive } from '../lib/live';
+import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { ago  } from '../lib/social';
 
@@ -55,7 +55,7 @@ export default function WaveActivity() {
   const load = () => api<{ items: Item[]; seenAt?: string | null; requests?: Requests }>('/api/app/w/activity', { token: account.token }).then((r) => { setItems(r.items); setSeenAt((x) => (x === undefined ? r.seenAt || null : x)); setRequests(r.requests || { count: 0, faces: [] }); activitySeen(account.token); }).catch(() => setItems((x) => x || []));
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new like, comment or follower shows here the moment it happens.
-  useEffect(() => onLive((note) => { if (note.t === 'alert') load(); }), [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(load, { mine: false });
   const shown = grouped((items || []).filter((x) => filter === 'all' || x.kind === filter || (filter === 'comment' && x.kind === 'reply') || (filter === 'like' && x.kind === 'commentLike')));
   const line = (x: Row) => x.kind === 'commentLike' ? t('likedYourComment') : x.kind === 'repost' ? t('repostedYourWave') : x.kind === 'like' ? t(x.others.length ? 'likedYourWaveMany' : 'likedYourWave') : x.kind === 'comment' ? t('commentedOnWave') : x.kind === 'reply' ? t('repliedToYou') : x.kind === 'mention' ? t('mentionedYou') : t('startedFollowing');
   const openPerson = (p: Item['person']) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });

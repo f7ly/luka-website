@@ -12,6 +12,7 @@ import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { short, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
+import { useFresh } from '../lib/fresh';
 
 export default function WaveTag() {
   const { tag } = useLocalSearchParams<{ tag: string }>();
@@ -23,12 +24,14 @@ export default function WaveTag() {
   const path = `/api/app/w/tag/${encodeURIComponent(name)}`;
   const [data, setData] = useState<{ count: number; waves: Wave[] } | null>(peek(path, account.token) || null);
   useEffect(() => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then(setData).catch(() => setData({ count: 0, waves: [] })); }, [path, account.token]);
+  useFresh(() => { api<{ count: number; waves: Wave[] }>(path, { token: account.token }).then(setData).catch(() => setData({ count: 0, waves: [] })); });
   const at = `/api/app/w/tags/${encodeURIComponent(name)}/follow`;
   const [follow, setFollow] = useState<{ following: boolean; followers: number } | null>(peek(at, account.token) || null);
   const [sort, setSort] = useState<'top' | 'new'>('top');
   // The challenge's own sound, on already when you join.
   const [sound, setSound] = useState<number | null>(null);
   useEffect(() => { if (name) api<{ following: boolean; followers: number }>(at, { token: account.token }).then(setFollow).catch(() => {}); }, [at, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(() => { if (name) api<{ following: boolean; followers: number }>(at, { token: account.token }).then(setFollow).catch(() => {}); }, { every: 30 });
   const flip = () => {
     if (!account.token) { router.push('/account'); return; }
     const was = follow; const on = !follow?.following;

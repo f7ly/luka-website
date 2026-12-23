@@ -265,6 +265,17 @@ if (Platform.OS !== 'web') {
   try { require('react-native').AppState.addEventListener('change', (s: string) => { if (s === 'active') flushOutbox(); }); } catch { /* fine */ }
 }
 
+// Told each time something you did went through (see fresh.ts).
+const makers = new Set<(path: string) => void>();
+export const onMade = (f: (path: string) => void) => { makers.add(f); return () => { makers.delete(f); }; };
+const QUIETLY = /\/(here|typing|view|views|seen|watched|plays|metrics|errors|batch|searched|repost-offer|read|less|alerts|rest|listen|steps|not-interested|upload|comment-upload|tracks\/\d+\/play)(\/|$)/;
+let madeAt = 0; let going = 0;
+/** Something you did is still on its way: what's read now may not have it yet. */
+export const making = () => going > 0;
+/** When you last changed something: numbers that were on their way before it don't count. */
+export const lastMade = () => madeAt;
+const made = (path: string) => { if (QUIETLY.test(path)) return; madeAt = Date.now(); makers.forEach((f) => f(path)); };
+
 export async function api<T = any>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
   const key = keyOf(path, token);
   if (method === 'GET' && flying.has(key)) return flying.get(key) as Promise<T>;
@@ -282,6 +293,7 @@ export async function api<T = any>(path: string, { method = 'GET', body, token }
     }
   })();
   if (method !== 'GET') {
+    if (!QUIETLY.test(path)) { madeAt = Date.now(); going++; const end = () => { going = Math.max(0, going - 1); made(path); }; run.then(end, end); }
     // No connection: things that can wait go in the outbox and count as done on the screen.
     if (Platform.OS !== 'web' && QUEUE_ABLE.test(path)) {
       return run.then((data) => { flushOutbox(); return data; }).catch(async (problem) => {

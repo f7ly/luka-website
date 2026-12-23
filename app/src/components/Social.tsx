@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { usePlayer } from '../lib/player';
 import { useSettings } from '../lib/settings';
+import { useFresh } from '../lib/fresh';
 import { Avatar, Press, T, VerifiedBadge } from './ui';
 
 export const REACTIONS = ['🔥', '❤️', '💔', '😮‍💨', '🎧'];
@@ -75,6 +76,7 @@ function Poll({ postId, options }: { postId: number; options: string[] }) {
   const account = useAccount();
   const [result, setResult] = useState<{ counts: number[]; mine: number | null; total: number } | null>(null);
   useEffect(() => { if (account.token) api(`/api/app/x/polls/${postId}`, { token: account.token }).then(setResult).catch(() => {}); }, [postId, account.token]);
+  useFresh(() => { if (account.token) api(`/api/app/x/polls/${postId}`, { token: account.token }).then(setResult).catch(() => {}); }, { every: 15 });
   const vote = async (choice: number) => {
     if (!account.listener) { router.push('/account'); return; }
     const before = result;

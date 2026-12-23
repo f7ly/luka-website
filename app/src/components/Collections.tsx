@@ -9,6 +9,7 @@ import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { patchWave, type Collection, type Wave } from '../lib/waves';
+import { useFresh } from '../lib/fresh';
 import { Icon, Press, T } from './ui';
 import { toast, ToastHost } from './WaveSheets';
 
@@ -107,6 +108,7 @@ export function CollectionGrid({ width }: { width: number }) {
   const [list, setList] = useState<Collection[] | null>(null);
   const [making, setMaking] = useState(false);
   const load = () => api<{ collections: Collection[] }>('/api/app/w/collections', { token: account.token }).then((r) => setList(r.collections)).catch(() => setList((l) => l || []));
+  useFresh(load, { every: 60 });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const size = (width - 16 * 2 - 12) / 2;
   return (

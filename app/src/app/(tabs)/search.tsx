@@ -17,6 +17,7 @@ import { MOODS, moodEmoji } from '../../lib/extras';
 import { usePlayer } from '../../lib/player';
 import AsyncStorage from '../../lib/storage';
 import { useSettings } from '../../lib/settings';
+import { useFresh } from '../../lib/fresh';
 
 type Place = { id: number; listeners: number; was?: number | null };
 type Looked = { type: 'artist' | 'track'; id: number };
@@ -32,6 +33,7 @@ export default function Search() {
   // What most phones play this week, and what is climbing since the day before.
   const [top, setTop] = useState<Place[]>(peek<{ tracks: Place[] }>('/api/app/charts/top')?.tracks || []);
   useEffect(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {}); }, []);
+  useFresh(() => { api<{ tracks: Place[] }>('/api/app/charts/top').then((r) => setTop(r.tracks || [])).catch(() => {}); }, { every: 60 });
   const songs = useMemo(() => top.map((x) => catalog.byId(x.id)).filter((x): x is Track => Boolean(x)).slice(0, 12), [top, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   const climbing = useMemo(() => top.map((x, i) => ({ ...x, up: x.was ? x.was - i - 1 : 0 })).filter((x) => x.up > 0).sort((a, b) => b.up - a.up).map((x) => ({ up: x.up, track: catalog.byId(x.id) })).filter((x): x is { up: number; track: Track } => Boolean(x.track)).slice(0, 10), [top, catalog.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   // What you looked for last, one tap away.
