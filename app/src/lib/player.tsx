@@ -2,7 +2,7 @@
 // shuffle, repeat, sleep timer and "keep listening" history.
 import AsyncStorage, { readNow } from './storage';
 import { bringListens, forgetListens, heardSongs, noteListen, playedWith } from './listens';
-import { relatedNow } from './radio';
+import { alikeNow, relatedNow } from './radio';
 import { upNext } from './taste';
 import { holdUpdatesWhile, onBeforeRestart } from './app-updates';
 
@@ -356,7 +356,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const pool = prefs.current.allTracks.filter((x) => x.kind !== 'video' && playsInApp(x));
     const ids = upNext(last, pool, heardSongs(acc), {
       likes: new Set(prefs.current.likes), follows: new Set(prefs.current.follows), skip: new Set(queueRef.current.map((x) => x.id)),
-      with: playedWith(acc, last.id), near: relatedNow(last.artistId || 0), count: 12,
+      with: playedWith(acc, last.id), near: relatedNow(last.artistId || 0), alike: alikeNow(last.id), count: 12,
     });
     const index = new Map(pool.map((x) => [x.id, x]));
     return ids.map((id) => index.get(id)).filter((x): x is Track => Boolean(x));
@@ -730,6 +730,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!status.playing || !current || index !== queue.length - 1 || repeat !== 'none' || !flags.autoplay || sleepAtEnd || modeRef.current !== 'file') return;
     relatedNow(current.artistId || 0);
+    alikeNow(current.id);
     const id = setTimeout(() => {
       if (indexRef.current !== queueRef.current.length - 1 || queueRef.current[indexRef.current]?.id !== current.id) return;
       const more = moreLikeThis();

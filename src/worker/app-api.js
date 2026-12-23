@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { alikeTracks } from './vectors.js';
 import { withMoves } from './chart.js';
 import { consumeRateLimit } from './rate-limit.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
@@ -718,12 +719,17 @@ export async function handleAppApi(request, env, url, ctx) {
         const out = String(r.media_path).replace(/\.[a-z0-9]+$/, '') + '-cover.jpg';
         jobs.push({ kind: 'cover', id: Number(r.id), at: Number(r.layout?.trim?.from) || 0, video: await signGet(r.media_path), out: { path: out, url: await signPut(out) } });
       }
+      // Videos whose index sits at the end: moved to the front (nothing re-encoded), so they start at once.
+      const late = await Promise.all([['story', 'app_stories', 'media_path', '&kind=eq.video'], ['wave', 'app_waves', 'video_path', '&kind=neq.photo']].map(async ([of, table, col, more]) =>
+        ((await db.select(table, 'select=id,' + col + '&fronted=eq.false&status=eq.live&big_parts=is.null' + more + '&order=id.desc&limit=6').catch(() => [])) || []).map((x) => ({ of, id: Number(x.id), path: x[col] }))));
+      for (const r of late.flat()) if (r.path) jobs.push({ kind: 'front', of: r.of, id: r.id, ext: String(r.path).split('.').pop(), video: await signGet(r.path), out: { path: r.path, url: await signPut(r.path) } });
       return reply({ jobs });
     }
     if (path === '/api/app/bigvideo/done' && method === 'POST') {
       if (!(await fromOurWorkflow(request))) return fail('Not allowed.', 403);
       const data = await body(request);
       const id = Number(data.id) || 0;
+      if (data.kind === 'front') { await db.update(data.of === 'wave' ? 'app_waves' : 'app_stories', 'id=eq.' + id, { fronted: true }, { returning: false }); return reply({ ok: true }); }
       if (data.kind === 'cover') {
         if (data.ok && /^waves\/\d+\/[a-z0-9-]+-cover\.jpg$/.test(String(data.path || ''))) await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: data.path }, { returning: false });
         else await db.update('app_stories', 'id=eq.' + id + '&poster_path=is.null', { poster_path: '' }, { returning: false }).catch(() => {});
@@ -1244,6 +1250,9 @@ export async function handleAppApi(request, env, url, ctx) {
     }
 
     // LuKa Top 50: the songs most phones played in the last 7 days (one phone counts once a day).
+    // Songs that go with this one (for what plays next, and its page).
+    const alikeX = path.match(/^\/api\/app\/tracks\/(\d+)\/alike$/);
+    if (alikeX && method === 'GET') return reply({ tracks: await alikeTracks(db, Number(alikeX[1])) });
     if (path === '/api/app/charts/top' && method === 'GET') {
       if (topCache && topCache.at > Date.now() - 10 * 60000) return reply(topCache.data);
       const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
