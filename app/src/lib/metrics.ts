@@ -18,9 +18,13 @@ function add(kind: Sum['kind'], name: string, ms: number, failed = false, slowAt
   if (!timer) timer = setTimeout(send, 60000);
 }
 
+// When the app was last left: a request that was on its way then waited for the phone, not for us.
+let leftAt = 0;
+
 /** A request finished: its route (ids become :id), how long it took, and whether it failed. */
 export function timeRequest(method: string, path: string, ms: number, failed: boolean) {
   if (Platform.OS === 'web' || path.startsWith('/api/app/metrics') || path.startsWith('/api/app/errors')) return;
+  if (leftAt >= Date.now() - ms || AppState.currentState === 'background') return;
   add('api', method + ' ' + path.split('?')[0].replace(/\/\d+/g, '/:id'), ms, failed);
 }
 
@@ -52,6 +56,7 @@ async function send() {
 // Coming back to the app counts as a new session; leaving it sends what was measured.
 if (Platform.OS !== 'web') {
   AppState.addEventListener('change', (state) => {
+    if (state === 'background') leftAt = Date.now();
     if (state === 'background') { if (timer) { clearTimeout(timer); timer = null; } send(); }
     else if (state === 'active' && launched) add('session', 'open', 0);
   });

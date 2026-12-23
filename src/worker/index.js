@@ -13,6 +13,7 @@ import { handleIg } from './ig-dl.js';
 import { consumeRateLimit, readRateLimit, recordRateLimit } from './rate-limit.js';
 import { runAdminDiagnostics } from './services/admin-diagnostics.js';
 import { nearDb } from './near-db.js';
+import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
 import { tidySongFiles } from './song-files.js';
@@ -755,6 +756,13 @@ async function watchErrors(env) {
 
 export default {
   async fetch(request, env, ctx) {
+    const answer = await this.answer(request, env, ctx);
+    // Changed from LuKa Studio: what's kept beside the database (memory.js) goes at once.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.url.includes('/api/admin/')) ctx?.waitUntil?.(forgetNear(env));
+    return answer;
+  },
+
+  async answer(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
 
