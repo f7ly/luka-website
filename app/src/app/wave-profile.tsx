@@ -5,8 +5,8 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { useEffect, useState, useCallback } from 'react';
-import { ActivityIndicator, Linking, Platform, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,8 @@ import { SuggestedPeople } from '../components/SuggestedPeople';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
+import { BigPicture, type Big } from '../components/BigPicture';
+import { changeBackground, changePicture } from '../lib/profilePhotos';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
@@ -114,8 +116,18 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
     if (following) { setMenu({ title: t('unfollowName', { name: a?.name || '' }), items: [{ icon: 'person-remove-outline', label: t('unfollowWord'), danger: true, onPress: () => setFollow(false) }] }); return; }
     setFollow(true);
   };
+  const link = a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
+  const [big, setBig] = useState<Big | null>(null);
+  const faceRef = useRef<any>(null);
+  const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x, y, size: w || 116 } })); };
+  // From the picture opened big: a new one, there at once.
+  const changeBig = () => {
+    const was = data;
+    const said = (e: any) => toast(e?.message || t('somethingWrong'));
+    if (big?.kind === 'back') changeBackground(account, (uri) => setData(was && uri ? { ...was, background: uri } : was)).then((ok) => { if (ok) load(); }).catch(said);
+    else changePicture(account).then((ok) => { if (ok) load(); }).catch(said);
+  };
   const share = () => {
-    const link = a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
     Share.share({ message: (a?.name || '') + '\n' + link, url: link }).catch(() => {});
   };
   // Someone else's profile, like TikTok's "…": share, block (or unblock) and report.
@@ -206,7 +218,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
-        <View style={{ height: top + 60, marginBottom: -10 }} />
+        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
@@ -226,12 +238,12 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
               {stat(data?.stats.likes || 0, t('likesWord'), () => toast(t('totalLikesOf', { name: a?.name || '', n: Math.max(0, data?.stats.likes || 0).toLocaleString('en-US') })))}
             </View>
           </View>
-          <View>
+          <View ref={faceRef} collapsable={false}>
             {stories.length ? (
-              <Press onPress={watchStories} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} close={stories[0].closeFriends} /></Press>
-            ) : <Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} />}
+              <Press onPress={watchStories} onLongPress={openFace} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing tight uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} close={stories[0].closeFriends} /></Press>
+            ) : <Press onPress={openFace} disabled={data?.author.gone} scaleTo={0.97} accessibilityLabel={t('profilePhoto')}><Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} /></Press>}
             {data?.mine ? (
-              <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />
               </Press>
             ) : null}
@@ -351,6 +363,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
         {tabRow}
       </Animated.View>
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
+      <BigPicture open={big} mine={Boolean(data?.mine)} link={link} onClose={() => setBig(null)} onChange={changeBig} />
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}

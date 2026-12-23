@@ -11,7 +11,7 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { useSettings } from '../lib/settings';
-import { useInbox, warmChat, type Person } from '../lib/social';
+import { chatNow, useInbox, warmChat, type Person } from '../lib/social';
 
 let followingCache: Person[] | null = null;
 
@@ -37,9 +37,10 @@ export default function NewMessage() {
   }, [q, account.token]);
   const me = Number(account.listener?.id);
   // Picking several: a new group, or more people for one you're in.
-  const { group: into, have } = useLocalSearchParams<{ group?: string; have?: string }>();
-  const [many, setMany] = useState(Boolean(into));
-  const [picked, setPicked] = useState<Person[]>([]);
+  const { group: into, have, with: first } = useLocalSearchParams<{ group?: string; have?: string; /** A new group with this person in it. */ with?: string }>();
+  const them = first ? chatNow(Number(first))?.person as Person | undefined : undefined;
+  const [many, setMany] = useState(Boolean(into || first));
+  const [picked, setPicked] = useState<Person[]>(them ? [them] : []);
   const [name, setName] = useState(''); const [busy, setBusy] = useState(false);
   const already = new Set((have || '').split(',').map(Number));
   const flip = (p: Person) => setPicked((l) => (l.some((x) => x.id === p.id) ? l.filter((x) => x.id !== p.id) : [...l, p].slice(0, 49)));

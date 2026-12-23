@@ -31,7 +31,6 @@ import { put } from '../lib/waveUpload';
 import { keepSticker, StickerBubble, StickerSheet, type Sticker } from '../components/Stickers';
 import { STORY_GRADIENT } from '../components/StoryLayers';
 
-const REASONS = ['reportSpam', 'reportAbuse', 'reportFake', 'reportOther'] as const;
 
 export default function Chat() {
   const { id, track, at: foundAt, photo } = useLocalSearchParams<{ id: string; /** Opened from the camera beside a chat: straight to choosing a photo. */ photo?: string; track?: string; /** A line found by searching: the chat opens there. */ at?: string }>();
@@ -50,8 +49,6 @@ export default function Chat() {
   const [loaded, setLoaded] = useState(Boolean(chatNow(other)));
   const [draft, setDraft] = useState('');
   const [attach, setAttach] = useState<number | null>(track ? Number(track) : null);
-  const [menu, setMenu] = useState(false);
-  const [report, setReport] = useState(false);
   const [picker, setPicker] = useState(false);
   const [adding, setAdding] = useState(false);
   const scroll = useRef<any>(null);
@@ -209,26 +206,7 @@ export default function Chat() {
   const stopRef = useRef(stopTalking); stopRef.current = stopTalking; const talkingNow = useRef(false); talkingNow.current = talkSince !== null;
   useEffect(() => { if (talkSince === null) return; const timer = setInterval(() => { const s = (Date.now() - talkSince) / 1000; setTalked(s); if (s >= 180) stopRef.current(true); }, 250); return () => clearInterval(timer); }, [talkSince]);
   useEffect(() => () => { if (talkingNow.current) stopRef.current(false); }, []);
-  const mark = (what: 'pin' | 'mute', on: boolean) => {
-    setMenu(false); update({ ...convo, ...(what === 'pin' ? { pinned: on } : { muted: on }) });
-    api(`/api/app/s/messages/${other}/${what}`, { method: on ? 'POST' : 'DELETE', token: account.token }).then(() => { toast(t(what === 'pin' ? (on ? 'chatPinned' : 'chatUnpinned') : on ? 'chatMuted' : 'chatUnmuted')); loadInbox(); }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); });
-  };
-
-  const act = async (what: 'block' | 'archive', on = true) => {
-    setMenu(false);
-    if (what === 'block' && on) {
-      const ok = await new Promise<boolean>((done) => Alert.alert(t('blockChat'), t('blockConfirm'), [{ text: t('cancel'), style: 'cancel', onPress: () => done(false) }, { text: t('blockChat'), style: 'destructive', onPress: () => done(true) }]));
-      if (!ok) return;
-    }
-    if (what === 'block') update({ ...convo, blocked: on });
-    if (what === 'archive') {
-      const list = inboxNow();
-      if (list) setInbox(list.filter((x) => x.person.id !== other));
-      router.back();
-      setTimeout(() => Alert.alert(t('archivedDone')), 350);
-    }
-    api(`/api/app/s/messages/${other}/${what}`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
-  };
+  const unblock = () => { update({ ...convo, blocked: false }); api(`/api/app/s/messages/${other}/block`, { method: 'DELETE', token: account.token }).catch(() => {});   };
 
   const song = (tid: number | null, mine?: boolean) => {
     const x = tid ? catalog.byId(tid) : undefined;
@@ -305,7 +283,7 @@ export default function Chat() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, flexDirection: dir, alignItems: 'center', gap: 12, borderBottomWidth: 0.5, borderBottomColor: colors.line, zIndex: 3 }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <Press onPress={() => person && router.push({ pathname: '/chat-info', params: { id: String(other) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
+        <Press onPress={() => person && router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, flex: 1 }}>
           <Avatar name={person?.name || ''} uri={person?.avatar || undefined} size={36} />
           <View style={{ flexShrink: 1 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
@@ -316,30 +294,10 @@ export default function Chat() {
             {typing && !shut ? <T weight="bold" size={12} style={{ color: '#30a14e', textAlign: rtl ? 'right' : 'left' }}>{t('typingWord')}</T> : activeLine(convo.active, t) ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>{convo.active?.now ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30d158' }} /> : null}<T muted size={12}>{activeLine(convo.active, t)}</T></View> : null}
           </View>
         </Press>
-        <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => setMenu((m) => !m)} label={t('reportChat')} />
-        {menu ? (
-          <View style={{ position: 'absolute', top: insets.top + 56, [rtl ? 'left' : 'right']: 16, zIndex: 5 }}>
-            <Glass radius={16} style={{ paddingVertical: 6, minWidth: 190 }}>
-              {[
-                { icon: 'images-outline', label: t('sharedHere'), go: () => { setMenu(false); router.push({ pathname: '/chat-info', params: { id: String(other) } }); } },
-                { icon: 'search', label: t('searchThisChat'), go: () => { setMenu(false); router.push({ pathname: '/chat-info', params: { id: String(other), find: '1' } }); } },
-                { icon: convo.pinned ? 'pin' : 'pin-outline', label: convo.pinned ? t('unpinChat') : t('pinChat'), go: () => mark('pin', !convo.pinned) },
-                { icon: convo.muted ? 'notifications-outline' : 'notifications-off-outline', label: convo.muted ? t('unmuteChat') : t('muteChat'), go: () => mark('mute', !convo.muted) },
-                { icon: 'flag-outline', label: t('reportChat'), go: () => { setMenu(false); setReport(true); } },
-                { icon: 'ban-outline', label: convo.blocked ? t('unblockChat') : t('blockChat'), go: () => act('block', !convo.blocked) },
-                { icon: 'archive-outline', label: t('archiveChat'), go: () => act('archive') },
-              ].map((x) => (
-                <Press key={x.label} onPress={x.go} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 }}>
-                  <Icon name={x.icon as any} size={18} />
-                  <T weight="medium" size={15}>{x.label}</T>
-                </Press>
-              ))}
-            </Glass>
-          </View>
-        ) : null}
+        <GlassIcon icon="ellipsis-horizontal" size={40} iconSize={19} onPress={() => router.push({ pathname: '/chat-info', params: { id: String(other) } })} label={t('moreOptions')} />
       </View>
 
-      <ScrollView ref={scroll} onScrollBeginDrag={() => setMenu(false)} onContentSizeChange={() => { if (!foundAt && near.current) scroll.current?.scrollToEnd({ animated: settled.current }); }} onLayout={() => { setTimeout(() => { settled.current = true; }, 900); }} scrollEventThrottle={64}
+      <ScrollView ref={scroll} onContentSizeChange={() => { if (!foundAt && near.current) scroll.current?.scrollToEnd({ animated: settled.current }); }} onLayout={() => { setTimeout(() => { settled.current = true; }, 900); }} scrollEventThrottle={64}
         onScroll={(e) => { const { contentOffset: o, contentSize: c, layoutMeasurement: l } = e.nativeEvent; const close = o.y + l.height > c.height - 160; near.current = close; setAway(!close && c.height > l.height * 1.5); }} contentContainerStyle={{ padding: 16, gap: 8, flexGrow: 1 }}>
         {loaded && !convo.messages.length && !shut ? (
           <View style={{ gap: 8, marginTop: 6 }}>
@@ -366,7 +324,7 @@ export default function Chat() {
           <View style={{ gap: 10, paddingVertical: 6 }}>
             <T muted size={13} style={{ textAlign: 'center' }}>{convo.blocked ? t('youBlocked') : t('accountGone')}</T>
             {convo.blocked ? (
-              <Press onPress={() => act('block', false)} style={{ height: 42, borderRadius: 21, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+              <Press onPress={unblock} style={{ height: 42, borderRadius: 21, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                 <T weight="bold" size={14}>{t('unblockChat')}</T>
               </Press>
             ) : null}
@@ -403,48 +361,7 @@ export default function Chat() {
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <SongPicker open={picker} onClose={() => setPicker(false)} onPick={(tid) => { setAttach(tid); setPicker(false); }} />
-      <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => {
-        setReport(false);
-        api(`/api/app/s/messages/${other}/report`, { method: 'POST', body: { reasons, note }, token: account.token }).catch(() => {});
-        Alert.alert(t('reportSent'));
-      }} />
     </KeyboardAvoidingView>
-  );
-}
-
-/** Report this account: what's wrong, a note, send. */
-function ReportSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (reasons: string[], note: string) => void }) {
-  const { t, colors, font, rtl } = useSettings();
-  const dir = rtl ? 'row-reverse' as const : 'row' as const;
-  const [picked, setPicked] = useState<string[]>([]);
-  const [note, setNote] = useState('');
-  useEffect(() => { if (open) { setPicked([]); setNote(''); } }, [open]);
-  return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center' }}>
-          <T weight="bold" size={20} style={{ flex: 1 }}>{t('reportTitle')}</T>
-          <GlassIcon icon="close" size={36} iconSize={18} onPress={onClose} label={t('cancel')} />
-        </View>
-        <T muted size={14}>{t('reportWhat')}</T>
-        {REASONS.map((r) => {
-          const on = picked.includes(r);
-          return (
-            <Press key={r} onPress={() => setPicked(on ? picked.filter((x) => x !== r) : [...picked, r])} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-              <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: on ? colors.text : colors.faint, backgroundColor: on ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                {on ? <Icon name="checkmark" size={15} color={colors.bg} /> : null}
-              </View>
-              <T weight="medium" size={15}>{t(r)}</T>
-            </Press>
-          );
-        })}
-        <TextInput value={note} onChangeText={setNote} placeholder={t('reportNote')} placeholderTextColor={colors.faint} multiline maxLength={1000}
-          style={{ minHeight: 90, padding: 12, borderRadius: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlignVertical: 'top', writingDirection: 'auto' } as any} />
-        <Press onPress={() => picked.length && onSend(picked, note)} style={{ height: 46, borderRadius: 23, backgroundColor: colors.text, opacity: picked.length ? 1 : 0.4, alignItems: 'center', justifyContent: 'center' }}>
-          <T weight="bold" size={15} style={{ color: colors.bg }}>{t('submitReport')}</T>
-        </Press>
-      </ScrollView>
-    </Modal>
   );
 }
 

@@ -755,12 +755,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       return reply({ author: shut ? { ...nobody(accountId, author.username), following: false } : { ...author, bio: '', following: false }, mine: false, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [], blocked: true, youBlocked });
     }
     const filter = artistId ? 'artist_id=eq.' + artistId : 'account_id=eq.' + accountId + '&artist_id=is.null';
-    const cnt = (table, q) => db.count(table, 'select=*&' + q).catch(() => 0);
-    const [rows, followers, followingP, followingA, iFollow, liked] = await Promise.all([
+    // Counted from what's really there (each follower once, nobody who's gone, never yourself), the same as the lists show.
+    const [rows, real, iFollow, liked] = await Promise.all([
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + (mine ? '&status=neq.removed' : '&' + live) + '&order=pinned_at.desc.nullslast,created_at.desc&limit=200').then((r) => r || []).catch(() => []),
-      artistId ? cnt('app_follows', 'artist_id=eq.' + artistId) : cnt('app_people_follows', 'followee_id=eq.' + accountId),
-      accountId ? cnt('app_people_follows', 'follower_id=eq.' + accountId) : Promise.resolve(0),
-      accountId ? cnt('app_follows', 'listener_id=eq.' + accountId) : Promise.resolve(0),
+      db.rpc('app_follow_counts', { p_account: accountId || 0, p_artist: artistId || 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
       me && !mine ? (artistId
         ? db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=eq.' + artistId).then((r) => (r || []).length > 0).catch(() => false)
         : db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=eq.' + accountId).then((r) => (r || []).length > 0).catch(() => false)) : Promise.resolve(false),
@@ -803,7 +801,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const likes = rows.filter((w) => w.status === 'live' && Number(w.account_id) === accountId).reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
     return reply({
       author: { ...author, following: Boolean(iFollow) }, mine, requested, followsMe,
-      stats: { following: Number(followingP) + Number(followingA), followers: Number(followers), likes },
+      stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
       waves: locked ? [] : await withReposts(await shape(await visible(rows.filter((w) => (w.visibility !== 'me' && w.status === 'live') || (mine && ['checking', 'processing', 'blocked', 'review'].includes(w.status)))))),
       privateWaves: mine ? await shape(rows.filter((w) => w.visibility === 'me' || w.status === 'hidden').filter((w) => ['live', 'hidden'].includes(w.status))) : [],
       reposts: await byIds(reposts), saved: mine ? await byIds(saves) : [],
