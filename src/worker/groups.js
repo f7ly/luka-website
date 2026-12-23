@@ -1,0 +1,186 @@
+// Group chats: up to 50 people. You're only in one because someone you allow messages from added
+// you; you can leave any time, and what people you've blocked write isn't shown to you.
+import { mediaIn, mediaOut } from './messages-more.js';
+
+const MOST = 50;
+const nums = (rows, k) => (rows || []).map((r) => Number(r[k])).filter(Boolean);
+const now = () => new Date().toISOString();
+
+/** Of these people, the ones who may be added by `me`: no blocks either way, and they take messages from you. */
+async function mayAdd(db, me, ids) {
+  if (!ids.length) return [];
+  const list = ids.join(',');
+  const [blocks, rules, followMe, threads] = await Promise.all([
+    db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(and(blocker_id.eq.' + me + ',blocked_id.in.(' + list + ')),and(blocked_id.eq.' + me + ',blocker_id.in.(' + list + ')))'),
+    db.select('app_wave_settings', 'select=account_id,messages&account_id=in.(' + list + ')'),
+    db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + list + ')'),
+    db.select('app_messages', 'select=from_id&to_id=eq.' + me + '&from_id=in.(' + list + ')&limit=2000'),
+  ]);
+  const off = new Set((blocks || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
+  const rule = new Map((rules || []).map((r) => [Number(r.account_id), r.messages || 'everyone']));
+  const known = new Set([...nums(followMe, 'follower_id'), ...nums(threads, 'from_id')]);
+  return ids.filter((x) => !off.has(x) && rule.get(x) !== 'none' && (rule.get(x) !== 'followers' || known.has(x)));
+}
+
+/** How many things in your groups you haven't read (muted groups don't count). */
+export async function groupUnread(db, me) {
+  const mine = (await db.select('app_group_members', 'select=group_id,read_at,muted&account_id=eq.' + me + '&muted=eq.false&limit=200').catch(() => [])) || [];
+  if (!mine.length) return 0;
+  const since = mine.map((m) => m.read_at).sort()[0];
+  const rows = (await db.select('app_group_messages', 'select=group_id,created_at&group_id=in.(' + nums(mine, 'group_id').join(',') + ')&from_id=neq.' + me + '&gone_at=is.null&note=is.null&created_at=gt.' + encodeURIComponent(since) + '&limit=500').catch(() => [])) || [];
+  const read = new Map(mine.map((m) => [Number(m.group_id), Date.parse(m.read_at)]));
+  return rows.filter((r) => Date.parse(r.created_at) > read.get(Number(r.group_id))).length;
+}
+
+export async function handleGroups({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, text, tellLive, alert, allowed, people, switchOn }) {
+  if (!path.startsWith('/api/app/s/groups')) return null;
+  const origin = new URL(request.url).origin;
+  const clean = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((x) => Number.isInteger(x) && x > 0 && x !== me))].slice(0, MOST - 1);
+  const say = (group, note, extra = '') => db.insert('app_group_messages', { group_id: group, from_id: me, body: extra, note }, { returning: false });
+  const tell = (ids, note) => ids.forEach((x) => tellLive(env, ctx, x, note));
+
+  // Your groups, for the Messages list: the last thing said, the faces, what's unread.
+  if (path === '/api/app/s/groups' && method === 'GET') {
+    const mine = (await db.select('app_group_members', 'select=group_id,read_at,muted&account_id=eq.' + me + '&limit=200').catch(() => [])) || [];
+    if (!mine.length) return reply({ groups: [] });
+    const ids = nums(mine, 'group_id');
+    const [groups, members, blocks] = await Promise.all([
+      db.select('app_groups', 'select=id,name,owner_id,last_at&id=in.(' + ids.join(',') + ')&order=last_at.desc'),
+      db.select('app_group_members', 'select=group_id,account_id&group_id=in.(' + ids.join(',') + ')&order=joined_at.asc&limit=5000'),
+      db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
+    ]);
+    const lines = new Map(await Promise.all((groups || []).slice(0, 60).map(async (g) => [Number(g.id), ((await db.select('app_group_messages', 'select=id,from_id,body,track_id,media,note,created_at&group_id=eq.' + Number(g.id) + '&gone_at=is.null&order=id.desc&limit=30').catch(() => [])) || []).filter((m) => !blocks.has(Number(m.from_id)))])));
+    const read = new Map(mine.map((m) => [Number(m.group_id), m]));
+    const who = await people([...new Set([...nums(members, 'account_id')])].slice(0, 600));
+    return reply({ groups: (groups || []).map((g) => {
+      const id = Number(g.id); const list = lines.get(id) || []; const m = list[0]; const mark = read.get(id);
+      const inside = nums((members || []).filter((x) => Number(x.group_id) === id), 'account_id');
+      return {
+        id, name: g.name || '', count: inside.length, faces: inside.filter((x) => x !== me).slice(0, 3).map((x) => who.get(x)).filter(Boolean).map((p) => ({ name: p.name, avatar: p.avatar })),
+        names: inside.filter((x) => x !== me).slice(0, 4).map((x) => who.get(x)?.name).filter(Boolean), muted: Boolean(mark?.muted), at: m?.created_at || g.last_at,
+        last: m ? { mine: Number(m.from_id) === me, by: who.get(Number(m.from_id))?.name || '', body: m.body, note: m.note || '', media: m.media?.kind || '', song: Boolean(m.track_id) } : null,
+        unread: list.filter((x) => !x.note && Number(x.from_id) !== me && Date.parse(x.created_at) > Date.parse(mark?.read_at || 0)).length,
+      };
+    }) });
+  }
+  if (path === '/api/app/s/groups' && method === 'POST') {
+    const data = await body(request);
+    if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
+    const want = clean(data.people);
+    if (want.length < 2) return fail('Pick two people or more.');
+    if (!(await allowed('group', 10, 1440))) return fail('That’s a lot of groups today. Try again tomorrow.', 429);
+    const ok = await mayAdd(db, me, want);
+    if (ok.length < 2) return fail('These people don’t take messages from you.', 403);
+    const made = await db.insert('app_groups', { name: text(data.name, 40), owner_id: me, last_at: now() });
+    const id = Number((Array.isArray(made) ? made[0] : made).id);
+    await db.insert('app_group_members', [me, ...ok].map((x) => ({ group_id: id, account_id: x, joined_at: now(), read_at: now(), muted: false })), { returning: false });
+    await say(id, 'made');
+    tell([me, ...ok], { t: 'group', id });
+    for (const x of ok) await alert(x, viewer.name, ('Added you to a group' + (data.name ? ': ' + text(data.name, 40) : '')).slice(0, 140), '/group?id=' + id);
+    return reply({ id, left: want.length - ok.length });
+  }
+
+  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report)(?:\/(\d+))?)?$/);
+  if (!x) return null;
+  const id = Number(x[1]); const what = x[2] || ''; const target = Number(x[3]) || 0;
+  const [group, members] = await Promise.all([
+    db.select('app_groups', 'select=id,name,owner_id&id=eq.' + id + '&limit=1').then((r) => (r || [])[0]),
+    db.select('app_group_members', 'select=account_id,muted,read_at,joined_at&group_id=eq.' + id + '&order=joined_at.asc&limit=' + MOST).then((r) => r || []),
+  ]);
+  const inside = nums(members, 'account_id'); const self = members.find((m) => Number(m.account_id) === me);
+  if (!group || !self) return fail('You’re not in this group.', 404);
+  const boss = Number(group.owner_id) === me;
+
+  if (!what && method === 'GET') {
+    const [all, who, blocks] = await Promise.all([
+      db.select('app_group_messages', 'select=id,from_id,body,track_id,media,reply_to,note,created_at&group_id=eq.' + id + '&gone_at=is.null&created_at=gte.' + encodeURIComponent(self.joined_at) + '&order=id.desc&limit=200').then((r) => r || []),
+      people(inside), db.select('app_message_blocks', 'select=blocked_id&blocker_id=eq.' + me + '&limit=1000').then((r) => new Set(nums(r, 'blocked_id'))),
+    ]);
+    const rows = all.filter((m) => !blocks.has(Number(m.from_id)));
+    // People who left are still named on what they said.
+    const gone = [...new Set(nums(rows, 'from_id').filter((f) => !who.has(f)))];
+    if (gone.length) for (const [k, v] of await people(gone)) who.set(k, v);
+    const byId = new Map(rows.map((m) => [Number(m.id), m]));
+    if (rows[0] && Date.parse(rows[0].created_at) > Date.parse(self.read_at)) {
+      await db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { read_at: now() }, { returning: false }).catch(() => {});
+      tellLive(env, ctx, me, { t: 'read', group: id });
+    }
+    return reply({
+      group: { id, name: group.name || '', mine: boss, muted: Boolean(self.muted), owner: Number(group.owner_id) || null, people: inside.map((p) => who.get(p)).filter(Boolean) },
+      messages: rows.reverse().map((m) => {
+        const o = m.reply_to ? byId.get(Number(m.reply_to)) : null; const p = who.get(Number(m.from_id));
+        return { id: Number(m.id), mine: Number(m.from_id) === me, by: { id: Number(m.from_id), name: p?.name || '', avatar: p?.avatar || '' }, body: m.body, trackId: Number(m.track_id) || null, at: m.created_at, note: m.note || '', media: mediaOut(m.media, origin),
+          replyTo: m.reply_to ? { id: Number(m.reply_to), mine: o ? Number(o.from_id) === me : false, gone: !o, body: o ? String(o.body || '').slice(0, 140) : '', trackId: Number(o?.track_id) || null, media: o?.media?.kind || '', by: o ? who.get(Number(o.from_id))?.name || '' : '' } : null };
+      }),
+    });
+  }
+  if (!what && method === 'POST') {
+    const data = await body(request);
+    const message = text(data.body, 1000); const track = Number(data.track_id) || null; const media = mediaIn(data.media, me);
+    if (!message && !track && !media) return fail('Write a message.');
+    if (!(await switchOn(db, 'messages'))) return fail('Messages are paused for a little while. Try again soon.', 503);
+    const recent = (await db.select('app_group_messages', 'select=id&from_id=eq.' + me + '&created_at=gt.' + encodeURIComponent(new Date(Date.now() - 60000).toISOString()) + '&limit=30')) || [];
+    if (recent.length >= 25) return fail('Slow down a little.', 429);
+    let replyTo = Number(data.reply_to) || null;
+    if (replyTo && !((await db.select('app_group_messages', 'select=id&id=eq.' + replyTo + '&group_id=eq.' + id + '&gone_at=is.null&limit=1')) || []).length) replyTo = null;
+    const saved = await db.insert('app_group_messages', { group_id: id, from_id: me, body: message, track_id: track, media: media || null, reply_to: replyTo });
+    await Promise.all([db.update('app_groups', 'id=eq.' + id, { last_at: now() }, { returning: false }), db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { read_at: now() }, { returning: false })]);
+    tell(inside, { t: 'group', id, from: me });
+    // Not to people who muted it, nor to anyone with a block between you.
+    const blocked = new Set(((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')&limit=1000')) || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
+    const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : '🎤') : '🎵');
+    ctx.waitUntil(Promise.all(members.filter((m) => Number(m.account_id) !== me && !m.muted && !blocked.has(Number(m.account_id))).map((m) => alert(Number(m.account_id), (viewer.name + (group.name ? ' · ' + group.name : '')).slice(0, 80), line, '/group?id=' + id))).catch(() => {}));
+    return reply({ ok: true, id: Number((Array.isArray(saved) ? saved[0] : saved)?.id) || null });
+  }
+  if (!what && method === 'PATCH') {
+    const name = text((await body(request)).name, 40);
+    await db.update('app_groups', 'id=eq.' + id, { name }, { returning: false }); await say(id, 'name', name); tell(inside, { t: 'group', id });
+    return reply({ ok: true });
+  }
+  if (what === 'people' && method === 'POST') {
+    const want = clean((await body(request)).people).filter((p) => !inside.includes(p)).slice(0, MOST - inside.length);
+    if (!want.length) return fail(inside.length >= MOST ? 'The group is full.' : 'They’re already here.');
+    if (!(await allowed('group-add', 100, 1440))) return fail('Slow down a little.', 429);
+    const ok = await mayAdd(db, me, want);
+    if (!ok.length) return fail('These people don’t take messages from you.', 403);
+    await db.insert('app_group_members', ok.map((p) => ({ group_id: id, account_id: p, joined_at: now(), read_at: now(), muted: false })), { returning: false });
+    const who = await people(ok);
+    await say(id, 'added', ok.map((p) => who.get(p)?.name).filter(Boolean).join('، ').slice(0, 200)); tell([...inside, ...ok], { t: 'group', id });
+    for (const p of ok) await alert(p, viewer.name, ('Added you to a group' + (group.name ? ': ' + group.name : '')).slice(0, 140), '/group?id=' + id);
+    return reply({ ok: true, left: want.length - ok.length });
+  }
+  if (what === 'people' && method === 'DELETE' && target) {
+    if (!boss || target === me || !inside.includes(target)) return fail('Only the group’s owner can do this.', 403);
+    await db.remove('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + target, { returning: false });
+    await say(id, 'removed', (await people([target])).get(target)?.name || ''); tell([...inside], { t: 'group', id });
+    return reply({ ok: true });
+  }
+  if (what === 'leave' && method === 'POST') {
+    const rest = inside.filter((p) => p !== me);
+    await say(id, 'left');
+    await db.remove('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { returning: false });
+    // The one who's been there longest takes over.
+    if (boss && rest.length) await db.update('app_groups', 'id=eq.' + id, { owner_id: rest[0] }, { returning: false });
+    tell(rest, { t: 'group', id });
+    return reply({ ok: true });
+  }
+  if (what === 'mute' && (method === 'POST' || method === 'DELETE')) {
+    await db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { muted: method === 'POST' }, { returning: false });
+    return reply({ ok: true });
+  }
+  if (what === 'typing' && method === 'POST') { tell(inside.filter((p) => p !== me), { t: 'group-typing', id, from: me, name: viewer.name }); return reply({ ok: true }); }
+  // Taking back your own message.
+  if (what === 'message' && method === 'DELETE' && target) {
+    const m = ((await db.select('app_group_messages', 'select=id,from_id&id=eq.' + target + '&group_id=eq.' + id + '&limit=1')) || [])[0];
+    if (!m || Number(m.from_id) !== me) return fail('Only your own messages.', 403);
+    await db.update('app_group_messages', 'id=eq.' + target, { gone_at: now() }, { returning: false }); tell(inside, { t: 'group', id });
+    return reply({ ok: true });
+  }
+  if (what === 'report' && method === 'POST' && target) {
+    const m = ((await db.select('app_group_messages', 'select=id,from_id,body&id=eq.' + target + '&group_id=eq.' + id + '&limit=1')) || [])[0];
+    if (!m || Number(m.from_id) === me) return fail('Pick a message.');
+    await db.insert('app_message_reports', { reporter_id: me, reported_id: Number(m.from_id), reasons: ['group'], note: ('Group ' + id + ' · message ' + target + ': ' + String(m.body || '')).slice(0, 1000) }, { returning: false });
+    return reply({ ok: true });
+  }
+  return null;
+}

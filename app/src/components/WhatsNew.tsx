@@ -12,6 +12,7 @@ const ITEMS: { icon: string; en: string; ar: string }[] = [
   { icon: 'trophy-outline', en: 'Challenges on a hashtag, and the top waves', ar: 'تحديات على الهاشتاق، والأكثر رواجًا' },
   { icon: 'cloud-download-outline', en: 'Waves with no internet', ar: 'موجات بدون نت' },
   { icon: 'chatbubbles-outline', en: 'Messages: replies, reactions, photos and voice notes', ar: 'الرسائل: ردود وتفاعل وصور وبصمات صوت' },
+  { icon: 'people-outline', en: 'Group chats', ar: 'محادثات جماعية' },
   { icon: 'git-merge-outline', en: 'A mix made from what you and a friend play', ar: 'مزيج من اللي تسمعه أنت وصديقك' },
   { icon: 'school-outline', en: 'Quizzes and an emoji slider in stories', ar: 'اختبارات وشريط إيموجي في القصص' },
   { icon: 'camera-outline', en: 'Add yours: a story chain anyone can join', ar: 'أضف حقك: سلسلة قصص يشارك فيها الكل' },
