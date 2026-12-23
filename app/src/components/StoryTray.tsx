@@ -19,7 +19,7 @@ export const STORY_RING = ['#ffffff', '#8e8e8e', '#ffffff'] as const;
 const RING_LIGHT = ['#000000', '#7a7a7a', '#000000'] as const;
 
 /** A face with the story ring around it (coloured: something new; green: new for close friends; grey: all seen). */
-export function StoryRing({ uri, name, size, fresh, close, children, spinning }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
+export function StoryRing({ uri, name, size, fresh, close, children, spinning, tight }: { uri?: string; name: string; size: number; fresh: boolean; close?: boolean; children?: React.ReactNode; /** No gap between the ring and the picture. */ tight?: boolean; /** Going up: the ring turns, like Instagram's. */ spinning?: boolean }) {
   const turn = useSharedValue(0);
   useEffect(() => {
     if (spinning) turn.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false);
@@ -29,10 +29,10 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
   const { colors } = useSettings();
   const ring = Math.max(2, Math.round(size * 0.045));
   const shades = colors.dark ? STORY_RING : RING_LIGHT;
-  const gap = Math.max(2, Math.round(size * 0.04));
+  const gap = tight ? 0 : Math.max(2, Math.round(size * 0.04));
   const inner = size - (ring + gap) * 2;
   const face = (
-    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: size, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: size, backgroundColor: tight ? 'transparent' : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
       <Avatar name={name} uri={uri} size={inner} />
     </View>
   );
@@ -49,7 +49,7 @@ export function StoryRing({ uri, name, size, fresh, close, children, spinning }:
         ? <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CLOSE_GREEN, alignItems: 'center', justifyContent: 'center' }}>{face}</View>
         : fresh
         ? <LinearGradient colors={[...shades]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{face}</LinearGradient>
-        : <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
+        : <View style={{ width: size, height: size, borderRadius: size / 2, ...(tight ? { backgroundColor: colors.faint } : { borderWidth: 1.5, borderColor: colors.faint }), alignItems: 'center', justifyContent: 'center' }}>{face}</View>}
       {children}
     </View>
   );

@@ -1875,6 +1875,13 @@ const words = {
   switchedTo: ['Switched to {name}', 'انتقلت إلى {name}'],
   oneMessageWaiting: ['1 message', 'رسالة وحدة'],
   messagesWaiting: ['{n} messages', '{n} رسائل'],
+  profilePhoto: ['Profile photo', 'صورة الحساب'],
+  changeWord: ['Change', 'تغيير'],
+  changePhotoWord: ['Change photo', 'غيّر الصورة'],
+  createGroupWord: ['Create group', 'سوّ قروب'],
+  viewProfileWord: ['View profile', 'شوف الحساب'],
+  muteMessages: ['Mute messages', 'اكتم الرسايل'],
+  pinToTop: ['Pin to top', 'ثبّت فوق'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

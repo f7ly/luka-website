@@ -3,7 +3,6 @@
 // and Basic info: Bio and Links. Each row opens a small editor.
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -12,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
 import { inWaves, useAccount } from '../lib/account';
 import { API_BASE, api } from '../lib/api';
+import { changeBackground, changePicture } from '../lib/profilePhotos';
 import { useSettings } from '../lib/settings';
 
 type Field = 'name' | 'username' | 'bio' | 'links' | null;
@@ -40,28 +40,14 @@ export default function WaveEditProfile() {
   }, [me?.id, asArtist]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
-  const upload = async (uri: string) => {
-    const slots = await api<{ poster: { url: string; path: string } }>('/api/app/w/upload', { method: 'POST', body: { ext: 'jpg' }, token: account.token });
-    const blob = await (await fetch(uri)).blob();
-    const sent = await fetch(slots.poster.url, { method: 'PUT', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'true' }, body: blob });
-    if (!sent.ok) throw new Error(t('uploadFailed'));
-    return slots.poster.path;
-  };
-  const changeBackground = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.85 } as any);
-    if (r.canceled || !r.assets?.[0]) return;
+  const changeBack = async () => {
     const before = background;
-    setBackground(r.assets[0].uri); setBusy('bg');
-    try { const p = await upload(r.assets[0].uri); await api('/api/app/w/settings', { method: 'PATCH', body: { background: p }, token: account.token }); }
-    catch (problem: any) { setBackground(before); Alert.alert(problem?.message || t('somethingWrong')); }
+    setBusy('bg');
+    try { await changeBackground(account, (uri) => setBackground(uri || before)); }
+    catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
     finally { setBusy(''); }
   };
-  const changePhoto = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 } as any);
-    if (r.canceled || !r.assets?.[0]) return;
-    const uri = r.assets[0].uri;
-    (asArtist ? upload(uri).then((p) => account.setInWaves({ avatar: p }, uri)) : account.setPhoto(uri)).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong')));
-  };
+  const changePhoto = () => { changePicture(account).catch((problem: any) => Alert.alert(problem?.message || t('somethingWrong'))); };
   const open = (f: Field) => {
     if (f === 'name' || f === 'username') { router.push({ pathname: '/wave-name', params: { what: f } }); return; }
     setField(f);
@@ -130,7 +116,7 @@ export default function WaveEditProfile() {
       <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, flexDirection: dir, alignItems: 'center' }}>
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <View style={{ flex: 1 }} />
-        <Press onPress={changeBackground} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+        <Press onPress={changeBack} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.55)' }}>
           {busy === 'bg' ? <ActivityIndicator color="#fff" size="small" /> : null}
           <T weight="bold" size={14} style={{ color: '#fff' }}>{t('changeBackground')}</T>
         </Press>

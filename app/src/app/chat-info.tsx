@@ -3,12 +3,13 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, Switch, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatSong } from '../components/ChatSong';
 import { WaveLink } from '../components/ChatParts';
 import { GroupFace } from '../components/GroupFace';
 import { PhotoView, VoiceBubble } from '../components/MessageParts';
+import { ReportSheet } from '../components/ReportSheet';
 import { Chips } from '../components/StudioNumbers';
 import { toast, ToastHost } from '../components/WaveSheets';
 import { Avatar, GlassIcon, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -16,7 +17,7 @@ import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { groupTitle, type GroupPage } from '../lib/groups';
 import { useSettings } from '../lib/settings';
-import { activeLine, ago, chatNow, inboxNow, loadInbox, setChat } from '../lib/social';
+import { activeLine, ago, chatNow, inboxNow, loadInbox, setChat, setInbox } from '../lib/social';
 
 type Kind = 'photos' | 'songs' | 'waves' | 'links' | 'voice';
 type Item = { id: number; mine: boolean; by: string; at: string; body: string; trackId: number | null; media: { url: string; w: number; h: number; seconds: number } | null };
@@ -40,6 +41,23 @@ export default function ChatInfo() {
     const on = !muted; setMuted(on);
     api(group ? `/api/app/s/groups/${group}/mute` : `/api/app/s/messages/${id}/mute`, { method: on ? 'POST' : 'DELETE', token }).then(() => { if (convo) setChat(id, { ...convo, muted: on }); toast(t(on ? 'chatMuted' : 'chatUnmuted')); loadInbox(); }).catch((e: any) => { setMuted(!on); toast(e?.message || t('somethingWrong')); });
   };
+  // Someone's chat: pinned, blocked, put away or reported from here.
+  const [pinned, setPinned] = useState(Boolean(convo?.pinned)); const [blocked, setBlocked] = useState(Boolean(convo?.blocked)); const [report, setReport] = useState(false);
+  const send = (what: string, on: boolean, undo?: () => void) => api(`/api/app/s/messages/${id}/${what}`, { method: on ? 'POST' : 'DELETE', token }).catch((e: any) => { undo?.(); toast(e?.message || t('somethingWrong')); throw e; });
+  const keep = (x: object) => { const c = chatNow(id); if (c) setChat(id, { ...c, ...x }); };
+  const pin = (on: boolean) => { setPinned(on); send('pin', on, () => setPinned(!on)).then(() => { keep({ pinned: on }); toast(t(on ? 'chatPinned' : 'chatUnpinned')); loadInbox(); }).catch(() => {}); };
+  const block = () => {
+    const on = !blocked; const go = () => { setBlocked(on); send('block', on, () => setBlocked(!on)).then(() => keep({ blocked: on })).catch(() => {}); };
+    if (!on) go(); else Alert.alert(t('blockChat'), t('blockConfirm'), [{ text: t('cancel'), style: 'cancel' }, { text: t('blockChat'), style: 'destructive', onPress: go }]);
+  };
+  const archive = () => { send('archive', true).then(() => { const list = inboxNow(); if (list) setInbox(list.filter((x) => x.person.id !== id)); if (router.canDismiss()) router.dismiss(2); toast(t('archivedDone')); }).catch(() => {}); };
+  const profile = () => { if (person) router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); };
+  const line = (icon: any, label: string, end: { on?: boolean; go: () => void }, red = false) => (
+    <Press key={label} onPress={end.go} scaleTo={0.99} disabled={end.on !== undefined} style={{ flexDirection: dir, alignItems: 'center', gap: 16, minHeight: 58, paddingHorizontal: 18 }}>
+      <Icon name={icon} size={23} color={red ? '#fe2c55' : colors.text} /><T weight="medium" size={16.5} style={[{ flex: 1, color: red ? '#fe2c55' : colors.text }, side]}>{label}</T>
+      {end.on === undefined ? <Icon name="chevron-forward" flip size={18} color={colors.muted} /> : <Switch value={end.on} onValueChange={end.go} trackColor={{ true: '#20b8f0' }} accessibilityLabel={label} />}
+    </Press>
+  );
   const open = (m: Item) => { if (router.canGoBack()) router.back(); setTimeout(() => router.replace((group ? `/group?id=${group}&at=${m.id}` : `/chat?id=${id}&at=${m.id}`) as any), 30); };
   const button = (icon: any, label: string, go: () => void) => <Press key={icon} onPress={go} scaleTo={0.94} style={{ alignItems: 'center', gap: 7, width: 84 }}><View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} /></View><T size={12} weight="medium" numberOfLines={1}>{label}</T></Press>;
   const who = (m: Item) => <T muted size={12} style={side}>{m.mine ? t('youWord') : m.by} · {ago(m.at)}</T>;
@@ -64,10 +82,19 @@ export default function ChatInfo() {
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 5, marginTop: 6 }}><T weight="bold" size={20} numberOfLines={1}>{group ? (g ? groupTitle(g.group, Number(listener?.id)) : '') : person?.name}</T>{person?.verified ? <VerifiedBadge size={16} owner={person.owner} /> : null}</View>
             <T muted size={13}>{group ? t('peopleN', { n: g?.group.people.length || 0 }) : activeLine(convo?.active, t) || (person?.username ? '@' + person.username : '')}</T>
             <View style={{ flexDirection: dir, justifyContent: 'center', marginTop: 14 }}>
-              {group ? null : button('person-outline', t('profileWord'), () => { if (!person) return; router.push({ pathname: '/wave-profile', params: person.artistId ? { kind: 'artist', id: String(person.artistId) } : { kind: 'person', id: String(person.id) } }); })}
-              {button(muted ? 'notifications-off' : 'notifications-outline', t(muted ? 'unmuteChat' : 'muteChat'), mute)}
+              {group ? button(muted ? 'notifications-off' : 'notifications-outline', t(muted ? 'unmuteChat' : 'muteChat'), mute) : person?.gone ? null : button('people', t('createGroupWord'), () => router.push({ pathname: '/new-message', params: { with: String(id) } }))}
+              {group ? null : button('person', t('viewProfileWord'), profile)}
               {button('search', t('search'), () => setFinding(true))}
             </View>
+          </View>
+        )}
+        {finding || group ? null : (
+          <View style={{ paddingBottom: 20 }}>
+            {line('notifications-off-outline', t('muteMessages'), { on: muted, go: mute })}
+            {line('arrow-up-circle-outline', t('pinToTop'), { on: pinned, go: () => pin(!pinned) })}
+            {line('archive-outline', t('archiveChat'), { go: archive })}
+            {line('flag-outline', t('reportChat'), { go: () => setReport(true) })}
+            {line('ban-outline', t(blocked ? 'unblockChat' : 'blockChat'), { go: block }, !blocked)}
           </View>
         )}
         {finding ? null : <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}><Chips items={(Object.keys(NAMES) as Kind[]).map((k) => [k, t(NAMES[k])] as [Kind, string])} value={kind} onPick={setKind} /></View>}
@@ -95,6 +122,7 @@ export default function ChatInfo() {
         )}
         {now?.more ? <Press onPress={() => load(now.last)} style={{ alignSelf: 'center', marginTop: 20, height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>{t('seeMore')}</T></Press> : null}
       </ScrollView>
+      <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => { setReport(false); api(`/api/app/s/messages/${id}/report`, { method: 'POST', body: { reasons, note }, token }).catch(() => {}); toast(t('reportSent')); }} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <ToastHost />
     </View>
