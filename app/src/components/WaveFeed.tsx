@@ -36,7 +36,6 @@ import { askedPerson, followPerson, followsPerson, usePeopleFollows } from '../l
 import { keepSong, localSong } from '../lib/songCache';
 import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
-import { FloatingComments } from './WaveFloat';
 import { RepostNudge } from './WaveRepost';
 
 // Whose story was opened from here: their ring goes quiet at once on all their waves.
@@ -431,7 +430,6 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
           </Press>
         ) : null}
       </View>
-      {opened ? <FloatingComments wave={wave} active={active && !paused} bottom={bottom + 9 + words + (many ? 50 : 26)} onPress={askComments} /> : null}
       {strip ? (
         <Press onPress={() => (strip === 'series' ? router.push({ pathname: '/wave-playlist' as any, params: { id: String(wave.series!.id), name: wave.series!.name } }) : strip === 'spread' ? share() : router.push({ pathname: '/wave-search', params: { q: look } }))} scaleTo={1}
           style={{ position: 'absolute', left: 0, right: 0, bottom: bottomInset, height: STRIP, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, backgroundColor: 'rgba(58,58,58,0.72)' }}>
