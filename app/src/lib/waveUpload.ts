@@ -52,7 +52,7 @@ export async function putInPieces(uri: string, slots: { url: string }[], onPart:
 
 /** One file up to its signed address, telling how much has gone. */
 export async function put(url: string, file: File, onPart: (part: number) => void) {
-  const headers = { 'content-type': file.type, 'x-upsert': 'true' };
+  const headers = { 'content-type': file.type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' };
   if (Platform.OS !== 'web' && file.uri && /^file:/.test(file.uri)) {
     const FS = require('expo-file-system/legacy');
     // A background session: the upload carries on when you leave the app or lock the phone.

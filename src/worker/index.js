@@ -1,3 +1,4 @@
+import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
 import { cleanStories, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
@@ -1943,7 +1944,7 @@ export default {
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
-    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); return; }
+    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
     // (Two quick calls, so they always go out, even when the heavier work below runs out of time.)
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')]).catch(() => {}));

@@ -17,6 +17,17 @@ export function relatedNow(id: number): number[] {
   return nearNow.get(id) || [];
 }
 
+const alikeKept = new Map<number, number[]>();
+const asking = new Set<number>();
+/** Songs that go with one (what the same people play, and what it's about), once the server has said. */
+export function alikeNow(id: number): number[] {
+  if (id > 0 && !alikeKept.has(id) && !asking.has(id)) {
+    asking.add(id);
+    api<{ tracks: number[] }>(`/api/app/tracks/${id}/alike`).then((r) => { alikeKept.set(id, r.tracks || []); if (alikeKept.size > 60) alikeKept.delete(alikeKept.keys().next().value as number); }).catch(() => {}).finally(() => asking.delete(id));
+  }
+  return alikeKept.get(id) || [];
+}
+
 export async function radioQueue(artistId: number, tracks: Track[]): Promise<Track[]> {
   const mix = <X,>(arr: X[]) => arr.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   const close = await relatedArtists(artistId);

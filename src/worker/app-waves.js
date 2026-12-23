@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { findWaves } from './vectors.js';
 import { cityOf, handleReposts, withNudge } from './wave-reposts.js';
 import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
 import { chainSticker, joinChain, openChain } from './story-chains.js';
@@ -897,6 +898,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(caption.ilike.' + like + ',title.ilike.' + like + ',location.ilike.' + like + ')' + recent + '&order=' + order + '&limit=60').then((r) => r || []).catch(() => []),
       db.select('app_waves', 'select=tags&' + live + '&created_at=gte.' + new Date(Date.now() - 90 * 864e5).toISOString() + '&limit=3000').then((r) => r || []).catch(() => []),
     ]);
+    // Spelled a little differently, or about the same thing in other words: after the exact ones.
+    const have = new Set(waves.map((w) => Number(w.id)));
+    const more = (await findWaves(env, db, q)).filter((x) => !have.has(x)).slice(0, 40);
+    if (more.length) {
+      const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + recent + '&id=in.(' + more.join(',') + ')').catch(() => [])) || [];
+      waves.push(...rows.sort((a, b) => more.indexOf(Number(a.id)) - more.indexOf(Number(b.id))));
+    }
     const face = await faces(nums(ppl, 'id'));
     const people = [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) })),
       ...nums(ppl, 'id').map(face).filter((p) => p && !arts.some((a) => Number(a.account_id) === p.id))];
@@ -1329,7 +1337,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (pieces > 1) { row.status = 'processing'; row.big_parts = pieces; }
     const rows = await db.insert('app_stories', row);
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
-    if (pieces > 1 || (!photo && !poster)) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
+    if (!photo) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     const s = Array.isArray(rows) ? rows[0] : rows;
     if (s?.id && stickers.some((k) => k.type === 'add')) s.stickers = await joinChain(db, s, stickers, me, viewer?.name).catch(() => stickers);
     if (s?.id && row.audience === 'everyone') ctx.waitUntil(noteReshares(db, s, stickers, me, viewer?.name));

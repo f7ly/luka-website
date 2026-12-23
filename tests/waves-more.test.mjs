@@ -275,3 +275,14 @@ test('Reposts: the list with hearts, offered once and less when passed on; the c
     assert.equal(cityOf({ cf: { city: 'Jiddah' } }).ar, 'جدة'); assert.equal(cityOf({}), null);
   } finally { s.done(); }
 });
+
+test('Vectors: missing ones are read in batches, and search adds what means the same without breaking when the model fails', async () => {
+  const { fillVectors, findWaves } = await import('../src/worker/vectors.js');
+  const put = []; let left = [{ kind: 'track', id: 1, words: 'شوق' }, { kind: 'wave', id: 2, words: 'cars' }];
+  const db = { rpc: async (name, a) => { if (name === 'app_vectors_missing') { const r = left; left = []; return r; } if (name === 'app_vectors_put') { put.push(...a.p_rows); return a.p_rows.length; } return [{ id: a.p_v ? 7 : 3 }]; } };
+  const good = { AI: { run: async (_m, { text }) => ({ data: text.map(() => new Array(1024).fill(0.1)) }) } };
+  assert.equal(await fillVectors(good, db), 2); assert.equal(put[0].kind, 'track'); assert.ok(put[0].v.startsWith('[0.1,'));
+  assert.deepEqual(await findWaves(good, db, 'a'), [7]);
+  assert.deepEqual(await findWaves({ AI: { run: async () => { throw new Error('down'); } } }, db, 'b'), [3]);
+  assert.equal(await fillVectors({}, db), 0);
+});

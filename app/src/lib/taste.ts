@@ -74,12 +74,13 @@ export function rowsFor(heard: Heard[], songs: Song[], likes: Set<number>, follo
 
 /** What plays when a list ends: songs that went with this one before, the same artist, close artists and
  *  the same mood; fewer of what you skip, and nothing just heard. */
-export function upNext(seed: Song, songs: Song[], heard: Heard[], opts: { likes: Set<number>; follows: Set<number>; skip: Set<number>; with?: Map<number, number>; near?: number[]; count?: number; now?: number; random?: () => number }): number[] {
+export function upNext(seed: Song, songs: Song[], heard: Heard[], opts: { likes: Set<number>; follows: Set<number>; skip: Set<number>; with?: Map<number, number>; near?: number[]; /** Songs the server says go with it, best first. */ alike?: number[]; count?: number; now?: number; random?: () => number }): number[] {
   const now = opts.now ?? Date.now(); const random = opts.random || Math.random; const count = opts.count || 12;
   const stats = new Map(heard.map((h) => [h.id, h]));
   const index = new Map(songs.map((s) => [s.id, s]));
   const taste = artistTaste(heard, opts.likes, opts.follows, (id) => index.get(id), now);
   const near = new Map((opts.near || []).map((a, i) => [a, 1 - i * 0.12]));
+  const alike = new Map((opts.alike || []).map((id, i, all) => [id, 1 - (i / Math.max(1, all.length)) * 0.6]));
   const scored: { s: Song; v: number }[] = [];
   for (const s of songs) {
     if (opts.skip.has(s.id) || s.id === seed.id) continue;
@@ -89,6 +90,7 @@ export function upNext(seed: Song, songs: Song[], heard: Heard[], opts: { likes:
     v += Math.max(0, near.get(s.artistId || 0) || 0) * 1.6;
     v += Math.min(1.5, Math.max(-1, (taste.get(s.artistId || 0) || 0) * 0.12));
     v += Math.min(2.5, (opts.with?.get(s.id) || 0) * 0.9);
+    v += (alike.get(s.id) || 0) * 2.4;
     if (seed.mood && s.mood === seed.mood) v += 0.8;
     if (opts.likes.has(s.id)) v += 0.9;
     if (h) { v += Math.min(1, fade(h.score, h.last, now) * 0.25) - Math.min(2, h.skips * 0.6); if (now - h.last < 3 * 36e5) v -= 2.5; }

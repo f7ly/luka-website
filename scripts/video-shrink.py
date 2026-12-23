@@ -90,6 +90,48 @@ def cover(job, work):
         call('/bigvideo/done', {'kind': 'cover', 'id': job['id'], 'ok': False})
 
 
+def index_first(path):
+    """True when the file's index ('moov') comes before its pictures and sound ('mdat')."""
+    with open(path, 'rb') as f:
+        while True:
+            head = f.read(8)
+            if len(head) < 8:
+                return True
+            size, kind = int.from_bytes(head[:4], 'big'), head[4:]
+            if kind == b'moov':
+                return True
+            if kind == b'mdat':
+                return False
+            skip = size - 8
+            if size == 1:
+                skip = int.from_bytes(f.read(8), 'big') - 16
+            if size == 0 or skip < 0:
+                return True
+            f.seek(skip, 1)
+
+
+def front(job, work):
+    """The index moved to the front, nothing re-encoded, so the video starts with its first bytes."""
+    ext = job.get('ext') if job.get('ext') in ('mp4', 'mov', 'm4v') else 'mp4'
+    whole, out = os.path.join(work, 'whole.' + ext), os.path.join(work, 'out.' + ext)
+    try:
+        with open(whole, 'wb') as f:
+            fetch_into(job['video'], f)
+        if not index_first(whole):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', whole, '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', out], check=True)
+            # Only when it came out whole.
+            if abs(probe(out)[0] - probe(whole)[0]) < 0.5 and os.path.getsize(out) > os.path.getsize(whole) * 0.8:
+                with open(out, 'rb') as f:
+                    body = f.read()
+                kind = 'video/quicktime' if ext == 'mov' else 'video/mp4'
+                req = urllib.request.Request(job['out']['url'], data=body, method='PUT', headers={'content-type': kind, 'user-agent': 'curl/8.5.0', 'x-upsert': 'true', 'cache-control': 'max-age=31536000'})
+                urllib.request.urlopen(req, timeout=300).read()
+                print('front', job['of'], job['id'], 'moved')
+    except Exception as problem:  # noqa: BLE001
+        print('front', job['of'], job['id'], 'left as it is:', problem, file=sys.stderr)
+    call('/bigvideo/done', {'kind': 'front', 'of': job['of'], 'id': job['id'], 'ok': True})
+
+
 def main():
     for _ in range(10):
         jobs = call('/bigvideo/pending').get('jobs') or []
@@ -97,6 +139,9 @@ def main():
             return
         for job in jobs:
             with tempfile.TemporaryDirectory() as work:
+                if job.get('kind') == 'front':
+                    front(job, work)
+                    continue
                 if job.get('kind') == 'cover':
                     cover(job, work)
                     continue
