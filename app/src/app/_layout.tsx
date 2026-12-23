@@ -14,6 +14,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Intro } from '../components/Intro';
 import { ShareSheetHost } from '../components/ShareSheet';
 import { DownloadsSync } from '../lib/downloadSync';
+import { AccountSlide, PageHold } from '../components/AccountSlide';
 import { SwitchOverlay } from '../components/SwitchOverlay';
 import { TrackMenuProvider } from '../components/TrackMenu';
 import { AppLock } from '../components/AppLock';
@@ -195,7 +196,8 @@ export default function RootLayout() {
               <PlayerProvider>
                 <JamProvider>
                   <TrackMenuProvider>
-                    {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                    {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
+                    <AccountSlide />
                     <ShareSheetHost />
                     <ToastHost />
                     <MessageBanner />

@@ -1,50 +1,59 @@
+// Your accounts in a sheet, like Instagram's: this one first, what's waiting in the others, then Add account. The page
+// behind steps back; picking one slides its page in.
 import { useEffect } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
+import { Easing, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inWaves, useAccount } from '../lib/account';
+import { dipped, slideTo } from '../lib/accountSlide';
+import { warm } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
-/** Switch account, like TikTok: your accounts in a sheet, a tick on this one, then Add account. */
 export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { colors, t, rtl } = useSettings();
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  // Names, pictures and what's waiting in each, as they are now.
-  useEffect(() => { if (open) account.refreshSaved().catch(() => {}); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const list = [...account.saved].sort((a, b) => Number(b.listener.id === account.listener?.id) - Number(a.listener.id === account.listener?.id));
+  useEffect(() => {
+    dipped.value = withTiming(open ? 1 : 0, { duration: open ? 280 : 200, easing: Easing.out(Easing.cubic) });
+    if (!open) return;
+    // Names, pictures and what's waiting in each, as they are now; and their pages, so they come in full.
+    account.refreshSaved().catch(() => {});
+    account.saved.filter((x) => x.token && x.listener.id !== account.listener?.id).slice(0, 4).forEach((x) => warm(`/api/app/w/profile/${x.listener.artist ? 'artist/' + Number(x.listener.artist.id) : 'person/' + Number(x.listener.id)}`, x.token));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { dipped.value = 0; }, []);
+  const line = { borderTopWidth: 0.5, borderTopColor: colors.line };
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} />
-      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 14, paddingBottom: insets.bottom + 14 }}>
-        <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, marginBottom: 8 }}>
-          <View style={{ width: 28 }} />
-          <T weight="bold" size={16} style={{ flex: 1, textAlign: 'center' }}>{t('switchAccount')}</T>
-          <Press onPress={onClose} hitSlop={10} style={{ width: 28, alignItems: 'flex-end' }}><Icon name="close" size={24} /></Press>
-        </View>
-        <ScrollView style={{ maxHeight: 420 }}>
-          {account.saved.map((x) => {
+      <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={{ flex: 1 }} />
+      <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 8, paddingHorizontal: 14, paddingBottom: insets.bottom + 14 }}>
+        <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: colors.muted, opacity: 0.5, marginBottom: 12 }} />
+        <ScrollView style={{ maxHeight: 460, borderRadius: 16, borderWidth: 0.5, borderColor: colors.line }}>
+          {list.map((x, i) => {
             const here = x.listener.id === account.listener?.id;
+            const p = x.listener.artist ? inWaves(x.listener.artist) : x.listener;
+            const n = x.listener.unread || 0;
             return (
-              <Press key={x.listener.id} onPress={async () => { if (here) { onClose(); return; } onClose(); if (await account.switchTo(x.token, Boolean(x.listener.artist))) router.replace('/waves'); else router.push('/welcome'); }}
-                style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-                {/* An account that runs an artist page shows as the artist (picture, name, @, badge). */}
-                <Avatar name={(x.listener.artist && inWaves(x.listener.artist))?.name || x.listener.name} uri={(x.listener.artist ? inWaves(x.listener.artist).avatar : x.listener.avatar) || undefined} size={48} />
-                <View style={{ flex: 1 }}>
+              <Press key={x.listener.id} haptic onPress={() => { onClose(); if (here) return; if (x.token) slideTo({ token: x.token, listener: x.listener }); else router.push('/welcome'); }}
+                style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 14, height: 66, ...(i ? line : {}) }}>
+                <Avatar name={p.name} uri={p.avatar || undefined} size={44} />
+                <View style={{ flex: 1, gap: 2, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-                    <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{(x.listener.artist && inWaves(x.listener.artist))?.name || x.listener.name}</T>
+                    <T weight="bold" size={15.5} numberOfLines={1} style={{ flexShrink: 1 }}>{p.username || p.name}</T>
                     {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge size={14} owner={x.listener.artist?.owner} /> : null}
                   </View>
-                  {((x.listener.artist && inWaves(x.listener.artist))?.username || x.listener.username) ? <T muted size={13}>@{(x.listener.artist && inWaves(x.listener.artist))?.username || x.listener.username}</T> : null}
+                  {n && !here ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /><T muted size={13}>{n === 1 ? t('oneMessageWaiting') : t('messagesWaiting', { n: n > 99 ? '99+' : n })}</T></View> : null}
                 </View>
-                {here ? <Icon name="checkmark" size={22} color="#fe2c55" /> : x.listener.unread ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: '#fff' }}>{x.listener.unread > 9 ? '9+' : x.listener.unread}</T></View> : null}
+                {here ? <Icon name="checkmark-circle" size={23} color="#20b8f0" /> : null}
               </Press>
             );
           })}
-          <Press onPress={() => { onClose(); router.push('/welcome'); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 }}>
-            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={26} /></View>
-            <T weight="bold" size={15}>{t('addAccount')}</T>
+          <Press onPress={() => { onClose(); router.push('/welcome'); }} style={{ flexDirection: dir, alignItems: 'center', gap: 14, paddingHorizontal: 14, height: 66, ...(list.length ? line : {}) }}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={25} /></View>
+            <T weight="bold" size={15.5}>{t('addAccount')}</T>
           </Press>
         </ScrollView>
       </View>

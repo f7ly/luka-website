@@ -1872,6 +1872,9 @@ const words = {
   nameWait: ['Your name can only be changed once every 7 days. You can change it again after {date}.', 'الاسم يتغير مرة كل 7 أيام. تقدر تغيره بعد {date}.'],
   usernameNo: ["This username isn't available. Try another.", 'هذا اليوزر مو متاح. جرب غيره.'],
   usernameBad: ['Letters, numbers, underscores and periods only.', 'حروف إنجليزية وأرقام ونقطة وشرطة سفلية بس.'],
+  switchedTo: ['Switched to {name}', 'انتقلت إلى {name}'],
+  oneMessageWaiting: ['1 message', 'رسالة وحدة'],
+  messagesWaiting: ['{n} messages', '{n} رسائل'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
