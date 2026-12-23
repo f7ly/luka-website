@@ -2,6 +2,7 @@
 // likes (a heart pops where you tapped). On the right: who posted it (with a + to follow), like,
 // comments, save, share, and the trdd's spinning disc (opens the sound). Bottom left: the name, the
 // caption and the sound. The trdd plays from its own file in step with the video, never burnt in.
+import { Translated } from './Translated';
 import { useAwake } from '../lib/awake';
 import { handStories, storiesOf } from '../lib/stories';
 import { warmNow } from '../lib/api';
@@ -461,6 +462,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         </Press>
         {wave.title ? <T weight="bold" size={15.5} style={{ color: '#fff' }} numberOfLines={2}>{wave.title}</T> : null}
         {wave.caption ? <Caption text={wave.caption} onMore={openPost} /> : null}
+        {wave.caption ? <Translated text={wave.caption} color="#fff" faint="rgba(255,255,255,0.75)" /> : null}
         {wave.ai ? <T weight="medium" size={13} style={{ color: 'rgba(255,255,255,0.65)', marginTop: 4, textAlign: rtl ? 'right' : 'left' }}>{t('aiContains')}</T> : null}
         {heardSong ? (
           <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(heardSong.id) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>

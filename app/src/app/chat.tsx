@@ -1,6 +1,8 @@
 // One conversation (like SoundCloud): messages and shared songs, a "+" to share a song, "Say Hi 👋"
 // when it's empty, and a menu to report, block or archive. It shows at once from memory and refreshes
 // every two seconds while open.
+import { Translated } from '../components/Translated';
+import { foreign, translate } from '../lib/translate';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -279,7 +281,7 @@ export default function Chat() {
                     <Icon name="eye-off-outline" size={16} />
                     <T size={14} muted>{t('safeModeHidden')}</T>
                   </Press>
-                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
+                ) : waveId ? <WaveLink id={waveId} /> : m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
               </Press>
               ) : null}
               </View>
@@ -370,7 +372,7 @@ export default function Chat() {
         { icon: 'happy-outline', label: t('stickersWord'), onPress: () => { setTimeout(() => setSticking(true), 300); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
-      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(account.token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }) : []} />
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(account.token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, account.token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }) : []} />
       <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />
       <ForwardSheet message={passing} onClose={() => setPassing(null)} />
       <FilmView url={film} onClose={() => setFilm(null)} />

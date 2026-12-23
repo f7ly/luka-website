@@ -2,6 +2,7 @@
 // at the top, the photos (swipe) or the video, the whole description with its #tags, the sound, and
 // at the bottom "Add comment…" with like, comments, save, share and save-to-phone. The wave plays as
 // in the feed: its trdd, its text and stickers, its filter, trim and speed. A tap pauses it.
+import { Translated } from '../components/Translated';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -105,6 +106,7 @@ export default function WaveDetail() {
         <View style={{ padding: 16, gap: 10 }}>
           {wave.title ? <T weight="bold" size={18}>{wave.title}</T> : null}
           {wave.caption ? <RichText text={wave.caption} size={15} /> : null}
+          {wave.caption ? <Translated text={wave.caption} size={15} /> : null}
           <View style={{ flexDirection: dir, flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             {wave.kind === 'photo' ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 4, backgroundColor: colors.surface }}>

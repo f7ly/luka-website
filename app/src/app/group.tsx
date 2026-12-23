@@ -1,5 +1,7 @@
 // A group chat: messages with who said them, songs, photos, voice notes and answers; its page
 // (name, people, mute, leave) opens from the top.
+import { Translated } from '../components/Translated';
+import { foreign, translate } from '../lib/translate';
 import { stopChatSong } from '../lib/chatSong';
 import { ChatSong } from '../components/ChatSong';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
@@ -173,7 +175,7 @@ export default function Group() {
                 <Press onLongPress={() => hold(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: last ? 5 : 18, backgroundColor: m.mine ? colors.text : colors.raised }}>
                   {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                   {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
-                  {m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
+                  {m.body ? <><T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T><Translated text={m.body} link={false} size={15} color={m.mine ? colors.bg : colors.text} faint={m.mine ? colors.bg : colors.muted} /></> : null}
                 </Press>
                 ) : null}
                 </View>
@@ -240,7 +242,7 @@ export default function Group() {
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
       <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
-        ...messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), copied: () => toast(t('copied')) }),
+        ...messageItems(holding, t, { keep: () => { const x = holding.media!; keepSticker(token, x.path!, x.w, x.h).then(() => toast(t('stickerKept'))).catch((e: any) => toast(e?.message || t('somethingWrong'))); }, answer: () => answer(holding), edit: () => edit(holding), forward: () => setPassing(holding), hide: () => hide(holding), takeBack: () => takeBack(holding), translate: foreign(holding.body, lang) ? () => { translate(holding.body, lang, token).catch((e: any) => toast(e?.message || t('somethingWrong'))); } : undefined, copied: () => toast(t('copied')) }),
         ...(holding.mine ? [] : [{ icon: 'flag-outline' as const, label: t('reportChat'), danger: true, onPress: () => { api(`${path}/report/${holding.id}`, { method: 'POST', token }).catch(() => {}); toast(t('reportSent')); } }]),
       ] : []} />
       <StickerSheet open={sticking} onClose={() => setSticking(false)} onPick={sendSticker} />

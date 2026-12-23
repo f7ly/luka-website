@@ -3,6 +3,7 @@
 // "Liked by creator" when the wave's maker liked it. The box to write stays right above the keyboard.
 // Long press a comment for more (save its sticker, report, delete). Like TikTok, a comment can carry a
 // photo, a sticker (saved ones and recently used, + to add your own) or a voice note (tap the mic).
+import { Translated } from './Translated';
 import { useQuietAway } from '../lib/awake';
 import AsyncStorage from '../lib/storage';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
@@ -380,6 +381,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
         </View>
         {c.body ? <RichText text={c.body} size={14} /> : null}
+        {c.body ? <Translated text={c.body} /> : null}
         {c.media?.kind === 'image' ? (
           <Press onPress={() => setViewing(c.media!.url)} onLongPress={() => menu(c)} style={{ alignSelf: rtl ? 'flex-end' : 'flex-start', marginTop: 2 }}>
             <Image source={{ uri: c.media.url }} style={{ width: 150, height: Math.min(220, 150 * ((c.media.height || 4) / (c.media.width || 3))), borderRadius: 8, backgroundColor: colors.raised }} contentFit="cover" />

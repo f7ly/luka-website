@@ -1,6 +1,7 @@
 // More things to do with a message, in a chat of two or a group: change its words (within an hour), delete it for yourself only, forward someone's photo or voice note.
 // And who is here: "Active now", or how long ago, between people who write to each other.
 
+import { limitedMe } from './restricts.js';
 export const EDIT_FOR = 60 * 60e3;
 const T = { chat: { rows: 'app_messages', hidden: 'app_message_hidden' }, group: { rows: 'app_group_messages', hidden: 'app_group_hidden' } };
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
@@ -53,11 +54,12 @@ export const markHere = (db, me) => db.upsert('app_presence', [{ account_id: me,
 /** Who of these is here, or was within a day: only when both of you show it. Also whether "Seen" may be shown. */
 export async function presenceOf(db, me, ids) {
   if (!ids.length) return { active: new Map(), seen: () => false };
-  const [conf, rows] = await Promise.all([
+  const [conf, rows, limit] = await Promise.all([
     db.select('app_wave_settings', 'select=account_id,show_active,read_status&account_id=in.(' + [me, ...ids].join(',') + ')').then((r) => new Map((r || []).map((c) => [Number(c.account_id), c]))),
     db.select('app_presence', 'select=account_id,seen_at&account_id=in.(' + ids.join(',') + ')&seen_at=gt.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString())),
+    limitedMe(db, me, ids),
   ]);
   const active = new Map();
-  if (conf.get(me)?.show_active !== false) for (const r of rows || []) if (conf.get(Number(r.account_id))?.show_active !== false) active.set(Number(r.account_id), { now: Date.now() - Date.parse(r.seen_at) < HERE, at: r.seen_at });
-  return { active, seen: (id) => conf.get(me)?.read_status !== false && conf.get(Number(id))?.read_status !== false };
+  if (conf.get(me)?.show_active !== false) for (const r of rows || []) if (conf.get(Number(r.account_id))?.show_active !== false && !limit.has(Number(r.account_id))) active.set(Number(r.account_id), { now: Date.now() - Date.parse(r.seen_at) < HERE, at: r.seen_at });
+  return { active, seen: (id) => !limit.has(Number(id)) && conf.get(me)?.read_status !== false && conf.get(Number(id))?.read_status !== false };
 }

@@ -107,11 +107,12 @@ export function EditingBar({ body, onCancel }: { body: string; onCancel: () => v
 export const canEdit = (m: Msg) => m.mine && m.id > 0 && Boolean(m.body) && !m.media && !m.story && !/\/wave\?id=\d+\s*$/.test(m.body) && Date.now() - Date.parse(m.at) < 60 * 60e3;
 
 /** What a long press offers, the same in a chat of two and in a group. */
-export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void; /** A sticker kept with yours. */ keep?: () => void }): MenuItem[] {
+export function messageItems(m: Msg, t: (k: any, v?: any) => string, on: { answer: () => void; edit: () => void; forward: () => void; hide: () => void; takeBack: () => void; copied: () => void; /** Words in another language. */ translate?: () => void; /** A sticker kept with yours. */ keep?: () => void }): MenuItem[] {
   return [
     { icon: 'arrow-undo-outline', label: t('reply'), onPress: on.answer },
     ...(canEdit(m) ? [{ icon: 'pencil-outline', label: t('editMessage'), onPress: on.edit }] : []),
     ...(m.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(m.body).catch(() => {}); on.copied(); } }] : []),
+    ...(m.body && on.translate ? [{ icon: 'language-outline', label: t('translateWord'), onPress: on.translate }] : []),
     ...(m.media?.kind === 'sticker' && m.media.path && on.keep ? [{ icon: 'happy-outline', label: t('addToStickers'), onPress: on.keep }] : []),
     ...(m.story ? [] : [{ icon: 'arrow-redo-outline', label: t('forwardWord'), onPress: on.forward }]),
     { icon: 'trash-outline', label: t('deleteForMe'), onPress: on.hide },
