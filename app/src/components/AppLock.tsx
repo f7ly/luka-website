@@ -12,6 +12,9 @@ let lockOn = false;
 const listeners = new Set<(on: boolean) => void>();
 AsyncStorage.getItem(KEY).then((v) => { lockOn = v === '1'; listeners.forEach((l) => l(lockOn)); }).catch(() => {});
 
+/** Whether the lock covers the app right now. */
+let covered = false;
+export const appLocked = () => covered;
 export const lockAvailable = () => canLock();
 export function useAppLockSetting(): [boolean, (on: boolean) => Promise<void>] {
   const [on, setOn] = useState(lockOn);
@@ -28,6 +31,7 @@ export function useAppLockSetting(): [boolean, (on: boolean) => Promise<void>] {
 export function AppLock() {
   const { t, colors } = useSettings();
   const [locked, setLocked] = useState(false);
+  useEffect(() => { covered = locked; }, [locked]);
   // When the app really went away (to the home screen or another app), and whether Face ID is being
   // asked right now. The Face ID sheet, Control Center and notifications only make the app inactive
   // for a moment: those never lock it again.

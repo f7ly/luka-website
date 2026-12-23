@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
+import { sayMessage } from './messageBanner';
 import { liveOn, onLive } from './live';
 import * as SecureStore from './secure';
 
@@ -77,7 +78,12 @@ export function checkAlerts(): Promise<number> {
       // Each kind follows its switch in Settings › Notifications (and Pause all); the ticket or chat
       // already open on screen gets no banner.
       const shows = await shownKinds();
-      const alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
+      let alerts = all.filter((a) => shows(alertKind(a)) && (a.ticket_id ? Number(a.ticket_id) !== openTicket : !a.link || a.link !== openLink));
+      // The app is on screen: a message is said by our own banner (the newest one; the rest are in Inbox).
+      if (AppState.currentState === 'active') {
+        const messages = alerts.filter((a) => alertKind(a) === 'messages' && !a.title.startsWith('🔥'));
+        if (messages.length && (await sayMessage(messages[messages.length - 1], token))) alerts = alerts.filter((a) => !messages.includes(a));
+      }
       if (!alerts.length) return 0;
       const { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') return 0;

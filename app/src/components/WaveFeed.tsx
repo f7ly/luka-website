@@ -26,7 +26,7 @@ import { onNow, WaveOverlays } from './WaveOverlays';
 import { WaveVoice } from './VoiceOver';
 import { dropWave } from '../lib/wavesDb';
 import { originalTrack } from '../lib/originals';
-import { Backdrop, FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
+import { FilterTint, fitFor, MovingPhoto, WholePhoto } from './WaveLook';
 import { Placed } from './StoryLayers';
 import { WavePoll } from './WavePoll';
 import { TaggedPill } from './TagPeople';
@@ -323,8 +323,6 @@ const WavePage = memo(function WavePage({ wave, width, height, active, near, bot
   const askComments = () => onComments(wave);
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
-      {/* What doesn't fill the screen gets a blurred copy behind it: no black edges. */}
-      {fit === 'contain' ? <Backdrop uri={wave.poster} /> : null}
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={active} paused={paused} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={area} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (

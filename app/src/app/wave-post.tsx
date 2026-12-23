@@ -28,7 +28,7 @@ import { MenuSheet, toast } from '../components/WaveSheets';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { MovingWords, OverlayText, showsAt } from '../components/WaveOverlays';
 import { TextTiming } from '../components/TextTiming';
-import { Backdrop, FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
+import { FILTERS, FilterTint, fitFor, MovingPhoto, type Edits } from '../components/WaveLook';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { WaveCrop } from '../components/WaveCrop';
 import { LocationPicker, Sheet, VisibilityChoices } from '../components/WaveSheets';
@@ -533,7 +533,6 @@ export default function WavePost() {
   const still = isPhoto ? photos[Math.min(slide, photos.length - 1)].uri : cover || (thumb?.uri ?? null);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      {fit === 'contain' && video ? <Backdrop uri={still} /> : null}
       {video
         ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
         : photos.length > 1 ? (

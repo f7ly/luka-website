@@ -54,3 +54,16 @@ run('pinned chats come first and a muted one stays quiet', async (s) => {
   await s.call('POST', '/api/app/s/messages/1', { token: b, body: { body: 'quiet' } }); assert.equal(s.db.rows('app_alerts').length, before);
   await s.call('DELETE', '/api/app/s/messages/2/mute', { token: a }); await s.call('POST', '/api/app/s/messages/1', { token: b, body: { body: 'loud' } }); assert.equal(s.db.rows('app_alerts').length, before + 1);
 });
+
+run('the banner’s glance: who wrote and a picture of what they sent, only to the one it was sent to', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { media: { kind: 'photo', path: FILE(1, 'jpg'), w: 800, h: 600 } } });
+  const see = async (token, q) => (await s.call('GET', '/api/app/s/glance?' + q, { token })).data;
+  const got = await see(b, 'chat=1');
+  assert.equal(got.person.id, 1); assert.match(got.thumb, /\/media\/dm\/1\//);
+  assert.equal((await see(c, 'chat=1')).thumb, '');
+  await s.call('POST', '/api/app/s/messages/2', { token: a, body: { body: 'hello' } });
+  assert.equal((await see(b, 'chat=1')).thumb, '', 'only the newest message');
+  const g = (await s.call('POST', '/api/app/s/groups', { token: a, body: { people: [2], name: 'x' } })).data.id;
+  assert.equal((await see(c, 'group=' + g)).person, null);
+});
