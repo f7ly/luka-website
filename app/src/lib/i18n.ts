@@ -1664,6 +1664,15 @@ const words = {
   postedFollowers: ['Wave posted! Followers can view. Share:', 'انتشرت موجتك! المتابعين يقدرون يشوفونها. شاركها:'],
   postedFriends: ['Wave posted! Friends can view. Share:', 'انتشرت موجتك! الأصدقاء يقدرون يشوفونها. شاركها:'],
   postedMe: ['Wave posted! Only you can view it.', 'انتشرت موجتك! ما يشوفها غيرك.'],
+  sentAStory: ['Sent you a story', 'أرسل لك ستوري'],
+  sentAPhoto: ['Sent a photo', 'أرسل صورة'],
+  sentAVoice: ['Sent a voice note', 'أرسل بصمة صوت'],
+  sentASong: ['Sent a song', 'أرسل أغنية'],
+  reactedMessage: ['Reacted {emoji} to your message', 'تفاعل {emoji} مع رسالتك'],
+  reactedStory: ['Reacted {emoji} to your story', 'تفاعل {emoji} مع ستوريك'],
+  repliedStory: ['Replied to your story: {text}', 'رد على ستوريك: {text}'],
+  answeredYou: ['Answered your question: {text}', 'جاوب سؤالك: {text}'],
+  addedToGroup: ['Added you to a group', 'أضافك لمجموعة'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

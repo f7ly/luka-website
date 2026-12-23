@@ -27,6 +27,7 @@ import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
+import { MessageBanner } from '../components/MessageBanner';
 import { ToastHost } from '../components/WaveSheets';
 import { primeFeed } from '../lib/waves';
 import { warmSearch } from '../lib/searchIndex';
@@ -193,6 +194,7 @@ export default function RootLayout() {
                     {opened ? <Shell /> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
                     <ShareSheetHost />
                     <ToastHost />
+                    <MessageBanner />
                     <DownloadsSync />
                     <SwitchOverlay />
                     <AppLock />

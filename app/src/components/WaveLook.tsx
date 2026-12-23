@@ -1,5 +1,5 @@
-// How a wave sits on the screen: any size is shown whole (nothing cut off) over a blurred copy of
-// itself, unless it is already about the screen's shape; plus the colour filters picked in the editor.
+// How a wave sits on the screen: any size is shown whole (nothing cut off) on plain black,
+// unless it is already about the screen's shape; plus the colour filters picked in the editor.
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ReactNode, useState } from 'react';
@@ -16,27 +16,15 @@ export function fitFor(width: number, height: number, screenW: number, screenH: 
   return Math.abs(ratio - screen) / screen < 0.12 ? 'cover' : 'contain';
 }
 
-/** A wave's photo: whole, in its own shape, over a soft copy of itself, so nothing around it is black.
+/** A wave's photo: whole, in its own shape, on plain black.
  *  One nearly as tall as the screen starts at the very top (what's left goes under the words). */
 export function WholePhoto({ uri, width, height, ratio }: { uri: string; width: number; height: number; /** Height over width, when known. */ ratio?: number }) {
   const [r, setR] = useState(ratio || 0);
   const tall = r > 0 && r * width >= height * 0.8;
   return (
-    <View style={{ width, height, overflow: 'hidden' }}>
-      <Backdrop uri={uri} light={tall} />
+    <View style={{ width, height, overflow: 'hidden', backgroundColor: '#000' }}>
       <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="contain" contentPosition={tall ? 'top' : 'center'} cachePolicy="memory-disk" recyclingKey={uri}
         onLoad={(e) => { const s = e.source; if (s?.width && s?.height) setR(s.height / s.width); }} />
-    </View>
-  );
-}
-
-/** The blurred picture behind one that does not fill the screen, like TikTok. */
-export function Backdrop({ uri, light }: { uri?: string | null; /** Barely darkened: it carries the picture on. */ light?: boolean }) {
-  if (!uri) return null;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" blurRadius={40} />
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: light ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.35)' }} />
     </View>
   );
 }

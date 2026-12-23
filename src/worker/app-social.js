@@ -6,6 +6,7 @@ import { cardsOf } from './faces.js';
 import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf } from './messages-more.js';
 import { switchOn } from './app-config.js';
 import { groupUnread, handleGroups } from './groups.js';
+import { handleGlance } from './glance.js';
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -242,6 +243,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     ctx.waitUntil(db.insert('app_action_marks', { who, kind, target: null }, { returning: false }).catch(() => {}));
     return true;
   };
+  const glance = await handleGlance({ path, method, url, db, me, reply, people, streaksOf });
+  if (glance) return glance;
   const group = await handleGroups({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, text, tellLive, alert, allowed, people, switchOn });
   if (group) return group;
   const more = await handleMessagesMore({ path, method, request, env, ctx, db, me, viewer, reply, fail, body, tellLive, alert, allowed });
