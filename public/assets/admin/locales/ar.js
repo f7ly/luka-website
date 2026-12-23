@@ -876,7 +876,7 @@ export default {
   'Choose files (as many as you like)': 'اختر الملفات (كم ما تبي)',
   'Or paste links, one on each line': 'أو الصق روابط، كل رابط في سطر',
   'Find their songs': 'اربطها بأغانيها',
-  'Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.': 'روابط Google Drive أو Dropbox أو OneDrive أو رابط الملف نفسه، ومفتوحة لأي أحد معه الرابط. كل ملف لين 48 ميجا. بس للأغاني اللي تملكها أو معك إذن فيها.',
+  'Sound files, or a video (its sound is what plays). Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.': 'ملفات صوت، أو فيديو (يشتغل صوته بس). روابط Google Drive أو Dropbox أو OneDrive أو رابط الملف نفسه، ومفتوحة لأي أحد معه الرابط. كل ملف لين 48 ميجا. بس للأغاني اللي تملكها أو معك إذن فيها.',
   'Not one of these': 'مو من هذي',
   'Found': 'لقيناها',
   'Check it': 'تأكد منها',

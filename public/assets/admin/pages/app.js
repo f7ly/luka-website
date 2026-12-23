@@ -266,11 +266,11 @@ let missingSongs = [];
 function importPanel() {
   return panel(t('Bring in your own files'), html`
     <div class="form-grid">
-      ${fileInput(t('Choose files (as many as you like)'), 'own_files', AUDIO_TYPES, { multiple: true })}
+      ${fileInput(t('Choose files (as many as you like)'), 'own_files', AUDIO_TYPES + ',video/mp4,video/quicktime,.mp4,.mov', { multiple: true })}
       ${textarea(t('Or paste links, one on each line'), 'own_links', '', { rows: 3, placeholder: 'https://drive.google.com/file/d/…', wide: true })}
     </div>
     ${formActions(button(t('Find their songs'), { action: 'own-find', kind: 'primary' }))}
-    <div id="ownFiles"></div>`, { note: t('Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.') });
+    <div id="ownFiles"></div>`, { note: t('Sound files, or a video (its sound is what plays). Google Drive, Dropbox, OneDrive or the file’s own link, open to anyone with it. 48 MB at most each. Only music you own or have permission for.') });
 }
 function paintBringing() {
   const box = document.getElementById('ownFiles');
