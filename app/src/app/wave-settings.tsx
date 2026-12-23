@@ -16,7 +16,7 @@ import { forgetTaste } from '../lib/waves';
 import { MenuSheet, toast } from '../components/WaveSheets';
 
 type S = { private: boolean; comments: string; mentions: string; messages: string; duets: string; story_replies?: string; downloads: boolean; show_liked: boolean; show_likes?: boolean; show_following: boolean; viewer_history: boolean; read_status: boolean; show_active?: boolean; safe_mode: boolean; two_step: boolean; filter_words: string[]; filter_spam: boolean; feed_words?: string[]; suggest_me?: boolean };
-type Page = 'private' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
+type Page = 'private' | 'restricted' | 'blocked' | 'close' | 'story' | 'story-hide' | 'comments' | 'keywords' | 'mentions' | 'messages' | 'reuse' | 'downloads' | 'liked' | 'faces' | 'following' | 'viewers'
   | 'manage' | 'deleted' | 'manage-visibility' | 'manage-comments' | 'manage-reuse'
   | 'content' | 'feed-words' | 'suggest'
   | 'account' | 'info' | 'security' | 'devices' | 'activity' | 'watch' | 'comment-history' | 'account-history' | 'language' | 'display';
@@ -51,7 +51,7 @@ export default function WaveSettings() {
 
   // What each page loads.
   const sources: Partial<Record<Page, string>> = {
-    blocked: '/api/app/s/blocks', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
+    blocked: '/api/app/s/blocks', restricted: '/api/app/w/restrict', close: '/api/app/w/close-friends', manage: '/api/app/w/manage',
     'manage-visibility': '/api/app/w/manage', 'manage-comments': '/api/app/w/manage', 'manage-reuse': '/api/app/w/manage',
     deleted: '/api/app/w/manage/deleted', watch: '/api/app/w/history/watch', 'comment-history': '/api/app/w/history/comments',
     'account-history': '/api/app/w/history/account', devices: '/api/app/w/history/account',
@@ -69,7 +69,7 @@ export default function WaveSettings() {
 
   const titles: Record<Page, string> = {
     story: t('storySettings'), 'story-hide': t('hideStoryFrom'),
-    private: t('privateAccount'), blocked: t('blockedAccounts'), close: tr('Close friends', 'الأصدقاء المقربين'), comments: t('commentsTitle'),
+    private: t('privateAccount'), blocked: t('blockedAccounts'), restricted: t('restrictedAccounts'), close: tr('Close friends', 'الأصدقاء المقربين'), comments: t('commentsTitle'),
     keywords: tr('Filter keywords', 'فلترة الكلمات'), mentions: t('mentionsTitle'), messages: t('directMessages'), reuse: t('reuseContent'),
     downloads: t('downloadsTitle'), liked: t('likedWavesTitle'), faces: t('likesShown'), following: tr('Following list', 'قائمة اللي تتابعهم'), viewers: tr('Viewers', 'المشاهدين'),
     manage: t('managePosts'), deleted: tr('Recently deleted', 'المحذوفة مؤخرًا'), 'manage-visibility': tr('Manage post visibility', 'مين يشوف منشوراتك'),
@@ -168,7 +168,7 @@ export default function WaveSettings() {
           {radios('messages', t('whoCanMessage'), messageWho)}
           {group(tr('Message preferences', 'تفضيلات الرسائل'), <>{toggleRow(tr('Activity status', 'حالة النشاط'), tr('People you write to can see when you’re active, and you can see them. Only when both of you have it on.', 'اللي تراسلهم يشوفون متى تكون نشط وأنت تشوفهم، بس إذا الاثنين مفعّلينها.'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
           {group(tr('Safety tools', 'أدوات الأمان'), toggleRow(tr('Safe mode', 'الوضع الآمن'), tr('Links from people you don\'t follow stay covered until you tap them.', 'الروابط من ناس ما تتابعهم تبقى مخفية لين تضغط عليها.'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
-          {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}</>)}
+          {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off-outline' as any, t('restrictedAccounts'), () => open('restricted'))}</>)}
         </>;
         case 'comments': return <>
           {radios('comments', tr('Allow comments from', 'مين يقدر يعلّق'), commentWho)}
@@ -207,6 +207,13 @@ export default function WaveSettings() {
           return group('', data.people.map((p: Person) => personRow(p, (
             <Press onPress={() => { api(`/api/app/s/messages/${p.id}/block`, { method: 'DELETE', token: account.token }).catch(() => {}); setData({ people: data.people.filter((x: Person) => x.id !== p.id) }); }}
               style={{ paddingHorizontal: 14, height: 34, borderRadius: 6, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13}>{t('unblock')}</T></Press>
+          ))));
+        case 'restricted':
+          if (!data) return spinner;
+          if (!data.people?.length) return empty(t('noRestricted'));
+          return group('', data.people.map((p: Person) => personRow(p, (
+            <Press onPress={() => { api(`/api/app/w/restrict/${p.id}`, { method: 'DELETE', token: account.token }).catch(() => {}); setData({ people: data.people.filter((x: Person) => x.id !== p.id) }); }}
+              style={{ paddingHorizontal: 14, height: 34, borderRadius: 6, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13}>{t('unrestrictWord')}</T></Press>
           ))));
         case 'close': {
           if (!data) return spinner;
@@ -395,7 +402,7 @@ export default function WaveSettings() {
           {row('people-circle', t('suggestMe'), () => open('suggest'), s.suggest_me !== false ? t('on') : t('off'))}
           {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
           {row('aperture', t('storySettings'), () => open('story'))}
-          {row('ban', t('blockedAccounts'), () => open('blocked'))}
+          {row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off-outline' as any, t('restrictedAccounts'), () => open('restricted'))}
         </>)}
         {group(t('interactions'), <>
           {row('chatbubble-ellipses', t('commentsTitle'), () => open('comments'), label('comments', commentWho))}

@@ -27,6 +27,8 @@ import { switchOn } from './app-config.js';
 import { tellLive } from './live-notes.js';
 import { handleNotes } from './wave-notes.js';
 import { handleAppeals } from './wave-appeals.js';
+import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
+import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
@@ -481,6 +483,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   // ---------- Watching (open to everyone) ----------
 
+  { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
   { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }); if (answer) return answer; }
   { const answer = await handleNotes({ path, method, request, env, db, me, reply, fail, text, body, faces, blockedWith, settingsOf, myFollows, allowed }); if (answer) return answer; }
   { const answer = await handleReposts({ path, method, request, db, me, reply, fail, body, faces, blockedWith, settingsOf, myFollows, canSee, allowed }); if (answer) return answer; }
@@ -888,9 +891,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       db.select('app_wave_comments', 'select=id,account_id,body,parent_id,likes,dislikes,created_at,pinned_at,media_kind,media_path,media_w,media_h,media_seconds&wave_id=eq.' + id + '&order=created_at.desc&limit=500').then((r) => r || []).catch(() => []),
       db.select('app_waves', 'select=account_id,artist_id&id=eq.' + id + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
     ]);
-    const rows = all.filter((c) => !blocked.has(Number(c.account_id)));
-    const ids = nums(rows, 'id');
     const owner = Number(wave?.account_id) || 0;
+    // Someone the wave's maker limited: seen by the two of them only.
+    const limited = owner && all.length ? await restrictedBy(db, owner) : new Set();
+    const rows = all.filter((c) => { const by = Number(c.account_id); return !blocked.has(by) && (!limited.has(by) || by === me || owner === me); });
+    const ids = nums(rows, 'id');
     const [ppl, mineLikes, ownerLikes, mineDislikes, maker, reports] = await Promise.all([
       faces(nums(rows, 'account_id')),
       me && ids.length ? db.select('app_wave_comment_likes', 'select=comment_id&account_id=eq.' + me + '&comment_id=in.(' + ids.join(',') + ')').then((r) => r || []).catch(() => []) : [],
@@ -1692,7 +1697,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const said = message || (media?.media_kind === 'voice' ? '🎤' : media?.media_kind === 'sticker' ? '😀' : '📷');
     const row = Array.isArray(rows) ? rows[0] : rows;
     const spot = '/wave?id=' + id + (row?.id ? '&comment=' + Number(row.id) : '');
-    const alertTo = async (to, title) => { if (to && to !== me && !(await blockedWith()).has(to)) await db.insert('app_alerts', { title, body: (who + ': ' + said).slice(0, 140), listener_id: to, link: spot }, { returning: false }).catch(() => {}); };
+    const alertTo = async (to, title) => { if (to && to !== me && !(await blockedWith()).has(to) && !(await isRestricted(db, to, me))) await db.insert('app_alerts', { title, body: (who + ': ' + said).slice(0, 140), listener_id: to, link: spot }, { returning: false }).catch(() => {}); };
     ctx.waitUntil(alertTo(Number(w.account_id), 'New comment on your wave'));
     ctx.waitUntil(mentionAlert(message, 'mentioned you in a comment', spot));
     if (parentId) {

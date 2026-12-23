@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { isRestricted } from './restricts.js';
 import { blockersOf, nobody } from './blocks.js';
 import { handleChatShared, stickerIn } from './chat-shared.js';
 import { TRACK_COLUMNS, studioArtistOf } from './app-extras.js';
@@ -375,10 +376,12 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const theirs = confs.find((c) => Number(c.account_id) === other) || {};
     const readStatus = mark.read_status !== false && theirs.read_status !== false;
     const nowRead = rows.some((m) => Number(m.from_id) === other && !m.read_at);
+    // Someone you limited isn't told you read it; someone who limited you doesn't show it either.
+    const limited = (await Promise.all([isRestricted(db, me, other), isRestricted(db, other, me)]));
     if (nowRead) {
       await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
       // Their open chat shows "Seen" at once (when both have read status on).
-      if (readStatus) tellLive(env, ctx, other, { t: 'seen', by: me });
+      if (readStatus && !limited[0]) tellLive(env, ctx, other, { t: 'seen', by: me });
       tellLive(env, ctx, me, { t: 'read', with: other });
     }
     const lastMine = rows.find((m) => Number(m.from_id) === me);
@@ -400,7 +403,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
         prompt: q?.type === 'question' ? q.prompt || '' : '',
       };
     };
-    return reply({ streak: runs.get(other) || null, active: rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, media: mediaOut(m.media, origin), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
+    return reply({ streak: runs.get(other) || null, active: rows.some((m) => Number(m.from_id) === other) ? here.active.get(other) || null : null, seenAt: readStatus && !limited[1] && lastMine && lastMine.read_at && rows[0] === lastMine ? lastMine.read_at : null, safeMode: mark.safe_mode !== false, trusted: Boolean(iFollow), blocked: blocks.some((b) => Number(b.blocker_id) === me), blockedBy: blocks.some((b) => Number(b.blocker_id) === other), person: who.get(other) || null, messages: rows.reverse().map((m) => ({ id: Number(m.id), mine: Number(m.from_id) === me, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, ...(m.edited_at ? { edited: true } : {}), story: storyOf(m), at: m.created_at, media: mediaOut(m.media, origin), replyTo: answered(m), reactions: reacts.get(Number(m.id)) || [] })), pinned: Boolean(marked?.pinned_at), muted: Boolean(marked?.muted) });
   }
   if (chatX && method === 'POST') {
     const other = Number(chatX[1]);
@@ -430,7 +433,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (replyTo && !((await db.select('app_messages', 'select=id&id=eq.' + replyTo + '&gone_at=is.null&or=(and(from_id.eq.' + me + ',to_id.eq.' + other + '),and(from_id.eq.' + other + ',to_id.eq.' + me + '))&limit=1').catch(() => [])) || []).length) replyTo = null;
     const [saved, quiet] = await Promise.all([
       db.insert('app_messages', { from_id: me, to_id: other, body: message, track_id: track, ...(media ? { media } : {}), ...(replyTo ? { reply_to: replyTo } : {}) }),
-      db.select('app_message_marks', 'select=muted&listener_id=eq.' + other + '&other_id=eq.' + me + '&limit=1').then((r) => Boolean((r || [])[0]?.muted)).catch(() => false),
+      Promise.all([db.select('app_message_marks', 'select=muted&listener_id=eq.' + other + '&other_id=eq.' + me + '&limit=1').then((r) => Boolean((r || [])[0]?.muted)).catch(() => false), isRestricted(db, other, me)]).then((r) => r.some(Boolean)),
     ]);
     // Both people's phones: the chat and the inbox update at once.
     tellLive(env, ctx, other, { t: 'message', from: me });

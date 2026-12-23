@@ -1,0 +1,21 @@
+// Limiting someone without blocking them, and without them being told: what they write under your waves is seen only by
+// the two of you, their messages come in silently, and they don't see that you're here or that you read them.
+export const restrictedBy = async (db, owner) => new Set(((await db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&limit=1000').catch(() => [])) || []).map((r) => Number(r.other_id)));
+export const isRestricted = async (db, owner, other) => ((await db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&other_id=eq.' + Number(other) + '&limit=1').catch(() => [])) || []).length > 0;
+/** Which of these limited me. */
+export const limitedMe = async (db, me, ids) => new Set(ids.length ? ((await db.select('app_restricts', 'select=account_id&other_id=eq.' + Number(me) + '&account_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.account_id)) : []);
+
+export async function handleRestricts({ path, method, db, me, reply, fail, faces }) {
+  if (path === '/api/app/w/restrict' && method === 'GET') {
+    const ids = [...await restrictedBy(db, me)]; const face = await faces(ids);
+    return reply({ people: ids.map(face).filter(Boolean) });
+  }
+  const x = path.match(/^\/api\/app\/w\/restrict\/(\d+)$/); if (!x) return null;
+  const other = Number(x[1]);
+  if (method === 'GET') return reply({ on: await isRestricted(db, me, other) });
+  if (other === me) return fail('Pick someone else.');
+  if (method === 'PUT') await db.upsert('app_restricts', [{ account_id: me, other_id: other }], { onConflict: 'account_id,other_id', ignoreDuplicates: true, returning: false });
+  else if (method === 'DELETE') await db.remove('app_restricts', 'account_id=eq.' + me + '&other_id=eq.' + other, { returning: false });
+  else return fail('Not found.', 404);
+  return reply({ on: method === 'PUT' });
+}

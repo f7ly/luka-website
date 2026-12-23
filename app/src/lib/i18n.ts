@@ -1953,6 +1953,17 @@ const words = {
   appealNoWord: ['It stays down', 'بتبقى مسحوبة'],
   sys_appealNo: ['Your appeal was looked at', 'راجعنا اعتراضك'],
   sysSaid_appealNo: ['The wave doesn’t follow the community rules, so it stays down.', 'الموجة تخالف قوانين المجتمع، فبتبقى مسحوبة.'],
+  seeTranslation: ['See translation', 'شوف الترجمة'],
+  hideTranslation: ['Hide translation', 'اخفِ الترجمة'],
+  translating: ['Translating...', 'يترجم...'],
+  translateWord: ['Translate', 'ترجم'],
+  restrictWord: ['Restrict', 'تقييد'],
+  unrestrictWord: ['Unrestrict', 'فك التقييد'],
+  restrictedAccounts: ['Restricted accounts', 'الحسابات المقيدة'],
+  noRestricted: ['You haven’t restricted anyone.', 'ما قيدت أحد.'],
+  restrictedNow: ['Restricted', 'تم التقييد'],
+  restrictOff: ['Restriction removed', 'انفك التقييد'],
+  restrictHint: ['Restrict {name}? Only the two of you see their comments on your waves, their messages come in silently, and they won’t see when you’re active or have read them. They aren’t told.', 'تقيّد {name}؟ تعليقاته على موجاتك ما يشوفها إلا أنت وهو، ورسايله توصلك بدون تنبيه، وما يعرف متى أنت متصل أو قريت. وما نبلّغه.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

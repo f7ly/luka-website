@@ -154,11 +154,18 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     if (!a?.id || !account.token) { router.push('/account'); return; }
     setMenu({ title: t('reportAccount'), items: reportReasons(t as any, (reason) => { api(`/api/app/s/messages/${a.id}/report`, { method: 'POST', body: { reasons: [reason] }, token: account.token }).then(() => toast(t('reportSent'))).catch(() => {}); }) });
   };
+  const [limited, setLimited] = useState(false); const theirId = data?.mine ? 0 : a?.id || 0;
+  useEffect(() => { if (!theirId || !account.token) return; const w = setTimeout(() => { api<{ on: boolean }>('/api/app/w/restrict/' + theirId, { token: account.token }).then((r) => setLimited(r.on)).catch(() => {}); }, 900); return () => clearTimeout(w); }, [theirId, account.token]);
+  const limit = () => {
+    const go = (on: boolean) => { setLimited(on); api('/api/app/w/restrict/' + theirId, { method: on ? 'PUT' : 'DELETE', token: account.token }).then(() => toast(t(on ? 'restrictedNow' : 'restrictOff'))).catch((e: any) => { setLimited(!on); toast(e?.message || t('somethingWrong')); }); };
+    if (limited) go(false); else setTimeout(() => setMenu({ title: t('restrictHint', { name: a?.name || '' }), items: [{ icon: 'eye-off-outline', label: t('restrictWord'), onPress: () => go(true) }] }), 320);
+  };
   const moreMenu = () => setMenu({ title: a?.name, items: [
     { icon: 'share-outline', label: t('share'), onPress: share },
     { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch(() => {}); } }] : []),
     { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
+    ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
     { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), danger: !data?.youBlocked, onPress: () => block(!data?.youBlocked) },
   ] });
   const stat = (n: number, label: string, onPress?: () => void) => (
