@@ -1851,6 +1851,15 @@ const words = {
   profileWord: ['Profile', 'الملف'],
   sharedHere: ['Photos, songs and links', 'الصور والأغاني والروابط'],
   olderMessages: ['Older messages', 'رسائل أقدم'],
+  waveWords: ['Spoken words', 'الكلام المكتوب'],
+  wordsOn: ['Show words', 'اظهر الكلام'],
+  wordsOff: ['Hide words', 'اخفِ الكلام'],
+  wordsForAll: ['Show it to everyone', 'اظهره للكل'],
+  wordsForAllHint: ['What you say is written on the video. Anyone can hide it for themselves.', 'كلامك ينكتب على المقطع، وكل واحد يقدر يخفيه عنده.'],
+  noWaveWords: ['Nothing is written for this wave. When you talk in a new wave, your words are written here by themselves.', 'ما فيه كلام مكتوب لهالموجة. إذا تكلمت في موجة جديدة، ينكتب كلامك هنا لحاله.'],
+  storyWithout: ['Your story goes up without: {what}', 'القصة بتنزل بدون: {what}'],
+  postStoryAnyway: ['Post to your story', 'نزّلها في قصتك'],
+  onItsWayStory: ['Going up on your story', 'تنزل الحين في قصتك'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

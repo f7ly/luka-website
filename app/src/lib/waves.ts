@@ -14,6 +14,7 @@ export type Wave = {
   views: number; likes: number; comments: number; saves: number; shares: number;
   allowComments: boolean; at: string; author: WaveAuthor; liked: boolean; saved: boolean; mine: boolean; /** Yours only: being checked before it goes out, or taken down for breaking the rules. */ state?: 'checking' | 'blocked' | 'review';
   visibility?: 'everyone' | 'followers' | 'friends' | 'me'; tags?: string[]; allowDownload?: boolean; reposted?: boolean;
+  /** What's said in it, by the second; shown to everyone when its maker turned it on. */ words?: Said[]; wordsShow?: boolean;
   title?: string; location?: string; ai?: boolean; photos?: string[]; allowReuse?: boolean; pinned?: boolean;
   edits?: Edits;
   overlays?: Overlay[];
@@ -194,7 +195,13 @@ export async function primeFeed(token: string | null) {
 
 // How the feed is watched, chosen in the share sheet like TikTok: playback speed, and Clear display
 // (just the wave, no buttons or text, until you turn it back).
-type Viewing = { speed: number; clear: boolean; /** Moves on to the next wave when one ends. */ auto: boolean };
+type Viewing = { speed: number; clear: boolean; /** Moves on to the next wave when one ends. */ auto: boolean; /** The words said: as each wave's maker chose, or always / never. */ words?: boolean };
+export type Said = { f: number; t: number; w: string };
+const WORDS = 'luka.waveWords';
+require('./storage').default.getItem(WORDS).then((v: string | null) => { if (v) setViewing({ words: v === '1' }); }).catch(() => {});
+/** Kept on the phone: turned on once, it's on for every wave that has words. */
+export const setWords = (on: boolean) => { setViewing({ words: on }); require('./storage').default.setItem(WORDS, on ? '1' : '0').catch(() => {}); };
+export const showsWords = (w: { words?: Said[]; wordsShow?: boolean }, v: { words?: boolean }) => Boolean(w.words?.length) && (v.words ?? Boolean(w.wordsShow));
 let viewing: Viewing = { speed: 1, clear: false, auto: false };
 const viewWatchers = new Set<() => void>();
 export const setViewing = (patch: Partial<Viewing>) => { viewing = { ...viewing, ...patch }; viewWatchers.forEach((f) => f()); };

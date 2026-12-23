@@ -23,7 +23,7 @@ import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, t
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { onLive } from '../../lib/live';
 import { goWaves, onWavesTap, setWavesTab, useWavesPlace } from '../../lib/wavesNav';
-import { useStories } from '../../lib/stories';
+import { useStories, wakeStories } from '../../lib/stories';
 import { StoryTray } from '../../components/StoryTray';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
@@ -84,7 +84,7 @@ export default function WavesTab() {
   const [focused, setFocused] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
   const [unsaved, setUnsaved] = useState<Draft | null>(null);
-  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); }, [account.token]);
+  useEffect(() => { if (askedUnsaved || !account.token) return; askedUnsaved = true; takeUnsaved().then(setUnsaved); wakeStories(account.token); }, [account.token]);
   const away = useOffline();
   useEffect(() => { loadOffline(account.token).catch(() => {}); }, [account.token]);
   const busy = useRef(false);

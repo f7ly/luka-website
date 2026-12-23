@@ -5,7 +5,7 @@
 import { Linking, Platform, Share } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { API_BASE, api } from './api';
-import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
+import { here, noteUnsaved, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
@@ -44,7 +44,7 @@ export async function putInPieces(uri: string, slots: { url: string }[], onPart:
       try {
         piece.create({ overwrite: true });
         await piece.write(bytes);
-        await put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as File, (p) => onPart((i + p) / slots.length));
+        await steady(() => put(slots[i].url, { uri: piece.uri, type: 'application/octet-stream' } as File, (p) => onPart((i + p) / slots.length)));
       } finally { try { piece.delete(); } catch { /* gone */ } }
     }
   } finally { try { handle.close(); } catch { /* closed */ } }
@@ -74,6 +74,11 @@ export async function put(url: string, file: File, onPart: (part: number) => voi
     });
   }
   onPart(1);
+}
+
+/** The network can drop for a moment: three tries before it counts as failed. */
+export async function steady<R>(go: () => Promise<R>): Promise<R> {
+  for (let n = 0; ; n++) { try { return await go(); } catch (e: any) { if (n >= 2 || (e?.status >= 400 && e.status < 500)) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (n + 1))); } }
 }
 
 /** How big each file is, so the percentage follows the bytes (a video outweighs its cover). */
@@ -120,6 +125,8 @@ export async function gateOf(id: number, token: string | null) {
 async function run(input: Input) {
   const id = input.draft.id;
   set({ id, cover: input.cover, progress: 0.02, state: 'up' });
+  // If the app is closed before it's up, it's offered again the next time (the post screen clears its own note as it closes).
+  setTimeout(() => { if (job?.id === id && job.state === 'up') noteUnsaved(input.draft); }, 1500);
   try {
     input.main = await ownCopy(input.main, id + '-0');
     input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
@@ -144,7 +151,7 @@ async function run(input: Input) {
       while (next < files.length) {
         const i = next++;
         if (parts && i === 0) await putInPieces(files[i].file.uri!, slots.parts!, (part) => { done[i] = part; tell(); });
-        else await put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); });
+        else await steady(() => put(files[i].slot.url, files[i].file, (part) => { done[i] = part; tell(); }));
       }
     };
     await Promise.all([worker(), worker(), worker()]);
@@ -161,6 +168,7 @@ async function run(input: Input) {
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } });
     removeDraft(id).catch(() => {});
+    noteUnsaved(null);
     last = null;
     cleanCopies();
     // Up: it plays for you straight away. It's checked behind the scenes (its pictures and words, then its
@@ -186,6 +194,7 @@ async function run(input: Input) {
     require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.
     saveDraft(input.draft).catch(() => {});
+    noteUnsaved(null);
     set({ id, cover: input.cover, progress: job?.progress || 0, state: 'failed', error: problem?.message });
   }
 }

@@ -235,7 +235,7 @@ export default function WaveSearch() {
               <Press onPress={() => router.push({ pathname: '/wave-tag', params: { tag: g.tag } })} style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
                 <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={16}>#</T></View>
                 <View style={{ flex: 1 }}><T weight="bold" size={15}>{g.tag}</T><T muted size={12}>{t('trending')}</T></View>
-                <T muted size={12}>{short(g.count)} ›</T>
+                <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 2 }}><T muted size={12}>{short(g.count)}</T><Icon name="chevron-forward" size={13} color={colors.muted} flip /></View>
               </Press>
               <RowScroll contentContainerStyle={{ paddingHorizontal: 16, gap: 4, flexDirection: dir }}>
                 {g.waves.map((w) => (

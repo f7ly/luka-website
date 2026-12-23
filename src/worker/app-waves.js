@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
 import { judge, logLook, noteStrike, restingUntil, storyLooked } from './judge.js';
@@ -54,7 +55,7 @@ async function body(request) { try { return await request.json(); } catch { retu
 const nums = (list, key) => [...new Set((list || []).map((r) => Number(r[key])).filter(Boolean))];
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
-const WAVE_COLUMNS = 'id,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,created_at';
+const WAVE_COLUMNS = 'id,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
 
@@ -303,6 +304,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       allowComments: w.allow_comments !== false,
       visibility: w.visibility || 'everyone',
       tags: w.tags || [],
+      ...(w.words?.length ? { words: w.words, wordsShow: Boolean(w.words_show) } : {}),
       title: w.title || '', location: w.location || '', ai: Boolean(w.ai), allowReuse: w.allow_reuse !== false, pinned: Boolean(w.pinned_at),
       photos: w.kind === 'photo' ? [publicFile(w.video_path), ...(w.media || []).map(publicFile)] : [],
       overlays: Array.isArray(w.overlays) ? w.overlays : [],
@@ -2208,6 +2210,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       for (const to of (patch.people || []).filter((x) => !had.has(x))) ctx.waitUntil(tellTagged(to, id));
     }
     if (data.poll === null) patch.poll = null;
+    // What's said in it: shown to everyone or not, and its lines put right by its maker.
+    if (data.wordsShow !== undefined) patch.words_show = Boolean(data.wordsShow);
+    if (Array.isArray(data.words)) {
+      patch.words = cleanLines(data.words);
+      const seen = patch.words.length ? await judge(env, [], patch.words.map((l) => l.w).join(' ')) : null;
+      if (seen?.hits.length) return fail('Some words here break the community rules.', 400);
+    }
     // Only between shown and hidden: one held for review, still processing or scheduled stays as it is.
     if (data.hidden !== undefined && ['live', 'hidden'].includes(w.status)) patch.status = data.hidden ? 'hidden' : 'live';
     // Pinned to the top of your profile, like TikTok: up to three.

@@ -146,6 +146,7 @@ function Shell() {
         <Stack.Screen name="edit-track" options={{ presentation: 'modal' }} />
         <Stack.Screen name="messages" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="chat" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="wave-words" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="chat-info" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="new-message" options={{ presentation: 'modal' }} />
         <Stack.Screen name="wave" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />

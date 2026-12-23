@@ -1,6 +1,7 @@
 // Content ID, like TikTok's: finds the song in a video's own sound. The listening runs on GitHub
 // (scripts/content-id.py); this gives it what to listen to and keeps what it heard.
 
+import { hearWords } from './wave-words.js';
 import { systemNote } from './system-notes.js';
 import { judge, logLook } from './judge.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -36,8 +37,8 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     const file = (p) => url.origin + '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
     const videos = []; const again = [];
     for (const [kind, k] of Object.entries(KINDS)) {
-      const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout,track_id,video_muted' : ',track_id,sound_wave_id') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=30').catch(() => [])) || [];
-      for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(kind === 'story' && (r.track_id || r.video_muted) ? { look: true } : {}), ...(kind === 'wave' && !r.track_id && !r.sound_wave_id ? await placeFor(env, r[k.col]) : {}), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
+      const rows = (await db.select(k.table, 'select=id,' + k.col + (kind === 'story' ? ',layout,track_id,video_muted' : ',track_id,sound_wave_id,video_volume,words') + '&kind=eq.video&content_checked_at=is.null&big_parts=is.null' + k.live + '&order=id.desc&limit=30').catch(() => [])) || [];
+      for (const r of rows) if (r[k.col]) videos.push({ kind, id: Number(r.id), url: file(r[k.col]), ...(kind === 'wave' && !r.words && Number(r.video_volume ?? 1) > 0.05 ? { talk: true } : {}), ...(kind === 'story' && (r.track_id || r.video_muted) ? { look: true } : {}), ...(kind === 'wave' && !r.track_id && !r.sound_wave_id ? await placeFor(env, r[k.col]) : {}), ...(r.layout?.trim ? { from: Number(r.layout.trim.from) || 0, to: Number(r.layout.trim.to) || 0 } : {}) });
       // Nothing was found before, and there are new songs since: looked up again from the print kept.
       if (songs.newest) {
         const old = (await db.select(k.table, 'select=id,sound_print&kind=eq.video&matched_track_id=is.null&matched_wave_id=is.null&sound_print=not.is.null&content_checked_at=lt.' + encodeURIComponent(songs.newest) + k.live + '&order=id.desc&limit=100').catch(() => [])) || [];
@@ -62,6 +63,7 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
     if (items.length) await db.upsert('app_track_prints', items.map((x) => ({ track_id: Number(x.id), print: x.print, seconds: Number(x.seconds) || 0, made_at: new Date().toISOString() })), { onConflict: 'track_id', returning: false });
     return reply({ ok: true, saved: items.length });
   }
+  if (path === '/api/app/contentid/words' && method === 'POST') return hearWords({ id: Number(url.searchParams.get('id')) || 0, request, env, db, reply, fail: (m, s) => reply({ error: m }, s) });
   if (path === '/api/app/contentid/results' && method === 'POST') {
     const items = ((await body(request)).items || []).slice(0, 300);
     let linked = 0;
@@ -88,9 +90,10 @@ export async function contentIdApi(path, method, request, url, { db, env, body, 
       if (fresh) Object.assign(change, { matched_track_id: wanted, match_offset: Number(it.offset) || 0, match_score: Number(it.score) || 0 });
       // Pictures from inside the video, against the rules.
       const frames = it.kind ? (Array.isArray(it.frames) ? it.frames : []).filter((f) => typeof f === 'string' && f.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(f)).slice(0, 12) : [];
-      if (frames.length && [null, undefined, 'cover'].includes(row.check_rules)) {
+      if (frames.length && (!row.check_rules || row.check_rules === 'cover' || row.check_rules.startsWith('maybe:'))) {
         const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption);
         if (seen.done) change.check_rules = verdict(seen, 'ok');
+        if (change.check_rules === 'ok') change.check_rules = String((await db.select('app_waves', 'select=check_rules&id=eq.' + id + '&limit=1').catch(() => []))?.[0]?.check_rules || '').startsWith('maybe:') ? undefined : 'ok';
         await logLook(db, { kind: 'wave', ref: id, account: row.account_id, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'down' : seen.maybe.length ? 'held' : 'ok' });
       } else if (frames.length && it.kind === 'story') {
         const seen = await judge(env, frames.map((f) => 'data:image/jpeg;base64,' + f), row.caption);

@@ -159,6 +159,16 @@ def pictures(path, work):
     return out
 
 
+def voice(video, work):
+    """The voice as a small file (speech needs no more), sent to be written down."""
+    out = os.path.join(work, 'voice.mp3')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video['kept'], '-vn', '-t', '600', '-ac', '1', '-ar', '16000', '-b:a', '32k', out], check=True, timeout=300)
+    with open(out, 'rb') as f:
+        req = urllib.request.Request(API + '/contentid/words?id=' + str(video['id']), data=f.read(), headers={'Authorization': 'Bearer ' + token(), 'content-type': 'audio/mpeg', 'user-agent': 'curl/8.5.0'})
+    said = json.load(urllib.request.urlopen(req, timeout=120))
+    print('  words:', said.get('lines'), 'lines', '(no answer)' if said.get('failed') else '')
+
+
 def own_sound(video, work):
     """The video's sound as a file by itself: its original sound."""
     out = os.path.join(work, 'own.m4a')
@@ -352,6 +362,12 @@ def main():
                     found['how'] = how
             else:
                 best = shelf.find(q, skip=skip)
+            # Someone talking (not one of the app's songs): what they say is written down.
+            if video.get('talk') and video.get('kept') and not (best and best[0] < ORIGINALS):
+                try:
+                    voice(video, work_dir.name)
+                except Exception as e:
+                    print('  its words were not written:', e)
             if best and best[0] >= ORIGINALS:
                 found.update(waveId=best[0] - ORIGINALS, sound='original')
             elif best:
