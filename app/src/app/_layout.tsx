@@ -1,6 +1,6 @@
 import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
-import { markLaunched } from '../lib/metrics';
+import { markLaunched, openingOver } from '../lib/metrics';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts as useCairo } from '@expo-google-fonts/cairo';
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts as useGrotesk } from '@expo-google-fonts/space-grotesk';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router';
@@ -197,7 +197,7 @@ export default function RootLayout() {
                     <SwitchOverlay />
                     <AppLock />
                     <WhatsNew />
-                    <Intro onLeave={() => openOnNewest(() => setOpened(true))} />
+                    <Intro onLeave={() => { openingOver(); openOnNewest(() => setOpened(true)); }} />
                   </TrackMenuProvider>
                 </JamProvider>
               </PlayerProvider>

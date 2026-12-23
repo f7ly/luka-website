@@ -25,10 +25,13 @@ export function timeRequest(method: string, path: string, ms: number, failed: bo
 }
 
 /** The first screen with content is on show: how long since the app's code started. */
+/** The opening (LuKa's disc and name) is over: what's measured is only the wait after it. */
+let openedAt = started;
+export function openingOver() { openedAt = Date.now(); }
 export function markLaunched() {
   if (launched || Platform.OS === 'web') return;
   launched = true;
-  add('launch', 'first screen', Date.now() - started, false, 2000);
+  add('launch', 'first screen', Date.now() - openedAt, false, 700);
   add('session', 'open', 0);
 }
 

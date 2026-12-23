@@ -40,3 +40,14 @@ run('groups: only its owner takes people out; leaving hands it over; new people 
   await s.call('DELETE', `${G}/${id}/people/3`, { token: a }); assert.equal((await s.call('GET', `${G}/${id}`, { token: c })).status, 404);
   await s.call('POST', `${G}/${id}/leave`, { token: a }); assert.equal((await s.call('GET', `${G}/${id}`, { token: b })).data.group.mine, true);
 });
+run('groups: reactions, one each; a message taken back leaves no words behind', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); await s.person(3); const d = await s.person(4);
+  const { id } = (await s.call('POST', G, { token: a, body: { people: [2, 3] } })).data;
+  const m = (await s.call('POST', `${G}/${id}`, { token: a, body: { body: 'secret' } })).data.id;
+  const react = (t, emoji) => s.call('POST', `${G}/${id}/react/${m}`, { token: t, body: { emoji } });
+  assert.equal((await react(d, '🔥')).status, 404); assert.equal((await react(b, 'no')).status, 400);
+  await react(b, '🔥'); await react(b, '❤️');
+  assert.deepEqual((await s.call('GET', `${G}/${id}`, { token: a })).data.messages.at(-1).reactions, [{ emoji: '❤️', mine: false }]);
+  await s.call('DELETE', `${G}/${id}/message/${m}`, { token: a }); assert.equal(s.db.rows('app_group_messages').find((x) => x.id === m).body, '');
+  assert.equal((await react(b, '🔥')).status, 404);
+});
