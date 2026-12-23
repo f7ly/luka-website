@@ -1,0 +1,33 @@
+# Songs artists send from LuKa Studio on their phones: made into an m4a that plays anywhere.
+# Started by the server the moment one has arrived (and again every hour if one is still waiting).
+name: Song file
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: song-file
+  cancel-in-progress: false
+
+jobs:
+  song:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      # The artist is watching the bar: ffmpeg is kept between runs (the same copy Content ID uses).
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: tools
+          key: content-id-tools-v1
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - run: echo "$PWD/tools/bin" >> "$GITHUB_PATH"
+      - run: python3 scripts/song-file.py

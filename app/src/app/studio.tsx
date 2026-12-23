@@ -5,7 +5,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, GlassText, Icon, Press, T, VerifiedBadge } from '../components/ui';
@@ -15,6 +15,8 @@ import { useSettings } from '../lib/settings';
 import { cleanUsername } from '../lib/usernameCheck';
 import { StudioTools } from '../components/StudioTools';
 import { TopListeners } from '../components/TopListeners';
+import { SongProgress } from '../components/SongProgress';
+import { onSongReady, useSongJobs, wakeSongs } from '../lib/songUpload';
 import { PostCard, type Post } from '../components/Social';
 
 type Studio = {
@@ -24,7 +26,7 @@ type Studio = {
 };
 export type StudioTrack = {
   id: number; title: string; release: boolean; published: boolean; artwork: string; ratio: number; released: string;
-  hasFile: boolean; fromYoutube: boolean; listens: number; listens28: number; likes: number;
+  hasFile: boolean; fromYoutube: boolean; fileState?: string; fileNote?: string; listens: number; listens28: number; likes: number;
   reactions?: Record<string, number>; canvas?: string;
 };
 type Tab = 'dashboard' | 'content' | 'analytics' | 'community' | 'tools' | 'customize';
@@ -73,6 +75,9 @@ export default function StudioPage() {
   const ar = lang === 'ar';
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
 
+  const jobs = useSongJobs();
+  useEffect(() => { wakeSongs(account.token); }, [account.token]);
+
   const load = useCallback(() => {
     api<Studio>('/api/app/artist/studio', { token: account.token }).then((d) => {
       lastStudio = d; setData(d); setError('');
@@ -84,6 +89,7 @@ export default function StudioPage() {
     api<Sounds>('/api/app/artist/studio/sounds', { token: account.token }).then(setSounds).catch(() => {});
   }, [account.token, bioDirty, handleDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]));
+  useEffect(() => onSongReady(load), [load]);
 
   const patchStudio = async (body: object, after?: () => void) => {
     setSaving(true);
@@ -196,16 +202,17 @@ export default function StudioPage() {
 
   // One content card: cover, title, age, and its numbers (like YouTube Studio's "Latest published content").
   const contentRow = (x: StudioTrack, expandable = false) => (
-    <View key={x.id} style={[card, { padding: 14, gap: 12, opacity: x.published ? 1 : 0.6 }]}>
+    <View key={x.id} style={[card, { padding: 14, gap: 12, opacity: x.published || jobs[x.id] ? 1 : 0.6 }]}>
       <Press onPress={() => router.push({ pathname: '/studio-track', params: { id: String(x.id) } })} scaleTo={0.98} style={{ flexDirection: dir, gap: 12, alignItems: 'center' }}>
         {x.artwork
           ? <Image source={{ uri: x.artwork }} style={{ width: x.ratio > 1.2 ? 96 : x.ratio < 0.9 ? 46 : 64, height: x.ratio > 1.2 ? 54 : x.ratio < 0.9 ? 80 : 64, borderRadius: 8, backgroundColor: colors.bg }} contentFit="cover" />
           : <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="musical-notes" size={24} color={colors.muted} /></View>}
         <View style={{ flex: 1, gap: 4 }}>
           <T weight="medium" size={15} numberOfLines={2}>{x.title}</T>
-          <T muted size={12}>{!x.published ? t('studioHidden') : !x.hasFile && !x.fromYoutube ? t('studioNoFile') : ago(x.released, ar)}</T>
+          <T muted size={12}>{!x.published && x.fileState === 'processing' ? t('songNearly') : !x.published ? (x.hasFile || x.fromYoutube ? t('studioHidden') : t('studioNoFile')) : !x.hasFile && !x.fromYoutube ? t('studioNoFile') : ago(x.released, ar)}</T>
         </View>
       </Press>
+      {jobs[x.id] ? <SongProgress job={jobs[x.id]} small /> : null}
       <View style={{ height: 0.5, backgroundColor: colors.faint }} />
       <Press onPress={() => expandable && setOpen(open === x.id ? null : x.id)} scaleTo={1} style={{ flexDirection: dir, alignItems: 'center', gap: 22 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><Icon name="stats-chart" size={17} /><T size={14}>{short(x.listens)}</T></View>

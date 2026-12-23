@@ -10,6 +10,7 @@
 //  postingRest {until}  three taken down in a week
 //  soundLinked {song, artist}  your clip's sound is this song           soundFound {song}  your song is in a clip
 //  reportGot, reportDone {removed}  a report of yours   signIn {where}, passwordNew   your account
+//  songReady {song, out}, songFailed {song, note}   the sound file an artist sent
 //  welcome             a new account                 text {title, body}   anything else, as written
 const SAID = {
   waveDown: 'Your wave was taken down: it breaks the community rules. Delete it.',
@@ -35,6 +36,8 @@ const SAID = {
   signIn: '🔐 New sign-in on another phone. Not you? Sign it out from Settings › Security.',
   signInTries: '🔐 Someone keeps trying to sign in to your account.',
   passwordNew: '🔐 Your password was changed.',
+  songReady: '🎵 Your song’s sound file is ready.',
+  songFailed: 'Your song’s sound file couldn’t be used. Open it to see why.',
   welcome: 'Welcome to LuKaMusic.',
 };
 // Kept in the list without ringing the phone.
