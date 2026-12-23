@@ -200,3 +200,38 @@ run('waves made together: nothing shows until they accept; then on both profiles
   assert.deepEqual((await s.call('GET', '/api/app/w/feed?tab=following', { token: c })).data.waves.map((w) => w.id), [id]);
   await s.call('DELETE', `/api/app/w/waves/${id}/partners`, { token: b }); assert.deepEqual(await profile(), []);
 });
+
+test('Story activity: who saw it with follow and answers, steps counted only for real viewers, highlights in order with a ring', async () => {
+  const s = setup();
+  try {
+    const maker = await s.person(1); const fan = await s.person(2); const other = await s.person(3);
+    const post = async (extra = {}) => (await s.call('POST', '/api/app/w/stories', { token: maker, body: { media: 'waves/1/aa.jpg', ...extra } })).data.story.id;
+    const a = await post({ stickers: [{ type: 'poll', question: 'Go?', options: ['Yes', 'No'], x: 0.5, y: 0.5 }] }); const b = await post(); const c = await post({ audience: 'direct', to: [2] });
+    let sent = []; s.db.rpcs.set('app_story_stepped', (x) => { sent = x.p_rows; }); let opens = 0; s.db.rpcs.set('app_highlight_opened', () => { opens++; });
+    s.db.rpcs.set('app_story_numbers', () => ({ views: 1 }));
+    await s.call('POST', `/api/app/w/stories/${a}/view`, { token: fan });
+    await s.call('POST', `/api/app/w/stories/${a}/vote`, { token: fan, body: { sticker: 0, option: 1 } });
+    await s.call('POST', `/api/app/w/stories/${a}/reply`, { token: fan, body: { text: 'nice' } });
+    const v = (await s.call('GET', `/api/app/w/stories/${a}/viewers`, { token: maker })).data;
+    assert.equal(v.count, 1); assert.equal(v.people[0].id, 2); assert.equal(v.people[0].following, false); assert.equal(v.replies[0].text, 'nice');
+    assert.equal(v.stickers[0].options[1].count, 1); assert.equal(v.stickers[0].options[1].people[0].id, 2);
+    assert.equal((await s.call('GET', `/api/app/w/stories/${a}/viewers`, { token: fan })).status, 403);
+    assert.equal((await s.call('GET', `/api/app/w/stories/${a}/numbers`, { token: fan })).status, 403);
+    assert.equal((await s.call('GET', `/api/app/w/stories/${a}/numbers`, { token: maker })).data.views, 1);
+    // Steps: only on stories really opened, and never more than a person could do.
+    await s.call('POST', '/api/app/w/stories/steps', { token: fan, body: { steps: [{ id: a, forward: 900, seconds: 4 }, { id: b, forward: 1 }, { id: 'x' }] } });
+    assert.deepEqual(sent, [{ id: a, seconds: 4, forward: 50 }]);
+    // Highlights: the order picked, all stories handed over, a private one hidden from others.
+    const h = (await s.call('POST', '/api/app/w/highlights', { token: maker, body: { title: 'One', storyIds: [b, a, c], cover: a } })).data.highlight.id;
+    const h2 = (await s.call('POST', '/api/app/w/highlights', { token: maker, body: { title: 'Two', storyIds: [a] } })).data.highlight.id;
+    const of = async (t) => (await s.call('GET', '/api/app/w/highlights/of/person/1?full=1', { token: t })).data.highlights;
+    let seen = await of(other); assert.deepEqual(seen[0].group.stories.map((x) => x.id), [b, a]); assert.equal(seen[0].coverId, a); assert.equal(seen[0].fresh, true);
+    assert.deepEqual((await of(maker))[0].group.stories.map((x) => x.id), [b, a, c]);
+    await s.call('POST', `/api/app/w/highlights/${h}/seen`, { token: other }); assert.equal(opens, 1);
+    await s.call('PATCH', `/api/app/w/highlights/${h}`, { token: maker, body: { stories: [a, b] } });
+    assert.deepEqual((await of(maker))[0].group.stories.map((x) => x.id), [a, b]);
+    assert.equal((await s.call('PATCH', `/api/app/w/highlights/${h}`, { token: maker, body: { stories: [] } })).status, 400);
+    await s.call('PUT', '/api/app/w/highlights/order', { token: other, body: { ids: [h2, h] } }); assert.equal((await of(maker))[0].id, h);
+    await s.call('PUT', '/api/app/w/highlights/order', { token: maker, body: { ids: [h2, h] } }); assert.equal((await of(maker))[0].id, h2);
+  } finally { s.done(); }
+});

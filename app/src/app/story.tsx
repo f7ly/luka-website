@@ -28,10 +28,11 @@ import { ago } from '../lib/social';
 import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
-import { changeHighlight, changeStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
+import { ROW, rowPlace, StoryActivity } from '../components/StoryActivity';
+import { MenuSheet, RowScroll } from '../components/WaveSheets';
+import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
+import { changeHighlight, changeStory, deleteHighlight, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, highlightSeen, markSeen, storiesNow, type Story, type StoryGroup, useStories } from '../lib/stories';
 
-type Viewer = { id: number; name: string; username: string; avatar: string; verified: boolean; at: string; liked?: boolean; reaction?: string | null };
-type Viewers = { count: number; likes: number; people: Viewer[]; replies?: (Viewer & { text: string; kind: string })[] };
 const QUICK = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'];
 
 export default function StoryScreen() {
@@ -45,7 +46,7 @@ export default function StoryScreen() {
   const frame = storyFrame(width, height, insets);
   // The list is taken once: stories posted meanwhile don't move things under your finger.
   const [list, setList] = useState<StoryGroup[]>(() => (from === 'profile' ? handedStories() : storiesNow()).filter((g) => g.stories.length));
-  const firstUnseen = (g?: StoryGroup) => { const i = g ? g.stories.findIndex((s) => !s.seen && !s.mine) : -1; return i < 0 ? 0 : i; };
+  const firstUnseen = (g?: StoryGroup) => { if (g?.highlight) return 0; const i = g ? g.stories.findIndex((s) => !s.seen && !s.mine) : -1; return i < 0 ? 0 : i; };
   const [gi, setGi] = useState(() => Math.max(0, list.findIndex((g) => g.key === key)));
   // Opened on one story (from a chat): that one; else the first you haven't seen.
   const [si, setSi] = useState(() => {
@@ -88,7 +89,6 @@ export default function StoryScreen() {
   }));
   const [mentionOpen, setMentionOpen] = useState(false);
   const [sendTo, setSendTo] = useState<number[]>([]);
-  const [viewers, setViewers] = useState<Viewers | null>(null);
   const [reply, setReply] = useState('');
   const [asking, setAsking] = useState<{ sticker: number; prompt: string } | null>(null);
   const [answer, setAnswer] = useState('');
@@ -101,20 +101,27 @@ export default function StoryScreen() {
   const heart = useSharedValue(1);
   const input = useRef<any>(null);
 
-  const close = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
+  // What was done on others' stories, for their makers' numbers.
+  const step = (what: Parameters<typeof noteStep>[1]) => { if (story && !story.mine) noteStep(story.id, what); };
+  const leaving = useRef(false);
+  const close = (why?: unknown) => { if (leaving.current) return; leaving.current = true; if (why !== 'end') step('exits'); if (router.canGoBack()) router.back(); else router.replace('/'); };
   const goNext = () => {
     if (!group) return close();
+    step(ended.current ? 'done' : 'forward'); ended.current = false;
     if (si < group.stories.length - 1) { setSi(si + 1); return; }
     if (gi < list.length - 1) { setGi(gi + 1); setSi(firstUnseen(list[gi + 1])); return; }
-    close();
+    close('end');
   };
+  const ended = useRef(false);
   const goPrev = () => {
+    step('back');
     if (si > 0) { setSi(si - 1); return; }
     if (gi > 0) { setGi(gi - 1); setSi(0); return; }
     restart();
   };
   // The first story again (a tap on the near side): the bar and the video both from the start.
   const restart = () => {
+    step('replays');
     cancelAnimation(progress);
     progress.value = 0;
     endedFor.current = 0;
@@ -124,11 +131,11 @@ export default function StoryScreen() {
     } catch { /* not ready */ }
     if (!stoppedRef.current) run();
   };
-  const nextGroup = () => { if (gi < list.length - 1) { setGi(gi + 1); setSi(firstUnseen(list[gi + 1])); } else close(); };
+  const nextGroup = () => { step('next'); if (gi < list.length - 1) { setGi(gi + 1); setSi(firstUnseen(list[gi + 1])); } else close(); };
   const prevGroup = () => { if (gi > 0) { setGi(gi - 1); setSi(0); } };
   const nextRef = useRef(goNext);
   nextRef.current = goNext;
-  const finished = () => nextRef.current();
+  const finished = () => { ended.current = true; nextRef.current(); };
 
   // The video, or the song over a photo (a video with a song plays the song, its own sound off; and
   // off too when its maker turned it off). From the phone when fetched ahead (opens at once).
@@ -161,7 +168,16 @@ export default function StoryScreen() {
     if (!story.mine && !story.seen) markSeen(story.id, account.token);
     if (track?.audioUrl) { try { sound.seekTo(story.soundStart || 0); } catch { /* not ready */ } }
   }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1600); return () => clearTimeout(id); }, [toast]);
+  // How long each was on screen; all of it goes to the server when the viewer closes.
+  useEffect(() => { stepsFor(account.token); return () => { setTimeout(sendSteps, 900); }; }, [account.token]);
+  useEffect(() => {
+    if (!story || story.mine) return;
+    const id = story.id, from = Date.now();
+    return () => noteSeconds(id, (Date.now() - from) / 1000);
+  }, [story?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A highlight opened: its ring goes quiet for you.
+  useEffect(() => { if (group?.highlight && !group.mine) highlightSeen(group.highlight, account.token); }, [group?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1900); return () => clearTimeout(id); }, [toast]);
 
   const endedFor = useRef(0);
   const endOnce = () => { if (!story || endedFor.current === story.id) return; endedFor.current = story.id; finished(); };
@@ -290,27 +306,10 @@ export default function StoryScreen() {
   const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value }));
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
-  // Who saw it: kept per story while the sheet is open, so moving between your stories is instant.
-  const viewersOf = useRef(new Map<number, Viewers>());
-  const loadViewers = (id: number) => {
-    const had = viewersOf.current.get(id);
-    setViewers(had || null);
-    api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token: account.token })
-      .then((r) => { viewersOf.current.set(id, r); if (latestId.current === id) setViewers(r); })
-      .catch(() => { if (!had && latestId.current === id) setViewers({ count: 0, likes: 0, people: [] }); });
-  };
-  const latestId = useRef(0);
-  latestId.current = story?.id || 0;
-  const openViewers = () => {
-    if (!story || story.id < 0) return;
-    setViewersOpen(true);
-    loadViewers(story.id);
-  };
+  const openViewers = () => { if (story && story.id > 0) { Keyboard.dismiss(); setViewersOpen(true); } };
   // Opening who saw it, like Instagram: the story shrinks into its place in the row at the top.
-  const THUMB = { w: 104, h: 185, small: 82, gap: 10, top: insets.top + 6 + 30 + 14 };
-  const rowLeft = (i: number) => 16 + i * (THUMB.small + THUMB.gap);
-  const rowOffset = Math.max(0, rowLeft(si) + THUMB.w / 2 - width / 2);
-  const thumbCenter = rtl ? width - (rowLeft(si) + THUMB.w / 2) : rowLeft(si) + THUMB.w / 2 - rowOffset;
+  const THUMB = { w: ROW.w, top: insets.top + ROW.head };
+  const thumbCenter = rowPlace(group?.stories.length || 1, si, width, rtl).center;
   const vp = useSharedValue(0);
   useEffect(() => { vp.value = viewersOpen ? withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }) : 0; }, [viewersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing: the story grows back out of its place (a pull down does it too, following the finger).
@@ -329,25 +328,20 @@ export default function StoryScreen() {
     const tx = (thumbCenter - width / 2) * vp.value;
     return { transform: [{ translateX: tx }, { translateY: ty }, { scale: k }] as any, borderRadius: 14 * vp.value };
   });
-  // In the sheet, like Instagram: your stories in a row at the top; a tap shows who saw that one.
-  const viewersFor = (i: number) => { const s = group?.stories[i]; if (!s || s.id < 0) return; setSi(i); latestId.current = s.id; loadViewers(s.id); };
   const [myHighlights, setMyHighlights] = useState<Highlight[] | null>(null);
   const openHighlights = () => {
     if (!story || story.id < 0) return;
     setHighlightsOpen(true);
     const asArtist = account.asArtist && account.listener?.artist;
-    highlightsOf(asArtist ? 'artist' : 'person', Number(asArtist ? account.listener?.artist?.id : account.listener?.id), account.token).then(setMyHighlights);
+    highlightsOf(asArtist ? 'artist' : 'person', Number(asArtist ? account.listener?.artist?.id : account.listener?.id), account.token).then(setMyHighlights).catch(() => setMyHighlights([]));
   };
   const addTo = async (h: Highlight | null) => {
     if (!story) return;
     setHighlightsOpen(false);
     try {
-      if (h) await changeHighlight(h.id, { add: [story.id] }, account.token);
-      else {
-        const name = await new Promise<string | null>((done) => (Alert.prompt ? Alert.prompt(t('newHighlight'), t('highlightNameHint'), [{ text: t('cancel'), style: 'cancel', onPress: () => done(null) }, { text: t('done'), onPress: (v?: string) => done(v || '') }], 'plain-text', t('highlightWord')) : done(t('highlightWord'))));
-        if (name === null) return;
-        await makeHighlight(name.trim(), [story.id], Boolean(account.asArtist), account.token);
-      }
+      // A new one: its own page (name, cover, more stories), over the story.
+      if (!h) { setHighlightsOpen(false); setTimeout(() => router.push({ pathname: '/highlight-edit' as any, params: { picks: String(story.id) } }), 200); return; }
+      await changeHighlight(h.id, { add: [story.id] }, account.token);
       say(t('addedToHighlight'));
     } catch (problem: any) { say(problem?.message || t('somethingWrong')); }
   };
@@ -359,6 +353,7 @@ export default function StoryScreen() {
     setSendOpen(false); setSendTo([]);
     if (Platform.OS === 'ios') require('expo-haptics').notificationAsync(require('expo-haptics').NotificationFeedbackType.Success).catch(() => {});
     say(t('sentToN', { n: to.length }));
+    step('shares');
     sendStory(story.id, to, account.token).catch((problem: any) => say(problem?.message || t('somethingWrong')));
   };
   // Your story's More menu (like Instagram's): delete, archive, highlight, save, settings, replies.
@@ -368,24 +363,39 @@ export default function StoryScreen() {
     const to = FS.cacheDirectory + 'story-' + Date.now() + '.' + ext;
     return (await FS.downloadAsync(url, to)).uri as string;
   };
-  const ownAction = async (what: 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
+  /** Off this screen (deleted, archived, taken out): on to the one beside it, or close. */
+  const dropFromList = (text?: string) => {
+    if (!group || !story) return;
+    if (text) say(text);
+    if (group.stories.length <= 1) { setTimeout(close, text ? 700 : 0); return; }
+    setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g)));
+    setSi(Math.max(0, Math.min(si, group.stories.length - 2)));
+  };
+  const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
     setOwnMenu(false);
     if (!story || story.id < 0 || !group) return;
     if (what === 'delete') {
       const ok = await new Promise<boolean>((done) => Alert.alert(t('deleteStoryQ'), undefined, [{ text: t('cancel'), style: 'cancel', onPress: () => done(false) }, { text: t('delete'), style: 'destructive', onPress: () => done(true) }]));
       if (!ok) return;
       await deleteStory(story.id, account.token);
-      if (group.stories.length <= 1) close(); else { setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g))); setSi(Math.max(0, Math.min(si, group.stories.length - 2))); }
+      dropFromList();
       return;
     }
     if (what === 'archive') {
       changeStory(story.id, { archive: true }, account.token).catch(() => {});
-      say(t('storyArchived'));
       deleteStory(story.id, null).catch(() => {}); // off your story on the phone; the server keeps it in the archive
-      if (group.stories.length <= 1) setTimeout(close, 600); else { setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g))); setSi(Math.max(0, Math.min(si, group.stories.length - 2))); }
+      dropFromList(t('storyArchived'));
       return;
     }
     if (what === 'highlight') { openHighlights(); return; }
+    if (what === 'edit') { const id = group.highlight; close(); setTimeout(() => router.push({ pathname: '/highlight-edit' as any, params: { id: String(id) } }), 250); return; }
+    if (what === 'takeOut') {
+      if (!group.highlight) return;
+      try { if (group.stories.length <= 1) await deleteHighlight(group.highlight, account.token); else await changeHighlight(group.highlight, { remove: [story.id] }, account.token); }
+      catch (problem: any) { say(problem?.message || t('somethingWrong')); return; }
+      dropFromList(t('takenOut'));
+      return;
+    }
     if (what === 'settings') { close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); return; }
     if (what === 'replies') {
       const on = story.replies === false;
@@ -406,6 +416,7 @@ export default function StoryScreen() {
   // Share on…: the phone's own share sheet with the photo or video itself.
   const shareOn = async () => {
     if (!story) return;
+    if (viewersOpen) say(t('preparingWord'));
     setMenu(true);
     try {
       const file = await fileOf(story.media, story.kind === 'video' ? 'mp4' : 'jpg');
@@ -421,7 +432,9 @@ export default function StoryScreen() {
     changeStory(story.id, { mention: { id: p.id, username: p.username } }, account.token).catch(() => {});
     say(t('mentionedWord'));
   };
-  const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
+  const openProfile = (p: { kind: 'person' | 'artist'; id: number }) => { step('profile'); close(); setTimeout(() => router.push({ pathname: '/wave-profile', params: { kind: p.kind, id: String(p.id) } }), 250); };
+  /** Closes the stories, then goes there. */
+  const leave = (then: () => void) => { close(); setTimeout(then, 250); };
   const say = (text: string) => setToast(text);
 
   const like = () => {
@@ -480,7 +493,7 @@ export default function StoryScreen() {
       setMenu(true);
       Alert.alert(t('openLinkQ'), k.url, [
         { text: t('cancel'), style: 'cancel', onPress: () => setMenu(false) },
-        { text: t('openWord'), onPress: () => { setMenu(false); Linking.openURL(k.url).catch(() => {}); } },
+        { text: t('openWord'), onPress: () => { setMenu(false); step('link'); Linking.openURL(k.url).catch(() => {}); } },
       ]);
     }
   };
@@ -606,6 +619,7 @@ export default function StoryScreen() {
               {group.owner.verified ? <VerifiedBadge size={13} owner={group.owner.owner} /> : null}
               <T size={13} style={{ color: 'rgba(255,255,255,0.7)' }}>{ago(story.at)}</T>
             </Press>
+            {group.highlight && group.title ? <T weight="bold" size={13} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)', flexShrink: 1 }}>{group.title}</T> : null}
             <View style={{ flex: 1 }} />
             {story.closeFriends ? (
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: CLOSE_GREEN }}>
@@ -714,8 +728,7 @@ export default function StoryScreen() {
             <Glass scheme="dark" radius={22} intensity={60} style={{ paddingVertical: 6 }}>
               {([
                 ['trash-outline', t('deleteStory'), 'delete'],
-                ['time-outline', t('archiveWord'), 'archive'],
-                ['heart-circle-outline', t('highlightWord'), 'highlight'],
+                ...(group.highlight ? [['remove-circle-outline', t('takeOutOfHighlight'), 'takeOut'], ['create-outline', t('editHighlight'), 'edit']] as const : [...(Date.now() - Date.parse(story.at) < 864e5 ? [['time-outline', t('archiveWord'), 'archive']] as const : []), ['heart-circle-outline', t('highlightWord'), 'highlight']] as const),
                 ['download-outline', t('saveDots'), 'save'],
                 ['settings-outline', t('storySettings'), 'settings'],
                 [story.replies === false ? 'chatbubble-outline' : 'chatbubble-ellipses-outline', story.replies === false ? t('turnOnReplies') : t('turnOffReplies'), 'replies'],
@@ -746,8 +759,8 @@ export default function StoryScreen() {
       )}>
         {sendOpen ? <SendToPeople chosen={sendTo} onToggle={(p) => setSendTo((x) => (x.includes(p.id) ? x.filter((i) => i !== p.id) : [...x, p.id].slice(0, 32)))} /> : null}
       </DragSheet>
-      <DragSheet visible={highlightsOpen} onClose={() => setHighlightsOpen(false)}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
+      <DragSheet visible={highlightsOpen} onClose={() => setHighlightsOpen(false)} header={<T weight="bold" size={16} style={{ textAlign: 'center', paddingTop: 4 }}>{t('addToHighlight')}</T>}>
+        <RowScroll contentContainerStyle={{ flexDirection: dir, minWidth: width - 20, gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
           <Press onPress={() => addTo(null)} style={{ alignItems: 'center', gap: 6, width: 70 }} accessibilityLabel={t('newHighlight')}>
             <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 1, borderColor: '#999', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={28} /></View>
             <T size={12}>{t('newWord')}</T>
@@ -759,96 +772,20 @@ export default function StoryScreen() {
             </Press>
           ))}
           {!myHighlights ? <ActivityIndicator /> : null}
-        </ScrollView>
+        </RowScroll>
       </DragSheet>
-      {/* Who saw it, like Instagram's: your stories along the top (each with its count), the one
-          chosen bigger; then its replies and the people who saw it. */}
+      {/* Who saw it, and its numbers. */}
       {viewersOpen ? (
-        <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, viewersLook]}>
-          <GestureDetector gesture={viewersDrag}>
-          <View collapsable={false}>
-          <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, flexDirection: dir, alignItems: 'center', justifyContent: 'space-between' }}>
-            <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }), 250); }} hitSlop={10} accessibilityLabel={t('storySettings')}><Icon name="settings-outline" size={26} color="#fff" /></Press>
-            <Press onPress={closeViewers} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={30} color="#fff" /></Press>
-          </View>
-          <ScrollView horizontal style={{ flexGrow: 0 }} contentOffset={{ x: rtl ? 0 : rowOffset, y: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, alignItems: 'center', flexDirection: dir }}>
-            {group.stories.map((s, i) => {
-              const still = s.kind === 'photo' ? s.media : s.poster;
-              const on = i === si;
-              return (
-                <Press key={s.id} onPress={() => viewersFor(i)} scaleTo={0.95} style={{ alignItems: 'center' }}>
-                  <View style={{ width: on ? 104 : 82, height: on ? 185 : 146, borderRadius: 10, overflow: 'hidden', backgroundColor: '#222' }}>
-                    {still ? <Image source={{ uri: still }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={20} color="#fff" /></View>}
-                    {s.id > 0 ? (
-                      <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Icon name="people-outline" size={14} color="#fff" />
-                        <T weight="bold" size={12} style={{ color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 }}>{s.views ?? 0}</T>
-                      </View>
-                    ) : null}
-                  </View>
-                  {on ? <View style={{ width: 0, height: 0, marginTop: 6, borderLeftWidth: 8, borderRightWidth: 8, borderBottomWidth: 8, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#1c1c1e' }} /> : <View style={{ height: 14 }} />}
-                </Press>
-              );
-            })}
-            <Press onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push('/story-create'), 250); }} scaleTo={0.95} accessibilityLabel={t('addStory')}
-              style={{ width: 82, height: 146, borderRadius: 10, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
-              <Icon name="camera-outline" size={30} color="#fff" />
-            </Press>
-          </ScrollView>
-          </View>
-          </GestureDetector>
-          <View style={{ flex: 1, backgroundColor: '#1c1c1e' }}>
-            <View style={{ flexDirection: dir, alignItems: 'center', paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: 'rgba(255,255,255,0.12)' }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 8, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: '#fff' }}>
-                <Icon name="people-outline" size={22} color="#fff" />
-                <T weight="bold" size={15} style={{ color: '#fff' }}>{viewers ? viewers.count : story.views ?? '…'}</T>
-                {viewers?.likes ? <><Icon name="heart" size={15} color="#ff3040" /><T size={13} style={{ color: '#fff' }}>{viewers.likes}</T></> : null}
-              </View>
-              <View style={{ flex: 1 }} />
-              <Press onPress={() => { setViewersOpen(false); openHighlights(); }} hitSlop={8} accessibilityLabel={t('highlightWord')} style={{ paddingHorizontal: 10 }}><Icon name="heart-circle-outline" size={26} color="#fff" /></Press>
-              <Press onPress={() => { setViewersOpen(false); ownAction('delete'); }} hitSlop={8} accessibilityLabel={t('deleteStory')} style={{ paddingLeft: 10 }}><Icon name="trash-outline" size={24} color="#fff" /></Press>
-            </View>
-            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}>
-              {!viewers ? <ActivityIndicator color="#fff" style={{ marginTop: 24 }} /> : (
-                <>
-                  {viewers.replies?.length ? (
-                    <>
-                      <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, textAlign: rtl ? 'right' : 'left' }}>{t('storyReplies')}</T>
-                      {viewers.replies.map((r, i) => (
-                        <Press key={'r' + i} onPress={() => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/chat', params: { id: String(r.id) } }), 250); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-                          <Avatar name={r.name} uri={r.avatar || undefined} size={46} />
-                          <View style={{ flex: 1 }}>
-                            <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff' }}>{r.username || r.name}</T>
-                            <T size={14} numberOfLines={2} style={{ color: 'rgba(255,255,255,0.7)', writingDirection: 'auto' as any }}>{r.text}</T>
-                          </View>
-                        </Press>
-                      ))}
-                    </>
-                  ) : null}
-                  <T weight="bold" size={17} style={{ color: '#fff', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, textAlign: rtl ? 'right' : 'left' }}>{t('whoViewed')}</T>
-                  {!viewers.people.length ? <T size={14} style={{ color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: 30 }}>{t('noViewsYet')}</T> : viewers.people.map((p) => (
-                    <Press key={p.id} onPress={() => { setViewersOpen(false); openProfile({ kind: 'person', id: p.id }); }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-                      <View>
-                        <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
-                        {p.liked ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#ff3040', borderWidth: 2, borderColor: '#1c1c1e', alignItems: 'center', justifyContent: 'center' }}><Icon name="heart" size={10} color="#fff" /></View> : null}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff' }}>{p.username || p.name}</T>
-                        {p.username && p.name ? <T size={13} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.6)' }}>{p.name}</T> : null}
-                      </View>
-                      {p.reaction ? <T size={22}>{p.reaction}</T> : null}
-                      <Press onPress={() => Alert.alert(p.username || p.name, undefined, [
-                        { text: t('hideStoryFromName', { name: p.username || p.name }), onPress: () => { api(`/api/app/w/stories/hidden/${p.id}`, { method: 'POST', token: account.token }).catch(() => {}); say(t('done')); } },
-                        { text: t('messageWord'), onPress: () => { setViewersOpen(false); close(); setTimeout(() => router.push({ pathname: '/chat', params: { id: String(p.id) } }), 250); } },
-                        { text: t('cancel'), style: 'cancel' },
-                      ])} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={22} color="#fff" /></Press>
-                    </Press>
-                  ))}
-                </>
-              )}
-            </ScrollView>
-          </View>
-        </Animated.View>
+        <StoryActivity stories={group.stories} si={si} look={viewersLook} drag={viewersDrag} onPick={setSi} onClose={closeViewers} say={say}
+          onCounts={(id, views, likes) => patch(id, (x) => ({ ...x, views, likes }))}
+          onSettings={() => leave(() => router.push({ pathname: '/wave-settings', params: { page: 'story' } }))} onAdd={() => leave(() => router.push('/story-create'))}
+          onHighlight={openHighlights} onDelete={() => ownAction('delete')} onSend={() => setSendOpen(true)} onShare={shareOn}
+          onProfile={(id) => leave(() => router.push({ pathname: '/wave-profile', params: { kind: 'person', id: String(id) } }))} onChat={(id) => leave(() => router.push({ pathname: '/chat', params: { id: String(id) } }))} />
+      ) : null}
+      {viewersOpen && toast ? (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: insets.bottom + 60, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18, backgroundColor: 'rgba(60,60,64,0.96)' }}>
+          <T weight="bold" size={14} style={{ color: '#fff' }}>{toast}</T>
+        </View>
       ) : null}
     </View>
   );

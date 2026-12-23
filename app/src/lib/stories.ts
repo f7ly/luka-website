@@ -12,12 +12,12 @@ import type { StoryLayout, StorySticker } from '../components/StoryLayers';
 
 export type Story = {
   id: number; kind: 'photo' | 'video'; media: string; poster: string; duration: number; trackId: number | null; soundStart: number; caption: string; at: string; seen: boolean; mine: boolean;
-  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
+  overlays?: Overlay[]; stickers?: StorySticker[]; closeFriends?: boolean; /** Yours, sent only to people in Messages. */ onlySent?: boolean; videoMuted?: boolean; replies?: boolean; filter?: string; liked?: boolean; layout?: StoryLayout | null; drawing?: string;
   /** Yours, still going up (shown from the phone meanwhile), or it couldn't go up. */ uploading?: boolean; failed?: boolean;
   /** Yours: how many saw it (and liked it), and the last few faces. */ views?: number; likes?: number; /** The faces of the ones who liked it (for the hearts floating up). */ likers?: { name: string; avatar: string }[]; viewers?: { name: string; avatar: string }[];
 };
 export type StoryOwner = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean };
-export type StoryGroup = { key: string; owner: StoryOwner; mine: boolean; stories: Story[]; allSeen: boolean; latest: string; muted?: boolean; closeFriends?: boolean };
+export type StoryGroup = { key: string; owner: StoryOwner; mine: boolean; stories: Story[]; allSeen: boolean; latest: string; muted?: boolean; closeFriends?: boolean; /** A highlight: its number and name (the owner's own key beside it). */ highlight?: number; title?: string; ownerKey?: string };
 
 let groups: StoryGroup[] = [];
 let posting: 'up' | 'failed' | null = null;
@@ -87,26 +87,36 @@ let handed: StoryGroup[] = [];
 export const handStories = (list: StoryGroup[]) => { handed = list; };
 export const handedStories = () => handed;
 export const storiesOf = (kind: 'person' | 'artist', id: number, token: string | null) =>
-  api<{ groups: StoryGroup[] }>(`/api/app/w/stories/of/${kind}/${id}`, { token }).then((r) => r.groups || []).catch(() => [] as StoryGroup[]);
+  api<{ groups: StoryGroup[] }>(`/api/app/w/stories/of/${kind}/${id}`, { token }).then((r) => withLocalSeen(r.groups || [])).catch(() => [] as StoryGroup[]);
 
 // ---------- Highlights and the archive ----------
-export type Highlight = { id: number; title: string; count: number; cover: string };
+export type Highlight = { id: number; title: string; count: number; cover: string; coverId?: number; /** Something in it you haven't opened. */ fresh?: boolean; /** Its stories, ready to play. */ group?: StoryGroup };
 export type ArchivedStory = Story & { expired?: boolean };
+const highlightsPath = (kind: 'person' | 'artist', id: number) => `/api/app/w/highlights/of/${kind}/${id}?full=1`;
+/** What's on the phone already (shown at once), then the server's. */
+export const highlightsKept = (kind: 'person' | 'artist', id: number, token: string | null) => peek<{ highlights: Highlight[] }>(highlightsPath(kind, id), token)?.highlights || null;
 export const highlightsOf = (kind: 'person' | 'artist', id: number, token: string | null) =>
-  api<{ highlights: Highlight[] }>(`/api/app/w/highlights/of/${kind}/${id}`, { token }).then((r) => r.highlights || []).catch(() => [] as Highlight[]);
-/** A highlight opened in the story viewer (its stories, oldest first). */
-export async function watchHighlight(id: number, token: string | null) {
-  const r = await api<{ group: StoryGroup }>(`/api/app/w/highlights/${id}`, { token });
-  handed = [r.group];
-  return r.group.key;
+  api<{ highlights: Highlight[] }>(highlightsPath(kind, id), { token }).then((r) => r.highlights || []);
+const highlightWatchers = new Set<() => void>();
+/** Called when a highlight of yours was made or changed anywhere in the app. */
+export const onHighlights = (w: () => void) => { highlightWatchers.add(w); return () => { highlightWatchers.delete(w); }; };
+const highlightsChanged = () => highlightWatchers.forEach((w) => w());
+/** Opens a profile's highlights in the viewer, all of them handed over, so a swipe goes to the next. */
+export async function handHighlights(list: Highlight[], id: number, token: string | null) {
+  let ready = list.filter((h) => h.group?.stories.length).map((h) => h.group!);
+  if (!ready.some((g) => g.highlight === id)) ready = [(await api<{ group: StoryGroup }>(`/api/app/w/highlights/${id}`, { token })).group];
+  handed = ready;
+  return 'h' + id;
 }
+export const highlightSeen = (id: number, token: string | null) => { api(`/api/app/w/highlights/${id}/seen`, { method: 'POST', token }).catch(() => {}); };
+export const orderHighlights = (ids: number[], token: string | null) => api('/api/app/w/highlights/order', { method: 'PUT', body: { ids }, token }).then(highlightsChanged);
 export const loadArchive = (token: string | null) =>
   api<{ stories: ArchivedStory[] }>('/api/app/w/stories/archive', { token }).then((r) => r.stories || []);
-export const makeHighlight = (title: string, storyIds: number[], asArtist: boolean, token: string | null) =>
-  api<{ highlight: { id: number; title: string } }>('/api/app/w/highlights', { method: 'POST', body: { title, storyIds, asArtist }, token }).then((r) => r.highlight);
-export const changeHighlight = (id: number, change: { title?: string; add?: number[]; remove?: number[]; cover?: number }, token: string | null) =>
-  api(`/api/app/w/highlights/${id}`, { method: 'PATCH', body: change, token });
-export const deleteHighlight = (id: number, token: string | null) => api(`/api/app/w/highlights/${id}`, { method: 'DELETE', token });
+export const makeHighlight = (title: string, storyIds: number[], asArtist: boolean, token: string | null, cover?: number) =>
+  api<{ highlight: { id: number; title: string } }>('/api/app/w/highlights', { method: 'POST', body: { title, storyIds, asArtist, cover }, token }).then((r) => { highlightsChanged(); return r.highlight; });
+export const changeHighlight = (id: number, change: { title?: string; add?: number[]; remove?: number[]; cover?: number; /** All of it, in its order. */ stories?: number[] }, token: string | null) =>
+  api(`/api/app/w/highlights/${id}`, { method: 'PATCH', body: change, token }).then(highlightsChanged);
+export const deleteHighlight = (id: number, token: string | null) => api(`/api/app/w/highlights/${id}`, { method: 'DELETE', token }).then(highlightsChanged);
 
 /** One story by itself (from Messages), as a group of one, or null when it's gone. */
 export const oneStory = (id: number, token: string | null) =>
@@ -117,6 +127,16 @@ export const changeStory = (id: number, change: { allowReplies?: boolean; archiv
 /** Send a story to people in Messages. */
 export const sendStory = (id: number, to: number[], token: string | null) =>
   api<{ sent: number }>(`/api/app/w/stories/${id}/send`, { method: 'POST', body: { to }, token });
+
+// ---------- Who saw yours ----------
+export type Viewer = StoryOwner & { at: string; liked?: boolean; reaction?: string | null; following?: boolean; followsYou?: boolean };
+export type StickerResult = { at: number; type: 'poll' | 'quiz' | 'slider' | 'question'; title: string; answer?: number; emoji?: string; count?: number; average?: number | null;
+  options?: { label: string; count: number; people: StoryOwner[] }[]; people?: (StoryOwner & { value: number })[]; answers?: (StoryOwner & { key: number; text: string })[] };
+export type Viewers = { count: number; likes: number; people: Viewer[]; replies?: (Viewer & { key: number; text: string; kind: string })[]; stickers?: StickerResult[] };
+export type StoryNumbers = { views: number; likes: number; reactions: number; followers: number; replies: number; sent: number; hours: { at: string; n: number }[];
+  steps: { forward: number; back: number; exits: number; nexts: number; done: number; replays: number; profile: number; link: number; shares: number; people: number; seconds: number } };
+export const viewersOfStory = (id: number, token: string | null) => api<Viewers>(`/api/app/w/stories/${id}/viewers`, { token });
+export const numbersOfStory = (id: number, token: string | null) => api<StoryNumbers>(`/api/app/w/stories/${id}/numbers`, { token });
 
 export async function deleteStory(id: number, token: string | null) {
   groups = groups.map((g) => ({ ...g, stories: g.stories.filter((s) => s.id !== id) })).filter((g) => g.stories.length);

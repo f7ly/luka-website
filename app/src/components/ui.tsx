@@ -139,15 +139,21 @@ export function lighter(uri: string | undefined, on: boolean) {
   return uri.replace(/maxresdefault|sddefault/, 'hqdefault').replace(/=s\d{3,4}-/, '=s240-');
 }
 
+/** The small copy of a YouTube cover (a tenth of the size), for rows and tiles: lists fill in at once. */
+export const smallCover = (uri: string | undefined) => uri?.replace(/(i\.ytimg\.com\/vi\/[\w-]+\/)(?:maxres|sd|hq)default\.jpg/, '$1mqdefault.jpg');
+
 export function Cover({ uri: original, size, radius = 6, style, natural = false, maxHeight, ratio }: { uri?: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; natural?: boolean; maxHeight?: number; ratio?: number | null }) {
   const { colors, font, flags } = useSettings();
-  const uri = lighter(original, flags.dataSaver);
+  const small = smallCover(original);
+  const uri = !natural && size <= 130 ? small : lighter(original, flags.dataSaver);
   const [loaded, setLoaded] = useState<number | null>(null);
   useEffect(() => { setLoaded(null); }, [uri]);
   // YouTube pictures without a known shape are almost always 16:9 videos.
   const real = ratio || (fromYouTube(uri) ? 16 / 9 : loaded || 1);
   const image = (
-    <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="memory-disk"
+    <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={natural ? 0 : 160} cachePolicy="memory-disk" recyclingKey={uri} priority={natural ? 'high' : 'normal'}
+      // The big one shows the small one (already on the phone from the list) until it arrives.
+      placeholder={small && small !== uri ? { uri: small } : undefined} placeholderContentFit="cover"
       onLoad={(e: any) => { const w = e?.source?.width; const h = e?.source?.height; if (w && h && !fromYouTube(uri)) setLoaded(w / h); }} />
   );
   if (!uri) {

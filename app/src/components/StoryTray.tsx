@@ -3,12 +3,14 @@
 // a Close friends story), grey after; people you muted come last, faded.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { loadStories, retryStories, useStories, useStoryPosting, type StoryGroup } from '../lib/stories';
+import { api } from '../lib/api';
+import { MenuSheet, RowScroll } from './WaveSheets';
 import { CLOSE_GREEN } from './StoryLayers';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -66,9 +68,14 @@ export function StoryTray() {
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
   const SIZE = 68;
+  const { width } = useWindowDimensions();
+  // Holding someone's: their profile, or their stories muted (they go to the end, faded).
+  const [held, setHeld] = useState<StoryGroup | null>(null);
+  const mute = (g: StoryGroup) => { api(`/api/app/w/stories/mute/${g.key}`, { method: g.muted ? 'DELETE' : 'POST', token: account.token }).then(() => loadStories(account.token)).catch(() => {}); };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }}
-      contentContainerStyle={{ paddingHorizontal: 12, gap: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
+    <>
+    <RowScroll style={{ flexGrow: 0, marginTop: 10 }}
+      contentContainerStyle={{ minWidth: width, paddingHorizontal: 12, gap: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
       <View style={{ width: 74, alignItems: 'center', gap: 5 }}>
         <Press onPress={posting === 'failed' ? retryStories : mine ? () => open(mine) : add} onLongPress={add} scaleTo={0.94} accessibilityLabel={t('yourStory')}>
           <StoryRing uri={me.avatar || undefined} name={me.name} size={SIZE} fresh={Boolean(mine)} spinning={posting === 'up'}>
@@ -81,11 +88,16 @@ export function StoryTray() {
         <T size={12} numberOfLines={1} muted={!mine} style={{ textAlign: 'center' }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
       </View>
       {others.map((g) => (
-        <Press key={g.key} onPress={() => open(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
+        <Press key={g.key} onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
           <StoryRing uri={g.owner.avatar || undefined} name={g.owner.name} size={SIZE} fresh={!g.allSeen} close={g.closeFriends} />
           <T size={12} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: 74 }}>{g.owner.name}</T>
         </Press>
       ))}
-    </ScrollView>
+    </RowScroll>
+    <MenuSheet open={Boolean(held)} onClose={() => setHeld(null)} title={held?.owner.name} items={held ? [
+      { icon: 'person-outline', label: t('viewProfile'), onPress: () => router.push({ pathname: '/wave-profile', params: held.owner.artistId ? { kind: 'artist', id: String(held.owner.artistId) } : { kind: 'person', id: String(held.owner.id) } }) },
+      { icon: held.muted ? 'volume-high-outline' : 'volume-mute-outline', label: held.muted ? t('unmuteStories') : t('muteStories'), onPress: () => mute(held) },
+    ] : []} />
+    </>
   );
 }

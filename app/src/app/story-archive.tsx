@@ -4,23 +4,22 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
-import { changeHighlight, handStories, loadArchive, makeHighlight, type ArchivedStory } from '../lib/stories';
+import { handStories, loadArchive, type ArchivedStory } from '../lib/stories';
 
 export default function StoryArchive() {
-  const { pick, highlight } = useLocalSearchParams<{ pick?: string; highlight?: string }>();
+  const { pick } = useLocalSearchParams<{ pick?: string }>();
   const account = useAccount();
   const { t, colors, rtl, lang } = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [list, setList] = useState<ArchivedStory[] | null>(null);
-  const [selecting, setSelecting] = useState(Boolean(pick || highlight));
+  const [selecting, setSelecting] = useState(Boolean(pick));
   const [chosen, setChosen] = useState<number[]>([]);
-  const [busy, setBusy] = useState(false);
   useEffect(() => { loadArchive(account.token).then(setList).catch(() => setList([])); }, [account.token]);
   const cell = (width - 4) / 3;
   const day = (at: string) => { const d = new Date(at); return { n: d.getDate(), m: d.toLocaleDateString(lang === 'ar' ? 'ar' : 'en', { month: 'short' }) }; };
@@ -28,33 +27,24 @@ export default function StoryArchive() {
   const open = (s: ArchivedStory) => {
     if (selecting) { setChosen((c) => (c.includes(s.id) ? c.filter((x) => x !== s.id) : [...c, s.id])); return; }
     const me = account.asArtist && account.listener?.artist ? account.listener.artist : account.listener;
-    handStories([{ key: 'archive', owner: { id: Number(account.listener?.id), name: me?.name || '', avatar: (me as any)?.avatar || '' } as any, mine: true, stories: [s], allSeen: true, latest: s.at }]);
-    router.push({ pathname: '/story', params: { key: 'archive', from: 'profile' } });
+    // With the ones from the same day, so a tap goes on through that day.
+    const near = (list || []).filter((x) => new Date(x.at).toDateString() === new Date(s.at).toDateString()).reverse();
+    handStories([{ key: 'archive', owner: { id: Number(account.listener?.id), name: me?.name || '', avatar: (me as any)?.avatar || '' } as any, mine: true, stories: near, allSeen: true, latest: s.at }]);
+    router.push({ pathname: '/story', params: { key: 'archive', from: 'profile', start: String(s.id) } });
   };
   const done = async () => {
-    if (!chosen.length || busy) return;
-    if (highlight) {
-      setBusy(true);
-      await changeHighlight(Number(highlight), { add: chosen }, account.token).catch(() => {});
-      router.back();
-      return;
-    }
-    const finish = async (title?: string) => {
-      setBusy(true);
-      try { await makeHighlight((title || '').trim(), chosen, Boolean(account.asArtist), account.token); router.back(); }
-      catch (problem: any) { setBusy(false); Alert.alert(problem?.message || t('somethingWrong')); }
-    };
-    if (Alert.prompt) Alert.prompt(t('newHighlight'), t('highlightNameHint'), (title) => finish(title), 'plain-text', t('highlightWord'));
-    else finish(t('highlightWord'));
+    if (!chosen.length) return;
+    // Its name, cover and order are chosen on the next page.
+    router.replace({ pathname: '/highlight-edit' as any, params: { picks: chosen.join(',') } });
   };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       <View style={{ height: 50, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
         <Press onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('back')}><Icon name={rtl ? 'chevron-forward' : 'chevron-back'} size={26} /></Press>
-        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{highlight ? t('addToHighlight') : selecting ? t('newHighlight') : t('storyArchive')}</T>
+        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{selecting ? t('newHighlight') : t('storyArchive')}</T>
         {selecting ? (
-          <Press onPress={done} disabled={!chosen.length || busy} hitSlop={10}>
-            {busy ? <ActivityIndicator /> : <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('done')}</T>}
+          <Press onPress={done} disabled={!chosen.length} hitSlop={10}>
+            <T weight="bold" size={16} style={{ color: chosen.length ? colors.text : colors.faint }}>{t('nextWord')}</T>
           </Press>
         ) : (
           <Press onPress={() => setSelecting(true)} hitSlop={10}><T weight="bold" size={15}>{t('selectWord')}</T></Press>
@@ -79,6 +69,7 @@ export default function StoryArchive() {
                   <T weight="bold" size={14} style={{ color: '#000', lineHeight: 16 }}>{d.n}</T>
                   <T size={9} style={{ color: '#000' }}>{d.m}</T>
                 </View>
+                {!selecting && item.views ? <View style={{ position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, height: 20, paddingHorizontal: 7, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.55)' }}><Icon name="eye" size={11} color="#fff" /><T weight="bold" size={11} style={{ color: '#fff' }}>{item.views}</T></View> : null}
                 {selecting ? (
                   <View style={{ position: 'absolute', bottom: 6, right: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#fff', backgroundColor: at >= 0 ? '#fff' : 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' }}>
                     {at >= 0 ? <T weight="bold" size={12} style={{ color: '#000' }}>{at + 1}</T> : null}

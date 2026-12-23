@@ -2,9 +2,9 @@
 // then word suggestions and results (artists first, then frequencies) as you type.
 import { warmPerson } from '../lib/social';
 import AsyncStorage from '../lib/storage';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, ScrollView, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { appear } from '../lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +32,10 @@ export default function Find() {
   const insets = useSafeAreaInsets();
   const row = useRow();
   const input = useRef<any>(null);
+  const list = useRef<FlatList>(null);
+  const navigation = useNavigation<any>();
+  // A suggestion was chosen: no more suggestions until something is typed again.
+  const [chosen, setChosen] = useState('');
   // ?q= opens with a search already typed (links from search engines: app.lukahere.com/find?q=…).
   const { q: typed } = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState(String(typed || '').slice(0, 80));
@@ -99,6 +103,8 @@ export default function Find() {
     // Only an artist whose name was really typed (not a near spelling) brings their songs up.
     const strong = index.artists.find((e) => e.a.id === artistHits[0]?.id);
     const top = new Set(strong && fit(strong.name, strong.tokens, words) >= words.length * 3 ? [strong.a.id] : []);
+    // Everything typed, one-letter words and numbers too ("part 1"): the title with all of it comes first.
+    const whole = q.split(' ');
     const scored: { x: Track; s: number }[] = [];
     const played = new Set(player.history.slice(0, 60));
     for (const e of index.tracks) {
@@ -111,14 +117,14 @@ export default function Find() {
       const exactWord = words.every((w) => e.titleTokens.includes(w)) ? 2 : 0;
       // Your own songs (liked, or played lately) come a little ahead of equal matches, like Spotify.
       const yours = (account.isLiked(e.x.id) ? 1.5 : 0) + (played.has(e.x.id) ? 1 : 0);
-      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) + yours;
+      const bonus = (top.has(e.x.artistId ?? -1) ? 20 : 0) + named + exactWord + (e.title.startsWith(q) ? 8 : 0) + (whole.length > words.length || words.length > 1 ? (e.title.includes(q) ? 6 : 0) + (whole.every((w) => e.titleTokens.includes(w)) ? 5 : 0) : 0) + (fit(e.title, e.titleTokens, words) ? 4 : 0) + yours;
       scored.push({ x: e.x, s: s + bonus });
     }
     return scored.sort((a, b) => b.s - a.s).slice(0, 80).map((e) => e.x);
   }, [q, index, artistHits]); // eslint-disable-line react-hooks/exhaustive-deps
   // Word suggestions under the box: names and titles that begin with (or contain) what you typed.
   const suggestions = useMemo(() => {
-    if (!q) return [];
+    if (!q || chosen === query) return [];
     // Matched loosely, shown as written.
     const found = new Map<string, { text: string; score: number }>();
     const add = (n: string, text: string) => {
@@ -127,12 +133,33 @@ export default function Find() {
       found.set(n, { text: was?.text ?? text.replace(/\s+/g, ' ').trim(), score: (was?.score ?? 0) + (n.startsWith(q) ? 2 : 1) });
     };
     index.artists.forEach((e) => add(e.name, e.a.name));
-    for (let i = 0; i < index.tracks.length && found.size < 60; i++) add(index.tracks[i].title, index.tracks[i].x.title);
-    return [...found.values()].sort((a, b) => b.score - a.score || a.text.length - b.text.length).slice(0, 5).map((w) => w.text);
-  }, [q, index]);
+    // An artist's name was typed: their songs are right below already, no need to say them twice.
+    const typedArtist = index.artists.some((e) => e.a.id === artistHits[0]?.id && fit(e.name, e.tokens, words) >= words.length * 3);
+    if (!typedArtist) for (let i = 0; i < index.tracks.length && found.size < 60; i++) add(index.tracks[i].title, index.tracks[i].x.title);
+    return [...found.values()].sort((a, b) => b.score - a.score || a.text.length - b.text.length).slice(0, 3).map((w) => w.text);
+  }, [q, index, artistHits, chosen, query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openArtist = (a: Artist) => { remember({ type: 'artist', id: a.id }); Keyboard.dismiss(); router.push({ pathname: '/artist', params: { id: String(a.id) } }); };
-  const playTrack = (track: Track, list: Track[]) => { remember({ type: 'track', id: track.id }); Keyboard.dismiss(); player.playList(list, track.id); };
+  // A song chosen: its card slides up over the results and plays. Once it covers the screen the search
+  // page leaves from underneath, so closing the card lands back at the start of Search.
+  const going = useRef(false);
+  const playTrack = (track: Track, from: Track[]) => {
+    if (going.current) return;
+    going.current = true;
+    remember({ type: 'track', id: track.id });
+    Keyboard.dismiss();
+    if (player.current?.id === track.id) { if (!player.playing) player.toggle(); } else player.playList(from, track.id);
+    router.push('/player');
+    setTimeout(() => {
+      going.current = false;
+      const state = navigation.getState();
+      const mine = state?.routes.findIndex((r: any) => r.name === 'find') ?? -1;
+      // Opened by itself (a link): it stays, there is no Search page under it.
+      if (mine <= 0) return;
+      const routes = state.routes.filter((_: any, i: number) => i !== mine);
+      navigation.dispatch({ type: 'RESET', payload: { ...state, routes, index: routes.length - 1 }, target: state.key });
+    }, 650);
+  };
 
   const artistRow = (a: Artist, onRemove?: () => void) => (
     <Press key={'a' + a.id} onPress={() => openArtist(a)} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
@@ -172,6 +199,39 @@ export default function Find() {
     );
   };
 
+  const personRow = (p: Person) => (
+    <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+      <Avatar name={p.name} uri={p.avatar} size={52} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={[row, { gap: 5 }]}>
+          <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
+          {p.verified ? <VerifiedBadge size={13} /> : null}
+        </View>
+        <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{t('listenerLabel')}</T>
+      </View>
+    </Press>
+  );
+  const listRow = (l: (typeof lists)[number]) => (
+    <Press key={'l' + l.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
+      <PlaylistArt items={l.items} size={52} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T weight="medium" size={16} numberOfLines={1}>{l.name}</T>
+        <T muted size={13} numberOfLines={1}>{t('playlistBy', { name: l.owner.name })}</T>
+      </View>
+    </Press>
+  );
+  // Artists, then the best songs; people and playlists arrive from the server a moment later, so they
+  // come in under the first songs and never push the one you're about to tap.
+  type Row = { key: string; track?: Track; person?: Person; list?: (typeof lists)[number]; artist?: Artist };
+  const faces: Row[] = people.slice(0, 5).map((p) => ({ key: 'p' + p.id, person: p }));
+  const songs: Row[] = tracks.map((x) => ({ key: 't' + x.id, track: x }));
+  const rows: Row[] = [
+    ...(personFirst ? faces : []), ...artists.map((a) => ({ key: 'a' + a.id, artist: a })), ...songs.slice(0, 8),
+    ...(personFirst ? [] : faces), ...lists.slice(0, 4).map((l) => ({ key: 'l' + l.id, list: l })), ...songs.slice(8),
+  ];
+  // New words: the best answers are at the top again.
+  useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); }, [q]);
+
   const recentItems = recent
     .map((r) => (r.type === 'artist' ? { r, artist: catalog.artists.find((a) => a.id === r.id) } : { r, track: catalog.byId(r.id) }))
     .filter((x) => ('artist' in x ? x.artist : x.track));
@@ -191,6 +251,7 @@ export default function Find() {
             placeholderTextColor={colors.muted}
             style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.text, textAlign: rtl ? 'right' : 'left' }}
             returnKeyType="search"
+            onSubmitEditing={() => setChosen(query)}
             autoCorrect={false}
             autoCapitalize="none"
           />
@@ -201,9 +262,9 @@ export default function Find() {
         </Press>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
-        {!q ? (
-          recentItems.length ? (
+      {!q ? (
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+          {recentItems.length ? (
             <Animated.View entering={appear}>
               <T weight="bold" size={18} style={{ paddingHorizontal: 16, marginTop: 10, marginBottom: 6 }}>{t('recentSearches')}</T>
               {recentItems.map((x) => ('artist' in x && x.artist
@@ -218,50 +279,31 @@ export default function Find() {
               <T weight="bold" size={20} style={{ textAlign: 'center' }}>{t('searchEmptyTitle')}</T>
               <T muted size={14} style={{ textAlign: 'center' }}>{t('searchEmptyHint')}</T>
             </View>
-          )
-        ) : (
-          <Animated.View key="results" entering={appear}>
+          )}
+        </ScrollView>
+      ) : (
+        <FlatList ref={list} data={rows} keyExtractor={(r) => r.key} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" initialNumToRender={12} maxToRenderPerBatch={10} windowSize={7}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
+          renderItem={({ item: r }) => (r.track ? trackRow(r.track, tracks) : r.person ? personRow(r.person) : r.list ? listRow(r.list) : r.artist ? artistRow(r.artist) : null)}
+          ListHeaderComponent={suggestions.length ? (
+            <View>
             {suggestions.map((word) => (
-              <Press key={'s' + word} onPress={() => setQuery(word)} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 9 }]}>
+              <Press key={'s' + word} onPress={() => { setChosen(word); setQuery(word); Keyboard.dismiss(); }} scaleTo={0.98} style={[row, { gap: 14, paddingHorizontal: 16, paddingVertical: 9 }]}>
                 <Icon name="search-outline" size={18} color={colors.muted} />
                 <T size={15} numberOfLines={1} style={{ flex: 1 }}>{word}</T>
-                <Press onPress={() => setQuery(word)} hitSlop={10}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={18} color={colors.muted} /></View></Press>
+                <Press onPress={() => { setQuery(word + ' '); input.current?.focus(); }} hitSlop={10}><View style={{ transform: [{ rotate: rtl ? '45deg' : '-45deg' }] }}><Icon name="arrow-up-outline" size={18} color={colors.muted} /></View></Press>
               </Press>
             ))}
-            {suggestions.length ? <View style={{ height: 8 }} /> : null}
-            {!personFirst ? artists.map((a) => artistRow(a)) : null}
-            {people.slice(0, 5).map((p) => (
-              <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => { Keyboard.dismiss(); if (p.id === account.listener?.id) router.push('/profile'); else router.push({ pathname: '/person', params: { id: String(p.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-                <Avatar name={p.name} uri={p.avatar} size={52} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={[row, { gap: 5 }]}>
-                    <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-                    {p.verified ? <VerifiedBadge size={13} /> : null}
-                  </View>
-                  <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{t('listenerLabel')}</T>
-                </View>
-              </Press>
-            ))}
-            {personFirst ? artists.map((a) => artistRow(a)) : null}
-            {lists.slice(0, 4).map((l) => (
-              <Press key={'l' + l.id} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/list/[id]', params: { id: String(l.id) } }); }} scaleTo={0.98} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 7 }]}>
-                <PlaylistArt items={l.items} size={52} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T weight="medium" size={16} numberOfLines={1}>{l.name}</T>
-                  <T muted size={13} numberOfLines={1}>{t('playlistBy', { name: l.owner.name })}</T>
-                </View>
-              </Press>
-            ))}
-            {tracks.map((track) => trackRow(track, tracks))}
-            {!artists.length && !tracks.length && !people.length && !lists.length ? (
-              <View style={{ alignItems: 'center', paddingTop: 60, paddingHorizontal: 30, gap: 8 }}>
-                <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
-                <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
-              </View>
-            ) : null}
-          </Animated.View>
-        )}
-      </ScrollView>
+              <View style={{ height: 8 }} />
+            </View>
+          ) : null}
+          ListEmptyComponent={(
+            <View style={{ alignItems: 'center', paddingTop: 60, paddingHorizontal: 30, gap: 8 }}>
+              <T weight="bold" size={18} style={{ textAlign: 'center' }}>{t('noResultsFor', { q: query })}</T>
+              <T muted size={14} style={{ textAlign: 'center' }}>{t('noResultsHint')}</T>
+            </View>
+          )} />
+      )}
     </View>
   );
 }

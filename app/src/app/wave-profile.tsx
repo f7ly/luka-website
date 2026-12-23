@@ -4,8 +4,8 @@
 // and Liked (yours, or theirs when they show it).
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useEffect, useState, useCallback } from 'react';
 import { ActivityIndicator, Linking, Platform, RefreshControl, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
@@ -75,7 +75,8 @@ export default function WaveProfile() {
   useEffect(() => { load(); }, [path, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
-  useEffect(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, [which, id, account.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
+  useFocusEffect(useCallback(() => { if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, [which, id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   // Yours: drafts on this phone and waves waiting for their time, like TikTok's Drafts tile.
   const [waiting, setWaiting] = useState({ drafts: 0, scheduled: 0 });
   useEffect(() => {
