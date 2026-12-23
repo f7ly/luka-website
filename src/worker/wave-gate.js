@@ -21,7 +21,7 @@ export async function settleWave(db, id, env = null) {
     const down = await db.update('app_waves', 'id=eq.' + Number(w.id) + '&status=in.(checking,live,scheduled,processing)', { status: 'blocked', publish_at: null });
     if (down?.length) {
       if (why !== 'file') await db.insert('app_wave_reports', { wave_id: Number(w.id), reporter_id: null, reason: 'auto: ' + why }, { returning: false }).catch(() => {});
-      await systemNote(db, w.account_id, why === 'file' ? 'waveBroken' : 'waveDown', { why, waveId: Number(w.id) }, { link: '/wave?id=' + Number(w.id), cover: w.poster_path || null });
+      await systemNote(db, w.account_id, why === 'file' ? 'waveBroken' : 'waveDown', { why, waveId: Number(w.id) }, { link: (why === 'file' ? '/wave?id=' : '/wave-appeal?id=') + Number(w.id), cover: w.poster_path || null });
       if (why !== 'file') await noteStrike(db, w.account_id);
     }
     return 'blocked';

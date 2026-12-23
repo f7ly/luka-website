@@ -28,6 +28,7 @@ const SAID = {
   storyBack: 'Your story was reviewed and is back up.',
   postingRest: 'Posting is paused for a day: several of your posts broke the community rules.',
   staffDown: 'Your wave was taken down after a review.',
+  appealNo: 'We looked at your appeal. The wave stays down.',
   staffBack: 'Your wave was reviewed and is back up.',
   soundLinked: 'The sound in your clip was found.',
   soundFound: 'Your song was found in a wave.',

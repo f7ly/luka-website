@@ -22,7 +22,7 @@ const TALL = 72, STAYS = 4500;
 
 /** What the server's one line says, in the app's language. */
 export function saidLine(t: (k: WordKey, v?: any) => string, body: string) {
-  const one: Record<string, WordKey> = { '🎬 Sent you a wave': 'sentAWave', '🎬': 'sentAWave', 'Sent you a story': 'sentAStory', '📷 Photo': 'sentAPhoto', '📷': 'sentAPhoto', '🎤 Voice note': 'sentAVoice', '🎤': 'sentAVoice', '🎵': 'sentASong' };
+  const one: Record<string, WordKey> = { '🎬 Sent you a wave': 'sentAWave', '🎬': 'sentAWave', 'Sent you a story': 'sentAStory', '📷 Photo': 'sentAPhoto', '📷': 'sentAPhoto', '🎥 Video': 'sentAVideo', '🎥': 'sentAVideo', '🎤 Voice note': 'sentAVoice', '🎤': 'sentAVoice', '🎵': 'sentASong' };
   if (one[body]) return t(one[body]);
   const m = body.match(/^Reacted (\S+) to your (message|story)$/);
   if (m) return t(m[2] === 'story' ? 'reactedStory' : 'reactedMessage', { emoji: m[1] });

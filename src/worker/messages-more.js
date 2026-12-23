@@ -4,15 +4,21 @@ export const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{
 
 /** A photo or a voice note, only from the sender's own folder. */
 export function mediaIn(m, me) {
-  if (!m || !['photo', 'voice'].includes(m.kind)) return null;
+  if (!m || !['photo', 'voice', 'video'].includes(m.kind)) return null;
   const path = String(m.path || '');
+  if (m.kind === 'video') {
+    const own = (p, ext) => new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.(' + ext + ')$').test(String(p || ''));
+    if (!own(path, 'mp4|mov')) return null;
+    const n = (v, hi) => Math.max(0, Math.min(hi, Math.round(Number(v) || 0)));
+    return { kind: 'video', path, ...(own(m.poster, 'jpg') ? { poster: String(m.poster) } : {}), w: n(m.w, 10000), h: n(m.h, 10000), seconds: n(m.seconds, 600) };
+  }
   if (!new RegExp('^dm/' + me + '/[a-f0-9-]{36}\\.(jpg|m4a)$').test(path) || path.endsWith('.jpg') !== (m.kind === 'photo')) return null;
   const n = (v, hi) => Math.max(0, Math.min(hi, Number(v) || 0));
   return m.kind === 'photo' ? { kind: 'photo', path, w: Math.round(n(m.w, 10000)), h: Math.round(n(m.h, 10000)) } : { kind: 'voice', path, seconds: Math.round(n(m.seconds, 300) * 10) / 10 };
 }
-export const mediaOut = (m, origin) => (m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
+export const mediaOut = (m, origin) => (m?.path ? { kind: m.kind, url: origin + '/media/' + String(m.path).split('/').map(encodeURIComponent).join('/'), w: m.w || 0, h: m.h || 0, seconds: m.seconds || 0, ...(m.poster ? { poster: origin + '/media/' + String(m.poster).split('/').map(encodeURIComponent).join('/') } : {}), ...(m.kind === 'sticker' ? { path: m.path } : {}) } : null);
 /** One line for the list of chats and the alert. */
-export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
+export const mediaWord = (m) => (m?.kind === 'photo' ? '📷 Photo' : m?.kind === 'video' ? '🎥 Video' : m?.kind === 'voice' ? '🎤 Voice note' : m?.kind === 'sticker' ? '🌟 Sticker' : '');
 
 export async function reactionsOf(db, ids, me) {
   const rows = ids.length ? ((await db.select('app_message_reactions', 'select=message_id,account_id,emoji&message_id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
@@ -28,7 +34,7 @@ export async function handleMessagesMore({ path, method, request, env, ctx, db, 
 
   if (path === '/api/app/s/message-upload' && method === 'POST') {
     if (!(await allowed('dm-upload', 60, 60))) return fail('Slow down a little.', 429);
-    const ext = (await body(request)).ext === 'm4a' ? 'm4a' : 'jpg';
+    const want = String((await body(request)).ext || ''); const ext = ['m4a', 'mp4', 'mov'].includes(want) ? want : 'jpg';
     // A name no one can guess: only the two people in the chat get its address.
     const file = 'dm/' + me + '/' + crypto.randomUUID() + '.' + ext;
     const res = await fetch(base + '/object/upload/sign/luka-media/' + file, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' });

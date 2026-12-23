@@ -390,9 +390,10 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
       {/* Against the rules: taken down; its maker sees why, and can only delete it. */}
       {wave.state === 'blocked' || wave.state === 'review' ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.86)', alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 36, zIndex: 6 }}>
-          <Icon name="alert-circle" size={58} color="#fe2c55" />
-          <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center' }}>{t('waveBlockedTitle')}</T>
-          <T size={14.5} style={{ color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 22 }}>{t('waveBlockedBody')}</T>
+          <Icon name={wave.state === 'review' ? 'hourglass' : 'alert-circle'} size={58} color={wave.state === 'review' ? '#f08c2e' : '#fe2c55'} />
+          <T weight="bold" size={20} style={{ color: '#fff', textAlign: 'center' }}>{t(wave.state === 'review' ? 'sys_waveHeld' : 'waveBlockedTitle')}</T>
+          <T size={14.5} style={{ color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 22 }}>{t(wave.state === 'review' ? 'sysSaid_waveHeld' : 'waveBlockedBody')}</T>
+          {wave.state === 'blocked' ? <Press onPress={() => router.push({ pathname: '/wave-appeal' as any, params: { id: String(wave.id) } })} scaleTo={0.96} style={{ marginTop: 8, height: 50, minWidth: 190, alignItems: 'center', justifyContent: 'center', borderRadius: 25, backgroundColor: '#fff' }}><T weight="bold" size={16} style={{ color: '#111' }}>{t('appealWord')}</T></Press> : null}
           <Press onPress={drop} scaleTo={0.96} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 34, borderRadius: 25, backgroundColor: '#fe2c55' }}>
             <Icon name="trash" size={18} color="#fff" /><T weight="bold" size={16} style={{ color: '#fff' }}>{t('deleteWave')}</T>
           </Press>

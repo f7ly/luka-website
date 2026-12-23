@@ -6,7 +6,7 @@ import { mediaOut } from './messages-more.js';
 
 const nums = (rows, k) => [...new Set((rows || []).map((r) => Number(r[k])).filter(Boolean))];
 const KIND = {
-  photos: '&media-%3E%3Ekind=eq.photo', voice: '&media-%3E%3Ekind=eq.voice', songs: '&track_id=not.is.null',
+  photos: '&media-%3E%3Ekind=in.(photo,video)', voice: '&media-%3E%3Ekind=eq.voice', songs: '&track_id=not.is.null',
   waves: '&body=ilike.*' + encodeURIComponent('/wave?id=') + '*', links: '&body=ilike.*http*&body=not.ilike.*' + encodeURIComponent('/wave?id=') + '*',
 };
 export async function handleChatShared({ path, method, url, db, me, people, reply, fail, origin }) {

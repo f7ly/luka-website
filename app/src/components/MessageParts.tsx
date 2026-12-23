@@ -2,6 +2,7 @@
 // a photo and its full view, a voice note with its bars, the line it answers, and the swipe that answers it.
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -59,7 +60,7 @@ export function Quote({ to, dark, onPress }: { to: NonNullable<Msg['replyTo']>; 
   const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const ink = dark ? colors.bg : colors.text;
-  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'sticker' ? '🌟 ' + t('stickerWord') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
+  const line = to.gone ? t('messageGone') : to.body || (to.media === 'photo' ? '📷 ' + t('photoOne') : to.media === 'video' ? '🎥 ' + t('videoOne') : to.media === 'sticker' ? '🌟 ' + t('stickerWord') : to.media === 'voice' ? '🎤 ' + t('voiceNoteWord') : to.trackId ? '🎵 ' + (catalog.byId(to.trackId)?.title || '') : '');
   return (
     <Press onPress={onPress} disabled={!onPress || to.gone} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8, opacity: 0.75, maxWidth: 240 }}>
       <View style={{ width: 3, borderRadius: 2, backgroundColor: ink, opacity: 0.6 }} />
@@ -127,6 +128,24 @@ export function PhotoBubble({ url, w, h, onOpen, onLong }: { url: string; w: num
     </Press>
   );
 }
+
+/** A video in a chat: its first picture with how long it is; a tap plays it big. */
+export function VideoBubble({ m, onOpen, onLong }: { m: { url: string; poster?: string; w: number; h: number; seconds: number }; onOpen: () => void; onLong: () => void }) {
+  const { colors, t } = useSettings(); const ratio = m.w && m.h ? Math.max(0.56, Math.min(1.7, m.h / m.w)) : 1.3;
+  return (
+    <Press onPress={onOpen} onLongPress={onLong} delayLongPress={350} scaleTo={0.98} accessibilityLabel={t('videoOne')} style={{ width: 220, height: 220 * ratio, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+      {m.poster ? <Image source={{ uri: m.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color="#fff" /></View>
+      {m.seconds ? <View style={{ position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 7, height: 21, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center' }}><T weight="bold" size={11.5} style={{ color: '#fff' }}>{Math.floor(m.seconds / 60)}:{String(Math.round(m.seconds) % 60).padStart(2, '0')}</T></View> : null}
+    </Press>
+  );
+}
+export function FilmView({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  if (!url) return null;
+  return <Modal visible transparent={false} animationType="fade" onRequestClose={onClose}><View style={{ flex: 1, backgroundColor: '#000' }}><ChatFilm url={url} /><Press onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={30} color="#fff" /></Press></View></Modal>;
+}
+function ChatFilm({ url }: { url: string }) { const player = useVideoPlayer(url, (p) => { p.play(); }); return <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls />; }
 
 /** A photo on its own: pinch to look closer, pull it down to close. */
 export function PhotoView({ url, onClose }: { url: string | null; onClose: () => void }) {

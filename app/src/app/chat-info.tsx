@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatSong } from '../components/ChatSong';
 import { WaveLink } from '../components/ChatParts';
 import { GroupFace } from '../components/GroupFace';
-import { PhotoView, VoiceBubble } from '../components/MessageParts';
+import { PhotoView, FilmView, VoiceBubble } from '../components/MessageParts';
 import { ReportSheet } from '../components/ReportSheet';
 import { Chips } from '../components/StudioNumbers';
 import { toast, ToastHost } from '../components/WaveSheets';
@@ -20,7 +20,7 @@ import { useSettings } from '../lib/settings';
 import { activeLine, ago, chatNow, inboxNow, loadInbox, setChat, setInbox } from '../lib/social';
 
 type Kind = 'photos' | 'songs' | 'waves' | 'links' | 'voice';
-type Item = { id: number; mine: boolean; by: string; at: string; body: string; trackId: number | null; media: { url: string; w: number; h: number; seconds: number } | null };
+type Item = { id: number; mine: boolean; by: string; at: string; body: string; trackId: number | null; media: { url: string; w: number; h: number; seconds: number; kind?: string; poster?: string } | null };
 const NAMES: Record<Kind, any> = { photos: 'photosWord', songs: 'songsWord', waves: 'onWaves', links: 'linksWord', voice: 'voiceNotesWord' };
 
 export default function ChatInfo() {
@@ -33,7 +33,7 @@ export default function ChatInfo() {
   const [muted, setMuted] = useState(Boolean(group ? g?.group.muted : convo?.muted));
   const [kind, setKind] = useState<Kind>('photos'); const [q, setQ] = useState(''); const [finding, setFinding] = useState(p.find === '1');
   const word = finding ? q.trim() : ''; const at = finding ? `${base}?q=${encodeURIComponent(word)}` : `${base}?kind=${kind}`;
-  const [page, setPage] = useState<{ at: string; items: Item[]; more: boolean; last: number } | null>(null); const [looking, setLooking] = useState<string | null>(null);
+  const [page, setPage] = useState<{ at: string; items: Item[]; more: boolean; last: number } | null>(null); const [looking, setLooking] = useState<string | null>(null); const [film, setFilm] = useState<string | null>(null);
   const load = useCallback((before = 0) => api<{ items: Item[]; more: boolean; last: number }>(at + (before ? '&before=' + before : ''), { token }).then((r) => setPage((o) => ({ at, more: r.more, last: r.last, items: before && o?.at === at ? [...o.items, ...r.items] : r.items }))).catch(() => setPage((o) => (o?.at === at ? o : { at, items: [], more: false, last: 0 }))), [at, token]);
   useEffect(() => { if (finding && word.length < 2) return; const w = setTimeout(() => load(), finding ? 260 : 0); return () => clearTimeout(w); }, [load, finding, word]);
   const now = page?.at === at ? page : null; const items = now?.items || []; const cell = (width - 4) / 3;
@@ -101,7 +101,7 @@ export default function ChatInfo() {
         {!now && !(finding && word.length < 2) ? <ActivityIndicator color={colors.muted} style={{ marginTop: 30 }} /> : !items.length && !(finding && word.length < 2) ? <T muted size={15} style={{ textAlign: 'center', marginTop: 40, paddingHorizontal: 30 }}>{t(finding ? 'nothingFound' : 'nothingSharedYet')}</T> : null}
         {!finding && kind === 'photos' ? (
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 2 }}>
-            {items.map((m) => <Press key={m.id} onPress={() => setLooking(m.media?.url || null)} onLongPress={() => open(m)} scaleTo={0.98}><Image source={{ uri: m.media?.url }} style={{ width: cell, height: cell, backgroundColor: colors.raised }} contentFit="cover" cachePolicy="memory-disk" recyclingKey={String(m.id)} /></Press>)}
+            {items.map((m) => <Press key={m.id} onPress={() => (m.media?.kind === 'video' ? setFilm(m.media.url) : setLooking(m.media?.url || null))} onLongPress={() => open(m)} scaleTo={0.98}><Image source={{ uri: m.media?.kind === 'video' ? m.media.poster || undefined : m.media?.url }} style={{ width: cell, height: cell, backgroundColor: colors.raised }} contentFit="cover" cachePolicy="memory-disk" recyclingKey={String(m.id)} />{m.media?.kind === 'video' ? <View style={{ position: 'absolute', right: 6, top: 6 }}><Icon name="play" size={16} color="#fff" /></View> : null}</Press>)}
           </View>
         ) : (
           <View style={{ paddingHorizontal: 16, gap: 16 }}>
@@ -123,6 +123,7 @@ export default function ChatInfo() {
         {now?.more ? <Press onPress={() => load(now.last)} style={{ alignSelf: 'center', marginTop: 20, height: 40, paddingHorizontal: 22, borderRadius: 20, backgroundColor: colors.raised, justifyContent: 'center' }}><T weight="bold" size={14}>{t('seeMore')}</T></Press> : null}
       </ScrollView>
       <ReportSheet open={report} onClose={() => setReport(false)} onSend={(reasons, note) => { setReport(false); api(`/api/app/s/messages/${id}/report`, { method: 'POST', body: { reasons, note }, token }).catch(() => {}); toast(t('reportSent')); }} />
+      <FilmView url={film} onClose={() => setFilm(null)} />
       <PhotoView url={looking} onClose={() => setLooking(null)} />
       <ToastHost />
     </View>

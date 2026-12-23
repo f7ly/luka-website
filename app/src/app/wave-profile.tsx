@@ -33,6 +33,7 @@ import { appear } from '../lib/motion';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
+import { ProfileNote } from '../components/Notes';
 import { handStories, storiesOf, type StoryGroup } from '../lib/stories';
 import { listDrafts } from '../lib/waveDraft';
 import { startWave } from '../lib/waveDraft';
@@ -58,9 +59,9 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
-export default function WaveProfile({ me }: { /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
+export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
   const params = useLocalSearchParams<{ kind?: string; id: string }>();
-  const { kind, id } = me || params;
+  const { kind, id } = me || who || params;
   const which = kind === 'artist' ? 'artist' : 'person';
   const { t, colors, rtl } = useSettings();
   const account = useAccount();
@@ -257,6 +258,7 @@ export default function WaveProfile({ me }: { /** Your own, standing behind Wave
             {stories.length ? (
               <Press onPress={watchStories} onLongPress={openFace} scaleTo={0.96} accessibilityLabel={t('yourStory')}><StoryRing tight uri={a?.avatar || undefined} name={a?.name || ''} size={120} fresh={!stories[0].allSeen} close={stories[0].closeFriends} /></Press>
             ) : <Press onPress={openFace} disabled={data?.author.gone} scaleTo={0.97} accessibilityLabel={t('profilePhoto')}><Avatar name={a?.name || ''} uri={a?.avatar || undefined} size={116} /></Press>}
+            {a?.id && !a.gone && !data?.blocked && account.token ? <View pointerEvents="box-none" style={{ position: 'absolute', top: -10, left: -10, right: -10, alignItems: 'center' }}><ProfileNote account={a.id} name={a.name} mine={Boolean(data?.mine)} /></View> : null}
             {data?.mine ? (
               <Press onPress={() => startWave(router.push)} style={{ position: 'absolute', right: 0, bottom: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: '#20b8f0', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="add" size={18} color="#fff" />

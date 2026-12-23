@@ -30,7 +30,7 @@ run('system: a wave against the rules is told once, with the reason', async (s) 
   const db = createSupabase(s.env);
   assert.equal(await settleWave(db, 9), 'blocked'); await settleWave(db, 9);
   const notes = s.db.rows('app_system_notes');
-  assert.equal(notes.length, 1); assert.deepEqual([notes[0].kind, notes[0].data.why, notes[0].link], ['waveDown', 'gore', '/wave?id=9']);
+  assert.equal(notes.length, 1); assert.deepEqual([notes[0].kind, notes[0].data.why, notes[0].link], ['waveDown', 'gore', '/wave-appeal?id=9']);
 });
 
 run('rules: doubtful waits for a person, whose answer reaches the maker; bad words in a comment go', async (s) => {

@@ -22,6 +22,7 @@ WAVE = {"id": 1, "kind": "video", "video": "https://media.test/v.mp4", "poster":
         "soundVolume": 1, "videoVolume": 1, "duration": 10, "width": 720, "height": 1280, "views": 3, "likes": 1, "comments": 0, "saves": 0,
         "shares": 0, "allowComments": True, "at": "2026-12-09T10:00:00Z", "author": AUTHOR, "liked": False, "saved": False, "mine": False, "tags": ["test"]}
 ANSWERS = {
+    '/api/app/w/waves/1/insights': {"wave": WAVE, "views": 30, "reached": 12, "seconds": 90, "finished": 4, "followers": 3, "signed": 5, "days": [], "hold": [], "viewers": []},
     '/api/app/catalog': {"tracks": [{"id": 1, "kind": "frequency", "title": "Song", "media_url": "https://media.test/a.m4a", "artwork_url": "", "artist_id": 9, "published": 1}],
                          "artists": [{"id": 9, "name": "LuKa", "username": "luka", "verified": 1, "owner": 1}], "home": {}},
     '/api/app/me': {"listener": {"id": 5, "name": "LuKa", "username": "luka", "avatar": "", "email": "a@b.co"}},
@@ -58,7 +59,9 @@ async def main():
                 if path in ANSWERS: return await route.fulfill(json=ANSWERS[path])
                 return await route.fulfill(status=404, json={"error": "Not found."})
             await page.route('**/api/**', answer)
-            await page.route('https://media.test/**', lambda r: r.fulfill(status=404, body=''))
+            # A real (blank) film, so what plays by itself on a screen can play here too.
+            film = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'blank.webm'), 'rb').read()
+            await page.route('https://media.test/**', lambda r: r.fulfill(status=200, content_type='video/webm', body=film))
             await page.add_init_script("localStorage.setItem('luka.session','test-token')")
             await page.goto(f'http://127.0.0.1:{PORT}{screen}', wait_until='domcontentloaded')
             await page.wait_for_timeout(6000)

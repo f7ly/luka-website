@@ -17,7 +17,7 @@ import { forgetNear } from './memory.js';
 import { signInState } from './audio-import.js';
 import { songsOut } from './studio-room.js';
 import { tidySongFiles } from './song-files.js';
-import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
+import { announceRelease, appHome, appWebPage, appleAppSiteAssociation, appRobots, appSitemap, artistSharePage, invitePage, personSharePage, namePage, wavePage, handleAppAdmin, handleAppApi, bumpCatalog, extrasRound, kickWorkflow, sharePage, spotifyRound, syncAllArtists } from './app-api.js';
 const COOKIE = 'luka_admin';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ADMIN_USERNAME = 'LuKa';
@@ -777,16 +777,19 @@ export default {
           if (request.method !== 'GET' && done?.ok && /^\/api\/app\/(artist\/studio|x\/studio|s\/uploads|s\/edit|shorts|spotify|audio|channels|covers|colors|tracks|artists|releases)/.test(path)) ctx.waitUntil(bumpCatalog(env));
           return done;
         }
-        const appShare = path.match(/^\/[fs]\/(\d{1,12})\/?$/);
+        // Signed in in this browser (a mark the app leaves, nothing secret): links open the app itself, on that same page.
+        const signedIn = /(?:^|;\s*)luka_in=1/.test(request.headers.get('cookie') || '');
+        const appShare = !signedIn && path.match(/^\/[fs]\/(\d{1,12})\/?$/);
         if (appShare && ['GET', 'HEAD'].includes(request.method)) return await sharePage(env, url, appShare[1]);
-        const appArtist = path.match(/^\/a\/(\d{1,12})\/?$/);
+        const appArtist = !signedIn && path.match(/^\/a\/(\d{1,12})\/?$/);
         if (appArtist && ['GET', 'HEAD'].includes(request.method)) return await artistSharePage(env, url, appArtist[1]);
         // app.lukahere.com/@name goes to whoever has the name now (their Waves name for an artist).
-        const appName = path.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/);
+        const appName = !signedIn && path.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/);
         if (appName && ['GET', 'HEAD'].includes(request.method)) return await namePage(env, url, appName[1], request);
-        const appPerson = path.match(/^\/u\/(\d{1,12})\/?$/);
+        if (!signedIn && path === '/wave' && /^\d{1,12}$/.test(url.searchParams.get('id') || '') && ['GET', 'HEAD'].includes(request.method)) return await wavePage(env, url, url.searchParams.get('id'), request);
+        const appPerson = !signedIn && path.match(/^\/u\/(\d{1,12})\/?$/);
         if (appPerson && ['GET', 'HEAD'].includes(request.method)) return await personSharePage(env, url, appPerson[1]);
-        const appInvite = path.match(/^\/(j|p)\/([A-Za-z0-9]{4,16})\/?$/);
+        const appInvite = !(signedIn && path.startsWith('/g/')) && path.match(/^\/(j|p|g)\/([A-Za-z0-9]{4,20})\/?$/);
         if (appInvite && ['GET', 'HEAD'].includes(request.method)) return await invitePage(env, url, appInvite[1], appInvite[2]);
         if (path.startsWith('/app-updates/') && env.ASSETS) return env.ASSETS.fetch(request);
         if (path === '/assets/IMG_4316.png' && env.ASSETS) return env.ASSETS.fetch(request);

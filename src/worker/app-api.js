@@ -3,11 +3,12 @@
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
+import { closeAppeal } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf } from './blocks.js';
-import { langOf, profileData, profileHtml } from './profile-page.js';
+import { FONTS, langOf, profileData, profileHtml, waveData, waveHtml } from './profile-page.js';
 import { ringChange } from './live-changes.js';
 import { changed, noteChange, tooSoon } from './name-rules.js';
 import { WAVE_FACE, waveFace, wavesStart } from './faces.js';
@@ -2146,9 +2147,6 @@ export function mediaUrl(env, url, v) {
   return url.origin + v;
 }
 
-// On a phone with the app, a shared link opens it straight away (the button stays for everyone else).
-const openAppScript = (deep) => `<script>if(/iPhone|iPad|iPod/.test(navigator.userAgent)){setTimeout(function(){location.href=${JSON.stringify(deep)}},350)}</script>`;
-
 // Pages are made to be found by Google: a canonical address, index/follow, and structured data.
 const ldScript = (ld) => (ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : '');
 const pageShell = ({ title, description, image, pageUrl, tint, body, deep, ld }) => {
@@ -2163,25 +2161,25 @@ const pageShell = ({ title, description, image, pageUrl, tint, body, deep, ld })
 <link rel="canonical" href="${esc(pageUrl)}"><meta name="robots" content="index,follow,max-image-preview:large">
 ${ldScript(ld)}
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:-apple-system,"SF Pro Text","Segoe UI",Tahoma,sans-serif;color:#fff;
-background:linear-gradient(180deg,${tint} 0%,#0b0b0c 70%);display:flex;align-items:center;justify-content:center;padding:28px}
+${FONTS}*{box-sizing:border-box}html{background:#000}body{margin:0;min-height:100vh;font-family:LC,LG,-apple-system,"Segoe UI",sans-serif;color:#fff;
+background:linear-gradient(180deg,${tint} 0%,#000 70%);display:flex;align-items:center;justify-content:center;padding:28px}
 main{width:100%;max-width:380px;text-align:center}
 img.cover{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 img.round{width:62%;aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,255,255,.65);font-size:15px}
-a.open{display:block;margin-top:22px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
+a.open{display:block;margin-top:22px;padding:15px;border-radius:30px;background:#fe2c55;color:#fff;font-weight:700;text-decoration:none}
 small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
 nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{display:block;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600}
 ul.list{list-style:none;padding:0;margin:26px 0 0;text-align:start}ul.list li{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 ul.list a{color:#fff;text-decoration:none}ul.list span{display:block;color:rgba(255,255,255,.55);font-size:13px;margin-top:2px}
 h2{font-size:17px;margin:28px 0 0;text-align:start}
-</style></head><body><main>${body}<small><a href="/" style="color:inherit;text-decoration:none">LuKaMusic</a></small></main>${deep ? openAppScript(deep) : ''}</body></html>`;
+</style></head><body><main>${body}<small><a href="/" style="color:inherit;text-decoration:none">LuKaMusic</a></small></main></body></html>`;
 };
 
 /** A Jam invite (app.lukahere.com/j/<code>) or a collaborative playlist invite (/p/<code>): opens the app. */
 export async function invitePage(env, url, kind, code) {
   const db = createSupabase(env);
-  const clean = String(code).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+  const clean = String(code).replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
   let title = 'LuKaMusic', line = '', ok = false;
   if (kind === 'j') {
     const jam = (await db.select('app_jams', 'select=host_id,ended&code=eq.' + clean.toUpperCase() + '&limit=1').catch(() => []))?.[0];
@@ -2189,11 +2187,14 @@ export async function invitePage(env, url, kind, code) {
       const host = (await db.select('app_listeners', 'select=name&id=eq.' + Number(jam.host_id) + '&limit=1').catch(() => []))?.[0];
       title = 'Jam مع ' + (host?.name || 'LuKa'); line = 'اسمعوا نفس الأغنية بنفس اللحظة.'; ok = true;
     } else line = 'هالجام خلص.';
+  } else if (kind === 'g') {
+    const g = (await db.select('app_groups', 'select=name&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];
+    if (g) { title = g.name || 'قروب على LuKaMusic'; line = 'ادخل القروب وسولف معهم.'; ok = true; } else line = 'رابط الدعوة انتهى.';
   } else {
     const list = (await db.select('app_playlists', 'select=name,listener_id&collab=eq.1&invite_code=eq.' + clean + '&limit=1').catch(() => []))?.[0];
     if (list) { title = list.name; line = 'قائمة مشتركة: انضم وضيف أغانيك.'; ok = true; } else line = 'رابط الدعوة انتهى.';
   }
-  const deep = ok ? `luka://${kind === 'j' ? 'jam' : 'join'}/${clean}` : '';
+  const deep = ok ? `luka://${kind === 'j' ? 'jam' : kind === 'g' ? 'g' : 'join'}/${clean}` : '';
   const body = `<img class="cover" src="${url.origin}/assets/IMG_4316.png" alt="" style="width:46%;border-radius:22%"><h1>${title.replace(/[&<>"']/g, '')}</h1><p>${line}</p>${ok ? `<a class="open" href="${deep}">افتح في LuKaMusic</a>` : ''}`;
   const html = pageShell({ title, description: line, image: url.origin + '/assets/IMG_4316.png', pageUrl: url.origin + url.pathname, tint: '#2a2b30', body, deep });
   return new Response(html.replace('index,follow,max-image-preview:large', 'noindex'), { status: ok ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
@@ -2241,7 +2242,14 @@ export async function namePage(env, url, name, request) {
   const media = (v) => (v && !/^(https?:|\/)/.test(v) ? mediaUrl(env, url, '/media/' + v) : mediaUrl(env, url, v));
   const who = await profileData(createSupabase(env), name, media);
   // The browser's language decides the words; the address is the same.
-  return new Response(profileHtml(who, { origin: url.origin, lang: langOf(request), media }), { status: who ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', vary: 'accept-language' } });
+  return new Response(profileHtml(who, { origin: url.origin, lang: langOf(request), media }), { status: who ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-cache', vary: 'accept-language, cookie' } });
+}
+
+/** app.lukahere.com/wave?id=5 for someone not signed in. */
+export async function wavePage(env, url, id, request) {
+  const media = (v) => (v && !/^(https?:|\/)/.test(v) ? mediaUrl(env, url, '/media/' + v) : mediaUrl(env, url, v));
+  const wave = await waveData(createSupabase(env), id, media);
+  return new Response(waveHtml(wave, { origin: url.origin, lang: langOf(request) }), { status: wave ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-cache', vary: 'accept-language, cookie' } });
 }
 
 /** robots.txt and sitemap.xml for app.lukahere.com: every artist, frequency and listener page. */
@@ -2399,13 +2407,13 @@ ${track ? ldScript({ '@context': 'https://schema.org', '@type': 'MusicRecording'
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(cover)}">
 <meta name="theme-color" content="#000">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:-apple-system,"SF Pro Text","Segoe UI",Tahoma,sans-serif;color:#fff;
-background:linear-gradient(180deg,${tint} 0%,#0b0b0c 70%);display:flex;align-items:center;justify-content:center;padding:28px}
+${FONTS}*{box-sizing:border-box}html{background:#000}body{margin:0;min-height:100vh;font-family:LC,LG,-apple-system,"Segoe UI",sans-serif;color:#fff;
+background:linear-gradient(180deg,${tint} 0%,#000 70%);display:flex;align-items:center;justify-content:center;padding:28px}
 main{width:100%;max-width:380px;text-align:center}
 img.cover{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 h1{font-size:24px;margin:22px 0 6px;line-height:1.35}p{margin:0;color:rgba(255,255,255,.65);font-size:15px}
 audio{width:100%;margin:22px 0 8px}
-a.open{display:block;margin-top:14px;padding:15px;border-radius:30px;background:#fff;color:#000;font-weight:700;text-decoration:none}
+a.open{display:block;margin-top:14px;padding:15px;border-radius:30px;background:#fe2c55;color:#fff;font-weight:700;text-decoration:none}
 small{display:block;margin-top:18px;color:rgba(255,255,255,.45)}
 nav.more{display:flex;flex-direction:column;gap:8px;margin-top:10px}nav.more a{display:block;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600}
 </style></head><body><main>
@@ -2416,7 +2424,7 @@ ${track?.media_url ? `<audio controls preload="none" src="${esc(abs(track.media_
 ${track ? `<a class="open" href="luka://track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}">افتح في LuKaMusic</a><a href="/track/${Number(track.id)}${[at ? 't=' + at : '', kq].filter(Boolean).length ? '?' + [at ? 't=' + at : '', kq].filter(Boolean).join('&') : ''}" style="display:block;margin-top:10px;padding:13px;border-radius:30px;border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none;font-weight:600;text-align:center">استمع من المتصفح</a>` : '<p>هالتردد مو موجود.</p>'}
 ${track ? `<nav class="more">${track.youtube_id ? `<a href="https://music.youtube.com/watch?v=${esc(track.youtube_id)}">YouTube Music</a>` : ''}<a href="https://open.spotify.com/search/${encodeURIComponent(title + ' ' + who)}">Spotify</a><a href="https://music.apple.com/search?term=${encodeURIComponent(title + ' ' + who)}">Apple Music</a></nav>` : ''}
 <small>LuKaMusic</small>
-</main>${track ? openAppScript('luka://track/' + Number(track.id) + (at ? '?t=' + at : '')) : ''}</body></html>`;
+</main></body></html>`;
   return new Response(html, { status: track ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 
@@ -2648,12 +2656,15 @@ export async function handleAppAdmin(request, env, url, role) {
       const id = Number(adminWaveX[1]);
       let data = {}; try { data = await request.json(); } catch { /* empty */ }
       const was = ((await db.select('app_waves', 'select=account_id,status,poster_path&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+      // An appeal that stays as it was.
+      if (data.appeal === false) { if (was && await closeAppeal(db, id, 'refused')) later(ctx, systemNote(db, was.account_id, 'appealNo', { waveId: id }, { link: '/wave-appeal?id=' + id, cover: was.poster_path || null })); return json({ ok: true }); }
       const reporters = ((await db.select('app_wave_reports', 'select=reporter_id&wave_id=eq.' + id + '&handled=eq.false&reporter_id=not.is.null&limit=500').catch(() => [])) || []).map((r) => Number(r.reporter_id));
       if (data.status === 'removed' || data.status === 'live') {
         // Put back by a person: what the machine said about it no longer counts.
         await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null, ...(data.status === 'live' ? { check_rules: 'ok' } : {}) }, { returning: false });
         if (was && was.status !== data.status) later(ctx, data.status === 'live' ? clearStrike(db, 'wave', id) : logLook(db, { kind: 'wave', ref: id, account: was.account_id, seen: { hits: ['person'] }, result: 'down' }).then(() => noteStrike(db, was.account_id)));
-        if (was && was.status !== data.status) later(ctx, systemNote(db, was.account_id, data.status === 'live' ? 'staffBack' : 'staffDown', { waveId: id }, { link: data.status === 'live' ? '/wave?id=' + id : null, cover: was.poster_path || null }));
+        if (data.status === 'live') later(ctx, closeAppeal(db, id, 'accepted'));
+        if (was && was.status !== data.status) later(ctx, systemNote(db, was.account_id, data.status === 'live' ? 'staffBack' : 'staffDown', { waveId: id }, { link: data.status === 'live' ? '/wave?id=' + id : '/wave-appeal?id=' + id, cover: was.poster_path || null }));
       }
       // Whoever reported it hears how it ended.
       later(ctx, Promise.all([...new Set(reporters)].map((r) => systemNote(db, r, 'reportDone', { removed: data.status === 'removed' }))));

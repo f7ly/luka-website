@@ -82,7 +82,25 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     return reply({ id, left: want.length - ok.length });
   }
 
-  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react|hide)(?:\/(\d+))?)?$/);
+  // An invite link: what the group is, then going in with it.
+  const inX = path.match(/^\/api\/app\/s\/groups\/invite\/([A-Za-z0-9]{10,20})$/);
+  if (inX) {
+    const g = ((await db.select('app_groups', 'select=id,name,owner_id&invite_code=eq.' + inX[1] + '&limit=1').catch(() => [])) || [])[0];
+    if (!g) return fail('This invite has expired.', 404);
+    const id = Number(g.id); const inside = nums(await db.select('app_group_members', 'select=account_id&group_id=eq.' + id + '&limit=' + MOST).catch(() => []), 'account_id');
+    if (method === 'GET') { const who = await people(inside.slice(0, 4)); return reply({ group: { id, name: g.name || '', count: inside.length, inside: inside.includes(me), faces: [...who.values()] } }); }
+    if (method !== 'POST') return fail('Not found.', 404);
+    if (inside.includes(me)) return reply({ id });
+    if (inside.length >= MOST) return fail('This group is full.', 403);
+    // A block with whoever runs it keeps you out, either way round.
+    const own = Number(g.owner_id) || 0;
+    if (own && ((await db.select('app_message_blocks', 'select=blocker_id&or=(and(blocker_id.eq.' + me + ',blocked_id.eq.' + own + '),and(blocker_id.eq.' + own + ',blocked_id.eq.' + me + '))&limit=1')) || []).length) return fail('This invite has expired.', 404);
+    if (!(await allowed('group-join', 20, 1440))) return fail('Slow down a little.', 429);
+    await db.upsert('app_group_members', [{ group_id: id, account_id: me, joined_at: now(), read_at: now(), muted: false }], { onConflict: 'group_id,account_id', returning: false });
+    await say(id, 'joined'); tell([...inside, me], { t: 'group', id });
+    return reply({ id });
+  }
+  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react|hide|invite)(?:\/(\d+))?)?$/);
   if (!x) return null;
   const id = Number(x[1]); const what = x[2] || ''; const target = Number(x[3]) || 0;
   const [group, members] = await Promise.all([
@@ -93,6 +111,16 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   if (!group || !self) return fail('You’re not in this group.', 404);
   const boss = Number(group.owner_id) === me;
 
+  // Its link: anyone in it can share it; whoever runs it can turn it off (or a new one, the old one stops).
+  if (what === 'invite') {
+    const code = () => { const a = crypto.getRandomValues(new Uint8Array(14)); return [...a].map((n) => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[n % 56]).join(''); };
+    if (method === 'DELETE') { if (!boss) return fail('Only whoever runs the group can do this.', 403); await db.update('app_groups', 'id=eq.' + id, { invite_code: null }, { returning: false }); return reply({ code: '' }); }
+    if (method !== 'POST') return fail('Not found.', 404);
+    const had = ((await db.select('app_groups', 'select=invite_code&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0]?.invite_code;
+    if (had) return reply({ code: had });
+    const made = code(); await db.update('app_groups', 'id=eq.' + id + '&invite_code=is.null', { invite_code: made }, { returning: false });
+    return reply({ code: ((await db.select('app_groups', 'select=invite_code&id=eq.' + id + '&limit=1')) || [])[0]?.invite_code || made });
+  }
   if (!what && method === 'GET') {
     const [all, who, blocks] = await Promise.all([
       db.select('app_group_messages', 'select=id,from_id,body,track_id,media,reply_to,note,created_at,edited_at&group_id=eq.' + id + '&gone_at=is.null&created_at=gte.' + encodeURIComponent(self.joined_at) + '&order=id.desc&limit=200').then((r) => r || []),
@@ -132,7 +160,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     tell(inside, { t: 'group', id, from: me });
     // Not to people who muted it, nor to anyone with a block between you.
     const blocked = new Set(((await db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')&limit=1000')) || []).flatMap((b) => [Number(b.blocker_id), Number(b.blocked_id)]));
-    const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : media.kind === 'sticker' ? '🌟' : '🎤') : '🎵');
+    const line = /\/wave\?id=\d+\s*$/.test(message) ? '🎬' : message || (media ? (media.kind === 'photo' ? '📷' : media.kind === 'video' ? '🎥' : media.kind === 'sticker' ? '🌟' : '🎤') : '🎵');
     ctx.waitUntil(Promise.all(members.filter((m) => Number(m.account_id) !== me && !m.muted && !blocked.has(Number(m.account_id))).map((m) => alert(Number(m.account_id), (viewer.name + (group.name ? ' · ' + group.name : '')).slice(0, 80), line, '/group?id=' + id))).catch(() => {}));
     return reply({ ok: true, id: Number((Array.isArray(saved) ? saved[0] : saved)?.id) || null });
   }
@@ -156,6 +184,8 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
   if (what === 'people' && method === 'DELETE' && target) {
     if (!boss || target === me || !inside.includes(target)) return fail('Only the group’s owner can do this.', 403);
     await db.remove('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + target, { returning: false });
+    // The link they came with (or could come back with) stops too.
+    await db.update('app_groups', 'id=eq.' + id, { invite_code: null }, { returning: false });
     await say(id, 'removed', (await people([target])).get(target)?.name || ''); tell([...inside], { t: 'group', id });
     return reply({ ok: true });
   }

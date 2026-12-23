@@ -2,7 +2,7 @@
 // then "Made By who? LuKa | لوكـا", then it fades into the app. A tap skips it.
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { openingJustPlayed } from '../lib/app-updates';
 import { fonts } from '../lib/theme';
@@ -12,7 +12,7 @@ const SCENE_TWO = 3200;
 
 export function Intro({ onLeave }: { onLeave: () => void }) {
   // Just started on new code from the opening: straight into the app.
-  const [skipped] = useState(openingJustPlayed);
+  const [skipped] = useState(() => openingJustPlayed() || (Platform.OS === 'web' && location.pathname !== '/' && !/^\/luka/.test(location.pathname)));
   const [gone, setGone] = useState(skipped);
   // Start only once the disc picture is ready, so the disc and "Music is Life" come in together.
   const [discReady, setDiscReady] = useState(false);
