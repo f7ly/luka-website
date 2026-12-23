@@ -1,5 +1,6 @@
 // A group chat: messages with who said them, songs, photos, voice notes and answers; its page
 // (name, people, mute, leave) opens from the top.
+import { ChatSong } from '../components/ChatSong';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -145,12 +146,16 @@ export default function Group() {
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
               ) : waveId ? <WaveLink id={waveId} /> : (
+                <View style={{ gap: 5, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
+                {m.trackId ? <ChatSong id={m.trackId} onLong={() => hold(m)} /> : null}
+                {m.body || m.replyTo || m.media ? (
                 <Press onLongPress={() => hold(m)} delayLongPress={350} scaleTo={0.98} style={{ gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 18, [m.mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: last ? 5 : 18, backgroundColor: m.mine ? colors.text : colors.raised }}>
                   {m.replyTo ? <Quote to={m.replyTo} dark={m.mine} onPress={() => goTo(m.replyTo!.id)} /> : null}
                   {m.media?.kind === 'voice' ? <VoiceBubble url={m.media.url} seconds={m.media.seconds} seed={Math.abs(Math.round(m.id)) % 23} mine={m.mine} /> : null}
-                  {song(m.trackId, m.mine)}
                   {m.body ? <T size={15} style={{ color: m.mine ? colors.bg : colors.text, writingDirection: 'auto' as any }}>{m.body}</T> : null}
                 </Press>
+                ) : null}
+                </View>
               )}
             </SwipeToReply>
             {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}

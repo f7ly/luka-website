@@ -1,5 +1,6 @@
 // Messages (like SoundCloud): your conversations, newest first, a filter (all or unread), a search,
 // and a button to start a new message. The list shows at once from memory, then refreshes.
+import { Streak } from '../components/Streak';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
@@ -29,10 +30,7 @@ function InboxTop() {
   useFocusEffect(useCallback(() => { loadBadge(token); api<any>('/api/app/w/activity', { token }).then(setA).catch(() => {}); }, [token]));
   useEffect(() => onLive((n) => { if (n.t === 'alert') { loadBadge(token); api<any>('/api/app/w/activity', { token }).then(setA).catch(() => {}); } }), [token]);
   const items = a?.items || [];
-  const fresh = (x: Item) => !a?.seenAt || x.at > a.seenAt;
-  const follows = items.filter((x) => x.kind === 'follow'), rest = items.filter((x) => x.kind !== 'follow');
   const said: Record<string, any> = { like: 'likedYourWave', commentLike: 'likedYourComment', repost: 'repostedYourWave', comment: 'commentedOnWave', reply: 'repliedToYou', mention: 'mentionedYou' };
-  const newFollows = badge.activity ? follows.filter(fresh).length : 0;
   const row = (icon: any, color: string, title: string, line: string, n: number, go: () => void) => (
     <Press onPress={go} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
       <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={27} color="#fff" /></View>
@@ -44,8 +42,7 @@ function InboxTop() {
     <View>
       <View style={{ marginHorizontal: -16, marginBottom: 10 }}><StoryTray /></View>
       {a?.requests?.count ? row('person-add', '#8b5cf6', t('followRequests'), String(a.requests.count), a.requests.count, () => router.push('/wave-requests')) : null}
-      {row('people', '#2f9bff', t('newFollowersWord'), follows[0] ? t('startedFollowingLine', { name: follows[0].person.name }) : t('newFollowersHint'), newFollows, () => router.push({ pathname: '/wave-activity', params: { only: 'follow' } }))}
-      {row('heart', '#ff4b78', t('activity'), rest[0] ? rest[0].person.name + ' ' + (said[rest[0].kind] ? t(said[rest[0].kind]) : '') : t('noActivity'), Math.max(0, badge.activity - newFollows), () => router.push('/wave-activity'))}
+      {row('flash', '#f0527a', t('activityAndFollowers'), items[0] ? (items[0].kind === 'follow' ? t('startedFollowingLine', { name: items[0].person.name }) : items[0].person.name + ' ' + (said[items[0].kind] ? t(said[items[0].kind]) : '')) : t('newFollowersHint'), badge.activity, () => router.push('/wave-activity'))}
     </View>
   );
 }
@@ -145,6 +142,7 @@ export default function Messages({ waves }: { /** As the Inbox behind Waves' bar
               <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
                 <T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{x.person.name}</T>
                 {x.person.verified ? <VerifiedBadge size={13} owner={x.person.owner} /> : null}
+                <Streak s={x.streak} name={x.person.name} size={13} still />
                 {x.pinned ? <Icon name="pin" size={12} color={colors.muted} /> : null}
                 {x.muted ? <Icon name="notifications-off" size={12} color={colors.muted} /> : null}
               </View>

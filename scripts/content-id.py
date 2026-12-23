@@ -114,7 +114,8 @@ class Shelf:
                 moving = np.convolve(np.r_[0, differ(q[a + 1:b], q[a:b - 1]) > 0.03].astype(float), np.ones(WINDOW), mode='valid')
                 ok &= moving >= WINDOW / 3
             good = int(ok.sum())
-            if good >= NEED - WINDOW and (best is None or (good, 1 - win.min()) > (best[2], best[3])):
+            # Songs of the same kind can sound alike for a couple of seconds: a short match has to be close.
+            if (good >= 34 or (good >= NEED - WINDOW and 1 - win.min() >= 0.86)) and (best is None or (good, 1 - win.min()) > (best[2], best[3])):
                 best = (tid, off, good, float(1 - win.min()))
         return best
 

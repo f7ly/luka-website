@@ -213,13 +213,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   };
   const mediaOf = (c) => (c && c.media_kind && c.media_path ? { kind: c.media_kind, path: c.media_path, url: publicFile(c.media_path), width: Number(c.media_w) || 0, height: Number(c.media_h) || 0, seconds: Number(c.media_seconds) || 0 } : null);
 
+  // (A read that fails here fails the page: the phone then keeps what it had, instead of a nameless person.)
   // Who posted: the artist page when posted as the artist, otherwise the person.
   const authors = async (rows) => {
     const people = nums(rows, 'account_id');
     const pages = nums(rows, 'artist_id');
     const [listeners, artists, mine] = await Promise.all([
-      people.length ? db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + people.join(',') + ')').then((r) => r || []).catch(() => []) : [],
-      pages.length ? db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&id=in.(' + pages.join(',') + ')').then((r) => r || []).catch(() => []) : [],
+      people.length ? db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + people.join(',') + ')').then((r) => r || []) : [],
+      pages.length ? db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&id=in.(' + pages.join(',') + ')').then((r) => r || []) : [],
       me && people.length ? db.select('app_people_follows', 'select=followee_id&follower_id=eq.' + me + '&followee_id=in.(' + people.join(',') + ')').then((r) => r || []).catch(() => []) : [],
     ]);
     const myArtists = me && pages.length ? ((await db.select('app_follows', 'select=artist_id&listener_id=eq.' + me + '&artist_id=in.(' + pages.join(',') + ')').catch(() => [])) || []) : [];
@@ -397,8 +398,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     if (!list.length) return () => null;
     const [rows, runs] = await Promise.all([
-      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
-      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []),
+      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []),
     ]);
     const L = new Map(rows.map((p) => [Number(p.id), p])); const A = new Map(runs.map((a) => [Number(a.account_id), a]));
     return (id) => {

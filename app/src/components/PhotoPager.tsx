@@ -5,7 +5,7 @@
 // The dots under them follow your finger, and the photos after this one are fetched ahead.
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { MovingPhoto, type Edits } from './WaveLook';
+import { MovingPhoto, WholePhoto, type Edits } from './WaveLook';
 import { Pressable, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -23,11 +23,12 @@ type Props = {
   onIndex?: (index: number) => void;
   onTap?: (e: any) => void; onLong?: () => void;
   /** Each photo moves slowly while it shows. */ motion?: Edits['motion'];
+  /** The first photo's height over its width. */ ratio?: number;
   /** Where the dots sit, from the bottom. */
   dotsBottom?: number;
 };
 
-export function PhotoPager({ photos, width, height, fit, playing, active = true, onIndex, onTap, onLong, dotsBottom = 10, motion }: Props) {
+export function PhotoPager({ photos, width, height, fit, playing, active = true, onIndex, onTap, onLong, dotsBottom = 10, motion, ratio }: Props) {
   const count = photos.length;
   const ref = useAnimatedRef<Animated.ScrollView>();
   const offset = useSharedValue(0);
@@ -106,7 +107,7 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
         onMomentumScrollEnd={(e) => { if (settle.current) clearTimeout(settle.current); if (touching.current) settled(e.nativeEvent.contentOffset.x); }}>
         {photos.map((u, i) => (
           <Pressable key={u + i} onPress={onTap} onLongPress={onLong} delayLongPress={450} style={{ width, height, overflow: 'hidden' }}>
-            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={PHOTO_SECONDS}><Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} /></MovingPhoto>
+            <MovingPhoto motion={motion} on={playing && i === index} show={i === index} seconds={PHOTO_SECONDS}>{fit === 'contain' ? <WholePhoto uri={u} width={width} height={height} ratio={i ? undefined : ratio} /> : <Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} contentFit={fit} cachePolicy="memory-disk" recyclingKey={u} />}</MovingPhoto>
           </Pressable>
         ))}
       </Animated.ScrollView>

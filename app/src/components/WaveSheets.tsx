@@ -154,7 +154,7 @@ export function RowScroll({ children, ...rest }: ComponentProps<typeof ScrollVie
   const ref = useRef<any>(null);
   const placed = useRef(false);
   return (
-    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} {...rest}
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} {...rest} style={[{ flexGrow: 0 }, rest.style]}
       onContentSizeChange={(w) => { if (rtl && w && !placed.current) { ref.current?.scrollToEnd({ animated: false }); setTimeout(() => { placed.current = true; }, 400); } }}>{children}</ScrollView>
   );
 }

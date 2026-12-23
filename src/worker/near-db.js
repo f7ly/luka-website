@@ -3,6 +3,7 @@
 // more. Run in a Durable Object placed in Oceania, the trip is made once: the phone's request goes
 // there, asks everything next door in a few milliseconds each, and one answer comes back.
 import { handleAppApi } from './app-api.js';
+import { OneTrip } from './one-trip.js';
 
 // Two of them (each can serve hundreds of calls a second; more would only use up the free allowance
 // that Live shares). Each account always uses the same one.
@@ -68,7 +69,7 @@ export class NearDb {
   async fetch(request) {
     const began = Date.now();
     const url = new URL(request.url);
-    const answer = await run(request, this.env, url, { waitUntil: (job) => this.state.waitUntil(job) });
+    const answer = await run(request, { ...this.env, TRIP: new OneTrip() }, url, { waitUntil: (job) => this.state.waitUntil(job) });
     if (!answer) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' } });
     const headers = new Headers(answer.headers);
     headers.set('server-timing', 'near;dur=' + (Date.now() - began));

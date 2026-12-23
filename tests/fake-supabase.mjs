@@ -80,6 +80,10 @@ export function createFake() {
     };
     return any ? parts.some(check) : parts.every(check);
   };
+  // The same reads as plain parts (app_reads).
+  const meets = (row, c) => (c.any ? c.any.some((x) => meets(row, x)) : c.all ? c.all.every((x) => meets(row, x))
+    : test(row, c[0], (c[1] ? 'not.' : '') + c[2] + '.' + encodeURIComponent(Array.isArray(c[3]) ? '(' + c[3].map((x) => '"' + x + '"').join(',') + ')' : c[3])));
+  const partsOf = (r) => [['select', r.c.length ? r.c.join(',') : '*'], ...(r.o.length ? [['order', r.o.map(([c, d, first]) => c + (d ? '.desc' : '.asc') + (first ? '.nullsfirst' : '.nullslast')).join(',')]] : []), ['limit', String(r.l)], ['offset', String(r.s)]];
   const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
   const parse = (query) => {
     const params = [];
@@ -134,6 +138,7 @@ export function createFake() {
     calls.push({ method, path: u.pathname, query: u.search, body });
     if (u.pathname.startsWith('/rest/v1/rpc/')) {
       const name = decodeURIComponent(u.pathname.slice('/rest/v1/rpc/'.length));
+      if (name === 'app_reads') return json(body.p.map((r) => { calls.push({ method: 'READ', path: r.t }); return shape(rowsOf(r.t).filter((row) => r.w.every((c) => meets(row, c))), partsOf(r)); }));
       const fn = rpcs.get(name) || BUILTIN_RPCS[name];
       return json(fn ? (await fn(body || {}, api)) ?? null : null);
     }

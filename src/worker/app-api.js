@@ -319,8 +319,10 @@ export async function handleAppApi(request, env, url, ctx) {
       const version = String(data.version || '').slice(0, 40);
       const list = (Array.isArray(data.items) ? data.items : []).slice(0, 60).filter((m) => ['launch', 'api', 'session', 'screen'].includes(m?.kind) && m.name);
       const n = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
-      const jobs = list.map((m) => db.rpc('app_metric_add', { p_kind: m.kind, p_name: String(m.name).replace(/\/\d+/g, '/:id').slice(0, 120), p_version: version, p_count: n(m.count, 10000), p_total: n(m.total, 6e8), p_slow: n(m.slow, 10000), p_errors: n(m.errors, 10000) }).catch(() => {}));
-      if (ctx?.waitUntil) ctx.waitUntil(Promise.all(jobs)); else await Promise.all(jobs);
+      if (list.length) {
+        const job = db.rpc('app_metrics_add', { p: list.map((m) => ({ kind: m.kind, name: String(m.name).replace(/\/\d+/g, '/:id').slice(0, 120), version, count: n(m.count, 10000), total: n(m.total, 6e8), slow: n(m.slow, 10000), errors: n(m.errors, 10000) })) }).catch(() => {});
+        if (ctx?.waitUntil) ctx.waitUntil(job); else await job;
+      }
       return reply({ ok: true });
     }
     // Errors the app caught on a phone (up to ten at a time).

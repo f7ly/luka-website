@@ -1,5 +1,7 @@
 // Supabase REST data layer for the LuKa Cloudflare Worker.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY must remain a Worker Secret.
+import { ALONE } from './one-trip.js';
+
 export function createSupabase(env) {
   const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
@@ -23,7 +25,18 @@ export function createSupabase(env) {
     return structuredClone(await reads.get(key));
   }
 
-  async function ask(table, {
+  // Beside the database (near-db.js), reads asked at the same moment go in one trip (one-trip.js).
+  async function ask(table, options = {}) {
+    const { method = 'GET', query = '', prefer = '', headers } = options;
+    if (env.TRIP && method === 'GET' && !prefer && !(headers && Object.keys(headers).length)) {
+      env.TRIP.send ||= (list) => rpc('app_reads', { p: list });
+      const answer = env.TRIP.ask(table, query);
+      if (answer) { const rows = await answer; if (rows !== ALONE) return rows; }
+    }
+    return askAlone(table, options);
+  }
+
+  async function askAlone(table, {
     method = 'GET',
     query = '',
     body,
@@ -103,6 +116,35 @@ export function createSupabase(env) {
     return Number(match[1]);
   }
 
+  async function rpc(functionName, args = {}) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid Supabase function name.');
+    const response = await fetch(baseUrl + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
+        'content-type': 'application/json'
+      },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify(args)
+    });
+    const raw = await response.text();
+    let data = null;
+    if (raw) {
+      try { data = JSON.parse(raw); } catch { data = raw; }
+    }
+    if (!response.ok) {
+      const message = data && typeof data === 'object'
+        ? (data.message || data.details || data.hint || data.code || 'Supabase RPC failed')
+        : 'Supabase RPC failed';
+      const error = new Error(String(message).slice(0, 500));
+      error.status = response.status;
+      error.code = data && typeof data === 'object' ? data.code : undefined;
+      throw error;
+    }
+    return data;
+  }
+
   return Object.freeze({
     count,
     select(table, query = 'select=*') {
@@ -140,33 +182,7 @@ export function createSupabase(env) {
         prefer: returning ? 'return=representation' : 'return=minimal'
       });
     },
-    async rpc(functionName, args = {}) {
-      if (!/^[a-z_][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid Supabase function name.');
-      const response = await fetch(baseUrl + '/rest/v1/rpc/' + encodeURIComponent(functionName), {
-        method: 'POST',
-        headers: {
-          apikey: serviceKey,
-          ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}),
-          'content-type': 'application/json'
-        },
-        body: JSON.stringify(args)
-      });
-      const raw = await response.text();
-      let data = null;
-      if (raw) {
-        try { data = JSON.parse(raw); } catch { data = raw; }
-      }
-      if (!response.ok) {
-        const message = data && typeof data === 'object'
-          ? (data.message || data.details || data.hint || data.code || 'Supabase RPC failed')
-          : 'Supabase RPC failed';
-        const error = new Error(String(message).slice(0, 500));
-        error.status = response.status;
-        error.code = data && typeof data === 'object' ? data.code : undefined;
-        throw error;
-      }
-      return data;
-    }
+    rpc
   });
 }
 

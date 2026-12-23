@@ -1618,6 +1618,11 @@ const words = {
   newFollowersWord: ['New followers', 'متابعين جدد'],
   startedFollowingLine: ['{name} started following you.', '{name} بدأ يتابعك.'],
   newFollowersHint: ['People who follow you show up here', 'اللي يتابعونك يطلعون هنا'],
+  streakTitle: ['🔥 {n} days in a row', '🔥 {n} يوم ورا بعض'],
+  streakSafe: ['You and {name} both wrote today. Write again tomorrow to keep it going.', 'انت و{name} كتبتوا اليوم. ارسلوا بكرة عشان يكمل.'],
+  streakYours: ['Send {name} a message today, or it ends tonight.', 'ارسل لـ{name} اليوم، ولا بينتهي الليلة.'],
+  streakTheirs: ['You wrote today. It goes on once {name} answers.', 'انت ارسلت اليوم. يكمل إذا رد {name}.'],
+  activityAndFollowers: ['Activity & new followers', 'النشاط والمتابعين الجدد'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

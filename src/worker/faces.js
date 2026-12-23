@@ -4,8 +4,8 @@ export function cardsOf(db, mediaUrl) {
     const list = [...new Set(ids)].filter(Boolean);
     if (!list.length) return new Map();
     const [rows, runs] = await Promise.all([
-      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
-      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []).catch(() => []),
+      db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').then((r) => r || []),
+      db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id&listener_page=eq.0&account_id=in.(' + list.join(',') + ')').then((r) => r || []),
     ]);
     // An account that runs an artist page shows as that artist (picture, name, @username, badge).
     const page = new Map(runs.map((a) => [Number(a.account_id), a]));

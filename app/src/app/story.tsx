@@ -316,10 +316,12 @@ export default function StoryScreen() {
 
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, drop.value) }, { scale: 1 - Math.min(0.14, Math.max(0, drop.value) / 2200) }] as any }));
+  const shell = useAnimatedStyle(() => ({ backgroundColor: drop.value > 1 ? 'transparent' : '#000' }));
   const behind = useAnimatedStyle(() => ({ opacity: 1 - Math.min(0.6, Math.max(0, drop.value) / 500) }));
   // 1 while who saw it is open (the story small in its row), 0 when it fills the screen.
   const vp = useSharedValue(0);
   const chrome = useAnimatedStyle(() => ({ opacity: chromeOn.value * Math.max(0, 1 - vp.value * 4) }));
+  const chromeLow = useAnimatedStyle(() => ({ opacity: chromeOn.value * Math.max(0, 1 - vp.value * 4) * Math.max(0, 1 - Math.max(0, drop.value) / 60) }));
   const heartPop = useAnimatedStyle(() => ({ transform: [{ scale: heart.value }] }));
 
   const openViewers = () => { if (story && story.id > 0) { Keyboard.dismiss(); setViewersOpen(true); } };
@@ -569,7 +571,7 @@ export default function StoryScreen() {
         </Animated.View>
       ) : null)}
       <Animated.View style={[{ flex: 1 }, thumbLook]}>
-      <Animated.View style={[{ flex: 1, backgroundColor: '#000' }, curLook]}>
+      <Animated.View style={[{ flex: 1 }, curLook, shell]}>
         {/* The story, in its frame (the same frame it was made in). */}
         <GestureDetector gesture={touches}>
         <Animated.View collapsable={false} style={[{ position: 'absolute', top: frame.top, left: 0, width: frame.w, height: frame.h, borderRadius: 14, overflow: 'hidden', backgroundColor: '#111' }, corners]}>
@@ -664,7 +666,7 @@ export default function StoryScreen() {
 
         {/* Under the story: a reply, a heart, and reactions; on yours, who saw it. */}
         <KeyboardSpace pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chrome]}>
+          <Animated.View style={[{ height: typing ? STORY_BAR : below, paddingBottom: typing ? 0 : Math.max(0, below - STORY_BAR), justifyContent: 'center', backgroundColor: typing ? '#000' : 'transparent' }, chromeLow]}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 14, height: STORY_BAR }}>
               {story.mine && story.uploading ? (
                 // Still going up (playing from the phone meanwhile), like Instagram's "Uploading…".
