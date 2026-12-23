@@ -8,8 +8,9 @@
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
-import { judge, settleWave } from './wave-gate.js';
-import { originalsFor, soundToUse } from './original-sounds.js';
+import { settleWave, verdict } from './wave-gate.js';
+import { judge, logLook, noteStrike, restingUntil, storyLooked } from './judge.js';
+import { originalsFor, soundsByWave, soundToUse } from './original-sounds.js';
 import { findWaves } from './vectors.js';
 import { cityOf, handleReposts, withNudge } from './wave-reposts.js';
 import { cleanSteps, highlightSet, noteReshares, storySticker, storyViewers } from './story-activity.js';
@@ -124,6 +125,26 @@ export async function rankWaves(db) {
   return value;
 }
 
+/** Waves deleted more than 30 days ago, and ones against the rules nobody deleted in a week, leave for
+ *  good with their files (unless another wave or story uses their sound). Hourly, a few at a time. */
+export async function cleanWaves(db, storage) {
+  const month = encodeURIComponent(new Date(Date.now() - 31 * 864e5).toISOString()), week = encodeURIComponent(new Date(Date.now() - 7 * 864e5).toISOString());
+  const rows = (await db.select('app_waves', 'select=id,video_path,poster_path,media,own_sound_path&or=(and(status.eq.removed,removed_at.lt.' + month + '),and(status.eq.blocked,created_at.lt.' + week + '))&order=id.asc&limit=60').catch(() => [])) || [];
+  if (!rows.length) return 0;
+  const ids = rows.map((r) => Number(r.id)).join(',');
+  const [a, b] = await Promise.all([
+    db.select('app_waves', 'select=sound_wave_id,matched_wave_id&or=(sound_wave_id.in.(' + ids + '),matched_wave_id.in.(' + ids + '))&limit=1000'),
+    db.select('app_stories', 'select=matched_wave_id&matched_wave_id=in.(' + ids + ')&limit=1000'),
+  ]);
+  const used = new Set([...nums(a, 'sound_wave_id'), ...nums(a, 'matched_wave_id'), ...nums(b, 'matched_wave_id')]);
+  const go = rows.filter((r) => !used.has(Number(r.id)));
+  if (!go.length) return 0;
+  const files = [...new Set(go.flatMap((r) => [r.video_path, r.poster_path, r.own_sound_path, ...(Array.isArray(r.media) ? r.media : [])]).filter((p) => typeof p === 'string' && /^waves\//.test(p)))];
+  if (files.length) await storage.removeMany(files);
+  await db.remove('app_waves', 'id=in.(' + go.map((r) => Number(r.id)).join(',') + ')', { returning: false });
+  return go.length;
+}
+
 /** Stories are kept for their maker after their 24 hours (the archive) for 30 days, and for good once
  *  they're in a highlight; after that (and taken down ones, a day later) files and rows go. Hourly. */
 export async function cleanStories(db, storage) {
@@ -185,14 +206,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
   // Through LuKa's own address: Cloudflare keeps each file near the viewer (storage itself is far away).
   const publicFile = (p) => (p ? url.origin + '/media/' + p.split('/').map(encodeURIComponent).join('/') : '');
-  // Automatic check of pictures posted (a wave's cover and photos, comment photos and stickers), like
-  // big apps do before anything goes public: Cloudflare's Clef decision model looks at them. Anything
-  // that's very likely nudity, gore or hate is held for review (LuKa Studio › App › Waves).
-  const lookAt = async (paths, caption) => {
-    if (!env.AI || !paths.length) return { done: false, hits: [] };
+  // Automatic check of pictures and words posted for everyone, like big apps do (see judge.js).
+  const lookAt = async (paths, words, about) => {
+    let seen = { done: false, hits: [], maybe: [], scores: {} };
     try {
       const images = [];
-      for (const p of paths.filter(Boolean).slice(0, 4)) {
+      for (const p of paths.filter(Boolean).slice(0, 12)) {
         if (p.startsWith('data:image/jpeg;base64,')) { images.push(p); continue; }
         const r = await fetch(storageBase + '/object/public/luka-media/' + p.split('/').map(encodeURIComponent).join('/'));
         if (!r.ok) continue;
@@ -201,10 +220,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         images.push('data:' + (r.headers.get('content-type') || 'image/jpeg').split(';')[0] + ';base64,' + btoa(bin));
       }
-      return await judge(env, images, caption);
-    } catch { return { done: false, hits: [] }; }
+      // A picture that couldn't be read isn't a picture that's fine.
+      if (images.length || !paths.filter(Boolean).length) seen = await judge(env, images, words);
+    } catch { /* not looked at */ }
+    if (about) await logLook(db, { ...about, account: me, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'down' : seen.maybe.length && about.kind !== 'comment' ? 'held' : 'ok' });
+    return seen;
   };
-  const moderate = async (paths, caption) => (await lookAt(paths, caption)).hits;
   const mediaOf = (c) => (c && c.media_kind && c.media_path ? { kind: c.media_kind, path: c.media_path, url: publicFile(c.media_path), width: Number(c.media_w) || 0, height: Number(c.media_h) || 0, seconds: Number(c.media_seconds) || 0 } : null);
 
   // (A read that fails here fails the page: the phone then keeps what it had, instead of a nameless person.)
@@ -1214,7 +1235,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const count = new Map();
     const slid = new Map();
     for (const v of tallies) { const k = Number(v.story_id) + ':' + Number(v.sticker); const e = slid.get(k) || { n: 0, sum: 0 }; e.n += 1; e.sum += Number(v.option); slid.set(k, e); if (Number(v.option) > 3) continue; const c = count.get(k) || [0, 0, 0, 0]; c[Number(v.option)] = (c[Number(v.option)] || 0) + 1; count.set(k, c); }
-    const who = await authors(allowedRows);
+    const [who, sounds] = await Promise.all([authors(allowedRows), soundsByWave(db, allowedRows.filter((s) => !s.track_id && !s.video_muted && !s.matched_track_id).map((s) => Number(s.matched_wave_id)), { authors, publicFile })]);
     const groups = new Map();
     for (const s of [...allowedRows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
       const key = storyOwner(s);
@@ -1228,7 +1249,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       });
       const v = seen.get(Number(s.id));
       if (!groups.has(key)) groups.set(key, { key, owner: who(s), mine: mineNow, muted: mutes.has(key), stories: [] });
-      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked) }));
+      groups.get(key).stories.push(storyOut({ ...s, stickers }, Boolean(v), { liked: Boolean(v?.liked), ...(sounds.has(Number(s.matched_wave_id)) ? { original: sounds.get(Number(s.matched_wave_id)) } : {}) }));
     }
     // Yours: how many saw each one and the last few faces (Instagram's "Activity" on your story).
     const mineIds = allowedRows.filter((s) => Number(s.account_id) === me).map((s) => Number(s.id));
@@ -1246,7 +1267,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Yours first, then the ones with something new (newest first), then the rest; muted at the end.
     return list.sort((a, b) => (Number(b.mine) - Number(a.mine)) || (Number(a.muted) - Number(b.muted)) || (Number(a.allSeen) - Number(b.allSeen)) || String(b.latest).localeCompare(String(a.latest)));
   };
-  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout,drawing_path,matched_track_id';
+  const storyColumns = 'id,account_id,artist_id,kind,media_path,poster_path,duration,track_id,sound_start,caption,status,created_at,expires_at,overlays,stickers,audience,video_muted,allow_replies,filter,layout,drawing_path,matched_track_id,matched_wave_id';
   const liveStories = () => 'status=eq.live&expires_at=gt.' + encodeURIComponent(new Date().toISOString());
   if (path === '/api/app/w/stories' && method === 'GET') {
     const f = await myFollows();
@@ -1342,16 +1363,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Shrunk (sent in pieces), or a video with no cover yet: the workflow sees to it.
     if (!photo) ctx.waitUntil(kickWorkflowFile(env, 'video-shrink.yml'));
     // Its own sound: Content ID finds the song in it (one sent in pieces is listened to once joined).
-    if (!photo && pieces < 2 && !trackId && !row.video_muted) ctx.waitUntil(kickContentId(env));
+    if (!photo && pieces < 2) ctx.waitUntil(kickContentId(env));
     const s = Array.isArray(rows) ? rows[0] : rows;
     if (s?.id && stickers.some((k) => k.type === 'add')) s.stickers = await joinChain(db, s, stickers, me, viewer?.name).catch(() => stickers);
     if (s?.id && row.audience === 'everyone') ctx.waitUntil(noteReshares(db, s, stickers, me, viewer?.name));
     // Checked once it's up, like waves: taken down (and the maker told) if it breaks the rules.
     ctx.waitUntil((async () => {
-      const hits = await moderate([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
-      if (!hits.length || !s?.id) return;
-      await db.update('app_stories', 'id=eq.' + Number(s.id), { status: 'review' }, { returning: false }).catch(() => {});
-      await systemNote(db, me, 'storyDown', { why: hits.join(',') }, { cover: poster || null });
+      if (!s?.id) return;
+      const seen = await lookAt([poster || media], [row.caption, ...row.overlays.map((o) => o.text), ...stickers.flatMap((k) => [k.question, k.prompt, k.title, k.place, k.label, k.tag, ...(k.options || [])])].filter(Boolean).join(' '));
+      await storyLooked(db, { id: Number(s.id), account: me, poster: poster || null, seen });
     })());
     // People mentioned on it are told (unless blocked, and for Close friends only if they're on the list).
     const mentioned = stickers.filter((k) => k.type === 'mention' && k.id !== me).map((k) => k.id);
@@ -1647,12 +1667,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const parent = ((await db.select('app_wave_comments', 'select=account_id&id=eq.' + parentId + '&limit=1').catch(() => [])) || [])[0];
       if (parent && Number(parent.account_id) !== Number(w.account_id)) ctx.waitUntil(alertTo(Number(parent.account_id), 'New reply to your comment'));
     }
-    // A photo or sticker in a comment is checked too; one that breaks the rules is taken down.
-    if (media && media.media_kind !== 'voice' && row?.id) ctx.waitUntil((async () => {
-      const hits = await moderate([media.media_path], message);
-      if (!hits.length) return;
+    // What it says is checked, and its photo or sticker: one that breaks the rules is taken down, and its writer told why.
+    if (row?.id && (message || media?.media_kind !== 'voice')) ctx.waitUntil((async () => {
+      const seen = await lookAt(media && media.media_kind !== 'voice' ? [media.media_path] : [], message, { kind: 'comment', ref: Number(row.id) });
+      if (!seen.hits.length) return;
       await db.remove('app_wave_comments', 'id=eq.' + Number(row.id), { returning: false }).catch(() => {});
-      await systemNote(db, me, 'commentDown', { why: hits.join(','), text: message.slice(0, 120) }, { link: '/wave?id=' + id });
+      await systemNote(db, me, 'commentDown', { why: seen.hits.join(','), text: message.slice(0, 120) }, { link: '/wave?id=' + id });
     })());
     return reply({ comment: { id: Number(row?.id) || 0, body: message, media: media ? mediaOf(media) : null, at: new Date().toISOString(), mine: true, creator: Number(w.account_id) === me, likes: 0, liked: false, creatorLiked: false, disliked: false, parentId, replies: [], person: (await faces([me]))(me) } });
   }
@@ -1839,6 +1859,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // storage, then publishes the wave.
   if (path === '/api/app/w/upload' && method === 'POST') {
     const data = await body(request);
+    // Several taken down lately: posting rests for a day (see judge.js).
+    const rest = data.kind === 'comment' ? 0 : await restingUntil(db, me);
+    if (rest) return reply({ error: 'Posting is paused for a day: several of your posts broke the community rules. See System notifications.', restUntil: new Date(rest).toISOString() }, 403);
     const recent = (await db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
     const young = false;
     if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
@@ -1869,8 +1892,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const data = await body(request);
     const picture = String(data.picture || '');
     if (picture.length > 700000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(picture) || !env.AI) return reply({ state: 'later' });
-    const hits = await moderate([picture], text(data.words, 1000));
-    return reply({ state: hits.length ? 'against' : 'ok', hits });
+    const seen = await lookAt([picture], text(data.words, 1000));
+    return reply({ state: !seen.done ? 'later' : seen.hits.length ? 'against' : 'ok', hits: seen.hits });
   }
   // What was found about one of your waves: its file, the rules, its sound.
   const checksX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/checks$/);
@@ -1951,8 +1974,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // It goes out, and people in it are told, once all of it is found sound (see wave-gate.js).
     ctx.waitUntil((async () => {
       if (!w?.id) return;
-      const seen = await lookAt(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path], [row.caption, ...(row.overlays || []).map((o) => o.text), row.poll?.question, ...(row.poll?.options || [])].filter(Boolean).join(' '));
-      if (seen.done) await db.update('app_waves', 'id=eq.' + Number(w.id), { check_rules: seen.hits.length ? seen.hits.join(',').slice(0, 80) : photo ? 'ok' : 'cover' }, { returning: false });
+      const seen = await lookAt(photo ? [row.video_path, ...(row.media || [])] : [row.poster_path || row.video_path].filter((p) => /\.(jpe?g|png|webp|heic)$/.test(p)), [row.caption, ...(row.overlays || []).map((o) => o.text), row.title, row.poll?.question, ...(row.poll?.options || [])].filter(Boolean).join(' '), { kind: 'wave', ref: Number(w.id) });
+      // (A video's own pictures may have been looked at first: 'fine so far' never replaces what was found.)
+      const said = verdict(seen, photo ? 'ok' : 'cover');
+      if (seen.done) await db.update('app_waves', 'id=eq.' + Number(w.id) + (said === 'cover' ? '&check_rules=is.null' : ''), { check_rules: said }, { returning: false });
       await settleWave(db, Number(w.id));
     })().catch(() => {}));
     if (row.status === 'scheduled') return reply({ wave: (await shape([w]))[0], scheduled: row.publish_at });
@@ -2012,7 +2037,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const w = ((await db.select('app_waves', 'select=id,big_parts,check_rules,check_file,poster_path&id=eq.' + id + '&account_id=eq.' + me + '&status=eq.removed&removed_at=gte.' + since + '&limit=1').catch(() => [])) || [])[0];
     if (!w) return fail('This wave can’t be restored.', 404);
     const held = await db.select('app_wave_reports', 'select=id&wave_id=eq.' + id + '&reporter_id=is.null&handled=eq.false&limit=1');
-    await db.update('app_waves', 'id=eq.' + id, { status: (w.check_rules && !['ok', 'cover'].includes(w.check_rules)) || w.check_file === 'bad' ? 'blocked' : held?.length ? 'review' : Number(w.big_parts) > 1 ? 'processing' : 'live', removed_at: null }, { returning: false });
+    await db.update('app_waves', 'id=eq.' + id, { status: (w.check_rules && !['ok', 'cover'].includes(w.check_rules) && !w.check_rules.startsWith('maybe:')) || w.check_file === 'bad' ? 'blocked' : w.check_rules?.startsWith('maybe:') || held?.length ? 'review' : Number(w.big_parts) > 1 ? 'processing' : 'live', removed_at: null }, { returning: false });
     ctx.waitUntil(systemNote(db, me, 'waveRestored', { waveId: id }, { link: '/wave?id=' + id, cover: w.poster_path || null }));
     return reply({ ok: true });
   }
@@ -2192,11 +2217,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (Object.keys(patch).length) await db.update('app_waves', 'id=eq.' + id, patch, { returning: false });
     // A new cover is checked like the first one was.
     if (patch.poster_path && patch.poster_path !== w.poster_path) ctx.waitUntil((async () => {
-      const hits = await moderate([patch.poster_path], patch.caption || '');
-      if (!hits.length) return;
+      const seen = await lookAt([patch.poster_path], patch.caption || '', { kind: 'cover', ref: id });
+      const why = [...seen.hits, ...seen.maybe];
+      if (!why.length) return;
       await db.update('app_waves', 'id=eq.' + id, { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
-      await db.insert('app_wave_reports', { wave_id: id, reporter_id: null, reason: 'auto: ' + hits.join(', ') }, { returning: false }).catch(() => {});
-      await systemNote(db, me, 'coverDown', { why: hits.join(','), waveId: id }, { link: '/wave?id=' + id, cover: patch.poster_path });
+      await db.insert('app_wave_reports', { wave_id: id, reporter_id: null, reason: 'auto: ' + why.join(', ') }, { returning: false }).catch(() => {});
+      await systemNote(db, me, 'coverDown', { why: why.join(','), waveId: id }, { link: '/wave?id=' + id, cover: patch.poster_path });
     })());
     return reply({ ok: true });
   }

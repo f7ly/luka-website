@@ -107,7 +107,8 @@ let listeners = [];
 // down everywhere; Keep closes its reports.
 async function wavesTab() {
   let data;
-  try { data = await api('/api/admin/app/waves'); }
+  let safety = { stories: [], comments: [], log: [], week: {} };
+  try { [data, safety] = await Promise.all([api('/api/admin/app/waves'), api('/api/admin/app/safety').catch(() => safety)]); }
   catch (error) { return notice(error.message || t('Could not load waves.'), { error: true }); }
   const manager = can('managers');
   const card = (w) => html`
@@ -120,18 +121,33 @@ async function wavesTab() {
       </td>
       <td>${w.status === 'live' ? t('Published') : w.status === 'removed' ? t('Removed') : t('Hidden')}</td>
       <td>${String(w.views)} / ${String(w.likes)}</td>
-      <td>${w.reports ? html`<span class="badge danger">${String(w.reports)}</span> <span class="muted">${w.reasons}</span>` : '—'}</td>
+      <td>${w.reports ? html`<span class="badge danger">${String(w.reports)}</span> <span class="muted">${rules(w.reasons)}</span>` : '—'}</td>
       <td>${manager ? html`${w.status === 'live' ? rowButton('wave-remove', w.id, t('Remove'), 'danger') : rowButton('wave-restore', w.id, t('Restore'))} ${w.reports ? rowButton('wave-keep', w.id, t('Keep')) : ''}` : ''}</td>
     </tr>`;
+  const RULE = { nudity: 'Nudity or sexual content', minors: 'Safety of children', gore: 'Violence or self-harm', hate: 'Hate or extremism', danger: 'Weapons or threats', drugs: 'Drugs', harass: 'Insults', person: 'By a person' };
+  const rules = (text) => String(text || '').replace(/auto\??:? ?/g, '').split(/[,،]\s*/).filter(Boolean).map((k) => (RULE[k] ? t(RULE[k]) : k)).join('، ') || '—';
+  const RESULT = { down: 'Removed', held: 'Waiting for review', failed: 'Not looked at', cleared: 'Put back' };
+  const pic = (src) => (src ? html`<img src="${src}" alt="" style="width:44px;height:58px;border-radius:6px;object-fit:cover">` : html`<span style="width:44px;height:58px;border-radius:6px;background:#222;display:inline-block"></span>`);
+  const act = (kind, id) => (manager ? html`${rowButton(kind + '-down', id, t('Remove'), 'danger')} ${rowButton(kind + '-fine', id, t('Keep'))}` : '');
+  const storyRow = (s) => html`<tr><td class="start"><a href="${s.media}" target="_blank" rel="noopener" style="display:inline-flex;gap:10px;align-items:center">${pic(s.poster)}<span><b>${s.author}</b><br><span class="muted">${s.caption || '—'}</span></span></a></td><td>${s.status === 'review' ? t('Waiting for review') : t('Published')}</td><td>${rules(s.why)}</td><td>${act('story', s.id)}</td></tr>`;
+  const commentRow = (c) => html`<tr><td class="start"><b>${c.author}</b><br><span class="muted">${c.body || (c.media ? '📷' : '🎤')}</span></td><td>${rules(c.why)}</td><td>${act('comment', c.id)}</td></tr>`;
+  const logRow = (l) => html`<tr><td class="start"><b>${l.author || '—'}</b></td><td>${t({ wave: 'Wave', story: 'Story', comment: 'Comment', cover: 'Cover' }[l.kind] || l.kind)}</td><td>${t(RESULT[l.result] || l.result)}</td><td>${rules(l.rules)}</td><td dir="ltr">${Object.values(l.scores || {}).length ? Math.round(Math.max(...Object.values(l.scores)) * 100) + '%' : '—'}</td><td>${new Date(l.at).toLocaleString('ar-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' })}</td></tr>`;
+  const waitingStories = safety.stories || [], saidComments = safety.comments || [], week = safety.week || {};
   const reported = (data.waves || []).filter((w) => w.reports);
   const rest = (data.waves || []).filter((w) => !w.reports);
   const head = [t('Wave'), t('Status'), t('Views / likes'), t('Reports'), ''];
   return html`
     ${kpis([
       kpi(t('Waves'), String(data.total || 0)),
-      kpi(t('Waiting for review'), String(reported.length)),
+      kpi(t('Waiting for review'), String(reported.length + waitingStories.length + saidComments.length)),
+      kpi(t('Checked this week'), String(week.looked || 0)),
+      kpi(t('Taken down this week'), String(week.down || 0)),
+      kpi(t('Not looked at'), String(week.failed || 0)),
     ])}
     ${panel(t('Reported'), reported.length ? table(head, reported.map(card)) : empty(t('No reports. All good.')))}
+    ${waitingStories.length ? panel(t('Stories'), table([t('Story'), t('Status'), t('Reason'), ''], waitingStories.map(storyRow))) : ''}
+    ${saidComments.length ? panel(t('Comments'), table([t('Comment'), t('Reason'), ''], saidComments.map(commentRow))) : ''}
+    ${(safety.log || []).length ? panel(t('What the checks did'), table([t('Name'), '', t('Status'), t('Reason'), t('How sure'), t('Date')], safety.log.map(logRow))) : ''}
     ${panel(t('Latest waves'), rest.length ? table(head, rest.map(card)) : empty(t('No waves yet.')))}`;
 }
 
@@ -809,6 +825,10 @@ export default {
       reload();
     },
     'wave-restore': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { status: 'live' } }); toast(t('Restored')); reload(); },
+    ...Object.fromEntries(['story', 'comment'].flatMap((kind) => [
+      [kind + '-down', async (id) => { if (!(await confirmAction(t('Take this down?'), { danger: true, label: t('Remove') }))) return; await api(`/api/admin/app/safety/${kind}/${id}`, { method: 'PATCH', body: { remove: true } }); toast(t('Removed')); reload(); }],
+      [kind + '-fine', async (id) => { await api(`/api/admin/app/safety/${kind}/${id}`, { method: 'PATCH', body: { remove: false } }); toast(t('Kept')); reload(); }],
+    ])),
     'wave-keep': async (id) => { await api(`/api/admin/app/waves/${id}`, { method: 'PATCH', body: { keep: true } }); toast(t('Kept')); reload(); },
     'edit-listener': (id) => openListenerForm(listeners.find((p) => String(p.id) === String(id))),
     'edit-artist': (id) => openArtistForm(artists.find((a) => String(a.id) === String(id))),

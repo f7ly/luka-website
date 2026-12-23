@@ -6,6 +6,8 @@
 //  waveFailed          its video couldn't be posted  commentDown {text} a comment broke the rules
 //  wavePosted          a scheduled wave is out       coverDown {why}   a new cover is being looked at
 //  waveDeleted, waveRestored   what you did yourself staffDown, staffBack   LuKa took it down, or put it back
+//  waveHeld, storyHeld {why}   doubtful: a person looks at it    storyBack   and it was fine
+//  postingRest {until}  three taken down in a week
 //  soundLinked {song, artist}  your clip's sound is this song           soundFound {song}  your song is in a clip
 //  reportGot, reportDone {removed}  a report of yours   signIn {where}, passwordNew   your account
 //  welcome             a new account                 text {title, body}   anything else, as written
@@ -20,6 +22,10 @@ const SAID = {
   storyFailed: 'Your story video couldn’t be posted. Try it again.',
   commentDown: 'Your comment was taken down: it breaks the community rules.',
   coverDown: 'Your new cover may break the community rules. The wave is hidden while it’s looked at.',
+  waveHeld: 'Your wave is being looked at. Only you can see it until then.',
+  storyHeld: 'Your story is being looked at. Only you can see it until then.',
+  storyBack: 'Your story was reviewed and is back up.',
+  postingRest: 'Posting is paused for a day: several of your posts broke the community rules.',
   staffDown: 'Your wave was taken down after a review.',
   staffBack: 'Your wave was reviewed and is back up.',
   soundLinked: 'The sound in your clip was found.',

@@ -4,6 +4,7 @@
 // stories: a heart, quick reactions and replies (to Messages, if they take replies), polls to vote
 // on, questions to answer, mentions, links and songs to open, mute and report. On yours: who saw it
 // (hearts and reactions first) and a way to delete it.
+import { originalTrack } from '../lib/originals';
 import { useQuietAway } from '../lib/awake';
 import { useAudioPlayer } from 'expo-audio';
 import { useEvent } from 'expo';
@@ -74,7 +75,7 @@ export default function StoryScreen() {
   const story: Story | undefined = group?.stories[si];
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
   // Its song: the one added to it, or the one heard in the video's own sound.
-  const song = track || (story?.matchedTrackId ? catalog.byId(story.matchedTrackId) : undefined);
+  const song = track || (story?.matchedTrackId ? catalog.byId(story.matchedTrackId) : originalTrack(story?.original));
   // A long video plays just the part its maker chose.
   const part = story?.kind === 'video' ? story.layout?.trim : undefined;
   const length = story ? (story.kind === 'video' ? Math.max(1, Math.min(61, part ? part.to - part.from : story.duration || 15)) : track ? 15 : 6) : 6;
@@ -657,7 +658,7 @@ export default function StoryScreen() {
               </View>
             ) : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press> : null}
-            {song ? <SongMark cover={song.cover} label={song.title + ' · ' + catalog.artistOf(song).name} onPress={() => { close(); setTimeout(() => router.push({ pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
+            {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : song.title + ' · ' + catalog.artistOf(song).name} onPress={() => { close(); setTimeout(() => router.push(song.id < 0 ? { pathname: '/sound', params: { id: String(song.id) } } : { pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={28} color="#fff" /></Press>
           </View>
         </Animated.View>

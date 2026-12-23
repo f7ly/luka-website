@@ -1,10 +1,11 @@
 import { clearOldNotes, systemNote } from './system-notes.js';
-import { settleWaiting } from './wave-gate.js';
+import { settleWaiting, settleWave } from './wave-gate.js';
+import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
-import { cleanStories, publishScheduled, rankWaves } from './app-waves.js';
+import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { handleTikTok } from './tiktok-dl.js';
 import { handleIg } from './ig-dl.js';
@@ -1949,6 +1950,9 @@ export default {
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
     if (controller.cron === '*/5 * * * *') { ctx.waitUntil(publishScheduled(createSupabase(env)).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env)).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch(() => {}));
+    // Every hour: two more songs get their print for Content ID (few at a time: storage traffic is limited).
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(kickWorkflow(env, 'content-id.yml', { more: '2' }).catch(() => {}));
     // Every hour, first of all: start reading the artists' channels and pulling their audio on GitHub.
     // (Two quick calls, so they always go out, even when the heavier work below runs out of time.)
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([startAudioPuller(env), kickWorkflow(env, 'channels.yml')]).catch(() => {}));
@@ -1963,7 +1967,7 @@ export default {
     // Every hour: who likes what, and which waves go together. Once a day: songs played by the same people.
     ctx.waitUntil(createSupabase(env).rpc(controller.cron === '0 3 * * *' ? 'app_refresh_track_near' : 'app_refresh_waves_taste', {}).catch(() => {}));
     // Every hour: stories past their day (and a day more) leave storage.
-    if (controller.cron !== '0 3 * * *') ctx.waitUntil(cleanStories(createSupabase(env), createSupabaseStorage(env)).catch(() => {}));
+    if (controller.cron !== '0 3 * * *') ctx.waitUntil(Promise.all([cleanStories(createSupabase(env), createSupabaseStorage(env)).catch(() => {}), cleanWaves(createSupabase(env), createSupabaseStorage(env)).catch(() => {})]));
     // Every hour: new videos from the app's artists. Once a day: old tickets.
     if (controller.cron === '0 3 * * *') ctx.waitUntil(cleanupTickets(env));
     // New songs found here are pulled by the next puller (it carries on while songs are waiting).

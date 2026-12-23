@@ -8,6 +8,7 @@
    noise over it) means the song is in the video.
 """
 import base64, json, os, re, subprocess, sys, tempfile, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 API = 'https://lukahere.com/api/app'
@@ -16,6 +17,7 @@ FRAME = 0.1238  # seconds per Chromaprint frame
 WINDOW = 24     # frames looked at together (about 3 seconds)
 GOOD = 0.33     # at most this share of bits differ in a window for it to count as the song
 ORIGINALS = 1 << 32  # original sounds of waves are numbered from here on the shelf
+SAME = 0.84     # how close a changed sound has to come once its change is undone
 NEED = 40       # frames that must agree (about 5 seconds)
 
 
@@ -78,12 +80,77 @@ def loud(path):
     return bool(level) and level.group(1) != '-inf' and float(level.group(1)) > -50
 
 
+# The same recording is often posted faster, slower, or at another pitch. Undone one by one: 'rate' is speed and
+# pitch together (sped up, slowed), 'tempo' is speed alone, 'pitch' is pitch alone; 'clean' takes the rumble and
+# hiss of a phone's microphone off.
+SPEEDS = tuple(sorted((round(0.7 + 0.025 * i, 3) for i in range(33) if i != 12), key=lambda v: abs(v - 1)))  # 0.7 to 1.5
+SEMITONES = (0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, 3, -3, 4, -4)
+RATE = 11025
+
+
+def undo(kind, v):
+    """How to take one change off a sound (for ffmpeg)."""
+    if kind == 'clean':
+        return 'highpass=f=180,lowpass=f=3800,dynaudnorm=f=250'
+    if kind == 'rate':
+        return f'asetrate={round(RATE / v)},aresample={RATE}'
+    if kind == 'tempo':
+        return f'atempo={1 / v:.5f}'
+    k = 2 ** (v / 12)
+    return f'asetrate={round(RATE / k)},aresample={RATE},atempo={k:.5f}'
+
+
+CHANGES = [('clean', 0)] + [('rate', v) for v in SPEEDS] + [('tempo', v) for v in SPEEDS if round(v * 20, 3) % 1 == 0] + [('pitch', n) for n in SEMITONES]
+
+
+def heard(shelf, wav, q, skip, work):
+    """The song in a sound: as it is first, then with what may have been done to it undone."""
+    hit = shelf.find(q, skip=skip)
+    if hit:
+        return hit, None
+    # Under talking, echo or a loud room.
+    hit = shelf.find(q, skip=skip, deep=True)
+    if hit and (hit[2] >= 64 or hit[3] >= 0.88):
+        return hit, 'under'
+
+    def undone(change):
+        out = os.path.join(work, '%s%s.wav' % change)
+        try:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-af', undo(*change), '-ac', '1', '-ar', str(RATE), out], check=True, timeout=120)
+            got, _ = printed(out)
+            os.remove(out)
+            return change, got
+        except Exception:
+            return change, np.zeros(0, dtype=np.uint32)
+
+    with ThreadPoolExecutor(4) as pool:
+        close = []
+        for change, got in pool.map(undone, CHANGES):
+            hit = shelf.find(got, skip=skip, deep=True)
+            if hit:
+                close.append((hit[2] / max(1, len(got) - WINDOW + 1), hit, change))
+        # So many tries give chance many chances, so a likely one has to prove itself: at exactly the right
+        # speed the same recording agrees far better, and another song doesn't.
+        close.sort(key=lambda x: (-x[0], -x[1][3]))
+        best = None
+        for _, first, (kind, v) in close[:4]:
+            near = [(kind, v)] if kind == 'clean' else [(kind, round(v + d, 4) if kind == 'pitch' else round(v * (1 + d / 12), 4)) for d in (0, 0.06, -0.06, 0.12, -0.12, 0.2, -0.2)]
+            for change, got in pool.map(undone, near):
+                hit = shelf.find(got, skip=skip, deep=True, only=first[0])
+                if hit and hit[2] >= 36 and hit[3] >= SAME and (best is None or hit[3] > best[0][3]):
+                    best = (hit, '%s%s' % (change[0], change[1] or ''))
+            if best and best[0][3] >= 0.9:
+                break
+    return best or (None, None)
+
+
 def pictures(path, work):
-    """Four small pictures from along the video, to be looked at against the rules."""
+    """Small pictures from along the video (more for a longer one), to be looked at against the rules."""
     said = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
     length = float(said) if re.fullmatch(r'[0-9.]+', said) else 4.0
     out = []
-    for i, part in enumerate((0.08, 0.35, 0.62, 0.9)):
+    count = max(4, min(12, round(length / 5)))
+    for i, part in enumerate(0.04 + 0.92 * k / (count - 1) for k in range(count)):
         name = os.path.join(work, f'look{i}.jpg')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(length * part), '-i', path, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '6', name], timeout=120)
         if os.path.exists(name):
@@ -102,36 +169,53 @@ def own_sound(video, work):
 
 
 class Shelf:
-    """Every song's print, looked up by the top 20 bits of a frame."""
+    """Every song's print, looked up by parts of a frame's bits: the top 20 together (quick, for a sound as it
+    is), and three parts of 12 (slower, still finds one that was changed or is under talking and echo)."""
 
     def __init__(self, songs):
         self.songs = songs
-        order_ids = sorted(songs)
-        keys = np.concatenate([songs[i] for i in order_ids]) >> 12
-        ids = np.concatenate([np.full(len(songs[i]), i, dtype=np.int64) for i in order_ids])
-        places = np.concatenate([np.arange(len(songs[i]), dtype=np.int32) for i in order_ids])
-        order = np.argsort(keys, kind='stable')
-        self.keys, self.ids, self.places = keys[order], ids[order], places[order]
+        self.order = np.array(sorted(songs), dtype=np.int64)
+        every = np.concatenate([songs[int(i)] for i in self.order])
+        self.of = np.concatenate([np.full(len(songs[int(i)]), n, dtype=np.int32) for n, i in enumerate(self.order)])
+        self.at = np.concatenate([np.arange(len(songs[int(i)]), dtype=np.int32) for i in self.order])
+        self.top = self.sort(every >> 12)
+        self.every, self.parts = every, None
 
-    def find(self, q, skip=()):
+    @staticmethod
+    def sort(keys):
+        order = np.argsort(keys, kind='stable').astype(np.int32)
+        return keys[order], order
+
+    def votes(self, q, table, keys, most):
+        sorted_keys, order = table
+        lo = np.searchsorted(sorted_keys, keys, 'left'); hi = np.searchsorted(sorted_keys, keys, 'right')
+        # A frame everything shares (silence) is no help.
+        spans = [(i, lo[i], hi[i]) for i in range(len(q)) if 0 < hi[i] - lo[i] <= most]
+        if not spans:
+            return np.zeros(0, dtype=np.int64)
+        rows = np.concatenate([order[a:b] for _, a, b in spans])
+        back = np.repeat(np.array([i for i, _, _ in spans]), [b - a for _, a, b in spans])
+        return (self.of[rows].astype(np.int64) << 24) + self.at[rows] - back + (1 << 23)
+
+    def find(self, q, skip=(), deep=False, only=None):
         """(song, frames off, frames that agree, how close) for the song in this sound, or None."""
         if len(q) < NEED:
             return None
-        qk = q >> 12
-        lo = np.searchsorted(self.keys, qk, 'left'); hi = np.searchsorted(self.keys, qk, 'right')
-        # A frame everything shares (silence) is no help.
-        spans = [(i, lo[i], hi[i]) for i in range(len(q)) if 0 < hi[i] - lo[i] <= 1500]
-        if not spans:
-            return None
-        ids = np.concatenate([self.ids[a:b] for _, a, b in spans]).astype(np.int64)
-        offs = np.concatenate([self.places[a:b].astype(np.int64) - i for i, a, b in spans])
-        pairs, votes = np.unique(ids * (1 << 24) + offs + (1 << 23), return_counts=True)
+        if not deep:
+            pairs, votes = np.unique(self.votes(q, self.top, q >> 12, 1500), return_counts=True)
+        else:
+            if self.parts is None:
+                self.parts = [(n, self.sort((self.every >> n) & 0xfff)) for n in (20, 10, 0)]
+            most = max(1500, len(self.every) // 4096 * 6)
+            got = np.concatenate([self.votes(q, table, (q >> n) & 0xfff, most) for n, table in self.parts])
+            # A changed sound drifts by a frame along the way: neighbours vote together.
+            pairs, votes = np.unique(np.concatenate([got, got + 1]), return_counts=True)
         best = None
-        for at in np.argsort(-votes, kind='stable')[:40]:
+        for at in np.argsort(-votes, kind='stable')[:400 if only is not None else 60 if deep else 40]:
             if votes[at] < 3:
                 break
-            tid = int(pairs[at] >> 24); off = int(pairs[at] & ((1 << 24) - 1)) - (1 << 23)
-            if tid in skip:
+            tid = int(self.order[pairs[at] >> 24]); off = int(pairs[at] & ((1 << 24) - 1)) - (1 << 23)
+            if tid in skip or (only is not None and tid != only):
                 continue
             ref = self.songs[tid]
             a, b = max(0, -off), min(len(q), len(ref) - off)
@@ -249,21 +333,27 @@ def main():
                         found.update(file='bad'); results.append(found); print(video['kind'], video['id'], 'unreadable')
                         continue
                     found['file'] = 'ok'
-                    if video['kind'] == 'wave':
-                        found['frames'] = pictures(video['file'], work)
-                    if kinds.stdout.strip():
+                    found['frames'] = pictures(video['file'], work)
+                    # A song was chosen for it (or its sound is off): only looked at.
+                    if kinds.stdout.strip() and not video.get('look'):
                         sound_of(video, os.path.join(work, 'sound.wav'))
                         q, _ = printed(os.path.join(work, 'sound.wav'))
                         if loud(os.path.join(work, 'sound.wav')):
                             os.replace(video['file'], os.path.join(work_dir.name, 'keep')); video['kept'] = os.path.join(work_dir.name, 'keep')
+                            os.replace(os.path.join(work, 'sound.wav'), os.path.join(work_dir.name, 'sound.wav')); video['wav'] = os.path.join(work_dir.name, 'sound.wav')
                     else:
                         q = np.zeros(0, dtype=np.uint32)  # no sound at all
                 if len(q) >= NEED:
                     found['print'] = pack(q)
-            best = shelf.find(q, skip=(ORIGINALS + video['id'],) if video['kind'] == 'wave' else ())
+            skip = (ORIGINALS + video['id'],) if video['kind'] == 'wave' else ()
+            if video.get('wav'):
+                best, how = heard(shelf, video['wav'], q, skip, work_dir.name)
+                if how:
+                    found['how'] = how
+            else:
+                best = shelf.find(q, skip=skip)
             if best and best[0] >= ORIGINALS:
-                if video['kind'] == 'wave':
-                    found.update(waveId=best[0] - ORIGINALS, sound='original')
+                found.update(waveId=best[0] - ORIGINALS, sound='original')
             elif best:
                 found.update(trackId=best[0], offset=round(max(0, best[1]) * FRAME, 1), score=round(best[3], 3), sound='song')
             elif video.get('own') and video.get('kept'):
@@ -277,7 +367,7 @@ def main():
         except Exception as e:
             print(video['kind'], video['id'], 'not checked:', e)
             continue
-        print(video['kind'], video['id'], '->', found['trackId'], found.get('score', ''))
+        print(video['kind'], video['id'], '->', found['trackId'], found.get('waveId', ''), found.get('score', ''), found.get('how', ''))
         results.append(found)
         # Told one by one: a wave waits at the gate for this.
         call('/contentid/results', {'items': results}); results = []

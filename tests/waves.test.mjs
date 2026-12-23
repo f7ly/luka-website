@@ -169,10 +169,10 @@ test('a picture that breaks the rules is taken down by itself: the maker sees it
   try {
     const me = await s.person(10);
     let asked = null;
-    s.env.AI = { run: async (model, input) => { asked = { model, input }; return { answers: { nudity: { noul: 0.97 }, gore: { noul: 0.01 }, hate: { noul: 0.02 } } }; } };
+    s.env.AI = { run: async (model, input) => { asked = { model, input }; return { answers: { p_nudity: { noul: 0.97 }, p_gore: { noul: 0.01 }, p_hate: { noul: 0.02 } } }; } };
     const r = await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/10/abc.jpg', poster: '', photos: [], caption: 'x', duration: 10, width: 720, height: 1280 } });
     assert.equal(r.status, 200);
-    assert.equal(asked.model, '@cf/cloudflare/clef-omni');
+    assert.equal(asked.model, '@cf/cloudflare/clef-2');
     assert.equal(asked.input.images.length, 1);
     const w = s.db.rows('app_waves')[0];
     assert.equal(w.status, 'blocked');
@@ -192,7 +192,7 @@ test('a video waits at the gate for its own pictures and sound; found against th
   const s = setup();
   try {
     const me = await s.person(10); const other = await s.person(11); let bad = false;
-    s.env.AI = { run: async () => ({ answers: { nudity: { noul: bad ? 0.99 : 0.01 } } }) };
+    s.env.AI = { run: async () => ({ answers: { p_nudity: { noul: bad ? 0.99 : 0.01 } } }) };
     const { contentIdApi } = await import('../src/worker/content-id.js'); const { createSupabase } = await import('../src/worker/supabase-db.js');
     const result = (items) => contentIdApi('/api/app/contentid/results', 'POST', null, null, { db: createSupabase(s.env), env: s.env, body: async () => ({ items }), reply: (x) => x });
     const post = async (n) => (await s.call('POST', '/api/app/w/waves', { token: me, body: { video: `waves/10/v${n}.mp4`, poster: `waves/10/v${n}-cover.jpg`, duration: 5 } })).data.wave;
@@ -213,7 +213,7 @@ test('a clean picture stays up', async () => {
   const s = setup();
   try {
     const me = await s.person(10);
-    s.env.AI = { run: async () => ({ answers: { nudity: { noul: 0.02 }, gore: { noul: 0.01 }, hate: { noul: 0.01 } } }) };
+    s.env.AI = { run: async () => ({ answers: { p_nudity: { noul: 0.02 }, p_gore: { noul: 0.01 }, p_hate: { noul: 0.01 } } }) };
     await s.call('POST', '/api/app/w/waves', { token: me, body: { video: 'waves/10/abc.jpg', poster: '', photos: [], caption: 'x', duration: 10, width: 720, height: 1280 } });
     assert.notEqual(s.db.rows('app_waves')[0].status, 'review');
     assert.equal(s.db.rows('app_wave_reports').length, 0);

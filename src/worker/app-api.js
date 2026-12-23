@@ -1,5 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { clearStrike, logLook, noteStrike } from './judge.js';
+import { handleSafetyAdmin } from './safety-admin.js';
 import { systemNote } from './system-notes.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
@@ -2371,6 +2373,8 @@ export async function handleAppAdmin(request, env, url, role) {
       const sum = (k) => list.reduce((n, a) => n + a[k], 0);
       return json({ artists: list, done: sum('done'), total: sum('total'), failed: sum('failed'), waiting: sum('waiting'), cookiesAt: secret?.[0]?.value ? secret[0].updated_at : null, signInExpiredAt: signIn.expiredAt });
     }
+    const safety = await handleSafetyAdmin({ path, method: request.method, request, env, db, json, body, manager });
+    if (safety) return safety;
     const imported = await handleAudioImport({ path, method: request.method, request, db, json, body, manager, storage: () => createSupabaseStorage(env) });
     if (imported) return imported;
     // One artist's frequencies with the state of each file.
@@ -2567,6 +2571,7 @@ export async function handleAppAdmin(request, env, url, role) {
       if (data.status === 'removed' || data.status === 'live') {
         // Put back by a person: what the machine said about it no longer counts.
         await db.update('app_waves', 'id=eq.' + id, { status: data.status, removed_at: null, ...(data.status === 'live' ? { check_rules: 'ok' } : {}) }, { returning: false });
+        if (was && was.status !== data.status) later(ctx, data.status === 'live' ? clearStrike(db, 'wave', id) : logLook(db, { kind: 'wave', ref: id, account: was.account_id, seen: { hits: ['person'] }, result: 'down' }).then(() => noteStrike(db, was.account_id)));
         if (was && was.status !== data.status) later(ctx, systemNote(db, was.account_id, data.status === 'live' ? 'staffBack' : 'staffDown', { waveId: id }, { link: data.status === 'live' ? '/wave?id=' + id : null, cover: was.poster_path || null }));
       }
       // Whoever reported it hears how it ended.
