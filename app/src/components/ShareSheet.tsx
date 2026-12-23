@@ -1,6 +1,7 @@
 // Sharing a frequency, like Spotify: a sheet with a card of the song (cover, name, artist) on its
 // cover's colour, and a row of apps to send it to. The link opens lukahere.com/f/<id>, which shows the
 // song, plays it, and has a button into the app.
+import { SendRow } from './SendRow';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -186,7 +187,8 @@ export function ShareSheetHost() {
             <T weight="medium" size={14}>{t('shareFrom', { time: clock(at) })}</T>
           </Press>
         ) : null}
-        <View style={{ height: 1, backgroundColor: colors.faint, opacity: 0.5, marginTop: 20 }} />
+        <View style={{ height: 18 }} />
+        <SendRow key={track.id} what={{ track_id: track.id }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, gap: 16 }}>
           {targets.map((x) => (
             <Press key={x.key} haptic onPress={() => (x.keepOpen ? x.onPress() : closeThen(x.onPress))} scaleTo={0.9} style={{ alignItems: 'center', gap: 8, width: 66 }}>

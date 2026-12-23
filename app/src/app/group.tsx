@@ -9,7 +9,7 @@ import Animated, { FadeInDown, FadeInUp, ZoomIn, ZoomOut } from 'react-native-re
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongPicker, WaveLink } from '../components/ChatParts';
 import { GroupFace } from '../components/GroupFace';
-import { MessageMenu, PhotoBubble, PhotoView, Quote, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
+import { MessageMenu, PhotoBubble, PhotoView, Quote, Reactions, RecordingBar, SwipeToReply, VoiceBubble } from '../components/MessageParts';
 import { Avatar, Cover, GlassIcon, Icon, Press, T } from '../components/ui';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
@@ -103,6 +103,12 @@ export default function Group() {
 
   const hold = (m: GroupMsg) => { if (m.id > 0) { if (Platform.OS !== 'web') require('expo-haptics').impactAsync().catch(() => {}); setHolding(m); } };
   const answer = (m: GroupMsg) => { if (m.id > 0) { setAnswering(m); setTimeout(() => box.current?.focus(), 60); } };
+  const react = (m: GroupMsg, emoji: string) => {
+    if (m.id < 0) return;
+    const off = m.reactions?.find((r) => r.mine)?.emoji === emoji;
+    setD((x) => (x ? { ...x, messages: x.messages.map((y) => (y.id === m.id ? { ...y, reactions: [...(y.reactions || []).filter((r) => !r.mine), ...(off ? [] : [{ emoji, mine: true }])] } : y)) } : x));
+    api(`${path}/react/${m.id}`, { method: off ? 'DELETE' : 'POST', ...(off ? {} : { body: { emoji } }), token }).catch(() => load());
+  };
   const goTo = (mid: number) => { const y = spots.current.get(mid); if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }); };
   const takeBack = (m: GroupMsg) => { setD((x) => (x ? { ...x, messages: x.messages.filter((y) => y.id !== m.id) } : x)); api(`${path}/message/${m.id}`, { method: 'DELETE', token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); };
 
@@ -135,7 +141,7 @@ export default function Group() {
           {!m.mine ? <View style={{ width: 28 }}>{last ? <Press onPress={() => router.push({ pathname: '/person', params: { id: String(m.by.id) } })}><Avatar name={m.by.name} uri={m.by.avatar || undefined} size={28} /></Press> : null}</View> : null}
           <View style={{ flexShrink: 1, gap: 3, alignItems: m.mine ? 'flex-end' : 'flex-start' }}>
             {first && !m.mine ? <T weight="bold" size={12} style={{ color: TONES[m.by.id % TONES.length], paddingHorizontal: 6 }}>{m.by.name}</T> : null}
-            <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => {}}>
+            <SwipeToReply mine={m.mine} off={m.id < 0} onReply={() => answer(m)} onHeart={() => react(m, '❤️')}>
               {m.media?.kind === 'photo' ? (
                 <View style={{ gap: 6 }}>{m.replyTo ? <Quote to={m.replyTo} onPress={() => goTo(m.replyTo!.id)} /> : null}<PhotoBubble url={m.media.url} w={m.media.w} h={m.media.h} onOpen={() => setLooking(m.media!.url)} onLong={() => hold(m)} /></View>
               ) : waveId ? <WaveLink id={waveId} /> : (
@@ -147,6 +153,7 @@ export default function Group() {
                 </Press>
               )}
             </SwipeToReply>
+            {m.reactions?.length ? <Reactions list={m.reactions} mine={m.mine} /> : null}
           </View>
         </Animated.View>
       </Fragment>
@@ -202,7 +209,7 @@ export default function Group() {
         { icon: 'image-outline', label: t('photosWord'), onPress: () => { setTimeout(pickPhotos, 250); } },
         { icon: 'musical-notes-outline', label: t('shareSong'), onPress: () => setPicker(true) },
       ]} />
-      <MessageMenu message={holding} onClose={() => setHolding(null)} items={holding ? [
+      <MessageMenu message={holding} onClose={() => setHolding(null)} onReact={(e) => { if (holding) react(holding, e); }} items={holding ? [
         { icon: 'arrow-undo-outline', label: t('reply'), onPress: () => answer(holding) },
         ...(holding.body ? [{ icon: 'copy-outline', label: t('copy'), onPress: () => { require('expo-clipboard').setStringAsync(holding.body).catch(() => {}); toast(t('copied')); } }] : []),
         holding.mine ? { icon: 'arrow-back-circle-outline', label: t('unsend'), hint: t('unsendHint'), danger: true, onPress: () => takeBack(holding) }

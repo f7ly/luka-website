@@ -1,5 +1,5 @@
 // More of messages: photos and voice notes, replies, reactions, taking a message back, pinned and muted chats.
-const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*$/u;
+export const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*$/u;
 
 /** A photo or a voice note, only from the sender's own folder. */
 export function mediaIn(m, me) {

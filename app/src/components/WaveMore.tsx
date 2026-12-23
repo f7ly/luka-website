@@ -3,6 +3,7 @@
 // WhatsApp, Telegram, more), then actions: download, repost, save, not interested, report, playback
 // speed and Clear display; on your own wave edit, privacy, pin to your profile and delete.
 // Drag it down to close.
+import { SendRow } from './SendRow';
 import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
 import { router } from 'expo-router';
@@ -33,8 +34,6 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const [shown, setShown] = useState(false);
   const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why' | 'less' | 'note'>('main');
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
-  const [people, setPeople] = useState<Person[]>([]);
-  const [sent, setSent] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState('');
   const catalog = useCatalog();
@@ -42,17 +41,8 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const y = useSharedValue(600);
   useEffect(() => {
     if (!wave) return;
-    setShown(true); setView('main'); setSent([]);
+    setShown(true); setView('main');
     y.value = 600; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
-    // Who to send it to: your chats first, then people you follow.
-    if (account.token && account.listener) {
-      const fromChats = (inboxNow() || []).map((x) => x.person as Person);
-      setPeople(fromChats.slice(0, 15));
-      if (!inboxNow()) loadInbox().then(() => setPeople((p) => (p.length ? p : (inboxNow() || []).map((x) => x.person as Person).slice(0, 15))));
-      api<{ people: Person[] }>(`/api/app/people/${account.listener.id}/following`, { token: account.token })
-        .then((r) => setPeople((p) => { const have = new Set(p.map((x) => x.id)); return [...p, ...(r.people || []).filter((x) => !have.has(x.id))].slice(0, 20); }))
-        .catch(() => {});
-    }
   }, [wave?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = () => { setShown(false); onClose(); };
   const close = () => { y.value = withTiming(600, { duration: 200 }, (d) => { if (d) runOnJS(finish)(); }); };
@@ -69,11 +59,6 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const counted = () => { patchWave(wave.id, { shares: wave.shares + 1 }); reportShare(wave.id, account.token); };
 
-  const sendTo = (p: Person) => {
-    if (sent.includes(p.id)) return;
-    setSent((x) => [...x, p.id]);
-    api(`/api/app/s/messages/${p.id}`, { method: 'POST', body: { body: link }, token: account.token }).then(counted).catch(() => setSent((x) => x.filter((i) => i !== p.id)));
-  };
   const text = encodeURIComponent((wave.title || wave.caption || '').slice(0, 120) + '\n' + link);
   const apps: [any, string, () => void, string?][] = [
     ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, '#fe2c55'],
@@ -235,23 +220,8 @@ export function WaveMore({ wave, onClose, onRemoved }: { wave: Wave | null; onCl
           </View>
         ) : (
           <>
-            {people.length ? (
-              <>
-                <T weight="bold" size={13} style={{ paddingHorizontal: 16, marginBottom: 10, textAlign: rtl ? 'right' : 'left' }}>{t('sendTo')}</T>
-                <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>
-                  {people.map((p) => (
-                    <Press key={p.id} onPress={need(() => sendTo(p))} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
-                      <View>
-                        <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
-                        {sent.includes(p.id) ? <View style={{ position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fe2c55', borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="checkmark" size={12} color="#fff" /></View> : null}
-                      </View>
-                      <T size={11} numberOfLines={1} style={{ textAlign: 'center' }}>{sent.includes(p.id) ? t('sentWord') : p.name}</T>
-                    </Press>
-                  ))}
-                </RowScroll>
-                <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
-              </>
-            ) : null}
+            <SendRow key={wave.id} what={{ body: link }} onSent={counted} />
+            <View style={{ height: 12 }} />
             <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</RowScroll>
             <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
             <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{actions.map((a) => tile(a))}</RowScroll>
