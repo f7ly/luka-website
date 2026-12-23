@@ -6,6 +6,7 @@ import { cardsOf } from './faces.js';
 import { handleMessagesMore, mediaIn, mediaOut, mediaWord, reactionsOf } from './messages-more.js';
 import { switchOn } from './app-config.js';
 import { carriedMedia, hiddenOf, presenceOf } from './message-actions.js';
+import { profileLook } from './judge.js';
 import { groupUnread, handleGroups } from './groups.js';
 import { handleGlance } from './glance.js';
 
@@ -174,6 +175,8 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const patch = {};
     if (data.bio !== undefined) patch.bio = text(data.bio, 300);
     if (data.city !== undefined) patch.city = text(data.city, 60);
+    const no = patch.bio || patch.city ? await profileLook(env, db, me, { words: [patch.bio, patch.city].filter(Boolean).join(' · ') }) : '';
+    if (no) return fail(no);
     if (data.spotlight !== undefined) patch.spotlight = (Array.isArray(data.spotlight) ? data.spotlight : []).map(Number).filter(Boolean).slice(0, 5);
     if (Object.keys(patch).length) await db.update('app_listeners', 'id=eq.' + me, patch, { returning: false });
     return reply({ ok: true });

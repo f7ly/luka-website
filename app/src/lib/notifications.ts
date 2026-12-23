@@ -27,7 +27,7 @@ export type AlertKind = 'support' | 'security' | 'messages' | 'likes' | 'comment
 export function alertKind(a: Alert): AlertKind {
   const link = a.link || '';
   if (a.ticket_id) return 'support';
-  if (link.startsWith('/wave-settings') || (link === '/system' && ['signIn', 'passwordNew'].includes(a.note?.kind || ''))) return 'security';
+  if (link.startsWith('/wave-settings') || (link === '/system' && ['signIn', 'signInTries', 'passwordNew'].includes(a.note?.kind || ''))) return 'security';
   if (link === '/system') return 'yours';
   if (link.startsWith('/chat') || link.startsWith('/group')) return 'messages';
   if ((a.title === 'You were mentioned' || a.title === 'You were tagged')) return 'mentions';

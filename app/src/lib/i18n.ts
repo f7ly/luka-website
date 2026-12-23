@@ -1746,6 +1746,11 @@ const words = {
   deleteForMe: ['Delete for you', 'احذفها من عندي'],
   markRead: ['Mark as read', 'تحديد كمقروءة'],
   markUnread: ['Mark as unread', 'تحديد كغير مقروءة'],
+  haveAccountAlready: ['Already have an account?', 'عندك حساب؟'],
+  forgotPassword: ['Forgot password?', 'نسيت كلمة السر؟'],
+  forgotFirst: ['Write your email or username first.', 'اكتب إيميلك أو يوزرك أول.'],
+  sys_signInTries: ['Someone is trying to get into your account', 'أحد يحاول يدخل حسابك'],
+  sysSaid_signInTries: ['There were many wrong tries at your password{where}. We stopped them. If it wasn’t you, use a stronger password and turn on 2-step verification.', 'صارت محاولات كثيرة غلط على كلمة سرك{where}، ووقفناها. إذا مو أنت، قوّ كلمة السر وفعّل التحقق بخطوتين.'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

@@ -48,9 +48,10 @@ export default function WaveEditProfile() {
   const changeBackground = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.85 } as any);
     if (r.canceled || !r.assets?.[0]) return;
+    const before = background;
     setBackground(r.assets[0].uri); setBusy('bg');
     try { const p = await upload(r.assets[0].uri); await api('/api/app/w/settings', { method: 'PATCH', body: { background: p }, token: account.token }); }
-    catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
+    catch (problem: any) { setBackground(before); Alert.alert(problem?.message || t('somethingWrong')); }
     finally { setBusy(''); }
   };
   const changePhoto = async () => {

@@ -1,5 +1,5 @@
 // Change password: current one (skipped by people who only used a code or Apple), the new one twice.
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,8 @@ import { useSettings } from '../lib/settings';
 export default function Password() {
   const { t, colors, font } = useSettings();
   const account = useAccount();
+  // Just signed in with a code after forgetting it: the old one isn't asked for.
+  const fresh = Boolean(useLocalSearchParams<{ fresh?: string }>().fresh);
   const insets = useSafeAreaInsets();
   const row = useRow();
   const [current, setCurrent] = useState('');
@@ -49,7 +51,7 @@ export default function Password() {
         <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
         <T weight="bold" size={22}>{t('changePassword')}</T>
       </View>
-      {field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
+      {fresh ? null : field(t('currentPassword'), current, setCurrent, t('currentPasswordHint'))}
       {field(t('newPassword'), next, setNext)}
       {field(t('confirmPassword'), again, setAgain)}
       {error ? <T size={14} style={{ color: colors.danger }}>{error}</T> : null}

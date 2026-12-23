@@ -1,0 +1,79 @@
+// Guards around opening an account and signing in: how many wrong tries are let through (by account and
+// address together, so a stranger can't lock someone out), passwords everyone guesses first, a new
+// account's email proven before it exists, and a log of what happened, watched every hour.
+import { systemNote } from './system-notes.js';
+
+const encoder = new TextEncoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const hashOf = async (value) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(String(value))));
+
+/** The address as a hash (it is never kept as it is), and the city Cloudflare guesses. */
+export async function whoIsAsking(request) {
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  // An IPv6 home has a whole /64 of addresses.
+  const net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+  return { ip: net ? (await hashOf('luka-ip:' + net)).slice(0, 32) : '', place: [request.cf?.city, request.cf?.country].filter(Boolean).join(', ').slice(0, 80) };
+}
+
+export const noteSecurity = (db, kind, { account = null, who }) => db.insert('app_security_log', { kind, account_id: account ? Number(account) : null, ip_hash: who?.ip || null, place: who?.place || null }, { returning: false }).catch(() => {});
+
+const since = (minutes) => encodeURIComponent(new Date(Date.now() - minutes * 60e3).toISOString());
+const marks = async (db, key, kind, minutes, most) => ((await db.select('app_action_marks', 'select=id&who=eq.' + encodeURIComponent(key) + '&kind=eq.' + kind + '&created_at=gt.' + since(minutes) + '&limit=' + most).catch(() => [])) || []).length;
+
+/** Tries at a password or a code: 8 from one address at one account in 15 minutes, 40 at an account from
+ *  everywhere, 30 from one address at anything. */
+export function tries(db, kind, email, ip) {
+  const keys = [[kind + ':' + email + '|' + ip, 8], [kind + ':' + email, 40], ...(ip ? [['ip:' + ip, 30]] : [])].filter(() => email || ip);
+  return {
+    async spent() { return (await Promise.all(keys.map(([key, most]) => marks(db, key, 'signin-fail', 15, most).then((n) => n >= most)))).some(Boolean); },
+    async wrong() { await Promise.all(keys.map(([who]) => db.insert('app_action_marks', { who, kind: 'signin-fail' }, { returning: false }).catch(() => {}))); },
+  };
+}
+
+/** Codes sent: 5 to one email in 15 minutes, 20 from one address in an hour. False when it's too many. */
+export async function maySendCode(db, email, ip) {
+  if (await marks(db, 'sent:' + email, 'code-sent', 15, 5) >= 5 || (ip && await marks(db, 'sent-ip:' + ip, 'code-sent', 60, 20) >= 20)) return false;
+  await Promise.all(['sent:' + email, ...(ip ? ['sent-ip:' + ip] : [])].map((who) => db.insert('app_action_marks', { who, kind: 'code-sent' }, { returning: false }).catch(() => {})));
+  return true;
+}
+
+const COMMON = new Set('12345678 123456789 1234567890 password password1 passw0rd qwertyui qwerty123 qwertyuiop 11111111 00000000 88888888 abcd1234 abc12345 iloveyou 87654321 987654321 1q2w3e4r 1qaz2wsx asdfghjkl 12341234 11223344 a1234567 aa123456 lukamusic luka1234 lukahere'.split(' '));
+/** What's wrong with a new password, or ''. */
+export function weakPassword(password, ...known) {
+  const p = String(password || ''); const low = p.toLowerCase();
+  if (p.length < 8) return 'Use at least 8 characters for the password.';
+  if (p.length > 200) return 'That password is too long.';
+  if (COMMON.has(low) || new Set(p).size < 4) return 'That password is too easy to guess. Try another one.';
+  if (known.filter((k) => k && String(k).length > 3).some((k) => low === String(k).toLowerCase() || low === String(k).toLowerCase().split('@')[0])) return 'Don’t use your email or name as the password.';
+  return '';
+}
+
+const DAY = 864e5;
+/** Someone keeps trying at an account: its owner is told, once a day. */
+export async function warnOfTries(db, account, who) {
+  const had = (await db.select('app_system_notes', 'select=id&account_id=eq.' + Number(account) + '&kind=eq.signInTries&created_at=gt.' + encodeURIComponent(new Date(Date.now() - DAY).toISOString()) + '&limit=1').catch(() => [1])) || [];
+  if (!had.length) await systemNote(db, account, 'signInTries', { where: who.place }, { link: '/wave-settings?page=devices' });
+  await noteSecurity(db, 'locked', { account, who });
+}
+
+/** Hourly: old sign-ups and marks go, and the owner hears of an unusual number of wrong tries. */
+export async function watchSignIns(db) {
+  const hour = encodeURIComponent(new Date(Date.now() - 36e5).toISOString());
+  await db.remove('app_signups', 'expires_at=lt.' + encodeURIComponent(new Date().toISOString()), { returning: false }).catch(() => {});
+  await db.remove('app_security_log', 'created_at=lt.' + encodeURIComponent(new Date(Date.now() - 90 * DAY).toISOString()), { returning: false }).catch(() => {});
+  const [wrong, made] = await Promise.all([
+    db.count('app_security_log', 'select=id&kind=in.(wrong-password,wrong-code)&created_at=gt.' + hour).catch(() => 0),
+    db.count('app_security_log', 'select=id&kind=eq.signup&created_at=gt.' + hour).catch(() => 0),
+  ]);
+  if (wrong < 60 && made < 40) return;
+  const owner = ((await db.select('app_artists', 'select=account_id&owner=eq.1&account_id=not.is.null&limit=1').catch(() => [])) || [])[0];
+  if (owner) await systemNote(db, owner.account_id, 'text', { title: 'LuKa Studio', body: wrong >= 60 ? 'محاولات دخول غلط كثيرة هالساعة: ' + wrong + '. الحماية توقفها، وإذا استمرت شيّك على السجل.' : 'حسابات جديدة كثيرة هالساعة: ' + made + '. إذا مو طبيعي، أوقف التسجيل من لوحة التحكم.' });
+}
+
+const DIGITS = 'app_code_digits';
+/** How many digits the emailed code has (set in Supabase, learned from the last one that worked). */
+export async function codeDigits(db) {
+  const n = Number(((await db.select('settings', 'select=value&key=eq.' + DIGITS + '&limit=1').catch(() => [])) || [])[0]?.value);
+  return n >= 6 && n <= 10 ? n : 8;
+}
+export async function learnDigits(db, n) { if (n !== await codeDigits(db)) await db.upsert('settings', [{ key: DIGITS, value: String(n) }], { onConflict: 'key', returning: false }); }

@@ -1334,6 +1334,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!m) return fail('Send the photo or video first.');
     const photo = /^(jpg|jpeg|png|webp|heic)$/.test(m[1]);
     const poster = new RegExp('^waves/' + me + '/[a-z0-9]+-cover\\.jpg$').test(text(data.poster, 200)) ? text(data.poster, 200) : (photo ? media : null);
+    if (await restingUntil(db, me)) return fail('Posting is paused for a day: several of your posts broke the community rules. See System notifications.', 403);
     if (!(await allowed('story', 30, 1440))) return fail('That’s a lot of stories today. Try again tomorrow.', 429);
     let artistId = null;
     if (data.asArtist) {
@@ -1789,6 +1790,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.show_active !== undefined) row.show_active = Boolean(data.show_active);
       if (data.safe_mode !== undefined) row.safe_mode = Boolean(data.safe_mode);
       if (data.two_step !== undefined) row.two_step = Boolean(data.two_step);
+      if (data.background && (await lookAt([text(data.background, 200)], '', { kind: 'profile', ref: me })).hits.length) return fail('This name or picture breaks the community rules.');
       if (typeof data.background === 'string' && (data.background === '' || new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(data.background))) row.background_path = data.background || null;
       if (Array.isArray(data.links)) row.links = data.links.map((l) => text(l, 200)).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 5);
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
@@ -1861,7 +1863,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (path === '/api/app/w/upload' && method === 'POST') {
     const data = await body(request);
     // Several taken down lately: posting rests for a day (see judge.js).
-    const rest = data.kind === 'comment' ? 0 : await restingUntil(db, me);
+    const rest = /^(mp4|mov|m4v|webm)$/i.test(String(data.ext || '')) ? await restingUntil(db, me) : 0;
     if (rest) return reply({ error: 'Posting is paused for a day: several of your posts broke the community rules. See System notifications.', restUntil: new Date(rest).toISOString() }, 403);
     const recent = (await db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
     const young = false;
@@ -1907,6 +1909,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
   if (path === '/api/app/w/waves' && method === 'POST') {
     if (!(await switchOn(db, 'wavesPosting'))) return fail('Posting is paused for a little while. Your wave is kept as a draft; try again soon.', 503);
+    if (await restingUntil(db, me)) return fail('Posting is paused for a day: several of your posts broke the community rules. See System notifications.', 403);
     const data = await body(request);
     const videoPath = text(data.video, 200);
     const m = videoPath.match(new RegExp('^waves/' + me + '/[a-z0-9]+\\.(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$'));
@@ -2094,17 +2097,18 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const W = new Map(((ids.length ? await db.select('app_waves', 'select=id,kind,poster_path,video_path,status&id=in.(' + ids.join(',') + ')').catch(() => []) : []) || []).map((w) => [Number(w.id), w]));
     return reply({ comments: rows.map((c) => { const w = W.get(Number(c.wave_id)); return { id: Number(c.id), waveId: Number(c.wave_id), body: c.body, at: c.created_at, poster: w && w.status !== 'removed' ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : '' }; }) });
   }
-  if (path === '/api/app/w/history/account' && method === 'GET') {
-    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    const hash = token ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
-    const rows = (await db.select('app_sessions', 'select=token_hash,created_at,expires_at&listener_id=eq.' + me + '&order=created_at.desc&limit=50').catch(() => [])) || [];
-    return reply({ sessions: rows.map((r, i) => ({ id: i, at: r.created_at, active: new Date(r.expires_at).getTime() > Date.now(), current: r.token_hash === hash })) });
-  }
-  if (path === '/api/app/w/history/account' && method === 'DELETE') {
-    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=neq.' + hash, { returning: false });
-    return reply({ ok: true });
+  // Where you're signed in, and signing one phone (or all the others) out.
+  const deviceX = path.match(/^\/api\/app\/w\/history\/account(?:\/([\w-]{12,20}))?$/);
+  if (deviceX && (method === 'GET' || method === 'DELETE')) {
+    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    // The same form the sessions are kept in (SHA-256, base64url).
+    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const rows = (await db.select('app_sessions', 'select=token_hash,created_at,expires_at,made_by,place,phone&listener_id=eq.' + me + '&order=created_at.desc&limit=50')) || [];
+    if (method === 'GET') return reply({ sessions: rows.map((r) => ({ id: r.token_hash.slice(0, 16), at: r.created_at, active: Date.parse(r.expires_at) > Date.now(), current: r.token_hash === hash, by: r.made_by || '', place: r.place || '', phone: r.phone || '' })) });
+    const out = rows.filter((r) => r.token_hash !== hash && (!deviceX[1] || r.token_hash.slice(0, 16) === deviceX[1]));
+    if (deviceX[1] && !out.length) return fail('This device is already signed out.', 404);
+    if (out.length) await db.remove('app_sessions', 'listener_id=eq.' + me + '&token_hash=in.(' + out.map((r) => r.token_hash).join(',') + ')', { returning: false });
+    return reply({ ok: true, out: out.length });
   }
   // Download your data: your profile, waves, comments and settings as one file.
   if (path === '/api/app/w/export' && method === 'GET') {

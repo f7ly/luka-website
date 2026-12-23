@@ -110,3 +110,18 @@ export async function lookAgain(env, db, settle) {
     await settle(db, w.id);
   }
 }
+
+const NOT_FINE = 'This name or picture breaks the community rules.';
+/** A profile's name, bio or picture, looked at before it's kept: what to answer when it can't be, or ''. */
+export async function profileLook(env, db, me, { words = '', image = null, type = 'image/jpeg' }) {
+  const images = [];
+  if (image?.byteLength && image.byteLength < 5e6) {
+    const bytes = new Uint8Array(image); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    images.push('data:' + type + ';base64,' + btoa(bin));
+  }
+  const seen = await judge(env, images, words);
+  if (!seen.done) return '';
+  await logLook(db, { kind: 'profile', ref: me, account: me, seen, result: seen.hits.length ? 'down' : 'ok' });
+  return seen.hits.length ? NOT_FINE : '';
+}

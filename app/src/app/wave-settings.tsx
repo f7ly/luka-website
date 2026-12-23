@@ -302,7 +302,7 @@ export default function WaveSettings() {
             {row('', tr('Manage devices', 'إدارة الأجهزة'), () => open('devices'))}
             {row('', t('password'), () => router.push('/password'))}
           </>)}
-          {group('', toggleRow(tr('2-step verification', 'التحقق بخطوتين'), tr('When you log in with your password, we also email you a 6-digit code. Logging in with a code alone stops working.', 'لما تسجل دخول بكلمة المرور، نرسل لك كمان كود من 6 أرقام على إيميلك. والدخول بالكود لحاله يوقف.'), s.two_step === true, (v) => save({ two_step: v })))}
+          {group('', toggleRow(tr('2-step verification', 'التحقق بخطوتين'), tr('When you log in with your password, we also email you a code. Logging in with a code alone stops working.', 'لما تسجل دخول بكلمة المرور، نرسل لك كمان كود على إيميلك. والدخول بالكود لحاله يوقف.'), s.two_step === true, (v) => save({ two_step: v })))}
         </>;
         case 'devices': case 'account-history': {
           if (!data) return spinner;
@@ -312,9 +312,10 @@ export default function WaveSettings() {
               <View key={x.id} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
                 <Icon name={page === 'devices' ? 'phone-portrait-outline' : 'log-in-outline'} size={22} />
                 <View style={{ flex: 1 }}>
-                  <T weight="medium" size={15}>{page === 'devices' ? (x.current ? tr('This device', 'هالجهاز') : tr('Signed-in device', 'جهاز مسجّل دخول')) : tr('Account logged in', 'تسجيل دخول للحساب')}</T>
-                  <T muted size={12}>{when(x.at)}{x.current ? ' · ' + tr('Current', 'الحالي') : ''}</T>
+                  <T weight="medium" size={15}>{page === 'devices' ? (x.current ? tr('This device', 'هالجهاز') : (x.phone === 'Browser' ? tr('Browser', 'متصفح') : x.phone || tr('Signed-in device', 'جهاز مسجّل دخول'))) : tr('Account logged in', 'تسجيل دخول للحساب')}</T>
+                  <T muted size={12}>{[x.place, when(x.at), x.by === 'code' ? tr('with a code', 'برمز') : x.by === 'password' ? tr('with the password', 'بكلمة السر') : ''].filter(Boolean).join(' · ')}</T>
                 </View>
+                {page === 'devices' && !x.current ? <Press onPress={() => { setData({ sessions: data.sessions.filter((y: any) => y.id !== x.id) }); api('/api/app/w/history/account/' + x.id, { method: 'DELETE', token: account.token }).catch((e: any) => { toast(e?.message || t('somethingWrong')); load(); }); }} style={{ paddingHorizontal: 14, height: 34, borderRadius: 8, backgroundColor: colors.bg, justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fe2c55' }}>{t('signOut')}</T></Press> : null}
               </View>
             )))}
             {page === 'devices' && list.length > 1 ? group('', row('', tr('Log out of other devices', 'اطلع من الأجهزة الثانية'), () => Alert.alert(tr('Log out of other devices?', 'تطلع من الأجهزة الثانية؟'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: async () => { await api('/api/app/w/history/account', { method: 'DELETE', token: account.token }).catch(() => {}); load(); } }]), '', null, '#fe2c55')) : null}
