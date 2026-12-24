@@ -17,11 +17,31 @@ export const useFit = () => useSyncExternalStore((f) => { heard.add(f); return (
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   const D = Dimensions as any;
   const get = D.get.bind(D), add = D.addEventListener.bind(D), drop = D.removeEventListener.bind(D);
-  let last: any = null; let given: any = null;
+  let given: any = null;
+  // A phone showing the page shrunk (Safari's page zoom at 50%, or asking for the desktop site): the page is laid out far
+  // wider than the phone, and everything comes out tiny. It's brought back to the phone's own width, with the page's scale
+  // where the browser takes it, else by enlarging the page itself.
+  const root = document.documentElement; let grown = 1;
+  const phone = () => { const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height); return a < 500 && navigator.maxTouchPoints > 0 ? (root.clientWidth > root.clientHeight ? b : a) : 0; };
+  const unshrink = () => {
+    const wide = phone(); if (!wide || root.clientWidth / wide < 1.3) return;
+    const by = Math.round((root.clientWidth / wide) * 100) / 100;
+    document.querySelector('meta[name="viewport"]')?.setAttribute('content', `width=${wide}, initial-scale=${by}, minimum-scale=${by}, viewport-fit=cover`);
+    setTimeout(() => {
+      const still = root.clientWidth / wide;
+      if (still >= 1.3) { grown = still; const body = document.body.style as any; body.zoom = String(grown); body.height = `calc(100dvh / ${grown})`; const app = document.getElementById('root'); if (app) app.style.height = '100%'; }
+      window.visualViewport?.dispatchEvent(new Event('resize'));
+    }, 60);
+  };
+  unshrink();
+  // What the page really has, in its own measure: the browser's zoom never comes into it, and the keyboard still counts.
+  let size = '';
   const measure = () => {
-    const now = get('window');
-    if (now === last) return given;
-    last = now;
+    const seen = window.visualViewport; const across = root.clientWidth;
+    const w = Math.floor(across / grown + 0.02), h = Math.round((seen ? (seen.height * across) / seen.width : root.clientHeight) / grown);
+    if (size === w + 'x' + h) return given;
+    size = w + 'x' + h;
+    const now = { ...get('window'), width: w, height: h };
     const next = fitOf(now.width, now.height);
     if (next.rail !== fit.rail || next.column !== fit.column || next.left !== fit.left) { fit = next; queueMicrotask(() => heard.forEach((f) => f())); }
     given = { ...now, width: next.column };

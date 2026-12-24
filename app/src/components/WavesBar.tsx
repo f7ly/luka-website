@@ -9,8 +9,8 @@ import { useSettings } from '../lib/settings';
 import { useUnread } from '../lib/social';
 import { startWave } from '../lib/waveDraft';
 import { useBadge } from '../lib/waves';
-import { goWaves, tapWaves, useFriendFaces, useWavesPlace, useWavesTab, type FriendFace } from '../lib/wavesNav';
-import { Avatar, Glass, Icon, Press, T } from './ui';
+import { goWaves, tapWaves, useWavesPlace, useWavesTab } from '../lib/wavesNav';
+import { Glass, Icon, Press, T } from './ui';
 
 const TALL = 60, SIDE = 18, OVAL = 73;
 /** From the screen's bottom: where the bar begins to float, and where its top is. */
@@ -21,7 +21,7 @@ export function WavesBar({ inset }: { inset: number }) {
   const { t, rtl, colors } = useSettings();
   const account = useAccount();
   const tab = useWavesTab();
-  const place = useWavesPlace(); const faces = useFriendFaces();
+  const place = useWavesPlace();
   const { width } = useWindowDimensions();
   const home = place === 'feed' && tab !== 'friends', friends = place === 'feed' && tab === 'friends';
   // Over the videos it's always dark; over the Inbox and your profile it follows the app.
@@ -38,7 +38,7 @@ export function WavesBar({ inset }: { inset: number }) {
   const at = home ? 0 : friends ? 1 : place === 'inbox' ? 3 : 4;
   const spot = 6 + (rtl ? 4 - at : at) * step + (step - Math.min(OVAL, step)) / 2;
   const x = useSharedValue(spot);
-  useEffect(() => { x.value = withSpring(spot, { damping: 19, stiffness: 210, mass: 0.8 }); }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { x.value = withSpring(spot, { damping: 26, stiffness: 260, mass: 0.8 }); }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
   // Something new since you last saw the bar: a red bubble over the Inbox says what, for a few seconds, then it's the number again.
   const kinds = badge.kinds;
   const news = ([['paper-plane', Number(unread) || 0], ['heart', kinds?.likes || 0], ['chatbubble', kinds?.comments || 0], ['person', (kinds?.followers || 0) + badge.requests]] as [any, number][]).filter(([, n]) => n > 0).slice(0, 3);
@@ -55,13 +55,10 @@ export function WavesBar({ inset }: { inset: number }) {
   const talks = bubble && place !== 'inbox' && news.length > 0;
   const wideAt = (width - wide) / 2 + 6 + (rtl ? 1 : 3) * step + step / 2;
   const oval = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const item = (key: string, icon: any, label: string, on: boolean, press: () => void, count = 0, faces: FriendFace[] = []) => (
+  const item = (key: string, icon: any, label: string, on: boolean, press: () => void, count = 0) => (
     <Press key={key} haptic onPress={press} scaleTo={0.88} accessibilityRole="tab" accessibilityLabel={count ? `${label}, ${count}` : label} accessibilityState={{ selected: on }} style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
       <View>
-        {faces.length && !on ? (
-          // Two of your friends in place of the icon: something of theirs is there.
-          <View style={{ flexDirection: 'row', height: 25, alignItems: 'center' }}>{faces.slice(0, 2).map((p, i) => <View key={p.id} style={{ marginLeft: i ? -8 : 0, borderRadius: 13, borderWidth: 1.5, borderColor: dark ? '#1c1c1e' : '#fff' }}><Avatar name={p.name} uri={p.avatar || undefined} size={22} /></View>)}</View>
-        ) : <Icon name={icon} size={25} color={ink} />}
+        <Icon name={icon} size={25} color={ink} />
         {count > 0 ? (
           <View style={{ position: 'absolute', top: -7, left: 14, minWidth: 19, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
             <T weight="bold" size={11.5} style={{ color: '#fff', lineHeight: 15 }}>{count > 99 ? '99+' : count}</T>
@@ -76,10 +73,10 @@ export function WavesBar({ inset }: { inset: number }) {
         <View style={{ height: TALL, paddingHorizontal: 6, flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: dark ? 'rgba(28,28,30,0.55)' : 'rgba(255,255,255,0.35)' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 4, width: Math.min(OVAL, step), height: TALL - 8, borderRadius: (TALL - 8) / 2, backgroundColor: dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.09)' }, oval]} />
           {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
-          {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'), 0, faces)}
+          {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'))}
           <View style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
-            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 27, height: 30, borderRadius: 9.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="add" size={21} color={dark ? '#000' : '#fff'} />
+            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 23, height: 25, borderRadius: 7.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ position: 'absolute', width: 11.5, height: 2.2, borderRadius: 1.1, backgroundColor: dark ? '#000' : '#fff' }} /><View style={{ position: 'absolute', width: 2.2, height: 11.5, borderRadius: 1.1, backgroundColor: dark ? '#000' : '#fff' }} />
             </Press>
           </View>
           {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), talks ? 0 : waiting)}

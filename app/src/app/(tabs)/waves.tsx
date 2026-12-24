@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { fitFor } from '../../components/WaveLook';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,8 +23,9 @@ import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, t
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
-import { goWaves, onWavesTap, setWavesTab, useWavesPlace, setFriendFaces } from '../../lib/wavesNav';
+import { goWaves, onWavesTap, setWavesTab, useWavesPlace } from '../../lib/wavesNav';
 import { loadStories, useStories, wakeStories } from '../../lib/stories';
+import { Place } from '../../components/Place';
 import { FriendStories } from '../../components/FriendStories';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
@@ -138,18 +139,21 @@ export default function WavesTab() {
   const slide = useSharedValue(0);
   const calm = useSharedValue(0);
   const [at, setAt] = useState(feedAt[tab] || 0);
-  const onIndex = useCallback((i: number) => { feedAt[tab] = i; setAt(i); }, [tab]);
+  // The page Home goes back to, and whether Friends has been opened yet.
+  const home = useRef<Tab>('foryou'); if (tab !== 'friends') home.current = tab;
+  const [friendsMade, setFriendsMade] = useState(tab === 'friends'); useEffect(() => { if (tab === 'friends') setFriendsMade(true); setAt(feedAt[tab] || 0); }, [tab]);
+  const onIndex = useCallback((i: number) => { feedAt[home.current] = i; setAt(i); }, []);
+  const onFriendsIndex = useCallback((i: number) => { feedAt.friends = i; setAt(i); }, []);
   useEffect(() => { if (!focused || !account.listener) return; const id = setTimeout(() => setMade({ inbox: true, profile: true }), 2500); return () => clearTimeout(id); }, [focused, account.listener?.id]);
   const nowWave = lists[tab][at];
   // One of yours has just gone up: on screen at once, first on the tab you're on.
-  const [fresh, setFresh] = useState(0);
+  const [fresh, setFresh] = useState(0); const [choosing, setChoosing] = useState(false);
   const putUp = useRef((_: Wave) => {});
   putUp.current = (w) => {
-    // One that isn't for everyone never goes on For You or the other open pages, not even for you: Only me is on your profile, the rest among your friends'.
-    if (w.visibility === 'me') { goWaves('profile'); return; }
-    const only = w.visibility && w.visibility !== 'everyone';
-    if (only && tab !== 'friends') { goWaves('feed'); kept.friends = [w, ...kept.friends.filter((x) => x.id !== w.id)]; feedAt.friends = 0; setLists((l) => ({ ...l, friends: kept.friends })); setTab('friends'); setFresh((n) => n + 1); return; }
-    goWaves('feed'); kept[tab] = [w, ...kept[tab].filter((x) => x.id !== w.id)]; feedAt[tab] = 0; setAt(0); setLists((l) => ({ ...l, [tab]: kept[tab] })); setFresh((n) => n + 1); };
+    // One that isn't for everyone never goes on For You or the other open pages, not even for you: it's on your profile.
+    if (w.visibility && w.visibility !== 'everyone') { goWaves('profile'); return; }
+    const to = home.current; goWaves('feed'); kept[to] = [w, ...kept[to].filter((x) => x.id !== w.id)]; feedAt[to] = 0; setTab(to); setAt(0); setLists((l) => ({ ...l, [to]: kept[to] })); setFresh((n) => n + 1);
+  };
   useEffect(() => onWaveUp((w) => putUp.current(w)), []);
   // The bar under the waves: Home (again: new waves) and Friends.
   const tapped = useRef((_: Tab) => {});
@@ -157,7 +161,11 @@ export default function WavesTab() {
   useEffect(() => { setWavesTab(tab); }, [tab]);
   const go = (to: Tab, from: number) => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setTab(to); slide.value = from; slide.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }); };
   const pick = (to: Tab) => { if (to === tab) { load(to); return; } const right = ORDER.indexOf(to) > ORDER.indexOf(tab); go(to, right ? width * 0.35 : -width * 0.35); };
-  tapped.current = (to) => { if (to === 'foryou' && tab !== 'friends') { if (tab === 'foryou') load('foryou'); else pick('foryou'); } else pick(to); };
+  // Between Home and Friends nothing slides: one fades over the other, each as it was left.
+  tapped.current = (to) => {
+    if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); slide.value = 0; setTab(to === 'friends' ? 'friends' : home.current); }
+    else if (to === 'foryou' && tab !== 'foryou') pick('foryou'); else load(to);
+  };
   const swiped = (left: boolean) => {
     const i = ORDER.indexOf(tab);
     if (i < 0) { slide.value = withTiming(0, { duration: 220 }); return; }
@@ -180,8 +188,6 @@ export default function WavesTab() {
       if (!far || (edge && e.translationX > 0)) { slide.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }); return; }
       runOnJS(swiped)(e.translationX < 0);
     });
-  const strip = useRef<any>(null);
-  useEffect(() => { const far = tab === 'city' || tab === 'community' || tab === 'following'; if (far !== rtl) strip.current?.scrollToEnd({ animated: true }); else strip.current?.scrollTo({ x: 0, animated: true }); }, [tab, rtl]);
   // Three of your friends' faces beside Friends: whoever posted, whoever has a story up, then the rest you follow.
   const [known, setKnown] = useState<{ id: number; name: string; avatar?: string }[]>([]);
   useEffect(() => {
@@ -193,40 +199,43 @@ export default function WavesTab() {
     return () => clearTimeout(id);
   }, [focused, account.token, account.listener?.id]);
   const newest = [...new Map([...lists.friends.filter((w) => !w.mine).map((w) => w.author), ...others.map((g) => g.owner), ...known].filter((p) => p.name).map((p) => [Number(p.id), p] as const)).values()].slice(0, 3);
-  useEffect(() => { setFriendFaces(newest); }); // tells the bar only when they change
   const page = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
 
   const top = insets.top + 6;
   const bottomInset = wavesBarTop(insets.bottom) + 6;
-  const header = (which: Tab, label: string) => (
-    <Press key={which} onPress={() => { pick(which); }} hitSlop={8} accessibilityLabel={label} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, height: 30 }}>
-      <T weight="bold" size={20} numberOfLines={1} style={{ color: tab === which ? '#fff' : 'rgba(255,255,255,0.62)', textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 3 }}>{label}</T>
-    </Press>
-  );
+  const nameOf = (k: Tab) => (k === 'foryou' ? t('forYou') : k === 'friends' ? t('friends') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou'));
+  const word = (label: string, on: boolean) => <T weight="bold" size={20} numberOfLines={1} style={{ color: on ? '#fff' : 'rgba(255,255,255,0.62)', textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 3 }}>{label}</T>;
+  const line = { flexDirection: rtl ? 'row-reverse' as const : 'row' as const, alignItems: 'center' as const, height: 30 };
   const remove = (id: number) => { kept[tab] = kept[tab].filter((w) => w.id !== id); setLists((l) => ({ ...l, [tab]: kept[tab] })); };
+  const feedOf = (of: Tab) => (
+      <WaveFeed key={of + (of === 'friends' ? '' : fresh)} waves={lists[of]} height={height - bottomInset} focused={focused && onFeed && !resting && tab === of} loading={loading && !tabIsFresh(of, account.token)} calm={calm} startIndex={Math.min(feedAt[of] || 0, Math.max(0, lists[of].length - 1))} onIndex={of === 'friends' ? onFriendsIndex : onIndex}
+        onEnd={() => load(of, true)} onRemoved={remove} onRefresh={() => load(of)}
+        empty={
+          <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
+            <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{of === 'foryou' ? t('noWavesYet') : needSignIn ? t('signInForFollowing') : of === 'friends' ? t('noFriendsWaves') : of === 'city' ? t('noCityWaves', { name: city ? city[lang === 'ar' ? 'ar' : 'en'] : t('yourCity') }) : of === 'community' ? t('noWavesYet') : t('noFollowingWaves')}</T>
+            <Press onPress={() => (needSignIn ? router.push('/account') : startWave(router.push))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
+              <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
+            </Press>
+            {of === 'foryou' && away.list.length ? (
+              <Press onPress={() => { const l = offlineWaves(); router.push({ pathname: '/wave', params: { id: String(l[0].id), list: 'hand:' + handWaves(l) } }); }} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('offlineWaves')} · {away.list.length}</T></Press>
+            ) : null}
+            {(of === 'following' || of === 'friends') && !needSignIn && account.token ? <SuggestedPeople dark onFollowed={() => load(of)} /> : null}
+          </View>
+        } />
+  );
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={sideways}>
       <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
       {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
       {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height: height - bottomInset }} contentFit={w.kind === 'photo' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /> : null; })}
-      <WaveFeed key={tab + fresh} waves={lists[tab]} height={height - bottomInset} focused={focused && onFeed && !resting} loading={loading && !tabIsFresh(tab, account.token)} calm={calm} startIndex={Math.min(feedAt[tab] || 0, Math.max(0, lists[tab].length - 1))} onIndex={onIndex}
-        onEnd={() => load(tab, true)} onRemoved={remove} onRefresh={() => load(tab)}
-        empty={
-          <View style={{ alignItems: 'center', gap: 12, width: width - 60 }}>
-            <T weight="bold" size={18} style={{ color: '#fff', textAlign: 'center' }}>{tab === 'foryou' ? t('noWavesYet') : needSignIn ? t('signInForFollowing') : tab === 'friends' ? t('noFriendsWaves') : tab === 'city' ? t('noCityWaves', { name: city ? city[lang === 'ar' ? 'ar' : 'en'] : t('yourCity') }) : tab === 'community' ? t('noWavesYet') : t('noFollowingWaves')}</T>
-            <Press onPress={() => (needSignIn ? router.push('/account') : startWave(router.push))} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
-              <T weight="bold" size={15} style={{ color: '#fff' }}>{needSignIn ? t('signIn') : t('postWave')}</T>
-            </Press>
-            {tab === 'foryou' && away.list.length ? (
-              <Press onPress={() => { const l = offlineWaves(); router.push({ pathname: '/wave', params: { id: String(l[0].id), list: 'hand:' + handWaves(l) } }); }} style={{ paddingHorizontal: 22, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t('offlineWaves')} · {away.list.length}</T></Press>
-            ) : null}
-            {(tab === 'following' || tab === 'friends') && !needSignIn && account.token ? <SuggestedPeople dark onFollowed={() => load(tab)} /> : null}
-          </View>
-        } />
+      {feedOf(home.current)}
       </Animated.View>
       </GestureDetector>
+      {/* Friends stands over it, ready from the first visit: going there and back never starts either one again. */}
+      {friendsMade ? <Place on={tab === 'friends'} keep>{feedOf('friends')}</Place> : null}
+      <MenuSheet open={choosing} onClose={() => setChoosing(false)} items={INORDER.map((k) => ({ icon: k === tab ? 'checkmark' : ({ foryou: 'sparkles-outline', following: 'people-outline', community: 'chatbubbles-outline', city: 'location-outline' } as Record<string, string>)[k], label: nameOf(k), onPress: () => { if (k !== tab) pick(k); } })) as any} />
       <WaveRest active={focused && onFeed} />
       <PostedCard top={top + 46} bannerTop={insets.top + 4} />
       <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
@@ -239,17 +248,22 @@ export default function WavesTab() {
         {tab === 'friends' ? <FriendStories /> : <Press onPress={() => router.navigate('/')} hitSlop={10} accessibilityLabel={t('backToMusic')} style={{ position: 'absolute', left: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="musical-notes-outline" size={25} color="#fff" />
         </Press>}
-        {tab === 'friends' ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 30, alignItems: 'center' }}>{header('friends', t('friends'))}</View> : <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 54, right: 52, top: 0, height: 40 }} contentContainerStyle={{ gap: 18, paddingHorizontal: 14 }}
-          onContentSizeChange={() => { if (rtl && tab === 'foryou') strip.current?.scrollToEnd({ animated: false }); }}>
-          {ORDER.map((k) => header(k, k === 'foryou' ? t('forYou') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou')))}
-        </ScrollView>}
+        {/* In the middle: the page you're on (a tap on it: the others), and Friends with three of their faces. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: tab === 'friends' ? 0 : 50, right: tab === 'friends' ? 0 : 50, top: 0, ...line, justifyContent: 'center', gap: 18 }}>
+          {tab === 'friends' ? <Press onPress={() => load('friends')} hitSlop={8} accessibilityLabel={t('friends')}>{word(t('friends'), true)}</Press> : <>
+            <Press onPress={() => setChoosing(true)} hitSlop={8} accessibilityLabel={nameOf(tab)} accessibilityState={{ expanded: choosing }} style={{ ...line, gap: 4, flexShrink: 1 }}>{word(nameOf(tab), true)}<Icon name="caret-down" size={11} color="#fff" /></Press>
+            <Press onPress={() => tapped.current('friends')} hitSlop={8} accessibilityLabel={t('friends')} style={{ ...line, gap: 7 }}>{word(t('friends'), false)}
+              {newest.length ? <View style={{ flexDirection: 'row' }}>{newest.map((p, i) => <View key={p.id} style={{ marginLeft: i ? -7 : 0, zIndex: 3 - i, borderRadius: 13, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.45)' }}><Avatar name={p.name} uri={p.avatar || undefined} size={22} /></View>)}</View> : null}
+            </Press>
+          </>}
+        </View>
         <Press onPress={() => router.push('/wave-search')} hitSlop={10} accessibilityLabel={t('search')} style={{ position: 'absolute', right: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="search" size={25} color="#fff" />
         </Press>
       </Animated.View>
       {/* The bar's other pages, in place. */}
-      {account.listener && made.inbox ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'inbox' ? 'flex' : 'none' }}><Inbox waves /></View> : null}
-      {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></View> : null}
+      {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}><Inbox waves /></Place> : null}
+      {account.listener && made.profile ? <Place on={place === 'profile'} under={!onFeed}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></Place> : null}
     </View>
   );
 }
