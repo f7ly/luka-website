@@ -11,6 +11,7 @@ import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
 import { closeAppeal } from './wave-appeals.js';
 import { systemNote } from './system-notes.js';
+import { handleSecurity, useBackupCode } from './account-security.js';
 import { contentIdApi } from './content-id.js';
 import { alikeTracks } from './vectors.js';
 import { blockersOf, lockedOnes, pausedOnes, sure } from './blocks.js';
@@ -958,11 +959,23 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/code/verify' && method === 'POST') {
       const data = await body(request);
       const email = await emailFor(db, text(data.email, 254));
-      const code = text(data.code, 10).replace(/\D/g, '');
+      const code = text(data.code, 20).replace(/\D/g, '');
       if (!validEmail(email) || code.length < 6) return fail('Enter the code from the email.');
       const who = await whoIsAsking(request);
       const guard = tries(db, 'c', email, who.ip);
       if (await guard.spent()) return fail('Too many tries. Wait 15 minutes and try again.', 429);
+      // One of the backup codes, after the password or the email's code: for when the other one is lost.
+      if (code.length === 12) {
+        const hash = await sha256(text(data.ticket, 80));
+        const given = data.ticket ? (await db.select('app_login_tickets', 'select=listener_id,expires_at,proof&ticket_hash=eq.' + encodeURIComponent(hash) + '&limit=1'))?.[0] : null;
+        const person = given && Date.parse(given.expires_at) > Date.now() ? (await db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=eq.' + Number(given.listener_id) + '&limit=1'))?.[0] : null;
+        if (!person || person.email !== email || !(await useBackupCode(db, person.id, code, sha256))) { await guard.wrong(); await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401); }
+        await db.remove('app_login_tickets', 'ticket_hash=eq.' + encodeURIComponent(hash), { returning: false }).catch(() => {});
+        await noteSecurity(db, 'backup-used', { account: person.id, who });
+        const handle = String(data.email || '').trim().replace(/^@/, '').toLowerCase();
+        const page = (await db.select('app_artists', 'select=id&account_id=eq.' + Number(person.id) + '&limit=1').catch(() => []))?.[0];
+        return reply({ token: await startSession(db, person.id, request, given.proof === 'code' ? 'code' : 'password'), listener: publicListener(person), asArtist: Boolean(page) && handle !== String(person.username || '').toLowerCase() });
+      }
       const checked = await supabaseAuth(env, '/verify', { type: 'email', email, token: code });
       if (!checked.ok) { await guard.wrong(); await noteSecurity(db, 'wrong-code', { who }); return fail('That code is wrong or has expired.', 401); }
       later(ctx, learnDigits(db, code.length));
@@ -971,8 +984,14 @@ async function appApi(request, env, url, ctx) {
       // With 2-step on, a code alone is not enough: it must follow the password step.
       if (listener && await twoStepOn(listener.id)) {
         const ticket = text(data.ticket, 80);
-        const ok = ticket ? ((await db.select('app_login_tickets', 'select=listener_id,expires_at&ticket_hash=eq.' + (await sha256(ticket)) + '&limit=1').catch(() => [])) || [])[0] : null;
-        if (!ok || Number(ok.listener_id) !== Number(listener.id) || new Date(ok.expires_at).getTime() < Date.now()) return fail('This account uses 2-step verification. Log in with your password first.', 401);
+        const ok = ticket ? ((await db.select('app_login_tickets', 'select=listener_id,expires_at,proof&ticket_hash=eq.' + (await sha256(ticket)) + '&limit=1').catch(() => [])) || [])[0] : null;
+        // Only the email's code (the password is forgotten): a backup code can stand in for the password.
+        if (!ok && data.backup === true) {
+          const next = toBase64(crypto.getRandomValues(new Uint8Array(24))).replace(/[^a-zA-Z0-9]/g, '');
+          await db.insert('app_login_tickets', { ticket_hash: await sha256(next), listener_id: listener.id, expires_at: new Date(Date.now() + 15 * 60e3).toISOString(), proof: 'code' }, { returning: false });
+          return reply({ needBackup: true, ticket: next });
+        }
+        if (!ok || ok.proof === 'code' || Number(ok.listener_id) !== Number(listener.id) || new Date(ok.expires_at).getTime() < Date.now()) return fail('This account uses 2-step verification. Log in with your password first.', 401);
         await db.remove('app_login_tickets', 'ticket_hash=eq.' + (await sha256(ticket)), { returning: false }).catch(() => {});
       }
       if (!listener) {
@@ -1824,6 +1843,10 @@ async function appApi(request, env, url, ctx) {
       const header = request.headers.get('authorization') || '';
       await db.remove('app_sessions', 'token_hash=eq.' + encodeURIComponent(await sha256(header.slice(7).trim())), { returning: false });
       return reply({ ok: true });
+    }
+    {
+      const said = await handleSecurity({ path, method, request, db, env, later: (job) => later(ctx, job), listener, body, reply, fail, help: { sha256, passwordMatches, sendEmailCode, supabaseAuth, maskEmail, validEmail } });
+      if (said) return said;
     }
     if (path === '/api/app/account' && method === 'DELETE') {
       // Everything of the account goes: its waves, comments, likes, messages and settings, the counts

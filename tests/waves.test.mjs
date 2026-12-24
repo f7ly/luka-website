@@ -275,7 +275,10 @@ test('deleting an account takes its waves and fixes the counts it added', async 
     s.wave(1, 10); s.wave(2, 11, { likes: 1, comments: 1 });
     s.db.seed('app_wave_likes', [{ account_id: 10, wave_id: 2 }]);
     s.db.seed('app_wave_comments', [{ wave_id: 2, account_id: 10, body: 'hi', likes: 0 }]);
-    assert.equal((await s.call('DELETE', '/api/app/account', { token: leaving })).status, 200);
+    assert.equal((await s.call('DELETE', '/api/app/account', { token: leaving })).status, 403, 'not without showing who it is');
+    const net = globalThis.fetch; globalThis.fetch = async (u, init) => (String(u).includes('/auth/v1/verify') ? new Response('{}') : net(u, init));
+    assert.equal((await s.call('DELETE', '/api/app/account', { token: leaving, body: { code: '123456' } })).status, 200);
+    globalThis.fetch = net;
     assert.equal(s.db.rows('app_waves').some((w) => w.account_id === 10), false);
     const other = s.db.rows('app_waves').find((w) => w.id === 2);
     assert.equal(other.likes, 0);

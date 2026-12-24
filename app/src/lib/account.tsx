@@ -51,7 +51,8 @@ type Account = {
   signUp: (name: string, email: string, password: string, username?: string) => Promise<{ ticket: string; sentTo: string; digits: number }>;
   signInWithApple: (identityToken: string, name: string) => Promise<void>;
   sendCode: (email: string) => Promise<{ sentTo: string; digits: number }>;
-  verifyCode: (email: string, code: string, ticket?: string) => Promise<void>;
+  /** Gives a ticket when the password is needed too and one of the backup codes can stand in for it. */
+  verifyCode: (email: string, code: string, ticket?: string) => Promise<{ ticket: string } | void>;
   rename: (name: string) => Promise<void>;
   /** Changes the @username; throws with the reason when it is taken or not allowed. */
   setUsername: (username: string) => Promise<void>;
@@ -61,7 +62,9 @@ type Account = {
   setInWaves: (change: { name?: string; username?: string; avatar?: string; bio?: string }, shown?: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   signOut: () => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  /** Needs the password, or a code from the email. */
+  deleteAccount: (proof: { password?: string; code?: string }) => Promise<void>;
+  emailChanged: (email: string) => void;
   createPlaylist: (name: string) => Promise<Playlist>;
   /** Collaborative on/off: friends with the invite link add songs. Gives the invite code. */
   setCollab: (id: number, on: boolean) => Promise<string>;
@@ -317,7 +320,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       signUp: async (name, email, password, username) => { const r = await api<any>('/api/app/signup', { method: 'POST', body: { name, email, password, username } }); return { ticket: String(r.ticket || ''), sentTo: String(r.sentTo || ''), digits: Number(r.digits) || 8 }; },
       sendCode: async (email) => { const r = await api<any>('/api/app/code', { method: 'POST', body: { email } }); return { sentTo: String(r?.sentTo || ''), digits: Number(r?.digits) || 8 }; },
-      verifyCode: async (email, code, ticket) => begin(await api('/api/app/code/verify', { method: 'POST', body: { email, code, ticket } })),
+      verifyCode: async (email, code, ticket) => { const r = await api<any>('/api/app/code/verify', { method: 'POST', body: { email, code, ticket, backup: true } }); if (r?.needBackup) return { ticket: String(r.ticket) }; await begin(r); },
+      emailChanged: (email) => { const next = listenerRef.current && { ...listenerRef.current, email }; if (!next) return; setListener(next); if (token) storeSaved(saved.map((x) => (x.token === token ? { ...x, listener: next } : x))); },
       signInWithApple: async (identityToken, name) => begin(await api('/api/app/apple', { method: 'POST', body: { identityToken, name } })),
       rename: async (name) => {
         const before = listenerRef.current;
@@ -379,8 +383,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         if (listener && token && !saved.some((entry) => entry.token === token)) await storeSaved([{ token, listener }, ...saved]);
         setToken(null); setListener(null); setLikes([]); setFollows([]); setPlaylists([]);
       },
-      deleteAccount: async () => {
-        await call('/api/app/account', { method: 'DELETE' });
+      deleteAccount: async (proof) => {
+        await call('/api/app/account', { method: 'DELETE', body: proof });
         forgetAnswers(token);
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         await storeSaved(saved.filter((entry) => entry.token !== token));

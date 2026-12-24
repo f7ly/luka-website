@@ -1976,7 +1976,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.read_status !== undefined) row.read_status = Boolean(data.read_status);
       if (data.show_active !== undefined) row.show_active = Boolean(data.show_active);
       if (data.safe_mode !== undefined) row.safe_mode = Boolean(data.safe_mode);
-      if (data.two_step !== undefined) row.two_step = Boolean(data.two_step);
+      // (2-step verification is changed on the Security page, which asks who it is: account-security.js.)
       // The background: a photo or a GIF, never a video. Empty takes it off.
       if (typeof data.background === 'string') {
         const own = (p, kinds) => new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(' + kinds + ')$').test(p);

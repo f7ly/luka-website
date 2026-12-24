@@ -36,6 +36,8 @@ export default function LogIn() {
   const login = email.trim();
   const loginOk = /\S+@\S+\.\S+/.test(login) || /^@?[a-z0-9._]{1,24}$/i.test(login);
   const [creating, setCreating] = useState(mode === 'signup');
+  // A backup code in place of the emailed one ('code'), or of the password that was forgotten ('password').
+  const [backup, setBackup] = useState<'' | 'code' | 'password'>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // How many digits the code has, as the server says.
@@ -51,16 +53,16 @@ export default function LogIn() {
   };
 
   // Asked for again while signing up: the same details, a new code and ticket.
-  const sendCode = () => run(async () => { if (creating && ticket) { const n = await account.signUp(name.trim(), login, password, handle.trim()); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setCode(''); return; } const sent = await account.sendCode(login); setSentTo(sent.sentTo); setDigits(sent.digits); setCode(''); setStep('code'); });
+  const sendCode = () => run(async () => { if (creating && ticket) { const n = await account.signUp(name.trim(), login, password, handle.trim()); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setCode(''); return; } const sent = await account.sendCode(login); if (!ticket) setBackup(''); setSentTo(sent.sentTo); setDigits(sent.digits); setCode(''); setStep('code'); });
   // Refused: the boxes empty, ready for it to be typed again.
   const [wrong, setWrong] = useState(0);
-  const checkCode = (value = code) => run(async () => { try { if (creating) await tourNext(); await account.verifyCode(login, value, ticket || undefined); } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
+  const checkCode = (value = code) => run(async () => { try { if (creating) await tourNext(); const more = await account.verifyCode(login, value, ticket || undefined); if (more) { setTicket(more.ticket); setBackup('password'); setCode(''); } } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
   const withPassword = () => run(async () => {
     if (creating && handleState === 'taken') throw new Error(t('usernameTaken'));
     if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));
     // A new account: the code sent to its email makes it. 2-step verification: the password was right, now the code.
     const twoStep = creating ? await account.signUp(name.trim(), login, password, handle.trim()) : await account.signIn(login, password);
-    if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setStep('code'); }
+    if (twoStep) { setTicket(twoStep.ticket); setSentTo(twoStep.sentTo); setDigits(twoStep.digits); setCode(''); setBackup(''); setStep('code'); }
   });
   const usernameNote = handleState === 'free' ? <T size={13} weight="bold" style={{ color: '#1ed760' }}>{'✓ ' + t('usernameFree')}</T>
     : handleState === 'taken' ? <T size={13} weight="bold" style={{ color: '#ff5a5f' }}>{'✕ ' + t('usernameTaken')}</T>
@@ -108,12 +110,13 @@ export default function LogIn() {
 
         {step === 'code' && (
           <Animated.View entering={FadeInRight.duration(250)} style={{ gap: 18, marginTop: 20 }}>
-            <T weight="bold" size={24}>{t('codeTitle')}</T>
-            <T muted size={14}>{t('codeSent', { email: sentTo || login })}</T>
-            <CodeBoxes value={code} onChange={setCode} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />
+            <T weight="bold" size={24}>{t(backup ? 'backupType' : 'codeTitle')}</T>
+            {backup === 'code' ? null : <T muted size={14}>{backup ? t('backupNeeded') : t('codeSent', { email: sentTo || login })}</T>}
+            {backup ? field(code, (v) => setCode(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').slice(0, 12)), { keyboardType: 'number-pad', autoFocus: true, placeholder: '0000 0000 0000', style: { height: 54, borderRadius: 8, borderWidth: 1.5, borderColor: colors.faint, color: colors.text, fontFamily: font.medium, fontSize: 22, letterSpacing: 3, textAlign: 'center' } }) : <CodeBoxes value={code} onChange={setCode} digits={digits} onFull={(v) => checkCode(v)} busy={busy} wrong={wrong} />}
             {error ? <T size={14} style={{ color: colors.danger, textAlign: 'center' }}>{error}</T> : null}
-            {mainButton(t(creating || given ? 'signUpShort' : 'logIn'), () => checkCode(), code.length === digits)}
-            {given ? null : <Press onPress={sendCode} style={[row, { alignSelf: 'center', gap: 8, padding: 8 }]}><Icon name="refresh" size={18} /><T weight="bold" size={14}>{t('resend')}</T></Press>}
+            {mainButton(t(creating || given ? 'signUpShort' : 'logIn'), () => checkCode(), code.length === (backup ? 12 : digits))}
+            {ticket && !creating && !given && backup !== 'password' ? <Press onPress={() => { setError(''); setCode(''); setBackup(backup ? '' : 'code'); }} style={{ alignSelf: 'center', padding: 8 }}><T weight="bold" size={14}>{t(backup ? 'codeTitle' : 'backupUse')}</T></Press> : null}
+            {given || backup ? null : <Press onPress={sendCode} style={[row, { alignSelf: 'center', gap: 8, padding: 8 }]}><Icon name="refresh" size={18} /><T weight="bold" size={14}>{t('resend')}</T></Press>}
             {creating || given ? null : <Press onPress={() => { setError(''); setStep('password'); }} style={{ alignSelf: 'center', padding: 8 }}><T weight="bold" size={14}>{t('withPassword')}</T></Press>}
           </Animated.View>
         )}

@@ -11,6 +11,7 @@ import { lockAvailable, useAppLockSetting } from '../components/AppLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '../components/icons';
 import { Avatar, Glass, Icon, Press, T, useRow, VerifiedBadge } from '../components/ui';
+import { ProveSheet } from '../components/ProveSheet';
 import { useAccount } from '../lib/account';
 import { usePlayer } from '../lib/player';
 import { clearSongCache, downloadsSupported, removeAllDownloads, songSpace } from '../lib/songCache';
@@ -20,7 +21,7 @@ import { translate, type WordKey } from '../lib/i18n';
 import { pauseAlerts, pausedUntil, quietHours, setQuietHours, type Quiet } from '../lib/notifications';
 import { clearMedia, mediaSpace } from '../lib/mediaCache';
 
-type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'devices' | 'storage' | 'about';
+type Part = 'account' | 'content' | 'privacy' | 'playback' | 'notifications' | 'storage' | 'about';
 
 function Choice<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (value: V) => void }) {
   const { colors } = useSettings();
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
   // One screen for the list and for each part of it, like Spotify: /settings, then /settings?part=account.
   const { part, of } = useLocalSearchParams<{ part?: Part; /** Waves' own alerts, opened from Waves' settings. */ of?: 'waves' }>();
   const [query, setQuery] = useState('');
+  const [leaving, setLeaving] = useState(false);
   const [paused, setPaused] = useState(0);
   useEffect(() => { pausedUntil().then(setPaused); }, [part]);
   const [quiet, setQuiet] = useState<Quiet | null>(null);
@@ -88,7 +90,6 @@ export default function SettingsScreen() {
     { key: 'privacy', icon: 'lock-closed-outline', label: t('listeningPrivacy'), hint: t('privacySub'), needsAccount: true },
     { key: 'playback', icon: 'volume-medium-outline', label: t('playback'), hint: t('playbackSub') },
     { key: 'notifications', icon: 'notifications-outline', label: t('notificationsWord'), hint: t('notifSub') },
-    { key: 'devices', icon: 'phone-portrait-outline', label: t('devices'), hint: t('devicesSub') },
     { key: 'storage', icon: 'download-outline', label: t('dataStorage'), hint: t('storageSub') },
     { key: 'about', icon: 'information-circle-outline', label: t('aboutApp'), hint: t('aboutSub') },
   ];
@@ -131,17 +132,13 @@ export default function SettingsScreen() {
         <>
           {item({ icon: 'mail-outline', label: t('emailLabel'), hint: me.email })}
           {item({ icon: 'person-outline', label: t('editProfile'), onPress: () => router.push('/edit-profile') })}
-          {item({ icon: 'key-outline', label: t('changePassword'), onPress: () => router.push('/password') })}
           {item({ icon: 'people-outline', label: t('switchAccount'), onPress: () => router.push('/who') })}
           {item({ icon: 'shield-checkmark-outline', label: t('securityDevices'), hint: t('securityDevicesHint'), onPress: () => router.push({ pathname: '/wave-settings', params: { page: 'security' } }) })}
           {item({ icon: 'cloud-download-outline', label: t('downloadYourData'), hint: t('downloadYourDataHint'), onPress: async () => {
             try { const r = await api('/api/app/w/export', { token: account.token }); await Share.share({ message: JSON.stringify(r, null, 2), title: 'LuKa data' }); }
             catch (problem: any) { Alert.alert(problem?.message || t('somethingWrong')); }
           } })}
-          {item({ icon: 'trash-outline', label: t('deleteAccount'), danger: true, onPress: () => Alert.alert(t('deleteAccount'), t('deleteAccountAsk'), [
-            { text: t('cancel'), style: 'cancel' },
-            { text: t('delete'), style: 'destructive', onPress: () => account.deleteAccount().catch(() => {}) },
-          ]) })}
+          {item({ icon: 'trash-outline', label: t('deleteAccount'), danger: true, onPress: () => setLeaving(true) })}
         </>
       ) : null;
       case 'content': return (
@@ -168,7 +165,6 @@ export default function SettingsScreen() {
         <>
           {group(t('listeningVisibility'), true)}
           {switchRow(t('privateSession'), t('privateSessionHint'), settings.privateSession, settings.setPrivateSession)}
-          {lockAvailable() ? switchRow(t('appLock'), t('appLockHint'), lockSetting[0], (on: boolean) => { lockSetting[1](on); }) : null}
           {group(t('playlistVisibility'))}
           {switchRow(t('newOnProfile'), t('newOnProfileHint'), settings.flags.newOnProfile, (on) => settings.setFlag('newOnProfile', on))}
           {note(t('newOnProfileNote'))}
@@ -201,7 +197,6 @@ export default function SettingsScreen() {
             </View>
             <T muted size={13}>{t('crossfadeHint')}</T>
           </View>
-          {linkRow(t('equalizer'), t('eqHintShort'), () => router.push('/equalizer'))}
           {switchRow(t('blackPlayer'), t('blackPlayerHint'), settings.flags.blackPlayer, (on) => settings.setFlag('blackPlayer', on))}
           {group(t('backgroundGroup'))}
           {valueRow(t('backgroundPlay'), t('alwaysOn'))}
@@ -260,14 +255,6 @@ export default function SettingsScreen() {
           </>
         );
       }
-      case 'devices': return (
-        <>
-          {group(t('deviceManagement'), true)}
-          {linkRow(t('bluetoothLabel'), t('bluetoothHint'), () => Linking.openSettings())}
-          {linkRow(t('speakersLabel'), t('speakersHint'), () => Linking.openSettings())}
-          {note(t('devicesHint'))}
-        </>
-      );
       case 'storage': return (
         <>
           {group(t('dataSaving'), true)}
@@ -289,8 +276,8 @@ export default function SettingsScreen() {
           {valueRow(t('appUpdate'), Updates.createdAt && !Updates.isEmbeddedLaunch ? Updates.createdAt.toLocaleDateString() + ' · ' + String(Updates.updateId ?? '').slice(0, 8) : t('builtIn'))}
           <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.faint, marginVertical: 8 }} />
           {linkRow(t('website'), 'lukahere.com', () => Linking.openURL('https://lukahere.com'))}
-          {linkRow(t('supportLabel'), undefined, () => router.push('/support'))}
-          {linkRow(t('rightsForm'), t('rightsFormSub'), () => Linking.openURL('https://lukahere.com/copyright.html'))}
+          {linkRow(t('privacyPolicy'), undefined, () => router.push({ pathname: '/legal', params: { doc: 'privacy' } }))}
+          {linkRow(t('termsOfService'), undefined, () => router.push({ pathname: '/legal', params: { doc: 'terms' } }))}
         </>
       );
       default: return null;
@@ -310,13 +297,14 @@ export default function SettingsScreen() {
   type Row = { key: string; icon: IconName; label: string; find: string; value?: string; go?: () => void; right?: React.ReactNode; account?: boolean };
   const sections: { title: string; rows: Row[] }[] = [
     { title: t('account'), rows: [
-      { key: 'account', icon: 'person-circle', label: t('account'), find: both('account') + ' email password ' + both('changePassword') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
-      { key: 'security', icon: 'shield-checkmark', label: t('securityDevices'), find: both('securityDevices') + ' two-step 2fa', go: wave('security'), account: true },
+      { key: 'account', icon: 'person-circle', label: t('account'), find: both('account') + ' email ' + both('downloadYourData') + both('deleteAccount'), value: me?.email, go: openPart('account'), account: true },
+      { key: 'security', icon: 'shield-checkmark', label: t('securityDevices'), find: both('securityDevices') + both('changePassword') + both('changeEmail') + both('backupCodes') + both('appLock') + both('securityLog') + ' two-step 2fa face id passcode', go: wave('security'), account: true },
       { key: 'switch', icon: 'people', label: t('switchAccount'), find: both('switchAccount'), go: () => router.push('/who'), account: true },
     ] },
     { title: t('privacySafety'), rows: [
       { key: 'listening', icon: 'eye-off', label: t('listeningPrivacy'), find: both('listeningPrivacy') + both('privateSession') + both('clearHistory') + both('playlistsOnProfile'), value: settings.privateSession ? t('privateSession') : undefined, go: openPart('privacy'), account: true },
-      ...(lockAvailable() ? [{ key: 'lock', icon: 'scan-outline' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', right: toggle(lockSetting[0], (on: boolean) => { lockSetting[1](on); }) }] : []),
+      // (Signed in, it's with the rest on the Security page.)
+      ...(!me && lockAvailable() ? [{ key: 'lock', icon: 'scan-outline' as IconName, label: t('appLock'), find: both('appLock') + ' face id passcode', right: toggle(lockSetting[0], (on: boolean) => { lockSetting[1](on); }) }] : []),
     ] },
     { title: t('notificationsWord'), rows: [
       { key: 'notifications', icon: 'notifications', label: t('notificationsWord'), find: both('notificationsWord') + both('pauseAll') + ' ' + both('releaseAlerts'), value: notifValue, go: openPart('notifications') },
@@ -326,12 +314,11 @@ export default function SettingsScreen() {
       { key: 'equalizer', icon: 'options', label: t('equalizer'), find: both('equalizer') + ' eq bass', go: () => router.push('/equalizer') },
       { key: 'content', icon: 'color-palette', label: t('contentDisplay'), find: both('contentDisplay') + both('language') + both('appearance') + ' dark light', value: (settings.lang === 'ar' ? 'العربية' : 'English') + ' · ' + appearanceLabel, go: openPart('content') },
       { key: 'storage', icon: 'download', label: t('dataStorage'), find: both('dataStorage') + both('dataSaver') + both('clearCache') + both('removeAllDownloads') + ' downloads cache', value: settings.flags.dataSaver ? t('dataSaver') : undefined, go: openPart('storage') },
-      { key: 'devices', icon: 'phone-portrait', label: t('devices'), find: both('devices') + ' bluetooth airplay carplay', go: openPart('devices') },
     ] },
     { title: t('supportAbout'), rows: [
       { key: 'support', icon: 'help-buoy', label: t('supportLabel'), find: both('supportLabel') + ' help ticket', go: () => router.push('/support') },
       { key: 'rights', icon: 'document-lock', label: t('rightsForm'), find: both('rightsForm') + ' copyright', go: () => Linking.openURL('https://lukahere.com/copyright.html') },
-      { key: 'about', icon: 'information-circle', label: t('aboutApp'), find: both('aboutApp') + ' version update', value: Constants.expoConfig?.version || '', go: openPart('about') },
+      { key: 'about', icon: 'information-circle', label: t('aboutApp'), find: both('aboutApp') + both('privacyPolicy') + both('termsOfService') + ' version update', value: Constants.expoConfig?.version || '', go: openPart('about') },
     ] },
   ];
   const visibleRows = (rows: Row[]) => rows.filter((r) => me || !r.account);
@@ -359,6 +346,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 48 }}>
+        <ProveSheet open={leaving} danger title={t('deleteAccount')} note={t('deleteAccountAsk')} action={t('deleteAccount')} onClose={() => setLeaving(false)} onProof={async (proof) => { await account.deleteAccount(proof); setLeaving(false); router.replace('/'); }} />
         {current ? body() : (
           <>
             <T weight="bold" size={30} style={{ marginTop: 2, marginBottom: 14 }}>{t('settings')}</T>

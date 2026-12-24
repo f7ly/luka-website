@@ -39,6 +39,8 @@ const SAID = {
   signIn: '🔐 New sign-in on another phone. Not you? Sign it out from Settings › Security.',
   signInTries: '🔐 Someone keeps trying to sign in to your account.',
   passwordNew: '🔐 Your password was changed.',
+  emailNew: '🔐 Your account’s email was changed.',
+  twoStepOff: '🔐 2-step verification was turned off.',
   songReady: '🎵 Your song’s sound file is ready.',
   songFailed: 'Your song’s sound file couldn’t be used. Open it to see why.',
   welcome: 'Welcome to LuKaMusic.',
