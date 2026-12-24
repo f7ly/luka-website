@@ -1,7 +1,7 @@
 // Searching, like Spotify: the box at the top with Cancel, your recent searches while it is empty,
 // then word suggestions and results (artists first, then frequencies) as you type.
 import { warmPerson } from '../lib/social';
-import AsyncStorage from '../lib/storage';
+import { keepMine, readMine } from '../lib/mine';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, ScrollView, TextInput, View } from 'react-native';
@@ -42,9 +42,9 @@ export default function Find() {
   const [recent, setRecent] = useState<Recent[]>([]);
 
   useEffect(() => {
-    AsyncStorage.getItem(RECENT_KEY).then((saved) => { try { if (saved) setRecent(JSON.parse(saved)); } catch { /* ignore */ } });
-  }, []);
-  const saveRecent = (next: Recent[]) => { setRecent(next); AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {}); };
+    readMine<Recent>(RECENT_KEY).then(setRecent);
+  }, [account.listener?.id]);
+  const saveRecent = (next: Recent[]) => { setRecent(next); keepMine(RECENT_KEY, next); };
   const remember = (item: Recent) => saveRecent([item, ...recent.filter((x) => !(x.type === item.type && x.id === item.id))].slice(0, 20));
 
   // Typing stays smooth: the search itself runs a beat behind the keyboard.

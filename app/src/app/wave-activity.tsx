@@ -13,6 +13,7 @@ import { Count, InboxRow, InboxShapes, RoundIcon } from '../components/InboxRow'
 import { StoryRing } from '../components/StoryTray';
 import { useStories } from '../lib/stories';
 import { apart } from '../lib/words';
+import { LoadFailed } from '../components/LoadFailed';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { FollowButton, SuggestedRows } from '../components/SuggestedPeople';
@@ -59,7 +60,8 @@ export default function WaveActivity() {
   const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
   const [requests, setRequests] = useState<Requests>({ count: 0, faces: [] });
   const [busy, setBusy] = useState(false); const stories = useStories();
-  const load = () => api<{ items: Item[]; seenAt?: string | null; requests?: Requests }>('/api/app/w/activity', { token: account.token }).then((r) => { setItems(r.items); setSeenAt((x) => (x === undefined ? r.seenAt || null : x)); setRequests(r.requests || { count: 0, faces: [] }); activitySeen(account.token); }).catch(() => setItems((x) => x || []));
+  const [failed, setFailed] = useState(false);
+  const load = () => api<{ items: Item[]; seenAt?: string | null; requests?: Requests }>('/api/app/w/activity', { token: account.token }).then((r) => { setItems(r.items); setSeenAt((x) => (x === undefined ? r.seenAt || null : x)); setRequests(r.requests || { count: 0, faces: [] }); activitySeen(account.token); }).then(() => setFailed(false)).catch(() => setFailed(true));
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new like, comment or follower shows here the moment it happens.
   useFresh(load, { mine: false });
@@ -100,7 +102,7 @@ export default function WaveActivity() {
       <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 60 }}>
         {requests.count && (filter === 'all' || people) ? <InboxRow face={<RoundIcon icon="person-add" color="#8b5cf6" />} title={t('followRequests')} line={requests.faces.map((f) => apart(f.name)).join('، ') + (requests.count > requests.faces.length ? ` +${requests.count - requests.faces.length}` : '')} bold end={<Count n={requests.count} />} onPress={() => router.push('/wave-requests')} /> : null}
         {few ? <T muted size={14} style={{ marginTop: 6, marginBottom: 4 }}>{t('priorityWord')}</T> : null}
-        {!items ? <InboxShapes /> : !shown.length ? <Empty icon={people ? 'people-outline' : 'flash-outline'} title={t('noActivity')} /> : rows.map((x, i) => (
+        {!items && failed ? <LoadFailed again={load} /> : !items ? <InboxShapes /> : !shown.length ? <Empty icon={people ? 'people-outline' : 'flash-outline'} title={t('noActivity')} /> : rows.map((x, i) => (
           <View key={x.kind + x.person.id + ':' + (x.waveId || 0) + x.at}>
           {!few && (i === 0 || sectionOf(rows[i - 1].at) !== sectionOf(x.at)) ? <T muted size={14} style={{ marginTop: i ? 14 : 6, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}
           <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.repost ? { reposts: '1' } : x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 75, paddingVertical: 6 }}>

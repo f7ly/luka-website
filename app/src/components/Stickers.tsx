@@ -6,7 +6,7 @@ import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
 import { useSettings } from '../lib/settings';
-import AsyncStorage from '../lib/storage';
+import { keepMine, readMine } from '../lib/mine';
 import { put } from '../lib/waveUpload';
 import { Sheet, toast } from './WaveSheets';
 import { Icon, Press, T } from './ui';
@@ -31,10 +31,10 @@ export function StickerSheet({ open, onClose, onPick }: { open: boolean; onClose
   const { t, colors, rtl } = useSettings(); const { token } = useAccount();
   const [list, setList] = useState<Sticker[] | null>(() => peek<{ stickers: Sticker[] }>(LIST, token)?.stickers || null); const [recent, setRecent] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const load = () => api<{ stickers: Sticker[] }>(LIST, { token }).then((r) => setList(r.stickers)).catch(() => setList((l) => l || []));
-  useEffect(() => { if (open) { load(); AsyncStorage.getItem(RECENT).then((v) => setRecent((JSON.parse(v || '[]') as Sticker[]).map((s) => s.path))).catch(() => {}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { load(); readMine<Sticker>(RECENT).then((l) => setRecent(l.map((s) => s.path))); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = (s: Sticker) => { const i = recent.indexOf(s.path); return i < 0 ? 99 : i; };
   const pick = (s: Sticker) => {
-    AsyncStorage.getItem(RECENT).then((v) => AsyncStorage.setItem(RECENT, JSON.stringify([s, ...(JSON.parse(v || '[]') as Sticker[]).filter((x) => x.path !== s.path)].slice(0, 12)))).catch(() => {});
+    readMine<Sticker>(RECENT).then((l) => keepMine(RECENT, [s, ...l.filter((x) => x.path !== s.path)].slice(0, 12)));
     onClose(); onPick(s);
   };
   const add = async () => { setBusy(true); try { if (await addSticker(token)) await load(); } catch (e: any) { toast(e?.message || t('somethingWrong')); } setBusy(false); };

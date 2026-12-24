@@ -39,13 +39,16 @@ async function flush() {
 }
 function schedule(ms: number) { if (!timer) timer = setTimeout(flush, ms); }
 
+/** The keys inside addresses (upload links and the like) never leave the phone. */
+export const clean = (s: string) => s.replace(/([?&](?:token|apikey|api_key|key|signature|sig|x-amz-[a-z-]+)=)[^\s&"',;)}\]]+/gi, '$1…').replace(/eyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g, '…');
+
 /** Keeps an error to send. Returns once it is safely on the phone. */
 export function reportError(error: any, extra: { place?: string; fatal?: boolean } = {}) {
-  const message = String(error?.message || error || 'Unknown error').slice(0, 500);
+  const message = clean(String(error?.message || error || 'Unknown error')).slice(0, 500);
   const key = message + '|' + (extra.place || place);
   if (seen.has(key)) return Promise.resolve();
   seen.add(key);
-  queue.push({ message, stack: error?.stack ? String(error.stack).slice(0, 4000) : undefined, place: extra.place || place, fatal: extra.fatal, version: version(), platform: Platform.OS });
+  queue.push({ message, stack: error?.stack ? clean(String(error.stack)).slice(0, 4000) : undefined, place: extra.place || place, fatal: extra.fatal, version: version(), platform: Platform.OS });
   if (queue.length > 20) queue = queue.slice(-20);
   schedule(4000);
   return persist();

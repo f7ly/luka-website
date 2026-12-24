@@ -645,12 +645,6 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
           ) : (
             <>
               <StoryBackdrop layout={layout} still={still || null} />
-              {picked.kind === 'video' && thumb && layout?.back.type === 'blur' ? (
-                <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-                  <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" blurRadius={45} />
-                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
-                </View>
-              ) : null}
               <Animated.View pointerEvents="none" style={[{ position: box.position, left: box.left, top: box.top, width: box.width, height: box.height }, mediaLook]}>
                 {picked.kind === 'video'
                   ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
@@ -813,9 +807,9 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
             style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={layout.fit === 'contain' ? 'expand-outline' : 'contract-outline'} size={20} color="#fff" />
           </Press>
-          <Press onPress={() => setLayout({ ...layout, back: { type: 'blur' } })} scaleTo={0.9} accessibilityLabel={t('blurWord')}
-            style={{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', borderWidth: layout.back.type === 'blur' ? 3 : 1.5, borderColor: '#fff', backgroundColor: '#444' }}>
-            {still || thumb ? <Image source={still ? { uri: still } : thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" blurRadius={12} /> : null}
+          <Press onPress={() => setLayout({ ...layout, back: { type: 'blur' } })} scaleTo={0.9} accessibilityLabel={t('plainBack')}
+            style={{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', borderWidth: layout.back.type === 'blur' ? 3 : 1.5, borderColor: '#fff', backgroundColor: '#111' }}>
+            <View />
           </Press>
           {BACK_COLORS.map((c, i) => {
             const on = layout.back.type === 'color' && layout.back.colors.join() === c.join();

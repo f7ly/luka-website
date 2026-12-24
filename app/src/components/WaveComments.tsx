@@ -6,7 +6,10 @@
 import { LikesPage } from './LikesPage';
 import { Translated } from './Translated';
 import { useQuietAway } from '../lib/awake';
-import AsyncStorage from '../lib/storage';
+import { keepMine, readMine } from '../lib/mine';
+import { already, freshen, older, putBack } from '../lib/commentList';
+import { isDrop } from '../lib/net';
+import { LoadFailed } from './LoadFailed';
 import { requestRecordingPermissionsAsync, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -37,6 +40,7 @@ type C = {
   /** The number it had while it was on its way, so it stays the same row. */ k?: number;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
+type Page = { comments: C[]; creator?: { name: string; avatar: string }; /** Older ones than this number are still there. */ more?: number };
 
 /** Arabic letters written different ways count as the same when searching. */
 const plain = (s: string) => s.toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
@@ -55,6 +59,9 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const wave = opened ? withChanges(opened) : null;
   const path = wave ? `/api/app/w/waves/${wave.id}/comments` : '';
   const [list, setList] = useState<C[] | null>(null);
+  // Older ones the server still has (0: all of them are here), read as you near the end.
+  const [more, setMore] = useState(0); const paging = useRef(false); const openId = useRef(0); openId.current = opened?.id || 0;
+  const [failed, setFailed] = useState(false);
   const added = useRef(new Set<number>());
   const [maker, setMaker] = useState<{ name: string; avatar: string } | null>(null);
   const [draft, setDraft] = useState('');
@@ -69,7 +76,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   useEffect(() => { setSort('top'); setFinding(null); }, [wave?.id]);
   const nearEnd = (e: any) => {
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
-    if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) setShownCount((n) => ((list?.length || 0) > n ? n + 25 : n));
+    if (contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) { if (looked.length > shownCount) setShownCount((n) => n + 25); if (looked.length <= shownCount + 25) readOlder(); }
   };
   const [kb, setKb] = useState(0);
   // The keyboard's own height, moving with it (the box to write rides on top of it, no jump).
@@ -123,7 +130,13 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   const shut = () => closeRef.current();
   const listY = useSharedValue(0);
   const from = useSharedValue(0); const moving = useSharedValue(false);
-  const onList = useAnimatedScrollHandler((e) => { listY.value = e.contentOffset.y; });
+  // (Asked while it moves, not only when it stops: a browser never says that it stopped.)
+  const nearRef = useRef(nearEnd); nearRef.current = nearEnd; const askedAt = useSharedValue(0);
+  const near = (y: number, h: number, all: number) => nearRef.current({ nativeEvent: { contentOffset: { y }, layoutMeasurement: { height: h }, contentSize: { height: all } } });
+  const onList = useAnimatedScrollHandler((e) => {
+    listY.value = e.contentOffset.y;
+    if (e.contentOffset.y + e.layoutMeasurement.height * 2 > e.contentSize.height && Date.now() - askedAt.value > 200) { askedAt.value = Date.now(); runOnJS(near)(e.contentOffset.y, e.layoutMeasurement.height, e.contentSize.height); }
+  });
   const listGesture = Gesture.Native();
   const letGo = (dy: number, v: number) => { 'worklet'; if (dy > 110 || v > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) }); };
   // The top bar moves the sheet; so does the list once it's at its top and you keep pulling down.
@@ -147,12 +160,23 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   }, []);
   useEffect(() => {
     if (!opened) return;
-    setOpen({}); added.current.clear();
-    const old = peek<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, account.token);
+    setOpen({}); added.current.clear(); setFailed(false);
+    const old = peek<Page>(path, account.token); setMore(old?.more || 0);
     // None written yet: the empty sheet at once, no wheel.
     setList(old?.comments || (opened.comments ? null : [])); setMaker(old?.creator || null);
-    api<{ comments: C[]; creator?: { name: string; avatar: string } }>(path, { token: account.token }).then((r) => {
+    read();
+  }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = () => {
+    const id = opened?.id; if (!id) return;
+    api<Page>(path, { token: account.token }).then(async (r) => {
       let got = r.comments || [];
+      // The one it was opened for is further back: its thread alone.
+      if (focus && r.more && !got.some((c) => c.id === focus || (c.replies || []).some((x) => x.id === focus))) {
+        const near = await api<Page>(path + '?with=' + focus, { token: account.token }).catch(() => null);
+        got = older((near?.comments || []), got);
+      }
+      if (openId.current !== id) return;
+      setMore(r.more || 0); setFailed(false);
       // Opened for one comment: its thread comes first, with its replies open, lit up for a moment.
       const at = focus ? got.findIndex((c) => c.id === focus || (c.replies || []).some((x) => x.id === focus)) : -1;
       if (at >= 0) {
@@ -169,26 +193,32 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
         return [...(l || []).filter(fresh), ...got.map((c) => (replies.get(c.id)?.length ? { ...c, replies: [...(c.replies || []), ...replies.get(c.id)!] } : c))];
       });
       setMaker(r.creator || null);
-    }).catch(() => setList((l) => l || []));
-  }, [opened?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    }).catch((e) => { if (openId.current !== id) return; if (isDrop(e)) setFailed(true); else setList((l) => l || []); });
+  };
+  const readOlder = () => {
+    const id = opened?.id; if (!more || paging.current || !id) return;
+    paging.current = true;
+    api<Page>(path + '?before=' + more, { token: account.token }).then((r) => { if (openId.current !== id) return; setList((l) => older(l || [], r.comments || [])); setMore(r.more || 0); })
+      .catch(() => {}).finally(() => { paging.current = false; });
+  };
 
   // Open: what others write, like and delete shows by itself. What you're reading stays where it is, new ones come first.
   useFresh(() => {
     if (!opened || !path || !list || list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) return;
     const asked = Date.now();
-    api<{ comments: C[] }>(path, { token: account.token }).then((r) => {
-      if (lastMade() > asked - 1500) return;
-      const got = new Map((r.comments || []).map((c) => [c.id, c]));
+    const id = opened.id;
+    api<Page>(path, { token: account.token }).then((r) => {
+      if (lastMade() > asked - 1500 || openId.current !== id) return;
       setList((l) => {
         if (!l || l.some((c) => c.id < 0)) return l;
-        const next = [...(r.comments || []).filter((c) => !l.some((x) => x.id === c.id)), ...l.filter((c) => got.has(c.id)).map((c) => got.get(c.id)!)];
+        const next = freshen(l, r.comments || [], r.more);
         return JSON.stringify(next) === JSON.stringify(l) ? l : next;
       });
     }).catch(() => {});
   }, { on: Boolean(opened), every: 8, mine: false, when: (c) => !c.note?.id || c.note.id === opened?.id });
 
   // What's on the sheet is what it opens with next time (written, deleted, liked).
-  useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker }); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker, more }); }, [list, more]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
   const looked = useMemo(() => {
@@ -200,7 +230,11 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     if (n) l = l.filter((c) => [c, ...(c.replies || [])].some((x) => plain(x.body + ' ' + x.person.name + ' ' + x.person.username).includes(n)));
     return l;
   }, [list, sort, finding]);
-  const count = list ? total : wave?.comments || 0;
+  // Looking for something in them: the older ones are read until the screen is full.
+  useEffect(() => { if (more && list && (finding || sort !== 'top') && looked.length < shownCount) readOlder(); }, [more, list, finding, sort, shownCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const count = list && !more ? total : Math.max(total, wave?.comments || 0);
+  // Shown at once, and put back with the reason if it can't be.
+  const orBack = (ask: Promise<unknown>, back: () => void) => { ask.catch((e: any) => { if (already(e)) return; back(); toast(isDrop(e) ? t('loadFailed') : e?.message || t('somethingWrong')); }); };
   const update = (fn: (c: C) => C) => setList((l) => (l || []).map((c) => ({ ...fn(c), replies: (c.replies || []).map(fn) })));
 
   // Upload a file for a comment (to your folder), then the comment points at it.
@@ -234,14 +268,14 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     }
   };
   const loadStickers = () => {
-    AsyncStorage.getItem(RECENT).then((v) => setRecent(JSON.parse(v || '[]'))).catch(() => {});
+    readMine<Sticker>(RECENT).then(setRecent);
     api<{ stickers: Sticker[] }>('/api/app/w/stickers', { token: account.token }).then((r) => setStickers(r.stickers)).catch(() => setStickers([]));
   };
   const sendSticker = async (st: Sticker) => {
     if (!account.token) { close(); router.push('/account'); return; }
     setPanel(false);
     const next = [st, ...recent.filter((x) => x.path !== st.path)].slice(0, 12);
-    setRecent(next); AsyncStorage.setItem(RECENT, JSON.stringify(next)).catch(() => {});
+    setRecent(next); keepMine(RECENT, next);
     try { await post(draft.trim(), { kind: 'sticker', path: st.path, width: st.width, height: st.height }); setDraft(''); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); }
   };
   const addSticker = async () => {
@@ -325,14 +359,14 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     const on = !c.liked;
     update((x) => (x.id === c.id ? { ...x, liked: on, disliked: on ? false : x.disliked, likes: Math.max(0, x.likes + (on ? 1 : -1)), creatorLiked: wave?.mine ? on : x.creatorLiked } : x));
     if (on && c.disliked) api(`/api/app/w/comments/${c.id}/dislike`, { method: 'DELETE', token: account.token }).catch(() => {});
-    api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+    orBack(api(`/api/app/w/comments/${c.id}/like`, { method: on ? 'POST' : 'DELETE', token: account.token }), () => update((x) => (x.id === c.id && x.liked === on ? { ...x, liked: c.liked, disliked: c.disliked, likes: c.likes, creatorLiked: c.creatorLiked } : x)));
   };
   const dislike = (c: C) => {
     if (!account.token) { close(); router.push('/account'); return; }
     const on = !c.disliked;
     update((x) => (x.id === c.id ? { ...x, disliked: on, ...(on && x.liked ? { liked: false, likes: Math.max(0, x.likes - 1) } : {}) } : x));
     if (on && c.liked) api(`/api/app/w/comments/${c.id}/like`, { method: 'DELETE', token: account.token }).catch(() => {});
-    api(`/api/app/w/comments/${c.id}/dislike`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+    orBack(api(`/api/app/w/comments/${c.id}/dislike`, { method: on ? 'POST' : 'DELETE', token: account.token }), () => update((x) => (x.id === c.id && Boolean(x.disliked) === on ? { ...x, disliked: c.disliked, liked: c.liked, likes: c.likes } : x)));
   };
   const menu = (c: C) => {
     if (!wave) return;
@@ -345,26 +379,28 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     }
     // The wave's maker pins one comment to the top, like TikTok.
     if (wave.mine && !c.parentId) items.push({ icon: 'pin-outline', label: c.pinned ? t('unpinWave') : t('pinWave'), onPress: () => {
-      const on = !c.pinned;
-      api(`/api/app/w/comments/${c.id}/pin`, { method: on ? 'POST' : 'DELETE', token: account.token }).catch(() => {});
+      const on = !c.pinned; const was = list || [];
+      orBack(api(`/api/app/w/comments/${c.id}/pin`, { method: on ? 'POST' : 'DELETE', token: account.token }), () => { const at = new Map(was.map((x, i) => [x.id, { i, pinned: x.pinned }])); setList((l) => [...(l || [])].sort((a, b) => (at.get(a.id)?.i ?? -1) - (at.get(b.id)?.i ?? -1)).map((x) => ({ ...x, pinned: at.get(x.id)?.pinned ?? x.pinned }))); });
       setList((l) => { const next = (l || []).map((x) => ({ ...x, pinned: x.id === c.id ? on : false })); return on ? [...next.filter((x) => x.id === c.id), ...next.filter((x) => x.id !== c.id)] : next; });
     } });
+    const before = list || [];
     const hide = (test: (x: C) => boolean) => setList((l) => (l || []).filter((x) => !test(x)).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => !test(r)) })));
     if (!c.mine && account.token) items.push({ icon: 'flag-outline', label: t('reportComment'), onPress: () => setMenuFor({ title: t('reportWhat'), items: reportReasons(t as any, (reason) => {
-      api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason }, token: account.token }).catch(() => {});
-      hide((x) => x.id === c.id); toast(t('reportSent'));
+      hide((x) => x.id === c.id);
+      const sent = api(`/api/app/w/comments/${c.id}/report`, { method: 'POST', body: { reason }, token: account.token });
+      sent.then(() => toast(t('reportSent')), () => {}); orBack(sent, () => setList((l) => putBack(l || [], before, (x) => x.id === c.id)));
     }) }) });
-    if (wave.mine && !c.mine) items.push({ icon: 'ban-outline', label: t('blockName', { name: c.person.name }), onPress: () => { api(`/api/app/s/messages/${c.person.id}/block`, { method: 'POST', token: account.token }).catch(() => {}); hide((x) => x.person.id === c.person.id); } });
+    if (wave.mine && !c.mine) items.push({ icon: 'ban-outline', label: t('blockName', { name: c.person.name }), onPress: () => { const theirs = (x: C) => x.person.id === c.person.id; hide(theirs); orBack(api(`/api/app/s/messages/${c.person.id}/block`, { method: 'POST', token: account.token }), () => setList((l) => putBack(l || [], before, theirs))); } });
     if (c.mine || wave.mine) items.push({ icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => remove(c) });
     if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Medium).catch(() => {});
     setMenuFor({ title: c.body ? `${c.person.name}: ${c.body}` : c.person.name, items });
   };
   const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
-    const gone = 1 + (c.parentId ? 0 : (c.replies?.length || 0));
+    const gone = 1 + (c.parentId ? 0 : (c.replies?.length || 0)); const was = list || []; const had = wave.comments || 0;
     setList((l) => (l || []).filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: (x.replies || []).filter((r) => r.id !== c.id) })));
     patchWave(wave.id, { comments: Math.max(0, (wave.comments || 0) - gone) });
-    api(`/api/app/w/comments/${c.id}`, { method: 'DELETE', token: account.token }).catch(() => {});
+    orBack(api(`/api/app/w/comments/${c.id}`, { method: 'DELETE', token: account.token }), () => { setList((l) => putBack(l || [], was, (x) => x.id === c.id)); patchWave(wave.id, { comments: had }); });
   };
   const startReply = (c: C) => { setReplyTo(c); setTimeout(() => input.current?.focus(), 50); };
 
@@ -506,7 +542,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
               </View>
             </View>
           ) : null}
-          {!list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? wave?.mine ? <T size={13.5} muted style={{ textAlign: 'center', marginTop: Math.max(40, sheetH * 0.16) }}>{t('commentsAppear')}</T> : (
+          {!list && failed ? <LoadFailed again={read} /> : !list ? <ActivityIndicator color={colors.muted} style={{ marginTop: 20 }} /> : !list.length ? wave?.mine ? <T size={13.5} muted style={{ textAlign: 'center', marginTop: Math.max(40, sheetH * 0.16) }}>{t('commentsAppear')}</T> : (
             <View style={{ alignItems: 'center', marginTop: 40, gap: 6 }}>
               <T weight="bold" size={16}>{t('noCommentsYet')}</T>
               <T muted size={13}>{t('startTheConversation')}</T>
@@ -525,7 +561,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
                 </View>
               ) : null}
             </View>
-          ))}</View>}
+          ))}{more ? <ActivityIndicator color={colors.muted} style={{ marginVertical: 14 }} /> : null}</View>}
         </Animated.ScrollView>
         </GestureDetector>
         </Animated.View>

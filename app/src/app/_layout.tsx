@@ -28,7 +28,7 @@ import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
-import { noteRoute, openOnNewest, screenBeforeUpdate, watchForUpdates } from '../lib/app-updates';
+import { noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -53,7 +53,10 @@ if (Platform.OS !== 'web') {
 
 // If a screen ever fails to draw, this shows instead of a frozen or blank app, with a way back in.
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
-  useEffect(() => { reportError(error); }, [error]);
+  // A new version came out while this page was open: it opens again on it by itself.
+  const [reopening] = useState(() => reopenFor(error));
+  useEffect(() => { if (!reopening) reportError(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (reopening) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   return (
     <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
       <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>صار خلل بسيط</Text>

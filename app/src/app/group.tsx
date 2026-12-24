@@ -54,6 +54,8 @@ export default function Group() {
   const scroll = useRef<any>(null); const box = useRef<any>(null); const near = useRef(!params.at); const settled = useRef(false); const opened = useRef(Date.now());
   const spots = useRef(new Map<number, number>());
 
+  // On the way from one account only: never shown to the next one.
+  useEffect(() => { setWaiting([]); }, [token]);
   const load = useCallback(() => api<GroupPage>(path, { token }).then((r) => { setD(r); refreshUnread(); }).catch((e: any) => { if (e?.status === 404) setGone(true); }), [path, token]);
   const live = useSyncExternalStore(subscribeLive, liveOn, liveOn);
   useEffect(() => { load(); const timer = setInterval(load, live ? 20000 : 3000); return () => clearInterval(timer); }, [load, live]);

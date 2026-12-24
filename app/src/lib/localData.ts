@@ -10,6 +10,8 @@ import type { Person } from './social';
 // A verified mark with a colour of its own, as it's kept in the table.
 const MARKS = ['', '', 'pink', 'black'];
 
+// Each account on the phone has its own people and watched stories (`account`); the ones kept before, with nobody's name
+// on them, are read again from the server.
 // The tables are made the first time any of these runs (separately from the app's main steps, so a
 // problem here can never stop the rest of the database from opening).
 let made = false;
@@ -18,10 +20,11 @@ function db() {
   if (!d) return null;
   if (!made) {
     try {
-      d.execSync(`CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '', verified INTEGER NOT NULL DEFAULT 0, owner INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS people_at ON people (at DESC);
-        CREATE TABLE IF NOT EXISTS story_seen (story_id INTEGER PRIMARY KEY NOT NULL, at INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS story_seen_at ON story_seen (at);
+      d.execSync(`DROP TABLE IF EXISTS people; DROP TABLE IF EXISTS story_seen;
+        CREATE TABLE IF NOT EXISTS people_of (account INTEGER NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '', verified INTEGER NOT NULL DEFAULT 0, owner INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (account, id));
+        CREATE INDEX IF NOT EXISTS people_of_at ON people_of (account, at DESC);
+        CREATE TABLE IF NOT EXISTS story_seen_of (account INTEGER NOT NULL, story_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, story_id));
+        CREATE INDEX IF NOT EXISTS story_seen_of_at ON story_seen_of (at);
         CREATE TABLE IF NOT EXISTS story_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, cover TEXT NOT NULL DEFAULT '', data TEXT NOT NULL);`);
       made = true;
     } catch { return null; }
@@ -30,16 +33,18 @@ function db() {
 }
 
 // ---------- People ----------
-let memoryPeople: Person[] = [];
+const memory = new Map<number, Person[]>();
+const peopleKey = () => 'luka.people.' + whoNow();
+function memoryPeople(): Person[] {
+  if (!memory.has(whoNow())) { let kept: Person[] = []; try { kept = JSON.parse(readNow(peopleKey()) || '[]'); } catch { /* none */ } memory.set(whoNow(), kept); }
+  return memory.get(whoNow())!;
+}
 /** The people the phone knows, most recently seen first (chats and follows, kept from last time). */
 export function localPeople(limit = 60): Person[] {
   const d = db();
-  if (!d) {
-    if (!memoryPeople.length) { try { memoryPeople = JSON.parse(readNow('luka.people') || '[]'); } catch { memoryPeople = []; } }
-    return memoryPeople.slice(0, limit);
-  }
+  if (!d) return memoryPeople().slice(0, limit);
   try {
-    return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people ORDER BY at DESC LIMIT ?', limit)
+    return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people_of WHERE account = ? ORDER BY at DESC LIMIT ?', whoNow(), limit)
       .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: (MARKS[Number(r.verified)] || Boolean(r.verified)) as boolean, owner: Boolean(r.owner) }));
   } catch { return []; }
 }
@@ -52,16 +57,16 @@ export function rememberPeople(list: Person[]) {
     if (!db()) throw new Error('no tables');
     d.withTransactionSync(() => {
       clean.forEach((p, i) => d.runSync(
-        'INSERT INTO people (id, name, username, avatar, verified, owner, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username, avatar = excluded.avatar, verified = excluded.verified, owner = excluded.owner, at = MAX(people.at, excluded.at)',
-        Number(p.id), p.name || '', p.username || '', p.avatar || '', MARKS.indexOf(String(p.verified)) > 1 ? MARKS.indexOf(String(p.verified)) : p.verified ? 1 : 0, p.owner ? 1 : 0, now - i,
+        'INSERT INTO people_of (account, id, name, username, avatar, verified, owner, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account, id) DO UPDATE SET name = excluded.name, username = excluded.username, avatar = excluded.avatar, verified = excluded.verified, owner = excluded.owner, at = MAX(people_of.at, excluded.at)',
+        whoNow(), Number(p.id), p.name || '', p.username || '', p.avatar || '', MARKS.indexOf(String(p.verified)) > 1 ? MARKS.indexOf(String(p.verified)) : p.verified ? 1 : 0, p.owner ? 1 : 0, now - i,
       ));
-      d.runSync('DELETE FROM people WHERE id NOT IN (SELECT id FROM people ORDER BY at DESC LIMIT 1000)');
+      d.runSync('DELETE FROM people_of WHERE account = ? AND id NOT IN (SELECT id FROM people_of WHERE account = ? ORDER BY at DESC LIMIT 1000)', whoNow(), whoNow());
     });
   });
   if (!saved) {
     const have = new Set(clean.map((p) => p.id));
-    memoryPeople = [...clean, ...memoryPeople.filter((p) => !have.has(p.id))].slice(0, 200);
-    Storage.setItem('luka.people', JSON.stringify(memoryPeople)).catch(() => {});
+    memory.set(whoNow(), [...clean, ...memoryPeople().filter((p) => !have.has(p.id))].slice(0, 200));
+    Storage.setItem(peopleKey(), JSON.stringify(memoryPeople())).catch(() => {});
   }
 }
 /** People on the phone whose name or @username has what was typed (no server needed). */
@@ -72,30 +77,30 @@ export function findPeopleLocal(term: string, limit = 20): Person[] {
   if (!d) return localPeople(200).filter((p) => (p.name + ' ' + p.username).toLowerCase().includes(q)).slice(0, limit);
   try {
     const like = '%' + q.replace(/[%_]/g, '') + '%';
-    return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people WHERE lower(username) LIKE ? OR lower(name) LIKE ? ORDER BY (lower(username) LIKE ?) DESC, at DESC LIMIT ?', like, like, q + '%', limit)
+    return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people_of WHERE account = ? AND (lower(username) LIKE ? OR lower(name) LIKE ?) ORDER BY (lower(username) LIKE ?) DESC, at DESC LIMIT ?', whoNow(), like, like, q + '%', limit)
       .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: (MARKS[Number(r.verified)] || Boolean(r.verified)) as boolean, owner: Boolean(r.owner) }));
   } catch { return []; }
 }
 
 // ---------- Stories you've watched ----------
-const seenMemory = new Set<number>();
+const seenMemory = new Set<string>(); const seenKey = (id: number) => whoNow() + ':' + id;
 /** Marks a story watched on the phone (the ring stays grey even before the server hears of it). */
 export function noteStorySeen(id: number) {
-  seenMemory.add(id);
-  quietly((d) => { if (!db()) throw new Error('no tables'); d.runSync('INSERT OR IGNORE INTO story_seen (story_id, at) VALUES (?, ?)', id, Date.now()); });
+  seenMemory.add(seenKey(id));
+  quietly((d) => { if (!db()) throw new Error('no tables'); d.runSync('INSERT OR IGNORE INTO story_seen_of (account, story_id, at) VALUES (?, ?, ?)', whoNow(), id, Date.now()); });
 }
 /** Which of these stories the phone knows you've watched. */
 export function storiesSeenLocal(ids: number[]): Set<number> {
-  const out = new Set(ids.filter((id) => seenMemory.has(id)));
+  const out = new Set(ids.filter((id) => seenMemory.has(seenKey(id))));
   const d = db();
   if (!d || !ids.length) return out;
   try {
     for (let i = 0; i < ids.length; i += 400) {
       const part = ids.slice(i, i + 400);
-      d.getAllSync<{ story_id: number }>(`SELECT story_id FROM story_seen WHERE story_id IN (${part.map(() => '?').join(',')})`, ...part).forEach((r) => out.add(Number(r.story_id)));
+      d.getAllSync<{ story_id: number }>(`SELECT story_id FROM story_seen_of WHERE account = ? AND story_id IN (${part.map(() => '?').join(',')})`, whoNow(), ...part).forEach((r) => out.add(Number(r.story_id)));
     }
     // Stories last a day (a month in the archive): older marks go.
-    if (Math.random() < 0.05) d.runSync('DELETE FROM story_seen WHERE at < ?', Date.now() - 35 * 864e5);
+    if (Math.random() < 0.05) d.runSync('DELETE FROM story_seen_of WHERE at < ?', Date.now() - 35 * 864e5);
   } catch { /* fine */ }
   return out;
 }

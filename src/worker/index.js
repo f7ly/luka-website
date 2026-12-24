@@ -745,14 +745,16 @@ async function withListeners(supabase, tickets) {
 
 // New errors in the last hour (kinds not seen before, or crashes and server failures happening a lot)
 // reach the owner's phone as an alert, so they're fixed before people complain.
-async function watchErrors(env) {
+export async function watchErrors(env) {
   const db = createSupabase(env);
   const hour = new Date(Date.now() - 3600e3).toISOString();
-  const rows = (await db.select('app_errors', 'select=source,message,count,first_at&last_at=gt.' + hour + '&limit=200').catch(() => [])) || [];
-  const fresh = rows.filter((r) => r.first_at > hour);
+  const rows = (await db.select('app_errors', 'select=source,message,count,first_at,place,people&last_at=gt.' + hour + '&limit=200').catch(() => [])) || [];
+  // Somebody's network dropping is not news; several people's in the same hour may be us.
+  const drops = rows.filter((r) => r.source === 'network' && Object.values(r.people || {}).filter((at) => at > hour).length > 1);
+  const fresh = rows.filter((r) => r.first_at > hour && r.source !== 'network');
   const loud = rows.filter((r) => (r.source === 'app-crash' || r.source === 'server') && Number(r.count) >= 5);
-  if (!fresh.length && !loud.length) return;
-  const top = (fresh[0] || loud[0]).message.slice(0, 90);
+  if (!fresh.length && !loud.length && !drops.length) return;
+  const one = fresh[0] || loud[0]; const top = one ? one.message.slice(0, 90) : 'The network keeps dropping for several people' + (drops[0].place ? ' (' + drops[0].place + ')' : '');
   const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
   for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
 }
@@ -809,7 +811,7 @@ export default {
           if (page.status === 404 && !isFile) return await appHome(url, env);
           if (!isFile && page.ok && request.method === 'GET') return await appWebPage(env, url, page);
           const shown = new Response(page.body, page);
-          shown.headers.set('cache-control', isFile && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+          shown.headers.set('cache-control', isFile && page.ok && /\/_expo\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
           return shown;
         }
         if (!path.startsWith('/media/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });

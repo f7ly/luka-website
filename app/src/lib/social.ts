@@ -126,7 +126,7 @@ export const chatNow = (id: number) => {
 /** Messages written with no connection (still on the phone) stay in the chat, marked as on their way. */
 export function withWaiting(id: number, c: Conversation): Conversation {
   if (c.person?.gone) c = { ...c, person: orGone(c.person) };
-  const waiting = waitingFor(`/api/app/s/messages/${id}`);
+  const waiting = waitingFor(`/api/app/s/messages/${id}`, token);
   if (!waiting.length) return c;
   return { ...c, messages: [...c.messages, ...waiting.map((w) => ({ id: -w.id, mine: true, body: String(w.body?.body || ''), trackId: Number(w.body?.track_id) || null, at: new Date(w.at).toISOString() }))] };
 }

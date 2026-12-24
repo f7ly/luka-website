@@ -217,8 +217,14 @@ const later = (ctx, job) => { if (ctx?.waitUntil) ctx.waitUntil(job.catch(() => 
 // Errors from the app (crashes, screens that failed to draw) and from this server land in one list,
 // counted by kind, so they get fixed before people have to report them. Shown in LuKa Studio.
 const placeOf = (p) => String(p || '').replace(/\/\d+/g, '/:id').slice(0, 200);
+// The keys inside addresses (upload links and the like) are never kept.
+export const noKeys = (s) => String(s || '').replace(/([?&](?:token|apikey|api_key|key|signature|sig|x-amz-[a-z-]+)=)[^\s&"',;)}\]]+/gi, '$1…').replace(/eyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]*)?/g, '…');
+// The phone's network dropping, in any of the ways phones say it: one kind for each place, not a fault of ours.
+const DROP = /network connection was lost|network dropped|network request failed|offline|internet connection|timed? ?out|could not connect|NSURLErrorDomain|fetch failed|failed to fetch|load failed/i;
 async function logError(db, e) {
   try {
+    e = { ...e, message: noKeys(e.message), stack: e.stack ? noKeys(e.stack) : null };
+    if (e.source === 'app' && DROP.test(e.message)) e = { ...e, source: 'network', message: 'Network dropped', stack: null };
     const frame = String(e.stack || '').split('\n').map((l) => l.trim()).find((l) => l.startsWith('at ')) || '';
     const fingerprint = await sha256([e.source, String(e.message || '').replace(/\d+/g, '#').slice(0, 200), frame.replace(/[-.][0-9a-f]{8,}\.js/g, '.js').replace(/:\d+:\d+/g, ''), e.place || ''].join('|'));
     await db.rpc('app_error_log', { p_fingerprint: fingerprint, p_source: e.source, p_message: String(e.message || 'Unknown error'), p_stack: e.stack ? String(e.stack) : null, p_place: e.place || null, p_account: e.account || null, p_device: e.device || null, p_version: e.version || null, p_platform: e.platform || null });
