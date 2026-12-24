@@ -26,7 +26,7 @@ function Clip({ video, focused }: { video: Track; focused: boolean }) {
   return (
     <View style={{ marginBottom: 28 }}>
       <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', aspectRatio: 9 / 12 }}>
-        <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls fullscreenOptions={{ enable: true }} allowsPictureInPicture />
+        <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls fullscreenOptions={{ enable: true }} allowsPictureInPicture />
         <Press onPress={unmute} style={{ position: 'absolute', top: 12, right: 12, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
         </Press>

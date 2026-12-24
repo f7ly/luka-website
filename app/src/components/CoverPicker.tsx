@@ -92,7 +92,7 @@ export function CoverPicker({ open, uri, player, from, to, start, ratio, onDone,
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: boxW, height: boxW * ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: '#111' }}>
-            {open ? <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} /> : null}
+            {open ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} /> : null}
           </View>
         </View>
         <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 14, gap: 16 }}>

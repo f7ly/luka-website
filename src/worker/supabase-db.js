@@ -227,6 +227,11 @@ export function createSupabaseStorage(env) {
       });
       return response.json();
     },
+    /** The same file under another name (made there, nothing is downloaded). */
+    async copy(from, to) {
+      const response = await request('/object/copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: STORAGE_BUCKET, sourceKey: from, destinationKey: to }) });
+      return response.json();
+    },
     /** Deletes several files in one call. */
     async removeMany(keys) {
       const response = await request('/object/' + STORAGE_BUCKET, {

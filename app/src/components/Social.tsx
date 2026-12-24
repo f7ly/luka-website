@@ -25,7 +25,7 @@ export function CanvasView({ uri }: { uri: string }) {
 
 function CanvasVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (p) => { p.loop = true; p.muted = true; p.audioMixingMode = 'mixWithOthers'; p.play(); });
-  return <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />;
+  return <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />;
 }
 
 /** One row of emoji under the song: tap to react, tap again to take it back. Counts show beside each. */

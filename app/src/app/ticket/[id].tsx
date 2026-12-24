@@ -22,7 +22,7 @@ const statusText = (t: (k: any) => string, status: string) => (status === 'close
 // A video sent in the conversation: plays in place with the iPhone's own controls (full screen too).
 function TicketVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer({ uri });
-  return <VideoView player={player} style={{ width: 220, height: 300, borderRadius: 12, backgroundColor: '#000' }} contentFit="contain" nativeControls fullscreenOptions={{ enable: true }} />;
+  return <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: 220, height: 300, borderRadius: 12, backgroundColor: '#000' }} contentFit="contain" nativeControls fullscreenOptions={{ enable: true }} />;
 }
 
 // A photo in the conversation at its own shape (never cut); tapping it opens it full screen.

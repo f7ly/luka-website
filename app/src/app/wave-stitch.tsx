@@ -38,7 +38,7 @@ function Part({ wave }: { wave: Wave }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 46 }}><GlassIcon icon="close" onPress={() => router.back()} label={t('cancel')} /><T weight="bold" size={16} style={{ flex: 1, textAlign: 'center', color: '#fff' }}>{t('stitchWord')}</T><View style={{ width: 44 }} /></View>
-      <VideoView player={player} style={{ width, height: stage }} contentFit={fitFor(wave.width, wave.height, width, stage)} nativeControls={false} />
+      <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width, height: stage }} contentFit={fitFor(wave.width, wave.height, width, stage)} nativeControls={false} />
       <View style={{ flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 22 }}>
         <T size={13.5} style={{ color: 'rgba(255,255,255,0.8)', textAlign: 'center' }}>{t('stitchHint')} · {(part.to - part.from).toFixed(1)}s</T>
         <View accessibilityLabel={t('stitchHint')} style={{ height: 50, justifyContent: 'center' }} onLayout={(v) => { wide.current = v.nativeEvent.layout.width || 1; }} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}

@@ -647,7 +647,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
               <StoryBackdrop layout={layout} still={still || null} />
               <Animated.View pointerEvents="none" style={[{ position: box.position, left: box.left, top: box.top, width: box.width, height: box.height }, mediaLook]}>
                 {picked.kind === 'video'
-                  ? <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+                  ? <VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
                   : <Image source={{ uri: picked.uri }} style={{ flex: 1 }} contentFit="cover" />}
               </Animated.View>
             </>
