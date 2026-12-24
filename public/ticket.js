@@ -287,6 +287,7 @@
 
   const params=new URLSearchParams(location.search);
   const urlId=params.get('id');
+  $('#replyBox')?.addEventListener('submit',e=>e.preventDefault());
   const isAdmin=params.get('admin')==='1';
   // Fall back to the key saved on this device when the link has none.
   const urlKey=params.get('key')||readSaved().find(t=>String(t.id)===String(urlId))?.key||'';
