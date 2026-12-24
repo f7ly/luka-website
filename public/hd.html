@@ -416,6 +416,8 @@
     /* Arrows point the way the language reads. */
     html[dir="ltr"] :is(.go, .app svg, .arrow, .small svg) { scale: -1 1; }
     html[dir="ltr"] h1 { letter-spacing: -.8px; }
+    html[dir="ltr"] .row { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+    html[dir="ltr"] .row .num { font-size: 15.5px; }
     .msg small { display: block; margin-top: 2px; font-size: 14px; color: var(--faint); }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal, .step { opacity: 1; transform: none; } }
     @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
