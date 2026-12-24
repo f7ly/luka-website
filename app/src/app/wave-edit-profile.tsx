@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, GlassIcon, Icon, Press, T } from '../components/ui';
 import { useBackgroundMenu } from '../components/BackgroundMenu';
+import { useFitter } from '../components/PhotoCropper';
 import { MenuSheet, toast, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { absolute, api, making } from '../lib/api';
@@ -31,6 +32,7 @@ export default function WaveEditProfile() {
   const [mine, setMine] = useState<Mine | null>(() => mineNow(account));
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMenu, setPhotoMenu] = useState(false);
+  const fitter = useFitter();
   const read = () => {
     if (!me) return;
     api<Mine>(myPath(me), { token: account.token }).then((r) => { if (!making()) setMine(r); }).catch(() => {});
@@ -38,8 +40,8 @@ export default function WaveEditProfile() {
   // Back from one of its pages: what was changed there is here already, then as the server has it.
   useFocusEffect(useCallback(() => { const kept = mineNow(account); if (kept) setMine(kept); if (!making()) read(); }, [me?.id, account.token])); // eslint-disable-line react-hooks/exhaustive-deps
   const back = useBackgroundMenu({
-    has: Boolean(mine?.background), now: () => (mine?.background ? { uri: mine.background, video: mine.backgroundVideo } : null),
-    shown: (b) => { const put = (d: any) => ({ ...d, background: b?.uri || '', backgroundVideo: b?.video || '' }); setMine((d) => put(d || { author: {} })); putMine(account, put); }, after: read,
+    has: Boolean(mine?.background), now: () => mine?.background || '',
+    shown: (uri) => { const put = (d: any) => ({ ...d, background: uri }); setMine((d) => put(d || { author: {} })); putMine(account, put); }, after: read,
   });
   if (!me) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
@@ -48,7 +50,9 @@ export default function WaveEditProfile() {
     setPhotoBusy(true);
     try { await job(); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); } finally { setPhotoBusy(false); }
   };
-  const editPhoto = () => { if (!page && me.avatar) setPhotoMenu(true); else photo(() => changePicture(account)); };
+  // (The spinner is only for sending it, not while you look for one.)
+  const newPhoto = () => { if (!photoBusy) changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, setPhotoBusy).catch((problem: any) => toast(problem?.message || t('somethingWrong'))); };
+  const editPhoto = () => { if (!page && me.avatar) setPhotoMenu(true); else newPhoto(); };
   const link = myLink(me);
   const TALL = Math.max(insets.top + 150, (width * 9) / 16);
   const line = { height: 0.5, backgroundColor: colors.line, marginHorizontal: 16 };
@@ -98,8 +102,8 @@ export default function WaveEditProfile() {
             <T weight="bold" size={13} style={{ color: '#fff' }}>{t(mine?.background ? 'changeBackground' : 'addBackground')}</T>
           </Press>
       </View>
-      {back.sheet}
-      <MenuSheet open={photoMenu} onClose={() => setPhotoMenu(false)} title={t('profilePhoto')} items={[{ icon: 'image-outline', label: t('choosePhotoBack'), onPress: () => photo(() => changePicture(account)) }, { icon: 'trash-outline', label: t('removePhoto'), danger: true, onPress: () => photo(() => account.setPhoto('')) }]} />
+      {back.sheet}{fitter.page}
+      <MenuSheet open={photoMenu} onClose={() => setPhotoMenu(false)} title={t('profilePhoto')} items={[{ icon: 'image-outline', label: t('choosePhotoBack'), onPress: newPhoto }, { icon: 'trash-outline', label: t('removePhoto'), danger: true, onPress: () => photo(() => account.setPhoto('')) }]} />
       <ToastHost />
     </View>
   );

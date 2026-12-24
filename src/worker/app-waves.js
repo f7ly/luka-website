@@ -12,7 +12,7 @@ import { stitchesOf, stitchIn } from './stitch.js';
 import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
-import { dropPictures } from './old-pictures.js';
+import { dropPictures, gifStop } from './old-pictures.js';
 import { likeName, mentionsOf } from './names.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
@@ -1977,19 +1977,18 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (data.show_active !== undefined) row.show_active = Boolean(data.show_active);
       if (data.safe_mode !== undefined) row.safe_mode = Boolean(data.safe_mode);
       if (data.two_step !== undefined) row.two_step = Boolean(data.two_step);
-      // The background: a picture, or a short video with its first picture (and a few more, only looked at). Empty takes it off.
+      // The background: a photo or a GIF, never a video. Empty takes it off.
       if (typeof data.background === 'string') {
         const own = (p, kinds) => new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(' + kinds + ')$').test(p);
-        const film = data.background_video ? text(data.background_video, 200) : '';
-        if ((data.background && !own(data.background, 'jpg|jpeg|png|webp')) || (film && (!data.background || !own(film, 'mp4|mov|m4v')))) return fail('Send a photo.');
-        const looks = (Array.isArray(data.looks) ? data.looks : []).map((p) => text(p, 200)).filter((p) => own(p, 'jpg|jpeg')).slice(0, 4);
-        if (data.background && (await lookAt([data.background, ...looks], '', { kind: 'profile', ref: me })).hits.length) {
-          ctx.waitUntil(dropPictures(db, env, [data.background, film, ...looks]).catch(() => {}));
+        if (data.background_video || (data.background && !own(data.background, 'jpg|jpeg|png|webp|gif'))) return fail('Send a photo.');
+        { const no = await gifStop(env, data.background); if (no) { ctx.waitUntil(dropPictures(db, env, [data.background]).catch(() => {})); return fail(no, 413); } }
+        if (data.background && (await lookAt([data.background], '', { kind: 'profile', ref: me })).hits.length) {
+          ctx.waitUntil(dropPictures(db, env, [data.background]).catch(() => {}));
           return fail('This name or picture breaks the community rules.');
         }
         const was = ((await db.select('app_wave_settings', 'select=background_path,background_video&account_id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
-        old = [was?.background_path, was?.background_video, ...looks];
-        row.background_path = data.background || null; row.background_video = film || null;
+        old = [was?.background_path, was?.background_video];
+        row.background_path = data.background || null; row.background_video = null;
       }
       if (Array.isArray(data.links)) {
         const links = [...new Set(data.links.map((l) => text(l, 200)).filter(Boolean))];
@@ -2111,8 +2110,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (had) return reply({ posted: (await shape([had]))[0], ...(had.status === 'scheduled' ? { scheduled: had.publish_at } : {}) });
     if (rest) return reply({ error: 'Posting is paused for a day: several of your posts broke the community rules. See System notifications.', restUntil: new Date(rest).toISOString() }, 403);
     const young = false;
-    if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
-    const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : 'mp4';
+    if (!back && recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
+    const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : back ? (data.ext === 'gif' ? 'gif' : 'jpg') : 'mp4';
     // A video on its way: the check gets ready meanwhile, so it's done soon after the video is up.
     if (!back && /^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
     const key = 'waves/' + me + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

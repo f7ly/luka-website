@@ -26,6 +26,7 @@ import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
 import { BigPicture, type Big } from '../components/BigPicture';
 import { changePicture } from '../lib/profilePhotos';
+import { useFitter } from '../components/PhotoCropper';
 import { useBackgroundMenu } from '../components/BackgroundMenu';
 import { useFresh } from '../lib/fresh';
 import { useWavesPlace } from '../lib/wavesNav';
@@ -45,7 +46,7 @@ import { StoryHighlights } from '../components/StoryHighlights';
 type Profile = {
   author: WaveAuthor & { bio?: string; gone?: boolean }; mine: boolean; stats: { following: number; followers: number; likes: number };
   waves: Wave[]; privateWaves?: Wave[]; reposts?: Wave[]; saved?: Wave[]; liked: Wave[];
-  showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; backgroundVideo?: string; links?: string[];
+  showLiked?: boolean; locked?: boolean; private?: boolean; background?: string; links?: string[];
   /** Blocked either way; youBlocked when it was you (then you can unblock). */
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
@@ -152,14 +153,15 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const link = a?.username ? `https://app.lukahere.com/@${a.username}` : a?.artistId ? `${API_BASE}/a/${a.artistId}` : `${API_BASE}/u/${a?.id}`;
   const [big, setBig] = useState<Big | null>(null);
   // A new background shows at once; what was there comes back if it doesn't go up.
-  const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (b) => setRaw((d) => (d ? { ...d, background: b?.uri || '', backgroundVideo: b?.video || '' } : d)), now: () => (data?.background ? { uri: data.background, video: data.backgroundVideo } : null), after: () => load() });
+  const fitter = useFitter();
+  const backMenu = useBackgroundMenu({ has: Boolean(data?.background), shown: (uri) => setRaw((d) => (d ? { ...d, background: uri } : d)), now: () => data?.background || '', after: () => load() });
   const faceRef = useRef<any>(null);
   const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x, y, size: w || 116 } })); };
   // From the picture opened big: a new one, there at once.
   const changeBig = () => {
     const said = (e: any) => toast(e?.message || t('somethingWrong'));
     if (big?.kind === 'back') backMenu.open();
-    else changePicture(account).then((ok) => { if (ok) load(); }).catch(said);
+    else changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }).then((ok) => { if (ok) load(); }).catch(said);
   };
   const share = () => {
     Share.share({ message: (a?.name || '') + '\n' + link, url: link }).catch(() => {});
@@ -286,7 +288,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} refreshControl={Platform.OS === 'android' ? <RefreshControl refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} /> : undefined} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <Animated.View style={pull.spacer} />
         {/* Background picture, fading into the page; pulling down stretches it (no empty gap above), like TikTok. */}
-        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, video: data.backgroundVideo || undefined, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
+        <Pressable onPress={() => { if (data?.background) setBig({ kind: 'back', uri: data.background, name: a?.name || '' }); else if (data?.mine) backMenu.open(); }} accessibilityLabel={data?.background ? t('backgroundWord') : undefined} style={{ height: top + 60, marginBottom: -10 }} />
         <View style={{ flexDirection: dir, paddingHorizontal: 16, gap: 12, alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}>
@@ -432,7 +434,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       </Animated.View>
       {data?.mine ? <SwitchAccount open={switcher} onClose={() => setSwitcher(false)} /> : null}
       <BigPicture open={big} mine={Boolean(data?.mine)} link={link} onClose={() => setBig(null)} onChange={changeBig} />
-      {backMenu.sheet}
+      {backMenu.sheet}{fitter.page}
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
