@@ -25,6 +25,7 @@ import { Count } from '../components/Count';
 import { LockIcon } from '../components/LockIcon';
 import { TabIcon, TabLine } from '../components/Moving';
 import { SuggestedPeople } from '../components/SuggestedPeople';
+import { useFullMenu, type Full } from '../components/FullMenu';
 import { MenuSheet, reportReasons, toast, type MenuItem } from '../components/WaveSheets';
 import { API_BASE, api, keepAnswer, making, peek } from '../lib/api';
 import { SwitchAccount } from '../components/SwitchAccount';
@@ -59,7 +60,7 @@ type Profile = {
   /** Someone tagged them in a wave you may see. */ tagged?: boolean;
   /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
-  powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean;
+  powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean; full?: Full | null;
 };
 /** Never opened before: their name, face and the waves the phone has, until the server's answer comes
  *  (numbers show as a dash meanwhile). */
@@ -205,6 +206,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     ...(can.ban === 'ban' ? [{ icon: 'hand-left-outline', label: t('banWord'), danger: true, onPress: banThem }] : []),
     ...(can.ban === 'unban' ? [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => setMenu({ title: t('unbanSure', { name: a?.name || '' }), items: [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => power('unban') }] }) }] : []),
   ] as MenuItem[];
+  const fullMenu = useFullMenu({ kind: 'person', id: theirId, name: a?.name || '', done: (gone) => { if (gone) { dropWavesBy(which, Number(id)); if (router.canGoBack()) router.back(); else router.replace('/'); } else load(); } });
   // "…": what you do about them, then their link, then what only some accounts may do. (Share has its own button beside it.)
   const [dots, setDots] = useState(false);
   const dotItems = [
@@ -214,7 +216,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch((e: any) => toast(e?.message || t('somethingWrong'))); } }] : []),
     { icon: 'link-outline', label: t('copyLink'), line: true, onPress: () => { Clipboard.setStringAsync(link).then(() => toast(t('linkCopied'))).catch(() => toast(t('somethingWrong'))); } },
     { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
-    ...powerItems.map((x, i) => ({ ...x, line: i === 0 })),
+    ...[...powerItems, ...fullMenu.items(theirId ? data?.full : null)].map((x, i) => ({ ...x, line: i === 0 })),
   ] as GlassItem[];
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
@@ -450,6 +452,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       <BigPicture open={big} mine={Boolean(data?.mine)} link={link} onClose={() => setBig(null)} onChange={changeBig} />
       {backMenu.sheet}{fitter.page}
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
+      {fullMenu.sheet}
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
       <GlassMenu open={dots} onClose={() => setDots(false)} top={top + 42} from={{ x: rtl ? 12 : width - 50, width: 38 }} wide={236} scheme={colors.dark ? 'dark' : 'light'} items={dotItems} />
