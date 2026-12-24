@@ -3,8 +3,11 @@
 // downloaded the app switches to it at the first quiet moment (straight away if you're away from the
 // app, unless a song is playing there; otherwise when you're not typing, posting or editing) and comes back exactly where
 // you were: the same screen, the song playing on from the same second. The opening isn't played again.
+// The server also says so over the live connection the moment there is new code. In the browser the
+// page reads itself again when it's out of sight or nothing is playing.
 import * as Updates from 'expo-updates';
 import { AppState, Keyboard, Platform } from 'react-native';
+import { onLive } from './live';
 import Storage, { readNow } from './storage';
 
 let checking = false;
@@ -19,6 +22,8 @@ const before = new Set<() => Promise<unknown> | unknown>();
 let route: { path: string; params: Record<string, string> } = { path: '/', params: {} };
 // Screens where you're in the middle of making something: the switch waits until you leave them.
 const MAKING = /^\/(story-create|wave-create|wave-post|wave-camera|wave-gallery|wave-edit-profile|edit-profile|studio|chat|ticket|new-message|support|account)/;
+// Chats keep what you were writing, so away from the app they don't hold it.
+const KEPT = /^\/chat/;
 
 /** Something to do just before switching (the player keeps its song and second). */
 export function onBeforeRestart(f: () => Promise<unknown> | unknown) { before.add(f); return () => { before.delete(f); }; }
@@ -34,7 +39,8 @@ const holds = new Set<() => boolean>();
 export function holdUpdatesWhile(f: () => boolean) { holds.add(f); return () => { holds.delete(f); }; }
 
 function busyNow() {
-  if ((keyboard && AppState.currentState === 'active') || MAKING.test(route.path)) return true;
+  const here = AppState.currentState === 'active';
+  if ((keyboard && here) || (MAKING.test(route.path) && (here || !KEPT.test(route.path)))) return true;
   for (const f of holds) { try { if (f()) return true; } catch { /* ignore */ } }
   try { if (require('./stories').storyPostingNow() === 'up') return true; } catch { /* not loaded */ }
   try { if (require('./waveUpload').uploading()) return true; } catch { /* not loaded */ }
@@ -53,6 +59,7 @@ async function switchNow() {
     switching = false;
     Storage.removeItem(SKIP_OPENING).catch(() => {});
     Storage.removeItem(BACK_TO).catch(() => {});
+    if (!retry) retry = setTimeout(applyWhenQuiet, 15000);
   }
 }
 
@@ -80,16 +87,52 @@ async function fetchIfNew() {
   }
 }
 
+// ---- In the browser ----
+const entryOf = (html: string) => html.match(/_expo\/static\/js\/web\/entry-[\w-]+\.js/)?.[0] || '';
+const TRIED = 'luka.update.tried';
+function watchPage() {
+  const mine = entryOf(Array.from(document.scripts).map((s) => s.src).join(' '));
+  if (!mine) return () => {};
+  let fresh = false; let asking = false;
+  const typing = () => { const el = document.activeElement as any; return Boolean(el && (/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable)); };
+  const playing = () => Array.from(document.querySelectorAll<HTMLMediaElement>('video, audio')).some((m) => !m.paused && (!document.hidden || !m.muted));
+  const go = () => {
+    if (!fresh || switching || playing() || typing() || busyNow()) return;
+    switching = true;
+    Promise.all([...before].map(async (f) => { try { await f(); } catch { /* best effort */ } }))
+      .then(() => Storage.setItem(SKIP_OPENING, '1')).catch(() => {}).then(() => location.reload());
+  };
+  const ask = async () => {
+    if (fresh) { go(); return; }
+    if (asking || document.hidden) return;
+    asking = true;
+    try {
+      const r = await fetch('/', { cache: 'no-store' });
+      const now = r.ok ? entryOf(await r.text()) : '';
+      // Once for each new code, in case the browser hands back the old page.
+      if (now && now !== mine && sessionStorage.getItem(TRIED) !== now) { fresh = true; sessionStorage.setItem(TRIED, now); go(); }
+    } catch { /* offline: next time */ } finally { asking = false; }
+  };
+  const first = setTimeout(ask, 5000);
+  const every = setInterval(ask, 60000);
+  const quiet = setInterval(go, 4000);
+  const seen = () => { if (document.hidden) go(); else ask(); };
+  document.addEventListener('visibilitychange', seen);
+  return () => { clearTimeout(first); clearInterval(every); clearInterval(quiet); document.removeEventListener('visibilitychange', seen); };
+}
+
 export function watchForUpdates() {
+  if (Platform.OS === 'web') return __DEV__ ? () => {} : watchPage();
   fetchIfNew();
   const every = setInterval(() => { if (AppState.currentState === 'active') fetchIfNew(); }, 60000);
+  const told = onLive((note) => { if (note.t === 'update') setTimeout(fetchIfNew, Math.random() * 2000); });
   const sub = AppState.addEventListener('change', (state) => {
     if (state === 'active') fetchIfNew();
     else applyWhenQuiet(); // away from the app: the best moment to switch
   });
   const shown = Keyboard.addListener('keyboardDidShow', () => { keyboard = true; });
   const hidden = Keyboard.addListener('keyboardDidHide', () => { keyboard = false; applyWhenQuiet(); });
-  return () => { clearInterval(every); sub.remove(); shown.remove(); hidden.remove(); if (retry) clearTimeout(retry); };
+  return () => { clearInterval(every); told(); sub.remove(); shown.remove(); hidden.remove(); if (retry) clearTimeout(retry); };
 }
 
 /** As the opening ends: start on the new code if it's here (the opening isn't played twice), else carry on. */

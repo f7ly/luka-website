@@ -241,6 +241,13 @@ test('a new update reaches everyone by default', async () => {
   } finally { s.done(); }
 });
 
+test('new code out: every account is told once, by the first phone that finds it', async () => {
+  const { ringUpdate } = await import('../src/worker/live-notes.js');
+  const told = [];
+  await ringUpdate({ select: async () => [{ id: 1 }, { id: 17 }] }, {}, async (_e, _c, id, note) => { told.push(id + note.t); });
+  assert.deepEqual(told, ['1update', '17update']);
+});
+
 test('at 10% most phones keep the previous update; a rollback hands everyone the previous one as new', async () => {
   const s = setup();
   try {
