@@ -255,7 +255,7 @@ export async function handleWavesMore(h) {
     if (!me) return signedOut();
     const mine = (await db.select('app_waves', 'select=id,kind,poster_path,video_path,caption,title&account_id=eq.' + me + '&status=neq.removed&comments=gt.0&order=created_at.desc&limit=200').catch(() => [])) || [];
     if (!mine.length) return reply({ comments: [] });
-    const [all, blocked] = await Promise.all([db.select('app_wave_comments', 'select=id,wave_id,account_id,body,parent_id,likes,created_at,media_kind&wave_id=in.(' + nums(mine, 'id').join(',') + ')&order=created_at.desc&limit=600').then((r) => r || []).catch(() => []), blockedWith()]);
+    const [all, blocked] = await Promise.all([db.select('app_wave_comments', 'select=id,wave_id,account_id,body,parent_id,likes,created_at,media_kind&hidden=not.is.true&wave_id=in.(' + nums(mine, 'id').join(',') + ')&order=created_at.desc&limit=600').then((r) => r || []).catch(() => []), blockedWith()]);
     const answered = new Set(all.filter((c) => Number(c.account_id) === me && c.parent_id).map((c) => Number(c.parent_id)));
     const rows = all.filter((c) => Number(c.account_id) !== me && !blocked.has(Number(c.account_id))).slice(0, 200);
     const ids = nums(rows, 'id');

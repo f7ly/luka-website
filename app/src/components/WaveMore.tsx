@@ -12,8 +12,8 @@ import { dropWave } from '../lib/wavesDb';
 import { changeWave, deleteWave } from '../lib/waveChange';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Linking, Modal, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Alert, Linking, Modal, Platform, Pressable, Share, Switch, TextInput, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
@@ -25,6 +25,7 @@ import { inboxNow, loadInbox } from '../lib/social';
 import { downloadWave, patchWave, reportShare, setMark, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave, setWords, showsWords } from '../lib/waves';
 import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
+import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
 import { Avatar, Icon, Press, T } from './ui';
 
@@ -41,7 +42,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const wave = given ? withChanges(given) : null;
   const account = useAccount();
   const insets = useSafeAreaInsets();
-  const viewing = useViewing();
+  const viewing = useViewing(); const { height } = useWindowDimensions();
   const [shown, setShown] = useState(false);
   const [view, setView] = useState<'main' | 'report' | 'privacy' | 'speed' | 'why' | 'less'>('main');
   const [pv, setPv] = useState<{ visibility: 'everyone' | 'followers' | 'friends' | 'me'; allowComments: boolean; allowDownload: boolean }>({ visibility: 'everyone', allowComments: true, allowDownload: true });
@@ -51,10 +52,16 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
 
   const catalog = useCatalog();
   const [sorting, setSorting] = useState<Wave | null>(null);
+  // (The app's own account: what it may do about anyone's.)
+  const [full, setFull] = useFullOf('wave', wave && !wave.mine ? wave.id : 0, Boolean(wave));
+  const fullMenu = useFullMenu({ kind: 'wave', id: wave?.id || 0, name: '', inside: true, done: (gone, now) => {
+    if (!wave) return; setFull(now); closeRef.current();
+    if (gone) { dropWave(wave.id); onRemoved?.(wave.id); } else patchWave(wave.id, { state: fullState(now) });
+  } });
   const y = useSharedValue(600);
   useEffect(() => {
     if (!wave) return;
-    setShown(true); setView(startAt === 'options' ? 'main' : startAt); setOnly(startAt === 'options');
+    down.value = 0; setShown(true); setView(startAt === 'options' ? 'main' : startAt); setOnly(startAt === 'options');
     if (startAt === 'privacy') setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false });
     startAt = 'main';
     y.value = 600; y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
@@ -63,9 +70,12 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
   const close = () => { y.value = withTiming(600, { duration: 200 }, (d) => { if (d) runOnJS(finish)(); }); };
   const closeRef = useRef(close); closeRef.current = close;
   const shut = () => closeRef.current();
-  const drag = Gesture.Pan().activeOffsetY(8).failOffsetX([-14, 14])
-    .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
-    .onEnd((e) => { if (e.translationY > 100 || e.velocityY > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200 }); });
+  // The rows scroll when there are many; pulled down from their top, it closes.
+  const rowsRef = useRef<any>(null); const down = useSharedValue(0); const from = useSharedValue(0);
+  const drag = Gesture.Pan().activeOffsetY(8).failOffsetX([-14, 14]).simultaneousWithExternalGesture(rowsRef)
+    .onBegin(() => { from.value = 0; })
+    .onUpdate((e) => { if (down.value > 0) from.value = e.translationY; y.value = Math.max(0, e.translationY - from.value); })
+    .onEnd((e) => { if (down.value > 0) { y.value = withTiming(0, { duration: 200 }); return; } if (e.translationY - from.value > 100 || e.velocityY > 900) runOnJS(shut)(); else y.value = withTiming(0, { duration: 200 }); });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 500], [1, 0], Extrapolation.CLAMP) }));
   if (!wave) return sorting ? <CollectionPicker wave={sorting} onClose={() => setSorting(null)} /> : null;
@@ -135,6 +145,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ] as [any, string, () => void, string][] : [
       ['flag-outline', t('reportWave'), need(() => setView('report')), '#fe2c55'],
     ] as [any, string, () => void, string][]),
+    ...fullMenu.items(full).map((x) => [x.icon, x.label, () => { if (x.icon === 'create-outline') close(); x.onPress(); }, ...(x.danger ? ['#fe2c55'] : [])] as [any, string, () => void, string?]),
   ];
   // Shown at once; put back, with the reason, if the server didn't take it.
   const set = (change: Partial<Pick<Wave, 'visibility' | 'allowComments' | 'allowDownload'>>) => {
@@ -151,11 +162,11 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
       : toast(t('reportSent'))), 300);
   };
   // On the round buttons the icons are the filled ones.
-  const full = (icon: any) => { const f = String(icon).replace(/-outline$/, ''); return f in Ionicons.glyphMap ? f as any : icon; };
+  const solidIcon = (icon: any) => { const f = String(icon).replace(/-outline$/, ''); return f in Ionicons.glyphMap ? f as any : icon; };
   const tile = ([icon, label, go, color]: [any, string, () => void, string?], solid = false) => (
     <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 68, alignItems: 'center', gap: 8 }}>
       <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: solid && color ? color : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={full(icon)} size={24} color={solid && color ? '#fff' : color || colors.text} />
+        <Icon name={solidIcon(icon)} size={24} color={solid && color ? '#fff' : color || colors.text} />
       </View>
       <T size={12} numberOfLines={2} style={{ textAlign: 'center', lineHeight: 15, color: !solid && color ? color : colors.text }}>{label}</T>
     </Press>
@@ -246,9 +257,9 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
           </View>
         ) : (
           <>
-            {only ? actions.map(([icon, label, go, color], i) => (
+            {only ? <ScrollView ref={rowsRef} bounces={false} overScrollMode="never" scrollEventThrottle={16} onScroll={(e: any) => { down.value = e.nativeEvent.contentOffset.y; }} showsVerticalScrollIndicator={false} style={{ maxHeight: height * 0.72 }}>{actions.map(([icon, label, go, color], i) => (
               <Press key={label} onPress={go} style={{ flexDirection: dir, alignItems: 'center', gap: 15, minHeight: 50, paddingHorizontal: 20 }}><Icon name={icon} size={23} color={color || colors.text} /><T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left', color: color || colors.text }}>{label}</T></Press>
-            )) : <>
+            ))}</ScrollView> : <>
             {/* Being checked: it can't be sent to people here yet; the row comes by itself once it passes. */}
             <SendRow key={wave.id} sheet what={{ body: link }} onSent={counted} onClose={close} off={wave.state === 'checking'} />
             <RowScroll contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 7, flexDirection: dir, minHeight: 86 }}>{apps.map((a) => tile(a, true))}</RowScroll>
@@ -262,6 +273,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
         )}
       </Animated.View>
       </GestureDetector>
+      {fullMenu.sheet}
       <ToastHost />
       </GestureHandlerRootView>
     </Modal>

@@ -1,5 +1,8 @@
 // A wave taken down for the rules, and its maker says that was wrong: once per wave, looked at by a person in LuKa Studio.
 // Taken down is the machine's 'blocked', or a person's 'removed' (one you deleted yourself has a removed_at).
+import { clearStrike, logLook, noteStrike } from './judge.js';
+import { systemNote } from './system-notes.js';
+
 export const takenDown = (w) => w?.status === 'blocked' || (w?.status === 'removed' && !w.removed_at);
 const COLS = 'select=id,account_id,status,removed_at,poster_path,check_rules,check_file';
 
@@ -17,6 +20,22 @@ export async function handleAppeals({ path, method, request, db, me, reply, fail
   if (!(await allowed('appeal', 10, 1440))) return fail('Slow down a little.', 429);
   await db.upsert('app_wave_appeals', [{ wave_id: id, account_id: me, words: text((await body(request)).words, 500), state: 'waiting' }], { onConflict: 'wave_id', ignoreDuplicates: true, returning: false });
   return reply({ ok: true, state: 'waiting' });
+}
+
+/** A person took it down or put it back: its maker hears, and it counts against them or no longer does. */
+export async function waveMoved(db, id, was, status) {
+  const live = status === 'live';
+  if (was && was.status !== status) {
+    if (live) await clearStrike(db, 'wave', id); else { await logLook(db, { kind: 'wave', ref: id, account: was.account_id, seen: { hits: ['person'] }, result: 'down' }); await noteStrike(db, was.account_id); }
+    await systemNote(db, was.account_id, live ? 'staffBack' : 'staffDown', { waveId: id }, { link: (live ? '/wave?id=' : '/wave-appeal?id=') + id, cover: was.poster_path || null });
+  }
+  if (live) await closeAppeal(db, id, 'accepted');
+}
+/** Whoever reported it hears how it ended. */
+export async function waveReportsDone(db, id, removed) {
+  const by = ((await db.select('app_wave_reports', 'select=reporter_id&wave_id=eq.' + Number(id) + '&handled=eq.false&reporter_id=not.is.null&limit=500').catch(() => [])) || []).map((r) => Number(r.reporter_id));
+  await db.update('app_wave_reports', 'wave_id=eq.' + Number(id) + '&handled=eq.false', { handled: true }, { returning: false }).catch(() => {});
+  await Promise.all([...new Set(by)].map((r) => systemNote(db, r, 'reportDone', { removed })));
 }
 
 /** Waiting for a person, oldest first. */

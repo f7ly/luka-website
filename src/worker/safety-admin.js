@@ -44,6 +44,7 @@ export async function handleSafetyAdmin({ path, method, request, env, db, json, 
     const by = nums(await db.select(reports, 'select=reporter_id&' + key + '=eq.' + id + '&limit=500'), 'reporter_id');
     if (row) {
       if (one[1] === 'story') {
+        if (!remove) await db.rpc('app_full_let_go', { p_kind: 'story', p_ref: id }).catch(() => null);
         await db.update(table, 'id=eq.' + id, remove ? { status: 'removed' } : { status: 'live' }, { returning: false });
         if (remove) await systemNote(db, row.account_id, 'storyDown', {}, { cover: row.poster_path || null });
         else if (row.status === 'review') await systemNote(db, row.account_id, 'storyBack', {}, { cover: row.poster_path || null });

@@ -32,6 +32,7 @@ import { cachedFile, keepAhead } from '../lib/mediaCache';
 import { SendToPeople } from '../components/SendToPeople';
 import { FloatingHearts } from '../components/FloatingHearts';
 import { ROW, StoryActivity } from '../components/StoryActivity';
+import { fullState, useFullMenu, useFullOf } from '../components/FullMenu';
 import { MenuSheet, RowScroll } from '../components/WaveSheets';
 import { noteSeconds, noteStep, sendSteps, stepsFor } from '../lib/storySteps';
 import { changeHighlight, changeStory, deleteHighlight, archiveStory, deleteStory, retryStories, sendStory, fetchAhead, highlightsOf, makeHighlight, type Highlight, handedStories, handStories, highlightSeen, keepUntil, oneStory, viewersKept, viewersOfStory, markSeen, storiesNow, type Story, type StoryGroup, useStories, goingUp } from '../lib/stories';
@@ -74,6 +75,13 @@ export default function StoryScreen() {
     setList((l) => l.map((g, i) => (i === at ? { ...g, stories: mineNow.stories } : g)));
   }, [latest, si, gi]); // eslint-disable-line react-hooks/exhaustive-deps
   const story: Story | undefined = group?.stories[si];
+  // (The app's own account: what it may do about anyone's.)
+  const [full, setFull] = useFullOf('story', story && !story.mine ? story.id : 0, true);
+  const dropRef = useRef<() => void>(() => {});
+  const fullMenu = useFullMenu({ kind: 'story', id: story?.id || 0, name: '', inside: true, done: (gone, now) => {
+    if (!story) return; setFull(now); const id = story.id;
+    if (gone) dropRef.current(); else setList((l) => l.map((g) => ({ ...g, stories: g.stories.map((x) => (x.id === id ? { ...x, hidden: Boolean(fullState(now)) } : x)) })));
+  } });
   const track = story?.trackId ? catalog.byId(story.trackId) : undefined;
   // Its song: the one added to it, or the one heard in the video's own sound.
   const song = track || (story?.matchedTrackId ? catalog.byId(story.matchedTrackId) : originalTrack(story?.original));
@@ -218,7 +226,7 @@ export default function StoryScreen() {
   }, [story?.id, length]); // eslint-disable-line react-hooks/exhaustive-deps
   // A video that stops to load mid-way holds the bar too (it carries on when it can play again).
   const buffering = story?.kind === 'video' && ready && status?.status === 'loading';
-  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu;
+  const stopped = held || typing || buffering || viewersOpen || highlightsOpen || sendOpen || ownMenu || mentionOpen || !ready || Boolean(asking) || menu || fullMenu.open;
   useEffect(() => {
     if (!story) return;
     try {
@@ -388,6 +396,7 @@ export default function StoryScreen() {
     setList((l) => l.map((g) => (g.key === group.key ? { ...g, stories: g.stories.filter((x) => x.id !== story.id) } : g)));
     setSi(Math.max(0, Math.min(si, group.stories.length - 2)));
   };
+  dropRef.current = () => dropFromList();
   const ownAction = async (what: 'edit' | 'takeOut' | 'delete' | 'archive' | 'highlight' | 'save' | 'settings' | 'replies') => {
     setOwnMenu(false);
     if (!story || !group || (story.id < 0 && what !== 'delete')) return;
@@ -524,6 +533,7 @@ export default function StoryScreen() {
   };
 
   const more = () => {
+    const extra = fullMenu.items(full);
     if (!story || !group || (story.id < 0 && !story.mine)) return;
     setMenu(true);
     const done = () => setMenu(false);
@@ -537,6 +547,7 @@ export default function StoryScreen() {
     }
     const muted = Boolean(group.muted);
     Alert.alert(group.owner.name, undefined, [
+      ...extra.map((x) => ({ text: x.label, ...(x.danger ? { style: 'destructive' as const } : {}), onPress: () => { done(); if (x.icon === 'create-outline') { close(); setTimeout(x.onPress, 250); } else x.onPress(); } })),
       { text: muted ? t('unmuteStories') : t('muteStories'), onPress: () => {
         done();
         setList((l) => l.map((g) => (g.key === group.key ? { ...g, muted: !muted } : g)));
@@ -662,6 +673,7 @@ export default function StoryScreen() {
                 <T weight="bold" size={11} style={{ color: '#fff' }}>{t('closeFriends')}</T>
               </View>
             ) : null}
+            {story.hidden ? <Icon name="eye-off-outline" size={20} color="#fff" /> : null}
             {!story.mine ? <Press onPress={more} hitSlop={10} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color="#fff" /></Press> : null}
             {song ? <SongMark cover={song.cover} label={song.id < 0 ? t('originalSoundBy', { name: song.title }) : song.title + ' · ' + catalog.artistOf(song).name} onPress={() => { close(); setTimeout(() => router.push(song.id < 0 ? { pathname: '/sound', params: { id: String(song.id) } } : { pathname: '/track/[id]', params: { id: String(song.id) } }), 250); }} /> : null}
             <Press onPress={close} hitSlop={10} accessibilityLabel={t('closeWord')}><Icon name="close" size={28} color="#fff" /></Press>
@@ -754,6 +766,7 @@ export default function StoryScreen() {
 
       {/* Your story's likes float up from Activity, like Instagram's. */}
       {story.mine && (story.likes || 0) > 0 && !viewersOpen ? <FloatingHearts key={'h' + story.id} count={Math.max(story.likes || 0, Math.min(8, (story.likes || 0) * 2))} faces={story.likers || []} left={rtl ? width - 52 : 22} bottom={below - STORY_BAR / 2 - 4} /> : null}
+      {fullMenu.sheet}
       {ownMenu ? (
         <>
           <Press onPress={() => setOwnMenu(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={t('closeWord')}><View /></Press>

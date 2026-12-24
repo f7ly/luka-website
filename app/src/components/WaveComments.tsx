@@ -30,6 +30,7 @@ import { clock, patchWave, short, withChanges, type Wave } from '../lib/waves';
 import { startWave } from '../lib/waveDraft';
 import { Pop } from './Moving';
 import { RichText } from './RichText';
+import { fullState, useFullMenu, useFullOf } from './FullMenu';
 import { MenuSheet, RowScroll, reportReasons, ToastHost, toast, type MenuItem } from './WaveSheets';
 import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 
@@ -37,7 +38,7 @@ type Media = { kind: 'image' | 'sticker' | 'voice'; path?: string; url: string; 
 type Sticker = { id?: number; path: string; url: string; width: number; height: number };
 const RECENT = 'luka.recentStickers';
 type C = {
-  id: number; body: string; at: string; media?: Media | null; pinned?: boolean; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean;
+  id: number; body: string; at: string; media?: Media | null; pinned?: boolean; mine: boolean; creator: boolean; likes: number; liked: boolean; creatorLiked: boolean; disliked?: boolean; /** (The app's own account sees it still.) */ hidden?: boolean;
   /** The number it had while it was on its way, so it stays the same row. */ k?: number;
   parentId: number | null; replies?: C[]; person: { id: number; name: string; username: string; avatar: string; verified: boolean };
 };
@@ -92,7 +93,15 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   // The keyboard's own height, moving with it (the box to write rides on top of it, no jump).
   const kbY = useSharedValue(0);
   const rides = useAnimatedStyle(() => ({ transform: [{ translateY: -kbY.value }] }));
-  const [menuFor, setMenuFor] = useState<{ title?: string; items: MenuItem[] } | null>(null);
+  const [menuFor, setMenuFor] = useState<{ title?: string; items: MenuItem[]; /** The comment it's about. */ of?: C } | null>(null);
+  // (The app's own account: what it may do about anyone's.)
+  const [about, setAbout] = useState<C | null>(null);
+  const [full, setFull] = useFullOf('comment', about?.id || 0, Boolean(menuFor?.of));
+  const fullMenu = useFullMenu({ kind: 'comment', id: about?.id || 0, name: '', inside: true, done: (gone, now) => {
+    const c = about; if (!c) return; setFull(now); const off = Boolean(fullState(now)); const id = c.id;
+    const n = [c, ...(c.replies || [])].filter((x) => (gone ? !x.hidden : Boolean(x.hidden) !== off)).length; if (wave) patchWave(wave.id, { comments: Math.max(0, (wave.comments || 0) + (gone || off ? -n : n)) });
+    setList((l) => (l || []).filter((x) => !gone || x.id !== id).map((x) => ({ ...x, ...(x.id === id ? { hidden: off } : {}), replies: (x.replies || []).filter((r) => !gone || r.id !== id).map((r) => (r.id === id || (x.id === id && !c.parentId) ? { ...r, hidden: off } : r)) })));
+  } });
   const lit = useSharedValue(0);
   const litStyle = useAnimatedStyle(() => ({ opacity: lit.value }));
   const input = useRef<any>(null);
@@ -231,7 +240,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
   // What's on the sheet is what it opens with next time (written, deleted, liked).
   useEffect(() => { if (list && path && !list.some((c) => c.id < 0 || (c.replies || []).some((x) => x.id < 0))) keepAnswer(path, account.token, { comments: list, creator: maker, more }); }, [list, more]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const total = (list || []).reduce((n, c) => n + 1 + (c.replies?.length || 0), 0);
+  const total = (list || []).reduce((n, c) => n + (c.hidden ? 0 : 1) + (c.replies || []).filter((r) => !r.hidden).length, 0);
   const looked = useMemo(() => {
     let l = list || [];
     if (sort === 'new') l = [...l].sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -404,7 +413,8 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
     if (wave.mine && !c.mine) items.push({ icon: 'ban-outline', label: t('blockName', { name: c.person.name }), onPress: () => { const theirs = (x: C) => x.person.id === c.person.id; hide(theirs); orBack(api(`/api/app/s/messages/${c.person.id}/block`, { method: 'POST', token: account.token }), () => setList((l) => putBack(l || [], before, theirs))); } });
     if (c.mine || wave.mine) items.push({ icon: 'trash-outline', label: t('delete'), danger: true, onPress: () => remove(c) });
     if (Platform.OS !== 'web') require('expo-haptics').impactAsync(require('expo-haptics').ImpactFeedbackStyle.Medium).catch(() => {});
-    setMenuFor({ title: c.body ? `${c.person.name}: ${c.body}` : c.person.name, items });
+    setAbout(c.mine ? null : c);
+    setMenuFor({ title: c.body ? `${c.person.name}: ${c.body}` : c.person.name, items, ...(c.mine ? {} : { of: c }) });
   };
   const remove = (c: C) => {
     if (!wave || !(c.mine || wave.mine)) return;
@@ -426,6 +436,7 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           <T muted weight="bold" size={12} numberOfLines={1} style={{ flexShrink: 1 }}>{c.person.name}</T>
           {c.person.verified ? <VerifiedBadge tone={c.person.verified} size={11} owner={(c.person as any).owner} /> : null}
           {c.creator ? <T size={12} style={{ color: '#4da3e6' }}>· {t('creator')}</T> : null}
+          {c.hidden ? <Icon name="eye-off-outline" size={13} color={colors.muted} /> : null}
           {c.pinned ? <T muted size={12}>· {t('pinnedWord')}</T> : null}
         </View>
         {c.body ? <RichText text={c.body} size={14} /> : null}
@@ -669,7 +680,8 @@ export function WaveComments({ wave: opened, onClose, part = 0.7, calm, focus }:
           <View style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={28} color="#fff" /></View>
         </Pressable>
       ) : null}
-      <MenuSheet inside open={Boolean(menuFor)} onClose={() => setMenuFor(null)} title={menuFor?.title} items={menuFor?.items || []} />
+      <MenuSheet inside open={Boolean(menuFor)} onClose={() => setMenuFor(null)} title={menuFor?.title} items={[...(menuFor?.items || []), ...(menuFor?.of ? fullMenu.items(full).filter((x) => !(wave?.mine && x.icon === 'trash-outline')).map((x) => (x.icon === 'create-outline' ? { ...x, onPress: () => { close(); setTimeout(x.onPress, 280); } } : x)) : [])]} />
+      {fullMenu.sheet}
       <ToastHost />
       </GestureHandlerRootView>
     </Modal>
