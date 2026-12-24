@@ -1,86 +1,88 @@
-// Over the name on a wave: up to three faces that drift gently. Yours first once you repost it, with your note over
-// it; then the people you follow who reposted it (their note over them) or liked it (a heart).
-// And the repost button beside it: the arrows turn round and a tick draws itself.
+// Over the name on a wave: who reposted it among the people you follow, and you. And the repost button beside it: the
+// arrows turn round and a tick draws itself.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeInUp, FadeOut, FadeOutUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated';
+import Animated, { Easing, FadeInUp, FadeOutUp, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSettings } from '../lib/settings';
 import { useAccount } from '../lib/account';
+import { apart } from '../lib/words';
 import type { Wave } from '../lib/waves';
 import { Avatar, Glass, Icon, Press, T } from './ui';
 import { NoteCard, Reposts, useMe } from './WaveRepost';
 
-const SIZE = 46, STEP = 64, WIDE = 90, LOW = 15;
-type One = { key: string; id: number; artistId?: number; name: string; avatar: string; what: 'repost' | 'like'; note?: string; mine?: boolean };
+type One = { key: string; id: number; name: string; avatar: string; note?: string; mine?: boolean };
+/** What the line says now: everyone together, or one person's words. */
+type Turn = { key: string; faces: One[]; words: string; ask?: boolean; button?: 'repost' | 'pencil'; press: 'list' | 'note' | 'person' };
+const FACE = 28, STEP = 24, TALL = 29, PAPER = '#f1f1f2';
 
-export function FriendFaces({ wave, active }: { wave: Wave; active: boolean }) {
-  const { rtl } = useSettings();
+/** Over the name: who among the people you follow reposted it ("Sara reposted", "2 reposted" once you do too), with a button
+ *  to repost it yourself or put words to it. When there are words they take turns, fading into one another. */
+export function FriendFaces({ wave, active, onRepost }: { wave: Wave; active: boolean; onRepost?: () => void }) {
+  const { rtl, t } = useSettings();
   const { token } = useAccount();
   const me = useMe();
   const [note, setNote] = useState(false);
   const [list, setList] = useState(false);
-  const theirs = (wave.repostedBy || []);
-  const all: One[] = [
-    ...(wave.reposted && token && !wave.mine ? [{ key: 'me', id: 0, name: me.name, avatar: me.avatar, what: 'repost' as const, note: wave.myNote || '', mine: true }] : []),
-    ...theirs.map((p) => ({ ...p, key: 'p' + p.id, what: 'repost' as const })),
-    ...(wave.likedBy || []).filter((p) => !theirs.some((x) => x.id === p.id)).map((p) => ({ ...p, key: 'p' + p.id, what: 'like' as const })),
-  ].slice(0, 3);
-  if (!all.length && !note && !list) return null;
-  const said = all.some((p) => p.mine || p.note);
-  // One with words over it takes more room.
-  const from = all.map((_, i) => all.slice(0, i).reduce((x, p) => x + (p.mine || p.note ? WIDE : STEP), 0));
+  const mine: One | null = wave.reposted && token && !wave.mine ? { key: 'me', id: 0, name: me.name, avatar: me.avatar, note: wave.myNote || '', mine: true } : null;
+  const theirs: One[] = (wave.repostedBy || []).map((p) => ({ ...p, key: 'p' + p.id }));
+  const all = [...theirs, ...(mine ? [mine] : [])];
+  const loved: One[] = all.length ? [] : (wave.likedBy || []).map((p) => ({ ...p, key: 'l' + p.id }));
+  const n = Math.max(theirs.length, wave.repostedCount || 0) + (mine ? 1 : 0);
+  const turns: Turn[] = [];
+  if (theirs.length) turns.push({ key: 'all', faces: [...theirs.slice(0, mine ? 2 : 3), ...(mine ? [mine] : [])], words: n > 1 ? t('nReposted', { n }) : t('oneReposted', { name: apart(theirs[0].name) }), button: mine ? 'pencil' : onRepost ? 'repost' : undefined, press: 'list' });
+  for (const p of theirs) if (p.note) turns.push({ key: 'n' + p.key, faces: [p], words: p.note, press: 'list' });
+  if (mine) turns.push({ key: 'mine', faces: [mine], words: mine.note || t('saySomething'), ask: !mine.note, press: 'note' });
+  if (loved.length) turns.push({ key: 'loved', faces: loved.slice(0, 3), words: loved.length > 1 ? t('nLiked', { n: loved.length }) : t('oneLiked', { name: apart(loved[0].name) }), press: 'person' });
+
+  // Taking turns, only while it's being watched.
+  const [at, setAt] = useState(0);
+  const p = useSharedValue(1);
+  const keys = turns.map((x) => x.key).join();
+  useEffect(() => { setAt(0); p.value = withTiming(1, { duration: 160 }); }, [wave.id, Boolean(mine)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!active || note || list || turns.length < 2) return;
+    let swap: ReturnType<typeof setTimeout> | undefined;
+    const id = setTimeout(() => {
+      p.value = withTiming(0, { duration: 180 });
+      swap = setTimeout(() => { setAt((x) => (x + 1) % turns.length); p.value = withTiming(1, { duration: 220 }); }, 190);
+    }, turns[at % turns.length]?.key === 'all' ? 4700 : 3200);
+    return () => { clearTimeout(id); if (swap) { clearTimeout(swap); p.value = withTiming(1, { duration: 120 }); } };
+  }, [active, at, keys, note, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const look = useAnimatedStyle(() => ({ opacity: p.value }));
+
+  const now = turns[at % (turns.length || 1)];
+  if (!now && !note && !list) return null;
+  const dir = rtl ? 'row-reverse' as const : 'row' as const; const start = rtl ? 'right' as const : 'left' as const;
+  const person = (one: One) => { const x = [...(wave.repostedBy || []), ...(wave.likedBy || [])].find((y) => y.id === one.id); if (x) router.push({ pathname: '/wave-profile', params: x.artistId ? { kind: 'artist', id: String(x.artistId) } : { kind: 'person', id: String(x.id) } }); };
+  const press = (x: Turn) => (x.press === 'note' ? setNote(true) : x.press === 'list' ? setList(true) : person(x.faces[0]));
   return (
     <>
-      <View pointerEvents="box-none" style={{ height: SIZE + LOW + 6 + (said ? 40 : 0), alignSelf: 'stretch' }}>
-        {all.map((p, i) => (
-          <Face key={p.key} one={p} at={i} from={from[i]} active={active} rtl={rtl}
-            onPress={() => { if (p.mine) setNote(true); else if (p.what === 'repost') setList(true); else router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } }); }} />
-        ))}
-      </View>
+      {now ? (
+        <Animated.View style={[{ flexDirection: dir, alignItems: 'center', height: TALL, marginBottom: 4 }, look]}>
+          <Press onPress={() => press(now)} hitSlop={6} scaleTo={0.96} accessibilityLabel={now.faces.map((f) => f.name).join(', ')} style={{ width: FACE + (now.faces.length - 1) * STEP, height: FACE }}>
+            {now.faces.map((f, i) => (
+              // Yours comes in from a dot as you repost it; each one is cut out of the one before.
+              <Animated.View key={f.key} entering={f.mine && now.key === 'all' ? ZoomIn.duration(260).easing(Easing.out(Easing.back(1.3))) : undefined} style={{ position: 'absolute', top: i ? -1.5 : 0, [start]: i * STEP - (i ? 1.5 : 0), borderRadius: 16, borderWidth: i ? 1.5 : 0, borderColor: 'rgba(0,0,0,0.75)' }}><Avatar name={f.name} uri={f.avatar || undefined} size={FACE} /></Animated.View>
+            ))}
+          </Press>
+          <Press haptic onPress={() => press(now)} scaleTo={0.96} accessibilityLabel={now.words} style={{ flexShrink: 1, height: TALL, borderRadius: TALL / 2, marginHorizontal: 4, paddingHorizontal: 11, flexDirection: dir, alignItems: 'center', gap: 5, backgroundColor: PAPER }}>
+            <Image source={require('../../assets/bubble-tail.png')} tintColor={PAPER} style={{ position: 'absolute', bottom: -0.6, [start]: -1, width: 17, height: 8, transform: [{ scaleX: rtl ? -1 : 1 }] }} />
+            {now.ask ? <Icon name="pencil" size={14} color="#111" /> : null}
+            <T weight="medium" size={13.5} numberOfLines={1} style={{ flexShrink: 1, color: now.ask ? '#77777c' : '#111', lineHeight: 19 }}>{now.words}</T>
+          </Press>
+          {now.button ? (
+            <Press haptic onPress={() => (now.button === 'pencil' ? setNote(true) : onRepost?.())} hitSlop={8} scaleTo={0.9} accessibilityLabel={t(now.button === 'pencil' ? 'saySomething' : 'repostWave')}
+              style={{ width: 32, height: FACE, borderRadius: FACE / 2, borderWidth: 0.7, borderColor: 'rgba(255,255,255,0.28)', backgroundColor: 'rgba(28,28,30,0.82)', alignItems: 'center', justifyContent: 'center' }}>
+              {now.button === 'pencil' ? <Icon name="pencil" size={14} color="#fff" /> : <Image source={require('../../assets/repost.png')} style={{ width: 18, height: 18, transform: [{ rotate: '90deg' }] }} />}
+            </Press>
+          ) : null}
+        </Animated.View>
+      ) : null}
       {note ? <NoteCard wave={wave} me={me} onClose={() => setNote(false)} /> : null}
       {list ? <Reposts wave={wave} me={me} onClose={() => setList(false)} /> : null}
     </>
-  );
-}
-
-function Face({ one, at, from, active, rtl, onPress }: { one: One; at: number; from: number; active: boolean; rtl: boolean; onPress: () => void }) {
-  const { t } = useSettings();
-  // Its place in the row: the others make room when yours comes in.
-  const x = useSharedValue(from); const y = useSharedValue(at % 2 ? LOW : 0);
-  useEffect(() => { x.value = withSpring(from, { damping: 26, stiffness: 190 }); y.value = withSpring(at % 2 ? LOW : 0, { damping: 26, stiffness: 190 }); }, [at, from]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Drifting, each at its own pace, only on the wave being watched.
-  const a = useSharedValue(0); const b = useSharedValue(0);
-  useEffect(() => {
-    // Yours comes in with one small hop and stays put.
-    if (!active || one.mine) { cancelAnimation(a); cancelAnimation(b); return; }
-    const sway = (ms: number) => withRepeat(withSequence(withTiming(1, { duration: ms, easing: Easing.inOut(Easing.sin) }), withTiming(-1, { duration: ms, easing: Easing.inOut(Easing.sin) })), -1, true);
-    a.value = withDelay(at * 250, sway(2300 + (one.id % 5) * 160)); b.value = withDelay(at * 400, sway(1700 + (one.id % 7) * 130));
-    return () => { cancelAnimation(a); cancelAnimation(b); };
-  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const place = useAnimatedStyle(() => ({ transform: [{ translateX: (rtl ? -1 : 1) * x.value + a.value * 2 }, { translateY: -y.value + b.value * 2 }] as any }));
-  const words = one.note || (one.mine ? t('addThought') : '');
-  const side = rtl ? 'right' : 'left';
-  return (
-    <Animated.View style={[{ position: 'absolute', bottom: 3, [side]: 2, width: SIZE, height: SIZE, zIndex: words ? 3 : 1 } as any, place]}>
-      <Animated.View entering={ZoomIn.duration(280).easing(Easing.out(Easing.back(1.25)))} exiting={ZoomOut.duration(140)} style={{ width: SIZE, height: SIZE }}>
-        <Press haptic onPress={onPress} scaleTo={0.92} accessibilityLabel={one.mine ? t('addThought') : one.name + ' ' + t(one.what === 'like' ? 'likeWord' : 'repostWave')}>
-          <Avatar name={one.name} uri={one.avatar || undefined} size={SIZE} />
-          {one.what === 'like'
-            ? <View style={{ position: 'absolute', [side === 'left' ? 'right' : 'left']: -6, bottom: -5 } as any}><Icon name="heart" size={22} color="#fe2c55" /></View>
-            : <View style={{ position: 'absolute', [side === 'left' ? 'right' : 'left']: -6, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: '#7a3df0', alignItems: 'center', justifyContent: 'center' } as any}><Image source={require('../../assets/repost.png')} style={{ width: 16, height: 16 }} /></View>}
-        </Press>
-        {words ? (
-          <Animated.View entering={FadeIn.delay(90).duration(200)} style={{ position: 'absolute', bottom: SIZE - 5, [side]: -2, width: 150, alignItems: rtl ? 'flex-end' : 'flex-start' } as any} pointerEvents="box-none">
-            <Press onPress={onPress} scaleTo={0.95} style={{ maxWidth: WIDE - 6, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(38,38,42,0.86)' }}>
-              <T weight="medium" size={12.5} numberOfLines={2} style={{ color: one.note ? '#fff' : 'rgba(255,255,255,0.6)', textAlign: 'center', writingDirection: 'auto' as any }}>{words}</T>
-            </Press>
-            <View style={{ width: 7, height: 7, borderRadius: 4, marginHorizontal: 13, marginTop: -3, backgroundColor: 'rgba(38,38,42,0.86)' }} />
-          </Animated.View>
-        ) : null}
-      </Animated.View>
-    </Animated.View>
   );
 }
 

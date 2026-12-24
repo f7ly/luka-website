@@ -368,13 +368,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!rows.length && !liked.length) return withCounts();
     const ids = [...rows, ...liked].map((r) => Number(r.account_id));
     const [face, conf, blocked] = await Promise.all([faces(ids), settingsOf(ids), blockedWith()]);
-    const three = (list, w) => list.filter((r) => Number(r.wave_id) === w.id && Number(r.account_id) !== me && Number(r.account_id) !== w.author.id && !blocked.has(Number(r.account_id))).slice(0, 3)
+    const theirs = (list, w) => list.filter((r) => Number(r.wave_id) === w.id && Number(r.account_id) !== me && Number(r.account_id) !== w.author.id && !blocked.has(Number(r.account_id)));
+    const three = (list, w) => theirs(list, w).slice(0, 3)
       .map((r) => { const p = face(r.account_id); return p && { id: p.id, artistId: p.artistId, name: p.name, avatar: p.avatar, ...(r.note ? { note: r.note } : {}) }; }).filter(Boolean);
     const hearts = liked.filter((r) => conf(r.account_id).show_likes !== false);
     return (await withCounts()).map((w) => {
       const by = three(rows, w); const likedBy = three(hearts, w);
       const myNote = rows.find((r) => Number(r.wave_id) === w.id && Number(r.account_id) === me)?.note;
-      return by.length || likedBy.length || myNote ? { ...w, ...(by.length ? { repostedBy: by } : {}), ...(likedBy.length ? { likedBy } : {}), ...(myNote ? { myNote } : {}) } : w;
+      return by.length || likedBy.length || myNote ? { ...w, ...(by.length ? { repostedBy: by, repostedCount: theirs(rows, w).length } : {}), ...(likedBy.length ? { likedBy } : {}), ...(myNote ? { myNote } : {}) } : w;
     });
   };
   const live = 'status=eq.live';
@@ -823,7 +824,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const ids = nums(list, 'wave_id'); if (!ids.length) return [];
       const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
       const o = new Map(ids.map((x, i) => [x, i]));
-      return shape(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
+      return dress(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
     };
     const likes = rows.filter((w) => w.status === 'live' && Number(w.account_id) === accountId).reduce((sum, w) => sum + (Number(w.likes) || 0), 0);
     // The rows side by side, not one behind the other.
@@ -851,7 +852,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       ['sound', 'original'].includes(listX[1]) ? db.select('app_waves', 'select=id&' + filter + '&' + shownToAll + '&limit=10000').then((r) => (r || []).length).catch(() => 0) : Promise.resolve(0),
     ]);
     const seenRows = await visible(rows);
-    return reply({ waves: await shape(seenRows), count: count || seenRows.length });
+    return reply({ waves: await dress(seenRows), count: count || seenRows.length });
   }
 
   // Sounds to pick from: Hot (most used in waves lately), Saved, Recent (what you used), and how
@@ -955,7 +956,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const tag = decodeURIComponent(tagX[1]).replace(/^#/, '').toLowerCase().slice(0, 40);
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&tags=cs.' + encodeURIComponent('{"' + tag.replace(/"/g, '') + '"}') + '&order=views.desc&limit=150').catch(() => [])) || [];
     const ok = await visible(rows);
-    return reply({ tag, count: ok.length, waves: await shape(ok) });
+    return reply({ tag, count: ok.length, waves: await dress(ok) });
   }
   // Search in Waves: people (and artist pages), hashtags and waves. Sounds come from the app's trdds.
   if (path === '/api/app/w/search' && method === 'GET') {
@@ -989,7 +990,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const blockedPeople = await blockedWith();
     const iFollow = await myFollows();
     const known = (p) => (p.artistId ? iFollow.artists.has(Number(p.artistId)) : iFollow.people.has(Number(p.id)));
-    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await shape(await visible(waves)) });
+    return reply({ people: people.filter((p) => !blockedPeople.has(Number(p.id))).slice(0, 25).map((p) => ({ ...p, following: known(p), me: Boolean(me && Number(p.id) === me) })), tags, waves: await dress(await visible(waves)) });
   }
   // Discover: trending hashtags this week (with a few of their waves) and the top waves.
   if (path === '/api/app/w/discover' && method === 'GET') {
@@ -1015,10 +1016,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const got = ids.length ? ((await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || []) : [];
       const at = new Map(ids.map((x, i) => [x, i]));
       rows = got.sort((a, b) => at.get(Number(a.id)) - at.get(Number(b.id)));
-      return reply({ waves: await shape(await visible(rows)), more: rank.top.length > (page + 1) * size });
+      return reply({ waves: await dress(await visible(rows)), more: rank.top.length > (page + 1) * size });
     }
     rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + shownToAll + (tag ? '&tags=cs.' + encodeURIComponent('{"' + tag.replace(/"/g, '') + '"}') : '') + '&order=views.desc,id.desc&limit=' + size + '&offset=' + page * size).catch(() => [])) || [];
-    return reply({ waves: await shape(await visible(rows)), more: rows.length === size });
+    return reply({ waves: await dress(await visible(rows)), more: rows.length === size });
   }
 
   // ---------- Signed in ----------
@@ -1948,7 +1949,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!ids.length) return reply({ waves: [] });
     const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
     const order = new Map(ids.map((x, i) => [x, i]));
-    return reply({ waves: await shape(await visible(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))))) });
+    return reply({ waves: await dress(await visible(rows.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))))) });
   }
 
   // Posting: the phone asks where to send the video (and its cover picture), sends them straight to

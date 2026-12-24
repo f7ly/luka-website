@@ -455,8 +455,8 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
 
       {/* Bottom left: name, caption, sound */}
       <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setWords((x) => (x === h ? x : h)); }} style={{ position: 'absolute', left: 12, right: 84, bottom: bottom + 9, gap: 6, ...(rtl ? { left: 84, right: 12 } : {}) }}>
-        <FriendFaces wave={wave} active={active && !clear} />
-        <RepostNudge wave={wave} active={active} onRepost={() => repost(true)} />
+        <FriendFaces wave={wave} active={active && !clear} onRepost={canRepost ? () => repost(true) : undefined} />
+        {wave.repostedBy?.length ? null : <RepostNudge wave={wave} active={active} onRepost={() => repost(true)} />}
         {/* Where it is, over the name. */}
         {wave.stitch ? (
           <Press onPress={() => router.push({ pathname: '/wave', params: { id: String(wave.stitch!.waveId) } })} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignSelf: rtl ? 'flex-end' : 'flex-start', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 25, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.38)', marginBottom: 4 }}>

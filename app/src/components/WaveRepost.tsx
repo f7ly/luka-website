@@ -50,42 +50,42 @@ export function RepostNudge({ wave, active, onRepost }: { wave: Wave; active: bo
   ) : null;
 }
 
-/** Your note on it, like Instagram's: your face in the middle with the words in a bubble over it, faces to tap, Save. */
+/** Your words with it: a card over the keyboard with your face, a name (@) or an emoji to put in, and Add. */
 export function NoteCard({ wave, me, onClose }: { wave: Wave; me: { name: string; avatar: string }; onClose: () => void }) {
   const { token } = useAccount();
   const { t, rtl, font } = useSettings();
   const insets = useSafeAreaInsets();
   const was = wave.myNote || '';
-  const [text, setText] = useState(was);
+  const [text, setText] = useState(was); const [faces, setFaces] = useState(false);
+  const input = useRef<any>(null);
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  const note = text.trim(); const can = note !== was;
   const save = () => {
-    const note = text.trim();
-    if (note !== was) { patchWave(wave.id, { reposted: true, myNote: note }); api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note } }).catch((e) => { patchWave(wave.id, { myNote: was }); Alert.alert(e?.message || t('somethingWrong')); }); }
+    if (!can) return;
+    patchWave(wave.id, { reposted: true, myNote: note });
+    api(`/api/app/w/waves/${wave.id}/repost`, { method: 'POST', token, body: { note } }).catch((e) => { patchWave(wave.id, { myNote: was }); Alert.alert(e?.message || t('somethingWrong')); });
     onClose();
   };
-  const remove = () => { patchWave(wave.id, { reposted: false, myNote: '' }); toggle(wave.id, 'repost', false, token); onClose(); };
+  const put = (x: string) => { setText((v) => (v + x).slice(0, 80)); input.current?.focus(); };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)' }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end', alignItems: 'center', paddingBottom: Platform.OS === 'ios' ? 0 : insets.bottom }}>
         <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ minWidth: 120, maxWidth: '74%', borderRadius: 22, backgroundColor: '#3a3a3e', paddingHorizontal: 18, paddingVertical: 11, zIndex: 2 }}>
-            <TextInput autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('addThought')} placeholderTextColor="rgba(255,255,255,0.5)" selectionColor="#fff"
-              style={{ color: '#fff', fontSize: 16, fontFamily: font.medium, paddingVertical: 0, minWidth: 90, maxHeight: 84, textAlign: 'center', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+        <T size={14.5} style={{ color: 'rgba(255,255,255,0.9)', textAlign: 'center', marginBottom: 12 }}>{t('noteToRepost')}</T>
+        <View style={{ width: '84%', maxWidth: 420, minHeight: 122, borderRadius: 20, padding: 12, backgroundColor: '#3a3a3c', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: dir, gap: 10 }}>
+            <Avatar name={me.name} uri={me.avatar || undefined} size={40} />
+            <TextInput ref={input} autoFocus value={text} onChangeText={setText} maxLength={80} multiline placeholder={t('saySomethingDots')} placeholderTextColor="rgba(255,255,255,0.45)" selectionColor="#fe2c55"
+              style={{ flex: 1, color: '#fff', fontSize: 16, fontFamily: font.regular, paddingTop: 9, paddingBottom: 0, maxHeight: 92, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
           </View>
-          <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: '#3a3a3e', marginTop: -4, marginBottom: 1, transform: [{ translateX: -26 }] }} />
-          <View>
-            <Avatar name={me.name} uri={me.avatar || undefined} size={112} />
-            <View style={{ position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18, backgroundColor: '#7a3df0', alignItems: 'center', justifyContent: 'center' }}><Image source={require('../../assets/repost.png')} style={{ width: 25, height: 25 }} /></View>
+          {faces ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>{EMOJI.map((e) => <Press key={e} onPress={() => put(e)} hitSlop={4} accessibilityLabel={e}><T size={24} style={{ lineHeight: 30 }}>{e}</T></Press>)}</View> : null}
+          <View style={{ flexDirection: dir, justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 10 }}>
+            <Press onPress={() => put('@')} hitSlop={8} accessibilityLabel={t('mentionWord')}><Icon name="at" size={24} color="#fff" /></Press>
+            <Press onPress={() => setFaces((x) => !x)} hitSlop={8} accessibilityLabel="Emoji"><Icon name="happy-outline" size={24} color="#fff" /></Press>
+            <Press haptic onPress={save} disabled={!can} scaleTo={0.95} accessibilityState={{ disabled: !can }} style={{ height: 38, minWidth: 68, paddingHorizontal: 18, borderRadius: 19, backgroundColor: '#fe2c55', opacity: can ? 1 : 0.45, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#fff' }}>{t(was ? 'save' : 'addShort')}</T></Press>
           </View>
         </View>
-        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(12, Platform.OS === 'ios' ? 12 : insets.bottom), gap: 14 }}>
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'center', gap: 5 }}>
-            <T size={12.5} style={{ color: 'rgba(255,255,255,0.65)' }}>{t('youReposted')}</T>
-            <Press onPress={remove} hitSlop={10}><T weight="bold" size={12.5} style={{ color: '#fff' }}>{t('delete')}</T></Press>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>{EMOJI.map((e) => <Press key={e} onPress={() => setText((x) => (x + e).slice(0, 80))} hitSlop={4} accessibilityLabel={e}><T size={27}>{e}</T></Press>)}</View>
-          <Press onPress={save} scaleTo={0.97} style={{ height: 46, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={15} style={{ color: '#000' }}>{t('save')}</T></Press>
-        </View>
+        <Press onPress={onClose} hitSlop={10} accessibilityLabel={t('closeWord')} style={{ marginTop: 16, marginBottom: 52, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(58,58,60,0.95)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={20} color="#fff" /></Press>
       </KeyboardAvoidingView>
     </Modal>
   );

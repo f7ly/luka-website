@@ -2058,6 +2058,12 @@ const words = {
   createShort: ['Create', 'إنشاء'],
   personalTools: ['Personal tools', 'أدواتك'],
   creatorTools: ['Creator tools', 'أدوات النشر'],
+  oneReposted: ['{name} reposted', '{name} أعاد النشر'],
+  nReposted: ['{n} reposted', '{n} أعادوا النشر'],
+  oneLiked: ['{name} liked', '{name} عجبته'],
+  nLiked: ['{n} liked', '{n} عجبتهم'],
+  noteToRepost: ['Add note to your repost', 'أضف كلمة مع إعادة النشر'],
+  addShort: ['Add', 'أضف'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
