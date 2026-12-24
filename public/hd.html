@@ -8,10 +8,17 @@
   <meta name="description" content="جهّز مقطعك من جوالك عشان تيك توك يعرضه بجودته الأصلية. مجاناً، وبدون ما ينرفع لأي سيرفر.">
   <meta property="og:title" content="LuKa HD — ارفع مقطعك على تيك توك بأعلى جودة">
   <meta property="og:description" content="تيك توك يعرض ملفك الأصلي بدون ضغط، من جوالك وبثواني.">
-  <meta property="og:image" content="/assets/hd/luka.jpg">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lukahere.com/hd">
+  <meta property="og:image" content="https://lukahere.com/assets/hd/luka-big.jpg">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="900">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/assets/hd/luka.jpg">
   <link rel="apple-touch-icon" href="/assets/hd/luka.jpg">
-  <script>if (!/^#(tiktok|insta)$/.test(location.hash)) document.documentElement.classList.add('welcome');</script>
+  <script>if (!/^#(tiktok|insta)$/.test(location.hash)) document.documentElement.classList.add('welcome');
+    // English, if it was chosen on this phone (or asked for in the link): nothing shows in Arabic first.
+    try { const q = new URLSearchParams(location.search).get('lang'); if (/^(en|ar)$/.test(q)) localStorage.setItem('lukahd_lang', q); if (localStorage.getItem('lukahd_lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; document.documentElement.classList.add('turning'); setTimeout(() => document.documentElement.classList.remove('turning'), 3000); } } catch {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -85,7 +92,7 @@
     .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; padding: 14px 4px; border-radius: 22px; animation: up .7s .12s var(--ease) both; }
     .fact { position: relative; text-align: center; animation: floaty 4s ease-in-out infinite; }
     .fact:nth-child(2) { animation-delay: .5s; } .fact:nth-child(3) { animation-delay: 1s; } .fact:nth-child(4) { animation-delay: 1.5s; }
-    .fact + .fact::before { content: ""; position: absolute; right: 0; top: 14%; bottom: 14%; width: 1px; background: rgba(255,255,255,.12); }
+    .fact + .fact::before { content: ""; position: absolute; inset-inline-start: 0; top: 14%; bottom: 14%; width: 1px; background: rgba(255,255,255,.12); }
     .fact b { display: block; font: 700 22px/1.2 "Space Grotesk", Cairo, sans-serif; letter-spacing: -.4px; direction: ltr; text-shadow: 0 0 18px rgba(255,255,255,.35); }
     .fact span { display: block; color: var(--faint); font-size: 13px; }
     .lead { margin: 18px auto 0; max-width: 420px; text-align: center; color: var(--muted); font-size: 17px; animation: up .7s .18s var(--ease) both; }
@@ -93,7 +100,7 @@
     /* Main card */
     .card { margin-top: 26px; padding: 18px; animation: up .8s .24s var(--ease) both; }
     .seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 22px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--line); }
-    .seg .thumb { position: absolute; top: 5px; bottom: 5px; width: calc((100% - 10px) / 3); right: 5px; border-radius: 17px;
+    .seg .thumb { position: absolute; top: 5px; bottom: 5px; width: calc((100% - 10px) / 3); inset-inline-start: 5px; border-radius: 17px;
       background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.18), 0 8px 24px rgba(0,0,0,.4), 0 0 28px rgba(255,255,255,.16);
       transition: transform .55s var(--spring); }
     .seg button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; border: 0; background: none; color: rgba(255,255,255,.5);
@@ -178,7 +185,7 @@
     .app img { width: 58px; height: 58px; border-radius: 16px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
     .app div { flex: 1; min-width: 0; }
     .app b { display: block; font-size: 18px; font-weight: 800; }
-    .app span { display: block; color: var(--faint); font: 500 15px "Space Grotesk", sans-serif; direction: ltr; text-align: right; }
+    .app span { display: block; color: var(--faint); font: 500 15px "Space Grotesk", sans-serif; }
     .app svg { width: 22px; height: 22px; fill: none; stroke: rgba(255,255,255,.6); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     footer { margin-top: 26px; text-align: center; color: rgba(255,255,255,.28); font: 500 13px "Space Grotesk", sans-serif; }
 
@@ -282,7 +289,7 @@
 
     /* Where it goes: TikTok or Instagram. */
     .plats { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 5px; margin-bottom: 10px; border-radius: 22px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--line); }
-    .plats .pthumb { position: absolute; top: 5px; bottom: 5px; right: 5px; width: calc((100% - 10px) / 2); border-radius: 17px; background: #fff; box-shadow: 0 8px 26px rgba(255,255,255,.22); transition: transform .55s var(--spring); }
+    .plats .pthumb { position: absolute; top: 5px; bottom: 5px; inset-inline-start: 5px; width: calc((100% - 10px) / 2); border-radius: 17px; background: #fff; box-shadow: 0 8px 26px rgba(255,255,255,.22); transition: transform .55s var(--spring); }
     .plats button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border: 0; background: none; color: rgba(255,255,255,.6); font: 800 17px Cairo, sans-serif; cursor: pointer; transition: color .35s; }
     .plats button[aria-pressed="true"] { color: #000; }
     .plats button svg { width: 20px; height: 20px; fill: currentColor; transition: transform .5s var(--spring); }
@@ -326,9 +333,9 @@
 
     /* Steps: a rail runs down the numbers and fills up to the current one; a light travels along it. */
     .steplist { position: relative; }
-    .rail { position: absolute; right: 37px; width: 2px; margin-right: -1px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 0; }
-    .rail i { position: absolute; top: 0; right: 0; width: 2px; height: 0; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.7); transition: height .8s var(--spring); }
-    .rail b { position: absolute; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #fff; animation: travel 2.4s ease-in-out infinite; }
+    .rail { position: absolute; inset-inline-start: 37px; width: 2px; margin-inline-start: -1px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 0; }
+    .rail i { position: absolute; top: 0; inset-inline-start: 0; width: 2px; height: 0; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.7); transition: height .8s var(--spring); }
+    .rail b { position: absolute; inset-inline-start: -3px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #fff; animation: travel 2.4s ease-in-out infinite; }
     @keyframes travel { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
     #stepList { position: relative; z-index: 1; }
     .step { opacity: 0; transform: translateX(-26px) scale(.97); transition: opacity .6s var(--ease) calc(var(--i) * .09s), transform .8s var(--spring) calc(var(--i) * .09s), background .4s, box-shadow .4s; overflow: hidden; position: relative; }
@@ -379,7 +386,7 @@
     .dlask .sep { display: flex; align-items: center; gap: 12px; color: rgba(255,255,255,.35); font-size: 14px; font-weight: 700; }
     .dlask .sep i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent); }
     .dlask .ask { margin-top: 18px; animation: none; }
-    .choice.wide { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 14px; padding: 16px 18px; text-align: right; text-decoration: none; animation: up .9s 1s var(--ease) both, floaty 7s 2s ease-in-out infinite; }
+    .choice.wide { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 14px; padding: 16px 18px; text-align: start; text-decoration: none; animation: up .9s 1s var(--ease) both, floaty 7s 2s ease-in-out infinite; }
     .choice.wide .logo { width: 54px; height: 54px; flex: none; border-radius: 17px; }
     .choice.wide .logo svg { width: 26px; height: 26px; }
     .betaTag { color: #f5c56b; font-weight: 800; }
@@ -388,14 +395,28 @@
     .choice.wide .go { width: 22px; height: 22px; flex: none; fill: none; stroke: rgba(255,255,255,.6); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: nudgeL 3s ease-in-out infinite; }
     .dlask.seen .choice.wide { box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 40px rgba(255,255,255,.08); }
     .cmp { margin: 12px 0; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; background: rgba(0,0,0,.25); padding: 12px 12px 10px; }
-    .cmp h3 { margin: 0 0 8px; font-size: 15px; }
+    .cmp details { border: 0; }
+    .cmp summary { padding: 2px 4px; font-size: 15.5px; }
+    .cmp details[open] summary { padding-bottom: 10px; }
     .cmp table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
-    .cmp th, .cmp td { padding: 7px 4px; border-top: 1px solid rgba(255,255,255,.07); text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+    .cmp th, .cmp td { padding: 7px 4px; border-top: 1px solid rgba(255,255,255,.07); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
     .cmp thead th { border-top: 0; color: var(--faint); font-weight: 700; }
     .cmp tbody th { color: var(--faint); font-weight: 600; width: 30%; }
     .cmp .diff td:last-child { color: #f5c56b; }
     .cmp .same td:last-child { color: #8fe0ad; }
     .cmp p { margin: 9px 0 0; font-size: 13px; line-height: 1.7; color: rgba(255,255,255,.75); }
+    /* The top of the page: back to the beginning, and the language. */
+    html.turning body { visibility: hidden; }
+    .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .small { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; color: #fff; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); font: 700 15px Cairo, sans-serif; cursor: pointer; }
+    .small:active { background: rgba(255,255,255,.16); }
+    .small:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .small svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .intro .top { justify-content: flex-end; margin-bottom: 4px; }
+    /* Arrows point the way the language reads. */
+    html[dir="ltr"] :is(.go, .app svg, .arrow, .small svg) { scale: -1 1; }
+    html[dir="ltr"] h1 { letter-spacing: -.8px; }
+    .msg small { display: block; margin-top: 2px; font-size: 14px; color: var(--faint); }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal, .step { opacity: 1; transform: none; } }
     @media (max-width: 380px) { .avatar { width: 104px; height: 104px; border-radius: 28px; } .compare { grid-template-columns: 1fr; } .arrow { transform: rotate(-90deg); justify-self: center; } }
   </style>
@@ -404,6 +425,7 @@
   <div class="bgfx" aria-hidden="true"></div>
   <div class="intro" id="intro" role="dialog" aria-modal="true" aria-labelledby="introAsk">
     <div class="in">
+      <div class="top"><button type="button" class="small" data-lang></button></div>
       <header class="hero">
         <div class="tilt"><div class="avatar"><img src="/assets/hd/luka.jpg" alt="" width="128" height="128"></div></div>
         <div class="names"><b>لوكا</b><span>LuKa</span></div>
@@ -415,7 +437,7 @@
         <button type="button" class="choice" data-plat="insta"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg></span><b>انستا</b><small>بوست · ريلز</small></button>
       </div>
       <section class="dlask" id="dlask">
-        <span class="sep"><i></i>أو<i></i></span>
+        <span class="sep"><i></i><span>أو</span><i></i></span>
         <p class="ask">حاب تحمّل المقطع بجودته الأصلية؟</p>
         <a class="choice wide" href="/dl"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg></span><span class="txt"><b>تحميل من تيك توك</b><small>بدون علامة مائية · أعلى نسخة</small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
         <a class="choice wide" href="/snap"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span><span class="txt"><b>تحميل من سناب</b><small>بدون علامة مائية HD&rlm; · &rlm;<b class="betaTag">Beta</b></small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
@@ -424,6 +446,7 @@
     </div>
   </div>
   <div class="wrap">
+    <div class="top"><button type="button" class="small" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>البداية</span></button><button type="button" class="small" data-lang></button></div>
     <header class="hero">
       <div class="tilt" id="tilt"><div class="avatar"><img src="/assets/hd/luka.jpg" alt="" width="128" height="128"></div></div>
       <div class="names"><b>لوكا</b><span>LuKa</span></div>
@@ -441,8 +464,8 @@
     <main class="card glass" id="card">
       <div class="plats" role="group" aria-label="وين بترفع">
         <span class="pthumb" id="pthumb"></span>
-        <button type="button" data-plat="tiktok" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg>تيك توك</button>
-        <button type="button" data-plat="insta" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg>انستا</button>
+        <button type="button" data-plat="tiktok" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 2h-3.3v13.2a2.8 2.8 0 1 1-2-2.7V9.1a6.2 6.2 0 1 0 5.3 6.1V8.6a8 8 0 0 0 4.7 1.5V6.8a4.7 4.7 0 0 1-4.7-4.8z"/></svg><span>تيك توك</span></button>
+        <button type="button" data-plat="insta" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.3a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0zM12 4c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.4.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9C4 14.9 4 14.6 4 12s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1 9 4 9.4 4 12 4zm0-1.8c-2.7 0-3 0-4 .1C4.4 2.4 2.4 4.4 2.3 8c-.1 1-.1 1.3-.1 4s0 3 .1 4c.1 3.6 2.1 5.6 5.7 5.7 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.1 5.6-2.1 5.7-5.7.1-1 .1-1.3.1-4s0-3-.1-4C21.6 4.4 19.6 2.4 16 2.3c-1-.1-1.3-.1-4-.1z"/></svg><span>انستا</span></button>
       </div>
       <div class="seg" role="group" aria-label="جهازك">
         <span class="thumb" id="thumb"></span>
@@ -508,10 +531,14 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="/js/hd-words.js?v=20261224-1"></script>
   <script src="/js/hd-core.js?v=20261222-2"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);
+      const { tr, say } = LukaWords;
+      LukaWords.begin(document.body);
+      const way = () => (document.documentElement.dir === 'ltr' ? 1 : -1);
       const UPLOAD_URL = 'https://www.tiktok.com/tiktokstudio/upload?from=webapp';
       const ua = navigator.userAgent || '';
       const isApple = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -586,9 +613,7 @@
         'old-browser': 'المتصفح هذا قديم وما يقدر يجهّز المقاطع. حدّث جوالك، وجرّب من سفاري أو كروم.',
         'cant-decode': 'المتصفح هذا ما يقدر يقرأ نوع الفيديو. جرّب من سفاري، أو صدّره من CapCut بصيغة H.264.',
         'cant-encode': 'صار خطأ وقت التجهيز. جرّب مرة ثانية، أو من متصفح ثاني.',
-        'image-read': 'ما قدرنا نفتح الصورة. جرّب صورة ثانية، أو احفظها بصيغة JPG.',
-        'load': 'ما قدرنا نحمّل أداة التجهيز. تأكد من النت وجرّب مرة ثانية.',
-        'already': 'هذا المقطع متجهّز من قبل. ارفعه مثل ما هو.'
+        'load': 'ما قدرنا نحمّل أداة التجهيز. تأكد من النت وجرّب مرة ثانية.'
       };
       const whyText = {
         codec: 'صيغة الفيديو الأصلية مو H.264 ولا HEVC، فما تنرفع مثل ما هي.',
@@ -600,8 +625,23 @@
         'cut': 'الملف ناقص من آخره، غالباً التحميل ما كمل. يمشي، بس آخر لحظة فيه ممكن تخرب. لو تقدر حمّله من جديد.'
       };
 
-      function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3200); }
-      function msg(text, kind) { const d = document.createElement('div'); d.className = 'msg pop ' + kind; d.textContent = text; return d; }
+      function toast(t) { const el = $('toast'); el.textContent = tr(t); el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3200); }
+      function msg(text, kind) { const d = document.createElement('div'); d.className = 'msg pop ' + kind; return text ? say(d, text) : d; }
+      // A message that counts up while the clip is being made.
+      function working(text) { const d = msg('', 'wait'), pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = '0%'; d.append(say(document.createElement('span'), text), pct, say(document.createElement('small'), 'خل الصفحة مفتوحة لين يخلص.')); return { el: d, pct }; }
+      // The screen stays on while a clip is being made: a phone that sleeps stops the work.
+      let busy = 0, lock = null;
+      async function stayOn() {
+        if (!busy || lock || document.hidden || !navigator.wakeLock) return;
+        lock = 'asked';
+        try { const l = await navigator.wakeLock.request('screen'); if (!busy) { lock = null; l.release(); return; } lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); } catch { lock = null; }
+      }
+      document.addEventListener('visibilitychange', stayOn);
+      async function make(...what) {
+        busy++; stayOn();
+        try { return await LukaInsta.video(...what); }
+        finally { if (!--busy && lock && lock.release) { const l = lock; lock = null; l.release().catch(() => {}); } }
+      }
       const fmtDur = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       const fmtNum = (n) => Math.round(n).toLocaleString('en-US');
       const codecName = (c) => (c === 'avc1' || c === 'avc3') ? 'H.264' : (c === 'hvc1' || c === 'hev1') ? 'HEVC' : c;
@@ -618,9 +658,9 @@
       // Before a clip is picked, the steps play through on their own like a short walk-through.
       let demo = null, demoAt = 1, live = false, stepsSeen = false;
       function renderSteps() {
-        $('stepsTitle').textContent = os === 'pc' ? 'الطريقة من الكمبيوتر' : 'الطريقة من جوالك';
+        say($('stepsTitle'), os === 'pc' ? 'الطريقة من الكمبيوتر' : 'الطريقة من جوالك');
         $('stepList').innerHTML = (plat === 'insta' ? stepsIG : stepsTT)[os].map((s, i) =>
-          '<div class="step" style="--i:' + i + '"><span class="ring"><span class="nb">' + (i + 1) + '</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><h3>' + s[0] + (s[2] ? '<span class="tag">' + s[2] + '</span>' : '') + '</h3><p>' + s[1] + '</p></div></div>'
+          '<div class="step" style="--i:' + i + '"><span class="ring"><span class="nb">' + (i + 1) + '</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><h3>' + tr(s[0]) + (s[2] ? '<span class="tag">' + tr(s[2]) + '</span>' : '') + '</h3><p>' + tr(s[1]) + '</p></div></div>'
         ).join('');
         paint(live ? step : demoAt);
         if (stepsSeen) requestAnimationFrame(() => $('stepList').querySelectorAll('.step').forEach((el) => el.classList.add('shown')));
@@ -656,8 +696,8 @@
         os = next;
         const idx = ['apple', 'android', 'pc'].indexOf(os);
         document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.os === os)));
-        $('thumb').style.transform = 'translateX(' + (-idx * 100) + '%)';
-        $('detected').innerHTML = (os === auto ? 'تحدد تلقائياً: ' : 'اخترت: ') + '<b>' + names[os] + '</b> — تقدر تغيّره';
+        $('thumb').style.transform = 'translateX(' + (way() * idx * 100) + '%)';
+        say($('detected'), () => tr(os === auto ? 'تحدد تلقائياً: ' : 'اخترت: ') + '<b>' + tr(names[os]) + '</b>' + tr(' — تقدر تغيّره'), true);
         renderSteps();
       }
       document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -685,10 +725,10 @@
         if (hashing) hashing.end();
         release();
         $('stageWork').hidden = true; $('stagePick').hidden = false; $('ready').hidden = true; $('cmp').hidden = true;
-        $('saveText').textContent = '1 · احفظ المقطع';
+        say($('saveText'), '1 · احفظ المقطع');
         $('save').classList.remove('done');
         $('save').classList.remove('gone'); $('saveFiles').classList.remove('gone');
-        $('saveFiles').hidden = true; $('saveFiles').classList.remove('done'); $('saveFilesText').textContent = 'حفظ في الملفات';
+        $('saveFiles').hidden = true; $('saveFiles').classList.remove('done'); say($('saveFilesText'), 'حفظ في الملفات');
         setStep(1);
       }
 
@@ -706,16 +746,16 @@
           ['Bit depth', a.bits ? a.bits + '-bit' : none, b.bits ? b.bits + '-bit' : none], ['Dolby Vision', a.dv || 'لا يوجد', b.dv || 'لا يوجد'],
           ['الحجم', mb(a.bytes), mb(b.bytes), 1], ['Bitrate', br(a.bitrate), br(b.bitrate), 1], ['SHA-256 للملف', '…', '…', 1], ['SHA-256 للصورة', '…', '…', 1], ['SHA-256 للصوت', '…', '…', 1]
         ];
-        const box = $('cmp'); box.replaceChildren();
-        const el = (t, x, p) => { const n = document.createElement(t); if (x != null) n.textContent = x; if (p) p.append(n); return n; };
-        el('h3', 'قبل التجهيز وبعده', box);
+        const cmp = $('cmp'), box = document.createElement('details'); cmp.replaceChildren(box);
+        const el = (t, x, p) => { const n = document.createElement(t); if (x != null) say(n, x); if (p) p.append(n); return n; };
+        el('summary', 'تفاصيل', box);
         const tb = el('table', null, box), hr = el('tr', null, el('thead', null, tb)); ['', 'الأصلي', 'النهائي'].forEach((x) => el('th', x, hr));
         const body = el('tbody', null, tb);
-        rows.forEach(([k, x, y, free]) => { const tr = el('tr', null, body); tr.className = x === y ? 'same' : free ? '' : 'diff'; el('th', k, tr); [x, y].forEach((v) => { const td = el('td', null, tr); const bd = el('bdi', v, td); bd.dir = /[\u0600-\u06ff]/.test(v) ? 'rtl' : 'ltr'; }); });
-        box.hidden = false;
+        rows.forEach(([k, x, y, free]) => { const tr = el('tr', null, body); tr.className = x === y ? 'same' : free ? '' : 'diff'; el('th', k, tr); [x, y].forEach((v) => { const td = el('td', null, tr); const bd = el('bdi', v, td); bd.dir = 'auto'; }); });
+        cmp.hidden = false;
         // The full hashes come in after the table, in their own thread; picking another clip stops them.
         const trs = [...body.children].slice(-3), hash = hasher();
-        const put = (n, x, y) => { if (me !== run) return; const td = trs[n].querySelectorAll('td bdi'); [x, y].forEach((v, k) => { td[k].textContent = v ? v.slice(0, 12) : '—'; td[k].title = v || ''; }); trs[n].className = x && x === y ? 'same' : ''; };
+        const put = (n, x, y) => { if (me !== run) return; const td = trs[n].querySelectorAll('td bdi'); [x, y].forEach((v, k) => { say(td[k], v ? v.slice(0, 12) : '—'); td[k].title = v || ''; }); trs[n].className = x && x === y ? 'same' : ''; };
         try {
           const [va, vb, sa, sb] = await Promise.all([LukaHD.ranges(from, 'vide'), LukaHD.ranges(to, 'vide'), LukaHD.ranges(from, 'soun'), LukaHD.ranges(to, 'soun')]);
           const pic = [await hash(from, va && va.list), from === to ? null : await hash(to, vb && vb.list)]; if (from === to) pic[1] = pic[0];
@@ -746,8 +786,8 @@
         if (plat === 'insta') return takeInsta(file, run);
         const me = run, original = file;
         let converted = false;
-        document.querySelectorAll('.l1').forEach((el) => { el.textContent = 'المدة'; });
-        document.querySelectorAll('.l2').forEach((el) => { el.textContent = 'الفريمات'; });
+        document.querySelectorAll('.l1').forEach((el) => say(el, 'المدة'));
+        document.querySelectorAll('.l2').forEach((el) => say(el, 'الفريمات'));
         $('msgs').replaceChildren(msg('نقرأ المقطع…', 'wait'));
         ['bDur', 'bFrames', 'aDur', 'aFrames'].forEach((id) => { $(id).textContent = '—'; });
         $('specline').textContent = file.name;
@@ -772,21 +812,19 @@
         if (stop.length) { stop.forEach((p) => $('msgs').append(msg(words[p] || words.broken, 'bad'))); return; }
         if (os === 'apple') i.notes = i.notes.filter((n) => n !== 'low-fps');
         if (why) {
-          const wait = msg('', 'wait');
-          wait.innerHTML = 'نحوّل المقطع… <span class="pct">0%</span>';
+          const { el: wait, pct } = working('نحوّل المقطع… ');
           $('msgs').append(wait);
-          const pct = wait.querySelector('.pct');
           const tick = (k) => { if (me === run) pct.textContent = Math.round(k * 100) + '%'; };
           const alive = () => me === run;
           let r;
           try {
             await ensureInsta();
-            try { r = await LukaInsta.video(file, tick, { tiktok: true, alive }); }
+            try { r = await make(file, tick, { tiktok: true, alive }); }
             catch (e) {
               if (me !== run || (e && /^(load|audio-codec|old-browser|unreadable)$/.test(e.message))) throw e;
               await new Promise((ok) => setTimeout(ok, 400));
               if (me !== run) return;
-              r = await LukaInsta.video(file, tick, { tiktok: true, player: true, alive });
+              r = await make(file, tick, { tiktok: true, player: true, alive });
             }
           } catch (e) {
             if (me !== run) return;
@@ -802,7 +840,7 @@
           Object.assign(i, scan.info, { notes: scan.info.notes.filter((n) => n !== 'low-fps') });
           scan.info = i;
           converted = true;
-          $('msgs').append(msg('حوّلنا المقطع. السبب: ' + whyText[why], 'calm'));
+          $('msgs').append(msg(() => tr('حوّلنا المقطع. السبب: ') + tr(whyText[why]), 'calm'));
         }
         setStep(3);
         let out;
@@ -839,7 +877,7 @@
             return;
           }
         }
-        $('saveText').textContent = 'تم الحفظ ✓';
+        say($('saveText'), 'تم الحفظ ✓');
         $('save').classList.add('done');
         letGo();
         setStep(plat === 'insta' ? 4 : 5);
@@ -849,7 +887,7 @@
       function expire(saved) {
         release();
         $('save').classList.add('gone'); $('saveFiles').classList.add('gone');
-        $('saveText').textContent = saved ? 'تم الحفظ ✓ · لمقطع ثاني اختر «مقطع ثاني»' : 'انحذف المقطع · اختره مرة ثانية';
+        say($('saveText'), saved ? 'تم الحفظ ✓ · لمقطع ثاني اختر «مقطع ثاني»' : 'انحذف المقطع · اختره مرة ثانية');
         $('saveFiles').hidden = true;
       }
       function letGo() { clearTimeout(dropTimer); dropTimer = setTimeout(() => expire(true), 60000); }
@@ -867,7 +905,7 @@
           try { await navigator.share({ files: [outFile] }); }
           catch (err) { if (err && err.name === 'AbortError') return; location.href = url; }
         }
-        $('saveFilesText').textContent = 'انحفظ في الملفات ✓';
+        say($('saveFilesText'), 'انحفظ في الملفات ✓');
         $('saveFiles').classList.add('done');
         letGo();
         setStep(4);
@@ -875,7 +913,7 @@
       $('upload').addEventListener('click', () => setStep(5));
       $('copy').addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(UPLOAD_URL); toast('تم نسخ الرابط ✓'); }
-        catch { prompt('انسخ الرابط:', UPLOAD_URL); }
+        catch { prompt(tr('انسخ الرابط:'), UPLOAD_URL); }
       });
       $('again').addEventListener('click', reset);
       $('file').addEventListener('change', () => take($('file').files && $('file').files[0]));
@@ -908,17 +946,16 @@
         try { localStorage.setItem('lukahd_plat', plat); } catch {}
         const ig = plat === 'insta';
         document.querySelectorAll('.plats button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plat === plat)));
-        $('pthumb').style.transform = ig ? 'translateX(-100%)' : 'none';
-        $('headLine').textContent = ig ? 'ارفع البوست على الانستا' : 'ارفع مقطعك على تيك توك';
-        $('f1').textContent = ig ? '1080p' : '4K'; $('f1s').textContent = ig ? 'أعلى دقة فيه' : 'أعلى دقة';
-        $('f3').textContent = ig ? 'HD' : '0%'; $('f3s').textContent = ig ? 'صوت أصلي' : 'ضغط';
-        $('lead').innerHTML = ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.';
+        $('pthumb').style.transform = ig ? 'translateX(' + (way() * 100) + '%)' : 'none';
+        say($('headLine'), ig ? 'ارفع البوست على الانستا' : 'ارفع مقطعك على تيك توك');
+        $('f1').textContent = ig ? '1080p' : '4K'; say($('f1s'), ig ? 'أعلى دقة فيه' : 'أعلى دقة');
+        $('f3').textContent = ig ? 'HD' : '0%'; say($('f3s'), ig ? 'صوت أصلي' : 'ضغط');
+        say($('lead'), ig ? 'انشر بوستك على الانستا<br>بأوضح صورة، من جوالك.' : 'تيك توك يعرض ملفك الأصلي<br>بدون ضغط، من جوالك وبثواني.', true);
         // Video types only, on iPhone too. With image/* added, Safari 17.4–17.6 exports the clip again by itself before
         // handing it over; from iOS 18 image/* changes nothing (WKFileUploadPanel.mm, PhotoPickerPrefersOriginalImageFormat).
         // What does decide it is the picker's own Options > Format > Current, which the page can't set.
         $('file').accept = 'video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v,.hevc';
-        $('pickTitle').textContent = 'اختر الفيديو';
-        $('uploadText').textContent = ig ? 'افتح الانستا' : 'ارفعه على تيك توك';
+        say($('uploadText'), ig ? 'افتح الانستا' : 'ارفعه على تيك توك');
         $('upload').href = ig ? 'https://www.instagram.com/' : UPLOAD_URL;
         $('noteTT').hidden = ig;         $('uploadIcon').toggleAttribute('hidden', ig); $('uploadIconIG').toggleAttribute('hidden', !ig);
         if (ig) ensureInsta().catch(() => {});
@@ -939,9 +976,8 @@
           $('msgs').replaceChildren(msg('هذي صورة. الأداة للمقاطع بس، اختر فيديو.', 'bad'));
           return;
         }
-        const isImage = false;
-        document.querySelectorAll('.l1').forEach((el) => { el.textContent = 'الدقة'; });
-        document.querySelectorAll('.l2').forEach((el) => { el.textContent = 'الحجم'; });
+        document.querySelectorAll('.l1').forEach((el) => say(el, 'الدقة'));
+        document.querySelectorAll('.l2').forEach((el) => say(el, 'الحجم'));
         $('specline').textContent = file.name + ' · ' + (file.size / 1e6).toFixed(1) + ' MB';
         // Original passthrough: Instagram takes H.264 and HEVC, HDR and Dolby Vision included. HDR is never turned into SDR here.
         let f0 = null, why = null;
@@ -949,7 +985,7 @@
         if (me !== run) return;
         if (!f0) why = 'wrapper';
         else why = f0.needs || (/^HDR|\?/.test(f0.hdr) || (Math.min(f0.w, f0.h) <= 1080 && Math.max(f0.w, f0.h) <= 1920) ? null : 'size');
-        const wait = msg('', 'wait'); wait.innerHTML = (isImage ? 'نجهّز الصورة…' : 'نجهّز المقطع… <span class="pct">0%</span>');
+        const { el: wait, pct } = working('نجهّز المقطع… ');
         $('msgs').replaceChildren(wait);
         setStep(2);
         let r;
@@ -957,22 +993,21 @@
         if (!why) r = { blob: file, same: true, before: { w: f0.w, h: f0.h, fps: Math.round(f0.fps) }, after: { w: f0.w, h: f0.h, fps: Math.round(f0.fps), bitrate: f0.bitrate } };
         else try {
           await ensureInsta();
-          const pct = wait.querySelector('.pct');
-          const tick = (k) => { if (pct && me === run) pct.textContent = Math.round(k * 100) + '%'; };
-          try { r = await LukaInsta.video(file, tick, { alive }); }
+          const tick = (k) => { if (me === run) pct.textContent = Math.round(k * 100) + '%'; };
+          try { r = await make(file, tick, { alive }); }
           catch (e) {
             // A hiccup on the phone: start again once from scratch before telling the person.
             // Second go through the browser's own player, which handles HDR and every iPhone format.
             if (me !== run || !(e && /cant-encode|cant-decode|broken/.test(e.message))) throw e;
             await new Promise((ok) => setTimeout(ok, 400));
             if (me !== run) return;
-            r = await LukaInsta.video(file, tick, { player: true, alive });
+            r = await make(file, tick, { player: true, alive });
           }
         } catch (e) {
           if (me !== run) return;
           // A short code at the end helps tell what happened if someone sends a screenshot.
           const code = (e && e.message && words[e.message]) ? e.message : 'x:' + String(e && (e.name || e.message) || '?').slice(0, 24);
-          $('msgs').replaceChildren(msg((words[e && e.message] || words.broken) + ' [' + code + ']', 'bad'));
+          $('msgs').replaceChildren(msg(() => tr(words[e && e.message] || words.broken) + ' [' + code + ']', 'bad'));
           return;
         }
         if (me !== run) return;
@@ -980,18 +1015,18 @@
         $('aDur').textContent = r.after.w + '×' + r.after.h;
         $('bFrames').textContent = (file.size / 1e6).toFixed(1) + ' MB';
         $('aFrames').textContent = (r.blob.size / 1e6).toFixed(1) + ' MB';
-        if (!isImage) $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · ' + (r.same ? codecName(f0.codec) : 'H.264') + ' · ' + (r.after.bitrate / 1e6).toFixed(r.after.bitrate < 1e7 ? 1 : 0) + ' Mbps';
+        $('specline').textContent = file.name + ' · ' + r.after.fps + ' fps · ' + (r.same ? codecName(f0.codec) : 'H.264') + ' · ' + (r.after.bitrate / 1e6).toFixed(r.after.bitrate < 1e7 ? 1 : 0) + ' Mbps';
         $('msgs').replaceChildren(msg(r.same ? 'جاهز ✓ انشره بوست.' : 'جاهز ✓ احفظه وانشره بوست.', 'good'));
-        if (why) $('msgs').append(msg('حوّلنا المقطع. السبب: ' + whyText[why], 'calm'));
+        if (why) $('msgs').append(msg(() => tr('حوّلنا المقطع. السبب: ') + tr(whyText[why]), 'calm'));
 
-        const base = (file.name.replace(/\.[^.]+$/, '') || (isImage ? 'photo' : 'video')) + '_LuKaHD';
+        const base = (file.name.replace(/\.[^.]+$/, '') || 'video') + '_LuKaHD';
         const ext = r.same ? ((file.name.match(/\.(mp4|mov|m4v)$/i) || [])[0] || '.mp4') : '.mp4';
         outFile = new File([r.blob], base + ext, { type: r.same && /^video\//.test(file.type) ? file.type : 'video/mp4' });
         url = URL.createObjectURL(outFile);
         $('save').href = url;
         $('save').setAttribute('download', outFile.name);
         const two = os === 'apple';
-        $('saveText').textContent = two ? '1 · حفظ في ألبوم الكاميرا' : '1 · احفظ المقطع';
+        say($('saveText'), two ? '1 · حفظ في ألبوم الكاميرا' : '1 · احفظ المقطع');
         $('saveFiles').hidden = !two;
         $('saveFiles').href = url;
         $('saveFiles').setAttribute('download', outFile.name);
@@ -1005,10 +1040,44 @@
       setPlat(plat);
       setOs(os);
 
-      // Welcome screen: on every load, unless the link already says where (#tiktok / #insta).
+      // The language: chosen once, kept on this phone. Everything on the page turns where it is, a clip in the making too.
+      const langs = document.querySelectorAll('[data-lang]');
+      function turn(lang) {
+        LukaWords.turn(lang);
+        langs.forEach((b) => { b.textContent = lang === 'en' ? 'عربي' : 'English'; b.lang = lang === 'en' ? 'ar' : 'en'; });
+        $('pthumb').style.transform = plat === 'insta' ? 'translateX(' + (way() * 100) + '%)' : 'none';
+        setOs(os);
+        document.documentElement.classList.remove('turning');
+      }
+      langs.forEach((b) => b.addEventListener('click', () => {
+        const next = document.documentElement.lang === 'en' ? 'ar' : 'en';
+        try { localStorage.setItem('lukahd_lang', next); } catch {}
+        turn(next);
+      }));
+      turn(document.documentElement.lang === 'en' ? 'en' : 'ar');
+
+      // Welcome screen: on every load, unless the link already says where (#tiktok / #insta), and whenever they come back to it.
       (() => {
-        if (!document.documentElement.classList.contains('welcome')) return;
-        const box = $('intro');
+        const root = document.documentElement, box = $('intro'), wrap = document.querySelector('.wrap');
+        let leaving = 0;
+        function enter() {
+          box.classList.add('out');
+          root.classList.remove('welcome');
+          wrap.classList.add('enter');
+          leaving = setTimeout(() => { box.hidden = true; }, 650);
+          scrollTo(0, 0);
+          paint(live ? step : demoAt);
+        }
+        function home() {
+          clearTimeout(leaving); clearTimeout(going);
+          reset();
+          delete box.dataset.busy;
+          $('choices').classList.remove('done');
+          box.querySelectorAll('.picked').forEach((c) => c.classList.remove('picked'));
+          box.hidden = false; box.classList.remove('out'); box.scrollTop = 0;
+          root.classList.add('welcome'); wrap.classList.remove('enter');
+        }
+        let going = 0;
         box.querySelectorAll('.choice[data-plat]').forEach((c) => c.addEventListener('click', () => {
           if (box.dataset.busy) return;
           box.dataset.busy = '1';
@@ -1016,13 +1085,15 @@
           $('choices').classList.add('done');
           if (navigator.vibrate) navigator.vibrate(12);
           setPlat(c.dataset.plat);
-          setTimeout(() => {
-            box.classList.add('out');
-            document.documentElement.classList.remove('welcome');
-            document.querySelector('.wrap').classList.add('enter');
-            setTimeout(() => { box.hidden = true; }, 650);
-          }, 520);
+          going = setTimeout(() => { history.pushState({ inside: true }, ''); enter(); }, 520);
         }));
+        // The phone's own back does the same as the button.
+        addEventListener('popstate', (e) => { if (e.state && e.state.inside) enter(); else if (!/^#(tiktok|insta)$/.test(location.hash)) home(); });
+        $('back').addEventListener('click', () => {
+          if (history.state && history.state.inside) history.back();
+          else { history.replaceState(null, '', location.pathname); home(); }
+        });
+        if (root.classList.contains('welcome')) history.replaceState(null, '');
       })();
 
       const seen = new IntersectionObserver((list) => list.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); seen.unobserve(en.target); } }), { threshold: .15 });
