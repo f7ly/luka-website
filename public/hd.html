@@ -902,7 +902,7 @@
         });
       }
       let instaReady = null;
-      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261221-2')).catch((e) => { instaReady = null; throw e; }));
+      const ensureInsta = () => instaReady || (instaReady = loadScript('/js/vendor/mp4box.min.js').then(() => loadScript('/js/vendor/mp4-muxer.js')).then(() => loadScript('/js/hd-insta.js?v=20261224-1')).catch((e) => { instaReady = null; throw e; }));
       function setPlat(next, user) {
         plat = next;
         try { localStorage.setItem('lukahd_plat', plat); } catch {}

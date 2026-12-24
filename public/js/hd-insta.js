@@ -191,17 +191,18 @@
     // Read the file in pieces and decode as it comes, so a long 4K clip never sits whole in memory.
     const mp4 = root.MP4Box.createFile();
     const vq = [], aq = [];
-    let info = null, parseErr = null, keepVideo = true;
+    let info = null, parseErr = null, keepVideo = true, gotSound = 0;
     mp4.onError = () => { parseErr = new Problem('broken'); };
     mp4.onReady = (i) => { info = i; };
     mp4.onSamples = (id, user, samples) => {
       const list = user === 'v' ? vq : aq;
       if (user === 'v' && !keepVideo) { mp4.releaseUsedSamples(id, samples[samples.length - 1].number + 1); return; }
+      if (user === 'a') gotSound += samples.length;
       for (const x of samples) list.push({ data: x.data, cts: x.cts, dts: x.dts, dur: x.duration, ts: x.timescale, key: x.is_sync });
       mp4.releaseUsedSamples(id, samples[samples.length - 1].number + 1);
     };
     const CH = 4 * 1024 * 1024;
-    let pos = 0, rounds = 0;
+    let pos = 0, rounds = 0, reading = false;
     const limit = Math.ceil(file.size / CH) * 3 + 20;
     const more = () => pos < file.size && rounds < limit;
     const pump = async () => {
@@ -212,7 +213,8 @@
       catch (e) { throw new Problem('unreadable'); }
       buf.fileStart = pos;
       const next = mp4.appendBuffer(buf);
-      pos = typeof next === 'number' && next !== pos ? next : pos + buf.byteLength;
+      // Looking for the list: it says where to jump. Reading the clip: straight through to the end.
+      pos = !reading && typeof next === 'number' && next !== pos ? next : pos + buf.byteLength;
       if (parseErr) throw parseErr;
     };
 
@@ -269,6 +271,15 @@
 
     mp4.setExtractionOptions(vt.id, 'v', { nbSamples: 30 });
     if (aset) mp4.setExtractionOptions(at.id, 'a', { nbSamples: 100 });
+    // The list can be at the end of the file (cameras put it there): the clip itself is read from its beginning.
+    // Only what's really in the file counts as expected, so one cut short still goes through.
+    const inFile = (id) => mp4.getTrackById(id).samples.filter((x) => x.offset + x.size <= file.size);
+    const wanted = inFile(vt.id), heard = aset ? inFile(at.id).length : 0;
+    // Cut short: its last, unfinished handful (they come 30 pictures or 100 sounds at a time) doesn't come out.
+    const cut = wanted.length < total || (aset && heard < at.nb_samples);
+    const least = wanted.length - (cut ? 30 : 2), leastSound = heard - (cut ? 100 : 2);
+    pos = [...wanted.slice(0, 1), ...(aset ? inFile(at.id).slice(0, 1) : [])].reduce((m, x) => Math.min(m, x.offset), file.size);
+    rounds = 0; reading = true;
     mp4.start();
 
     let target = new root.Mp4Muxer.ArrayBufferTarget();
@@ -344,7 +355,10 @@
         await feed();
         if (!failed && t0 === null) failed = new Problem('broken');
         if (!failed) await decoder.flush().catch((e) => { failed = e; });
+        // Never hand over part of a clip as if it were all of it.
+        if (!failed && done < least) failed = new Problem('cant-encode');
       }
+      if (!failed && gotSound < leastSound) failed = new Problem('cant-encode');
       if (!failed) await encoder.flush().catch((e) => { failed = e; });
     } catch (e) { failed = failed || e; }
     finally {
