@@ -1,13 +1,12 @@
-// A trdd's sound page, like TikTok's: its name in the search box, the round cover with play beside the title, the artist,
+// A trdd's sound page, like TikTok's: its name in the search box, the whole cover with play beside the title, the artist,
 // how many posts use it, add to playlist and save, the waves that use it (the artist's pick first), and "Use sound".
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shareTrack } from '../components/ShareSheet';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Icon, Press, T } from '../components/ui';
+import { Avatar, Cover, Icon, Press, T } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -78,7 +77,7 @@ export default function SoundPage() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom + 100 }}>
         <View style={{ flexDirection: dir, gap: 14, paddingHorizontal: 16, alignItems: 'center' }}>
           <Press onPress={() => hear.toggle(track)} accessibilityLabel={t(state && state !== 'paused' ? 'pause' : 'play')}>
-            <Image source={{ uri: track.cover }} style={{ width: 78, height: 78, borderRadius: 39, backgroundColor: colors.raised }} contentFit="cover" transition={150} />
+            <Cover uri={track.cover} ratio={track.coverRatio} size={124} maxHeight={84} natural radius={8} />
           </Press>
           <View style={{ flex: 1, gap: 5 }}>
             <Press onPress={() => hear.toggle(track)} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>

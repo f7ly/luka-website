@@ -15,7 +15,7 @@ import { useFresh } from '../lib/fresh';
 import { startWave } from '../lib/waveDraft';
 import { handWaves, short, type Wave } from '../lib/waves';
 import { useTrackMenu } from './TrackMenu';
-import { Icon, Press, T } from './ui';
+import { Cover, Icon, Press, T } from './ui';
 import { MenuSheet, toast } from './WaveSheets';
 
 export type ArtistMusicData = { mine: boolean; pinned: number[]; fans: Wave[]; uses: Record<string, number>; made: number[]; /** Yours only: the trdds with a featured wave. */ featured?: number[]; seconds: Record<string, number> };
@@ -48,10 +48,11 @@ function Song({ track, data, state, onHear, onPin }: { track: Track; data: Artis
   return (
     <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
     <View style={{ flexDirection: dir, alignItems: 'flex-start', gap: 12 }}>
-      <Press onPress={onHear} accessibilityLabel={track.title}>
-        <Image source={{ uri: track.cover }} style={{ width: 72, height: 72, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised }} contentFit="cover" transition={150} recyclingKey={String(track.id)} />
+      {/* The whole picture, in its own shape; the words beside it all start on one line. */}
+      <View style={{ width: 88, height: 72, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><Press onPress={onHear} accessibilityLabel={track.title}>
+        <Cover uri={track.cover} ratio={track.coverRatio} size={88} maxHeight={72} natural radius={4} style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line }} />
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>{state === 'loading' ? <ActivityIndicator color="#fff" /> : <Icon name={state === 'playing' ? 'pause' : 'play'} size={26} color="#fff" />}</View>
-      </Press>
+      </Press></View>
       <Press onPress={page} scaleTo={0.99} style={{ flex: 1, height: 72, paddingTop: 2 }}>
         <View style={{ gap: 0 }}>
           <T weight="bold" size={16} numberOfLines={1} style={{ lineHeight: 21, textAlign: rtl ? 'right' : 'left' }}>{track.title}</T>
