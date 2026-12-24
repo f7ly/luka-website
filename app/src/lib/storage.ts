@@ -48,7 +48,11 @@ const ready: Promise<void> = (async () => {
 })();
 
 /** Read at once, without waiting (null if not there, or on the old storage). */
-export function readNow(key: string): string | null { const b = backend(); return b && b.get(MOVED) === '1' ? b.get(key) : null; }
+export function readNow(key: string): string | null {
+  // (In a browser the old storage is the page's own, which reads at once too.)
+  if (Platform.OS === 'web') { try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(key); } catch { return null; } }
+  const b = backend(); return b && b.get(MOVED) === '1' ? b.get(key) : null;
+}
 
 const Storage = {
   async getItem(key: string): Promise<string | null> { await ready; const b = backend(); return b ? b.get(key) : AsyncStorage.getItem(key); },

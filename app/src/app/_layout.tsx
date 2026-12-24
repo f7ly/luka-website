@@ -28,14 +28,16 @@ import { AccountProvider, useAccount } from '../lib/account';
 import { CatalogProvider, useCatalog } from '../lib/catalog';
 import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
-import { noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, watchForUpdates } from '../lib/app-updates';
+import { Handover } from '../components/Handover';
+import { goWaves, setWavesTab } from '../lib/wavesNav';
+import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
 import { SettingsProvider, useSettings } from '../lib/settings';
 import { MessageBanner } from '../components/MessageBanner';
 import { ToastHost } from '../components/WaveSheets';
-import { primeFeed } from '../lib/waves';
+import { feedAt, feedKept, fillFeeds, primeFeed } from '../lib/waves';
 import { warmSearch } from '../lib/searchIndex';
 import { startConfig } from '../lib/config';
 import { BirthdayGate } from '../components/BirthdayGate';
@@ -126,7 +128,16 @@ function Shell() {
     if (!ready || !accountReady || wentBack.current) return;
     wentBack.current = true;
     const back = screenBeforeUpdate();
-    if (back && back.path && back.path !== '/') setTimeout(() => { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }, 50);
+if (back?.waves) {
+      // Waves as it was left: its page, its tab, the wave on screen.
+      const { place, tab, wave } = back.waves; fillFeeds(token);
+      const at = feedKept[tab]?.findIndex((w) => w.id === wave) ?? -1; if (at > 0) feedAt[tab] = at;
+      setWavesTab(tab); goWaves(place);
+    }
+    setTimeout(() => {
+      if (back && back.path && back.path !== '/') { try { router.push({ pathname: back.path as any, params: back.params }); } catch { /* that screen is gone */ } }
+      backInPlace();
+    }, 50);
   }, [ready, accountReady]);
   if (!ready || !accountReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
@@ -214,9 +225,10 @@ export default function RootLayout() {
   const [grotesk, groteskError] = useGrotesk({ SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
   const [cairo, cairoError] = useCairo({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
   // If a font cannot load, carry on with the system font instead of a blank screen.
-  if ((!grotesk && !groteskError) || (!cairo && !cairoError)) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+  const fonts = (grotesk || groteskError) && (cairo || cairoError);
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    {!fonts ? null : <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SettingsProvider>
           <CatalogProvider>
@@ -244,6 +256,8 @@ export default function RootLayout() {
           </CatalogProvider>
         </SettingsProvider>
       </SafeAreaProvider>
-    </GestureHandlerRootView>
+    </GestureHandlerRootView>}
+    <Handover />
+    </View>
   );
 }

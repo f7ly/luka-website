@@ -23,7 +23,7 @@ import { feed, feedAt, feedKept, fillFeeds, loadBadge, onFeedKept, tabIsFresh, t
 import { SuggestedPeople } from '../../components/SuggestedPeople';
 import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
-import { goWaves, onWavesTap, setWavesTab, useWavesPlace } from '../../lib/wavesNav';
+import { goWaves, onWavesTap, setWavesTab, useWavesPlace, wavesTabNow } from '../../lib/wavesNav';
 import { loadStories, useStories, wakeStories } from '../../lib/stories';
 import { Place } from '../../components/Place';
 import { FriendStories } from '../../components/FriendStories';
@@ -74,7 +74,7 @@ export default function WavesTab() {
   const player = usePlayer();
   const { clear } = useViewing();
   const { height } = useWindowDimensions();
-  const [tab, setTab] = useState<Tab>('foryou');
+  const [tab, setTab] = useState<Tab>(wavesTabNow);
   // Straight from the phone: the tabs as they were left, before the server is asked.
   fillFeeds(account.token);
   const [lists, setLists] = useState<Record<Tab, Wave[]>>(EMPTY);

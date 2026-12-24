@@ -2,7 +2,8 @@
 // for when the app opens, when you come back to it, and every minute while it's open. Once it's
 // downloaded the app switches to it at the first quiet moment (straight away if you're away from the
 // app, unless a song is playing there; otherwise when you're not typing, posting or editing) and comes back exactly where
-// you were: the same screen, the song playing on from the same second. The opening isn't played again.
+// you were: the same screen, the song playing on from the same second. The opening isn't played again. Nothing flashes:
+// a picture of the screen stands still over it all while the code changes, then fades into the same screen (Handover.tsx).
 // The server also says so over the live connection the moment there is new code. In the browser the
 // page reads itself again when it's out of sight or nothing is playing.
 import * as Updates from 'expo-updates';
@@ -18,6 +19,7 @@ let keyboard = false;
 let retry: ReturnType<typeof setTimeout> | null = null;
 const SKIP_OPENING = 'luka.skipOpeningOnce';
 const BACK_TO = 'luka.update.backTo';
+const COVER = 'luka.update.cover';
 const before = new Set<() => Promise<unknown> | unknown>();
 let route: { path: string; params: Record<string, string> } = { path: '/', params: {} };
 // Screens where you're in the middle of making something: the switch waits until you leave them.
@@ -47,18 +49,38 @@ function busyNow() {
   return false;
 }
 
+/** How the phone covers the app while the code changes: the picture of the screen, else plain black (its own way is a white flash). */
+const covered = (picture: string) => ({ reloadScreenOptions: { backgroundColor: '#000000', fade: true, spinner: { enabled: false }, ...(picture ? { image: { url: picture }, imageResizeMode: 'cover' as const, imageFullScreen: true } : {}) } });
+async function pictureNow(): Promise<string> {
+  if (AppState.currentState !== 'active') return '';
+  try {
+    const shot = require('react-native-view-shot').captureScreen({ format: 'jpg', quality: 0.95, result: 'tmpfile' }) as Promise<string>;
+    const uri = await Promise.race([shot, new Promise<string>((no) => setTimeout(() => no(''), 1500))]);
+    return uri ? (uri.startsWith('file:') ? uri : 'file://' + uri) : '';
+  } catch { return ''; }
+}
+/** Where you were in Waves: which page of its bar, which tab, and the wave on screen. */
+function wavesNow() {
+  try {
+    const nav = require('./wavesNav'); const { feedAt, feedKept } = require('./waves'); const tab = nav.wavesTabNow();
+    return { place: nav.placeNow(), tab, wave: feedKept[tab]?.[feedAt[tab] || 0]?.id || 0 };
+  } catch { return undefined; }
+}
+
 async function switchNow() {
   if (switching) return;
   switching = true;
   try {
     for (const f of before) { try { await f(); } catch { /* best effort */ } }
     await Storage.setItem(SKIP_OPENING, '1');
-    await Storage.setItem(BACK_TO, JSON.stringify(route));
-    await Updates.reloadAsync();
+    await Storage.setItem(BACK_TO, JSON.stringify({ ...route, waves: wavesNow() }));
+    const picture = await pictureNow();
+    if (picture) await Storage.setItem(COVER, picture);
+    await Updates.reloadAsync(covered(picture));
   } catch {
     switching = false;
     Storage.removeItem(SKIP_OPENING).catch(() => {});
-    Storage.removeItem(BACK_TO).catch(() => {});
+    Storage.removeItem(BACK_TO).catch(() => {}); Storage.removeItem(COVER).catch(() => {});
     if (!retry) retry = setTimeout(applyWhenQuiet, 15000);
   }
 }
@@ -156,7 +178,7 @@ export async function openOnNewest(carryOn: () => void) {
   if (!waiting || opened) { opened = true; carryOn(); return; }
   try {
     await Storage.setItem(SKIP_OPENING, '1');
-    await Updates.reloadAsync();
+    await Updates.reloadAsync(covered(''));
   } catch {
     Storage.removeItem(SKIP_OPENING).catch(() => {});
     opened = true;
@@ -172,7 +194,18 @@ export function openingJustPlayed() {
 }
 
 /** Right after switching to new code: the screen you were on (once). */
-export function screenBeforeUpdate(): { path: string; params: Record<string, string> } | null {
+export type Before = { path: string; params: Record<string, string>; waves?: { place: 'feed' | 'inbox' | 'profile'; tab: 'foryou' | 'following' | 'friends' | 'community' | 'city'; wave: number } };
+/** The picture of the screen before the switch (once): it stands over the app until that screen is back. */
+export function coverBeforeUpdate(): string {
+  const picture = readNow(COVER) || '';
+  if (picture) Storage.removeItem(COVER).catch(() => {});
+  return picture;
+}
+const arrivedWatchers = new Set<() => void>();
+export const onBackInPlace = (f: () => void) => { arrivedWatchers.add(f); return () => { arrivedWatchers.delete(f); }; };
+/** The screen you were on is back under the picture. */
+export const backInPlace = () => arrivedWatchers.forEach((f) => f());
+export function screenBeforeUpdate(): Before | null {
   const raw = readNow(BACK_TO);
   if (!raw) return null;
   Storage.removeItem(BACK_TO).catch(() => {});
