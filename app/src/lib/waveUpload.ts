@@ -8,6 +8,7 @@ import { API_BASE, api } from './api';
 import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
 import { keepPosted } from './justPosted';
+import { onWho, whoNow } from './who';
 
 export type File = { uri?: string; blob?: Blob | null; type: string };
 export type UploadJob = {
@@ -22,14 +23,19 @@ type Input = {
   shareTo?: 'whatsapp' | 'telegram' | null; shareText?: string;
   ext: string; main: File; extra: File[]; poster: File | null;
   body: Record<string, any>;
+  /** The account posting it. */ owner?: number;
+  /** This post's own number, the same however often it's tried: the server never puts it up twice. */ key?: string;
 };
 
-let job: UploadJob | null = null;
-let last: Input | null = null;
+// Each account's own: what one is posting isn't shown to, or sent by, another account on this phone.
+const jobs = new Map<number, UploadJob>(); const lasts = new Map<number, Input>();
 const watchers = new Set<() => void>();
-const set = (next: UploadJob | null) => { job = next; watchers.forEach((f) => f()); };
-export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f); }; }, () => job, () => job);
-export const dismissUpload = () => { if (job && job.state !== 'up' && job.state !== 'checking') { if (job.state === 'failed') { last = null; keepLast(); cleanCopies(); } set(null); } };
+const set = (owner: number, next: UploadJob | null) => { if (next) jobs.set(owner, next); else jobs.delete(owner); watchers.forEach((f) => f()); };
+const setLast = (owner: number, next: Input | null) => { if (next) lasts.set(owner, next); else lasts.delete(owner); return keepLast(owner); };
+const jobNow = () => jobs.get(whoNow()) || null;
+export const useUpload = () => useSyncExternalStore((f) => { watchers.add(f); const off = onWho(f); return () => { watchers.delete(f); off(); }; }, jobNow, jobNow);
+export const dismissUpload = () => { const owner = whoNow(); const job = jobNow(); if (job && job.state !== 'up' && job.state !== 'checking') { if (job.state === 'failed') setLast(owner, null).then(cleanCopies); set(owner, null); } };
+const newKey = () => Date.now().toString(36) + Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 8)).join('');
 
 /** A video heavier than one file may be goes up in pieces (our workflow joins and shrinks it). */
 export const ONE_FILE = 48 * 1024 * 1024;
@@ -108,7 +114,16 @@ export async function ownCopy(file: File, name: string, folder = 'wave-keep/'): 
   await FS.copyAsync({ from, to });
   return { ...file, uri: to };
 }
-const cleanCopies = () => { if (Platform.OS === 'web') return; const FS = require('expo-file-system/legacy'); FS.deleteAsync(FS.documentDirectory + 'wave-keep/', { idempotent: true }).catch(() => {}); };
+/** The copies nobody is waiting on go; the ones of a post still kept (by any account here) stay. */
+const cleanCopies = async () => {
+  if (Platform.OS === 'web') return;
+  try {
+    const store = require('./storage').default; const FS = require('expo-file-system/legacy'); const dir = FS.documentDirectory + 'wave-keep/';
+    const kept = [...lasts.values()].map((x) => x.draft.id);
+    for (const k of await store.getAllKeys()) if (k === LAST || k.startsWith(LAST + '.')) { const id = JSON.parse((await store.getItem(k)) || 'null')?.draft?.id; if (id) kept.push(id); }
+    for (const name of await FS.readDirectoryAsync(dir)) if (!kept.some((id) => name.startsWith(id + '-'))) FS.deleteAsync(dir + name, { idempotent: true }).catch(() => {});
+  } catch { /* none, or tried again next time */ }
+};
 
 /** Told when a wave of yours has gone up (the feed puts it on screen). */
 const up = new Set<(w: Wave) => void>();
@@ -125,19 +140,20 @@ export async function gateOf(id: number, token: string | null) {
 }
 
 async function run(input: Input) {
-  const id = input.draft.id;
-  set({ id, cover: input.cover, progress: 0.02, state: 'up' });
+  const id = input.draft.id; const owner = input.owner!; const job = () => jobs.get(owner);
+  set(owner, { id, cover: input.cover, progress: 0.02, state: 'up' });
   try {
     input.main = await ownCopy(input.main, id + '-0');
     input.extra = await Promise.all(input.extra.map((f, i) => ownCopy(f, id + '-' + (i + 1))));
     if (input.poster && !input.poster.blob) input.poster = await ownCopy(input.poster, id + '-cover');
-    keepLast();
+    keepLast(owner);
     type Slot = { url: string; path: string };
     const heavy = await sizeOf(input.main);
     const parts = input.extra.length === 0 && heavy > ONE_FILE ? Math.ceil(heavy / PIECE) : 0;
-    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[] }>('/api/app/w/upload', { method: 'POST', body: { ext: input.ext, more: input.extra.length, parts }, token: input.token });
-    if (parts && (slots.parts?.length || 0) < parts) throw new Error('This video is too long to post.');
-    const files: { file: File; slot: Slot }[] = [
+    const slots = await api<{ video: Slot; poster: Slot; more?: Slot[]; parts?: Slot[]; posted?: Wave; scheduled?: string }>('/api/app/w/upload', { method: 'POST', body: { key: input.key, ext: input.ext, more: input.extra.length, parts }, token: input.token });
+    // (Up already: the last try got there, only its answer was lost.)
+    if (!slots.posted && parts && (slots.parts?.length || 0) < parts) throw new Error('This video is too long to post.');
+    const files: { file: File; slot: Slot }[] = slots.posted ? [] : [
       { file: input.main, slot: slots.video },
       ...input.extra.map((file, i) => ({ file, slot: slots.more![i] })),
       ...(input.poster ? [{ file: input.poster, slot: slots.poster }] : []),
@@ -145,7 +161,7 @@ async function run(input: Input) {
     const sizes = await Promise.all(files.map((f) => sizeOf(f.file)));
     const total = sizes.reduce((a, b) => a + b, 0) || 1;
     const done = files.map(() => 0);
-    const tell = () => { const p = done.reduce((a, d, i) => a + d * sizes[i], 0) / total; if (job?.id === id) set({ ...job, progress: Math.min(0.97, 0.03 + p * 0.94) }); };
+    const tell = () => { const p = done.reduce((a, d, i) => a + d * sizes[i], 0) / total; const j = job(); if (j?.id === id) set(owner, { ...j, progress: Math.min(0.97, 0.03 + p * 0.94) }); };
     // Three at a time.
     let next = 0;
     const worker = async () => {
@@ -158,18 +174,18 @@ async function run(input: Input) {
     await Promise.all([worker(), worker(), worker()]);
     // A voice recorded over it goes up first, as its own small file.
     const voice = input.body.edits?.voice;
-    if (voice?.uri) {
+    if (voice?.uri && !slots.posted) {
       const slot = await api<{ url: string; path: string }>('/api/app/w/comment-upload', { method: 'POST', body: { ext: 'm4a' }, token: input.token });
       await put(slot.url, { uri: voice.uri, type: 'audio/mp4' }, () => {});
       input.body = { ...input.body, edits: { ...input.body.edits, voice: { path: slot.path, from: voice.from, seconds: voice.seconds, volume: voice.volume, effect: voice.effect } } };
     }
-    const r = await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
-      ...input.body,
+    const r = slots.posted ? { wave: slots.posted, scheduled: slots.scheduled } : await api<{ wave: Wave; scheduled?: string }>('/api/app/w/waves', { method: 'POST', token: input.token, body: {
+      ...input.body, key: input.key,
       video: slots.video.path, parts, poster: input.poster ? slots.poster.path : '',
       photos: (slots.more || []).slice(0, input.extra.length).map((s) => s.path),
     } });
     removeDraft(id).catch(() => {});
-    last = null; keepLast();
+    setLast(owner, null);
     // It plays from the phone's own copies (they go the next time the app opens): nothing black while it's fetched back.
     const w = r.wave;
     if (w.kind === 'photo') (w.photos?.length ? w.photos : [w.video]).forEach((u, i) => keepPosted(u, (i ? input.extra[i - 1] : input.main)?.uri));
@@ -177,51 +193,65 @@ async function run(input: Input) {
     keepPosted(w.poster, input.poster?.uri);
     // Up: it plays for you straight away. It's checked behind the scenes (its pictures and words, then its
     // sound); once it passes it's out for everyone, and the card offers to share it.
-    const mine = () => !job || job.id === id || job.state !== 'up';
+    const mine = () => { const j = job(); return !j || j.id === id || j.state !== 'up'; };
+    const tellUp = () => { if (whoNow() === owner) up.forEach((f) => f(r.wave)); };
     if (r.wave.state === 'checking' && !r.scheduled) {
-      set({ id, cover: input.cover, progress: 1, state: 'checking', wave: r.wave, list: input.list });
-      up.forEach((f) => f(r.wave));
+      set(owner, { id, cover: input.cover, progress: 1, state: 'checking', wave: r.wave, list: input.list });
+      tellUp();
       const end = await gateOf(r.wave.id, input.token);
-      if (end === 'blocked') { patchWave(r.wave.id, { state: 'blocked' }); if (mine()) set({ id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
-      if (end !== 'live') { if (job?.id === id) set(null); return; }
+      if (end === 'blocked') { patchWave(r.wave.id, { state: 'blocked' }); if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'blocked', wave: { ...r.wave, state: 'blocked' }, list: input.list }); return; }
+      if (end !== 'live') { if (job()?.id === id) set(owner, null); return; }
       r.wave = { ...r.wave, state: undefined };
       patchWave(r.wave.id, { state: undefined });
-    } else if (!r.scheduled) up.forEach((f) => f(r.wave));
+    } else if (!r.scheduled) tellUp();
     if (input.shareTo && !r.scheduled) {
       const link = `${API_BASE}/wave?id=${r.wave.id}`;
       const text = encodeURIComponent((input.shareText ? input.shareText + '\n' : '') + link);
       Linking.openURL(input.shareTo === 'whatsapp' ? `whatsapp://send?text=${text}` : `tg://msg?text=${text}`).catch(() => Share.share({ message: link }).catch(() => {}));
     }
-    if (mine()) set({ id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
-    if (r.scheduled) setTimeout(() => { if (job?.id === id && job.state === 'done') set(null); }, 7000);
+    if (mine()) set(owner, { id, cover: input.cover, progress: 1, state: 'done', wave: r.wave, list: input.list, scheduled: r.scheduled });
+    if (r.scheduled) setTimeout(() => { if (job()?.id === id && job()?.state === 'done') set(owner, null); }, 7000);
   } catch (problem: any) {
     require('./errors').reportError(problem, { place: 'wave upload' });
     // Nothing lost: it waits in Drafts, and the card can try again.
-    saveDraft(input.draft).catch(() => {});
-    set({ id, cover: input.cover, progress: job?.progress || 0, state: 'failed', error: problem?.message });
+    saveDraft(input.draft, owner).catch(() => {});
+    set(owner, { id, cover: input.cover, progress: job()?.progress || 0, state: 'failed', error: problem?.message });
   }
 }
 
 // Written down until it's up: one that failed, or was cut short by closing the app, is there the next time with "try again".
-const LAST = 'luka.waveUpload';
-const keepLast = () => {
-  if (Platform.OS === 'web') return;
-  const store = require('./storage').default;
-  (last ? store.setItem(LAST, JSON.stringify({ ...last, token: null, at: Date.now(), cover: typeof last.cover === 'string' ? last.cover : last.poster?.uri || '' })) : store.removeItem(LAST)).catch(() => {});
+const LAST = 'luka.waveUpload'; const lastKey = (owner: number) => LAST + (owner ? '.' + owner : '');
+const keepLast = (owner: number): Promise<void> => {
+  if (Platform.OS === 'web') return Promise.resolve();
+  const store = require('./storage').default; const last = lasts.get(owner);
+  return (last ? store.setItem(lastKey(owner), JSON.stringify({ ...last, token: null, at: Date.now(), cover: typeof last.cover === 'string' ? last.cover : last.poster?.uri || '' })) : store.removeItem(lastKey(owner))).catch(() => {});
 };
-let woke = false;
-export async function wakeUpload(token: string | null) {
-  if (woke || !token || Platform.OS === 'web') return; woke = true;
+/** One written down before each account had its own goes to the account that made it; anyone else leaves it where it is. */
+async function takeOld(owner: number, artistId?: number | null) {
+  const store = require('./storage').default; const old = await store.getItem(LAST); if (!old) return;
+  const list = String(JSON.parse(old)?.list || '');
+  if (list !== 'person:' + owner && !(artistId && list === 'artist:' + artistId)) return;
+  if (!(await store.getItem(lastKey(owner)))) await store.setItem(lastKey(owner), old);
+  await store.removeItem(LAST);
+}
+const woke = new Set<number>();
+export async function wakeUpload(token: string | null, artistId?: number | null) {
+  const owner = whoNow();
+  if (!owner || woke.has(owner) || !token || Platform.OS === 'web') return; woke.add(owner);
   try {
-    const kept = JSON.parse((await require('./storage').default.getItem(LAST)) || 'null');
+    await takeOld(owner, artistId);
+    const kept = JSON.parse((await require('./storage').default.getItem(lastKey(owner))) || 'null');
     if (!kept?.main?.uri) { cleanCopies(); return; }
-    if (job || last || Date.now() - kept.at > 7 * 864e5) return;
+    if (jobs.get(owner) || lasts.get(owner) || Date.now() - kept.at > 7 * 864e5) return;
     const FS = require('expo-file-system/legacy'); const at = (f: File) => ({ ...f, uri: here(f.uri || '') });
-    const input: Input = { ...kept, token, main: at(kept.main), extra: (kept.extra || []).map(at), poster: kept.poster?.uri ? at(kept.poster) : null };
-    for (const f of [input.main, ...input.extra]) if (!(await FS.getInfoAsync(f.uri)).exists) { require('./storage').default.removeItem(LAST); return; }
-    last = input; set({ id: input.draft.id, cover: input.poster?.uri || input.cover, progress: 0, state: 'failed' });
+    const input: Input = { ...kept, token, owner, key: kept.key || newKey(), main: at(kept.main), extra: (kept.extra || []).map(at), poster: kept.poster?.uri ? at(kept.poster) : null };
+    for (const f of [input.main, ...input.extra]) if (!(await FS.getInfoAsync(f.uri)).exists) { setLast(owner, null); return; }
+    lasts.set(owner, input); set(owner, { id: input.draft.id, cover: input.poster?.uri || input.cover, progress: 0, state: 'failed' });
   } catch { /* nothing left behind */ }
 }
-export function startUpload(input: Input) { last = input; run(input); }
-export function retryUpload() { if (last && job?.state === 'failed') run(last); }
-export const uploading = () => job?.state === 'up';
+export function startUpload(input: Input) { const mine = { ...input, owner: whoNow(), key: newKey() }; lasts.set(mine.owner, mine); run(mine); }
+export function retryUpload() { const last = lasts.get(whoNow()); if (last && jobNow()?.state === 'failed') run(last); }
+/** This account's wave is on its way (one at a time). */
+export const uploading = () => jobNow()?.state === 'up';
+/** Anyone's on this phone: the app isn't opened again by an update meanwhile. */
+export const anyUploading = () => [...jobs.values()].some((j) => j.state === 'up');

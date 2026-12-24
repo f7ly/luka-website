@@ -1,4 +1,5 @@
 import { badge } from './badge.js';
+import { lockedOnes } from './blocks.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 // More of Waves: playlists on a profile (series of your waves), polls and tagged people on a wave, hashtags
 // you follow, and what people are searching for. Uses the helpers of app-waves.js (privacy, faces, limits).
@@ -131,7 +132,7 @@ export async function handleWavesMore(h) {
     const id = Number(listX[1]);
     const l = ((await db.select('app_wave_playlists', 'select=id,account_id,artist_id,name&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
     const own = Boolean(l && me && Number(l.account_id) === me);
-    if (!l || (!own && (await blockedWith()).has(Number(l.account_id)))) return fail('This playlist is gone.', 404);
+    if (!l || (!own && ((await blockedWith()).has(Number(l.account_id)) || (await lockedOnes(db, me, [l.account_id])).size))) return fail('This playlist is gone.', 404);
     if (method === 'GET') {
       const ids = ((await db.select('app_wave_playlist_items', 'select=wave_id&playlist_id=eq.' + id + '&order=pos.asc,added_at.asc&limit=' + MAX_SERIES).catch(() => [])) || []).map((r) => Number(r.wave_id));
       const at = new Map(ids.map((x, i) => [x, i]));

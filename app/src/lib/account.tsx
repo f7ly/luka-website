@@ -1,4 +1,5 @@
 // Listener account: sign in, liked songs and playlists. Signed-out listeners keep likes on the phone.
+import { setWho, tellWho } from './who';
 import AsyncStorage from './storage';
 import { AppState } from 'react-native';
 import * as SecureStore from './secure';
@@ -92,6 +93,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [listener, setListener] = useState<Listener | null>(null);
   const listenerRef = useRef<Listener | null>(null);
   listenerRef.current = listener;
+  // What's kept on the phone for each account by itself (drafts, posts on their way, searches) follows the one in use.
+  setWho(listener?.id || 0, true);
+  useEffect(tellWho, [listener?.id]);
   const [likes, setLikes] = useState<number[]>([]);
   const [follows, setFollows] = useState<number[]>([]);
   // The latest lists, so quick taps in a row each start from the previous tap, not a stale copy.

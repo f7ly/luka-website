@@ -9,6 +9,9 @@ export function createFake() {
   const ids = new Map();
   const rpcs = new Map();
   const calls = [];
+  // Reads that fail for now: failing.set('app_message_blocks', 2) refuses the next two of that table's.
+  const failing = new Map();
+  const refused = (name) => { const n = failing.get(name) || 0; if (n > 0) failing.set(name, n - 1); return n > 0; };
   const rowsOf = (name) => { if (!tables.has(name)) tables.set(name, []); return tables.get(name); };
   const nextId = (name) => { const n = (ids.get(name) || 0) + 1; ids.set(name, n); return n; };
 
@@ -67,7 +70,7 @@ export function createFake() {
       case 'in': { const list = splitTop(raw.replace(/^\(|\)$/g, '')).map((x) => x.replace(/^"|"$/g, '')); ok = list.some((x) => same(v, value(x))); break; }
       case 'cs': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.every((x) => v.map(String).includes(x)); break; }
       case 'ov': { const want = raw.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean); ok = Array.isArray(v) && want.some((x) => v.map(String).includes(x)); break; }
-      case 'ilike': case 'like': { const re = new RegExp('^' + raw.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[*%]/g, '.*') + '$', op === 'ilike' ? 'i' : ''); ok = re.test(String(v ?? '')); break; }
+      case 'ilike': case 'like': { const re = new RegExp('^' + raw.replace(/\\(.)|[*%]|_|[.+?^${}()|[\]]/gs, (c, kept) => (kept ? kept.replace(/[.+?^${}()|[\]\\*]/, '\\$&') : c === '*' || c === '%' ? '.*' : c === '_' ? '.' : '\\' + c)) + '$', op === 'ilike' ? 'is' : 's'); ok = re.test(String(v ?? '')); break; }
       default: throw new Error('fake-supabase: unsupported operator ' + op);
     }
     return negate ? !ok : ok;
@@ -140,7 +143,7 @@ export function createFake() {
     calls.push({ method, path: u.pathname, query: u.search, body });
     if (u.pathname.startsWith('/rest/v1/rpc/')) {
       const name = decodeURIComponent(u.pathname.slice('/rest/v1/rpc/'.length));
-      if (name === 'app_reads') return json(body.p.map((r) => { calls.push({ method: 'READ', path: r.t }); return shape(rowsOf(r.t).filter((row) => r.w.every((c) => meets(row, c))), partsOf(r)); }));
+      if (name === 'app_reads') return json(body.p.map((r) => { calls.push({ method: 'READ', path: r.t }); if (failing.get(r.t) > 0) return null; return shape(rowsOf(r.t).filter((row) => r.w.every((c) => meets(row, c))), partsOf(r)); }));
       const fn = rpcs.get(name) || BUILTIN_RPCS[name];
       return json(fn ? (await fn(body || {}, api)) ?? null : null);
     }
@@ -149,6 +152,7 @@ export function createFake() {
       const params = parse(u.search.slice(1));
       const rows = rowsOf(name);
       if (method === 'GET') {
+        if (refused(name)) return json({ message: 'the database is busy' }, 500);
         const found = filterRows(rows, params);
         if (prefer.includes('count=exact')) return json(shape(found, params).slice(0, 1), 200, { 'content-range': `0-0/${found.length}` });
         return json(shape(found, params));
@@ -159,6 +163,7 @@ export function createFake() {
         const keys = conflict ? conflict.split(',') : (UNIQUE[name] || null);
         const out = [];
         for (const r of list) {
+          if (name === 'app_waves' && r.post_key && rows.some((x) => x.post_key === r.post_key && x.account_id === r.account_id)) return json({ message: 'duplicate key value violates unique constraint', code: '23505' }, 409);
           const existing = keys ? rows.find((x) => keys.every((k) => same(x[k], r[k] ?? null))) : null;
           if (existing) {
             if (prefer.includes('ignore-duplicates')) continue;
@@ -191,7 +196,7 @@ export function createFake() {
     return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);
   }
 
-  const api = { tables, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
+  const api = { tables, failing, rowsOf, seed, rpcs, calls, handle, rows: (n) => rowsOf(n) };
   return api;
 }
 

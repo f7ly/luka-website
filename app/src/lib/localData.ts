@@ -2,6 +2,7 @@
 // connection and without asking the server: the people you deal with (for sending and mentioning),
 // the stories you've watched, and your story drafts. On a build without SQLite (or on the web) the same
 // calls work from memory and the old storage instead.
+import { isMine, whoNow } from './who';
 import { Platform } from 'react-native';
 import { database, quietly } from './db';
 import Storage, { readNow } from './storage';
@@ -101,11 +102,13 @@ export function storiesSeenLocal(ids: number[]): Set<number> {
 export type StoryDraftFile = { id: number; at: number; cover: string; data: any };
 const draftsKey = 'luka.storyDrafts';
 /** Your saved story drafts, newest first. */
-export function storyDrafts(): StoryDraftFile[] {
+/** This account's (and the ones kept before each account had its own). */
+export const storyDrafts = () => allStoryDrafts().filter((x) => isMine(x.data)).slice(0, 30);
+function allStoryDrafts(): StoryDraftFile[] {
   const d = db();
   if (!d) { try { return JSON.parse(readNow(draftsKey) || '[]'); } catch { return []; } }
   try {
-    return d.getAllSync<any>('SELECT id, at, cover, data FROM story_drafts ORDER BY at DESC LIMIT 30').map((r) => ({ id: Number(r.id), at: Number(r.at), cover: r.cover, data: JSON.parse(r.data) }));
+    return d.getAllSync<any>('SELECT id, at, cover, data FROM story_drafts ORDER BY at DESC LIMIT 300').map((r) => ({ id: Number(r.id), at: Number(r.at), cover: r.cover, data: JSON.parse(r.data) }));
   } catch { return []; }
 }
 /** Keeps the files of a draft in the app's own folder (the cache can be emptied by the phone). */
@@ -124,18 +127,18 @@ export async function saveStoryDraft(items: { uri: string; kind: string }[], dat
   const kept = [];
   for (const it of items) kept.push({ ...it, uri: FS ? await keepFile(it.uri, folder) : it.uri });
   const cover = kept.find((x) => x.kind === 'photo')?.uri || '';
-  const row = { items: kept, ...data };
+  const row = { items: kept, ...data, owner: whoNow() };
   if (replace) deleteStoryDraft(replace, false);
   const d = db();
   if (d) { try { d.runSync('INSERT INTO story_drafts (at, cover, data) VALUES (?, ?, ?)', Date.now(), cover, JSON.stringify(row)); return; } catch { /* old storage below */ } }
-  const list = storyDrafts();
-  Storage.setItem(draftsKey, JSON.stringify([{ id: Date.now(), at: Date.now(), cover, data: row }, ...list].slice(0, 30))).catch(() => {});
+  let n = 1; const list = allStoryDrafts().filter((x) => !isMine(x.data) || n++ < 30);
+  Storage.setItem(draftsKey, JSON.stringify([{ id: Date.now(), at: Date.now(), cover, data: row }, ...list])).catch(() => {});
 }
 export function deleteStoryDraft(id: number, files = true) {
-  const draft = storyDrafts().find((x) => x.id === id);
+  const draft = allStoryDrafts().find((x) => x.id === id);
   const d = db();
   if (d) { try { d.runSync('DELETE FROM story_drafts WHERE id = ?', id); } catch { /* fine */ } }
-  else Storage.setItem(draftsKey, JSON.stringify(storyDrafts().filter((x) => x.id !== id))).catch(() => {});
+  else Storage.setItem(draftsKey, JSON.stringify(allStoryDrafts().filter((x) => x.id !== id))).catch(() => {});
   if (files && draft && Platform.OS !== 'web') {
     const FS = require('expo-file-system/legacy');
     for (const it of draft.data?.items || []) if (String(it.uri || '').includes('/story-drafts/')) FS.deleteAsync(it.uri, { idempotent: true }).catch(() => {});

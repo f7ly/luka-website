@@ -1,9 +1,11 @@
 // Limiting someone without blocking them, and without them being told: what they write under your waves is seen only by
 // the two of you, their messages come in silently, and they don't see that you're here or that you read them.
-export const restrictedBy = async (db, owner) => new Set(((await db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&limit=1000').catch(() => [])) || []).map((r) => Number(r.other_id)));
-export const isRestricted = async (db, owner, other) => ((await db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&other_id=eq.' + Number(other) + '&limit=1').catch(() => [])) || []).length > 0;
+import { sure } from './blocks.js';
+
+export const restrictedBy = async (db, owner) => new Set(((await sure(() => db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&limit=1000'))) || []).map((r) => Number(r.other_id)));
+export const isRestricted = async (db, owner, other) => ((await sure(() => db.select('app_restricts', 'select=other_id&account_id=eq.' + Number(owner) + '&other_id=eq.' + Number(other) + '&limit=1'))) || []).length > 0;
 /** Which of these limited me. */
-export const limitedMe = async (db, me, ids) => new Set(ids.length ? ((await db.select('app_restricts', 'select=account_id&other_id=eq.' + Number(me) + '&account_id=in.(' + ids.join(',') + ')').catch(() => [])) || []).map((r) => Number(r.account_id)) : []);
+export const limitedMe = async (db, me, ids) => new Set(ids.length ? ((await sure(() => db.select('app_restricts', 'select=account_id&other_id=eq.' + Number(me) + '&account_id=in.(' + ids.join(',') + ')'))) || []).map((r) => Number(r.account_id)) : []);
 
 export async function handleRestricts({ path, method, db, me, reply, fail, faces }) {
   if (path === '/api/app/w/restrict' && method === 'GET') {
