@@ -15,7 +15,7 @@ test('app.lukahere.com/@name shows that profile, only what anyone may see', asyn
     s.wave(1, 2, { artist_id: 5, views: 12 }); s.wave(2, 2, { artist_id: 5, visibility: 'me', poster_path: 'waves/2/secret.jpg' }); s.wave(3, 1);
     s.db.seed('app_wave_settings', [{ account_id: 2, links: ['https://lukahere.com/hd', 'javascript:alert(1)'] }]);
     let p = await open(s, 'luka'); if (process.env.OUT) writeFileSync(process.env.OUT, p.html);
-    assert.equal(p.status, 200); assert.match(p.html, /@Luka/); assert.match(p.html, /LuKa &lt;b&gt;/); assert.ok(!p.html.includes('LuKa <b>')); assert.match(p.html, /102.5K/); assert.match(p.html, /luka:\/\/wave-profile\?kind=artist&amp;id=5/);
+    assert.equal(p.status, 200); assert.match(p.html, /@Luka/); assert.match(p.html, /LuKa &lt;b&gt;/); assert.ok(!p.html.includes('LuKa <b>')); assert.match(p.html, /<b>1<\/b>Posts/); assert.ok(!/102.5K/.test(p.html)); assert.match(p.html, /luka:\/\/wave-profile\?kind=artist&amp;id=5/);
     assert.ok(!p.html.includes('secret')); assert.ok(!p.html.includes('javascript:')); assert.ok(!/email|a@/.test(p.html.replace(/<style>.*?<\/style>/s, '')));
     assert.match((await open(s, 'Luka', 'ar-SA')).html, /dir="rtl"/);
     s.db.seed('app_wave_settings', [{ account_id: 1, private: true }]);

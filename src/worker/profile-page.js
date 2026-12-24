@@ -9,8 +9,8 @@ import { HANDLE_STYLE, handleLine, labelsOf } from './labels.js';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (n) => { n = Number(n) || 0; const cut = (x, s) => (Math.floor(x * 10) / 10).toString().replace(/\.0$/, '') + s; return n >= 1e6 ? cut(n / 1e6, 'M') : n >= 1e4 ? cut(n / 1e3, 'K') : n.toLocaleString('en-US'); };
 const WORDS = {
-  en: { comments: 'Comments', following: 'Following', followers: 'Followers', likes: 'Likes', follow: 'Follow', message: 'Message', full: 'Get the full app experience', open: 'Open LuKaMusic', creators: 'Follow your favorite creators', use: 'Open the app or log in: you follow, like, comment and message right from here.', login: 'Log in', none: 'No waves yet', hidden: 'This account is private', hiddenLong: 'Follow it in the app to see its waves.', likedHidden: "This user's liked waves are private", noReposts: 'No reposts yet', noSongs: 'No trdds yet', gone: "Couldn't find this account", goneLong: 'The link may be wrong, or the account is gone.', missing: "The app didn't open. Is it on this phone?", copied: 'Link copied', suggested: 'Suggested accounts', back: 'Back', share: 'Share', close: 'Close' },
-  ar: { comments: 'التعليقات', following: 'يتابع', followers: 'متابع', likes: 'إعجاب', follow: 'تابع', message: 'رسالة', full: 'شوف كل شي من التطبيق', open: 'افتح LuKaMusic', creators: 'تابع اللي تحبهم', use: 'افتح التطبيق أو سجّل دخولك: تتابع وتعجب وتعلّق وتراسل من هنا.', login: 'سجّل دخول', none: 'ما فيه موجات للحين', hidden: 'الحساب خاص', hiddenLong: 'تابعه من التطبيق عشان تشوف موجاته.', likedHidden: 'الموجات اللي عجبته خاصة', noReposts: 'ما فيه إعادة نشر', noSongs: 'ما فيه ترددات', gone: 'ما لقينا هالحساب', goneLong: 'يمكن الرابط غلط، أو الحساب ما عاد موجود.', missing: 'التطبيق ما انفتح. هو موجود بجوالك؟', copied: 'انسخ الرابط', suggested: 'حسابات مقترحة', back: 'رجوع', share: 'شارك', close: 'إغلاق' },
+  en: { comments: 'Comments', following: 'Following', followers: 'Followers', likes: 'Likes', posts: 'Posts', follow: 'Follow', message: 'Message', full: 'Get the full app experience', open: 'Open LuKaMusic', creators: 'Follow your favorite creators', use: 'Open the app or log in: you follow, like, comment and message right from here.', login: 'Log in', none: 'No waves yet', hidden: 'This account is private', hiddenLong: 'Follow it in the app to see its waves.', likedHidden: "This user's liked waves are private", noReposts: 'No reposts yet', noSongs: 'No trdds yet', gone: "Couldn't find this account", goneLong: 'The link may be wrong, or the account is gone.', missing: "The app didn't open. Is it on this phone?", copied: 'Link copied', suggested: 'Suggested accounts', back: 'Back', share: 'Share', close: 'Close' },
+  ar: { comments: 'التعليقات', following: 'يتابع', followers: 'متابع', likes: 'إعجاب', posts: 'منشور', follow: 'تابع', message: 'رسالة', full: 'شوف كل شي من التطبيق', open: 'افتح LuKaMusic', creators: 'تابع اللي تحبهم', use: 'افتح التطبيق أو سجّل دخولك: تتابع وتعجب وتعلّق وتراسل من هنا.', login: 'سجّل دخول', none: 'ما فيه موجات للحين', hidden: 'الحساب خاص', hiddenLong: 'تابعه من التطبيق عشان تشوف موجاته.', likedHidden: 'الموجات اللي عجبته خاصة', noReposts: 'ما فيه إعادة نشر', noSongs: 'ما فيه ترددات', gone: 'ما لقينا هالحساب', goneLong: 'يمكن الرابط غلط، أو الحساب ما عاد موجود.', missing: 'التطبيق ما انفتح. هو موجود بجوالك؟', copied: 'انسخ الرابط', suggested: 'حسابات مقترحة', back: 'رجوع', share: 'شارك', close: 'إغلاق' },
 };
 const svg = (d, more = '') => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${more}>${d}</svg>`;
 const ICON = {
@@ -37,7 +37,7 @@ export async function profileData(db, name, media) {
   const off = await pausedOnes(db); if (off.has(account)) return null;
   const from = artist ? 'artist_id=eq.' + Number(artist.id) : 'account_id=eq.' + account + '&artist_id=is.null';
   const COLS = 'select=id,kind,video_path,poster_path,views&status=eq.live&visibility=eq.everyone&';
-  const [conf, real, waves, reposts, songs, others, labels] = await Promise.all([
+  const [conf, real, waves, reposts, songs, others, labels, posts] = await Promise.all([
     account ? db.select('app_wave_settings', 'select=private,links,show_liked,background_path&account_id=eq.' + account + '&limit=1').then((r) => r?.[0] || {}).catch(() => ({ private: true })) : {},
     db.rpc('app_follow_counts', { p_account: account, p_artist: artist ? Number(artist.id) : 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || {}).catch(() => ({})),
     db.select('app_waves', COLS + from + '&order=pinned_at.desc.nullslast,created_at.desc&limit=9').then((r) => r || []).catch(() => []),
@@ -45,6 +45,7 @@ export async function profileData(db, name, media) {
     artist ? db.select('app_tracks', 'select=id,title&artist_id=eq.' + Number(artist.id) + '&published=eq.1&private=eq.0&media_url=like./media/*&order=released_at.desc.nullslast,id.desc&limit=6').then((r) => r || []).catch(() => []) : [],
     db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&published=eq.1&listener_page=eq.0&account_id=not.is.null&order=verified.desc,sort_order.asc&limit=9').then((r) => (r || []).map(waveFace)).catch(() => []),
     labelsOf(db, account, Boolean(artist)),
+    db.select('app_waves', 'select=id&status=eq.live&visibility=in.(everyone,followers)&' + from + '&limit=10000').then((r) => (r || []).length).catch(() => 0),
   ]);
   const shut = conf.private === true;
   // Someone else's wave shows here only when it and their own account are open.
@@ -60,7 +61,7 @@ export async function profileData(db, name, media) {
   const face = (a) => ({ name: a.name || '', username: a.username || '', avatar: media(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) });
   return {
     ...face(who), labels, bio: shut ? '' : who.bio || '', kind: artist ? 'artist' : 'person', id: Number(who.id), shut,
-    back: conf.background_path && !shut ? media(conf.background_path) : '', links: (shut ? [] : conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, likes: Number(real.likes) || 0,
+    back: conf.background_path && !shut ? media(conf.background_path) : '', links: (shut ? [] : conf.links || []).filter((l) => /^https?:\/\//i.test(l)), following: Number(real.following) || 0, followers: Number(real.followers) || 0, posts,
     waves: shut ? [] : waves, reposts: again, liked, showLiked, songs, others: others.filter((a) => a.username && !off.has(Number(a.account_id)) && Number(a.id) !== (artist ? Number(artist.id) : 0)).slice(0, 8).map(face),
   };
 }
@@ -101,7 +102,7 @@ export function profileHtml(p, { origin, lang, media }) {
   if (!p) return head(w.gone, w.goneLong, '', '<meta name="robots" content="noindex">') + `<body><main><header><button class="back" data-do="back" aria-label="${w.back}">${ICON.back}</button></header><div class="non"><b>${w.gone}</b>${w.goneLong}</div></main><script>${SCRIPT}</script></body></html>`;
   const page = origin + '/@' + p.username; const inside = '/wave-profile?kind=' + p.kind + '&id=' + p.id;
   const face = (a) => (a.avatar ? `<img class="face" src="${esc(a.avatar)}" alt="">` : `<span class="face no">${esc((a.name || a.username || '?').trim().charAt(0).toUpperCase())}</span>`);
-  const about = `@${p.username} · ${short(p.followers)} ${w.followers} · ${short(p.likes)} ${w.likes}` + (p.bio ? ' · ' + p.bio : '');
+  const about = `@${p.username} · ${short(p.followers)} ${w.followers} · ${short(p.posts)} ${w.posts}` + (p.bio ? ' · ' + p.bio : '');
   const ld = { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': p.kind === 'artist' ? 'MusicGroup' : 'Person', name: p.name, alternateName: '@' + p.username, image: p.avatar || undefined, url: page } };
   const grid = (list) => `<div class="grid${list.length > 3 ? ' cut' : ''}">${list.map((x) => { const src = media(x.poster_path || (x.kind === 'photo' ? x.video_path : '')); return `<a data-do="link" href="/wave?id=${Number(x.id)}" aria-label="▶ ${short(x.views)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}<span>${ICON.play}${short(x.views)}</span></a>`; }).join('')}</div>`;
   const none = (text) => `<div class="non">${text}</div>`;
@@ -112,7 +113,7 @@ export function profileHtml(p, { origin, lang, media }) {
     + `<body data-app="luka:/${esc(inside)}" data-missing="${esc(w.missing)}" data-copied="${esc(w.copied)}"><main>
 <div class="back0"${p.back ? ` style="background-image:url(&quot;${esc(p.back)}&quot;)"` : ''}></div><header><button data-do="back" aria-label="${w.back}">${ICON.back}</button><button data-do="share" aria-label="${w.share}">${ICON.share}</button></header>
 <div class="top"><div class="who"><h1><span>${esc(p.name)}</span>${p.verified ? `<span class="tick${p.owner || p.verified === 'black' ? ' w' : p.verified === 'pink' ? ' p' : ''}">✓</span>` : ''}</h1><div class="at">${handleLine(esc(p.username), p.labels)}</div>
-<div class="nums"><span><b>${short(p.following)}</b>${w.following}</span><span><b>${short(p.followers)}</b>${w.followers}</span><span><b>${short(p.likes)}</b>${w.likes}</span></div></div>${face(p)}</div>
+<div class="nums"><span><b>${short(p.following)}</b>${w.following}</span><span><b>${short(p.followers)}</b>${w.followers}</span><span><b>${short(p.posts)}</b>${w.posts}</span></div></div>${face(p)}</div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}${p.links.map((l) => `<a class="ln" data-do="link" href="${esc(l)}" rel="nofollow ugc noopener" target="_blank">${ICON.link}<span dir="ltr">${esc(l.replace(/^https?:\/\//i, ''))}</span></a>`).join('')}
 <div class="act"><button class="fo" data-do="sheet">${w.follow}</button><button class="ms" data-do="sheet">${w.message}</button>${p.others.length ? `<button class="mo" data-do="more" aria-label="${w.suggested}">${ICON.down}</button>` : ''}</div>
 ${p.others.length ? `<div class="sug"><p>${w.suggested}</p><div>${p.others.map((a) => `<a data-do="link" href="/@${esc(a.username)}">${face(a)}${esc(a.name)}</a>`).join('')}</div></div>` : ''}

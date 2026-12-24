@@ -1234,7 +1234,6 @@ const words = {
   sortLatest: ['Latest', 'الأحدث'],
   sortPopular: ['Popular', 'الأشهر'],
   sortOldest: ['Oldest', 'الأقدم'],
-  totalLikesOf: ['{name} got {n} likes on all waves', '{name} عنده {n} إعجاب على كل موجاته'],
   removeFollower: ['Remove follower', 'شيله من المتابعين'],
   removeWord: ['Remove', 'شيل'],
   unfollowName: ['Unfollow {name}?', 'تلغي متابعة {name}؟'],
