@@ -25,7 +25,7 @@ const ios = metadata.fileMetadata.ios;
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('base64url');
 const md5 = (file) => createHash('md5').update(readFileSync(file)).digest('hex');
-const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ttf: 'font/ttf', otf: 'font/otf', wav: 'audio/wav', mp3: 'audio/mpeg', json: 'application/json' };
+const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ttf: 'font/ttf', otf: 'font/otf', wav: 'audio/wav', mp3: 'audio/mpeg', json: 'application/json' };
 
 mkdirSync(join(site, 'assets'), { recursive: true });
 mkdirSync(join(site, runtime), { recursive: true });

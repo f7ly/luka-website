@@ -1,10 +1,10 @@
 // The first screen for anyone not signed in: the app's logo, two lines, sign up or log in.
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Logo } from '../components/Logo';
 import { LookSwitch } from '../components/LookSwitch';
+import { MovingLogo } from '../components/MovingLogo';
 import { GlassIcon, Icon, Press, T } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
@@ -15,6 +15,7 @@ export default function Welcome() {
   // Back arrow while signed in (adding another account), or to "Who's listening?" when accounts are saved.
   const signedIn = Boolean(account.listener) || account.saved.length > 0;
   const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 28, paddingBottom: insets.bottom + 26 }}>
       {/* Back on one side, language and light/dark on the other (like the log-in screen). */}
@@ -26,7 +27,7 @@ export default function Welcome() {
       </Animated.View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingTop: 40 }}>
         <Animated.View entering={FadeIn.duration(600)} style={{ alignItems: 'center', gap: 14 }}>
-          <Logo size={120} />
+          <MovingLogo size={120} back={colors.bg} sway={focused} />
           <T weight="bold" size={22} style={{ textAlign: 'center' }}>LuKaWaves</T>
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(150).duration(500)}>
