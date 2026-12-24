@@ -114,6 +114,18 @@ run('reposts: only what is for everyone and never your own; a page at a time; bl
   await re(others[0], 1, 'DELETE'); assert.deepEqual(await line(), [0, []]);
 });
 
+run('likes and saves: tapped twice they count once, the answer has the numbers; who liked it is for its maker only', async (s) => {
+  const maker = await s.person(11); const me = await s.person(10); const c = await s.person(12); s.wave(1, 11, { likes: 0, saves: 0 });
+  const tap = async (what, method = 'POST', t = me) => (await s.call(method, `/api/app/w/waves/1/${what}`, { token: t })).data;
+  assert.equal((await tap('like')).ok, true); await Promise.all([tap('like'), tap('like'), tap('save'), tap('save')]);
+  assert.equal(s.db.rows('app_wave_likes').length, 1); assert.equal(s.db.rows('app_wave_saves').length, 1);
+  assert.equal((await tap('like')).likes, 1); await tap('like', 'POST', c);
+  assert.equal(s.db.rows('app_alerts').filter((x) => x.listener_id === 11).length, 2);
+  assert.equal((await s.call('GET', '/api/app/w/waves/1/likers', { token: me })).status, 403);
+  const r = (await s.call('GET', '/api/app/w/waves/1/likers?limit=1', { token: maker })).data; assert.deepEqual([r.total, r.items.length, r.more], [2, 1, true]);
+  await tap('like', 'DELETE'); await tap('like', 'DELETE'); assert.equal((await tap('save', 'DELETE')).likes, 1); assert.equal(s.db.rows('app_wave_saves').length, 0);
+});
+
 run('a repost with a few words: followers see them, and they can change', async (s) => {
   const me = await s.person(10); const fan = await s.person(12); await s.person(11); s.wave(1, 11);
   s.db.seed('app_people_follows', [{ follower_id: 12, followee_id: 10 }]);

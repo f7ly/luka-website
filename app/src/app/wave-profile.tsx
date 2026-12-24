@@ -61,7 +61,7 @@ const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
-  const params = useLocalSearchParams<{ kind?: string; id: string }>();
+  const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string }>();
   const { kind, id } = me || who || params;
   const which = kind === 'artist' ? 'artist' : 'person';
   const { t, colors, rtl } = useSettings();
@@ -76,7 +76,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   // Something waits in another of your accounts: a red dot by your name.
   const others = account.saved.some((x) => x.listener.id !== account.listener?.id && (x.listener.unread || 0) > 0);
   const setData = (p: Profile | null) => setRaw(gone(p));
-  const [tab, setTab] = useState<Tab>('waves');
+  const [tab, setTab] = useState<Tab>(!me && !who && params.tab === 'saved' ? 'saved' : 'waves');
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState(false);
   const [menu, setMenu] = useState<{ title?: string; items: MenuItem[] } | null>(null);
@@ -322,7 +322,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
         {/* Highlights: stories kept on the profile. */}
         {id && !data?.blocked ? <View style={{ marginTop: 8 }}><StoryHighlights kind={which} id={Number(id)} mine={Boolean(data?.mine)} /></View> : null}
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{tabRow}</View>
-        <GestureDetector gesture={sideways}>
+        <GestureDetector gesture={sideways} touchAction="pan-y">
         <View collapsable={false} style={{ minHeight: Math.max(420, height - barH - 47 - (insets.bottom + 120)) }}>
         {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
         {tab === 'saved' && data?.mine ? (

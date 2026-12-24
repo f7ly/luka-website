@@ -1770,6 +1770,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     return reply({ waves: rows.map((w) => ({ id: Number(w.id), likes: Number(w.likes) || 0, comments: Number(w.comments) || 0, saves: Number(w.saves) || 0, shares: Number(w.shares) || 0, views: Number(w.views) || 0, reposts: Number(w.reposts) || 0,
       ...(me ? { repostedBy: line.get(Number(w.id))?.repostedBy || [], repostedCount: line.get(Number(w.id))?.repostedCount || 0 } : {}) })) });
   }
+  // Who liked a wave of yours: the Likes page beside its comments, and the faces floating up over it.
+  const likersX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/likers$/);
+  if (likersX && method === 'GET') {
+    const id = Number(likersX[1]); const w = me ? ((await db.select('app_waves', 'select=account_id&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0] : null;
+    if (!w || Number(w.account_id) !== me) return fail('Not yours.', 403);
+    const whole = (k, most, not) => Math.max(0, Math.min(most, Math.floor(Number(url.searchParams.get(k) ?? not)) || 0)); const skip = whole('skip', 1e6, 0);
+    const got = await db.rpc('app_wave_likers', { p_wave: id, p_me: me, p_skip: skip, p_limit: whole('limit', 100, 40) || 40 }); const all = (Array.isArray(got) ? got[0] : got) || { total: 0, items: [] };
+    const items = (all.items || []).filter((p) => p.id).map((p) => ({ ...p, avatar: mediaUrl(p.avatar || '') }));
+    return reply({ total: Number(all.total) || 0, items, more: skip + items.length < Number(all.total) });
+  }
   const toggleX = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(like|save|not-interested|repost)$/);
   if (toggleX && (method === 'POST' || method === 'DELETE')) {
     const id = Number(toggleX[1]);
@@ -1782,12 +1792,13 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const table = toggleX[2] === 'like' ? 'app_wave_likes' : toggleX[2] === 'save' ? 'app_wave_saves' : toggleX[2] === 'repost' ? 'app_wave_reposts' : 'app_wave_not_interested';
     const field = toggleX[2] === 'like' ? 'likes' : toggleX[2] === 'save' ? 'saves' : '';
-    const had = ((await db.select(table, 'select=wave_id&account_id=eq.' + me + '&wave_id=eq.' + id).catch(() => [])) || []).length > 0;
     // A few words with a repost, for the people who follow you; sent again, they change.
     const sent = toggleX[2] === 'repost' && method === 'POST' ? (await body(request).catch(() => ({})))?.note : undefined; const note = text(sent || '', 80);
-    if (had && sent !== undefined) await db.update(table, 'account_id=eq.' + me + '&wave_id=eq.' + id, { note }, { returning: false });
-    if (method === 'POST' && !had) {
-      await db.upsert(table, [{ account_id: me, wave_id: id, ...(note ? { note } : {}) }], { onConflict: 'account_id,wave_id', returning: false });
+    // In one step, so tapping fast can never count twice: what the database says is new (or gone) is.
+    const changed = method === 'POST' ? ((await db.upsert(table, [{ account_id: me, wave_id: id, ...(note ? { note } : {}) }], { onConflict: 'account_id,wave_id', ignoreDuplicates: true })) || []).length > 0
+      : ((await db.remove(table, 'account_id=eq.' + me + '&wave_id=eq.' + id)) || []).length > 0;
+    if (method === 'POST' && !changed && sent !== undefined) await db.update(table, 'account_id=eq.' + me + '&wave_id=eq.' + id, { note }, { returning: false });
+    if (method === 'POST' && changed) {
       if (field) ctx.waitUntil(bump(id, field, 1));
       if (toggleX[2] === 'repost') ctx.waitUntil(tellOnce(id, 'repost'));
       // A like tells the maker (like TikTok), once a day per person and wave, so liking again doesn't spam.
@@ -1799,8 +1810,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const dup = ((await db.select('app_alerts', 'select=id&listener_id=eq.' + to + '&link=eq.' + encodeURIComponent(link) + '&body=eq.' + encodeURIComponent(body) + '&created_at=gt.' + new Date(Date.now() - 864e5).toISOString() + '&limit=1').catch(() => [])) || []).length;
         if (!dup) await db.insert('app_alerts', { title: 'LuKa Waves', body, listener_id: to, link }, { returning: false }).catch(() => {});
       })());
-    } else if (method === 'DELETE' && had) {
-      await db.remove(table, 'account_id=eq.' + me + '&wave_id=eq.' + id, { returning: false });
+    } else if (method === 'DELETE' && changed) {
       if (field) ctx.waitUntil(bump(id, field, -1));
       // No longer saved: out of your collections too.
       if (toggleX[2] === 'save') ctx.waitUntil((async () => {
@@ -1808,7 +1818,10 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         if (mine.length) await db.remove('app_wave_collection_items', 'wave_id=eq.' + id + '&collection_id=in.(' + mine.join(',') + ')', { returning: false }).catch(() => {});
       })());
     }
-    return reply({ ok: true });
+    if (toggleX[2] === 'not-interested') return reply({ ok: true });
+    // And the numbers as they stand now.
+    const n = ((await db.select('app_waves', 'select=likes,saves,reposts&id=eq.' + id + '&limit=1').catch(() => [])) || [])[0];
+    return reply({ ok: true, ...(n ? { likes: Number(n.likes) || 0, saves: Number(n.saves) || 0, reposts: Number(n.reposts) || 0 } : {}) });
   }
 
   const soundSaveX = path.match(/^\/api\/app\/w\/sounds\/(\d+)\/save$/);

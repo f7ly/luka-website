@@ -6,6 +6,7 @@
 import { shareToSnapchat } from '../../modules/luka-snap';
 import { StampedPhotos } from './StampedPhotos';
 import { SendRow } from './SendRow';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { dropWave } from '../lib/wavesDb';
 import { router } from 'expo-router';
@@ -20,7 +21,7 @@ import { arrive } from '../lib/motion';
 import { useCatalog } from '../lib/catalog';
 import { useSettings } from '../lib/settings';
 import { inboxNow, loadInbox } from '../lib/social';
-import { downloadWave, patchWave, reportShare, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave, setWords, showsWords } from '../lib/waves';
+import { downloadWave, patchWave, reportShare, setMark, setViewing, stashWave, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Wave, setWords, showsWords } from '../lib/waves';
 import { KeyboardSpace } from './KeyboardSpace';
 import { CollectionPicker } from './Collections';
 import { toast, ToastHost, VisibilityChoices, RowScroll } from './WaveSheets';
@@ -101,20 +102,21 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
       .then(() => { patchWave(wave.id, { pinned: on }); close(); })
       .catch((e: any) => toast(e?.message || t('pinLimit')));
   });
-  const saveRow: [any, string, () => void] = [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { const on = !wave.saved; patchWave(wave.id, { saved: on, saves: Math.max(0, wave.saves + (on ? 1 : -1)) }); toggle(wave.id, 'save', on, account.token); close(); })];
+  const saveRow: [any, string, () => void] = [wave.saved ? 'bookmark' : 'bookmark-outline', wave.saved ? t('removeFromSaved') : t('saveWave'), need(() => { setMark(wave, 'save', !wave.saved, account.token).catch((e) => toast(e?.message || t('somethingWrong'))); close(); })];
+  const sortRow: [any, string, () => void] = ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })];
   const actions: [any, string, () => void, string?][] = [
     ...(canDownload ? [[saving ? 'hourglass-outline' : 'download-outline', t('download'), download] as [any, string, () => void]] : []),
     ...(wave.mine ? [
       ['stats-chart-outline', t('insightsWord'), () => { close(); router.push({ pathname: '/wave-insights', params: { id: String(wave.id) } }); }],
       ['shield-checkmark-outline', t('checksWord'), () => { api<any>(`/api/app/w/waves/${wave.id}/checks`, { token: account.token }).then((r) => Alert.alert(t('checksWord'), [t(('checkFile_' + r.file) as any), t(('checkRules_' + (['ok', 'review'].includes(r.rules) ? r.rules : 'review')) as any), t(('checkSound_' + r.sound) as any)].join('\n\n'))).catch(() => Alert.alert(t('somethingWrong'))); }],
       ...(wave.kind !== 'photo' ? [['chatbox-ellipses-outline', t('waveWords'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-words', params: { id: String(wave.id) } }); }] as [any, string, () => void]] : []),
-      saveRow,
+      saveRow, sortRow,
       ['pencil', t('editPost'), () => { stashWave(wave); close(); router.push({ pathname: '/wave-edit', params: { id: String(wave.id) } }); }],
       ['lock-closed-outline', t('privacySettings'), () => { setPv({ visibility: wave.visibility || 'everyone', allowComments: wave.allowComments, allowDownload: wave.allowDownload !== false }); setView('privacy'); }],
       ['pin-outline', wave.pinned ? t('unpinWave') : t('pinWave'), pin],
     ] as [any, string, () => void][] : [
       saveRow,
-      ['folder-open-outline', t('addToCollection'), need(() => { const w = wave; close(); setTimeout(() => setSorting(w), 240); })],
+      sortRow,
       ...(wave.why?.length ? [['help-circle-outline', t('whyThisWave'), () => setView('why')] as [any, string, () => void]] : []),
       ['heart-dislike-outline', t('notInterested'), need(() => setView('less'))],
     ] as [any, string, () => void][]),
@@ -141,12 +143,14 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
       ? Alert.alert(t('reportSent'), t('rightsFormHint'), [{ text: t('done'), style: 'cancel' }, { text: t('rightsForm'), onPress: () => Linking.openURL('https://lukahere.com/copyright.html') }])
       : toast(t('reportSent'))), 300);
   };
+  // On the round buttons the icons are the filled ones.
+  const full = (icon: any) => { const f = String(icon).replace(/-outline$/, ''); return f in Ionicons.glyphMap ? f as any : icon; };
   const tile = ([icon, label, go, color]: [any, string, () => void, string?], solid = false) => (
-    <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 72, alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: solid && color ? color : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={23} color={solid && color ? '#fff' : color || colors.text} />
+    <Press key={label} onPress={go} scaleTo={0.92} style={{ width: 68, alignItems: 'center', gap: 8 }}>
+      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: solid && color ? color : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={full(icon)} size={24} color={solid && color ? '#fff' : color || colors.text} />
       </View>
-      <T size={11} numberOfLines={2} style={{ textAlign: 'center', color: !solid && color ? color : colors.text }}>{label}</T>
+      <T size={12} numberOfLines={2} style={{ textAlign: 'center', lineHeight: 15, color: !solid && color ? color : colors.text }}>{label}</T>
     </Press>
   );
   // Not interested: this wave, or everything like it from now on (its maker, sound or a hashtag).
@@ -175,7 +179,7 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
       <GestureDetector gesture={drag}>
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }, style]}>
-        <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 10 }} />
+        {view === 'main' && !only ? null : <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 10 }} />}
         {view === 'privacy' ? (
           <View style={{ paddingHorizontal: 16, gap: 12 }}>
             {header(t('privacySettings'))}
@@ -239,15 +243,14 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
               <Press key={label} onPress={go} style={{ flexDirection: dir, alignItems: 'center', gap: 15, minHeight: 50, paddingHorizontal: 20 }}><Icon name={icon} size={23} color={color || colors.text} /><T weight="medium" size={15.5} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'right' : 'left', color: color || colors.text }}>{label}</T></Press>
             )) : <>
             {/* Being checked: it can't be sent to people here yet; the row comes by itself once it passes. */}
-            {wave.state === 'checking' ? <T weight="bold" size={15} style={{ textAlign: 'center' }}>{t('shareTo')}</T> : <SendRow key={wave.id} what={{ body: link }} onSent={counted} />}
-            <View style={{ height: 12 }} />
-            <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{apps.map((a) => tile(a, true))}</RowScroll>
-            <View style={{ height: 0.5, backgroundColor: colors.line, marginVertical: 12, marginHorizontal: 16 }} />
-            <RowScroll contentContainerStyle={{ paddingHorizontal: 10, flexDirection: dir }}>{actions.map((a) => tile(a))}</RowScroll>
+            <SendRow key={wave.id} sheet what={{ body: link }} onSent={counted} onClose={close} off={wave.state === 'checking'} />
+            <RowScroll contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 7, flexDirection: dir, minHeight: 86 }}>{apps.map((a) => tile(a, true))}</RowScroll>
+            <View style={{ height: 11 }} />
+            <RowScroll contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 7, flexDirection: dir, minHeight: 86 }}>{actions.map((a) => tile(a))}</RowScroll>
             </>}
-            <Press onPress={close} style={{ marginTop: 14, marginHorizontal: 16, height: 46, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+            {only ? <Press onPress={close} style={{ marginTop: 14, marginHorizontal: 16, height: 46, borderRadius: 8, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
               <T weight="bold">{t('cancel')}</T>
-            </Press>
+            </Press> : null}
           </>
         )}
       </Animated.View>

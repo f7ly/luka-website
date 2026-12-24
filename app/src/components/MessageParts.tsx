@@ -50,7 +50,7 @@ export function SwipeToReply({ mine, onReply, onHeart, children, off }: { mine: 
   return (
     <View>
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', [mine ? 'right' : 'left']: 8 } as any, arrow]}><Icon name="arrow-undo" size={20} /></Animated.View>
-      <GestureDetector gesture={Gesture.Simultaneous(pan, twice)}><Animated.View collapsable={false} style={move}>{children}</Animated.View></GestureDetector>
+      <GestureDetector gesture={Gesture.Simultaneous(pan, twice)} touchAction="pan-y"><Animated.View collapsable={false} style={move}>{children}</Animated.View></GestureDetector>
     </View>
   );
 }

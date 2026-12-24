@@ -24,7 +24,7 @@ import { onChange } from '../lib/fresh';
 import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
-import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setRepost, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
+import { clock, patchWave, setViewing, showsWords, stashWave, reportView, setMark, setRepost, short, subscribeWaves, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
 import { Avatar, Icon, Press, smallCover, T, VerifiedBadge } from './ui';
 import { arrive, leave } from '../lib/motion';
 import { RichText } from './RichText';
@@ -46,6 +46,7 @@ import { PHOTO_SECONDS, PhotoPager } from './PhotoPager';
 import { PullSpinner } from './PullSpinner';
 import { RepostNudge } from './WaveRepost';
 import { toast } from './WaveSheets';
+import { LikeButton, LikerFaces, openSaved, SaveButton, SavedBar, shadow } from './WaveActions';
 import { FriendFaces, RepostButton, RepostedBar } from './FriendFaces';
 
 // Whose story was opened from here: their ring goes quiet at once on all their waves.
@@ -281,19 +282,21 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const signIn = () => { router.push('/account'); };
   const like = (on = !wave.liked) => {
     if (!account.token) { signIn(); return; }
-    patchWave(wave.id, { liked: on, likes: Math.max(0, wave.likes + (on ? 1 : -1)) });
-    toggle(wave.id, 'like', on, account.token);
+    setMark(wave, 'like', on, account.token).catch((e) => toast(e?.message || t('somethingWrong')));
+  };
+  const keep = () => {
+    if (!account.token) { signIn(); return; }
+    setMark(wave, 'save', !wave.saved, account.token).catch((e) => toast(e?.message || t('somethingWrong')));
   };
   const [savedNow, setSavedNow] = useState(false);
   const savedTimer = useRef<any>(null);
   useEffect(() => { if (!active) setSavedNow(false); return () => clearTimeout(savedTimer.current); }, [active]);
-  const [sorting, setSorting] = useState(false);
-  // Just saved (from the two lines): a pill to put it in a collection, for a few seconds.
+  // Just saved (the bookmark, or from the two lines): a bar that says so, for three seconds.
   const wasSaved = useRef(wave.saved);
   useEffect(() => {
     const now = wave.saved && !wasSaved.current; wasSaved.current = wave.saved;
     if (!wave.saved) { setSavedNow(false); return; }
-    if (now && active) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 3500); }
+    if (now && active) { setSavedNow(true); clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSavedNow(false), 2900); }
   }, [wave.saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reposted, setReposted] = useState(false);
   const repostTimer = useRef<any>(null);
@@ -449,14 +452,17 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
             <View style={{ position: 'absolute', bottom: -5 }}><FollowPlus onPress={() => { setJustFollowed(true); follow(); }} onDone={() => setJustFollowed(false)} /></View>
           ) : null}
         </View>
-        <SideButton icon="heart" color={wave.liked ? '#fe2c55' : SOFT_WHITE} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} on={wave.liked} />
+        <LikeButton on={wave.liked} label={wave.likes ? full(wave.likes) : t('likeWord')} says={t('likeWord')} onPress={() => like()} />
         {wave.allowComments ? <SideButton icon="chatbubble-ellipses" flip label={wave.comments ? full(wave.comments) : t('addFirst')} says={t('comments')} onPress={askComments} /> : null}
+        {/* On yours the bookmark has its place here; on others' it's in the two lines. */}
+        {wave.mine && !wave.state ? <SaveButton on={wave.saved} label={wave.saves ? full(wave.saves) : t('save')} says={t('saveWave')} onPress={keep} /> : null}
         {canRepost ? <RepostButton on={wave.reposted} count={wave.reposts ? full(wave.reposts) : ''} onPress={() => repost()} /> : null}
         {wave.mine ? null : <SideButton icon="arrow-redo" label={wave.shares ? full(wave.shares) : t('share')} says={t('share')} onPress={share} />}
         <LinesOrSong cover={heardSong?.cover} active={here} hold={!active} spinning={active && !paused} says={t('moreOptions')} name={heardSong?.title || ''}
           onLines={() => { if (!wave.mine) openMoreAt('options'); more(); }} onSong={() => { if (heardSong) router.push({ pathname: '/sound', params: { id: String(heardSong.id) } }); }} />
       </View>
 
+      {wave.mine ? <LikerFaces wave={wave} active={active && !clear} bottom={bottom + 9 + words + 12} /> : null}
       {reposted && !clear ? <RepostedBar top={insets.top + 52} onUndo={() => repost(false)} /> : null}
 
       {/* Bottom left: name, caption, sound */}
@@ -542,14 +548,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         </View>
       ) : null}
       </Animated.View>}
-      {savedNow && !clear ? (
-        <Animated.View entering={arrive(0)} exiting={leave} style={{ position: 'absolute', left: 12, right: 12, bottom: bottom + 10, height: 48, borderRadius: 10, backgroundColor: 'rgba(40,40,42,0.97)', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, zIndex: 30 }}>
-          <Icon name="bookmark" size={18} color="#facd00" />
-          <T weight="medium" size={14} style={{ color: '#fff', flex: 1 }}>{t('addedToSaved')}</T>
-          <Press onPress={() => { setSavedNow(false); setSorting(true); }} hitSlop={10}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('addToCollection')}</T></Press>
-        </Animated.View>
-      ) : null}
-      {sorting ? <CollectionPicker wave={wave} onClose={() => setSorting(false)} /> : null}
+      {savedNow && !clear ? <SavedBar bottom={bottom + 4} onView={() => { setSavedNow(false); openSaved(account.listener as any); }} /> : null}
     </View>
   );
 });
@@ -820,7 +819,7 @@ function SideButton({ icon, label, onPress, color = SOFT_WHITE, on, flip, says }
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Press haptic onPress={onPress} scaleTo={0.85} accessibilityLabel={label && label !== says ? says + ' ' + label : says} style={{ alignItems: 'center', width: 56, height: label ? 66 : 52 }}>
-      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }, popStyle]}>
+      <Animated.View style={[{ height: 36, alignItems: 'center', justifyContent: 'center' }, shadow, popStyle]}>
         <View style={flip ? { transform: [{ scaleX: -1 }] } : undefined}><Icon name={icon} size={label ? 33 : 27} color={color} /></View>
       </Animated.View>
       {label ? <T weight="medium" size={13} numberOfLines={1} style={{ color: '#fff', marginTop: -1, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 2 }}>{label}</T> : null}

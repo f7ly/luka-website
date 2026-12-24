@@ -2064,6 +2064,16 @@ const words = {
   nLiked: ['{n} liked', '{n} عجبتهم'],
   noteToRepost: ['Add note to your repost', 'أضف كلمة مع إعادة النشر'],
   addShort: ['Add', 'أضف'],
+  savedShort: ['Saved', 'تم الحفظ'],
+  viewWord: ['View', 'عرض'],
+  likesAppear: ['Likes will appear here', 'اللايكات تطلع هنا'],
+  commentsAppear: ['Comments will appear here', 'التعليقات تطلع هنا'],
+  postedPhoto: ['Posted this photo post.', 'نشر هالصور.'],
+  postedVideo: ['Posted this wave.', 'نشر هالموجة.'],
+  commentsTabN: ['Comments {n}', 'التعليقات {n}'],
+  likesTabN: ['Likes {n}', 'اللايكات {n}'],
+  filterComments: ['Filter comments', 'رتّب التعليقات'],
+  searchPeople2: ['Search people', 'ابحث عن أحد'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 
