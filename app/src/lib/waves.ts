@@ -160,7 +160,7 @@ const feedWatchers = new Set<(tab: FeedTab) => void>();
 /** Told when a tab's list changes behind the screen. */
 export const onFeedKept = (f: (tab: FeedTab) => void) => { feedWatchers.add(f); return () => { feedWatchers.delete(f); }; };
 /** Yours that aren't for everyone (Only me, Close friends, followers) have no place on the pages anyone sees. */
-const mayShow = (tab: FeedTab, list: Wave[]) => list.filter((w) => { const v = withChanges(w).visibility; return !v || v === 'everyone' || (v !== 'me' && (tab === 'following' || tab === 'friends')); });
+const mayShow = (tab: FeedTab, list: Wave[]) => list.filter((w) => { if (tab === 'friends') return !w.mine; const v = withChanges(w).visibility; return !v || v === 'everyone' || (tab === 'following' && !w.mine); });
 /** The three tabs as they were left, straight from the phone (nothing is fetched). */
 let filledFor: string | null | undefined;
 export function fillFeeds(token: string | null) {

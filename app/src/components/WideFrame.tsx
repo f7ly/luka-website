@@ -66,7 +66,7 @@ function Wide({ children }: { children: ReactNode }) {
   // Sheets and full pages that open over everything stay on the column too.
   useEffect(() => {
     const root = document.documentElement; root.lang = lang;
-    const whole = document.documentElement.clientWidth; const left = Math.floor((whole - rail - fit.column) / 2) + (rtl ? 0 : rail);
+    const whole = document.body.clientWidth; const left = Math.floor((whole - rail - fit.column) / 2) + (rtl ? 0 : rail);
     root.style.setProperty('--at', fit.rail ? left + 'px' : '0px'); root.style.setProperty('--col', fit.rail ? fit.column + 'px' : '100%');
     root.style.background = document.body.style.background = colors.bg;
   }, [fit, rail, rtl, lang, colors.bg]);

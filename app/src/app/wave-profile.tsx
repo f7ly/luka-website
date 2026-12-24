@@ -227,7 +227,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
           <View style={{ flex: 1, gap: 12, alignItems: rtl ? 'flex-end' : 'flex-start' }}>{bar('62%', 28)}{bar('34%', 14)}<View style={{ flexDirection: dir, gap: 26, marginTop: 8 }}>{[0, 1, 2].map((i) => <View key={i} style={{ gap: 7 }}>{bar(40, 18)}{bar(56, 12)}</View>)}</View></View>
           <View style={{ width: 116, height: 116, borderRadius: 58, backgroundColor: colors.raised }} />
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, marginTop: 90 }}>{Array.from({ length: 9 }, (_, i) => <View key={i} style={{ width: (width - 3) / 3, height: ((width - 3) / 3) * 1.33, backgroundColor: colors.raised, opacity: 0.6 }} />)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, marginTop: 90 }}>{Array.from({ length: 9 }, (_, i) => <View key={i} style={{ width: Math.floor((width - 3) / 3), height: ((width - 3) / 3) * 1.33, backgroundColor: colors.raised, opacity: 0.6 }} />)}</View>
         {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><GlassIcon icon="chevron-back" size={36} flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} /></View>}
       </View>
     );
