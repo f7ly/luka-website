@@ -232,12 +232,12 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
 /** The verified mark next to an artist's name: blue, or black for the app's owner. */
 /** The verified badge: a scalloped seal (three turned rounded squares make the 12 bumps), solid,
  *  with a bold check, sized a little under the name's capitals. The owner's is white with a black check. */
-export function VerifiedBadge({ size = 18, owner = false }: { size?: number; onImage?: boolean; owner?: boolean }) {
+export function VerifiedBadge({ size = 18, owner = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
   const box = Math.round(size * 0.92);
   const leaf = box * 0.76;
   const { colors } = useSettings();
   // The owner's seal is the opposite of the page: white on dark, black on light.
-  const fill = owner ? (colors.dark ? '#fff' : '#111') : '#3d97f5';
+  const fill = owner ? (colors.dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
   return (
     <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">

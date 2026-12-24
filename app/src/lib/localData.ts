@@ -37,7 +37,7 @@ export function localPeople(limit = 60): Person[] {
   }
   try {
     return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people ORDER BY at DESC LIMIT ?', limit)
-      .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: Boolean(r.verified), owner: Boolean(r.owner) }));
+      .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: (Number(r.verified) === 2 ? 'pink' : Boolean(r.verified)) as boolean, owner: Boolean(r.owner) }));
   } catch { return []; }
 }
 /** Keeps people (in the order given: the first is the most recent). */
@@ -50,7 +50,7 @@ export function rememberPeople(list: Person[]) {
     d.withTransactionSync(() => {
       clean.forEach((p, i) => d.runSync(
         'INSERT INTO people (id, name, username, avatar, verified, owner, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username, avatar = excluded.avatar, verified = excluded.verified, owner = excluded.owner, at = MAX(people.at, excluded.at)',
-        Number(p.id), p.name || '', p.username || '', p.avatar || '', p.verified ? 1 : 0, p.owner ? 1 : 0, now - i,
+        Number(p.id), p.name || '', p.username || '', p.avatar || '', (p.verified as unknown) === 'pink' ? 2 : p.verified ? 1 : 0, p.owner ? 1 : 0, now - i,
       ));
       d.runSync('DELETE FROM people WHERE id NOT IN (SELECT id FROM people ORDER BY at DESC LIMIT 1000)');
     });
@@ -70,7 +70,7 @@ export function findPeopleLocal(term: string, limit = 20): Person[] {
   try {
     const like = '%' + q.replace(/[%_]/g, '') + '%';
     return d.getAllSync<any>('SELECT id, name, username, avatar, verified, owner FROM people WHERE lower(username) LIKE ? OR lower(name) LIKE ? ORDER BY (lower(username) LIKE ?) DESC, at DESC LIMIT ?', like, like, q + '%', limit)
-      .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: Boolean(r.verified), owner: Boolean(r.owner) }));
+      .map((r) => ({ id: Number(r.id), name: r.name, username: r.username, avatar: r.avatar, verified: (Number(r.verified) === 2 ? 'pink' : Boolean(r.verified)) as boolean, owner: Boolean(r.owner) }));
   } catch { return []; }
 }
 

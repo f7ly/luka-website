@@ -59,7 +59,7 @@ export default function Profile() {
             {/* The blue badge, when LuKa Studio verified this listener. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <T weight="bold" size={26} numberOfLines={2} style={{ flexShrink: 1 }}>{face.name}</T>
-              {face.verified ? <VerifiedBadge size={20} owner={face.owner} /> : null}
+              {face.verified ? <VerifiedBadge tone={face.verified} size={20} owner={face.owner} /> : null}
             </View>
             {face.username ? <T muted size={13} style={{ textAlign: 'left', writingDirection: 'ltr' }}>@{face.username}</T> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

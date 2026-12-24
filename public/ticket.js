@@ -64,11 +64,11 @@
     }catch(err){showError('تعذر فتح التذكرة',err.message||'تأكد من رابط التذكرة.');}
   }
   // A listener writing from the app: their round picture, name and blue badge beside the message.
-  const BADGE='<svg class="ticket-badge" viewBox="0 0 24 24" aria-label="موثّق"><circle cx="12" cy="12" r="11" fill="#4cb3ff"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const BADGE=(tone)=>'<svg class="ticket-badge" viewBox="0 0 24 24" aria-label="موثّق"><circle cx="12" cy="12" r="11" fill="'+(tone==='pink'?'#ff5fa8':'#4cb3ff')+'"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function who(person,name){
     if(!person)return '<span class="ticket-person">'+(name==='LuKa Studio'||name==='رد تلقائي'?'<img class="ticket-avatar" src="/assets/IMG_4322.png" alt="">':'')+'<b>'+escapeHtml(name)+'</b>'+(name==='رد تلقائي'?'<small class="ai-tag">تلقائي</small>':'')+'</span>';
     const pic=/^\/media\//.test(person.avatar||'')?'<img class="ticket-avatar" src="'+escapeHtml(person.avatar)+'" alt="" loading="lazy">':'<span class="ticket-avatar ticket-avatar-letter">'+escapeHtml((person.name||'?').slice(0,1).toUpperCase())+'</span>';
-    return '<span class="ticket-person">'+pic+'<b>'+escapeHtml(person.name||name)+'</b>'+(person.verified?BADGE:'')+'<small>من التطبيق</small></span>';
+    return '<span class="ticket-person">'+pic+'<b>'+escapeHtml(person.name||name)+'</b>'+(person.verified?BADGE(person.verified):'')+'<small>من التطبيق</small></span>';
   }
   function buildMessage({name,time,message,image_url,video_url,type,person}){
     image_url=safeImage(image_url);video_url=safeVideo(video_url);

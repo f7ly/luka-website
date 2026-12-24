@@ -332,7 +332,7 @@ export default function WavePost() {
           layout: { ...firstLayout(m.width && m.height ? m.width / m.height : screen.width / screen.height, screen.width, screen.height), ...(trim ? { trim } : {}) },
         };
       });
-      postStories(list, account.token, l ? (page ? { id: l.id, artistId: Number(artist!.id), name: artist!.name, username: (artist as any).username || l.username || '', avatar: artist!.avatar || '', verified: true } : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: Boolean((l as any).verified) }) : undefined);
+      postStories(list, account.token, l ? (page ? { id: l.id, artistId: Number(artist!.id), name: artist!.name, username: (artist as any).username || l.username || '', avatar: artist!.avatar || '', verified: true } : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: (l as any).verified || false }) : undefined);
       if (d) removeDraft(d.id).catch(() => {});
       noteUnsaved(null);
       if (router.canDismiss()) router.dismissAll();

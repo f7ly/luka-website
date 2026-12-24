@@ -43,7 +43,7 @@ export function SwitchAccount({ open, onClose }: { open: boolean; onClose: () =>
                 <View style={{ flex: 1, gap: 2, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
                   <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
                     <T weight="bold" size={15.5} numberOfLines={1} style={{ flexShrink: 1 }}>{p.username || p.name}</T>
-                    {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge size={14} owner={x.listener.artist?.owner} /> : null}
+                    {(x.listener.artist ? x.listener.artist.verified : x.listener.verified) ? <VerifiedBadge tone={x.listener.verified} size={14} owner={x.listener.artist?.owner} /> : null}
                   </View>
                   {n && !here ? <View style={{ flexDirection: dir, alignItems: 'center', gap: 6 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /><T muted size={13}>{n === 1 ? t('oneMessageWaiting') : t('messagesWaiting', { n: n > 99 ? '99+' : n })}</T></View> : null}
                 </View>

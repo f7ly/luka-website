@@ -53,7 +53,7 @@ export default function Following() {
         {artists.map((a) => (
           <Press key={'a' + a!.id} onPress={() => router.push({ pathname: '/artist', params: { id: String(a!.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={a!.name} uri={a!.avatar || undefined} size={52} />
-            <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{a!.name}</T>{a!.verified ? <VerifiedBadge size={13} owner={a!.owner} /> : null}</View>
+            <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{a!.name}</T>{a!.verified ? <VerifiedBadge tone={a!.verified} size={13} owner={a!.owner} /> : null}</View>
             {button('a' + a!.id, () => account.toggleFollow(a!.id))}
           </Press>
         ))}
@@ -61,7 +61,7 @@ export default function Following() {
           <Press key={'p' + p.id} onPressIn={() => warmPerson(p.id, account.token)} onPress={() => ((p as any).artistId ? router.push({ pathname: '/artist', params: { id: String((p as any).artistId) } }) : router.push({ pathname: '/person', params: { id: String(p.id) } }))} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
             <View style={{ flex: 1, gap: 2 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} /> : null}</View>
+              <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} /> : null}</View>
               {p.followsBack ? <T muted size={12}>{t('followsYou')}</T> : null}
             </View>
             {button('p' + p.id, (wasOff) => followPerson(p.id, wasOff, account.token))}

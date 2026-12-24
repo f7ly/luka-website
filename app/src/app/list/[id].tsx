@@ -52,7 +52,7 @@ export default function PublicPlaylist() {
             <Press onPress={openOwner} scaleTo={0.97} style={[row, { gap: 8, alignSelf: 'flex-start' }]}>
               <Avatar name={list.owner.name} uri={list.owner.avatar} size={24} />
               <T weight="bold" size={14}>{list.owner.name}</T>
-              {list.owner.verified ? <VerifiedBadge size={13} /> : null}
+              {list.owner.verified ? <VerifiedBadge tone={list.owner.verified} size={13} /> : null}
             </Press>
             <T muted size={13}>{t('songsCount', { n: songs.length })}</T>
             <View style={[row, { justifyContent: 'flex-end', gap: 18, alignItems: 'center' }]}>

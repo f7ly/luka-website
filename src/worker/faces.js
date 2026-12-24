@@ -1,3 +1,4 @@
+import { badge } from './badge.js';
 /** An artist's profile in Waves is its own (name, @username, picture, bio): what LuKa Studio changes stays on the artist
  *  page, and the other way round. Rows asked for with WAVE_FACE come out with the Waves side in place. */
 export const WAVE_FACE = ',wave_name,wave_username,wave_avatar,wave_bio';
@@ -21,8 +22,8 @@ export function cardsOf(db, mediaUrl) {
     return new Map(rows.map((p) => {
       const a = page.get(Number(p.id));
       return [Number(p.id), a
-        ? { id: Number(p.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
-        : { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }];
+        ? { id: Number(p.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), artistId: Number(a.id) }
+        : { id: Number(p.id), name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p) }];
     }));
   };
 }

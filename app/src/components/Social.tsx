@@ -133,7 +133,7 @@ export function PostCard({ post, onDelete, width }: { post: Post; onDelete?: () 
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
             <T weight="bold" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{artist?.name || ''}</T>
-            {artist?.verified || artist?.owner ? <VerifiedBadge size={12} owner={artist?.owner} /> : null}
+            {artist?.verified || artist?.owner ? <VerifiedBadge tone={artist?.verified} size={12} owner={artist?.owner} /> : null}
           </View>
           <T muted size={12}>{ago(post.at, lang === 'ar')}</T>
         </View>

@@ -108,7 +108,7 @@ export default function Artist() {
             <T weight="bold" size={nameSize} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ flexShrink: 1, color: '#fff', lineHeight: Math.round(nameSize * 1.25), textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 }}>
               {artist.name}
             </T>
-            {artist.verified || artist.owner ? <VerifiedBadge size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
+            {artist.verified || artist.owner ? <VerifiedBadge tone={artist.verified} size={Math.round(nameSize * 0.7)} owner={artist.owner} /> : null}
           </View>
           {artist.username ? (
             <T weight="medium" size={14} style={{ color: 'rgba(255,255,255,0.8)', writingDirection: 'ltr', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>@{artist.username}</T>

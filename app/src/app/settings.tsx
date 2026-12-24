@@ -379,7 +379,7 @@ export default function SettingsScreen() {
                     <View style={{ flex: 1, gap: 2 }}>
                       <View style={[row, { gap: 6 }]}>
                         <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                        {me.verified ? <VerifiedBadge size={14} /> : null}
+                        {me.verified ? <VerifiedBadge tone={me.verified} size={14} /> : null}
                       </View>
                       <T muted size={13} numberOfLines={1}>{me.username ? '@' + me.username + ' · ' : ''}{t('viewProfile')}</T>
                     </View>

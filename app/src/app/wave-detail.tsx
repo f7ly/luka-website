@@ -82,7 +82,7 @@ export default function WaveDetail() {
         <Press onPress={() => router.push({ pathname: '/wave-profile', params: wave.author.artistId ? { kind: 'artist', id: String(wave.author.artistId) } : { kind: 'person', id: String(wave.author.id) } })} style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8 }}>
           <Avatar name={wave.author.name} uri={wave.author.avatar || undefined} size={32} />
           <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{wave.author.name}</T>
-          {wave.author.verified ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
+          {wave.author.verified ? <VerifiedBadge tone={wave.author.verified} size={14} owner={wave.author.owner} /> : null}
         </Press>
         {!wave.mine ? (
           <Press onPress={need(() => router.push({ pathname: '/chat', params: { id: String(wave.author.id) } }))} style={{ paddingHorizontal: 16, height: 34, borderRadius: 17, backgroundColor: colors.surface, justifyContent: 'center' }}>

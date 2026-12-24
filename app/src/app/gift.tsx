@@ -94,7 +94,7 @@ export default function Gift() {
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 5 }]}>
                     <T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-                    {p.verified ? <VerifiedBadge size={13} /> : null}
+                    {p.verified ? <VerifiedBadge tone={p.verified} size={13} /> : null}
                   </View>
                   {p.username ? <T muted size={13}>@{p.username}</T> : null}
                 </View>

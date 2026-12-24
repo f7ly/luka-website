@@ -373,7 +373,7 @@ function ArtistSheet({ artist, track, onClose }: { artist: Artist; track: Track;
               <View style={{ flex: 1, gap: 3 }}>
                 <View style={[row, { gap: 6 }]}>
                   <T weight="medium" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{artist.name}</T>
-                  {artist.verified || artist.owner ? <VerifiedBadge size={14} owner={artist.owner} /> : null}
+                  {artist.verified || artist.owner ? <VerifiedBadge tone={artist.verified} size={14} owner={artist.owner} /> : null}
                 </View>
                 <T muted size={14}>{t('artistLabel')}</T>
               </View>

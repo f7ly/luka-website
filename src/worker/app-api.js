@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { badge } from './badge.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
@@ -112,7 +113,7 @@ async function listenerFrom(request, db) {
 }
 
 // `born` only when the row was read with it: true when the birthday was given (the app asks once if false).
-const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: Boolean(Number(listener.verified)), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}) });
+const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
 const USERNAME_MAX = 10;
@@ -1080,7 +1081,7 @@ async function appApi(request, env, url, ctx) {
       ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
-      const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
+      const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: badge(a), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
       // What's waiting in each one's messages (the red number beside it).
       const waiting = new Map(); for (const m of (await db.select('app_messages', 'select=to_id&read_at=is.null&to_id=in.(' + ids.join(',') + ')&limit=1000').catch(() => [])) || []) waiting.set(Number(m.to_id), (waiting.get(Number(m.to_id)) || 0) + 1);
       return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), unread: waiting.get(Number(p.id)) || 0, artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
@@ -1151,7 +1152,7 @@ async function appApi(request, env, url, ctx) {
         .filter(({ s }) => s > 0)
         .sort((a, b) => b.s - a.s || Number(b.r.verified) - Number(a.r.verified) || a.n.length - b.n.length)
         .slice(0, 12)
-        .map(({ r }) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) }));
+        .map(({ r }) => ({ id: r.id, name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: badge(r) }));
       return reply({ people });
     }
     // A listener's public profile: name, picture, badge and the playlists they show on their profile.
@@ -1179,7 +1180,7 @@ async function appApi(request, env, url, ctx) {
       const ids = lists.map((l) => l.id);
       const items = ids.length ? (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + ids.join(',') + ')&order=position.asc')) || [] : [];
       return reply({
-        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: Boolean(Number(person.verified)), followers: Number(real?.followers) || 0, following: Number(real?.following) || 0, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
+        person: { id: person.id, name: person.name, username: person.username || '', avatar: person.avatar_url || '', verified: badge(person), followers: Number(real?.followers) || 0, following: Number(real?.following) || 0, isFollowing: mine, uploadsPage: uploadsPage ? Number(uploadsPage.id) : 0 },
         playlists: lists.map((l) => ({ id: l.id, name: l.name, items: items.filter((x) => x.playlist_id === l.id).map((x) => x.item_id) })),
       });
     }
@@ -1196,7 +1197,7 @@ async function appApi(request, env, url, ctx) {
       const owners = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + [...new Set(hits.map((h) => h.listener_id))].join(',') + ')')) || [];
       const items = (await db.select('app_playlist_items', 'select=playlist_id,item_id,position&playlist_id=in.(' + hits.map((h) => h.id).join(',') + ')&order=position.asc')) || [];
       const ownerOf = new Map(owners.map((o) => [Number(o.id), o]));
-      return reply({ playlists: hits.map((h) => { const o = ownerOf.get(Number(h.listener_id)) || {}; return { id: h.id, name: h.name, owner: { id: h.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: Boolean(Number(o.verified)) }, items: items.filter((x) => x.playlist_id === h.id).map((x) => x.item_id) }; }) });
+      return reply({ playlists: hits.map((h) => { const o = ownerOf.get(Number(h.listener_id)) || {}; return { id: h.id, name: h.name, owner: { id: h.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: badge(o) }, items: items.filter((x) => x.playlist_id === h.id).map((x) => x.item_id) }; }) });
     }
     const publicList = path.match(/^\/api\/app\/playlists\/public\/(\d+)$/);
     if (publicList && method === 'GET') {
@@ -1208,7 +1209,7 @@ async function appApi(request, env, url, ctx) {
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + Number(list.listener_id) + '&limit=1').then((r) => r?.[0] || {}),
         db.select('app_playlist_items', 'select=item_id,position&playlist_id=eq.' + id + '&order=position.asc').then((r) => r || []),
       ]);
-      return reply({ playlist: { id: list.id, name: list.name, owner: { id: list.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: Boolean(Number(o.verified)) }, items: items.map((x) => x.item_id) } });
+      return reply({ playlist: { id: list.id, name: list.name, owner: { id: list.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: badge(o) }, items: items.map((x) => x.item_id) } });
     }
     // Who follows a listener, and who (listeners and artists) they follow.
     // Following, Followers and Friends with their real numbers, all in one question (kind, q and skip: more of one, or a search in it).
@@ -1248,8 +1249,8 @@ async function appApi(request, env, url, ctx) {
           if (!r || gone.has(pid)) return null;
           const a = page.get(pid);
           return a
-            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), artistId: Number(a.id), following: mine.has(pid) }
-            : { id: pid, following: mine.has(pid), name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: Boolean(Number(r.verified)) };
+            ? { id: pid, name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: badge(a), owner: Boolean(Number(a.owner)), artistId: Number(a.id), following: mine.has(pid) }
+            : { id: pid, following: mine.has(pid), name: r.name, username: r.username || '', avatar: r.avatar_url || '', verified: badge(r) };
         }).filter(Boolean);
       };
       const [runs, rules] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0').then((r) => (r || []).map((x) => Number(x.id))).catch(() => []),
@@ -1347,7 +1348,7 @@ async function appApi(request, env, url, ctx) {
       if (code.length < 6) return fail('Enter the invite code.', 400);
       const artist = (await db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner&invite_code=eq.' + code + '&limit=1').catch(() => []))?.[0];
       if (!artist) return fail('That invite code is wrong or was already used.', 404);
-      return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: Boolean(Number(artist.verified) || Number(artist.owner)), owner: Boolean(Number(artist.owner)) } });
+      return reply({ artist: { id: artist.id, name: artist.name, username: artist.username || '', avatar: mediaUrl(env, url, artist.avatar_url), verified: badge(artist), owner: Boolean(Number(artist.owner)) } });
     }
     // Artists whose followers also follow this one: the mix for an artist's radio.
     const related = path.match(/^\/api\/app\/artists\/(\d+)\/related$/);
@@ -1426,7 +1427,7 @@ async function appApi(request, env, url, ctx) {
       // A listener's uploads page (like SoundCloud) keeps the account a listener.
       const mine = page && !Number(page.listener_page) ? page : null;
       const uploadsPage = page && Number(page.listener_page) ? Number(page.id) : 0;
-      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: Boolean(Number(mine.verified) || Number(mine.owner)), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(mine)) } : null;
+      const artist = mine ? { id: Number(mine.id), name: mine.name, username: mine.username || '', avatar: mediaUrl(env, url, mine.avatar_url), verified: badge(mine), owner: Boolean(Number(mine.owner)), team: Boolean(mine.team_member), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(mine)) } : null;
       return reply({ listener: { ...publicListener(listener), artistId: mine ? Number(mine.id) : 0, artist, uploadsPage } });
     }
     // Posts from the artists this listener follows (for Home).
@@ -1667,7 +1668,7 @@ async function appApi(request, env, url, ctx) {
           const monthly = await db.select('app_artist_listeners', 'select=listeners&artist_id=eq.' + aid + '&limit=1').then((r) => Number(r?.[0]?.listeners) || 0).catch(() => 0);
           const daily = counted.daily.map((d) => ({ day: String(d.day).slice(0, 10), listeners: Number(d.listeners) || 0 }));
           return reply({
-            artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: Boolean(Number(artist.verified)), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
+            artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: badge(artist), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
             stats: { followers: Number(counted.followers) || 0, monthly: Math.max(monthly, Number(counted.everyone) || 0), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: daily[daily.length - 1]?.listeners || 0 },
             daily,
           });
@@ -1686,7 +1687,7 @@ async function appApi(request, env, url, ctx) {
         const everyone = new Set();
         for (const p of plays) { perDay[p.day]?.add(p.device_hash); everyone.add(p.device_hash); }
         return reply({
-          artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: Boolean(Number(artist.verified)), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
+          artist: { id: aid, name: artist.name, username: artist.username || '', bio: artist.bio || '', avatar: mediaUrl(env, url, artist.avatar_url), cover: mediaUrl(env, url, artist.cover_url), verified: badge(artist), owner: Boolean(Number(artist.owner)), audioOk: Boolean(Number(artist.audio_ok)) },
           stats: { followers, monthly: Math.max(monthly, everyone.size), subscribers: Number(artist.subscribers) || 0, frequencies: tracks.length, today: perDay[days[27]].size },
           daily: days.map((d) => ({ day: d, listeners: perDay[d].size })),
         });
@@ -1900,7 +1901,7 @@ async function appApi(request, env, url, ctx) {
       const ids = [...new Set(rows.map((r) => Number(r.from_id)))];
       const people = ids.length ? (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')')) || [] : [];
       const by = new Map(people.map((p) => [Number(p.id), p]));
-      return reply({ gifts: rows.map((r) => { const p = by.get(Number(r.from_id)) || {}; return { id: Number(r.id), item_id: Number(r.item_id), note: r.note || '', created_at: r.created_at, from: { id: Number(r.from_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url), verified: Boolean(Number(p.verified)) } }; }) });
+      return reply({ gifts: rows.map((r) => { const p = by.get(Number(r.from_id)) || {}; return { id: Number(r.id), item_id: Number(r.item_id), note: r.note || '', created_at: r.created_at, from: { id: Number(r.from_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(env, url, p.avatar_url), verified: badge(p) } }; }) });
     }
 
     // Made for this account: mixes from what it plays most (each mix: an artist it loves, its most
@@ -2275,7 +2276,7 @@ export async function personSharePage(env, url, id) {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';
-  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#3d9df2;color:#fff;font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
+  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + (Number(person.verified) === 2 ? '#ff5fa8' : '#3d9df2') + ';color:#fff;font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
   const html = pageShell({
     title: person ? person.name + ' · LuKaMusic' : 'LuKaMusic',
     description: person ? `${person.name} على LuKaMusic${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
@@ -2752,7 +2753,8 @@ export async function handleAppAdmin(request, env, url, role) {
         patch.name = name;
       }
       if (data.avatar_url !== undefined) patch.avatar_url = String(data.avatar_url || '').slice(0, 500);
-      if (data.verified !== undefined) patch.verified = Number(data.verified) ? 1 : 0;
+      // Still on keeps the badge's own colour.
+      if (data.verified !== undefined) patch.verified = !Number(data.verified) ? 0 : Number(((await db.select('app_listeners', 'select=verified&id=eq.' + Number(listenerMatch[1]) + '&limit=1').catch(() => [])) || [])[0]?.verified) === 2 ? 2 : 1;
       // The @username, with no app rules from here (someone else holding it is asked about first).
       const handle = String(data.username || '').trim() ? await setHandle(db, 'listener', Number(listenerMatch[1]), data.username, Boolean(data.take)) : null;
       if (handle?.error) return json({ error: handle.error }, 400);

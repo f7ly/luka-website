@@ -487,7 +487,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
         ) : null}
         <Press onPress={() => (wave.partners?.length || wave.partnersAsked?.length ? setTogether(true) : openAuthor())} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 5, alignSelf: rtl ? 'flex-end' : 'flex-start' }}>
           <T weight="bold" size={16.5} style={{ color: '#fff', flexShrink: 1 }} numberOfLines={1}>{partnersName(wave, t)}</T>
-          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge size={14} owner={wave.author.owner} /> : null}
+          {wave.author.verified && !wave.partners?.length ? <VerifiedBadge tone={wave.author.verified} size={14} owner={wave.author.owner} /> : null}
           {/* Like TikTok: a Photo mark on photo posts, and when it was posted. */}
           {wave.kind === 'photo' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, height: 20, borderRadius: 5, backgroundColor: 'rgba(40,40,40,0.5)', marginStart: 3 }}>

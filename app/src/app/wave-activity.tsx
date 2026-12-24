@@ -108,7 +108,7 @@ export default function WaveActivity() {
             {x.others.length ? <Press onPress={() => openPerson(x.person)}><GroupFace faces={[x.others[0], x.person]} size={56} /></Press> : face(x.person)}
             <T size={15.5} numberOfLines={3} style={{ flex: 1, lineHeight: 21, ...side }}>
               <T weight="bold" size={15.5}>{x.others.length === 1 ? t('twoPeople', { a: apart(x.person.name), b: apart(x.others[0].name) }) : x.others.length > 1 ? t('andOthers', { a: apart(x.person.name), n: x.others.length }) : apart(x.person.name)}</T>
-              {x.person.verified && !x.others.length ? <T size={15.5}> <VerifiedBadge size={13} owner={x.person.owner} /></T> : null}
+              {x.person.verified && !x.others.length ? <T size={15.5}> <VerifiedBadge tone={x.person.verified} size={13} owner={x.person.owner} /></T> : null}
               {' ' + line(x) + (x.text ? ': ' + apart(x.text) : '') + ' '}<T muted size={14}>{apart(ago(x.at))}</T>
             </T>
             {x.kind === 'follow' ? <FollowButton person={{ username: '', ...x.person, following: x.following }} back pill />
