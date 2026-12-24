@@ -2,6 +2,7 @@
 import { profileLook } from './judge.js';
 import { studioArtistOf } from './app-extras.js';
 import { waveFace, wavesStart } from './faces.js';
+import { dropPictures } from './old-pictures.js';
 import { changeAfter, changed, noteChange, tooSoon } from './name-rules.js';
 
 const PERSON = /^(?=.{1,10}$)[A-Za-z0-9](?:[a-z0-9._]*[a-z0-9])?$/;
@@ -18,7 +19,7 @@ export async function waveNames({ url, db, me, reply, handleTaken }) {
   const taken = await handleTaken(db, v, me, page ? Number(page.id) : 0);
   return reply({ username: v, available: !taken, reason: taken ? 'taken' : '' });
 }
-export async function handleWaveIdentity({ request, env, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken }) {
+export async function handleWaveIdentity({ request, env, ctx, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken }) {
   const artist = await studioArtistOf(db, me);
   if (!artist || artist.team_member || Number(artist.listener_page)) return fail('This account is not linked to an artist page.', 403);
   const data = await body(request); const patch = {};
@@ -33,7 +34,7 @@ export async function handleWaveIdentity({ request, env, db, me, body, reply, fa
   if (data.avatar !== undefined) {
     const p = text(data.avatar, 200);
     if (!new RegExp('^waves/' + me + '/[a-z0-9]+(-cover)?\\.(jpg|jpeg|png|webp)$').test(p)) return fail('Send a photo.');
-    if ((await lookAt([p], '', { kind: 'profile', ref: me })).hits.length) return fail('This name or picture breaks the community rules.');
+    if ((await lookAt([p], '', { kind: 'profile', ref: me })).hits.length) { ctx.waitUntil(dropPictures(db, env, [p]).catch(() => {})); return fail('This name or picture breaks the community rules.'); }
     patch.wave_avatar = '/media/' + p;
   }
   if (!Object.keys(patch).length) return fail('Nothing to change.');
@@ -42,6 +43,7 @@ export async function handleWaveIdentity({ request, env, db, me, body, reply, fa
   const said = [patch.wave_name, patch.wave_username, patch.wave_bio].filter(Boolean).join(' · ');
   const no = said ? await profileLook(env, db, me, { words: said }) : ''; if (no) return fail(no);
   await db.update('app_artists', 'id=eq.' + Number(artist.id), { ...wavesStart(artist), ...patch }, { returning: false });
+  if (patch.wave_avatar) ctx.waitUntil(dropPictures(db, env, [artist.wave_avatar]).catch(() => {}));
   await noteChange(db, me, moved);
   const f = waveFace({ ...artist, ...patch });
   return reply({ waves: { name: f.name, username: f.username || '', avatar: mediaUrl(f.avatar_url || '') }, bio: f.bio || '' });

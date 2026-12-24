@@ -12,6 +12,7 @@ import { stitchesOf, stitchIn } from './stitch.js';
 import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 import { handleWaveIdentity, waveNames } from './wave-identity.js';
+import { dropPictures } from './old-pictures.js';
 import { likeName, mentionsOf } from './names.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
@@ -757,7 +758,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   }
 
   if (path === '/api/app/w/identity' && method === 'GET') return me ? waveNames({ url, db, me, reply, handleTaken }) : fail('Sign in first.', 401);
-  if (path === '/api/app/w/identity' && method === 'PATCH') return handleWaveIdentity({ request, env, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken });
+  if (path === '/api/app/w/identity' && method === 'PATCH') return handleWaveIdentity({ request, env, ctx, db, me, body, reply, fail, text, lookAt, mediaUrl, handleTaken });
   // A Waves profile, like TikTok's: picture, name, @username, Following / Followers / Likes, bio,
   // their waves, and (on your own) the waves you liked.
   // @username → that profile (from a mention in a caption or comment).
@@ -1959,6 +1960,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const data = await body(request);
       const pick = (v, list) => (list.includes(v) ? v : undefined);
       const row = { account_id: me, updated_at: new Date().toISOString() };
+      let old = []; // Files nothing needs once this is saved.
       if (data.private !== undefined) row.private = Boolean(data.private);
       if (data.suggest_me !== undefined) row.suggest_me = Boolean(data.suggest_me);
       if (Array.isArray(data.feed_words)) row.feed_words = [...new Set(data.feed_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
@@ -1981,7 +1983,12 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const film = data.background_video ? text(data.background_video, 200) : '';
         if ((data.background && !own(data.background, 'jpg|jpeg|png|webp')) || (film && (!data.background || !own(film, 'mp4|mov|m4v')))) return fail('Send a photo.');
         const looks = (Array.isArray(data.looks) ? data.looks : []).map((p) => text(p, 200)).filter((p) => own(p, 'jpg|jpeg')).slice(0, 4);
-        if (data.background && (await lookAt([data.background, ...looks], '', { kind: 'profile', ref: me })).hits.length) return fail('This name or picture breaks the community rules.');
+        if (data.background && (await lookAt([data.background, ...looks], '', { kind: 'profile', ref: me })).hits.length) {
+          ctx.waitUntil(dropPictures(db, env, [data.background, film, ...looks]).catch(() => {}));
+          return fail('This name or picture breaks the community rules.');
+        }
+        const was = ((await db.select('app_wave_settings', 'select=background_path,background_video&account_id=eq.' + me + '&limit=1').catch(() => [])) || [])[0];
+        old = [was?.background_path, was?.background_video, ...looks];
         row.background_path = data.background || null; row.background_video = film || null;
       }
       if (Array.isArray(data.links)) {
@@ -1992,6 +1999,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       }
       if (Array.isArray(data.filter_words)) row.filter_words = [...new Set(data.filter_words.map((w) => text(w, 30).toLowerCase()).filter(Boolean))].slice(0, 100);
       await db.upsert('app_wave_settings', [row], { onConflict: 'account_id', returning: false });
+      if (old.length) ctx.waitUntil(dropPictures(db, env, old).catch(() => {}));
       // Starting the feed over: the waves you marked "not interested" may come back too.
       if (data.feed_reset) await Promise.all(['app_wave_not_interested', 'app_taste', 'app_taste_near'].map((x) => db.remove(x, 'account_id=eq.' + me, { returning: false }).catch(() => {})));
       // Public again: everyone who was waiting is let in.
