@@ -20,7 +20,7 @@ type List = { id: number; name: string; owner: Owner; items: number[] };
 
 export default function PublicPlaylist() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, colors } = useSettings();
+  const { t, colors, rtl } = useSettings();
   const account = useAccount();
   const catalog = useCatalog();
   const player = usePlayer();
@@ -68,7 +68,7 @@ export default function PublicPlaylist() {
           {songs.map((track) => <TrackRow key={track.id} track={track} list={songs} onMenu={menu.open} />)}
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 8, left: 14 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
     </View>
   );
 }

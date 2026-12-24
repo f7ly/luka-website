@@ -21,3 +21,9 @@ test('edits: only the paces and voices there are', () => {
   assert.deepEqual(extraEdits({ pace: 1, motion: 'zoom' }, { num, me: 1 }), { motion: 'zoom', pace: 1 }); assert.deepEqual(extraEdits({ pace: 0.01 }, { num, me: 1 }), {});
   assert.equal(extraEdits({ voice: { path: 'waves/1/cabc.m4a', seconds: 3, effect: 'tiny' } }, { num, me: 1 }).voice.effect, 'tiny'); assert.equal(extraEdits({ voice: { path: 'waves/1/cabc.m4a', effect: 'x' } }, { num, me: 1 }).voice.effect, undefined);
 });
+test('places: only from waves you could open; an artist is told by their page name', async () => {
+  const s = setup(); try {
+    const a = await s.person(1); await s.person(2); await s.person(3); s.wave(5, 2, { visibility: 'everyone', location: 'Corniche' }); s.wave(6, 3, { visibility: 'everyone', location: 'My home' }); s.db.seed('app_wave_settings', [{ account_id: 3, private: true }]);
+    assert.deepEqual((await s.call('GET', '/api/app/w/places', { token: a })).data.places.map((p) => p.name), ['Corniche']);
+  } finally { s.done(); }
+});

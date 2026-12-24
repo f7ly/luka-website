@@ -61,7 +61,7 @@ export default function SoundPage() {
           {waves.length ? <WaveTiles waves={waves} list={`sound:${track.id}`} width={width} /> : <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{t('beFirstWave')}</T>}
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       {own && !originalOf(track.id)?.open ? null : <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
         <Press onPress={() => (account.token ? startWave(router.push, { sound: String(track.id) }) : router.push('/account'))} scaleTo={0.95}
           style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>

@@ -1,5 +1,6 @@
 // Log in like Spotify: email first, then the code from the email (or a password). A new account is made once
 // the code sent to its email comes back.
+import { tourNext } from '../components/Tour';
 import { CodeBoxes } from '../components/CodeBoxes';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export default function LogIn() {
   const sendCode = () => run(async () => { if (creating && ticket) { const n = await account.signUp(name.trim(), login, password, handle.trim()); setTicket(n.ticket); setSentTo(n.sentTo); setDigits(n.digits); setCode(''); return; } const sent = await account.sendCode(login); setSentTo(sent.sentTo); setDigits(sent.digits); setCode(''); setStep('code'); });
   // Refused: the boxes empty, ready for it to be typed again.
   const [wrong, setWrong] = useState(0);
-  const checkCode = (value = code) => run(async () => { try { await account.verifyCode(login, value, ticket || undefined); } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
+  const checkCode = (value = code) => run(async () => { try { if (creating) await tourNext(); await account.verifyCode(login, value, ticket || undefined); } catch (problem) { setCode(''); setWrong((n) => n + 1); throw problem; } });
   const withPassword = () => run(async () => {
     if (creating && handleState === 'taken') throw new Error(t('usernameTaken'));
     if (creating && handleState === 'invalid') throw new Error(t('usernameRules'));

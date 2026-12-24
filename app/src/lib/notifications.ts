@@ -168,3 +168,12 @@ export function onAlertOpened(handler: (itemId: number) => void, onTicket?: (tic
   });
   return () => subscription.remove();
 }
+
+/** A song you asked to be reminded of, said by the phone itself at that time. False when alerts aren't allowed. */
+export async function remindSong(id: number, title: string, body: string, when: Date) {
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
+  if (status !== 'granted') return false;
+  await Notifications.scheduleNotificationAsync({ identifier: 'song-' + id, content: { title, body, sound: 'default', data: { link: '/track/' + id } }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when } as any });
+  return true;
+}

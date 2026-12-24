@@ -3,6 +3,7 @@
 // WhatsApp, Telegram, more), then actions: download, repost, save, not interested, report, playback
 // speed and Clear display; on your own wave edit, privacy, pin to your profile and delete.
 // Drag it down to close.
+import { shareToSnapchat } from '../../modules/luka-snap';
 import { StampedPhotos } from './StampedPhotos';
 import { SendRow } from './SendRow';
 import * as Clipboard from 'expo-clipboard';
@@ -76,6 +77,11 @@ export function WaveMore({ wave: given, onClose, onRemoved }: { wave: Wave | nul
     ['link', t('copyLink'), () => { Clipboard.setStringAsync(link).catch(() => {}); counted(); toast(t('copied')); setTimeout(close, 700); }, '#fe2c55'],
     ['logo-whatsapp', 'WhatsApp', () => { close(); Linking.openURL(`whatsapp://send?text=${text}`).then(counted).catch(() => {}); }, '#25d366'],
     ['paper-plane', 'Telegram', () => { close(); Linking.openURL(`tg://msg?text=${text}`).then(counted).catch(() => {}); }, '#2aa3df'],
+    ['logo-snapchat', 'Snapchat', async () => {
+      close(); counted(); let ok = false;
+      try { const FS = require('expo-file-system/legacy'); const got = wave.poster ? await FS.downloadAsync(wave.poster, FS.cacheDirectory + 'snap-' + wave.id + '.jpg') : null; ok = got ? await shareToSnapchat(got.uri, link) : false; } catch { /* its link then */ }
+      if (!ok) Linking.openURL('https://www.snapchat.com/share?link=' + encodeURIComponent(link)).catch(() => {});
+    }, '#f5d800'],
     ['chatbubble', 'SMS', () => { close(); Linking.openURL(`sms:&body=${text}`).then(counted).catch(() => {}); }, '#34c759'],
     ...(account.listener && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['add-circle-outline', t('addToStory'), () => { close(); setTimeout(() => router.push({ pathname: '/story-create', params: { wave: String(wave.id), cover: wave.poster || '', by: wave.author?.username || wave.author?.name || '' } }), 250); }] as [any, string, () => void]] : []),
     ...(account.listener && wave.kind !== 'photo' && !wave.state && (!wave.visibility || wave.visibility === 'everyone') && (wave.mine || wave.allowReuse !== false) ? [['cut', t('stitchWord'), () => { stashWave(wave); close(); setTimeout(() => router.push({ pathname: '/wave-stitch' as any, params: { id: String(wave.id) } }), 240); }, '#7a3cff'] as [any, string, () => void, string]] : []),

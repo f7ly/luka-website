@@ -1,5 +1,6 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
@@ -291,6 +292,9 @@ async function leanCatalog(env, db, ctx) {
     catalogReady = { version, at: Date.now(), mark, listeners, text: JSON.stringify({ ...data, mark }) };
     const put = shelf()?.put(shelfKey(version), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400', 'x-mark': mark, 'x-listeners': JSON.stringify(listeners) } }));
     if (put) ctx?.waitUntil?.(put.catch(() => {}));
+    // Kept by its mark too, for the phones that will still have it when the next one comes.
+    const byMark = shelf()?.put(shelfKey('mark:' + mark), new Response(catalogReady.text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=1209600' } }));
+    if (byMark) ctx?.waitUntil?.(byMark.catch(() => {}));
     return catalogReady;
   })();
   catalogComing = { version, job };
@@ -298,6 +302,17 @@ async function leanCatalog(env, db, ctx) {
   // A minute old and nothing changed: that one at once, the fresh one behind it for the next to ask.
   if (ready) { const quiet = done.catch(() => {}); ctx?.waitUntil?.(quiet); return ready; }
   return done;
+}
+
+// What changed between two copies, worked out once for all the phones with the older one.
+const changesReady = new Map();
+async function catalogSince(have, whole, mark) {
+  if (!/^[a-f0-9]{20}$/.test(have || '')) return null;
+  const key = have + mark; if (changesReady.has(key)) return changesReady.get(key);
+  const kept = await shelf()?.match(shelfKey('mark:' + have)).catch(() => null); if (!kept) return null;
+  let out = null; try { const c = catalogChanges(JSON.parse(await kept.text()), JSON.parse(whole)); out = c && JSON.stringify(c); } catch { /* the whole one goes */ }
+  if (changesReady.size > 20) changesReady.delete(changesReady.keys().next().value); changesReady.set(key, out);
+  return out;
 }
 
 export async function handleAppApi(request, env, url, ctx) {
@@ -1042,7 +1057,8 @@ async function appApi(request, env, url, ctx) {
       // Newer apps: without the long descriptions, and only "same" when the phone's copy is still right.
       if (url.searchParams.get('lean')) {
         const { text: whole, mark, listeners } = await leanCatalog(env, db, ctx);
-        return new Response(url.searchParams.get('have') === mark ? JSON.stringify({ same: true, mark, listeners }) : whole, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
+        const have = url.searchParams.get('have'); const part = have !== mark && url.searchParams.get('part') ? await catalogSince(have, whole, mark) : null;
+        return new Response(have === mark ? JSON.stringify({ same: true, mark, listeners }) : part || whole, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } });
       }
       // Only frequencies with their own audio file (the app plays nothing else), in pages of 1000:
       // the database hands back at most 1000 rows at a time, which used to cut artists off.
@@ -1672,6 +1688,7 @@ async function appApi(request, env, url, ctx) {
         }
         if (!Object.keys(patch).length) return fail('Nothing to change.');
         await db.update('app_artists', 'id=eq.' + aid, { ...wavesStart(artist), ...patch }, { returning: false });
+        if (patch.audio_ok !== undefined) await db.insert('app_artist_permits', { artist_id: aid, ok: Boolean(patch.audio_ok), by_artist: true, who: String(artist.name || '').slice(0, 80) }, { returning: false }).catch(() => {});
         return reply({ ok: true });
       }
       if ((studioMatch[1] === 'avatar' || studioMatch[1] === 'cover') && method === 'POST') {
@@ -2469,7 +2486,7 @@ export async function handleAppAdmin(request, env, url, role) {
     const imported = await handleAudioImport({ path, method: request.method, request, db, json, body, manager, storage: () => createSupabaseStorage(env) });
     if (imported) return imported;
     // One artist's frequencies with the state of each file.
-    const audioArtist = path.match(/^\/api\/admin\/app\/audio\/artists\/(\d+)(?:\/(priority|verify|retry|files|settings))?$/);
+    const audioArtist = path.match(/^\/api\/admin\/app\/audio\/artists\/(\d+)(?:\/(priority|verify|retry|files|settings|permits))?$/);
     if (audioArtist) {
       const id = Number(audioArtist[1]);
       const action = audioArtist[2] || '';
@@ -2487,6 +2504,14 @@ export async function handleAppAdmin(request, env, url, role) {
         return json({ tracks: rows.filter((r) => r.youtube_id || r.media_url) });
       }
       if (!manager) return json({ error: 'Only the owner or an admin can do this.' }, 403);
+      // The record of their permission: who turned it on or off, when, and a note on how they agreed.
+      if (action === 'permits' && request.method === 'POST') {
+        const note = String((await body(request)).note || '').trim().slice(0, 300); if (!note) return json({ error: 'Write how they agreed.' }, 400);
+        const now = ((await db.select('app_artists', 'select=audio_ok&id=eq.' + id + '&limit=1')) || [])[0]; if (!now) return json({ error: 'Not found.' }, 404);
+        await db.insert('app_artist_permits', { artist_id: id, ok: Boolean(Number(now.audio_ok)), by_artist: false, who: 'LuKa Studio', note }, { returning: false });
+        return json({ ok: true });
+      }
+      if (action === 'permits' && request.method === 'GET') return json({ permits: (await db.select('app_artist_permits', 'select=id,ok,by_artist,who,note,at&artist_id=eq.' + id + '&order=at.desc&limit=50')) || [] });
       // Pull this artist first in the next run.
       if (action === 'priority' && request.method === 'POST') {
         const on = (await body(request)).on !== false;
@@ -2501,6 +2526,7 @@ export async function handleAppAdmin(request, env, url, role) {
         if (data.audio_ok !== undefined) patch.audio_ok = data.audio_ok ? 1 : 0;
         if (!Object.keys(patch).length) return json({ error: 'Nothing to change.' }, 400);
         await db.update('app_artists', 'id=eq.' + id, patch, { returning: false });
+        if (patch.audio_ok !== undefined) await db.insert('app_artist_permits', { artist_id: id, ok: Boolean(patch.audio_ok), by_artist: false, who: 'LuKa Studio', note: String(data.note || '').slice(0, 300) }, { returning: false }).catch(() => {});
         return json({ ok: true });
       }
       // Failed songs get three new tries.

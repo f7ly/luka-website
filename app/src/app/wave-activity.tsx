@@ -59,7 +59,7 @@ export default function WaveActivity() {
   const shown = grouped((items || []).filter((x) => filter === 'all' || x.kind === filter || (filter === 'comment' && x.kind === 'reply') || (filter === 'like' && x.kind === 'commentLike')));
   const line = (x: Row) => x.kind === 'commentLike' ? t('likedYourComment') : x.kind === 'repost' ? t('repostedYourWave') : x.kind === 'like' ? t(x.others.length ? 'likedYourWaveMany' : 'likedYourWave') : x.kind === 'comment' ? t('commentedOnWave') : x.kind === 'reply' ? t('repliedToYou') : x.kind === 'mention' ? t('mentionedYou') : t('startedFollowing');
   const openPerson = (p: Item['person']) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
-  const filters: [Filter, string][] = [['all', t('allActivity')], ['like', t('likesWord')], ['comment', t('commentsWord')], ['mention', t('mentionsWord')], ['follow', t('followers')], ['repost', t('repostsWord')]];
+  const filters: [Filter, string][] = [['all', t('allActivity')], ['like', t('likesWord')], ['comment', t('comments')], ['mention', t('mentionsWord')], ['follow', t('followers')], ['repost', t('repostsWord')]];
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
