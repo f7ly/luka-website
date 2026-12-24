@@ -14,7 +14,7 @@ import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 import { DragSheet } from './DragSheet';
 
-type Menu = { open: (track: Track, options?: { playlistId?: number }) => void };
+type Menu = { open: (track: Track, options?: { playlistId?: number; /** Straight to choosing a playlist. */ picking?: boolean }) => void };
 const MenuContext = createContext<Menu>({ open: () => {} });
 
 import { shareTrack } from './ShareSheet';
@@ -51,7 +51,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
 
   // The song stays while the sheet slides away; it is let go once the sheet is gone.
   const [visible, setVisible] = useState(false);
-  const open = useCallback((next: Track, options?: { playlistId?: number }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(false); setVisible(true); }, []);
+  const open = useCallback((next: Track, options?: { playlistId?: number; picking?: boolean }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(Boolean(options?.picking)); setVisible(true); }, []);
   const close = () => setVisible(false);
   const shown = track;
 

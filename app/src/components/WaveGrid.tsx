@@ -2,7 +2,7 @@
 // Tapping one opens the list from that wave.
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -32,21 +32,22 @@ function useRows(count: number, row: number, on: boolean) {
   const last = Math.min(count, Math.max(to, 0)); return { box, from: Math.min(from, Math.max(0, count - some)), to: last };
 }
 
-export function WaveTiles({ waves, list, width, columns = 3, open }: { waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
+export function WaveTiles({ waves, list, width, columns = 3, open, gap = 2, first, tag }: { gap?: number; /** A cell before them all. */ first?: React.ReactNode; /** A word on one of them; `onEdit` changes which. */ tag?: { id: number; label: string; onEdit?: () => void }; waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
   const { colors, t } = useSettings();
   const pinned = t('pinnedWord');
-  const gap = 2;
   const w = (width - gap * (columns - 1)) / columns;
-  const row = w * 1.33 + gap; const rows = Math.ceil(waves.length / columns); const long = waves.length > LONG;
+  const row = w * 1.33 + gap; const cells: (Wave | null)[] = first ? [null, ...waves] : waves; const rows = Math.ceil(cells.length / columns); const long = waves.length > LONG;
   const { box, from, to } = useRows(rows, row, long);
   return (
     <View ref={box} collapsable={false} style={{ flexDirection: 'row', flexWrap: 'wrap', gap, ...(long ? { alignContent: 'flex-start', height: rows * row - gap, paddingTop: from * row } : {}) }}>
-      {(long ? waves.slice(from * columns, to * columns) : waves).map((x) => (
+      {(long ? cells.slice(from * columns, to * columns) : cells).map((x) => (!x ? <Fragment key="first">{first}</Fragment> :
         <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
           {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
           {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 6, top: 6 }}><Icon name="images" size={15} color="#fff" /></View> : null}
           {/* Pinned to the top of the profile, like TikTok. */}
-          {x.pinned ? (
+          {tag?.id === x.id ? <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' }}><T weight="bold" size={11} style={{ color: '#fff' }}>{tag.label}</T></View> : null}
+          {tag?.id === x.id && tag.onEdit ? <Press onPress={tag.onEdit} hitSlop={8} accessibilityLabel={t('edit')} style={{ position: 'absolute', right: 6, bottom: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}><Icon name="pencil" size={13} color="#fff" /></Press> : null}
+          {x.pinned && !tag ? (
             <View style={{ position: 'absolute', left: 6, top: 6, paddingHorizontal: 6, height: 20, borderRadius: 4, backgroundColor: '#fe2c55', justifyContent: 'center' }}>
               <T weight="bold" size={11} style={{ color: '#fff' }}>{pinned}</T>
             </View>

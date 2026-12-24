@@ -195,6 +195,7 @@ if (back?.waves) {
         <Stack.Screen name="wave-layout" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="wave-gallery" dangerouslySingular options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="wave-edit" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="featured-wave" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="wave-tag" options={{ animation: 'slide_from_right' }} />
