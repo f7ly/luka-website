@@ -539,8 +539,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (tab !== 'foryou') {
       if (!me) return reply({ waves: [], signIn: true });
       const f = await myFollows();
-      // Friends: you follow each other, whichever of your pages it's by, or you're on their Close friends list. All of theirs that you may see.
-      const friends = tab === 'friends' ? nums(await db.rpc('app_friend_ids', { p_me: me }).catch(() => []), 'id') : [];
+      // Friends (yours are among them, except Only me): you follow each other, whichever of your pages it's by, or you're on their Close friends list. All of theirs that you may see.
+      const friends = tab === 'friends' ? [...nums(await db.rpc('app_friend_ids', { p_me: me }).catch(() => []), 'id'), me] : [];
       const pids = tab === 'friends' ? friends : [...f.people]; const aids = tab === 'friends' ? [] : [...f.artists];
       if (!pids.length && !aids.length) return reply({ waves: [] });
       const shared = await sharedWaves(db, pids, 150);
@@ -551,7 +551,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         const rows = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&or=(' + or + ')' + (before ? '&created_at=lt.' + encodeURIComponent(before) : '') + '&order=created_at.desc&limit=' + PAGE * 2).catch(() => [])) || [];
         more = rows.length === PAGE * 2;
         if (rows.length) before = rows[rows.length - 1].created_at;
-        got.push(...(await visible(rows)));
+        got.push(...(await visible(rows)).filter((w) => tab !== 'friends' || w.visibility !== 'me'));
       }
       const page = got.slice(0, PAGE);
       return reply({ waves: await withNudge(db, await dress(page), me), city });

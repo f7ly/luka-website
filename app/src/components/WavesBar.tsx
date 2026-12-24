@@ -78,10 +78,8 @@ export function WavesBar({ inset }: { inset: number }) {
           {item('home', home ? 'home' : 'home-outline', t('home'), home, () => feed('foryou'))}
           {item('friends', friends ? 'people' : 'people-outline', t('friends'), friends, () => feed('friends'), 0, faces)}
           <View style={{ width: step, height: TALL, alignItems: 'center', justifyContent: 'center' }}>
-            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 40, height: 26 }}>
-              <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 22, borderRadius: 8.5, backgroundColor: dark ? '#c9ced6' : '#5b6069' }} />
-              <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 22, borderRadius: 8.5, backgroundColor: dark ? '#7d828b' : '#9aa0a8' }} />
-              <View style={{ position: 'absolute', left: 3.5, right: 3.5, top: 0, bottom: 0, borderRadius: 7.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={21} color={dark ? '#000' : '#fff'} /></View>
+            <Press haptic onPress={() => (me ? startWave(router.push) : signIn())} hitSlop={12} scaleTo={0.9} accessibilityLabel={t('postWave')} style={{ width: 27, height: 30, borderRadius: 9.5, backgroundColor: dark ? '#fff' : '#111', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="add" size={21} color={dark ? '#000' : '#fff'} />
             </Press>
           </View>
           {item('inbox', place === 'inbox' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline', t('inboxWord'), place === 'inbox', () => (me ? goWaves('inbox') : signIn()), talks ? 0 : waiting)}

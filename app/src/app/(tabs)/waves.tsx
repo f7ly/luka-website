@@ -8,7 +8,7 @@ import { fitFor } from '../../components/WaveLook';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
@@ -25,7 +25,7 @@ import { useFresh } from '../../lib/fresh';
 import { onLive } from '../../lib/live';
 import { goWaves, onWavesTap, setWavesTab, useWavesPlace, setFriendFaces } from '../../lib/wavesNav';
 import { loadStories, useStories, wakeStories } from '../../lib/stories';
-import { StoryTray } from '../../components/StoryTray';
+import { FriendStories } from '../../components/FriendStories';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
 import { wavesBarTop } from '../../components/WavesBar';
@@ -59,15 +59,9 @@ export default function WavesTab() {
   const [made, setMade] = useState({ inbox: false, profile: false });
   useEffect(() => { if (place !== 'feed') setMade((m) => (m[place] ? m : { ...m, [place]: true })); }, [place]);
   useEffect(() => { if (!account.listener) { goWaves('feed'); setMade({ inbox: false, profile: false }); } }, [account.listener?.id]);
-  // Friends: their stories come down over the feed, and go back up as you watch.
   const stories = useStories();
   const others = stories.filter((g) => !g.mine);
-  const [tray, setTray] = useState(false);
   const insets = useSafeAreaInsets();
-  const down = useSharedValue(0);
-  // How far the feed moves down for them: past the title, the circles and their names.
-  const TRAY = insets.top + 6 + 34 + 104;
-  useEffect(() => { down.value = withSpring(tray ? 1 : 0, { damping: 20, stiffness: 190 }); }, [tray]); // eslint-disable-line react-hooks/exhaustive-deps
   const resting = useResting();
   const player = usePlayer();
   const { clear } = useViewing();
@@ -144,16 +138,17 @@ export default function WavesTab() {
   const slide = useSharedValue(0);
   const calm = useSharedValue(0);
   const [at, setAt] = useState(feedAt[tab] || 0);
-  const onIndex = useCallback((i: number) => { feedAt[tab] = i; setAt(i); if (i > 0) setTray(false); }, [tab]);
-  useEffect(() => { if (tab !== 'friends') { setTray(false); return; } if (!others.length) return; setTray(true); const id = setTimeout(() => setTray(false), 4500); return () => clearTimeout(id); }, [tab, others.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onIndex = useCallback((i: number) => { feedAt[tab] = i; setAt(i); }, [tab]);
   useEffect(() => { if (!focused || !account.listener) return; const id = setTimeout(() => setMade({ inbox: true, profile: true }), 2500); return () => clearTimeout(id); }, [focused, account.listener?.id]);
   const nowWave = lists[tab][at];
   // One of yours has just gone up: on screen at once, first on the tab you're on.
   const [fresh, setFresh] = useState(0);
   const putUp = useRef((_: Wave) => {});
   putUp.current = (w) => {
-    // One that isn't for everyone never goes on For You or the other open pages, not even for you: it's on your profile.
-    if (w.visibility && w.visibility !== 'everyone') { goWaves('profile'); return; }
+    // One that isn't for everyone never goes on For You or the other open pages, not even for you: Only me is on your profile, the rest among your friends'.
+    if (w.visibility === 'me') { goWaves('profile'); return; }
+    const only = w.visibility && w.visibility !== 'everyone';
+    if (only && tab !== 'friends') { goWaves('feed'); kept.friends = [w, ...kept.friends.filter((x) => x.id !== w.id)]; feedAt.friends = 0; setLists((l) => ({ ...l, friends: kept.friends })); setTab('friends'); setFresh((n) => n + 1); return; }
     goWaves('feed'); kept[tab] = [w, ...kept[tab].filter((x) => x.id !== w.id)]; feedAt[tab] = 0; setAt(0); setLists((l) => ({ ...l, [tab]: kept[tab] })); setFresh((n) => n + 1); };
   useEffect(() => onWaveUp((w) => putUp.current(w)), []);
   // The bar under the waves: Home (again: new waves) and Friends.
@@ -199,14 +194,13 @@ export default function WavesTab() {
   }, [focused, account.token, account.listener?.id]);
   const newest = [...new Map([...lists.friends.filter((w) => !w.mine).map((w) => w.author), ...others.map((g) => g.owner), ...known].filter((p) => p.name).map((p) => [Number(p.id), p] as const)).values()].slice(0, 3);
   useEffect(() => { setFriendFaces(newest); }); // tells the bar only when they change
-  const page = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }, { translateY: down.value * TRAY }] as any }));
-  const trayLook = useAnimatedStyle(() => ({ opacity: down.value, transform: [{ translateY: (down.value - 1) * TRAY }] }));
+  const page = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
 
   const top = insets.top + 6;
   const bottomInset = wavesBarTop(insets.bottom) + 6;
   const header = (which: Tab, label: string) => (
-    <Press key={which} onPress={() => { if (which === 'friends' && tab === 'friends' && others.length) setTray((x) => !x); else pick(which); }} hitSlop={8} accessibilityLabel={label} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, height: 30 }}>
+    <Press key={which} onPress={() => { pick(which); }} hitSlop={8} accessibilityLabel={label} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 7, height: 30 }}>
       <T weight="bold" size={20} numberOfLines={1} style={{ color: tab === which ? '#fff' : 'rgba(255,255,255,0.62)', textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 3 }}>{label}</T>
     </Press>
   );
@@ -241,11 +235,11 @@ export default function WavesTab() {
       ] : []} />
       {/* Clear display hides the top bar too. */}
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top, left: 0, right: 0, height: 40, display: clear ? 'none' : 'flex' }, bar]}>
-        {/* Back to the music, at the corner. */}
-        <Press onPress={() => router.navigate('/')} hitSlop={10} accessibilityLabel={t('backToMusic')} style={{ position: 'absolute', left: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+        {/* At the corner: back to the music; on Friends, your story and theirs. */}
+        {tab === 'friends' ? <FriendStories /> : <Press onPress={() => router.navigate('/')} hitSlop={10} accessibilityLabel={t('backToMusic')} style={{ position: 'absolute', left: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="musical-notes-outline" size={25} color="#fff" />
-        </Press>
-        {tab === 'friends' ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 54, right: 52, top: 0, height: 30, alignItems: 'center' }}>{header('friends', t('friends'))}</View> : <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 54, right: 52, top: 0, height: 40 }} contentContainerStyle={{ gap: 18, paddingHorizontal: 14 }}
+        </Press>}
+        {tab === 'friends' ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 30, alignItems: 'center' }}>{header('friends', t('friends'))}</View> : <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 54, right: 52, top: 0, height: 40 }} contentContainerStyle={{ gap: 18, paddingHorizontal: 14 }}
           onContentSizeChange={() => { if (rtl && tab === 'foryou') strip.current?.scrollToEnd({ animated: false }); }}>
           {ORDER.map((k) => header(k, k === 'foryou' ? t('forYou') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou')))}
         </ScrollView>}
@@ -253,8 +247,6 @@ export default function WavesTab() {
           <Icon name="search" size={25} color="#fff" />
         </Press>
       </Animated.View>
-      {/* The stories over Friends. */}
-      {tab === 'friends' && onFeed && !clear ? <Animated.View pointerEvents={tray ? 'box-none' : 'none'} style={[{ position: 'absolute', top: top + 34, left: 0, right: 0 }, trayLook]}><StoryTray dark /></Animated.View> : null}
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'inbox' ? 'flex' : 'none' }}><Inbox waves /></View> : null}
       {account.listener && made.profile ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: place === 'profile' ? 'flex' : 'none' }}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></View> : null}

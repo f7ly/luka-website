@@ -14,7 +14,7 @@ test('Only me, Close friends, followers and private accounts stay off the open p
     const ids = async (token, path) => { const r = await s.call('GET', '/api/app/w/' + path, { token }); assert.equal(r.status, 200, path); return (r.data.waves || r.data.top).map((w) => Number(w.id)).sort(); };
     for (const token of [maker, fan, other]) for (const path of ['feed', 'feed?tab=community', 'explore', 'tag/sea', 'search?q=sea', 'discover', 'sound/9']) assert.deepEqual(await ids(token, path), [1], path);
     // Where they do belong.
-    assert.deepEqual(await ids(fan, 'feed?tab=friends'), [1, 3, 4]); assert.deepEqual(await ids(fan, 'feed?tab=following'), [1, 3, 4, 5]); assert.deepEqual(await ids(other, 'feed?tab=friends'), []);
+    assert.deepEqual(await ids(fan, 'feed?tab=friends'), [1, 3, 4]); assert.deepEqual(await ids(fan, 'feed?tab=following'), [1, 3, 4, 5]); assert.deepEqual(await ids(other, 'feed?tab=friends'), []); assert.deepEqual(await ids(maker, 'feed?tab=friends'), [1, 3, 4]);
     // Made private, it's off the open pages from then on.
     await s.call('PATCH', '/api/app/w/settings', { token: maker, body: { private: true } }); assert.deepEqual(await ids(other, 'explore'), []);
   } finally { s.done(); }
