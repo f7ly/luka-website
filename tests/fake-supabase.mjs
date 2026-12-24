@@ -163,7 +163,7 @@ export function createFake() {
         const keys = conflict ? conflict.split(',') : (UNIQUE[name] || null);
         const out = [];
         for (const r of list) {
-          if (name === 'app_waves' && r.post_key && rows.some((x) => x.post_key === r.post_key && x.account_id === r.account_id)) return json({ message: 'duplicate key value violates unique constraint', code: '23505' }, 409);
+          if (['app_waves', 'app_stories'].includes(name) && r.post_key && rows.some((x) => x.post_key === r.post_key && x.account_id === r.account_id)) return json({ message: 'duplicate key value violates unique constraint', code: '23505' }, 409);
           const existing = keys ? rows.find((x) => keys.every((k) => same(x[k], r[k] ?? null))) : null;
           if (existing) {
             if (prefer.includes('ignore-duplicates')) continue;

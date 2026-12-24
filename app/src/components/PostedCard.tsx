@@ -12,7 +12,8 @@ import { API_BASE, api } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { loadInbox, useInbox } from '../lib/social';
 import { reportShare, type Wave } from '../lib/waves';
-import { dismissUpload, retryUpload, useUpload } from '../lib/waveUpload';
+import { ask } from '../lib/ask';
+import { dismissUpload, retryUpload, uploadToCancel, useUpload } from '../lib/waveUpload';
 import { whenLabel } from './WhenPicker';
 import { Avatar, Icon, Press, T } from './ui';
 import { RowScroll, toast } from './WaveSheets';
@@ -50,8 +51,13 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
   if (!job || job.state === 'checking') return null;
   if (job.state === 'done' && job.wave && !job.scheduled) return <Banner key={job.id} wave={job.wave} top={bannerTop} />;
   const said = job.state === 'failed' ? [t('wavePostFailed'), t('tryAgain')] : job.state === 'blocked' ? [t('waveBlocked'), t('tapToView')] : job.scheduled ? [t('scheduledFor', { when: whenLabel(job.scheduled, lang) }), t('tapToView')] : null;
+  const stop = () => {
+    const cancel = uploadToCancel(); if (!cancel) return;
+    ask(t('cancelUploadQ'), t('cancelUploadHint'), t('cancelUpload'), t('keepUploading')).then((yes) => { if (yes) cancel(); });
+  };
   const open = () => {
-    if (job.state === 'failed') retryUpload();
+    if (job.state === 'up') stop();
+    else if (job.state === 'failed') retryUpload();
     else if (job.state === 'blocked' && job.wave) { dismissUpload(); router.push({ pathname: '/wave', params: { id: String(job.wave.id) } }); }
     else if (job.scheduled) { dismissUpload(); router.push('/wave-scheduled'); }
   };
@@ -68,6 +74,7 @@ export function PostedCard({ top, bannerTop }: { top: number; bannerTop: number 
         {said ? <View style={{ gap: 2 }}><T weight="bold" size={13} style={{ color: '#fff' }}>{said[0]}</T><T size={12} style={{ color: 'rgba(255,255,255,0.75)' }}>{said[1]}</T></View> : null}
         {said ? <Press onPress={dismissUpload} hitSlop={10}><Icon name="close" size={16} color="#fff" /></Press> : null}
       </Press>
+      {said ? null : <Press onPress={stop} hitSlop={10} accessibilityLabel={t('cancelUpload')} style={{ position: 'absolute', top: -7, right: -7, width: 22, height: 22, borderRadius: 11, backgroundColor: '#1c1c1e', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={13} color="#fff" /></Press>}
       </Fly>
     </View>
   );
