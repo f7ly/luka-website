@@ -1955,9 +1955,11 @@ export default {
   // Run ticket cleanup on the configured Cron Trigger, not on every request.
   async scheduled(controller, env, ctx) {
     // Every 5 minutes: scheduled waves whose time has come go live. Nothing else runs that often.
-    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(chatClock(createSupabase(env), env, ctx).catch(() => {})); ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
+    if (controller.cron === '*/5 * * * *') {
+      // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
+      const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
+      ctx.waitUntil(chatClock(createSupabase(env), env, ctx).catch(() => {})); ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));
-    if (controller.cron !== '0 3 * * *') ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch(() => {}));
     // Every hour: song files left half way are given up, and one still waiting is started again.
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(tidySongFiles(env, createSupabase(env), kickWorkflow, createSupabaseStorage).catch(() => {}));
     // Every hour: two more songs get their print for Content ID (few at a time: storage traffic is limited).
