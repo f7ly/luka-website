@@ -168,7 +168,7 @@ export default function WaveSettings() {
           {radios('messages', t('whoCanMessage'), messageWho)}
           {group(tr('Message preferences', 'تفضيلات الرسائل'), <>{toggleRow(tr('Activity status', 'حالة النشاط'), tr('People you write to can see when you’re active, and you can see them. Only when both of you have it on.', 'اللي تراسلهم يشوفون متى تكون نشط وأنت تشوفهم، بس إذا الاثنين مفعّلينها.'), s.show_active !== false, (v) => save({ show_active: v }))}{toggleRow(tr('Read status', 'حالة القراءة'), tr('People can see when you have read their messages, and you can see theirs. Only when both of you have it on.', 'الناس يعرفون إنك قريت رسايلهم وأنت تعرف إنهم قروا رسايلك، بس إذا الاثنين مفعّلينه.'), s.read_status !== false, (v) => save({ read_status: v }))}</>)}
           {group(tr('Safety tools', 'أدوات الأمان'), toggleRow(tr('Safe mode', 'الوضع الآمن'), tr('Links from people you don\'t follow stay covered until you tap them.', 'الروابط من ناس ما تتابعهم تبقى مخفية لين تضغط عليها.'), s.safe_mode !== false, (v) => save({ safe_mode: v })))}
-          {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off-outline' as any, t('restrictedAccounts'), () => open('restricted'))}</>)}
+          {group('', <>{row('chatbubbles', t('messages'), () => router.push('/messages'))}{row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off', t('restrictedAccounts'), () => open('restricted'))}</>)}
         </>;
         case 'comments': return <>
           {radios('comments', tr('Allow comments from', 'مين يقدر يعلّق'), commentWho)}
@@ -388,7 +388,7 @@ export default function WaveSettings() {
           {row('stats-chart', t('wavesInsights'), () => router.push('/wave-insights'))}
           {row('time', tr('Activity center', 'مركز النشاط'), () => open('activity'))}
           {row('pulse', t('activity'), () => router.push('/wave-activity'))}
-          {row('notifications', tr('Notifications', 'الإشعارات'), () => router.push({ pathname: '/settings', params: { part: 'notifications' } }))}
+          {row('notifications', tr('Notifications', 'الإشعارات'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } }))}
           {row('calendar', t('scheduledWaves'), () => router.push('/wave-scheduled'))}
           {row('bookmark', t('savedWaves'), () => router.push({ pathname: '/wave', params: { list: 'saved' } }))}
         </>)}
@@ -403,7 +403,7 @@ export default function WaveSettings() {
           {row('people-circle', t('suggestMe'), () => open('suggest'), s.suggest_me !== false ? t('on') : t('off'))}
           {row('star', tr('Close friends', 'الأصدقاء المقربين'), () => open('close'))}
           {row('aperture', t('storySettings'), () => open('story'))}
-          {row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off-outline' as any, t('restrictedAccounts'), () => open('restricted'))}
+          {row('ban', t('blockedAccounts'), () => open('blocked'))}{row('eye-off', t('restrictedAccounts'), () => open('restricted'))}
         </>)}
         {group(t('interactions'), <>
           {row('chatbubble-ellipses', t('commentsTitle'), () => open('comments'), label('comments', commentWho))}
@@ -418,10 +418,8 @@ export default function WaveSettings() {
         </>)}
         {group(t('preferences'), <>
           {row('options', t('contentPrefs'), () => open('content'))}
-          {row('cloud-download-outline', t('offlineWaves'), () => router.push('/wave-offline' as any))}
-          {row('language', t('language'), () => open('language'), lang === 'ar' ? 'العربية' : 'English')}
+          {row('cloud-download', t('offlineWaves'), () => router.push('/wave-offline' as any))}
           {row('hourglass', t('screenTime'), () => router.push('/wave-time' as any))}
-          {row('moon', tr('Display', 'العرض'), () => open('display'), settings.appearance === 'dark' ? t('darkMode') : settings.appearance === 'light' ? t('lightMode') : t('system'))}
         </>)}
         {group(tr('Support & About', 'الدعم ومعلومات'), <>
           {row('help-buoy', tr('Help Center', 'مركز المساعدة'), () => router.push('/support'))}

@@ -159,6 +159,8 @@ export const tabIsFresh = (tab: FeedTab, token: string | null) => freshTabs.has(
 const feedWatchers = new Set<(tab: FeedTab) => void>();
 /** Told when a tab's list changes behind the screen. */
 export const onFeedKept = (f: (tab: FeedTab) => void) => { feedWatchers.add(f); return () => { feedWatchers.delete(f); }; };
+/** Yours that aren't for everyone (Only me, Close friends, followers) have no place on the pages anyone sees. */
+const mayShow = (tab: FeedTab, list: Wave[]) => list.filter((w) => { const v = withChanges(w).visibility; return !v || v === 'everyone' || (v !== 'me' && (tab === 'following' || tab === 'friends')); });
 /** The three tabs as they were left, straight from the phone (nothing is fetched). */
 let filledFor: string | null | undefined;
 export function fillFeeds(token: string | null) {
@@ -166,12 +168,13 @@ export function fillFeeds(token: string | null) {
   // Another account: its own lists, not the last one's.
   if (filledFor !== undefined) for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) { feedKept[tab] = []; feedAt[tab] = 0; }
   filledFor = token; lastToken = token;
-  for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) if (!feedKept[tab].length) { const old = keptList(token, tab); if (old.length) { feedKept[tab] = old; remember(old); } }
+  for (const tab of ['foryou', 'following', 'friends', 'community', 'city'] as FeedTab[]) if (!feedKept[tab].length) { const old = mayShow(tab, keptList(token, tab)); if (old.length) { feedKept[tab] = old; remember(old); } }
 }
 /** Puts the server's list in a tab. While you're watching, the wave on screen stays where it is and the
  *  new ones come after it (no jump); otherwise the new list simply takes over. */
 export function takeFeed(tab: FeedTab, waves: Wave[], token: string | null, quiet: boolean) {
-  const had = feedKept[tab];
+  const had = mayShow(tab, feedKept[tab]); waves = mayShow(tab, waves);
+  if (had.length !== feedKept[tab].length) feedAt[tab] = Math.min(feedAt[tab] || 0, Math.max(0, had.length - 1));
   if (quiet && had.length) {
     const upTo = had.slice(0, (feedAt[tab] || 0) + 1);
     const latest = new Map(waves.map((w) => [w.id, w]));

@@ -9,6 +9,7 @@ import { Modal, Pressable, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../lib/account';
+import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import type { IconName } from './icons';
 import { TabIcon } from './Moving';
@@ -32,7 +33,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
   const { colors, rtl, t, flags } = useSettings();
   const account = useAccount();
   const artistMode = account.asArtist && Boolean(account.listener?.artist);
-  const unread = useUnread();
+  const unread = useUnread(); const fit = useFit();
   const onWaves = state.routes[state.index]?.name === 'waves';
   // Over the Waves videos the tabs are white on black, like TikTok.
   const on1 = onWaves ? '#fff' : colors.text;
@@ -53,6 +54,8 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
     setSheet(true);
   };
 
+  // Beside the side menu (tablet or computer, in the browser) only the playing song stays down here.
+  if (fit.rail && !onWaves) return <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 10 }}><MiniPlayer /></View>;
   // Waves has its own bar (the way back to the music is at its top corner).
   if (onWaves) return <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><WavesBar inset={insets.bottom} /></View>;
   return (

@@ -69,47 +69,49 @@ export function StoryTray({ dark, notes }: { /** Over black, whatever the theme.
   const me = account.asArtist && account.listener.artist ? { name: inWaves(account.listener.artist).name, avatar: inWaves(account.listener.artist).avatar } : { name: account.listener.name, avatar: account.listener.avatar };
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
-  const SIZE = 68;
+  // In the Inbox its middle is over the middle of the pictures in the list under it.
+  const SIZE = notes ? 88 : 68; const FACE = 78; const EACH = notes ? 98 : 74;
   const wrote = useNotes(); const [reading, setReading] = useState<NoteOf | null>(null);
   const noteBy = new Map(notes ? wrote.notes.map((n) => [n.person.id, n] as const) : []);
   const noteOnly = notes ? wrote.notes.filter((n) => !others.some((g) => g.owner.id === n.person.id)) : [];
   // The bubble has its own room above the picture; a tap on it is the note, a tap on the picture the story.
-  const over = (note: Note | null, go: () => void, hint?: string) => (notes ? <View style={{ height: 34, width: 86, zIndex: 2, marginBottom: -4, justifyContent: 'flex-end', alignItems: 'center' }}>{note || hint ? <Press onPress={go} hitSlop={4} scaleTo={0.94} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={hint} width={86} lines={2} /></Press> : null}</View> : null);
+  const over = (note: Note | null, go: () => void, hint?: string) => (notes ? <View style={{ height: 34, width: EACH, zIndex: 2, marginBottom: -18, justifyContent: 'flex-end', alignItems: 'center' }}>{note || hint ? <Press onPress={go} hitSlop={4} scaleTo={0.94} accessibilityLabel={note ? note.body || t('noteWord') : t('noteAdd')}><Bubble note={note} hint={hint} width={92} lines={2} /></Press> : null}</View> : null);
   const { width } = useWindowDimensions();
+  const plus = (
+    <Press onPress={posting === 'failed' ? retryStories : add} hitSlop={6} accessibilityLabel={posting === 'failed' ? t('tapToRetry') : t('addStory')}
+      style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: posting === 'failed' ? '#ff3040' : colors.accent, borderWidth: 2.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={posting === 'failed' ? 'refresh' : 'add'} size={14} color={posting === 'failed' ? '#fff' : colors.accentText} />
+    </Press>
+  );
   // Holding someone's: their profile, or their stories muted (they go to the end, faded).
   const [held, setHeld] = useState<StoryGroup | null>(null);
   const mute = (g: StoryGroup) => { api(`/api/app/w/stories/mute/${g.key}`, { method: g.muted ? 'DELETE' : 'POST', token: account.token }).then(() => loadStories(account.token)).catch(() => {}); };
   return (
     <>
-    <RowScroll style={{ flexGrow: 0, marginTop: 10 }}
-      contentContainerStyle={{ ...(notes ? { paddingTop: 18 } : {}), minWidth: width, paddingHorizontal: 12, gap: 12, flexDirection: rtl ? 'row-reverse' : 'row' }}>
-      <View style={{ width: notes ? 86 : 74, alignItems: 'center', gap: 5 }}>
+    <RowScroll style={{ flexGrow: 0, marginTop: notes ? 0 : 10 }}
+      contentContainerStyle={{ minWidth: width, paddingHorizontal: notes ? 4 : 12, gap: notes ? 0 : 12, ...(notes ? { paddingTop: 14 } : {}), flexDirection: rtl ? 'row-reverse' : 'row' }}>
+      <View style={{ width: EACH, alignItems: 'center', gap: 5 }}>
         {over(wrote.mine, () => router.push('/wave-note' as any), t('noteHint'))}
         <Press onPress={posting === 'failed' ? retryStories : mine ? () => open(mine) : add} onLongPress={add} scaleTo={0.94} accessibilityLabel={t('yourStory')}>
-          <StoryRing uri={me.avatar || undefined} name={me.name} size={SIZE} fresh={Boolean(mine)} spinning={posting === 'up'}>
-            <Press onPress={posting === 'failed' ? retryStories : add} hitSlop={6} accessibilityLabel={posting === 'failed' ? t('tapToRetry') : t('addStory')}
-              style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: posting === 'failed' ? '#ff3040' : colors.accent, borderWidth: 2.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={posting === 'failed' ? 'refresh' : 'add'} size={14} color={posting === 'failed' ? '#fff' : colors.accentText} />
-            </Press>
-          </StoryRing>
+          {notes && !mine && posting !== 'up' ? <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}><View><Avatar name={me.name} uri={me.avatar || undefined} size={FACE} />{plus}</View></View> : <StoryRing uri={me.avatar || undefined} name={me.name} size={SIZE} fresh={Boolean(mine)} spinning={posting === 'up'}>{plus}</StoryRing>}
         </Press>
-        <T size={12} numberOfLines={1} muted={!mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
+        <T size={notes ? 13 : 12} weight={notes ? 'medium' : 'regular'} numberOfLines={1} muted={!notes && !mine} style={{ textAlign: 'center', ...(dark ? { color: '#fff' } : {}) }}>{posting === 'failed' ? t('tapToRetry') : t('yourStory')}</T>
       </View>
       {others.map((g) => (
         <View key={g.key} style={{ alignItems: 'center', gap: 5 }}>
         {over(noteBy.get(g.owner.id) || null, () => setReading(noteBy.get(g.owner.id) || null))}
-        <Press onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
+        <Press onPress={() => open(g)} onLongPress={() => setHeld(g)} scaleTo={0.94} style={{ width: EACH, alignItems: 'center', gap: 5, opacity: g.muted ? 0.45 : 1 }} accessibilityLabel={g.owner.name}>
           <StoryRing uri={g.owner.avatar || undefined} name={g.owner.name} size={SIZE} fresh={!g.allSeen} close={g.closeFriends} />
-          <T size={12} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: 74, ...(dark ? { color: '#fff' } : {}) }}>{g.owner.name}</T>
+          <T size={notes ? 13 : 12} weight={notes ? 'medium' : 'regular'} numberOfLines={1} muted={g.allSeen} style={{ textAlign: 'center', width: EACH - 8, ...(dark ? { color: '#fff' } : {}) }}>{g.owner.name}</T>
         </Press>
         </View>
       ))}
       {noteOnly.map((n) => (
         <View key={'n' + n.person.id} style={{ alignItems: 'center', gap: 5 }}>
           {over(n, () => setReading(n))}
-          <Press onPress={() => setReading(n)} scaleTo={0.94} style={{ width: 74, alignItems: 'center', gap: 5 }} accessibilityLabel={n.person.name}>
-            <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}><Avatar name={n.person.name} uri={n.person.avatar || undefined} size={SIZE - 8} /></View>
-            <T size={12} numberOfLines={1} muted style={{ textAlign: 'center', width: 74 }}>{n.person.name}</T>
+          <Press onPress={() => setReading(n)} scaleTo={0.94} style={{ width: EACH, alignItems: 'center', gap: 5 }} accessibilityLabel={n.person.name}>
+            <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}><Avatar name={n.person.name} uri={n.person.avatar || undefined} size={FACE} /></View>
+            <T size={notes ? 13 : 12} weight={notes ? 'medium' : 'regular'} numberOfLines={1} style={{ textAlign: 'center', width: EACH - 8 }}>{n.person.name}</T>
           </Press>
         </View>
       ))}

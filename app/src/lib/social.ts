@@ -108,9 +108,12 @@ export const inboxNow = () => {
   return inbox;
 };
 export const setInbox = (next: Thread[]) => { inbox = next.map((x) => (x.person?.gone ? { ...x, person: orGone(x.person) } : x)); inboxWatchers.forEach((f) => f()); };
+// Whether the list couldn't be read at all (nothing kept on the phone either).
+let inboxLost = false;
+export const useInboxLost = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, () => inboxLost, () => inboxLost);
 export function loadInbox() {
   if (!token) return Promise.resolve();
-  return api<{ threads: Thread[] }>('/api/app/s/inbox', { token }).then((r) => setInbox(r.threads)).catch(() => {});
+  return api<{ threads: Thread[] }>('/api/app/s/inbox', { token }).then((r) => { inboxLost = false; setInbox(r.threads); }).catch(() => { if (!inboxNow()) { inboxLost = true; inboxWatchers.forEach((l) => l()); } });
 }
 export const useInbox = () => useSyncExternalStore((l) => { inboxWatchers.add(l); return () => { inboxWatchers.delete(l); }; }, inboxNow, inboxNow);
 export const chatNow = (id: number) => {

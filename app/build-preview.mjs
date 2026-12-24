@@ -13,6 +13,10 @@ for (const [folder, base] of [['web', '']]) {
   const out = new URL(`../public/${folder}/`, import.meta.url).pathname;
   rmSync(out, { recursive: true, force: true });
   execSync(`npx expo export --platform web --output-dir ${out}`, { stdio: 'inherit', env: { ...process.env, LUKA_BASE_URL: base } });
+  // The page keeps to the screen it's on: never wider, never zoomed out, under the notch and bars, no bounce or grey taps.
+  const page = join(out, 'index.html');
+  writeFileSync(page, readFileSync(page, 'utf8').replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover" />')
+    .replace('</head>', '<style>html{direction:ltr;-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{background:#000;overflow:hidden;overscroll-behavior:none;width:100%;max-width:100vw}#root{width:100%;max-width:100vw;min-width:0;overflow:hidden}@supports(height:100dvh){html,body,#root{height:100dvh}}video{width:100%;height:100%}[aria-modal="true"]{left:var(--at,0)!important;right:auto!important;width:var(--col,100%)!important}body{-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}</style></head>'));
   const from = join(out, 'assets/node_modules');
   if (existsSync(from)) renameSync(from, join(out, 'assets/m'));
   for (const file of walk(out).filter((path) => /\.(js|html|json|css)$/.test(path))) {

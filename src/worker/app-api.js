@@ -2332,7 +2332,7 @@ export async function appWebPage(env, url, page) {
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
   const links = `<h1>LuKaMusic</h1><p>${esc(description)}</p>${artists.length ? '<h2>الفنانين</h2><ul>' + artists.map((a) => `<li><a href="/a/${a.id}">${esc(a.name)}</a></li>`).join('') + '</ul>' : ''}`;
   const html = (await page.text())
-    .replace('<html lang="en">', '<html lang="ar" dir="rtl">')
+    .replace('<html lang="en">', '<html lang="ar" dir="ltr">') // the app turns itself for Arabic: turned here as well, it came out mirrored and twice as wide
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>${head}`)
     .replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${links}</noscript>`);
   return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });

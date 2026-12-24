@@ -101,7 +101,7 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     await say(id, 'joined'); tell([...inside, me], { t: 'group', id });
     return reply({ id });
   }
-  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react|hide|invite)(?:\/(\d+))?)?$/);
+  const x = path.match(/^\/api\/app\/s\/groups\/(\d+)(?:\/(people|leave|mute|typing|message|report|react|hide|invite|read)(?:\/(\d+))?)?$/);
   if (!x) return null;
   const id = Number(x[1]); const what = x[2] || ''; const target = Number(x[3]) || 0;
   const [group, members] = await Promise.all([
@@ -211,6 +211,8 @@ export async function handleGroups({ path, method, request, env, ctx, db, me, vi
     tell(rest, { t: 'group', id });
     return reply({ ok: true });
   }
+  // From the list, without opening it: read.
+  if (what === 'read' && method === 'POST') { await db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { read_at: now() }, { returning: false }); tell([me], { t: 'read', group: id }); return reply({ ok: true }); }
   if (what === 'mute' && (method === 'POST' || method === 'DELETE')) {
     await db.update('app_group_members', 'group_id=eq.' + id + '&account_id=eq.' + me, { muted: method === 'POST' }, { returning: false });
     return reply({ ok: true });
