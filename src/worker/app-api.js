@@ -1,5 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
+import { sameOrWhole } from './same.js';
+import { ringCatalog } from './live-notes.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
@@ -255,19 +257,21 @@ async function askToFollow(db, ctx, me, owner, artistId) {
 // The whole catalog: artists and every published song with its own audio.
 async function readCatalog(db, lean) {
   const trackQuery = 'select=id,artist_id,kind,title,' + 'description,media_url,artwork_url,artwork_ratio,youtube_id,from_release,released_at,sort_order,created_at,color,canvas_url,mood,early_until,private,publish_at,explicit,genre&published=eq.1&media_url=neq.&order=sort_order.asc,released_at.desc.nullslast,created_at.desc,id.desc';
-  const [banned, everyArtist, settings, listenerRows, ...pages] = await Promise.all([
+  // In one trip, in order, with only the videos' descriptions; page by page when that isn't there.
+  const byPages = async () => (await Promise.all([0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)))).flatMap((page) => page || []);
+  const [banned, everyArtist, settings, listenerRows, songs] = await Promise.all([
     sure(() => bannedOnes(db)),
     db.select('app_artists', 'select=id,name,username,bio,avatar_url,cover_url,channel_url,verified,owner,sort_order,subscribers,listener_page,account_id&published=eq.1&order=sort_order.asc,created_at.asc'),
     db.select('settings', 'select=key,value&key=in.(app_config)'),
     db.select('app_artist_listeners', 'select=artist_id,listeners').catch(() => []),
-    ...[0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000].map((offset) => db.select('app_tracks', trackQuery + '&limit=1000&offset=' + offset)),
+    ...(lean ? [db.rpc('app_catalog_songs').then((r) => (Array.isArray(r) ? r : byPages())).catch(byPages)] : [byPages()]),
   ]);
   // Songs still early for followers stay out of the public list until then (followers see them on the artist page).
   const nowIso = new Date().toISOString();
   // A banned account's page and songs aren't there at all, and are back as they were once it isn't.
   const gone = new Set((everyArtist || []).filter((a) => banned.has(Number(a.account_id))).map((a) => Number(a.id)));
   const artistRows = (everyArtist || []).filter((a) => !gone.has(Number(a.id)));
-  const tracks = pages.flatMap((page) => page || []).filter((t) => !gone.has(Number(t.artist_id)) && (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
+  const tracks = songs.filter((t) => !gone.has(Number(t.artist_id)) && (!t.early_until || t.early_until < nowIso) && !Number(t.private) && (!t.publish_at || t.publish_at < nowIso));
   // Monthly listeners in the app (phones that played the artist in the last 28 days).
   const heard = new Map((listenerRows || []).map((r) => [Number(r.artist_id), Number(r.listeners)]));
   // Listeners' upload pages show as the listener (their current name, picture and @username).
@@ -331,7 +335,7 @@ async function catalogSince(have, whole, mark) {
 
 export async function handleAppApi(request, env, url, ctx) {
   const asker = request.method !== 'GET' && env?.LIVE ? new Request(url.toString(), { headers: request.headers }) : null;
-  const answer = await appApi(request, env, url, ctx);
+  const answer = await sameOrWhole(request, url.pathname, await appApi(request, env, url, ctx));
   if (asker && answer) { const db = createSupabase(env); ringChange({ env, ctx, db, method: request.method, path: url.pathname, status: answer.status, account: async () => Number((await listenerFrom(asker, db).catch(() => null))?.id) || 0 }); }
   return answer;
 }
@@ -1174,17 +1178,16 @@ async function appApi(request, env, url, ctx) {
     const theirs = method === 'GET' && request.headers.get('authorization') ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
     const asks = theirs ? await listenerFrom(request, db).catch(() => null) : null;
     const at = method === 'GET' ? path.match(/^\/api\/app\/people\/(\d+)(?:\/(?:followers|following))?$/) : null;
-    if (at && (await blockersOf(db, Number(asks?.id) || 0, [Number(at[1])])).size) return fail('Not found.', 404);
+    const shutOut = at ? blockersOf(db, Number(asks?.id) || 0, [Number(at[1])]) : null; shutOut?.catch(() => {});
+    if (at && !/^\/api\/app\/people\/\d+$/.test(path) && (await shutOut).size) return fail('Not found.', 404);
     const personMatch = path.match(/^\/api\/app\/people\/(\d+)$/);
     if (personMatch && method === 'GET') {
       const id = Number(personMatch[1]);
       // Everything in one go so the profile opens fast.
-      const [person, viewer] = await Promise.all([
+      const viewer = asks;
+      const [person, blocked, playlists, real, mine, uploads, locked, labels] = await Promise.all([
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=eq.' + id + '&limit=1').then((r) => r?.[0]),
-        asks,
-      ]);
-      if (!person) return fail('Not found.', 404);
-      const [playlists, real, mine, uploads, locked, labels] = await Promise.all([
+        shutOut,
         db.select('app_playlists', 'select=id,name,created_at&listener_id=eq.' + id + '&on_profile=eq.1&order=created_at.desc&limit=50').then((r) => r || []),
         // The same count the lists show: each once, nobody who's gone, never themselves.
         db.rpc('app_follow_counts', { p_account: id, p_artist: 0 }).then((x) => (Array.isArray(x) ? x[0] : x) || null).catch(() => null),
@@ -1194,6 +1197,7 @@ async function appApi(request, env, url, ctx) {
         lockedOnes(db, Number(viewer?.id) || 0, [id]),
         labelsOf(db, id),
       ]);
+      if (blocked.size || !person) return fail('Not found.', 404);
       // Private, and you don't follow them: the name, the picture and the numbers.
       const lists = locked.size ? [] : playlists; const uploadsPage = locked.size ? null : uploads;
       const ids = lists.map((l) => l.id);
@@ -2419,6 +2423,7 @@ export async function bumpCatalog(env) {
   const value = String(Date.now());
   await createSupabase(env).upsert('settings', [{ key: 'catalog_version', value }], { onConflict: 'key', returning: false }).catch(() => {});
   await caches.default.put(VERSION_KEY, new Response(value, { headers: { 'cache-control': 'max-age=1' } })).catch(() => {});
+  await ringCatalog(createSupabase(env), env, value).catch(() => {});
 }
 async function catalogVersion(env) {
   const hit = await caches.default.match(VERSION_KEY).catch(() => null);

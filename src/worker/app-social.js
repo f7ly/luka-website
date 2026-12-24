@@ -285,24 +285,24 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const mark = new Map((marks || []).map((x) => [Number(x.other_id), x]));
     const pinnedAt = (o) => mark.get(o)?.pinned_at || '';
     const order = [...last.entries()].sort((a, b) => pinnedAt(b[0]).localeCompare(pinnedAt(a[0])));
-    const [who, runs, here] = await Promise.all([people([...last.keys()]), streaksOf(db, me), presenceOf(db, me, [...last.keys()].slice(0, 100)).catch(() => ({ active: new Map(), seen: () => false }))]);
-    for (const id of await blockersOf(db, me, [...last.keys()])) { who.set(id, nobody(id, runs.get(id)?.username || who.get(id)?.username)); runs.delete(id); here.active.delete(id); }
+    const [who, runs, here, gone] = await Promise.all([people([...last.keys()]), streaksOf(db, me), presenceOf(db, me, [...last.keys()].slice(0, 100)).catch(() => ({ active: new Map(), seen: () => false })), blockersOf(db, me, [...last.keys()])]);
+    for (const id of gone) { who.set(id, nobody(id, runs.get(id)?.username || who.get(id)?.username)); runs.delete(id); here.active.delete(id); }
     // Someone's 'active' shows once they've written to you.
     const wrote = new Set((inbox || []).map((m) => Number(m.from_id)));
     return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
   }
   if (path === '/api/app/s/unread' && method === 'GET') {
     // The number on the Inbox is what can be found in it: nothing from a chat that's muted, archived, blocked or gone.
-    const [rows, marks, archived] = await Promise.all([
+    const [groups, gone, rows, marks, archived] = await Promise.all([groupUnread(db, me), blockersOf(db, me).catch(() => new Set()),
       db.select('app_messages', 'select=from_id,created_at&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').then((r) => r || []).catch(() => []),
       db.select('app_message_marks', 'select=other_id&listener_id=eq.' + me + '&muted=eq.true').catch(() => []),
       db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
     ]);
-    const from = [...new Set(rows.map((m) => Number(m.from_id)))]; const off = from.length ? await blockersOf(db, me, from).catch(() => new Set()) : new Set();
+    const off = gone;
     for (const m of marks || []) off.add(Number(m.other_id));
     const away = new Map((archived || []).map((a) => [Number(a.other_id), Date.parse(a.archived_at)]));
     const here = rows.filter((m) => !off.has(Number(m.from_id)) && !(Date.parse(m.created_at) <= (away.get(Number(m.from_id)) || 0)));
-    return reply({ unread: here.length + (await groupUnread(db, me)) });
+    return reply({ unread: here.length + groups });
   }
   // Downloads belong to the account (like Spotify): the same list on every phone it signs into.
   if (path === '/api/app/s/downloads') {
@@ -373,17 +373,19 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
       presenceOf(db, me, [other]).catch(() => ({ active: new Map() })),
     ]);
     if (blocks.some((b) => Number(b.blocker_id) === other)) { who.set(other, nobody(other, runs.get(other)?.username || who.get(other)?.username)); runs.delete(other); here.active.delete(other); }
-    const mineOff = await hiddenOf(db, 'chat', me, every.map((m) => Number(m.id))).catch(() => new Set());
+    // Everything about these messages, asked together.
+    const about = every.filter((m) => !m.gone_at); const nos = about.map((m) => Number(m.id));
+    const [mineOff, votes, stars, timer, reacts, limited] = await Promise.all([hiddenOf(db, 'chat', me, every.map((m) => Number(m.id))).catch(() => new Set()),
+      votesOn(db, 'chat', about, me), starsOf(db, 'chat', me, nos), timerOf(db, 'chat', me, other), reactionsOf(db, nos, me), Promise.all([isRestricted(db, me, other), isRestricted(db, other, me)])]);
     const all = every.filter((m) => !mineOff.has(Number(m.id)));
     // Opened: it's not 'marked as unread' any more.
     if (marked?.unread) ctx.waitUntil(db.update('app_message_marks', 'listener_id=eq.' + me + '&other_id=eq.' + other, { unread: false }, { returning: false }).catch(() => {}));
     const rows = all.filter((m) => !m.gone_at && stillHere(m));
-    const [votes, stars, timer] = await Promise.all([votesOn(db, 'chat', rows, me), starsOf(db, 'chat', me, rows.map((m) => Number(m.id))), timerOf(db, 'chat', me, other)]);
-    const [reacts, older] = await Promise.all([reactionsOf(db, rows.map((m) => Number(m.id)), me), (async () => {
+    const older = await (async () => {
       // Answered messages further back than this page.
       const have = new Set(all.map((m) => Number(m.id))); const miss = [...new Set(rows.map((m) => Number(m.reply_to)).filter((x) => x && !have.has(x)))];
       return miss.length ? ((await db.select('app_messages', 'select=id,from_id,to_id,body,track_id,media,gone_at&id=in.(' + miss.join(',') + ')').catch(() => [])) || []) : [];
-    })()]);
+    })();
     const byId = new Map([...older, ...all].map((m) => [Number(m.id), m]));
     const origin = new URL(request.url).origin;
     const answered = (m) => { const o = m.reply_to ? byId.get(Number(m.reply_to)) : null; return m.reply_to ? { id: Number(m.reply_to), mine: o ? Number(o.from_id) === me : false, gone: !o || Boolean(o.gone_at), body: o && !o.gone_at ? String(o.body || '').slice(0, 140) : '', trackId: Number(o?.track_id) || null, media: o && !o.gone_at ? o.media?.kind || '' : '' } : null; };
@@ -393,7 +395,6 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     const readStatus = mark.read_status !== false && theirs.read_status !== false;
     const nowRead = rows.some((m) => Number(m.from_id) === other && !m.read_at);
     // Someone you limited isn't told you read it; someone who limited you doesn't show it either.
-    const limited = (await Promise.all([isRestricted(db, me, other), isRestricted(db, other, me)]));
     if (nowRead) {
       await db.update('app_messages', 'to_id=eq.' + me + '&from_id=eq.' + other + '&read_at=is.null', { read_at: new Date().toISOString() }, { returning: false }).catch(() => {});
       // Their open chat shows "Seen" at once (when both have read status on).

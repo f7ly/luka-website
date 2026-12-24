@@ -22,6 +22,13 @@ export async function ringUpdate(db, env, tell = tellLive) {
   await Promise.all(people.map((p) => tell(env, null, p.id, { t: 'update' })));
 }
 
+/** The songs changed: the phones that have the app open now are told at once (the rest look when they open it). */
+export async function ringCatalog(db, env, v) {
+  if (!env?.LIVE) return;
+  const here = (await db.select('app_presence', 'select=account_id&seen_at=gt.' + encodeURIComponent(new Date(Date.now() - 6 * 60e3).toISOString()) + '&order=seen_at.desc&limit=300').catch(() => [])) || [];
+  await Promise.all(here.map((p) => env.LIVE.get(env.LIVE.idFromName('a' + Number(p.account_id))).fetch('https://live/push', { method: 'POST', body: JSON.stringify({ t: 'catalog', v: String(v), at: Date.now() }) }).catch(() => {})));
+}
+
 /** The database, but every new alert also rings the person's Live room (their phones check at once). */
 export function ringingAlerts(db, env, ctx) {
   if (!env?.LIVE) return db;

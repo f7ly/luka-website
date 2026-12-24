@@ -12,10 +12,12 @@ export const pausedOnes = async (db, me = 0) => { const s = nums(await sure(() =
 /** The people who blocked this account (of `ids`, or all), and the paused ones. */
 export async function blockersOf(db, me, ids = null) {
   if (ids && !ids.length) return new Set();
-  const off = await pausedOnes(db, me); const want = ids ? new Set(ids.map(Number)) : null;
+  const want = ids ? new Set(ids.map(Number)) : null;
+  const [off, rows] = await Promise.all([pausedOnes(db, me),
+    me ? sure(() => db.select('app_message_blocks', 'select=blocker_id&blocked_id=eq.' + Number(me) + (ids ? '&blocker_id=in.(' + ids.join(',') + ')' : '') + '&limit=5000')) : []]);
   if (want) for (const x of off) if (!want.has(x)) off.delete(x);
   if (!me) return off;
-  const by = nums(await sure(() => db.select('app_message_blocks', 'select=blocker_id&blocked_id=eq.' + Number(me) + (ids ? '&blocker_id=in.(' + ids.join(',') + ')' : '') + '&limit=5000')), 'blocker_id');
+  const by = nums(rows, 'blocker_id');
   return new Set([...by, ...off]);
 }
 /** Of these accounts, the private ones that haven't let `me` in (following them, or the artist page they run). They

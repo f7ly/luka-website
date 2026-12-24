@@ -417,11 +417,11 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // neither can comment on, mention or follow the other.
   let blocksCache = null;
   const blockedWith = () => (blocksCache ||= (async () => {
-    const off = await pausedOnes(db, me);
-    if (!me) return off;
-    const rows = (await sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')'))) || [];
+    const [off, rows] = await Promise.all([pausedOnes(db, me), me ? sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')')).then((r) => r || []) : []]);
     return new Set([...off, ...rows.map((r) => (Number(r.blocker_id) === me ? Number(r.blocked_id) : Number(r.blocker_id)))]);
   })());
+  // Almost every page needs who you follow and who's blocked: asked along with its first question, not after it.
+  if (me && method === 'GET') { myFollows(); blockedWith().catch(() => {}); }
   // A wave you're allowed to see (live, its privacy lets you, no block between you): the row, or null.
   // Reported already by the same person: it counts once. True when it's a new one.
   const reported = (table, row) => db.insert(table, row, { returning: false }).then(() => true, (problem) => { if (problem?.code === '23505') return false; throw problem; });
@@ -447,10 +447,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const visible = async (rows) => {
     const list = (rows || []).filter(Boolean);
     if (!list.length) return list;
-    const friendsOf = list.some((w) => w.visibility === 'friends') && me
-      ? new Set(((await db.select('app_close_friends', 'select=owner_id&friend_id=eq.' + me).catch(() => [])) || []).map((r) => Number(r.owner_id)))
-      : new Set();
-    const [conf, f, blocked] = await Promise.all([settingsOf(list.map((w) => w.account_id)), myFollows(), blockedWith()]);
+    const [conf, f, blocked, friendsOf] = await Promise.all([settingsOf(list.map((w) => w.account_id)), myFollows(), blockedWith(),
+      list.some((w) => w.visibility === 'friends') && me ? db.select('app_close_friends', 'select=owner_id&friend_id=eq.' + me).then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set()]);
     return list.filter((w) => {
       if (blocked.has(Number(w.account_id))) return false;
       if (w.visibility === 'friends' && !(me && Number(w.account_id) === me) && !friendsOf.has(Number(w.account_id))) return false;
@@ -775,14 +773,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const profX = path.match(/^\/api\/app\/w\/profile\/(person|artist)\/(\d+)$/);
   if (profX && method === 'GET') {
     const id = Number(profX[2]);
-    let author; let accountId = 0; let artistId = 0;
+    let author; let accountId = 0; let artistId = 0; let rights = null;
     if (profX[1] === 'artist') {
       const a = waveFace((await Promise.all([db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id,listener_page' + WAVE_FACE + '&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]))[0]);
       if (!a) return fail('Not found.', 404);
       artistId = id; accountId = Number(a.account_id) || 0;
+      if (accountId !== me) { rights = powersFor(db, me, accountId); rights.catch(() => {}); }
       author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), bio: a.bio || '', labels: await labelsOf(db, accountId, !Number(a.listener_page)) };
     } else {
       // An account that runs an artist page has one profile: the artist's.
+      if (id !== me) { rights = powersFor(db, me, id); rights.catch(() => {}); }
       const [page, p, labels] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').then((r) => r?.[0]).catch(() => null),
         db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), labelsOf(db, id), blockedWith()]);
       if (page) { url.pathname = '/api/app/w/profile/artist/' + Number(page.id); return handleWaves(new Request(url.toString(), request), env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken }); }
@@ -791,7 +791,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), bio: p.bio || '', labels };
     }
     const mine = Boolean(me && accountId === me);
-    const powers = mine ? null : await powersFor(db, me, accountId);
+    const powers = mine ? null : await rights;
     // Banned: found only by who may lift it, with the name and picture and nothing else.
     if (powers?.ban === 'unban') return reply({ author: { ...author, bio: '', following: false }, mine: false, powers, banned: true, stats: { following: 0, followers: 0, likes: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [] });
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
@@ -927,8 +927,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (commentsX && method === 'GET') {
     const id = Number(commentsX[1]);
     // Only for a wave you can see; comments by people blocked either way stay out.
-    if (!(await canSee(id))) return fail('This wave is gone.', 404);
-    const blocked = await blockedWith();
+    const seen = await canSee(id);
+    if (!seen) return fail('This wave is gone.', 404);
+    const blocked = await blockedWith(); const wave = seen; const owner = Number(wave.account_id) || 0;
     const some = (q) => db.select('app_wave_comments', 'select=id,account_id,body,parent_id,likes,dislikes,created_at,pinned_at,media_kind,media_path,media_w,media_h,media_seconds&wave_id=eq.' + id + q).then((r) => r || []);
     // All of them together when they're few; else a page at a time, each comment with every reply under it.
     // ?before: older than that one. ?with: the one a notification is about, and what's around it.
@@ -949,13 +950,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       for (let at = 0; at < 5000; at += 1000) { const r = await some('&parent_id=in.(' + nums(tops, 'id').join(',') + ')&order=id.desc&limit=1000&offset=' + at); under.push(...r); if (r.length < 1000) break; }
       return [...tops, ...under].sort((a, b) => Number(b.id) - Number(a.id));
     };
-    const [all, wave] = await Promise.all([
-      read(),
-      db.select('app_waves', 'select=account_id,artist_id&id=eq.' + id + '&limit=1').then((r) => (r || [])[0]).catch(() => null),
-    ]);
-    const owner = Number(wave?.account_id) || 0;
     // Someone the wave's maker limited: seen by the two of them only.
-    const limited = owner && all.length ? await restrictedBy(db, owner) : new Set();
+    const [all, limited, confs] = await Promise.all([read(), owner ? restrictedBy(db, owner) : new Set(), settingsOf([owner])]);
     const rows = all.filter((c) => { const by = Number(c.account_id); return !blocked.has(by) && (!limited.has(by) || by === me || owner === me); });
     const ids = nums(rows, 'id');
     const [ppl, mineLikes, ownerLikes, mineDislikes, maker, reports] = await Promise.all([
@@ -977,7 +973,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const creatorLiked = new Set(nums(ownerLikes, 'comment_id'));
     const one = (c) => { return { id: Number(c.id), body: c.body, at: c.created_at, media: mediaOf(c), pinned: Boolean(c.pinned_at), mine: Number(c.account_id) === me, creator: Number(c.account_id) === owner, likes: Number(c.likes) || 0, liked: liked.has(Number(c.id)), creatorLiked: creatorLiked.has(Number(c.id)), disliked: disliked.has(Number(c.id)), parentId: c.parent_id ? Number(c.parent_id) : null, person: face(c.account_id) || { id: Number(c.account_id), name: '', username: '', avatar: '', verified: false } }; };
     // The wave maker's filtered words: those comments show only to the person who wrote them.
-    const ownerConf = (await settingsOf([owner]))(owner);
+    const ownerConf = confs(owner);
     const words = (ownerConf.filter_words || []).map((x) => String(x).toLowerCase()).filter(Boolean);
     const spam = (b) => ownerConf.filter_spam !== false && (/(https?:\/\/|www\.|\.com\b|t\.me\/)/i.test(b) || /(.)\1{9,}/.test(b));
     const okRows = rows.filter((c) => Number(c.account_id) === me || !(words.some((x) => String(c.body || '').toLowerCase().includes(x)) || spam(String(c.body || '')) || iReported.has(Number(c.id)) || ((reportCount[c.id]?.size || 0) >= 3 && !kept.has(Number(c.account_id)))));
@@ -1303,16 +1299,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const storyGroups = async (rows) => {
     const [blocked, f] = await Promise.all([blockedWith(), myFollows()]);
     const owners = [...new Set(rows.map((s) => Number(s.account_id)).filter((x) => x !== me))];
-    const [conf, friendsOf, hiddenFrom, mutes] = await Promise.all([
+    // Sent to you in Messages: you may watch it even if it isn't for everyone.
+    const sentIds = rows.filter((s) => Number(s.account_id) !== me).map((s) => Number(s.id));
+    const [sentToMe, conf, friendsOf, hiddenFrom, mutes] = await Promise.all([
+      sentIds.length ? db.select('app_story_recipients', 'select=story_id&account_id=eq.' + me + '&story_id=in.(' + sentIds.join(',') + ')').then((r) => new Set(nums(r, 'story_id'))).catch(() => new Set()) : new Set(),
       settingsOf(rows.map((s) => s.account_id)),
       rows.some((s) => s.audience === 'friends' && Number(s.account_id) !== me) && owners.length
         ? db.select('app_close_friends', 'select=owner_id&friend_id=eq.' + me + '&owner_id=in.(' + owners.join(',') + ')').then((r) => new Set(nums(r, 'owner_id'))).catch(() => new Set()) : new Set(),
       owners.length ? sure(() => db.select('app_story_hidden', 'select=owner_id&viewer_id=eq.' + me + '&owner_id=in.(' + owners.join(',') + ')')).then((r) => new Set(nums(r, 'owner_id'))) : new Set(),
       db.select('app_story_mutes', 'select=owner_key&account_id=eq.' + me).then((r) => new Set((r || []).map((x) => x.owner_key))).catch(() => new Set()),
     ]);
-    // Sent to you in Messages: you may watch it even if it isn't for everyone.
-    const sentIds = rows.filter((s) => Number(s.account_id) !== me).map((s) => Number(s.id));
-    const sentToMe = sentIds.length ? new Set(nums(await db.select('app_story_recipients', 'select=story_id&account_id=eq.' + me + '&story_id=in.(' + sentIds.join(',') + ')').catch(() => []), 'story_id')) : new Set();
     const allowedRows = rows.filter((s) => {
       const owner = Number(s.account_id);
       if (owner === me) return true;
@@ -1979,50 +1975,54 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // Activity, like TikTok's inbox: likes and comments on your waves, replies, mentions, new followers.
   if (path === '/api/app/w/activity' && method === 'GET') {
     const since = new Date(Date.now() - 45 * 864e5).toISOString();
-    const mine = (await db.select('app_waves', 'select=id,poster_path,video_path,kind&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=300').catch(() => [])) || [];
+    // What doesn't wait for something else is asked together.
+    const list = (rows) => rows.then((r) => r || []).catch(() => []);
+    const reads = [
+      list(db.select('app_follow_requests', 'select=requester_id&owner_id=eq.' + me + '&order=created_at.desc&limit=200')),
+      list(db.select('app_people_follows', 'select=follower_id,created_at&followee_id=eq.' + me + '&order=created_at.desc&limit=100')),
+      list(db.select('app_wave_reposts', 'select=wave_id,created_at&account_id=eq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100')),
+      // Replies to a repost of yours, or to what you said under one.
+      list(db.select('app_repost_replies', 'select=id,account_id,wave_id,body,created_at&or=(to_id.eq.' + me + ',owner_id.eq.' + me + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100')),
+      settingsOf([me]), myFollows(), blockedWith(),
+    ];
+    const [mine, myComments, runs, asked, follows, reposted, reReplies, conf, f, blockedSet] = await Promise.all([
+      list(db.select('app_waves', 'select=id,poster_path,video_path,kind&account_id=eq.' + me + '&status=neq.removed&order=created_at.desc&limit=300')),
+      list(db.select('app_wave_comments', 'select=id,wave_id,body&account_id=eq.' + me + '&order=created_at.desc&limit=300')),
+      list(db.select('app_artists', 'select=id,username,wave_username&account_id=eq.' + me + '&listener_page=eq.0')),
+      ...reads,
+    ]);
     const ids = nums(mine, 'id');
     const W = new Map(mine.map((w) => [Number(w.id), w]));
-    const myComments = (await db.select('app_wave_comments', 'select=id,wave_id,body&account_id=eq.' + me + '&order=created_at.desc&limit=300').catch(() => [])) || [];
-    const runs = (await db.select('app_artists', 'select=id,username,wave_username&account_id=eq.' + me + '&listener_page=eq.0').catch(() => [])) || [];
     const pages = runs.map((r) => Number(r.id));
     // Every name you go by: yours, and your page's.
     const unames = [...new Set([viewer.username, ...runs.flatMap((r) => [r.username, r.wave_username])].map((n) => String(n || '').toLowerCase()).filter(Boolean))];
-    const [commentLikes, reposts, fans, asked] = await Promise.all([
+    const mineById = new Map(myComments.map((c) => [Number(c.id), c]));
+    const [commentLikes, reposts, fans, likes, comments, allReplies, named, saves] = await Promise.all([
       myComments.length ? db.select('app_wave_comment_likes', 'select=account_id,comment_id,created_at&comment_id=in.(' + nums(myComments, 'id').join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
       ids.length ? db.select('app_wave_reposts', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
       pages.length ? db.select('app_follows', 'select=listener_id,created_at&artist_id=in.(' + pages.join(',') + ')&listener_id=neq.' + me + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
-      db.select('app_follow_requests', 'select=requester_id&owner_id=eq.' + me + '&order=created_at.desc&limit=200').then((r) => r || []).catch(() => []),
-    ]);
-    const mineById = new Map(myComments.map((c) => [Number(c.id), c]));
-    const [likes, comments, allReplies, follows, named] = await Promise.all([
       ids.length ? db.select('app_wave_likes', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=150').then((r) => r || []).catch(() => []) : [],
       ids.length ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,parent_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=150').then((r) => r || []).catch(() => []) : [],
       myComments.length ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,parent_id,created_at&parent_id=in.(' + nums(myComments, 'id').join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
-      db.select('app_people_follows', 'select=follower_id,created_at&followee_id=eq.' + me + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []),
       unames.length ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,created_at&or=(' + unames.map((n) => 'body.ilike.' + encodeURIComponent('*@') + likeName(n) + '*').join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=60').then((r) => r || []).catch(() => []) : [],
+      ids.length ? db.select('app_wave_saves', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
     ]);
     // Your exact name (@sam isn't @samuel), and only what's said on waves you may see.
     const called = named.filter((c) => mentionsOf(c.body).some((n) => unames.includes(n)));
     const elsewhere = [...new Set([...called, ...allReplies].map((c) => Number(c.wave_id)))].filter((x) => !W.has(x));
     const open = new Set([...W.keys(), ...nums(elsewhere.length ? await visible((await db.select('app_waves', 'select=id,account_id,artist_id,visibility&' + live + '&id=in.(' + elsewhere.join(',') + ')').catch(() => [])) || []) : [], 'id')]);
     const mentions = called.filter((c) => open.has(Number(c.wave_id))); const replies = allReplies.filter((c) => open.has(Number(c.wave_id)));
-    const f = await myFollows();
-    // Saves of yours, and likes from people you know on a wave you reposted (since you did).
-    const reposted = (await db.select('app_wave_reposts', 'select=wave_id,created_at&account_id=eq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+    // Likes from people you know on a wave you reposted (since you did).
     const mineRe = reposted.filter((x) => !W.has(Number(x.wave_id))); const friends = [...new Set([...f.people, ...nums(follows, 'follower_id'), ...nums(fans, 'listener_id')])].filter((x) => x !== me).slice(0, 400);
-    const [saves, reLikes, reWaves] = await Promise.all([
-      ids.length ? db.select('app_wave_saves', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
+    const [reLikes, reWaves] = await Promise.all([
       mineRe.length && friends.length ? db.select('app_wave_likes', 'select=account_id,wave_id,created_at&wave_id=in.(' + nums(mineRe, 'wave_id').join(',') + ')&account_id=in.(' + friends.join(',') + ')&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
       mineRe.length ? db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + nums(mineRe, 'wave_id').join(',') + ')').then(async (r) => visible(r || [])).catch(() => []) : [],
     ]);
     const reAt = new Map(mineRe.map((x) => [Number(x.wave_id), x.created_at])); const R = new Map(reWaves.map((w) => [Number(w.id), w]));
-    // Replies to a repost of yours, or to what you said under one.
-    const reReplies = (await db.select('app_repost_replies', 'select=id,account_id,wave_id,body,created_at&or=(to_id.eq.' + me + ',owner_id.eq.' + me + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').catch(() => [])) || [];
     const people = [...nums(reReplies, 'account_id'), ...nums(saves, 'account_id'), ...nums(reLikes, 'account_id'), ...nums(likes, 'account_id'), ...nums(comments, 'account_id'), ...nums(replies, 'account_id'), ...nums(follows, 'follower_id'), ...nums(mentions, 'account_id'), ...nums(commentLikes, 'account_id'), ...nums(reposts, 'account_id'), ...nums(fans, 'listener_id'), ...nums(asked, 'requester_id').slice(0, 3)];
     const face = await faces(people);
     const cover = (id) => { const w = W.get(Number(id)) || R.get(Number(id)); return w ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : ''; };
     const seen = new Set();
-    const blockedSet = await blockedWith();
     const items = [
       ...likes.map((x) => ({ kind: 'like', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
       ...saves.map((x) => ({ kind: 'save', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
@@ -2039,7 +2039,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 200);
     // Someone you follow: theirs come first at the top of Activity.
     for (const x of items) if (f.people.has(Number(x.person.id)) || (x.person.artistId && f.artists.has(Number(x.person.artistId)))) x.known = true;
-    return reply({ items, seenAt: (await settingsOf([me]))(me).activity_seen_at || null, requests: { count: asked.length, faces: nums(asked, 'requester_id').slice(0, 3).map(face).filter(Boolean) } });
+    return reply({ items, seenAt: conf(me).activity_seen_at || null, requests: { count: asked.length, faces: nums(asked, 'requester_id').slice(0, 3).map(face).filter(Boolean) } });
   }
 
   // Waves you saved, or liked.
@@ -2064,15 +2064,14 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   if (path === '/api/app/w/upload' && method === 'POST') {
     const data = await body(request);
     // Tried again after its answer was lost: it's up already, nothing is sent again.
-    const had = await postedBefore(data.key);
-    const story = data.what === 'story' ? await storyBefore(data.key) : null;
+    const back = data.what === 'background';
+    const [had, story, rest, recent] = await Promise.all([postedBefore(data.key), data.what === 'story' ? storyBefore(data.key) : null,
+      // Several taken down lately: posting rests for a day (see judge.js).
+      !back && /^(mp4|mov|m4v|webm)$/i.test(String(data.ext || '')) ? restingUntil(db, me) : 0,
+      db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).then((r) => r || []).catch(() => [])]);
     if (story) return reply({ postedStory: storyOut(story, false) });
     if (had) return reply({ posted: (await shape([had]))[0], ...(had.status === 'scheduled' ? { scheduled: had.publish_at } : {}) });
-    // Several taken down lately: posting rests for a day (see judge.js).
-    const back = data.what === 'background';
-    const rest = !back && /^(mp4|mov|m4v|webm)$/i.test(String(data.ext || '')) ? await restingUntil(db, me) : 0;
     if (rest) return reply({ error: 'Posting is paused for a day: several of your posts broke the community rules. See System notifications.', restUntil: new Date(rest).toISOString() }, 403);
-    const recent = (await db.select('app_waves', 'select=id&account_id=eq.' + me + '&created_at=gte.' + new Date(Date.now() - 864e5).toISOString()).catch(() => [])) || [];
     const young = false;
     if (recent.length >= (young ? 10 : 50)) return fail('That’s a lot of waves today. Try again tomorrow.', 429);
     const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : 'mp4';

@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { absolute, api } from './api';
 import { useLists } from './extras';
 import { missed, setOnline } from './online';
+import { liveOn, onLive, subscribeLive } from './live';
 
 export type Kind = 'audio' | 'frequency' | 'video';
 export type Source = 'file' | 'youtube' | 'spotify' | 'apple' | 'soundcloud' | 'link' | 'none';
@@ -223,8 +224,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, []);
   const refresh = useCallback(() => load(false), [load]);
 
-  // Whatever changes in the dashboard or LuKa Studio shows up at once: while the app is open it asks
-  // every five seconds for the catalog's change number (a tiny answer from the edge), and reloads the
+  // Whatever changes in the dashboard or LuKa Studio shows up at once: the live connection says so the moment
+  // it's saved. Without one the app asks every five seconds (with one, every half minute, just in case) for the catalog's change number (a tiny answer from the edge), and reloads the
   // catalog only when that number moved. A full check (the whole catalog read again) runs every ten minutes and on coming back: more often made
   // scrolling stutter for a moment each time.
   const version = useRef('');
@@ -234,21 +235,25 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       version.current = v;
       setOnline(true);
     }).catch(() => missed(() => api('/api/app/version')));
-    let fast: ReturnType<typeof setInterval> | null = setInterval(check, 5000);
+    const pace = () => (liveOn() ? 30000 : 5000);
+    let fast: ReturnType<typeof setInterval> | null = setInterval(check, pace());
+    let was = liveOn();
+    const quiet = subscribeLive(() => { const now = liveOn(); if (now === was) return; was = now; if (!fast) return; clearInterval(fast); fast = setInterval(check, pace()); check(); });
+    const told = onLive((note) => { if (note.t !== 'catalog' || !note.v || note.v === version.current) return; version.current = note.v; load(true); });
     let slow: ReturnType<typeof setInterval> | null = setInterval(() => load(true), 600000);
     check();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         load(true);
         check();
-        if (!fast) fast = setInterval(check, 5000);
+        if (!fast) fast = setInterval(check, pace());
         if (!slow) slow = setInterval(() => load(true), 600000);
       } else {
         if (fast) { clearInterval(fast); fast = null; }
         if (slow) { clearInterval(slow); slow = null; }
       }
     });
-    return () => { if (fast) clearInterval(fast); if (slow) clearInterval(slow); sub.remove(); };
+    return () => { if (fast) clearInterval(fast); if (slow) clearInterval(slow); sub.remove(); quiet(); told(); };
   }, [load]);
 
   useEffect(() => {

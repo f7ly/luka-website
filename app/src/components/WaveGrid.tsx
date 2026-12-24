@@ -1,8 +1,8 @@
 // Waves as a grid of tall tiles (three across) with the views on each, like a TikTok profile.
 // Tapping one opens the list from that wave.
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useAccount } from '../lib/account';
 import { peek } from '../lib/api';
@@ -10,14 +10,38 @@ import { useSettings } from '../lib/settings';
 import { handWaves, listOf, short, type Wave } from '../lib/waves';
 import { Icon, Press, T } from './ui';
 
+// A long grid holds only the rows on screen and two screens either side: hundreds of pictures at once made the
+// phone heavy. Where it is on the screen is looked at a few times a second, so it works inside any page.
+const LONG = 36;
+function useRows(count: number, row: number, on: boolean) {
+  const box = useRef<any>(null); const { height } = useWindowDimensions();
+  const some = Math.ceil((height * 3) / row) + 1;
+  const [[from, to], setRows] = useState<[number, number]>([0, some]);
+  useFocusEffect(useCallback(() => {
+    if (!on) return;
+    const look = () => box.current?.measureInWindow?.((_x: number, y: number, w: number) => {
+      if (!w) return; // not laid out, or its page is behind another
+      // By steps of a few rows, so a small move changes nothing.
+      const a = Math.max(0, Math.floor((-y - height * 2) / row / 4) * 4); const b = Math.max(some, Math.ceil((-y + height * 3) / row / 4) * 4);
+      setRows((was) => (was[0] === a && was[1] === b ? was : [a, b]));
+    });
+    look(); const timer = setInterval(look, 150);
+    return () => clearInterval(timer);
+  }, [on, row, height, some]));
+  if (!on) return { box, from: 0, to: count };
+  const last = Math.min(count, Math.max(to, 0)); return { box, from: Math.min(from, Math.max(0, count - some)), to: last };
+}
+
 export function WaveTiles({ waves, list, width, columns = 3, open }: { waves: Wave[]; list: string; width: number; columns?: number; /** Instead of opening the wave. */ open?: (w: Wave) => void }) {
   const { colors, t } = useSettings();
   const pinned = t('pinnedWord');
   const gap = 2;
   const w = (width - gap * (columns - 1)) / columns;
+  const row = w * 1.33 + gap; const rows = Math.ceil(waves.length / columns); const long = waves.length > LONG;
+  const { box, from, to } = useRows(rows, row, long);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {waves.map((x) => (
+    <View ref={box} collapsable={false} style={{ flexDirection: 'row', flexWrap: 'wrap', gap, ...(long ? { alignContent: 'flex-start', height: rows * row - gap, paddingTop: from * row } : {}) }}>
+      {(long ? waves.slice(from * columns, to * columns) : waves).map((x) => (
         <Press key={x.id} onPress={() => (open ? open(x) : router.push({ pathname: '/wave', params: { id: String(x.id), list: list || 'hand:' + handWaves(waves) } }))} scaleTo={0.97} style={{ width: w, height: w * 1.33, backgroundColor: colors.raised }}>
           {(x.poster || (x.kind === 'photo' ? x.video : '')) ? <Image source={{ uri: x.poster || x.video }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={180} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={colors.muted} /></View>}
           {x.kind === 'photo' ? <View style={{ position: 'absolute', right: 6, top: 6 }}><Icon name="images" size={15} color="#fff" /></View> : null}
