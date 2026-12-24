@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # What the server itself uses: some tests run all of it.
+      - run: npm ci --omit=dev --ignore-scripts
       - run: npm run check
       # Privacy, blocking, sign-in limits and counters: the server's must-not-break rules.
       - run: npm test
