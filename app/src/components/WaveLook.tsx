@@ -64,7 +64,9 @@ export function FilterTint({ filter }: { filter?: string }) {
 /** A photo that moves slowly while it shows (in, out, or across), and stands still when paused. */
 export function MovingPhoto({ motion, on, show = true, seconds, children }: { motion?: Edits['motion']; on: boolean; /** It's the one on screen: it starts over each time it comes up. */ show?: boolean; seconds: number; children: ReactNode }) {
   const p = useSharedValue(0);
-  useEffect(() => { if (show) p.value = 0; }, [show, motion]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to its start out of sight, never as it comes up.
+  useEffect(() => { p.value = 0; }, [motion]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (show) return; const id = setTimeout(() => { p.value = 0; }, 700); return () => clearTimeout(id); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!motion) return;
     if (on) p.value = withTiming(1, { duration: Math.max(200, (1 - p.value) * (seconds + 0.6) * 1000), easing: Easing.linear });
