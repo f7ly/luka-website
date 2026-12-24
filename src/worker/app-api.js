@@ -423,7 +423,7 @@ async function appApi(request, env, url, ctx) {
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
     const stopped = await gateFiles({ path, method, request, env, db, listenerFrom, fail });
     if (stopped) return stopped;
-    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, wipe: (id, avatar) => wipeFiles(env, id, avatar), bump: () => bumpCatalog(env) });
+    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, wipe: (id, avatar) => wipeFiles(env, id, avatar), music: { link: musicLink, linked: (id, before, row) => artistLinked(env, db, id, before, row), skipKey, storage: createSupabaseStorage }, bump: () => bumpCatalog(env) });
     if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (social) return social;
@@ -2646,6 +2646,7 @@ export async function handleAppAdmin(request, env, url, role) {
         if (data.published !== undefined) patch.published = data.published ? 1 : 0;
         if (data.audio_ok !== undefined) patch.audio_ok = data.audio_ok ? 1 : 0;
         if (!Object.keys(patch).length) return json({ error: 'Nothing to change.' }, 400);
+        if (patch.published) await letGo(db, 'artist', id);
         await db.update('app_artists', 'id=eq.' + id, patch, { returning: false });
         if (patch.audio_ok !== undefined) await db.insert('app_artist_permits', { artist_id: id, ok: Boolean(patch.audio_ok), by_artist: false, who: 'LuKa Studio', note: String(data.note || '').slice(0, 300) }, { returning: false }).catch(() => {});
         return json({ ok: true });
@@ -2973,21 +2974,9 @@ export async function handleAppAdmin(request, env, url, role) {
         if (!row.channel_url && !row.topic_url && !row.spotify_id) return json({ error: 'Add a YouTube channel, a YouTube Music (Topic) link or a Spotify link.' }, 400);
         const before = (await db.select('app_artists', 'select=channel_url,topic_url,spotify_id,verified&id=eq.' + id + '&limit=1'))?.[0];
         row.verified = markAs(row.verified, before?.verified); // still on, it stays the colour it was
+        if (row.published) await letGo(db, 'artist', id);
         await db.update('app_artists', 'id=eq.' + id, row, { returning: false });
-        // A new or changed channel link: read it straight away.
-        let added = 0;
-        if ((row.channel_url && row.channel_url !== before?.channel_url) || (row.topic_url && row.topic_url !== before?.topic_url)) {
-          await db.update('app_artists', 'id=eq.' + id, { channel_id: '' }, { returning: false });
-          const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
-          if (artist) added = await syncArtist(env, artist).catch(() => 0);
-          await kickWorkflow(env, 'channels.yml', { artist: String(id) });
-        }
-        // A new Spotify link: its releases come in now.
-        let spotify = null;
-        if (row.spotify_id && row.spotify_id !== before?.spotify_id) {
-          const artist = (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
-          if (artist) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
-        }
+        const { added, spotify } = await artistLinked(env, db, id, before, row);
         return json({ ok: true, added, spotify, username: handle?.username, taken: handle?.taken });
       }
       if (request.method === 'DELETE') {
@@ -3038,6 +3027,7 @@ export async function handleAppAdmin(request, env, url, role) {
         if (!row.youtube_id) delete row.youtube_id;
         if (!row.title) return json({ error: 'Write a title.' }, 400);
         if (row.published && !row.media_url && !(row.youtube_id || before?.youtube_id)) return json({ error: 'Add the audio file or a YouTube link before publishing.' }, 400);
+        if (row.published && before && !Number(before.published)) await letGo(db, 'track', id);
         await db.update('app_tracks', 'id=eq.' + id, row, { returning: false });
         if ((row.youtube_id || before?.youtube_id) && !row.media_url) await pullSoon(env, db, id, row.artist_id);
         // Publishing a draft counts as a new release.
@@ -3077,6 +3067,25 @@ function tidyLink(link) {
     return url.origin + url.pathname.replace(/\/$/, '') + (list ? '?list=' + list : '');
   } catch { return ''; }
 }
+
+/** After an artist's links changed: a new channel or Spotify link is read straight away. */
+async function artistLinked(env, db, id, before, row) {
+  let added = 0; let spotify = null;
+  const fresh = async () => (await db.select('app_artists', 'select=*&id=eq.' + id + '&limit=1'))?.[0];
+  if ((row.channel_url && row.channel_url !== before?.channel_url) || (row.topic_url && row.topic_url !== before?.topic_url)) {
+    await db.update('app_artists', 'id=eq.' + id, { channel_id: '' }, { returning: false });
+    const artist = await fresh();
+    if (artist) added = await syncArtist(env, artist).catch(() => 0);
+    await kickWorkflow(env, 'channels.yml', { artist: String(id) });
+  }
+  if (row.spotify_id && row.spotify_id !== before?.spotify_id) {
+    const artist = await fresh();
+    if (artist) { spotify = await syncSpotify(env, db, artist).catch((e) => ({ error: e.message })); if (spotify?.added) await kickWorkflow(env, 'spotify-match.yml'); }
+  }
+  return { added, spotify };
+}
+/** Published again by hand from LuKa Studio: what kept it hidden is let go of first. */
+const letGo = (db, kind, id) => db.rpc('app_full_let_go', { p_kind: kind, p_ref: Number(id) }).catch(() => null);
 
 function artistRow(data) {
   return {
@@ -3625,6 +3634,7 @@ export function musicLink(link) {
   return null;
 }
 const foldTitle = (v) => String(v || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const skipKey = (artist, title) => (artist && foldTitle(title) ? 'song:' + Number(artist) + ':' + foldTitle(title) : '');
 const jsonOf = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'LuKaWaves/1.0 (lukahere.com)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const dayOf = (v) => { const d = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : /^\d{4}-\d{2}$/.test(d) ? d + '-01' : /^\d{4}$/.test(d) ? d + '-01-01' : null; };
 
@@ -3754,6 +3764,9 @@ export async function syncSpotify(env, db, artist) {
   const known = new Set(have.map((r) => r.spotify_id).filter(Boolean));
   const byTitle = new Map(have.filter((r) => !r.spotify_id).map((r) => [foldTitle(r.title), r]));
   const seen = new Set(have.filter((r) => r.spotify_id).map((r) => foldTitle(r.title)));
+  // Deleted for good: never brought in again.
+  const start = 'song:' + Number(artist.id) + ':';
+  for (const r of (await db.select('app_skipped_videos', 'select=youtube_id&youtube_id=like.' + encodeURIComponent(start) + '*&limit=1000').catch(() => [])) || []) seen.add(String(r.youtube_id).slice(start.length));
   let added = 0, linked = 0;
   const fresh = [];
   for (const song of got.songs) {

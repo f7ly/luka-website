@@ -4,6 +4,7 @@ import { isOfficial, labelsOf, specialOnes } from './labels.js';
 import { waveFace, wavesStart } from './faces.js';
 import { dropPictures, gifStop } from './old-pictures.js';
 import { REASONS } from './powers.js';
+import { handleFullMusic } from './full-music.js';
 
 const NO = { no: ['Not allowed.', 403], gone: ['Not found.', 404], mark: ['Not allowed.', 403], reason: ['Pick a reason.', 400] };
 const PERSON_ACTS = ['ban', 'unban', 'hide', 'show', 'verify', 'unverify', 'label', 'unlabel', 'special', 'unspecial', 'delete'];
@@ -32,9 +33,14 @@ export async function fullFor(db, me, account) {
   };
 }
 
-export async function handleFull({ path, method, request, env, ctx, db, me, reply, fail, body, text, mediaUrl, publicFile, handleTaken, shut, bump, wipe }) {
-  const at = path.match(/^\/api\/app\/w\/full\/(person)\/(\d+)$/); if (!at) return null;
+export async function handleFull(all) {
+  const { path, method, request, env, ctx, db, me, reply, fail, body, text, mediaUrl, publicFile, handleTaken, shut, bump, wipe } = all;
+  if (!path.startsWith('/api/app/w/full/')) return null;
   if (!isOfficial(me)) return fail('Not allowed.', 403);
+  // What's hidden or banned in the music, in the catalog's own shape.
+  if (path === '/api/app/w/full/hidden' && method === 'GET') return reply((await db.rpc('app_full_hidden')) || { artists: [], tracks: [] });
+  const at = path.match(/^\/api\/app\/w\/full\/(person|track|artist)\/(\d+)$/); if (!at) return fail('Not found.', 404);
+  if (at[1] !== 'person') return handleFullMusic({ ...all, kind: at[1], id: Number(at[2]) });
   const id = Number(at[2]);
   const person = first(await db.select('app_listeners', 'select=id,name,username,avatar_url,bio&id=eq.' + id + '&limit=1')); if (!person) return fail('Not found.', 404);
   // An account that runs an artist page shows as the page in Waves: that's what is edited, there only.

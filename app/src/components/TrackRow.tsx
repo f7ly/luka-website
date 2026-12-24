@@ -64,6 +64,7 @@ export const TrackRow = memo(function TrackRow({ track, list, number, onMenu }: 
       <View style={{ flex: 1, gap: 2 }}>
         <T weight={isCurrent ? 'bold' : 'medium'} size={16} numberOfLines={1}>{track.title}</T>
         <View style={[row, { gap: 5, alignItems: 'center' }]}>
+          {track.hidden ? <Icon name="eye-off-outline" size={14} color={colors.muted} /> : null}
           {!external && track.audioUrl ? <DownloadMark url={track.audioUrl} /> : null}
           <T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{external ? t('opensIn', { app: sourceName[track.source] }) : t(track.kind === 'frequency' ? 'frequencies' : 'songs')}</T>
         </View>

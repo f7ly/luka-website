@@ -19,8 +19,8 @@ function Fitter({ photo, shape, onDone, onCancel }: Props) {
   const insets = useSafeAreaInsets();
   const { width: S, height: screen } = useWindowDimensions();
   const H = Math.max(S, screen - insets.top - insets.bottom - 130);
-  const round = shape === 'round';
-  const W = round ? Math.min(S, H) : S, D = round ? W : (S * 9) / 16; // the window
+  const round = shape === 'round', even = shape !== 'wide';
+  const W = even ? Math.min(S, H) : S, D = even ? W : (S * 9) / 16; // the window
   const w = photo.width || 1, h = photo.height || 1;
   const k = Math.max(W / w, D / h); // at zoom 1 the photo just fills the window
   const zoom = useSharedValue(1), from = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0);
@@ -49,7 +49,7 @@ function Fitter({ photo, shape, onDone, onCancel }: Props) {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, zIndex: 2, backgroundColor: '#000' }}>
         <GlassIcon icon="close" onPress={onCancel} label={t('cancel')} />
-        <T weight="bold" size={17} style={{ color: '#fff' }}>{t(round ? 'fitPhoto' : 'fitBackground')}</T>
+        <T weight="bold" size={17} style={{ color: '#fff' }}>{t(even ? 'fitPhoto' : 'fitBackground')}</T>
         <Press haptic onPress={done} disabled={busy} scaleTo={0.9} accessibilityLabel={t('done')} style={{ minWidth: 44, height: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
           {busy ? <ActivityIndicator color={colors.accentText} /> : <T weight="bold" size={14} style={{ color: colors.accentText }}>{t('done')}</T>}
         </Press>

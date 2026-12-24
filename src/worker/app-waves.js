@@ -223,7 +223,7 @@ export async function acceptFollows(db, owner, asked) {
 /** Comments read at once: all of them up to this many, else this many threads a page. */
 const COMMENTS_FEW = 500; const COMMENTS_PAGE = 150;
 
-export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, wipe = async () => {}, bump: bumpSongs = async () => {} }) {
+export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, wipe = async () => {}, music = {}, bump: bumpSongs = async () => {} }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/w/')) return null;
   const method = request.method;
@@ -506,7 +506,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   const power = await handlePower({ path, method, request, db, me, viewer, reply, fail, body, ctx, shut: (id) => shutLive(env, id), bump: bumpSongs });
   if (power) return power;
-  const full = await handleFull({ path, method, request, env, ctx, db, me, reply, fail, body, text, mediaUrl, publicFile, handleTaken, shut: (id) => shutLive(env, id), bump: bumpSongs, wipe });
+  const full = await handleFull({ path, method, request, env, ctx, db, me, reply, fail, body, text, mediaUrl, publicFile, handleTaken, shut: (id) => shutLive(env, id), bump: bumpSongs, wipe, music });
   if (full) return full;
   const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
   if (partner) return partner;
