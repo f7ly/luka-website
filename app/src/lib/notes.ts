@@ -1,8 +1,8 @@
-// Notes (a few words over someone's picture for a day): yours, and the ones of people you follow.
+// Notes (a few words over someone's picture for a day): yours, and your friends'.
 import { useSyncExternalStore } from 'react';
 import { api, peek } from './api';
 
-export type Note = { body: string; trackId: number | null; at: string; until: string; audience?: 'everyone' | 'followers' | 'close' };
+export type Note = { body: string; trackId: number | null; at: string; until: string; audience?: 'friends' | 'close' };
 export type NoteOf = Note & { person: { id: number; artistId?: number; name: string; username: string; avatar: string; verified?: boolean } };
 type All = { mine: Note | null; notes: NoteOf[] };
 const NONE: All = { mine: null, notes: [] };
