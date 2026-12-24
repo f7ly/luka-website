@@ -11,7 +11,7 @@ const LOOKS: Record<string, Look> = {
   wavePosted: GREEN, staffBack: GREEN, waveRestored: GREEN, waveDeleted: { icon: 'trash', color: '#4b4b55' },
   soundLinked: { icon: 'musical-notes', color: '#8b5cf6' }, soundFound: { icon: 'musical-notes', color: '#8b5cf6' },
   songReady: GREEN, songFailed: RED,
-  reportGot: { icon: 'flag', color: '#f08c2e' }, reportDone: { icon: 'flag', color: '#f08c2e' }, signIn: BLUE, signInTries: BLUE, passwordNew: BLUE, welcome: { icon: 'sparkles', color: '#f0527a' },
+  reportGot: { icon: 'flag', color: '#f08c2e' }, reportDone: { icon: 'flag', color: '#f08c2e' }, signIn: BLUE, signInTries: BLUE, passwordNew: BLUE, emailNew: BLUE, twoStepOff: BLUE, welcome: { icon: 'sparkles', color: '#f0527a' },
 };
 export const lookOf = (kind: string) => LOOKS[kind] || GREY;
 

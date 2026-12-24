@@ -20,8 +20,8 @@ export function useAppLockSetting(): [boolean, (on: boolean) => Promise<void>] {
   const [on, setOn] = useState(lockOn);
   useEffect(() => { listeners.add(setOn); return () => { listeners.delete(setOn); }; }, []);
   return [on, async (next: boolean) => {
-    // Turning it on asks once, so it can't lock out someone whose Face ID doesn't work.
-    if (next && !(await unlock('LuKaMusic'))) return;
+    // Turning it on asks once, so it can't lock out someone whose Face ID doesn't work; turning it off, so only you can.
+    if (!(await unlock('LuKaMusic'))) return;
     lockOn = next;
     listeners.forEach((l) => l(next));
     AsyncStorage.setItem(KEY, next ? '1' : '0').catch(() => {});
