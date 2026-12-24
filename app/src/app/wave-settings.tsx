@@ -149,7 +149,6 @@ export default function WaveSettings() {
       switch (page) {
         case 'private': return <>
           {group('', toggleRow(t('privateAccount'), t('privateAccountLong'), s.private, (v) => (v ? save({ private: true }) : setPublic(true))))}
-          {s.private ? group('', row('person-add-outline', t('followRequests'), () => router.push('/wave-requests'))) : null}
         </>;
         case 'suggest': return group('', toggleRow(t('suggestMe'), t('suggestMeHint'), s.suggest_me !== false, (v) => save({ suggest_me: v })));
         case 'content': return <>
@@ -374,31 +373,22 @@ export default function WaveSettings() {
   }
 
   const me = account.listener;
-  const shareProfile = () => {
-    router.push({ pathname: '/wave-qr' as any, params: me?.artist ? { kind: 'artist', id: String(me.artist.id), name: inWaves(me.artist).name, username: inWaves(me.artist).username || me.username || '', avatar: inWaves(me.artist).avatar || '', verified: '1' } : { id: String(me?.id), name: me?.name || '', username: me?.username || '', avatar: me?.avatar || '' } });
-  };
   const signOut = () => Alert.alert(t('signOut'), '', [{ text: t('cancel'), style: 'cancel' }, { text: t('signOut'), style: 'destructive', onPress: () => { account.signOut(); router.back(); } }]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {header(t('privacyTitle'), true)}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        {/* (What the menu on your profile already has isn't here again.) */}
         {group(t('activity'), <>
-          {row('albums', t('managePosts'), () => open('manage'))}
-          {row('stats-chart', t('wavesInsights'), () => router.push('/wave-insights'))}
-          {row('time', t('activityCenter'), () => open('activity'))}
           {row('pulse', t('activity'), () => router.push('/wave-activity'))}
           {row('notifications', t('notifications2'), () => router.push({ pathname: '/settings', params: { part: 'notifications', of: 'waves' } }))}
-          {row('calendar', t('scheduledWaves'), () => router.push('/wave-scheduled'))}
-          {row('bookmark', t('savedWaves'), () => router.push({ pathname: '/wave', params: { list: 'saved' } }))}
         </>)}
         {group(t('account'), <>
           {row('person', t('account'), () => open('account'))}
           {row('shield-checkmark', t('securityPermissions'), () => open('security'))}
-          {row('arrow-redo', t('shareProfile'), shareProfile)}
         </>)}
         {group(t('visibility'), <>
           {row('lock-closed', t('privateAccount'), () => open('private'), s.private ? t('on') : t('off'))}
-          {s.private ? row('person-add', t('followRequests'), () => router.push('/wave-requests')) : null}
           {row('people-circle', t('suggestMe'), () => open('suggest'), s.suggest_me !== false ? t('on') : t('off'))}
           {row('star', t('closeFriends'), () => open('close'))}
           {row('aperture', t('storySettings'), () => open('story'))}
@@ -417,7 +407,6 @@ export default function WaveSettings() {
         </>)}
         {group(t('preferences'), <>
           {row('options', t('contentPrefs'), () => open('content'))}
-          {row('cloud-download', t('offlineWaves'), () => router.push('/wave-offline' as any))}
           {row('hourglass', t('screenTime'), () => router.push('/wave-time' as any))}
         </>)}
         {group(t('supportAbout2'), <>
