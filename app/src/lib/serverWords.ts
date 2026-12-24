@@ -59,6 +59,7 @@ const AR: Record<string, string> = {
   'That invite code is wrong or was already used.': 'رمز الدعوة غلط أو مستخدم.',
   'That is a lot of gifts for one day. Try again tomorrow.': 'هدايا كثيرة بيوم واحد. جرّب بكرة.',
   'That is you.': 'هذا أنت.', 'That’s yours.': 'هذا لك أصلاً.',
+  'That password was in a leak from another site. Pick another one.': 'كلمة السر هذي تسربت من موقع ثاني. اختر غيرها.',
   'That password is too easy to guess. Try another one.': 'كلمة السر سهلة وتنعرف. اختر غيرها.',
   'That password is too long.': 'كلمة السر طويلة مرة.',
   'That song can’t be used.': 'هالأغنية ما تنفع هنا.', 'That sound can’t be used.': 'هالصوت ما ينفع هنا.',

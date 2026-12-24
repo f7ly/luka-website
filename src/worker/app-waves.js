@@ -74,6 +74,8 @@ const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(
 const WAVE_COLUMNS = 'id,stitch,alt,kind,account_id,artist_id,matched_track_id,video_path,poster_path,caption,track_id,sound_start,sound_volume,video_volume,duration,width,height,views,completes,watch_seconds,likes,comments,saves,shares,allow_comments,status,visibility,tags,title,location,media,overlays,ai,allow_download,allow_reuse,removed_at,edits,pinned_at,reply_comment_id,poll,people,words,words_show,created_at';
 const MAX_SECONDS = 60;
 const PAGE = 8;
+/** The end of an uploaded file's name: only who is given its address finds it. */
+const unguessable = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (n) => 'abcdefghijklmnopqrstuvwxyz234567'[n % 32]).join('');
 
 // ---------- For You candidates, ranked ahead of time (every hour) ----------
 // Ranking every wave for every request does not grow with the app: once an hour the best waves of the
@@ -513,6 +515,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   { const answer = await handleRestricts({ path, method, db, me, reply, fail, faces }) || await handleTranslate({ path, method, request, env, ctx, me, reply, fail, text, body, allowed }); if (answer) return answer; }
   // Paused: hidden from everyone and signed out everywhere, until it's signed in to again.
   if (path === '/api/app/w/pause' && method === 'POST') {
+    if (!me) return fail('Sign in first.', 401);
     await db.upsert('app_paused', [{ account_id: me, paused_at: new Date().toISOString() }], { onConflict: 'account_id', returning: false });
     await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false });
     return reply({ ok: true });
@@ -2144,7 +2147,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const ext = /^(mp4|mov|m4v|webm|jpg|jpeg|png|webp|heic)$/.test(String(data.ext || '').toLowerCase()) ? String(data.ext).toLowerCase() : back ? (data.ext === 'gif' ? 'gif' : 'jpg') : 'mp4';
     // A video on its way: the check gets ready meanwhile, so it's done soon after the video is up.
     if (!back && /^(mp4|mov|m4v|webm)$/.test(ext) && !(Number(data.parts) > 1)) ctx.waitUntil(kickContentId(env, true));
-    const key = 'waves/' + me + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const key = 'waves/' + me + '/' + Date.now().toString(36) + unguessable();
     const sign = async (p) => {
       const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + p, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json', 'x-upsert': 'true' }, body: '{}' });
       if (!res.ok) throw new Error('Could not get an upload link.');
@@ -2425,7 +2428,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (!(await allowed('comment-upload', 40, 60))) return fail('Slow down a little.', 429);
     const data = await body(request);
     const ext = ['jpg', 'png', 'webp', 'gif', 'm4a', 'aac', 'mp4'].includes(data.ext) ? data.ext : 'jpg';
-    const key = 'waves/' + me + '/c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.' + ext;
+    const key = 'waves/' + me + '/c' + Date.now().toString(36) + unguessable() + '.' + ext;
     const res = await fetch(storageBase + '/object/upload/sign/luka-media/' + key, { method: 'POST', headers: { apikey: serviceKey, ...(serviceKey.startsWith('eyJ') ? { authorization: 'Bearer ' + serviceKey } : {}), 'content-type': 'application/json' }, body: '{}' });
     const out = await res.json().catch(() => ({}));
     if (!res.ok || !out.url) return fail('Upload is not available right now.', 502);

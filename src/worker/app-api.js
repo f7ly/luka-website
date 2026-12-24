@@ -6,7 +6,7 @@ import { ringCatalog } from './live-notes.js';
 import { badge, markAs } from './badge.js';
 import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
-import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
+import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
 import { handleSafetyAdmin } from './safety-admin.js';
 import { closeAppeal } from './wave-appeals.js';
@@ -201,6 +201,8 @@ async function fromOurWorkflow(request) {
     const header = JSON.parse(new TextDecoder().decode(b64url(head)));
     const claims = JSON.parse(new TextDecoder().decode(b64url(payload)));
     if (claims.iss !== GITHUB_ISSUER || claims.aud !== 'lukahere.com' || claims.repository !== 'f7ly/luka-website') return false;
+    // Only what's on main speaks for us, never a branch or a pull request.
+    if (claims.ref !== 'refs/heads/main' || /^pull_request/.test(claims.event_name || '')) return false;
     if (!claims.exp || claims.exp * 1000 < Date.now()) return false;
     if (!githubKeys || githubKeys.at < Date.now() - 3600000) {
       const jwks = await (await fetch(GITHUB_ISSUER + '/.well-known/jwks')).json();
@@ -894,7 +896,7 @@ async function appApi(request, env, url, ctx) {
       if (!validEmail(email)) return fail('Enter a valid email.');
       if (handle && !USERNAME.test(handle)) return fail('Usernames are 1 to 10 letters or numbers (dots and _ allowed inside).');
       if (password.length < 8) return fail('Use at least 8 characters for the password.');
-      const weak = weakPassword(password, email, name, handle);
+      const weak = weakPassword(password, email, name, handle) || await leaked(password);
       if (weak) return fail(weak);
       const [taken, handleTaken] = await Promise.all([
         db.select('app_listeners', 'select=id&email=eq.' + encodeURIComponent(email) + '&limit=1'),
@@ -1819,7 +1821,7 @@ async function appApi(request, env, url, ctx) {
     if (path === '/api/app/me/password' && method === 'POST') {
       const data = await body(request);
       const next = String(data.password || '');
-      const weak = weakPassword(next, listener.email, listener.name, listener.username);
+      const weak = weakPassword(next, listener.email, listener.name, listener.username) || await leaked(next);
       if (weak) return fail(weak);
       const row = (await db.select('app_listeners', 'select=password_hash&id=eq.' + me + '&limit=1'))?.[0];
       // People who only ever logged in with a code or Apple have no password yet, so they set one freely.
@@ -2233,8 +2235,10 @@ async function verifyAppleToken(token, env) {
     const header = decode(head);
     const claims = decode(payload);
     if (!appleKeys) appleKeys = (await (await fetch('https://appleid.apple.com/auth/keys')).json()).keys || [];
-    const jwk = appleKeys.find((key) => key.kid === header.kid);
-    if (!jwk) return null;
+    let jwk = appleKeys.find((key) => key.kid === header.kid);
+    // Apple changes its keys now and then.
+    if (!jwk) { appleKeys = (await (await fetch('https://appleid.apple.com/auth/keys')).json()).keys || []; jwk = appleKeys.find((key) => key.kid === header.kid); }
+    if (!jwk || header.alg !== 'RS256') return null;
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const sig = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - signature.length % 4) % 4)), (c) => c.charCodeAt(0));
     const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, encoder.encode(head + '.' + payload));

@@ -49,6 +49,17 @@ export function weakPassword(password, ...known) {
   return '';
 }
 
+/** Known from another site's leak (Have I Been Pwned), or ''. Only the first five letters of its hash are sent,
+ *  which thousands of passwords share; no answer in time and it's let through. */
+export async function leaked(password) {
+  try {
+    const mark = hex(await crypto.subtle.digest('SHA-1', encoder.encode(String(password)))).toUpperCase();
+    const r = await fetch('https://api.pwnedpasswords.com/range/' + mark.slice(0, 5), { headers: { 'add-padding': 'true' }, signal: AbortSignal.timeout(2500) });
+    const line = r.ok ? (await r.text()).split(/\r?\n/).find((x) => x.startsWith(mark.slice(5) + ':')) : '';
+    return line && Number(line.split(':')[1]) > 0 ? 'That password was in a leak from another site. Pick another one.' : '';
+  } catch { return ''; }
+}
+
 const DAY = 864e5;
 /** Someone keeps trying at an account: its owner is told, once a day. */
 export async function warnOfTries(db, account, who) {

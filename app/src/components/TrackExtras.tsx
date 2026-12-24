@@ -106,6 +106,9 @@ export function TrackExtras({ id }: { id: number }) {
 }
 
 const wordsCache = new Map<number, { lyrics: string; story: string }>();
+const given = new Set<number>();
+/** A private song's words come with its link, and only there. */
+export function keepWords(id: number, words: { lyrics: string; story: string }) { wordsCache.set(id, words); given.add(id); }
 const { captureRef } = require('react-native-view-shot') as { captureRef: (ref: any, options: any) => Promise<string> };
 
 /** "[01:23.45] words" lines (synced lyrics); null when the words have no times. */
@@ -133,6 +136,7 @@ export function SongWords({ track, artist }: { track: { id: number; title: strin
   useEffect(() => {
     setOpen(false);
     setWords(wordsCache.get(id) || null);
+    if (given.has(id)) return;
     api<{ lyrics: string; story: string }>(`/api/app/x/track/${id}`).then((d) => { wordsCache.set(id, d); setWords(d); }).catch(() => {});
   }, [id]);
   const synced = useMemo(() => (words?.lyrics ? syncedLines(words.lyrics) : null), [words?.lyrics]);

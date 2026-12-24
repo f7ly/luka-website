@@ -78,7 +78,9 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
   // A song's words, its story and its mood (shown in the player).
   const trackX = path.match(/^\/api\/app\/x\/track\/(\d+)$/);
   if (trackX && method === 'GET') {
-    const row = (await db.select('app_tracks', 'select=lyrics,story,mood&id=eq.' + Number(trackX[1]) + '&limit=1').catch(() => []))?.[0];
+    const row = (await db.select('app_tracks', 'select=lyrics,story,mood,published,private,artist_id&id=eq.' + Number(trackX[1]) + '&limit=1').catch(() => []))?.[0];
+    // Not out, or only for who has its link: its words are its artist's (the link's own answer carries them).
+    if (row && (!Number(row.published) || Number(row.private)) && !(me && Number((await studioArtistOf(db, me))?.id) === Number(row.artist_id))) return reply({ lyrics: '', story: '', mood: '' });
     return reply({ lyrics: row?.lyrics || '', story: row?.story || '', mood: row?.mood || '' });
   }
 

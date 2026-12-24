@@ -5,7 +5,8 @@ import { undoable } from './powers.js';
 import { watchErrors } from './watch-errors.js';
 import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
-import { watchSignIns } from './account-guard.js';
+import { noteSecurity, tries, watchSignIns, whoIsAsking } from './account-guard.js';
+import { fileHeaders, guardPage } from './page-guard.js';
 import { lookAgain } from './judge.js';
 import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
@@ -38,7 +39,7 @@ const SECURITY_HEADERS = Object.freeze({
   'referrer-policy': 'strict-origin-when-cross-origin',
   // SAMEORIGIN lets LuKa Studio show a live preview of the site; other sites still cannot frame it.
   'x-frame-options': 'SAMEORIGIN',
-  'strict-transport-security': 'max-age=31536000',
+  'strict-transport-security': 'max-age=63072000',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()'
 });
 function applySecurityHeaders(input = {}) {
@@ -156,6 +157,13 @@ function timingSafeEqual(left, right) {
 // Abuse protection (counters: rate-limit.js)
 // ==========================================
 const tooManyRequests = () => json({ error: 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.' }, 429, { 'retry-after': '600' });
+// Wrong passwords at Studio are counted in the database as well: the edge's own count is one place's only.
+// By address alone, so nobody can keep the owner out.
+async function studioGuard(request, env) {
+  const db = createSupabase(env); const who = await whoIsAsking(request);
+  const count = tries(db, 'studio', who.ip, who.ip);
+  return { spent: () => (who.ip ? count.spent() : false), wrong: async () => { if (who.ip) await count.wrong(); await noteSecurity(db, 'wrong-password', { who }); } };
+}
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_WINDOW_SECONDS = 15 * 60;
 
@@ -750,7 +758,7 @@ export default {
     const answer = await this.answer(request, env, ctx);
     // Changed from LuKa Studio: what's kept beside the database (memory.js) goes at once.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.url.includes('/api/admin/')) ctx?.waitUntil?.(forgetNear(env));
-    return answer;
+    return guardPage(answer, { app: new URL(request.url).hostname === APP_HOST });
   },
 
   async answer(request, env, ctx) {
@@ -880,8 +888,7 @@ export default {
             storageReady = true;
           } catch (error) {
             storageError = {
-              status: Number.isInteger(error && error.status) ? error.status : null,
-              message: cleanText(error && error.message, 180)
+              status: Number.isInteger(error && error.status) ? error.status : null
             };
             console.error('Health check Supabase Storage probe failed:', storageError);
           }
@@ -897,13 +904,15 @@ export default {
         const secret = String(env.SESSION_SECRET || '');
         if (password.length < 12 || secret.length < 32) return json({ error: 'إعدادات الدخول غير مكتملة. تأكد من إضافة ADMIN_PASSWORD (12 حرفًا على الأقل) و SESSION_SECRET (32 حرفًا على الأقل) ضمن Worker Secrets في Cloudflare.' }, 503);
         if ((await readRateLimit(request, 'login')).count >= LOGIN_FAILURE_LIMIT) return tooManyRequests();
+        const guard = await studioGuard(request, env);
+        if (await guard.spent()) return tooManyRequests();
         let body;
         try { body = await request.json(); } catch { return json({ error: 'بيانات الدخول غير صالحة' }, 400); }
         const username = String(body.username || '').trim().toLowerCase();
         const supplied = String(body.password || '');
         const passwordMatches = timingSafeEqual(supplied, password);
         if (username !== ADMIN_USERNAME.toLowerCase() || !passwordMatches) {
-          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS);
+          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS); await guard.wrong();
           return json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, 401);
         }
         try {
@@ -917,6 +926,8 @@ export default {
       if (path === '/api/team/login' && request.method === 'POST') {
         if (!sameOrigin(request, url)) return json({ error:'طلب غير مسموح' },403);
         if ((await readRateLimit(request, 'login')).count >= LOGIN_FAILURE_LIMIT) return tooManyRequests();
+        const guard = await studioGuard(request, env);
+        if (await guard.spent()) return tooManyRequests();
         let body;
         try { body = await request.json(); } catch { return json({error:'بيانات الدخول غير صالحة'},400); }
         const email=cleanText(body.email,200).toLowerCase(), password=String(body.password||'');
@@ -930,7 +941,7 @@ export default {
         });
         const authData=await authResponse.json().catch(()=>({}));
         if(!authResponse.ok || !authData.user?.id) {
-          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS);
+          await recordRateLimit(request, 'login', LOGIN_WINDOW_SECONDS); await guard.wrong();
           return json({error:'البريد أو كلمة المرور غير صحيحة، أو لم يتم قبول الدعوة بعد.'},401);
         }
         const supabase=createSupabase(env);
@@ -1034,26 +1045,20 @@ export default {
         const edgeKey = new Request(url.origin + path + (wave ? '?day' : ''), { method: 'GET' });
         if (edge) {
           const hit = await edge.match(new Request(edgeKey.url, { headers: range ? { range } : {} })).catch(() => null);
-          if (hit) return hit;
+          if (hit) return new Response(hit.body, { status: hit.status, headers: fileHeaders(hit.headers) });
           // Filled once, from the player's first request (the start of the file).
           if (ctx?.waitUntil && (!range || /^bytes=0-/.test(range))) ctx.waitUntil((async () => {
             const whole = await createSupabaseStorage(env).download(key, '');
             if (!whole.ok) return;
-            const keep = new Headers({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : '') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
+            const keep = fileHeaders({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : '') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
             const length = whole.headers.get('content-length'); if (length) keep.set('content-length', length);
             await edge.put(edgeKey, new Response(whole.body, { status: 200, headers: keep }));
           })().catch(() => {}));
         }
         const object = await createSupabaseStorage(env).download(key, /^bytes=\d*-\d*$/.test(range) ? range : '');
         if (!object.ok) return textResponse(object.status === 404 ? 'Not found' : 'Media storage unavailable', object.status === 404 ? 404 : 502);
-        const headers = applySecurityHeaders(object.headers);
+        const headers = applySecurityHeaders(fileHeaders(object.headers));
         headers.set('cache-control', 'public, max-age=31536000, immutable');
-        headers.set('x-content-type-options', 'nosniff');
-        // Uploaded files are data, never pages: block scripts and force a download
-        // for anything that is not plain image, audio or video.
-        headers.set('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
-        const contentType = String(headers.get('content-type') || '').toLowerCase();
-        if (!/^(image\/(png|jpe?g|gif|webp|avif)|audio\/|video\/)/.test(contentType)) headers.set('content-disposition', 'attachment');
         headers.set('accept-ranges', 'bytes');
         return new Response(object.body, { status: object.status === 206 ? 206 : 200, headers });
       }

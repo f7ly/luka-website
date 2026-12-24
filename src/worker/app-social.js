@@ -102,7 +102,7 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
   const privateX = path.match(/^\/api\/app\/s\/private\/(\d+)$/);
   if (privateX && method === 'GET') {
     const code = text(url.searchParams.get('k'), 40);
-    const row = code ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + '&id=eq.' + Number(privateX[1]) + '&private_code=eq.' + encodeURIComponent(code) + '&limit=1').catch(() => []))?.[0] : null;
+    const row = code ? (await db.select('app_tracks', 'select=' + TRACK_COLUMNS + ',lyrics,story&id=eq.' + Number(privateX[1]) + '&private_code=eq.' + encodeURIComponent(code) + '&limit=1').catch(() => []))?.[0] : null;
     if (!row) return fail('This link is private or expired.', 404);
     return reply({ track: row });
   }
