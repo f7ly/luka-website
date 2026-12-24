@@ -1,5 +1,6 @@
 // Like SoundCloud (/api/app/s/*): comments, reposts, messages, profile bio/city/spotlight,
 // a listener's insights and uploads (private songs too), and who they follow.
+import { songWords } from './song-edit.js';
 import { endsAt, handleChatMore, starsOf, stillHere, timerOf, votesOn } from './chat-more.js';
 import { isRestricted } from './restricts.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
@@ -161,16 +162,13 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     if (method === 'GET') return reply({ track: { ...own, artwork_url: mediaUrl(own.artwork_url || '') } });
     if (method === 'PATCH') {
       const data = await body(request);
-      const patch = {};
-      if (data.title !== undefined) { const v = text(data.title, 200); if (!v) return fail('Write the title.'); patch.title = v; }
-      for (const [k, max] of [['description', 4000], ['genre', 40], ['caption', 300], ['record_label', 120]]) if (data[k] !== undefined) patch[k] = text(data[k], max);
-      for (const k of ['explicit', 'allow_comments', 'allow_downloads']) if (data[k] !== undefined) patch[k] = data[k] ? 1 : 0;
+      const words = songWords(data, text); if (words.wrong) return fail(words.wrong);
+      const patch = words.patch;
       if (data.private !== undefined) {
         patch.private = data.private ? 1 : 0;
         if (data.private && !own.private_code) patch.private_code = Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
       }
       if (data.publish_at !== undefined) { const at = data.publish_at ? new Date(data.publish_at) : null; patch.publish_at = at && at.getTime() > Date.now() ? at.toISOString() : null; }
-      if (data.released_at !== undefined) patch.released_at = data.released_at ? String(data.released_at).slice(0, 10) : null;
       await db.update('app_tracks', 'id=eq.' + Number(own.id), patch, { returning: false });
       return reply({ ok: true, private_code: patch.private_code || own.private_code || null });
     }

@@ -10,6 +10,8 @@ import { Linking, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../components/Page';
 import { useTrackMenu } from '../components/TrackMenu';
+import { useFullMenu, useIsOfficial, type Full } from '../components/FullMenu';
+import { MenuSheet } from '../components/WaveSheets';
 import { shareArtist } from '../components/ShareSheet';
 import { TrackRow } from '../components/TrackRow';
 import { ArtistBottom, ArtistTop, useArtistExtras } from '../components/ArtistExtras';
@@ -48,7 +50,7 @@ export default function Artist() {
   // Like music apps: the artist's own photo fills the top; the channel banner only when there is no photo.
   // A cover the artist put up in their Studio (any size, GIF too) leads the page in its own shape;
   // otherwise the square photo (YouTube channel banners stay out of it).
-  const ownCover = /\/media\/artists\//.test(artist.cover || '') ? artist.cover : '';
+  const ownCover = /\/media\/(artists|waves)\//.test(artist.cover || '') ? artist.cover : '';
   const picture = ownCover || artist.avatar || artist.cover;
   const [coverShape, setCoverShape] = useState(1);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -74,6 +76,11 @@ export default function Artist() {
     read(); const timer = setInterval(read, 60000);
     return () => { on = false; clearInterval(timer); };
   }, [artist.id]);
+  // The app's own account: what it can do to this page, in the three dots.
+  const official = useIsOfficial();
+  const [dots, setDots] = useState(false); const [full, setFull] = useState<Full | null>(null);
+  useEffect(() => { let on = true; setFull(null); if (official && artist.id) api<{ full: Full }>(`/api/app/w/full/artist/${artist.id}`, { token: account.token }).then((r) => on && setFull(r.full)).catch(() => {}); return () => { on = false; }; }, [official, artist.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fullMenu = useFullMenu({ kind: 'artist', id: artist.id, name: artist.name, done: (gone, now) => { setFull(now); if (gone) { if (router.canGoBack()) router.back(); else router.replace('/'); } } });
   const subscribers = Math.max(live?.subscribers || 0, artist.subscribers || 0);
   const listeners = live?.listeners ?? artist.listeners;
   const audience = [
@@ -147,7 +154,7 @@ export default function Artist() {
         {artist.personId && !artist.listenerPage && artist.personId !== Number(account.listener?.id) ? (
           <GlassIcon icon="paper-plane-outline" size={36} iconSize={17} onPress={() => (account.listener ? router.push({ pathname: '/chat', params: { id: String(artist.personId) } }) : router.push('/account'))} label={t('message')} />
         ) : null}
-        <Press onPress={() => shareArtist(artist)} hitSlop={10} scaleTo={0.85}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
+        <Press onPress={() => (full ? setDots(true) : shareArtist(artist))} hitSlop={10} scaleTo={0.85} accessibilityLabel={t('more')}><Icon name="ellipsis-horizontal" size={24} color={colors.muted} /></Press>
         <View style={{ flex: 1 }} />
         {songs.length ? (
           <>
@@ -209,6 +216,8 @@ export default function Artist() {
           ))}
         </View>
       ) : null}
+      <MenuSheet open={dots} onClose={() => setDots(false)} title={artist.name} items={[{ icon: 'share-outline', label: t('share'), onPress: () => shareArtist(artist) }, ...fullMenu.items(full)]} />
+      {fullMenu.sheet}
     </Page>
   );
 }

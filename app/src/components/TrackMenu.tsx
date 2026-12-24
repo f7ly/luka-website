@@ -13,6 +13,7 @@ import { downloadProblem, downloadSongs, downloadsSupported, isDownloaded, remov
 import { useSettings } from '../lib/settings';
 import { Cover, Icon, Press, T, useRow } from './ui';
 import { DragSheet } from './DragSheet';
+import { useFullMenu, useIsOfficial } from './FullMenu';
 
 type Menu = { open: (track: Track, options?: { playlistId?: number; /** Straight to choosing a playlist. */ picking?: boolean }) => void };
 const MenuContext = createContext<Menu>({ open: () => {} });
@@ -49,11 +50,17 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
   const owner = track ? catalog.artistOf(track) : null;
   const mine = Boolean(track && owner && ((owner.listenerPage && owner.personId === Number(account.listener?.id)) || (account.listener?.artist && owner.id === account.listener.artist.id)));
 
+  // (What's asked after the menu closed is still about the song it was opened on.)
+  const [about, setAbout] = useState({ id: 0, title: '' });
   // The song stays while the sheet slides away; it is let go once the sheet is gone.
   const [visible, setVisible] = useState(false);
-  const open = useCallback((next: Track, options?: { playlistId?: number; picking?: boolean }) => { setTrack(next); setInPlaylist(options?.playlistId); setPicking(Boolean(options?.picking)); setVisible(true); }, []);
+  const open = useCallback((next: Track, options?: { playlistId?: number; picking?: boolean }) => { setTrack(next); setAbout({ id: next.id, title: next.title }); setInPlaylist(options?.playlistId); setPicking(Boolean(options?.picking)); setVisible(true); }, []);
   const close = () => setVisible(false);
   const shown = track;
+
+  // The app's own account: anyone's song, with the same menu (checked by the server each time).
+  const official = useIsOfficial();
+  const fullMenu = useFullMenu({ kind: 'track', id: track?.id || about.id, name: track?.title || about.title, done: () => {} });
 
   const needAccount = () => { close(); router.push('/account'); };
 
@@ -123,6 +130,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                     if (inPlayer) router.back();
                     setTimeout(() => router.push({ pathname: '/artist', params: { id } }), inPlayer ? 250 : 0);
                   })}
+                  {official && track.id > 0 ? fullMenu.items({ edit: true, hide: track.hidden === 'song' ? 'show' : track.hidden ? undefined : 'hide', delete: 'delete' }).map((x) => action(x.icon, x.label, () => { const away = inPlayer && x.icon === 'create-outline'; close(); if (away) router.back(); setTimeout(x.onPress, 350); }, x.danger)) : null}
                 </>
               ) : (
                 <>
@@ -136,6 +144,7 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
               )
         ) : null}
       </DragSheet>
+      {fullMenu.sheet}
     </MenuContext.Provider>
   );
 }

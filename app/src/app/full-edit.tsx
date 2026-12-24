@@ -1,6 +1,6 @@
 // Editing someone's account or something of theirs, for the app's own account: what's there now, and Save.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,16 +11,21 @@ import { useAccount } from '../lib/account';
 import { absolute, api } from '../lib/api';
 import type { WordKey } from '../lib/i18n';
 import { wholeLink } from '../lib/myProfile';
+import type { Shape } from '../lib/pictureFile';
 import { newPicture } from '../lib/profilePhotos';
+import { againHidden } from '../lib/hiddenMusic';
 import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 
-type Kind = 'line' | 'handle' | 'words' | 'links' | 'round' | 'wide';
+type Kind = 'line' | 'handle' | 'words' | 'links' | 'date' | 'switch' | Shape;
 const FIELDS: Record<string, [Kind, WordKey]> = {
   avatar: ['round', 'editPhoto'], cover: ['wide', 'coverWord'], name: ['line', 'nameLabel'], username: ['handle', 'usernameLabel'], bio: ['words', 'bioLabel'], links: ['links', 'linksLabel'],
+  artwork: ['square', 'coverWord'], title: ['line', 'songTitle'], lyrics: ['words', 'lyrics'], description: ['words', 'description'], genre: ['line', 'genre'], caption: ['line', 'caption'], record_label: ['line', 'recordLabel'], released_at: ['date', 'releaseDate'],
+  explicit: ['switch', 'explicit'], allow_comments: ['switch', 'allowComments'], allow_downloads: ['switch', 'allowDownloads'],
 };
-type Row = Record<string, string | string[]>;
-const plain = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join('\n') : v || '');
+const PICTURES: string[] = ['round', 'wide', 'square'];
+type Row = Record<string, string | string[] | boolean>;
+const plain = (v: string | string[] | boolean | undefined) => (Array.isArray(v) ? v.join('\n') : typeof v === 'boolean' ? (v ? '1' : '') : v || '');
 export default function FullEdit() {
   const { kind, id } = useLocalSearchParams<{ kind: string; id: string }>();
   const { t, colors, font, rtl } = useSettings();
@@ -37,23 +42,24 @@ export default function FullEdit() {
     read(); return () => { live = false; clearTimeout(again); };
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = was ? Object.keys(FIELDS).filter((k) => k in was) : [];
-  const typed = keys.filter((k) => !['round', 'wide'].includes(FIELDS[k][0]) && now[k].trim() !== plain(was![k]).trim());
+  const typed = keys.filter((k) => !PICTURES.includes(FIELDS[k][0]) && now[k].trim() !== plain(was![k]).trim());
   const changed = typed.length + Object.keys(shots).length > 0;
   const save = async () => {
     if (!changed || busy) return;
     const body: Record<string, any> = Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, v.path]));
     for (const k of typed) {
+      if (FIELDS[k][0] === 'switch') { body[k] = Boolean(now[k]); continue; }
       if (FIELDS[k][0] !== 'links') { body[k] = now[k].trim(); continue; }
       const list = now[k].split('\n').map((l) => l.trim()).filter(Boolean);
       if (list.some((l) => !wholeLink(l))) { setWrong(t('linkBad')); return; }
       body[k] = [...new Set(list.map(wholeLink))];
     }
     setBusy('save'); setWrong('');
-    try { await api(path, { method: 'PATCH', body, token: account.token }); router.back(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
+    try { await api(path, { method: 'PATCH', body, token: account.token }); if (kind !== 'person') againHidden(); router.back(); } catch (e) { setWrong(sayWhy(e, t)); setBusy(''); }
   };
   const pick = async (k: string) => {
     if (busy) return; setWrong('');
-    try { const got = await newPicture(account, FIELDS[k][0] as 'round' | 'wide', { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, (on) => setBusy(on ? k : '')); if (got) setShots((s) => ({ ...s, [k]: got })); }
+    try { const got = await newPicture(account, FIELDS[k][0] as Shape, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, (on) => setBusy(on ? k : '')); if (got) setShots((s) => ({ ...s, [k]: got })); }
     catch (e) { setWrong(sayWhy(e, t)); }
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const; const start = rtl ? 'right' as const : 'left' as const;
@@ -69,18 +75,21 @@ export default function FullEdit() {
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 50, gap: 20 }}>
           {keys.map((k) => {
             const [what, word] = FIELDS[k]; const label = <T muted size={13.5} style={{ textAlign: start }}>{t(word)}</T>;
-            if (what === 'round' || what === 'wide') {
-              const uri = shots[k]?.uri || absolute(plain(was[k])); const round = what === 'round';
+            if (what === 'switch') return (
+              <View key={k} style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T size={16} style={{ flex: 1, textAlign: start }}>{t(word)}</T><Switch value={Boolean(now[k])} onValueChange={(on) => setNow((x) => ({ ...x, [k]: on ? '1' : '' }))} accessibilityLabel={t(word)} trackColor={{ true: '#fe2c55', false: colors.raised }} thumbColor="#fff" /></View>
+            );
+            if (PICTURES.includes(what)) {
+              const uri = shots[k]?.uri || absolute(plain(was[k])); const round = what === 'round'; const wide = what === 'wide'; const side = round ? 112 : 160;
               return (
                 <View key={k} style={{ gap: 8 }}>{label}
-                  <Press onPress={() => pick(k)} scaleTo={0.98} accessibilityLabel={t(word)} style={{ alignSelf: round ? 'center' : 'stretch', width: round ? 112 : undefined, height: round ? 112 : 150, borderRadius: round ? 56 : 14, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+                  <Press onPress={() => pick(k)} scaleTo={0.98} accessibilityLabel={t(word)} style={{ alignSelf: wide ? 'stretch' : 'center', width: wide ? undefined : side, height: wide ? 150 : side, borderRadius: round ? 56 : 14, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                     {uri ? <Image source={{ uri }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : null}
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>{busy === k ? <ActivityIndicator size="small" color="#fff" /> : <Icon name="camera" size={18} color="#fff" />}</View>
                   </Press>
                 </View>
               );
             }
-            const long = what === 'words' || what === 'links'; const latin = what === 'handle' || what === 'links';
+            const long = what === 'words' || what === 'links'; const latin = what === 'handle' || what === 'links' || what === 'date';
             return (
               <View key={k} style={{ gap: 8 }}>{label}
                 <TextInput value={now[k]} onChangeText={(v) => { setWrong(''); setNow((x) => ({ ...x, [k]: v })); }} multiline={long} accessibilityLabel={t(word)} selectionColor="#fe2c55" {...(latin ? { autoCapitalize: 'none', autoCorrect: false } as any : {})}

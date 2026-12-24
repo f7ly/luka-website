@@ -116,6 +116,7 @@ const AR: Record<string, string> = {
   'Bad shape.': 'الشكل مو مضبوط.', 'JPEG only.': 'JPEG بس.', 'Invalid token.': 'صار خطأ. جرّب مرة ثانية.', 'Missing device.': 'صار خطأ. جرّب مرة ثانية.', 'Try again.': 'جرّب مرة ثانية.',
   'Challenges are for artists.': 'التحديات للفنانين بس.',
   'Check the links.': 'تأكد من الروابط.',
+  'Check the date.': 'تأكد من التاريخ.',
   'Couldn’t translate this right now.': 'ما قدرنا نترجمها الحين.', 'Nothing to translate.': 'ما فيه شي يتترجم.', 'That’s a lot of translations today. Try again tomorrow.': 'ترجمات كثيرة اليوم. جرّب بكرة.',
   'Not a link.': 'هذا مو رابط.',
   'Only whoever runs the group can do this.': 'هذا لمشرفين القروب بس.',

@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { absolute, api } from './api';
 import { useLists } from './extras';
+import { useHiddenMusic } from './hiddenMusic';
 import { missed, setOnline } from './online';
 import { liveOn, onLive, subscribeLive } from './live';
 
@@ -34,6 +35,8 @@ export type Track = {
   canvas: string;
   /** The mood the artist picked (calm, happy, sad…), or empty. */
   mood: string;
+  /** Hidden from everyone but the app's own account: the song itself, or with its page. */
+  hidden?: 'song' | 'page';
 };
 
 export type Artist = {
@@ -104,6 +107,7 @@ export function toTrack(row: any): Track {
     color: /^#[0-9a-f]{6}$/i.test(row.color || '') ? String(row.color) : '',
     canvas: absolute(row.canvas_url) || '',
     mood: String(row.mood || ''),
+    ...(row.hidden ? { hidden: row.hidden } : {}),
   };
 }
 
@@ -264,14 +268,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   // Songs this account hid never show in lists (they can still be found from the artist page).
   const { hidden } = useLists();
   // Worked out once per catalog (5,000 songs and more), not again for every small change around it.
+  const kept = useHiddenMusic();
+  // (One just brought back is in both for a moment.)
+  const withKept = (list: any, more: any[]) => { const now = Array.isArray(list) ? list : []; if (!more.length) return now; const here = new Set(now.map((x: any) => Number(x.id))); return [...now, ...more.filter((x) => !here.has(Number(x.id)))]; };
   const songs = useMemo(() => {
-    const all = (Array.isArray(data.tracks) ? data.tracks : []).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
+    const all = withKept(data.tracks, kept.tracks).map(toTrack).sort((a: Track, b: Track) => a.order - b.order || b.createdAt.localeCompare(a.createdAt));
     return { all, index: new Map<number, Track>(all.map((x: Track) => [x.id, x])) };
-  }, [data.tracks]);
+  }, [data.tracks, kept.tracks]); // eslint-disable-line react-hooks/exhaustive-deps
   const people = useMemo(() => {
-    const everyone: Artist[] = (Array.isArray(data.artists) ? data.artists : []).map(toArtist);
+    const everyone: Artist[] = withKept(data.artists, kept.artists).map(toArtist);
     return { everyone, index: new Map<number, Artist>(everyone.map((x) => [x.id, x])) };
-  }, [data.artists]);
+  }, [data.artists, kept.artists]); // eslint-disable-line react-hooks/exhaustive-deps
   const config = useMemo(() => toConfig(data.app_config), [data.app_config]);
   const lists = useMemo(() => {
     const { all } = songs; const { everyone, index } = people;

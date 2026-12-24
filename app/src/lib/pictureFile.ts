@@ -3,11 +3,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { sizeOf } from './videoShrink';
 
 export type Picked = { uri: string; width: number; height: number; gif?: boolean };
-export type Shape = 'round' | 'wide';
+export type Shape = 'round' | 'wide' | 'square';
 export type Window = { x: number; y: number; width: number; height: number };
 /** The most a GIF may weigh: it goes up as it is, so it keeps moving. */
 export const GIF_LIMIT = 5 * 1024 * 1024;
-const WIDTH: Record<Shape, number> = { round: 800, wide: 1440 };
+const WIDTH: Record<Shape, number> = { round: 800, wide: 1440, square: 1200 };
 const EDITOR = 2400; // Bigger than this only makes the fitting page slow.
 
 export const isGif = (a: { uri: string; mimeType?: string | null; fileName?: string | null }) => a.mimeType === 'image/gif' || /\.gif($|\?)/i.test(a.fileName || a.uri);
