@@ -1,3 +1,5 @@
+import '../lib/screenFit';
+import { WideFrame } from '../components/WideFrame';
 import { Tour } from '../components/Tour';
 import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
@@ -217,6 +219,7 @@ export default function RootLayout() {
             <AccountProvider>
               <PlayerProvider>
                 <JamProvider>
+                  <WideFrame>
                   <TrackMenuProvider>
                     {opened ? <PageHold><Shell /></PageHold> : <View style={{ flex: 1, backgroundColor: '#030303' }} />}
                     <AccountSlide />
@@ -230,6 +233,7 @@ export default function RootLayout() {
                     <WhatsNew />
                     <Intro onLeave={() => { openingOver(); openOnNewest(() => setOpened(true)); }} />
                   </TrackMenuProvider>
+                  </WideFrame>
                 </JamProvider>
               </PlayerProvider>
             </AccountProvider>

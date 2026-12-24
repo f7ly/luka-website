@@ -2,8 +2,8 @@
 // people you follow. Tapping someone opens the conversation.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { Alert, Platform, ScrollView, TextInput, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { loadGroups } from '../lib/groups';
 import { leave, reflow } from '../lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,9 +37,9 @@ export default function NewMessage() {
   }, [q, account.token]);
   const me = Number(account.listener?.id);
   // Picking several: a new group, or more people for one you're in.
-  const { group: into, have, with: first } = useLocalSearchParams<{ group?: string; have?: string; /** A new group with this person in it. */ with?: string }>();
+  const { group: into, have, with: first, many: several } = useLocalSearchParams<{ /** Straight to making a group. */ many?: string; group?: string; have?: string; /** A new group with this person in it. */ with?: string }>();
   const them = first ? chatNow(Number(first))?.person as Person | undefined : undefined;
-  const [many, setMany] = useState(Boolean(into || first));
+  const [many, setMany] = useState(Boolean(into || first || several));
   const [picked, setPicked] = useState<Person[]>(them ? [them] : []);
   const [name, setName] = useState(''); const [busy, setBusy] = useState(false);
   const already = new Set((have || '').split(',').map(Number));
@@ -57,7 +57,7 @@ export default function NewMessage() {
   };
   const open = (p: Person) => router.replace({ pathname: '/chat', params: { id: String(p.id) } });
   const row = (p: Person) => (
-    <Press key={p.id} onPressIn={() => warmChat(p.id)} onPress={() => (many ? flip(p) : open(p))} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 12 }}>
+    <Press key={p.id} onPressIn={() => warmChat(p.id)} onPress={() => open(p)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 12 }}>
       <Avatar name={p.name} uri={p.avatar || undefined} size={44} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: dir, alignItems: 'center', gap: 5 }}>
@@ -66,7 +66,6 @@ export default function NewMessage() {
         </View>
         {p.username ? <T muted size={12} numberOfLines={1} style={{ textAlign: rtl ? 'right' : 'left' }}>@{p.username}</T> : null}
       </View>
-      {many ? <Icon name={picked.some((x) => x.id === p.id) ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={picked.some((x) => x.id === p.id) ? colors.text : colors.faint} /> : null}
     </Press>
   );
   const group = (title: string, all: Person[]) => { const people = all.filter((p) => !already.has(p.id)); return people.length ? (
@@ -77,11 +76,62 @@ export default function NewMessage() {
   ) : null; };
   const recent = (threads || []).map((x) => x.person).filter((p) => p.id !== me).slice(0, 8);
   const recentIds = new Set(recent.map((p) => p.id));
+  // Making a group (or adding to one): everyone in one list with a circle beside each, and the button always at the foot.
+  if (many) {
+    const people = (q.trim() ? found.filter((p) => p.id !== me) : [...recent, ...following.filter((p) => !recentIds.has(p.id))]).filter((p) => !already.has(p.id));
+    const can = picked.length >= (into ? 1 : 2);
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top > 30 ? 18 : insets.top + 10 }}>
+        <View style={{ flexDirection: dir, alignItems: 'center', height: 40, paddingHorizontal: 16 }}>
+          <Press onPress={() => router.back()} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 40, alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
+          <T weight="bold" size={18} numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{t(into ? 'addPeople' : 'createGroupChat')}</T>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={{ flexDirection: dir, alignItems: 'center', gap: 9, height: 38, marginTop: 6, marginHorizontal: 16, paddingHorizontal: 11, borderRadius: 8, backgroundColor: colors.raised }}>
+          <Icon name="search" size={19} color={colors.muted} />
+          <TextInput value={q} onChangeText={setQ} placeholder={t('searchNameOrUser')} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false}
+            style={{ flex: 1, color: colors.text, fontFamily: font.regular, fontSize: 15.5, paddingVertical: 0, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+          {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('removeWord')}><Icon name="close-circle" size={18} color={colors.muted} /></Press> : null}
+        </View>
+        {picked.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 14 }} contentContainerStyle={{ minWidth: '100%', flexDirection: dir, gap: 14, paddingHorizontal: 16 }}>
+            {picked.map((p) => (
+              <Animated.View key={p.id} entering={ZoomIn.duration(160)} exiting={leave} layout={reflow}><Press onPress={() => flip(p)} accessibilityLabel={t('removeWord') + ' ' + p.name} style={{ width: 56, alignItems: 'center', gap: 4 }}>
+                <View><Avatar name={p.name} uri={p.avatar || undefined} size={48} /><View style={{ position: 'absolute', top: -2, right: -2, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.raised, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={11} /></View></View>
+                <T size={12} numberOfLines={1} style={{ textAlign: 'center' }}>{p.name}</T>
+              </Press></Animated.View>
+            ))}
+          </ScrollView>
+        ) : null}
+        {can && !into ? (
+          <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('groupNameOptional')} placeholderTextColor={colors.muted}
+            style={{ height: 40, marginTop: 14, marginHorizontal: 16, borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.raised, color: colors.text, fontFamily: font.regular, fontSize: 15.5, textAlign: rtl ? 'right' : 'left', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as any} />
+        ) : null}
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 20 }}>
+          {people.length ? <T weight="medium" size={15.5} style={{ marginBottom: 6 }}>{t(q.trim() ? 'othersOnLuka' : 'suggestedWord')}</T> : null}
+          {people.map((p) => { const on = picked.some((x) => x.id === p.id); return (
+            <Press key={p.id} onPress={() => flip(p)} scaleTo={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: dir, alignItems: 'center', gap: 12, height: 64 }}>
+              <Avatar name={p.name} uri={p.avatar || undefined} size={48} />
+              <View style={{ flex: 1, gap: 1 }}>
+                <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={14} owner={p.owner} /> : null}</View>
+                {p.username ? <T muted size={14} numberOfLines={1}>{p.username}</T> : null}
+              </View>
+              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 0 : 1.7, borderColor: colors.faint, backgroundColor: on ? '#fe2c55' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="checkmark" size={15} color="#fff" /> : null}</View>
+            </Press>
+          ); })}
+          {!people.length && q.trim() ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noResultsFor', { q: q.trim() })}</T> : null}
+        </ScrollView>
+        <View style={{ borderTopWidth: 0.5, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 15, paddingBottom: Math.max(insets.bottom, 14) + 6 }}>
+          <Press onPress={make} disabled={!can || busy} scaleTo={0.98} accessibilityState={{ disabled: !can || busy }} style={{ height: 48, borderRadius: 24, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center', opacity: can && !busy ? 1 : 0.45 }}><T weight="bold" size={16} style={{ color: '#fff' }}>{into ? t('addN', { n: picked.length }) : t('createShort')}</T></Press>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top > 30 ? 14 : insets.top + 8 }}>
       <View style={{ alignItems: 'center', paddingBottom: 10 }}>
         <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: colors.faint, marginBottom: 10 }} />
-        <T weight="bold" size={17}>{into ? t('addPeople') : many ? t('newGroup') : t('newMessage')}</T>
+        <T weight="bold" size={17}>{t('newMessage')}</T>
       </View>
       <View style={{ flexDirection: dir, alignItems: 'center', gap: 10, paddingHorizontal: 16 }}>
         <View style={{ flex: 1, flexDirection: dir, alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.raised }}>
@@ -93,30 +143,16 @@ export default function NewMessage() {
         <Press onPress={() => router.back()} hitSlop={8}><T weight="bold" size={15}>{t('cancel')}</T></Press>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 60 }}>
-        {!many && !q.trim() ? (
+        {!q.trim() ? (
           <Press onPress={() => setMany(true)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.raised }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' }}><Icon name="people" size={21} color={colors.bg} /></View>
             <T weight="bold" size={15} style={{ flex: 1 }}>{t('newGroup')}</T><Icon name="chevron-forward" flip size={17} color={colors.muted} />
           </Press>
         ) : null}
-        {many && !into ? (
-          <TextInput value={name} onChangeText={setName} maxLength={40} placeholder={t('groupNameOptional')} placeholderTextColor={colors.faint}
-            style={{ height: 46, borderRadius: 14, paddingHorizontal: 14, backgroundColor: colors.raised, color: colors.text, fontFamily: font.medium, fontSize: 15, textAlign: rtl ? 'right' : 'left' } as any} />
-        ) : null}
-        {picked.length ? (
-          <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 8 }}>
-            {picked.map((p) => <Animated.View key={p.id} entering={ZoomIn.duration(160)} exiting={leave} layout={reflow}><Press onPress={() => flip(p)} style={{ flexDirection: dir, alignItems: 'center', gap: 6, height: 34, borderRadius: 17, backgroundColor: colors.raised, paddingHorizontal: 5 }}><Avatar name={p.name} uri={p.avatar || undefined} size={26} /><T weight="bold" size={12}>{p.name}</T><Icon name="close" size={14} color={colors.muted} /></Press></Animated.View>)}
-          </View>
-        ) : null}
         {q.trim()
           ? group(t('othersOnLuka'), found.filter((p) => p.id !== me))
           : <>{group(t('recentChats'), recent)}{group(t('peopleYouFollow'), following.filter((p) => !recentIds.has(p.id)))}</>}
       </ScrollView>
-      {many && picked.length >= (into ? 1 : 2) ? (
-        <Animated.View entering={FadeInDown.duration(200)} style={{ position: 'absolute', left: 20, right: 20, bottom: insets.bottom + 16 }}>
-          <Press onPress={make} disabled={busy} style={{ height: 50, borderRadius: 25, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}><T weight="bold" size={15} style={{ color: colors.accentText }}>{into ? t('addN', { n: picked.length }) : t('makeGroup')}</T></Press>
-        </Animated.View>
-      ) : null}
     </View>
   );
 }

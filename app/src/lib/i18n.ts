@@ -2053,6 +2053,9 @@ const words = {
   likesAndSaves: ['Likes and saves', 'الإعجابات والحفظ'],
   priorityWord: ['Priority', 'الأهم'],
   viewAll: ['View all', 'عرض الكل'],
+  createGroupChat: ['Create group chat', 'أنشئ قروب'],
+  searchNameOrUser: ['Search by name or username', 'ابحث بالاسم أو اليوزر'],
+  createShort: ['Create', 'إنشاء'],
   discardClip: ['Discard this clip?', 'تحذف اللي صورته؟'],
 } as const;
 

@@ -21,6 +21,7 @@ import { useAccount } from '../lib/account';
 import { API_BASE, api, lastMade } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { onChange } from '../lib/fresh';
+import { useFit } from '../lib/screenFit';
 import { useSettings } from '../lib/settings';
 import { isPosted, posted } from '../lib/justPosted';
 import { clock, patchWave, setViewing, showsWords, stashWave, reportView, short, subscribeWaves, toggle, useViewing, wavesVersion, withChanges, type Said, type Wave } from '../lib/waves';
@@ -118,8 +119,10 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const [refreshing, setRefreshing] = useState(false);
   const pull = useSharedValue(0);
   const insetsTop = useSafeAreaInsets().top;
-  const { height: screen, width } = useWindowDimensions();
+  const { height: screen, width: whole } = useWindowDimensions(); const { rail } = useFit();
   const height = given || screen;
+  // On a tablet or a computer a wave keeps a phone's shape, in the middle.
+  const width = rail ? Math.min(whole, Math.round((height * 9) / 16)) : whole;
   const [active, setActive] = useState(startIndex);
   const told = useRef(onIndex); told.current = onIndex;
   useEffect(() => { told.current?.(active); }, [active]);
@@ -160,6 +163,17 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index >= active - 1 && index <= active + 2}
       bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
   ), [opened, width, height, focused, active, bottomInset, openComments, openMore, ended, calm]);
+  // In the browser: the arrow keys go from wave to wave.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !focused) return;
+    const go = (e: KeyboardEvent) => {
+      const by = e.key === 'ArrowDown' || e.key === 'PageDown' ? 1 : e.key === 'ArrowUp' || e.key === 'PageUp' ? -1 : 0;
+      if (!by || /input|textarea/i.test((e.target as HTMLElement)?.tagName || '') || comments || more) return;
+      e.preventDefault(); const { list: l, active: a, height: h } = now.current; const to = Math.max(0, Math.min(l.length - 1, a + by));
+      listRef.current?.scrollToOffset({ offset: to * h, animated: true });
+    };
+    window.addEventListener('keydown', go); return () => window.removeEventListener('keydown', go);
+  }, [focused, comments, more]);
   // Comments up: the wave shrinks to the room left above them and keeps playing, like TikTok.
   const room = (opened ? height : screen) * (1 - COMMENTS_PART) - insetsTop - 6;
   const shrink = useAnimatedStyle(() => ({
@@ -168,11 +182,11 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     borderRadius: interpolate(calm.value, [0, 1], [0, 40], Extrapolation.CLAMP),
   }) as any);
   if (!list.length) {
-    return <View style={{ height, width, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
+    return <View style={{ height, width: whole, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 30 }}>{loading ? <ActivityIndicator color="#fff" /> : empty}</View>;
   }
   return (
-    <View style={{ height, width, backgroundColor: '#000', overflow: 'hidden' }}>
-      <Animated.View style={[{ height, width, overflow: 'hidden' }, shrink]}>
+    <View style={{ height, width: whole, backgroundColor: '#000', overflow: 'hidden' }}>
+      <Animated.View style={[{ height, width, alignSelf: 'center', overflow: 'hidden' }, shrink]}>
       <FlatList
         ref={listRef}
         data={list}
@@ -643,7 +657,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   return (
     <>
       {wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
-      <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under, ...(Platform.OS === 'web' ? { height: `calc(100% - ${under}px)` as any } : {}) }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={Number(time?.currentTime) || 0} bottom={saidBottom} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}

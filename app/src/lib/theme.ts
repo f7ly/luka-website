@@ -1,4 +1,6 @@
 // The website's look: black and graphite, frosted glass, Space Grotesk with Cairo for Arabic.
+import { Platform } from 'react-native';
+
 export type Palette = {
   dark: boolean;
   bg: string;
@@ -47,8 +49,11 @@ export const light: Palette = {
   danger: '#d64545',
 };
 
+// In the browser an Arabic word in an English line is drawn with the app's own Arabic font, not whatever the computer has.
+const web = Platform.OS === 'web';
+const latin = (name: string, arabic: string) => (web ? `${name}, ${arabic}, system-ui, sans-serif` : name);
 export const fonts = {
-  latin: { regular: 'SpaceGrotesk_400Regular', medium: 'SpaceGrotesk_500Medium', bold: 'SpaceGrotesk_700Bold' },
+  latin: { regular: latin('SpaceGrotesk_400Regular', 'Cairo_400Regular'), medium: latin('SpaceGrotesk_500Medium', 'Cairo_600SemiBold'), bold: latin('SpaceGrotesk_700Bold', 'Cairo_700Bold') },
   arabic: { regular: 'Cairo_400Regular', medium: 'Cairo_600SemiBold', bold: 'Cairo_700Bold' },
 };
 

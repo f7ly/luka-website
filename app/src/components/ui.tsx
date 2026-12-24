@@ -31,6 +31,8 @@ export function T({ weight = 'regular', muted, faint, size = 15, style, ...props
         color: muted ? colors.muted : faint ? colors.faint : colors.text,
         textAlign: rtl ? 'right' : 'left',
         writingDirection: 'auto',
+        // Browsers give the Arabic font almost two lines of height for one: the same as English, so both sit alike.
+        ...(Platform.OS === 'web' ? { lineHeight: Math.round(size * bigger * (rtl ? 1.5 : 1.32)) } : {}),
       }, style as StyleProp<TextStyle>, grown]}
     />
   );
