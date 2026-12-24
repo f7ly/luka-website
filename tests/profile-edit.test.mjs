@@ -55,3 +55,14 @@ test('visits count even while viewer history is off; names only of people who ha
     await visit(c); assert.deepEqual((await views()).people.map((p) => p.id).sort(), [2, 3]);
   } finally { s.done(); }
 });
+
+test('an account can wear a cover that is part of the site; nobody can pick one through the app', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1);
+    s.db.seed('app_wave_settings', [{ account_id: 1, background_path: '/assets/brand/cover.png' }]);
+    const { data } = await s.call('GET', '/api/app/w/profile/person/1', { token: a });
+    assert.match(data.background, /^https:\/\/[^/]+\/assets\/brand\/cover\.png$/);
+    assert.equal((await s.call('PATCH', '/api/app/w/settings', { token: a, body: { background: '/assets/brand/cover.png' } })).status, 400);
+  } finally { s.done(); }
+});
