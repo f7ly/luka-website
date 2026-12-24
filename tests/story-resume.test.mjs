@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { newPhone, openApp, storage, until } from './app-lib.mjs';
 import { setup } from './helpers.mjs';
 import { createSupabase } from '../src/worker/supabase-db.js';
-import { watchErrors } from '../src/worker/index.js';
+import { watchErrors } from '../src/worker/watch-errors.js';
 
 const MB = 1024 * 1024; const face = { id: 1, name: 'P', username: 'p', avatar: '', verified: false };
 const at = (n) => ({ url: 'https://up/storage/v1/object/upload/sign/luka-media/waves/1/' + n + '?token=KEY', path: 'waves/1/' + n });

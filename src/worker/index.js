@@ -2,8 +2,8 @@ import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
 import { undoable } from './powers.js';
-import { ownersOf } from './labels.js';
-import { clearOldNotes, systemNote } from './system-notes.js';
+import { watchErrors } from './watch-errors.js';
+import { clearOldNotes } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { watchSignIns } from './account-guard.js';
 import { lookAgain } from './judge.js';
@@ -741,22 +741,6 @@ async function withListeners(supabase, tickets) {
   const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
   const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: badge(p) }]));
   return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
-}
-
-// New errors in the last hour (kinds not seen before, or crashes and server failures happening a lot)
-// reach the owner's phone as an alert, so they're fixed before people complain.
-export async function watchErrors(env) {
-  const db = createSupabase(env);
-  const hour = new Date(Date.now() - 3600e3).toISOString();
-  const rows = (await db.select('app_errors', 'select=source,message,count,first_at,place,people&last_at=gt.' + hour + '&limit=200').catch(() => [])) || [];
-  // Somebody's network dropping is not news; several people's in the same hour may be us.
-  const drops = rows.filter((r) => r.source === 'network' && Object.values(r.people || {}).filter((at) => at > hour).length > 1);
-  const fresh = rows.filter((r) => r.first_at > hour && r.source !== 'network');
-  const loud = rows.filter((r) => (r.source === 'app-crash' || r.source === 'server') && Number(r.count) >= 5);
-  if (!fresh.length && !loud.length && !drops.length) return;
-  const one = fresh[0] || loud[0]; const top = one ? one.message.slice(0, 90) : 'The network keeps dropping for several people' + (drops[0].place ? ' (' + drops[0].place + ')' : '');
-  const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
-  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
 }
 
 export default {
