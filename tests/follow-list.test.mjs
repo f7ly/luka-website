@@ -15,3 +15,19 @@ test('follow lists come together with their numbers', async () => {
     assert.equal((await s.call('GET', '/api/app/people/9/follows', { token: a })).status, 404);
   } finally { s.done(); }
 });
+test('an order is for your own lists; several follow requests are answered at once, only yours', async () => {
+  const s = setup();
+  try {
+    const a = await s.person(1); await s.person(2); await s.person(3); await s.person(4); const asked = [];
+    s.db.rpcs.set('app_follow_list', (x) => { asked.push(x.p_sort); return { counts: { following: 60, followers: 0, friends: 0 }, hidden: { following: false, followers: false }, found: { following: 60 }, lists: {} }; });
+    assert.equal((await s.call('GET', '/api/app/people/1/follows?kind=following&sort=least', { token: a })).data.found.following, 60);
+    await s.call('GET', '/api/app/people/2/follows?kind=following&sort=least', { token: a }); await s.call('GET', '/api/app/people/1/follows?sort=drop', { token: a });
+    assert.deepEqual(asked, ['least', undefined, undefined]);
+    s.db.seed('app_follow_requests', [{ requester_id: 2, owner_id: 1, artist_id: null }, { requester_id: 3, owner_id: 1, artist_id: null }, { requester_id: 4, owner_id: 2, artist_id: null }]);
+    const say = (ids, accept) => s.call('POST', '/api/app/w/follow-requests', { token: a, body: { ids, accept } });
+    assert.deepEqual((await say([2, 4], true)).data.done, [2]);
+    assert.deepEqual(s.db.rows('app_people_follows').map((f) => [Number(f.follower_id), Number(f.followee_id)]), [[2, 1]]);
+    assert.deepEqual((await say([3, 'x'], false)).data.done, [3]); assert.equal(s.db.rows('app_people_follows').length, 1);
+    assert.deepEqual(s.db.rows('app_follow_requests').map((r) => Number(r.requester_id)), [4]);
+  } finally { s.done(); }
+});
