@@ -37,6 +37,7 @@ import { useWavesPlace } from '../lib/wavesNav';
 import { orGone } from '../lib/gone';
 import { dropWavesBy, wavesBy } from '../lib/wavesDb';
 import { appear } from '../lib/motion';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 import { short, type Wave, type WaveAuthor } from '../lib/waves';
 import { StoryRing } from '../components/StoryTray';
@@ -165,7 +166,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const openFace = () => { faceRef.current?.measureInWindow((x: number, y: number, w: number) => setBig({ kind: 'face', uri: a?.avatar || '', name: a?.name || '', from: { x, y, size: w || 116 } })); };
   // From the picture opened big: a new one, there at once.
   const changeBig = () => {
-    const said = (e: any) => toast(e?.message || t('somethingWrong'));
+    const said = (e: any) => toast(sayWhy(e, t));
     if (big?.kind === 'back') backMenu.open();
     else changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }).then((ok) => { if (ok) load(); }).catch(said);
   };

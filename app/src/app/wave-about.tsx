@@ -8,6 +8,7 @@ import { MenuSheet, ToastHost } from '../components/WaveSheets';
 import { useAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { mineNow, myPath, saveBio, saveLinks, wholeLink, type Mine } from '../lib/myProfile';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 
 const MAX = 160, LINKS = 5;
@@ -28,7 +29,11 @@ export default function WaveAbout() {
   // Opened before the profile was: what's there now (never over what's being typed).
   useEffect(() => {
     if (was || !account.listener) return;
-    api<Mine>(myPath(account.listener), { token: account.token }).then((r) => { setWas(r); setBio((b) => b || r.author.bio || ''); setList((l) => (l.some(Boolean) ? l : r.links?.length ? r.links.map(bare) : [''])); }).catch(() => {});
+    // Nothing can be saved over what was never read: when it can't be, that's said, and it's asked for again.
+    let live = true; let again: ReturnType<typeof setTimeout> | undefined; const path = myPath(account.listener);
+    const read = () => api<Mine>(path, { token: account.token }).then((r) => { if (!live) return; setWrong(''); setWas(r); setBio((b) => b || r.author.bio || ''); setList((l) => (l.some(Boolean) ? l : r.links?.length ? r.links.map(bare) : [''])); }).catch((e) => { if (live) { setWrong(sayWhy(e, t)); again = setTimeout(read, 4000); } });
+    read();
+    return () => { live = false; clearTimeout(again); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = list.map((l) => l.trim()).filter(Boolean);
   const bad = typed.some((l) => !wholeLink(l));
@@ -42,7 +47,7 @@ export default function WaveAbout() {
     if (links && bad) { setWrong(t('linkBad')); return; }
     setSaving(true); setWrong('');
     try { if (links) await saveLinks(account, now); else await saveBio(account, bio.trim()); router.back(); }
-    catch (e: any) { setWrong(e?.message || t('somethingWrong')); setSaving(false); }
+    catch (e: any) { setWrong(sayWhy(e, t)); setSaving(false); }
   };
   const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const start = rtl ? 'right' as const : 'left' as const;

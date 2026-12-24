@@ -24,7 +24,10 @@ export async function pickPicture(words: { gifTooBig: string; photosOnly: string
   const { manipulateAsync, SaveFormat } = require('expo-image-manipulator');
   // Turned the right way up and light enough to move smoothly.
   const wide = (a.width || 0) >= (a.height || 0); const most = Math.max(a.width || 0, a.height || 0);
+  // (Photos needs a moment to close: the fitting page can't open over it while it does.)
+  const closed = new Promise((ok) => setTimeout(ok, 600));
   const out = await manipulateAsync(a.uri, most > EDITOR ? [{ resize: wide ? { width: EDITOR } : { height: EDITOR } }] : [], { compress: 0.95, format: SaveFormat.JPEG });
+  await closed;
   return { uri: out.uri, width: out.width, height: out.height };
 }
 /** Whole pixels of the picture under the window, never outside it. */

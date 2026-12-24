@@ -16,6 +16,7 @@ import { useAccount } from '../lib/account';
 import { absolute, api, making } from '../lib/api';
 import { mineNow, myArtist, myLink, myPath, putMine, type Mine } from '../lib/myProfile';
 import { changePicture } from '../lib/profilePhotos';
+import { sayWhy } from '../lib/sayWhy';
 import { useSettings } from '../lib/settings';
 
 export default function WaveEditProfile() {
@@ -48,10 +49,10 @@ export default function WaveEditProfile() {
   const photo = async (job: () => Promise<unknown>) => {
     if (photoBusy) return;
     setPhotoBusy(true);
-    try { await job(); } catch (problem: any) { toast(problem?.message || t('somethingWrong')); } finally { setPhotoBusy(false); }
+    try { await job(); } catch (problem: any) { toast(sayWhy(problem, t)); } finally { setPhotoBusy(false); }
   };
   // (The spinner is only for sending it, not while you look for one.)
-  const newPhoto = () => { if (!photoBusy) changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, setPhotoBusy).catch((problem: any) => toast(problem?.message || t('somethingWrong'))); };
+  const newPhoto = () => { if (!photoBusy) changePicture(account, { fit: fitter.fit, gifTooBig: t('gifTooBig'), photosOnly: t('photosOnly') }, setPhotoBusy).catch((problem: any) => toast(sayWhy(problem, t))); };
   const editPhoto = () => { if (!page && me.avatar) setPhotoMenu(true); else newPhoto(); };
   const link = myLink(me);
   const TALL = Math.max(insets.top + 150, (width * 9) / 16);
@@ -68,7 +69,7 @@ export default function WaveEditProfile() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 50 }} showsVerticalScrollIndicator={false}>
-        <Pressable onPress={back.open} accessibilityLabel={t('changeBackground')} style={{ height: TALL, backgroundColor: colors.raised }}>
+        <Pressable onPress={back.open} accessibilityLabel={t('changeBackground')} style={{ height: TALL, backgroundColor: mine?.background ? colors.bg : colors.raised }}>
           {mine?.background ? <Image source={{ uri: absolute(mine.background) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : null}
           <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 70 }} />
         </Pressable>

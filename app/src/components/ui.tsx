@@ -231,7 +231,9 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
 
 /** The verified mark next to an artist's name: blue, or black for the app's owner. */
 /** The verified badge: a scalloped seal (three turned rounded squares make the 12 bumps), solid,
- *  with a bold check, sized a little under the name's capitals. The owner's is white with a black check. */
+ *  with a bold check, sized a little under the name's capitals. The owner's is white with a black check;
+ *  the app's own account has a seal of its own, drawn as large as the others and the opposite of the page. */
+const OFFICIAL = { dark: require('../../assets/official-dark.png'), light: require('../../assets/official-light.png') };
 export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
   const box = Math.round(size * 0.92);
   const leaf = box * 0.76;
@@ -240,6 +242,14 @@ export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?:
   const owner = owns || tone === 'black';
   const fill = owner ? (colors.dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
+  if (tone === 'official') {
+    const wide = box * 1.06; // (the drawing has a little air around it)
+    return (
+      <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
+        <Image source={colors.dark ? OFFICIAL.dark : OFFICIAL.light} style={{ position: 'absolute', left: (box - wide) / 2, top: (box - wide) / 2, width: wide, height: wide }} contentFit="contain" />
+      </View>
+    );
+  }
   return (
     <View style={{ width: box, height: box, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Verified">
       {[0, 30, 60].map((turn) => (
@@ -250,10 +260,10 @@ export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?:
   );
 }
 
-/** The line under a profile's name: @username · Artist (or Special Access). A long username is the one that's cut. */
+/** The line under a profile's name: @username · Artist (or Special Access, or Official). A long username is the one that's cut. */
 export function HandleLine({ username, labels, size = 15 }: { username?: string; labels?: string[]; size?: number }) {
   const { t, colors, rtl, bigger } = useSettings();
-  const shown = (['artist', 'special'] as const).filter((l) => labels?.includes(l));
+  const shown = (['artist', 'special', 'official'] as const).filter((l) => labels?.includes(l));
   if (!username && !shown.length) return null;
   const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
   return (
@@ -262,7 +272,7 @@ export function HandleLine({ username, labels, size = 15 }: { username?: string;
       {shown.map((l, i) => (
         <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
           {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
-          <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : 'labelSpecial')}</T>
+          <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : l === 'official' ? 'labelOfficial' : 'labelSpecial')}</T>
         </View>
       ))}
     </View>

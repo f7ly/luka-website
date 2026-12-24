@@ -1,5 +1,6 @@
 // Sheets shared by the wave post and edit screens: a bottom sheet, and the place picker.
 import { useAccount } from '../lib/account';
+import { afterGone } from '../lib/afterGone';
 import { api } from '../lib/api';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -93,8 +94,9 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
   const kept = useRef(items); if (open) kept.current = items;
   const y = useSharedValue(600);
   const height = useSharedValue(400);
-  const then = useRef<(() => void) | null>(null);
-  const gone = () => { setShown(false); const f = then.current; then.current = null; f?.(); };
+  // What's picked happens once the sheet is really gone (see afterGone.ts).
+  const next = useRef(afterGone()).current;
+  const gone = () => { setShown(false); next.closing(Boolean(inside) || Platform.OS !== 'ios'); };
   useEffect(() => {
     if (open) { setShown(true); y.value = 600; y.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) }); }
     else if (shown) y.value = withTiming(600, { duration: 200, easing: Easing.in(Easing.cubic) }, (done) => { if (done) runOnJS(gone)(); });
@@ -105,7 +107,8 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
     .onEnd((e) => { if (e.translationY > height.value * 0.3 || e.velocityY > 800) runOnJS(close)(); else y.value = withTiming(0, { duration: 180 }); });
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 400], [1, 0], Extrapolation.CLAMP) }));
-  if (!shown) return null;
+  // (On the iPhone it says when it's gone, so it stays here, closed.)
+  if (!shown && (inside || Platform.OS !== 'ios')) return null;
   const body = (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 60 }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }, shade]}><Pressable style={{ flex: 1 }} onPress={close} /></Animated.View>
@@ -115,7 +118,7 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
           {title ? <T muted size={13} numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 24, paddingVertical: 8 }}>{title}</T> : null}
           {header}
           {kept.current.map((x) => (
-            <Press key={x.label} scaleTo={0.98} onPress={() => { then.current = x.onPress; onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
+            <Press key={x.label} scaleTo={0.98} onPress={() => { next.then(x.onPress); onClose(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 52, paddingVertical: 8 }}>
               {x.icon ? <Icon name={x.icon} size={22} color={x.danger ? '#fe2c55' : colors.text} /> : null}
               <View style={{ flex: 1, gap: 1 }}>
                 <T weight="medium" size={16} style={{ color: x.danger ? '#fe2c55' : colors.text }}>{x.label}</T>
@@ -129,7 +132,7 @@ export function MenuSheet({ open, onClose, title, items, inside, header, radio }
       </GestureDetector>
     </View>
   );
-  return inside ? body : <Modal visible transparent animationType="none" onRequestClose={close}><GestureHandlerRootView style={{ flex: 1 }}>{body}</GestureHandlerRootView></Modal>;
+  return inside ? body : <Modal visible={shown} transparent animationType="none" onRequestClose={close} onDismiss={next.gone}><GestureHandlerRootView style={{ flex: 1 }}>{body}</GestureHandlerRootView></Modal>;
 }
 
 /** The report reasons, for a menu. */

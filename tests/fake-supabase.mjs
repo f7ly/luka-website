@@ -137,7 +137,7 @@ export function createFake() {
   async function handle(url, init = {}) {
     const u = new URL(url);
     const method = (init.method || 'GET').toUpperCase();
-    const body = init.body ? JSON.parse(init.body) : undefined;
+    const body = typeof init.body === 'string' && init.body ? JSON.parse(init.body) : undefined;
     const headers = new Headers(init.headers || {});
     const prefer = headers.get('prefer') || '';
     calls.push({ method, path: u.pathname, query: u.search, body });
@@ -192,6 +192,7 @@ export function createFake() {
     }
     if (u.pathname.startsWith('/storage/v1/object/public/')) return new Response(new Uint8Array([255, 216, 255, 217]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
     if (u.pathname.startsWith('/storage/v1/object/upload/sign/')) return json({ url: '/object/upload/sign/' + u.pathname.split('/upload/sign/')[1] + '?token=fake' });
+    if (u.pathname.startsWith('/storage/v1/object/luka-media/') && ['POST', 'PUT'].includes(method)) return json({ Key: u.pathname.split('/object/')[1] });
     if (u.pathname.startsWith('/auth/v1/')) return u.pathname.endsWith('/verify') ? json({ msg: 'Token has expired or is invalid' }, 403) : json({});
     return json({ message: 'fake-supabase: nothing at ' + u.pathname }, 404);
   }

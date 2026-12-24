@@ -1,12 +1,13 @@
 // A profile's picture opened big, like TikTok's: the round one grows out of where it was, the background comes up whole.
 // Yours: change it or share the page. Someone else's: send the page on. Pull it down, or X, to go back.
-import { useEffect, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, Modal, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { afterGone } from '../lib/afterGone';
 import { absolute } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { keepPicture } from '../lib/profilePhotos';
@@ -20,9 +21,10 @@ export function BigPicture({ open, mine, link, onClose, onChange }: { open: Big 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const go = useSharedValue(0); const y = useSharedValue(0);
+  const next = useRef(afterGone(400)).current;
   const [people, setPeople] = useState(false);
   useEffect(() => { if (open) { setPeople(false); y.value = 0; go.value = 0; go.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = (then?: () => void) => { const end = () => { onClose(); then?.(); }; go.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (d) => { if (d) runOnJS(end)(); }); };
+  const close = (then?: () => void) => { const end = () => { onClose(); next.then(then || null); next.closing(Platform.OS !== 'ios'); }; go.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (d) => { if (d) runOnJS(end)(); }); };
   const shut = () => close();
   const BIG = Math.min(width * 0.84, 420);
   const top = height * 0.4 - BIG / 2;

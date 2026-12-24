@@ -8,7 +8,7 @@ import { API_BASE, api } from './api';
 import { here, removeDraft, saveDraft, type Draft } from './waveDraft';
 import { patchWave, type Wave } from './waves';
 import { keepPosted } from './justPosted';
-import { onWho, whoNow } from './who';
+import { firstKnown, isOld, onWho, whoNow } from './who';
 import { isDrop, whenBack } from './net';
 import { isUp, noteUp, sendResumed } from './resume';
 import { forgetPost, sendDrops } from './postDrops';
@@ -319,8 +319,10 @@ const keepLast = (owner: number): Promise<void> => {
 /** One written down before each account had its own goes to the account that made it; anyone else leaves it where it is. */
 async function takeOld(owner: number, artistId?: number | null) {
   const store = require('./storage').default; const old = await store.getItem(LAST); if (!old) return;
-  const list = String(JSON.parse(old)?.list || '');
-  if (list !== 'person:' + owner && !(artistId && list === 'artist:' + artistId)) return;
+  const was = JSON.parse(old); const list = String(was?.list || '');
+  if (/^(person|artist):\d/.test(list)) { if (list !== 'person:' + owner && !(artistId && list === 'artist:' + artistId)) return; }
+  // It doesn't say whose it is: the first account's.
+  else { await firstKnown(); if (whoNow() !== owner || !isOld(was?.at)) return; }
   if (!(await store.getItem(lastKey(owner)))) await store.setItem(lastKey(owner), old);
   await store.removeItem(LAST);
 }

@@ -5,7 +5,7 @@ import { dropPictures } from './old-pictures.js';
 import { sameOrWhole } from './same.js';
 import { ringCatalog } from './live-notes.js';
 import { badge, markAs } from './badge.js';
-import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf } from './labels.js';
+import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf, OFFICIAL_MARK } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, leaked, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
@@ -122,6 +122,14 @@ async function listenerFrom(request, db) {
 }
 
 // `born` only when the row was read with it: true when the birthday was given (the app asks once if false).
+/** The first account used on this phone (what the app kept before accounts had their own belongs to it), and when it was made. */
+async function firstOn(db, began, people) {
+  if (began === undefined) return null; // Couldn't be read: the app asks again the next time.
+  const id = Number(began?.listener_id) || 0;
+  const it = id && (people.find((p) => Number(p.id) === id) || (await db.select('app_listeners', 'select=id,created_at&id=eq.' + id + '&limit=1').catch(() => []))?.[0]);
+  const one = it || [...people].sort((a, b) => a.id - b.id)[0];
+  return one ? { id: Number(one.id), since: one.created_at || '' } : null;
+}
 const publicListener = (listener) => ({ id: listener.id, email: listener.email, name: listener.name, username: listener.username || '', avatar: listener.avatar_url || '', verified: badge(listener), ...(listener.born !== undefined ? { born: Boolean(listener.born) } : {}) });
 
 // @usernames like Snapchat/Instagram: 1 to 10 letters or numbers, dot and _ allowed inside; one name for one listener or artist.
@@ -1121,16 +1129,18 @@ async function appApi(request, env, url, ctx) {
       const rows = await db.select('app_devices', 'select=listener_id,last_seen&device_hash=eq.' + encodeURIComponent(deviceHash) + '&order=last_seen.desc&limit=12');
       const ids = (rows || []).map((row) => Number(row.listener_id));
       if (!ids.length) return reply({ accounts: [] });
-      const [people, runs] = await Promise.all([
-        db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified&id=in.(' + ids.join(',') + ')'),
+      const firstDay = 'select=listener_id,day&device_hash=eq.' + encodeURIComponent(deviceHash) + '&listener_id=not.is.null&order=day.asc&limit=1';
+      const [people, runs, began] = await Promise.all([
+        db.select('app_listeners', 'select=id,email,name,username,avatar_url,verified,created_at&id=in.(' + ids.join(',') + ')'),
         db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,account_id' + WAVE_FACE + '&listener_page=eq.0&account_id=in.(' + ids.join(',') + ')').catch(() => []),
+        db.select('app_active_days', firstDay).then((r) => r?.[0] || null).catch(() => undefined),
       ]);
       const byId = new Map((people || []).map((p) => [Number(p.id), p]));
       // Accounts that run an artist page come back as that artist (name, picture, badge).
       const artistOf = new Map((runs || []).map((a) => [Number(a.account_id), { id: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(env, url, a.avatar_url), verified: badge(a), owner: Boolean(Number(a.owner)), waves: ((f) => ({ name: f.name, username: f.username || '', avatar: mediaUrl(env, url, f.avatar_url) }))(waveFace(a)) }]));
       // What's waiting in each one's messages (the red number beside it).
       const waiting = new Map(); for (const m of (await db.select('app_messages', 'select=to_id&read_at=is.null&to_id=in.(' + ids.join(',') + ')&limit=1000').catch(() => [])) || []) waiting.set(Number(m.to_id), (waiting.get(Number(m.to_id)) || 0) + 1);
-      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), unread: waiting.get(Number(p.id)) || 0, artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })) });
+      return reply({ accounts: ids.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...publicListener(p), unread: waiting.get(Number(p.id)) || 0, artist: artistOf.get(Number(p.id)) || null, artistId: artistOf.get(Number(p.id))?.id || 0 })), first: await firstOn(db, began, people || []) });
     }
     // A song started on a phone: counts the artist's monthly listeners (one per phone per day).
     if (path === '/api/app/plays' && method === 'POST') {
@@ -2351,7 +2361,7 @@ export async function personSharePage(env, url, id) {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const image = mediaUrl(env, url, person?.avatar_url);
   const deep = person ? 'luka://person?id=' + Number(person.id) : '';
-  const badge = person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
+  const badge = Number(person?.verified) === 4 ? ' ' + OFFICIAL_MARK : person && Number(person.verified) ? ' <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:' + ({ 2: '#ff5fa8;color:#fff', 3: '#fff;color:#000' }[Number(person.verified)] || '#3d9df2;color:#fff') + ';font-size:13px;line-height:20px;vertical-align:middle">✓</span>' : '';
   const html = pageShell({
     title: person ? person.name + ' · LuKaWaves' : 'LuKaWaves',
     description: person ? `${person.name} على LuKaWaves${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaWaves',
@@ -2839,7 +2849,7 @@ export async function handleAppAdmin(request, env, url, role) {
       }
       if (data.avatar_url !== undefined) patch.avatar_url = String(data.avatar_url || '').slice(0, 500);
       // Still on keeps the badge's own colour.
-      if (data.verified !== undefined) patch.verified = markAs(data.verified, Number(data.verified) ? (await db.select('app_listeners', 'select=verified&id=eq.' + Number(listenerMatch[1]) + '&limit=1'))?.[0]?.verified : 0);
+      if (data.verified !== undefined) patch.verified = markAs(data.verified, (await db.select('app_listeners', 'select=verified&id=eq.' + Number(listenerMatch[1]) + '&limit=1'))?.[0]?.verified);
       // The @username, with no app rules from here (someone else holding it is asked about first).
       const handle = String(data.username || '').trim() ? await setHandle(db, 'listener', Number(listenerMatch[1]), data.username, Boolean(data.take)) : null;
       if (handle?.error) return json({ error: handle.error }, 400);

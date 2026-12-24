@@ -66,3 +66,34 @@ test('an account can wear a cover that is part of the site; nobody can pick one 
     assert.equal((await s.call('PATCH', '/api/app/w/settings', { token: a, body: { background: '/assets/brand/cover.png' } })).status, 400);
   } finally { s.done(); }
 });
+
+test('an account whose picture and cover are files of the site can change everything on its profile', async () => {
+  const s = setup();
+  try {
+    const me = await s.person(19, { name: 'LuKaWaves', username: 'LuKaWaves', verified: 1, avatar_url: 'https://app.lukahere.com/assets/brand/logo-moving.gif', bio: 'one' });
+    s.db.seed('app_wave_settings', [{ account_id: 19, background_path: '/assets/brand/cover.png', links: ['https://lukahere.com'] }]);
+    const go = async (method, path, body) => { const r = await s.call(method, path, { token: me, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.data)); return r.data; };
+    const look = () => go('GET', '/api/app/w/profile/person/19');
+    assert.match((await look()).author.avatar, /assets\/brand\/logo-moving\.gif$/);
+    await go('PATCH', '/api/app/me', { name: 'LuKa Waves' }); await go('PATCH', '/api/app/me', { username: 'Lukawaves' });
+    await go('PATCH', '/api/app/s/profile', { bio: 'two' }); await go('PATCH', '/api/app/w/settings', { links: ['https://lukahere.com/hd'] });
+    const slot = await go('POST', '/api/app/w/upload', { ext: 'jpg', what: 'background' });
+    await go('PATCH', '/api/app/w/settings', { background: slot.poster.path });
+    const pic = await s.call('POST', '/api/app/me/avatar', { token: me, raw: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), headers: { 'content-type': 'image/jpeg' } });
+    assert.equal(pic.status, 200, JSON.stringify(pic.data));
+    const { author, links, background } = await look();
+    assert.deepEqual([author.name, author.username, author.bio, links], ['LuKa Waves', 'Lukawaves', 'two', ['https://lukahere.com/hd']]);
+    assert.ok(background.includes(slot.poster.path)); assert.match(author.avatar, /listeners\/19-/);
+    await go('PATCH', '/api/app/me', { avatar: '' }); assert.equal((await look()).author.avatar, '');
+  } finally { s.done(); }
+});
+
+test('Photos opens only once the menu it was picked from is gone', async () => {
+  const { afterGone } = await import('../app/src/lib/afterGone.ts');
+  const seen = []; const iphone = afterGone(30);
+  iphone.then(() => seen.push('photos')); iphone.closing(false); assert.deepEqual(seen, [], 'the menu is still closing');
+  seen.push('gone'); iphone.gone(); await new Promise((ok) => setTimeout(ok, 50)); assert.deepEqual(seen, ['gone', 'photos'], 'once');
+  // Never told that it's gone: not lost.
+  iphone.then(() => seen.push('again')); iphone.closing(false); await new Promise((ok) => setTimeout(ok, 50)); assert.equal(seen.at(-1), 'again');
+  const web = afterGone(); web.then(() => seen.push('web')); web.closing(true); assert.equal(seen.at(-1), 'web');
+});

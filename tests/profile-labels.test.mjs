@@ -143,3 +143,21 @@ run('the owner is known by the account, not by the mark another page wears too',
   s.db.seed('app_artists', [{ id: 37, account_id: 4, name: 'Nawal', username: 'nawal', listener_page: 0, published: 1, verified: 1, owner: 1 }]);
   assert.deepEqual(await ownersOf(createSupabase(s.env)), [1, 6]);
 });
+
+run('Official: the app’s own account alone, whatever else it has; in the app and on the web, and never something to give', async (s) => {
+  for (const id of [18, 19, 20]) await s.person(id, { verified: id === 19 ? 4 : 1 }); const boss = await s.person(6, { owner_account: true }); give(s, 6, 19);
+  s.db.seed('app_artist_labels', [{ account_id: 19, shown: true }]);
+  for (const id of [18, 20]) assert.deepEqual((await page(s, id)).labels, []);
+  const it = (await s.call('GET', '/api/app/w/profile/person/19', { token: boss })).data;
+  assert.deepEqual([it.author.labels, it.author.verified], [['official'], 'official']);
+  assert.deepEqual((await s.call('GET', '/api/app/people/19')).data.person.labels, ['official']);
+  assert.match(await (await namePage(s.env, url, 'p19', new Request(url))).text(), /<bdi>@p19<\/bdi><i><\/i><b>Official<\/b>/);
+  assert.match(await (await personSharePage(s.env, url, 19)).text(), /<b>Official<\/b>/);
+  for (const html of [await (await namePage(s.env, url, 'p19', new Request(url))).text(), await (await personSharePage(s.env, url, 19)).text()]) assert.match(html, /brand\/official-dark\.svg/);
+  assert.doesNotMatch(await (await namePage(s.env, url, 'p18', new Request(url))).text(), /official/i);
+  assert.ok(!it.powers?.label && !it.powers?.verify);
+  for (const verified of [0, 1]) { const u = new URL('https://lukahere.com/api/admin/app/listeners/19'); await handleAppAdmin(new Request(u, { method: 'PATCH', body: JSON.stringify({ name: 'x', verified }) }), s.env, u, 'owner'); }
+  assert.equal(s.db.rows('app_listeners').find((x) => x.id === 19).verified, 4, 'kept whatever LuKa Studio sends');
+  assert.equal((await s.call('POST', '/api/app/w/power', { token: boss, body: { account: 19, act: 'label' } })).status, 403);
+  assert.equal((await s.call('POST', '/api/app/w/power', { token: boss, body: { account: 18, act: 'official' } })).status, 403);
+});
