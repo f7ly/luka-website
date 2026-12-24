@@ -9,7 +9,7 @@ import type { Listener } from './account';
 
 const mine = (me: Listener) => [
   `/api/app/w/profile/${me.artist ? 'artist/' + Number(me.artist.id) : 'person/' + Number(me.id)}`,
-  `/api/app/people/${me.id}/following`, `/api/app/people/${me.id}/followers`, `/api/app/people/${me.id}`,
+  `/api/app/people/${me.id}/following`, `/api/app/people/${me.id}/follows`, `/api/app/people/${me.id}`,
   '/api/app/w/activity', '/api/app/w/badge', '/api/app/s/inbox', '/api/app/s/groups', '/api/app/w/stories',
 ];
 // Asked for less often: they change slowly.

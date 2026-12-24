@@ -13,7 +13,8 @@ const ALSO = {
 const DEEP = new Set(['app_listeners', 'app_artists', 'app_waves', 'app_stories', 'app_tracks', 'app_playlists', 'app_groups', 'app_wave_comments']);
 /** Questions asked as functions that only read, and what they read. The rest are never kept, and count as writing. */
 export const READS = {
-  app_follow_counts: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_wave_likes', 'app_waves'], app_repost_counts: ['app_wave_reposts'],
+  app_follow_counts: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_wave_likes', 'app_waves', 'app_paused'], app_repost_counts: ['app_wave_reposts'],
+  app_follow_list: ['app_people_follows', 'app_follows', 'app_artists', 'app_listeners', 'app_message_blocks', 'app_paused', 'app_wave_settings', 'app_follow_requests'],
   app_wave_recent_stats: ['app_waves'], app_wave_algo_stats: ['app_waves'], app_streaks: ['app_messages'], app_story_numbers: ['app_story_views', 'app_stories'],
 };
 const JUST_READS = new Set(['app_reads', 'app_find_waves', 'app_heard_songs', 'app_story_month', 'app_streaks_ending', 'app_studio_report', 'app_studio_song', 'app_studio_sounds', 'app_studio_stats', 'app_studio_track_stats', 'app_tracks_alike', 'app_usage',

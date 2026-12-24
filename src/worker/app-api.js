@@ -1211,6 +1211,22 @@ async function appApi(request, env, url, ctx) {
       return reply({ playlist: { id: list.id, name: list.name, owner: { id: list.listener_id, name: o.name || '', username: o.username || '', avatar: o.avatar_url || '', verified: Boolean(Number(o.verified)) }, items: items.map((x) => x.item_id) } });
     }
     // Who follows a listener, and who (listeners and artists) they follow.
+    // Following, Followers and Friends with their real numbers, all in one question (kind, q and skip: more of one, or a search in it).
+    const followsX = path.match(/^\/api\/app\/people\/(\d+)\/follows$/);
+    if (followsX && method === 'GET') {
+      const asker = request.headers.get('authorization') ? await listenerFrom(request, db).catch(() => null) : null;
+      const kind = ['following', 'followers', 'friends'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : '';
+      const skip = Math.max(0, Math.min(100000, Math.floor(Number(url.searchParams.get('skip')) || 0)));
+      const got = await db.rpc('app_follow_list', { p_account: Number(followsX[1]), p_me: Number(asker?.id) || 0, p_kind: kind, p_q: text(url.searchParams.get('q'), 40).replace(/^@/, ''), p_skip: skip, p_limit: 40 });
+      const all = Array.isArray(got) ? got[0] : got;
+      if (!all?.counts) return fail('Not found.', 404);
+      const lists = {}; const more = {};
+      for (const k of kind ? [kind] : ['following', 'followers', 'friends']) {
+        lists[k] = (all.lists?.[k] || []).map(({ artistId, ...p }) => ({ ...p, avatar: mediaUrl(env, url, p.avatar), ...(artistId ? { artistId } : {}) }));
+        more[k] = (Number(all.found?.[k]) || 0) > skip + lists[k].length;
+      }
+      return reply({ counts: all.counts, hidden: all.hidden, lists, more });
+    }
     const linksMatch = path.match(/^\/api\/app\/people\/(\d+)\/(followers|following)$/);
     if (linksMatch && method === 'GET') {
       const id = Number(linksMatch[1]);
