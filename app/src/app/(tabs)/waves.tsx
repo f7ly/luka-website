@@ -30,6 +30,7 @@ import { FriendStories } from '../../components/FriendStories';
 import Inbox from '../messages';
 import WaveProfile from '../wave-profile';
 import { wavesBarTop } from '../../components/WavesBar';
+import { GlassMenu } from '../../components/GlassMenu';
 import { MenuSheet } from '../../components/WaveSheets';
 import { handOverDraft, noteUnsaved, startWave, takeUnsaved, type Draft } from '../../lib/waveDraft';
 import { loadOffline, offlineWaves, useOffline } from '../../lib/offlineWaves';
@@ -141,13 +142,16 @@ export default function WavesTab() {
   const [at, setAt] = useState(feedAt[tab] || 0);
   // The page Home goes back to, and whether Friends has been opened yet.
   const home = useRef<Tab>('foryou'); if (tab !== 'friends') home.current = tab;
+  // The page named first at the top: For You, or another picked from its menu; Following stands beside it.
+  const lead = useRef<Tab>('foryou'); if (tab !== 'friends' && tab !== 'following') lead.current = tab;
   const [friendsMade, setFriendsMade] = useState(tab === 'friends'); useEffect(() => { if (tab === 'friends') setFriendsMade(true); setAt(feedAt[tab] || 0); }, [tab]);
   const onIndex = useCallback((i: number) => { feedAt[home.current] = i; setAt(i); }, []);
   const onFriendsIndex = useCallback((i: number) => { feedAt.friends = i; setAt(i); }, []);
   useEffect(() => { if (!focused || !account.listener) return; const id = setTimeout(() => setMade({ inbox: true, profile: true }), 2500); return () => clearTimeout(id); }, [focused, account.listener?.id]);
   const nowWave = lists[tab][at];
   // One of yours has just gone up: on screen at once, first on the tab you're on.
-  const [fresh, setFresh] = useState(0); const [choosing, setChoosing] = useState(false);
+  const [fresh, setFresh] = useState(0); const [choosing, setChoosing] = useState(false); const [wordAt, setWordAt] = useState({ x: 0, width: 90 });
+  useEffect(() => { if (!focused || !onFeed) setChoosing(false); }, [focused, onFeed]);
   const putUp = useRef((_: Wave) => {});
   putUp.current = (w) => {
     // One that isn't for everyone never goes on For You or the other open pages, not even for you: it's on your profile.
@@ -229,13 +233,12 @@ export default function WavesTab() {
       <GestureDetector gesture={sideways}>
       <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
       {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
-      {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height: height - bottomInset }} contentFit={w.kind === 'photo' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /> : null; })}
+      {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height: height - bottomInset }} contentFit={w.kind === 'photo' && Platform.OS !== 'web' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /> : null; })}
       {feedOf(home.current)}
       </Animated.View>
       </GestureDetector>
       {/* Friends stands over it, ready from the first visit: going there and back never starts either one again. */}
       {friendsMade ? <Place on={tab === 'friends'} keep>{feedOf('friends')}</Place> : null}
-      <MenuSheet open={choosing} onClose={() => setChoosing(false)} items={INORDER.map((k) => ({ icon: k === tab ? 'checkmark' : ({ foryou: 'sparkles-outline', following: 'people-outline', community: 'chatbubbles-outline', city: 'location-outline' } as Record<string, string>)[k], label: nameOf(k), onPress: () => { if (k !== tab) pick(k); } })) as any} />
       <WaveRest active={focused && onFeed} />
       <PostedCard top={top + 46} bannerTop={insets.top + 4} />
       <MenuSheet open={Boolean(unsaved)} onClose={() => setUnsaved((d) => { if (d) noteUnsaved(d); return null; })} title={t('unsavedTitle')} items={unsaved ? [
@@ -248,19 +251,22 @@ export default function WavesTab() {
         {tab === 'friends' ? <FriendStories /> : <Press onPress={() => router.navigate('/')} hitSlop={10} accessibilityLabel={t('backToMusic')} style={{ position: 'absolute', left: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="musical-notes-outline" size={25} color="#fff" />
         </Press>}
-        {/* In the middle: the page you're on (a tap on it: the others), and Friends with three of their faces. */}
+        {/* In the middle: the page you're on (a tap on it: the others) and Following; on Friends, its name with three of their faces. */}
         <View pointerEvents="box-none" style={{ position: 'absolute', left: tab === 'friends' ? 0 : 50, right: tab === 'friends' ? 0 : 50, top: 0, ...line, justifyContent: 'center', gap: 18 }}>
-          {tab === 'friends' ? <Press onPress={() => load('friends')} hitSlop={8} accessibilityLabel={t('friends')}>{word(t('friends'), true)}</Press> : <>
-            <Press onPress={() => setChoosing(true)} hitSlop={8} accessibilityLabel={nameOf(tab)} accessibilityState={{ expanded: choosing }} style={{ ...line, gap: 4, flexShrink: 1 }}>{word(nameOf(tab), true)}<Icon name="caret-down" size={11} color="#fff" /></Press>
-            <Press onPress={() => tapped.current('friends')} hitSlop={8} accessibilityLabel={t('friends')} style={{ ...line, gap: 7 }}>{word(t('friends'), false)}
+          {tab === 'friends' ? <Press onPress={() => load('friends')} hitSlop={8} accessibilityLabel={t('friends')} style={{ ...line, gap: 7 }}>{word(t('friends'), true)}
               {newest.length ? <View style={{ flexDirection: 'row' }}>{newest.map((p, i) => <View key={p.id} style={{ marginLeft: i ? -7 : 0, zIndex: 3 - i, borderRadius: 13, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.45)' }}><Avatar name={p.name} uri={p.avatar || undefined} size={22} /></View>)}</View> : null}
-            </Press>
+            </Press> : <>
+            <View onLayout={(e) => setWordAt({ x: 50 + e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })} style={{ flexShrink: 1 }}>
+              <Press onPress={() => (tab === lead.current ? setChoosing((o) => !o) : pick(lead.current))} hitSlop={8} accessibilityLabel={nameOf(lead.current)} accessibilityState={{ expanded: choosing }} style={{ ...line, gap: 4 }}>{word(nameOf(lead.current), tab === lead.current)}<Icon name="caret-down" size={11} color={tab === lead.current ? '#fff' : 'rgba(255,255,255,0.62)'} /></Press>
+            </View>
+            <Press onPress={() => pick('following')} hitSlop={8} accessibilityLabel={t('followingTab')} style={line}>{word(t('followingTab'), tab === 'following')}</Press>
           </>}
         </View>
         <Press onPress={() => router.push('/wave-search')} hitSlop={10} accessibilityLabel={t('search')} style={{ position: 'absolute', right: 15, top: 0, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="search" size={25} color="#fff" />
         </Press>
       </Animated.View>
+      <GlassMenu open={choosing} onClose={() => setChoosing(false)} top={top + 36} from={wordAt} items={(['foryou', 'community', 'city'] as const).map((k) => ({ icon: ({ foryou: 'sparkles-outline', community: 'chatbubbles-outline', city: 'location-outline' } as const)[k], label: nameOf(k), on: k === tab, onPress: () => { if (k !== tab) pick(k); } }))} />
       {/* The bar's other pages, in place. */}
       {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}><Inbox waves /></Place> : null}
       {account.listener && made.profile ? <Place on={place === 'profile'} under={!onFeed}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></Place> : null}

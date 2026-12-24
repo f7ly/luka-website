@@ -1,0 +1,42 @@
+// Apple's glass menu, growing out of a word at the top of the page like Instagram's.
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useSettings } from '../lib/settings';
+import type { IconName } from './icons';
+import { Glass, Icon, Press, T } from './ui';
+
+const WIDE = 208;
+export type GlassItem = { icon: IconName; label: string; on?: boolean; onPress: () => void };
+
+export function GlassMenu({ open, onClose, top, from, items }: { open: boolean; onClose: () => void; top: number; /** The word it comes from: its left and its width on the page. */ from: { x: number; width: number }; items: GlassItem[] }) {
+  const { t, rtl } = useSettings();
+  const { width } = useWindowDimensions();
+  const [shown, setShown] = useState(open);
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (open) { setShown(true); p.value = withSpring(1, { damping: 19, stiffness: 280, mass: 0.8 }); }
+    else if (shown) p.value = withTiming(0, { duration: 150, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(setShown)(false); });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const left = Math.max(10, Math.min(width - WIDE - 10, rtl ? from.x + from.width + 26 - WIDE : from.x - 26));
+  const middle = from.x + from.width / 2 - left - WIDE / 2;
+  const tall = items.length * 48 + 12;
+  const look = useAnimatedStyle(() => { const s = 0.12 + 0.88 * p.value; return { opacity: Math.min(1, p.value * 3), transform: [{ translateX: middle * (1 - s) }, { translateY: (-tall / 2) * (1 - s) }, { scale: s }] as any }; }, [middle, tall]);
+  if (!shown) return null;
+  return (
+    <View pointerEvents={open ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 30 }]}>
+      <Pressable onPress={onClose} accessibilityLabel={t('closeWord')} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[{ position: 'absolute', top, left, width: WIDE }, look]}>
+        <Glass scheme="dark" radius={24} intensity={60} style={{ paddingVertical: 6 }}>
+          {items.map((x) => (
+            <Press key={x.label} scaleTo={0.97} accessibilityState={{ selected: x.on }} onPress={() => { onClose(); x.onPress(); }} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, height: 48 }}>
+              <Icon name={x.icon} size={22} color="#fff" />
+              <T size={16} numberOfLines={1} style={{ flex: 1, color: '#fff' }}>{x.label}</T>
+              {x.on ? <Icon name="checkmark" size={18} color="#fff" /> : null}
+            </Press>
+          ))}
+        </Glass>
+      </Animated.View>
+    </View>
+  );
+}

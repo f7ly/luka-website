@@ -1,3 +1,4 @@
+import '../lib/browser';
 import '../lib/screenFit';
 import { WideFrame } from '../components/WideFrame';
 import { Tour } from '../components/Tour';

@@ -1,6 +1,6 @@
 // At the corner of Friends: your picture (your story, or a + to add one), then your friends' stories, new ones first.
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { inWaves, useAccount } from '../lib/account';
 import { useSettings } from '../lib/settings';
 import { useStories, type StoryGroup } from '../lib/stories';
@@ -9,12 +9,13 @@ import { Avatar, Icon, Press } from './ui';
 
 export function FriendStories() {
   const { t } = useSettings();
+  const { width } = useWindowDimensions();
   const account = useAccount();
   const stories = useStories();
   const me = account.listener;
   if (!me) return null;
   const mine = stories.find((g) => g.mine);
-  const theirs = stories.filter((g) => !g.mine && !g.muted).sort((a, b) => Number(a.allSeen) - Number(b.allSeen)).slice(0, 3);
+  const theirs = stories.filter((g) => !g.mine && !g.muted).sort((a, b) => Number(a.allSeen) - Number(b.allSeen)).slice(0, width < 390 ? 1 : 2);
   const face = account.asArtist && me.artist ? inWaves(me.artist) : me;
   const open = (g: StoryGroup) => router.push({ pathname: '/story', params: { key: g.key } });
   const add = () => router.push('/story-create');
