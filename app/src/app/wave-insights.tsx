@@ -160,7 +160,7 @@ function Overview() {
           <View style={{ flexDirection: dir, flexWrap: 'wrap', gap: 10, paddingHorizontal: 14 }}>
             <Figure label={t('totalViews')} value={short(d.views || 0)} before={d.viewsBefore} now={d.views} />
             <Figure label={t('likesWord')} value={short(d.likes || 0)} before={d.likesBefore} now={d.likes} />
-            <Figure label={t('commentsWord')} value={short(d.comments || 0)} before={d.commentsBefore} now={d.comments} />
+            <Figure label={t('comments')} value={short(d.comments || 0)} before={d.commentsBefore} now={d.comments} />
             <Figure label={t('newFollowersN')} value={'+' + short(d.followers || 0)} />
           </View>
           {d.views ? (

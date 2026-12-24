@@ -26,7 +26,7 @@ type List = { id: number; name: string; items: number[] };
 export default function PersonScreen() {
   usePeopleFollows();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, colors } = useSettings();
+  const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const player = usePlayer();
   const menu = useTrackMenu();
@@ -129,7 +129,7 @@ export default function PersonScreen() {
       </Animated.ScrollView>
       </PageScroll.Provider>
 
-      <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10} accessibilityLabel={t('back')}>
+      <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10} accessibilityLabel={t('back')}>
         <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} flip /></Glass>
       </Press>
     </View>

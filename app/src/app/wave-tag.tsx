@@ -62,7 +62,7 @@ export default function WaveTag() {
         ) : null}
         {data?.waves.length ? <WaveTiles waves={waves} list={sort === 'top' ? `tag:${name}` : ''} width={width} /> : data ? <T muted style={{ textAlign: 'center', marginTop: 30 }}>{t('noWavesYet')}</T> : null}
       </ScrollView>
-      <View style={{ position: 'absolute', top: insets.top + 6, left: 12 }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
+      <View style={{ position: 'absolute', top: insets.top + 6, ...(rtl ? { right: 12 } : { left: 12 }) }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} /></View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16, alignItems: 'center' }}>
         <Press onPress={() => (account.token ? startWave(router.push, { caption: '#' + name + ' ', ...(sound ? { sound: String(sound) } : {}) }) : router.push('/account'))} style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="videocam" size={18} color="#fff" /><T weight="bold" size={15} style={{ color: '#fff' }}>{t('joinHashtag')}</T>

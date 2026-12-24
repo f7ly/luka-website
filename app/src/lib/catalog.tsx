@@ -182,18 +182,25 @@ const CatalogContext = createContext<Catalog | null>(null);
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<any>({});
   // Kept on the phone and read on the spot, so the first screen already has every song.
-  const mark = useRef('');
+  const mark = useRef(''); const held = useRef<any>(data); held.current = data;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // `quiet` checks for changes in the background: no spinner, and the screen only updates when something changed.
-  const load = useCallback(async (quiet: boolean) => {
+  const load = useCallback(async (quiet: boolean): Promise<void> => {
     if (!quiet) setLoading(true);
     try {
-      const fresh = await api(`/api/app/catalog?lean=1${mark.current ? '&have=' + mark.current : ''}`);
+      const fresh = await api(`/api/app/catalog?lean=1${mark.current ? '&part=1&have=' + mark.current : ''}`);
       if (fresh.same) {
         const heard = fresh.listeners || {};
         setData((d: any) => ((d.artists || []).some((a: any) => heard[a.id] !== undefined && Number(heard[a.id]) !== Number(a.listeners)) ? { ...d, artists: d.artists.map((a: any) => ({ ...a, listeners: heard[a.id] ?? a.listeners })) } : d));
+      } else if (fresh.delta) {
+        // Only what changed since the copy here: put into it, in the same order the whole one comes in.
+        const mine = held.current; if (fresh.from !== mark.current || !Array.isArray(mine?.tracks)) { mark.current = ''; return load(true); }
+        const byId = new Map<number, any>(mine.tracks.map((x: any) => [x.id, x])); for (const id of fresh.gone || []) byId.delete(id); for (const x of fresh.set || []) byId.set(x.id, x);
+        const next = { artists: fresh.artists, app_config: fresh.app_config, mark: fresh.mark, tracks: [...byId.values()] };
+        mark.current = fresh.mark; setData(next);
+        setTimeout(() => { AsyncStorage.setItem(CACHE_KEY, JSON.stringify(next)).then(() => AsyncStorage.setItem(MARK_KEY, next.mark)).catch(() => {}); }, 1200);
       } else {
         // A broken answer never replaces the songs already here.
         if (!Array.isArray(fresh.tracks)) throw new Error('empty');

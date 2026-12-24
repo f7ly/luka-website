@@ -465,6 +465,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const names = mentionsOf(textValue);
     if (!names.length) return;
     const ppl = (await db.select('app_listeners', 'select=id,username&or=(' + names.map((n) => 'username.ilike.' + encodeURIComponent(n)).join(',') + ')').catch(() => [])) || [];
+    // An artist is called by their page's name: whoever runs it is told.
+    const pages = (await db.select('app_artists', 'select=account_id&listener_page=eq.0&account_id=not.is.null&or=(' + names.flatMap((n) => ['username.ilike.' + encodeURIComponent(n), 'wave_username.ilike.' + encodeURIComponent(n)]).join(',') + ')').catch(() => [])) || [];
+    for (const a of pages) if (!ppl.some((p) => Number(p.id) === Number(a.account_id))) ppl.push({ id: Number(a.account_id) });
     const conf = await settingsOf(ppl.map((p) => p.id));
     const fol = ppl.length ? ((await db.select('app_people_follows', 'select=follower_id&followee_id=eq.' + me + '&follower_id=in.(' + ppl.map((p) => p.id).join(',') + ')').catch(() => [])) || []) : [];
     const followsMe = new Set(nums(fol, 'follower_id'));
@@ -493,6 +496,15 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     await db.upsert('app_paused', [{ account_id: me, paused_at: new Date().toISOString() }], { onConflict: 'account_id', returning: false });
     await db.remove('app_sessions', 'listener_id=eq.' + me, { returning: false });
     return reply({ ok: true });
+  }
+  // Places to pick from: your city (from the connection, never your exact spot), then the ones waves are posted from.
+  if (path === '/api/app/w/places' && method === 'GET') {
+    const q = text(url.searchParams.get('q'), 40).toLowerCase(); const cf = request.cf || {}; const count = new Map();
+    // Only from waves you could open yourself: a private account's places are never given away.
+    const rows = await visible((await db.select('app_waves', 'select=location,account_id,artist_id,visibility&' + live + '&visibility=eq.everyone&location=neq.&order=created_at.desc&limit=600').catch(() => [])) || []);
+    for (const r of rows) { const l = String(r.location || '').trim(); if (l && (!q || l.toLowerCase().includes(q))) count.set(l, (count.get(l) || 0) + 1); }
+    const here = [cf.city, cf.region].map((x) => String(x || '').trim()).filter((x, i, l) => x && l.indexOf(x) === i && (!q || x.toLowerCase().includes(q)));
+    return reply({ here, places: [...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })).filter((p) => !here.includes(p.name)).slice(0, 15) });
   }
   if (path === '/api/app/w/link' && method === 'GET') return linkCard({ url, me, reply, fail, ctx, allowed });
   { const answer = await handleAppeals({ path, method, request, db, me, reply, fail, text, body, allowed, publicFile }); if (answer) return answer; }

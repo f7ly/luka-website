@@ -1,5 +1,7 @@
 // Your waves waiting for their time: each with its cover, words and when it goes up. Post it now,
 // pick another time, or delete it.
+import { Empty } from '../components/Empty';
+import { startWave } from '../lib/waveDraft';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -51,7 +53,7 @@ export default function WaveScheduled() {
         <View style={{ width: 44 }} />
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40 }}>
-        {!list ? <ActivityIndicator style={{ marginTop: 30 }} /> : !list.length ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('noScheduled')}</T> : list.map((w) => (
+        {!list ? <ActivityIndicator style={{ marginTop: 30 }} /> : !list.length ? <Empty icon="time-outline" title={t('noScheduled')} said={t('noScheduledSaid')} action={t('makeWave')} onPress={() => startWave(router.push)} /> : list.map((w) => (
           <View key={w.id} style={{ flexDirection: dir, gap: 12 }}>
             <View style={{ width: 72, height: 96, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised }}>
               {w.poster ? <Image source={{ uri: w.poster }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}

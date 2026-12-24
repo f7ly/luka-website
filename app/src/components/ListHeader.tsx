@@ -13,7 +13,7 @@ import { useSettings } from '../lib/settings';
 import { Cover, GlassIcon, Icon, Press, T, useRow } from './ui';
 
 export function ListHeader({ title, subtitle, cover, list, art, actions }: { title: string; subtitle?: string; cover?: string; list: Track[]; art?: ReactNode; actions?: ReactNode }) {
-  const { colors, t } = useSettings();
+  const { colors, t, rtl } = useSettings();
   const player = usePlayer();
   const catalog = useCatalog();
   useSyncExternalStore(subscribeDownloads, downloadsVersion, downloadsVersion);
@@ -33,7 +33,7 @@ export function ListHeader({ title, subtitle, cover, list, art, actions }: { tit
   const playingHere = player.current && list.some((item) => item.id === player.current?.id);
   return (
     <LinearGradient colors={[colors.dark ? '#2a2c31' : '#dcdde1', colors.bg]} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10 }}>
-      <View style={{ alignSelf: 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} /></View>
+      <View style={{ alignSelf: rtl ? 'flex-end' : 'flex-start' }}><GlassIcon icon="chevron-back" flip onPress={() => router.back()} /></View>
       <View style={{ alignItems: 'center', marginVertical: 18 }}>
         {art ?? <Cover uri={cover} size={220} radius={8} />}
       </View>

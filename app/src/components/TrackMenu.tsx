@@ -1,4 +1,5 @@
 // Long list of things to do with a song: like it, add it to a playlist, share it.
+import { remindSong } from '../lib/notifications';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Alert, Platform, View } from 'react-native';
@@ -96,6 +97,12 @@ export function TrackMenuProvider({ children, inPlayer = false }: { children: Re
                   {track.kind !== 'video' && action('repeat', t('repost'), async () => { if (!account.listener) { needAccount(); return; } close(); await toggleRepost(track.id, true, account.token).catch(() => {}); Alert.alert(t('reposted')); })}
                   {track.kind !== 'video' && action('add-circle-outline', t('addToPlaylist'), () => (account.listener ? setPicking(true) : needAccount()))}
                   {track.kind !== 'video' && action(lists.later.includes(track.id) ? 'time' : 'time-outline', lists.later.includes(track.id) ? t('removeListenLater') : t('listenLater'), () => { if (!account.listener) { needAccount(); return; } toggleLater(track.id); close(); })}
+                  {track.kind !== 'video' && Platform.OS !== 'web' && action('alarm-outline', t('remindSong'), () => {
+                    const at = (days: number, hour: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
+                    const set = (d: Date) => remindSong(track.id, track.title, t('remindSongBody'), d).then((ok) => Alert.alert(t(ok ? 'remindSongSet' : 'alertsOffPhone'))).catch(() => Alert.alert(t('somethingWrong')));
+                    close();
+                    setTimeout(() => Alert.alert(t('remindSong'), track.title, [{ text: t('inOneHour'), onPress: () => set(new Date(Date.now() + 36e5)) }, ...(new Date().getHours() < 20 ? [{ text: t('thisEvening'), onPress: () => set(at(0, 21)) }] : []), { text: t('tomorrowEvening'), onPress: () => set(at(1, 21)) }, { text: t('cancel'), style: 'cancel' as const }]), 350);
+                  })}
                   {inPlaylist !== undefined && action('remove-circle-outline', t('removeFromPlaylist'), () => { account.removeFromPlaylist(inPlaylist, track.id); close(); }, true)}
                   {action('radio-outline', t('songRadio'), () => {
                     const id = String(track.id);

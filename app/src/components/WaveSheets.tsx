@@ -1,4 +1,6 @@
 // Sheets shared by the wave post and edit screens: a bottom sheet, and the place picker.
+import { useAccount } from '../lib/account';
+import { api } from '../lib/api';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -30,6 +32,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function LocationPicker({ value, recent, onPick }: { value: string; recent: string[]; onPick: (v: string) => void }) {
   const { t, colors, font } = useSettings();
   const [q, setQ] = useState(value);
+  const { token } = useAccount(); const [near, setNear] = useState<{ here: string[]; places: { name: string; n: number }[] }>({ here: [], places: [] });
+  useEffect(() => { const id = setTimeout(() => { api<typeof near>('/api/app/w/places?q=' + encodeURIComponent(q.trim()), { token }).then(setNear).catch(() => {}); }, q ? 260 : 0); return () => clearTimeout(id); }, [q, token]);
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42, borderRadius: 8, backgroundColor: colors.surface }}>
@@ -45,6 +49,11 @@ export function LocationPicker({ value, recent, onPick }: { value: string; recen
       {recent.filter((p) => !q || p.toLowerCase().includes(q.toLowerCase())).map((p) => (
         <Press key={p} onPress={() => onPick(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
           <Icon name="time-outline" size={18} /><T size={15}>{p}</T>
+        </Press>
+      ))}
+      {near.here.concat(near.places.map((p) => p.name)).filter((p) => !recent.includes(p) && p !== q.trim()).slice(0, 10).map((p) => (
+        <Press key={'n' + p} onPress={() => onPick(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
+          <Icon name={near.here.includes(p) ? 'navigate-outline' : 'location-outline'} size={18} /><T size={15} style={{ flex: 1 }}>{p}</T>
         </Press>
       ))}
       {value ? <Press onPress={() => onPick('')} style={{ paddingVertical: 10 }}><T weight="bold" size={14} style={{ color: '#fe2c55' }}>{t('removeLocation')}</T></Press> : null}

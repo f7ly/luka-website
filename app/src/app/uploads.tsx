@@ -1,5 +1,6 @@
 // Your uploads (like SoundCloud): every song you uploaded, private ones too, with search, play,
 // shuffle, a new upload, and a lock to make one private (only its link plays it).
+import { Empty } from '../components/Empty';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Share, TextInput, View } from 'react-native';
@@ -59,7 +60,7 @@ export default function Uploads() {
         </View>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 140 }}>
-        {!rows ? <ActivityIndicator color={colors.muted} /> : !list.length ? <T muted style={{ textAlign: 'center', marginTop: 24 }}>{t('nothingYet')}</T> : list.map((x) => (
+        {!rows ? <ActivityIndicator color={colors.muted} /> : !list.length ? <Empty icon="cloud-upload-outline" title={t('nothingYet')} /> : list.map((x) => (
           <Press key={x.id} onPress={() => player.playList(list, x.id)} onLongPress={() => menu.open(x)} scaleTo={0.98} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 8 }}>
             <Cover uri={x.cover} size={56} radius={6} />
             <View style={{ flex: 1, gap: 3 }}>

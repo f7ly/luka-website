@@ -21,7 +21,7 @@ import { usePlayer, warmTrack } from '../lib/player';
 import { useSettings } from '../lib/settings';
 
 export default function Artist() {
-  const { t, colors } = useSettings();
+  const { t, colors, rtl } = useSettings();
   const catalog = useCatalog();
   const player = usePlayer();
   const menu = useTrackMenu();
@@ -117,10 +117,10 @@ export default function Artist() {
             <T weight="bold" size={13} style={{ color: 'rgba(255,255,255,0.85)', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>{artist.owner ? t('ownerLabel') : t('verifiedByLuka')}</T>
           ) : null}
         </View>
-        <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, left: 14 }} hitSlop={10}>
-          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" /></Glass>
+        <Press onPress={() => router.back()} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { right: 14 } : { left: 14 }) }} hitSlop={10}>
+          <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevron-back" size={22} color="#fff" flip /></Glass>
         </Press>
-        <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, right: 14 }} hitSlop={10} accessibilityLabel={t('share')}>
+        <Press haptic onPress={() => shareArtist(artist)} style={{ position: 'absolute', top: insets.top + 8, ...(rtl ? { left: 14 } : { right: 14 }) }} hitSlop={10} accessibilityLabel={t('share')}>
           <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="share-outline" size={20} color="#fff" /></Glass>
         </Press>
       </View>

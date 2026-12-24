@@ -1,3 +1,4 @@
+import { Tour } from '../components/Tour';
 import '../lib/web-alert';
 import { installErrorReporting, reportError, setPlace } from '../lib/errors';
 import { markLaunched, openingOver } from '../lib/metrics';
@@ -222,6 +223,7 @@ export default function RootLayout() {
                     <ShareSheetHost />
                     <ToastHost />
                     <MessageBanner />
+                    <Tour />
                     <DownloadsSync />
                     <SwitchOverlay />
                     <AppLock />

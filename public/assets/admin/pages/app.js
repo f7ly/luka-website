@@ -347,6 +347,7 @@ function audioModalBody() {
           ${button(t('Get new songs from YouTube'), { action: 'audio-sync', id: a.id })}
           ${a.failed ? button(t('Try the failed ones again'), { action: 'audio-retry', id: a.id }) : ''}
           ${button(Number(a.published) ? t('Hide from the app') : t('Show in the app'), { action: 'audio-publish', id: a.id })}
+          ${button(t('Permission record'), { action: 'permits', id: a.id })}
           ${button(Number(a.audio_ok) ? t('Turn pulling off') : t('Turn pulling on'), { action: 'audio-toggle', id: a.id })}
           ${a.done ? button(t('Delete the audio files'), { action: 'audio-delete-files', id: a.id, kind: 'danger' }) : ''}
         </div>` : ''}
@@ -797,6 +798,16 @@ export default {
       await api(`/api/admin/app/audio/artists/${id}/settings`, { method: 'PATCH', body: { published: !Number(a?.published) } });
       toast(Number(a?.published) ? t('Hidden from the app') : t('Shown in the app'));
       await refreshAudio();
+    },
+    // Who agreed to their sound being in the app, when, and how (a message, a contract...).
+    permits: async (id) => {
+      const a = audioArtists.find((x) => String(x.id) === String(id));
+      const { permits } = await api(`/api/admin/app/audio/artists/${id}/permits`);
+      const modal = openModal(t('Permission record') + ' · ' + (a?.name || ''), html`
+        ${permits.length ? table([t('When'), t('What'), t('By'), t('Note')], permits.map((p) => html`<tr><td>${new Date(p.at).toLocaleString()}</td><td>${p.ok ? t('Allowed') : t('Turned off')}</td><td>${p.by_artist ? p.who + ' · ' + t('the artist') : p.who}</td><td class="start">${p.note || '—'}</td></tr>`)) : html`<p class="muted">${t('Nothing written down yet.')}</p>`}
+        <form id="permitForm">${textarea(t('How they agreed (a message, a call, a contract, and its date)'), 'note')}${formActions(cancelButton(), button(t('Write it down'), { type: 'submit' }))}</form>`);
+      $('#permitForm').onsubmit = async (e) => { e.preventDefault(); const { note } = formValues(e.target); if (!String(note || '').trim()) return; await api(`/api/admin/app/audio/artists/${id}/permits`, { method: 'POST', body: { note } }); closeModal(); toast(t('Written down')); };
+      return modal;
     },
     'audio-toggle': async (id) => {
       const a = audioArtists.find((x) => String(x.id) === String(id));
