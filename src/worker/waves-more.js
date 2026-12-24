@@ -94,7 +94,10 @@ export async function handleWavesMore(h) {
     const id = Number(ofX[2]);
     const lists = (await db.select('app_wave_playlists', 'select=id,name,account_id&' + (ofX[1] === 'artist' ? 'artist_id=eq.' + id : 'account_id=eq.' + id + '&artist_id=is.null') + '&order=updated_at.desc&limit=50').catch(() => [])) || [];
     const mine = Boolean(me && lists.some((l) => Number(l.account_id) === me));
-    if (!mine && lists.length && (await blockedWith()).has(Number(lists[0].account_id))) return reply({ playlists: [] });
+    if (!mine && lists.length) {
+      const o = Number(lists[0].account_id); if ((await blockedWith()).has(o)) return reply({ playlists: [] });
+      if ((await settingsOf([o]))(o).private) { const f = me ? await myFollows() : null; if (!f || !(f.people.has(o) || (ofX[1] === 'artist' && f.artists.has(id)))) return reply({ playlists: [] }); }
+    }
     const out = await card(lists);
     return reply({ playlists: mine ? out : out.filter((l) => l.count) });
   }

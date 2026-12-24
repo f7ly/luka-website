@@ -126,6 +126,38 @@ run('likes and saves: tapped twice they count once, the answer has the numbers; 
   await tap('like', 'DELETE'); await tap('like', 'DELETE'); assert.equal((await tap('save', 'DELETE')).likes, 1); assert.equal(s.db.rows('app_wave_saves').length, 0);
 });
 
+run('replies to a repost stay under it, never in the comments; hearts, taking down, and who is told', async (s) => {
+  await s.person(11); const a = await s.person(10); const b = await s.person(12); const c = await s.person(13); s.wave(1, 11);
+  await s.call('POST', '/api/app/w/waves/1/repost', { token: a, body: {} });
+  const say = (t, body, to) => s.call('POST', '/api/app/w/waves/1/reposts/10/replies', { token: t, body: { body, to } });
+  const list = async (t) => (await s.call('GET', '/api/app/w/waves/1/reposts', { token: t })).data.items[0].replies;
+  const one = (await say(b, 'Hi')).data.reply; assert.equal(one.to, null); assert.equal((await say(c, 'hu', 12)).data.reply.to.id, 12);
+  assert.equal((await say(b, '')).status, 400); assert.equal((await say(b, 'x', 11)).status, 404, 'nobody there to answer');
+  assert.deepEqual((await list(a)).map((r) => [r.body, r.person.id, r.to?.id || 0]), [['Hi', 12, 0], ['hu', 13, 12]]);
+  assert.equal((await s.call('GET', '/api/app/w/waves/1/comments', { token: a })).data.comments.length, 0); assert.equal(s.db.rows('app_wave_comments').length, 0);
+  assert.deepEqual(s.db.rows('app_alerts').filter((x) => /reply/.test(x.title)).map((x) => [x.listener_id, x.link]).sort(), [[10, '/wave?id=1&reposts=1'], [10, '/wave?id=1&reposts=1'], [12, '/wave?id=1&reposts=1']]);
+  assert.deepEqual((await s.call('GET', '/api/app/w/activity', { token: a })).data.items.filter((x) => x.repost).map((x) => [x.kind, x.text]).sort(), [['reply', 'Hi'], ['reply', 'hu']]);
+  await s.call('POST', `/api/app/w/reposts/replies/${one.id}/like`, { token: a }); assert.deepEqual([(await list(a))[0].likes, (await list(a))[0].liked, (await list(b))[0].liked], [1, true, false]);
+  assert.equal((await s.call('DELETE', `/api/app/w/reposts/replies/${one.id}`, { token: c })).status, 403);
+  assert.equal((await s.call('DELETE', `/api/app/w/reposts/replies/${one.id}`, { token: a })).status, 200); assert.equal((await list(a)).length, 1);
+});
+
+run('a private account shows nothing but who it is until you follow it, an artist too', async (s) => {
+  const star = await s.person(11, { bio: 'about me' }); const me = await s.person(10); const fan = await s.person(12); const at = new Date().toISOString(), later = new Date(Date.now() + 36e5).toISOString();
+  s.db.seed('app_artists', [{ id: 5, name: 'Star', username: 'star', account_id: 11, listener_page: 0, published: 1, bio: 'about me' }]);
+  s.wave(1, 11, { artist_id: 5 }); s.db.seed('app_follows', [{ listener_id: 12, artist_id: 5, created_at: at }]);
+  s.db.seed('app_stories', [{ id: 7, account_id: 11, artist_id: 5, kind: 'photo', media_path: 'waves/11/s.jpg', status: 'live', audience: 'everyone', expires_at: later, created_at: at, stickers: [] }]);
+  s.db.seed('app_story_highlights', [{ id: 3, account_id: 11, artist_id: 5, title: 'Cars', cover_story_id: 7, position: 0, created_at: at, updated_at: at }]); s.db.seed('app_story_highlight_items', [{ highlight_id: 3, story_id: 7, added_at: at }]);
+  s.db.seed('app_wave_playlists', [{ id: 4, name: 'Mine', account_id: 11, artist_id: 5, updated_at: at }]); s.db.seed('app_wave_playlist_items', [{ playlist_id: 4, wave_id: 1, position: 0 }]);
+  const look = async (t) => {
+    const p = (await s.call('GET', '/api/app/w/profile/artist/5', { token: t })).data; const st = (await s.call('GET', '/api/app/w/stories/of/artist/5', { token: t })).data; const h = (await s.call('GET', '/api/app/w/highlights/of/artist/5?full=1', { token: t })).data; const pl = (await s.call('GET', '/api/app/w/playlists/of/artist/5', { token: t })).data;
+    return [p.author.name, Boolean(p.author.bio), p.waves.length, p.links.length, (st.groups || []).length, h.highlights.length, pl.playlists.length];
+  };
+  s.db.seed('app_wave_settings', [{ account_id: 11, private: false, links: ['https://a.b'] }]); assert.deepEqual(await look(me), ['Star', true, 1, 1, 1, 1, 1]);
+  s.db.rows('app_wave_settings')[0].private = true;
+  assert.deepEqual(await look(me), ['Star', false, 0, 0, 0, 0, 0]); assert.deepEqual(await look(fan), ['Star', true, 1, 1, 1, 1, 1]); assert.deepEqual(await look(star), ['Star', true, 1, 1, 1, 1, 1]);
+});
+
 run('a repost with a few words: followers see them, and they can change', async (s) => {
   const me = await s.person(10); const fan = await s.person(12); await s.person(11); s.wave(1, 11);
   s.db.seed('app_people_follows', [{ follower_id: 12, followee_id: 10 }]);

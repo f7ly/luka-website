@@ -10,6 +10,7 @@ export async function touched(db, path, me) {
   if (m) return { who: [Number(m[1])] };
   if ((m = path.match(/^\/api\/app\/follows\/(\d+)$/))) return { who: [Number((await one(db, 'app_artists', 'select=account_id&id=eq.' + m[1]))?.account_id) || 0] };
   if ((m = path.match(/^\/api\/app\/w\/waves\/(\d+)\/(?:like|save|repost|share|comments|vote)$/))) return { who: [Number((await one(db, 'app_waves', 'select=account_id&id=eq.' + m[1]))?.account_id) || 0], wave: Number(m[1]) };
+  if ((m = path.match(/^\/api\/app\/w\/waves\/(\d+)\/reposts\/(\d+)\/(?:replies|like)$/))) return { who: [Number(m[2])], wave: Number(m[1]) };
   if ((m = path.match(/^\/api\/app\/w\/comments\/(\d+)(?:\/(?:like|dislike|pin))?$/))) {
     const c = await one(db, 'app_wave_comments', 'select=wave_id,account_id&id=eq.' + m[1]); if (!c) return { who: [] };
     return { who: [Number(c.account_id), Number((await one(db, 'app_waves', 'select=account_id&id=eq.' + Number(c.wave_id)))?.account_id) || 0], wave: Number(c.wave_id) };

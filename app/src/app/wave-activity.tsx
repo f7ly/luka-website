@@ -22,7 +22,7 @@ import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
 import { ago } from '../lib/social';
 
-type Item = { kind: 'like' | 'comment' | 'reply' | 'mention' | 'follow' | 'commentLike' | 'repost' | 'save' | 'likeRepost'; /** You follow them. */ known?: boolean; commentId?: number; at: string; person: { id: number; artistId?: number; name: string; avatar: string; verified: boolean; owner?: boolean }; waveId?: number; cover?: string; text?: string; following?: boolean };
+type Item = { kind: 'like' | 'comment' | 'reply' | 'mention' | 'follow' | 'commentLike' | 'repost' | 'save' | 'likeRepost'; /** You follow them. */ known?: boolean; commentId?: number; /** Said under a repost, not in the comments. */ repost?: boolean; at: string; person: { id: number; artistId?: number; name: string; avatar: string; verified: boolean; owner?: boolean }; waveId?: number; cover?: string; text?: string; following?: boolean };
 type Filter = 'all' | 'like' | 'comment' | 'mention' | 'follow';
 const FEW = 6;
 type Requests = { count: number; faces: { id: number; name: string; avatar: string }[] };
@@ -103,7 +103,7 @@ export default function WaveActivity() {
         {!items ? <InboxShapes /> : !shown.length ? <Empty icon={people ? 'people-outline' : 'flash-outline'} title={t('noActivity')} /> : rows.map((x, i) => (
           <View key={x.kind + x.person.id + ':' + (x.waveId || 0) + x.at}>
           {!few && (i === 0 || sectionOf(rows[i - 1].at) !== sectionOf(x.at)) ? <T muted size={14} style={{ marginTop: i ? 14 : 6, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}
-          <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 75, paddingVertical: 6 }}>
+          <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.repost ? { reposts: '1' } : x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 75, paddingVertical: 6 }}>
             {seenAt && x.at > seenAt ? <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: -11, width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /> : null}
             {x.others.length ? <Press onPress={() => openPerson(x.person)}><GroupFace faces={[x.others[0], x.person]} size={56} /></Press> : face(x.person)}
             <T size={15.5} numberOfLines={3} style={{ flex: 1, lineHeight: 21, ...side }}>

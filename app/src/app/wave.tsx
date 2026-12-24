@@ -12,11 +12,13 @@ import { useAccount } from '../lib/account';
 import { api, ApiError, peek } from '../lib/api';
 import { dropWave, waveById } from '../lib/wavesDb';
 import { usePlayer } from '../lib/player';
+import { askReposts } from '../components/WaveRepost';
 import { useSettings } from '../lib/settings';
 import { handedWaves, listOf, oneWave, savedWaves, useViewing, type Wave } from '../lib/waves';
 
 export default function WaveScreen() {
-  const { id, list, comment } = useLocalSearchParams<{ id?: string; list?: string; /** Opens the comments at this one. */ comment?: string }>();
+  const { id, list, comment, reposts } = useLocalSearchParams<{ /** Opens who reposted it. */ reposts?: string; id?: string; list?: string; /** Opens the comments at this one. */ comment?: string }>();
+  useState(() => { if (reposts && Number(id)) askReposts(Number(id)); });
   const { t, rtl } = useSettings();
   const viewing = useViewing();
   // The bar steps aside as the comments come up.
