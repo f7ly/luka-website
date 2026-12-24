@@ -86,7 +86,7 @@ export function VisibilityChoices({ value, onPick }: { value: Vis; onPick: (v: V
 export type MenuItem = { icon?: any; label: string; onPress: () => void; danger?: boolean; hint?: string; on?: boolean };
 /** A menu from the bottom in the app's own look (in place of the phone's alert): slides up, follows the
  *  finger down, and closes with a tap outside. `inside` when it's already over another sheet. */
-export function MenuSheet({ open, onClose, title, items, inside, header }: { open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
+export function MenuSheet({ open, onClose, title, items, inside, header, radio }: { /** One of these is chosen: a circle at the end of each. */ radio?: boolean; open: boolean; onClose: () => void; title?: string; items: MenuItem[]; inside?: boolean; /** Something over the rows. */ header?: React.ReactNode }) {
   const { colors, rtl, t } = useSettings();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState(open);
@@ -121,7 +121,7 @@ export function MenuSheet({ open, onClose, title, items, inside, header }: { ope
                 <T weight="medium" size={16} style={{ color: x.danger ? '#fe2c55' : colors.text }}>{x.label}</T>
                 {x.hint ? <T muted size={12}>{x.hint}</T> : null}
               </View>
-              {x.on ? <Icon name="checkmark" size={20} color="#fe2c55" /> : null}
+              {radio ? <Icon name={x.on ? 'radio-button-on' : 'radio-button-off'} size={24} color={x.on ? colors.text : colors.muted} /> : x.on ? <Icon name="checkmark" size={20} color="#fe2c55" /> : null}
             </Press>
           ))}
           <Press onPress={close} style={{ marginTop: 6, marginHorizontal: 16, height: 46, borderRadius: 10, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><T weight="bold">{t('cancel')}</T></Press>

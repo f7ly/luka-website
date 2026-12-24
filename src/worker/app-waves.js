@@ -1107,6 +1107,20 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const face = await faces(nums(rows, 'requester_id'));
     return reply({ people: rows.map((r) => { const p = face(r.requester_id); return p ? { ...p, at: r.created_at } : null; }).filter(Boolean) });
   }
+  // Several at once (Manage): the ones picked are let in, or not.
+  if (path === '/api/app/w/follow-requests' && method === 'POST') {
+    const data = await body(request);
+    const ids = [...new Set((Array.isArray(data.ids) ? data.ids : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 300);
+    const asked = ids.length ? (await db.select('app_follow_requests', 'select=requester_id,artist_id&owner_id=eq.' + me + '&requester_id=in.(' + ids.join(',') + ')')) || [] : [];
+    if (!asked.length) return reply({ ok: true, done: [] });
+    const who = nums(asked, 'requester_id');
+    if (data.accept) {
+      await acceptFollows(db, me, asked);
+      ctx.waitUntil(db.insert('app_alerts', who.map((id) => ({ title: 'LuKa Waves', body: ((viewer.name || viewer.username || 'Someone') + ' 👤 accepted your follow request').slice(0, 140), listener_id: id, link: '/wave-profile?kind=person&id=' + me })), { returning: false }).catch(() => {}));
+    }
+    await db.remove('app_follow_requests', 'owner_id=eq.' + me + '&requester_id=in.(' + who.join(',') + ')', { returning: false });
+    return reply({ ok: true, done: who });
+  }
   const askX = path.match(/^\/api\/app\/w\/follow-requests\/(\d+)$/);
   if (askX && (method === 'POST' || method === 'DELETE')) {
     const who = Number(askX[1]);
