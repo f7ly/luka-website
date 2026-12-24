@@ -32,6 +32,7 @@ import { putTogether, qualityOf, tasteSay } from './waves-rank.js';
 import { switchOn } from './app-config.js';
 import { shutLive, tellLive } from './live-notes.js';
 import { handleNotes } from './wave-notes.js';
+import { handleArtistMusic } from './artist-music.js';
 import { handleAppeals } from './wave-appeals.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { handleTranslate } from './translate.js';
@@ -504,7 +505,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
   if (partner) return partner;
   // Playlists, polls, tagged people, followed hashtags and trending words.
-  const more = await handleWavesMore({ path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num });
+  const more = await handleWavesMore({ letIn, path, method, url, request, ctx, db, me, viewer, reply, fail, text, body, nums, live, WAVE_COLUMNS, shape, visible, canSee, blockedWith, settingsOf, myFollows, faces, publicFile, num });
   if (more) return more;
 
   // ---------- Watching (open to everyone) ----------
@@ -874,19 +875,23 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const next = locked ? {} : { waves: whole ? 0 : mine ? own.filter((w) => w.status === 'live' && w.visibility !== 'me').length : 200, private: whole || !mine ? 0 : own.filter((w) => quiet(w) && ['live', 'hidden'].includes(w.status)).length,
       reposts: reposts.length < 200 ? 0 : 200, saved: saves.length < 200 ? 0 : 200, liked: !showLiked || liked.length < 200 ? 0 : 200 };
     // The rows side by side, not one behind the other.
-    const [waves, privateWaves, again, saved, likedWaves] = await Promise.all([
+    const [waves, privateWaves, again, saved, likedWaves, tagged] = await Promise.all([
       locked ? [] : visible(rows.filter((w) => (w.visibility !== 'me' && w.status === 'live') || (mine && ['checking', 'processing', 'blocked', 'review'].includes(w.status)))).then(dress),
       mine ? shape(rows.filter((w) => w.visibility === 'me' || w.status === 'hidden').filter((w) => ['live', 'hidden'].includes(w.status))) : [],
       byIds(reposts), mine ? byIds(saves) : [], showLiked ? byIds(liked) : [],
+      // Is there anything under Tagged for whoever is looking? Its tab shows only then.
+      locked || !accountId ? false : db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&people=cs.{' + accountId + '}&order=created_at.desc&limit=90').then((x) => visible(x || [])).then((x) => x.length > 0).catch(() => false),
     ]);
     return reply({
       // Private, and you don't follow them: only who it is, the picture and the numbers.
       author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0) },
-      waves, privateWaves, reposts: again, saved, liked: likedWaves, showLiked, locked, next, private: Boolean(conf.private),
+      waves, privateWaves, reposts: again, saved, liked: likedWaves, tagged, showLiked, locked, next, private: Boolean(conf.private),
       background: conf.background_path && !locked ? publicFile(conf.background_path) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],
     });
   }
+
+  { const answer = await handleArtistMusic({ db, me, path, method, request, reply, fail, body, tools: { WAVE_COLUMNS, shownToAll, visible, dress, blockedWith, settingsOf, myFollows } }); if (answer) return answer; }
 
   // Someone's waves (their profile), an artist page's, or the waves using a trdd (its sound page).
   const listX = path.match(/^\/api\/app\/w\/(person|artist|sound|original)\/(\d+)$/);

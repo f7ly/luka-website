@@ -88,6 +88,7 @@ const AR: Record<string, string> = {
   'This wave breaks the community rules. It can only be deleted.': 'هالموجة تخالف القوانين، ما لها إلا الحذف.',
   'This wave can’t be restored.': 'هالموجة ما ترجع.',
   'This wave is not waiting to be posted.': 'هالموجة مو مجدولة.',
+  'You can pin up to 3 trdds.': 'تقدر تثبّت 3 ترددات بس.', 'Pick up to 5 waves.': 'اختر 5 موجات بس.',
   'Confirm it’s you first.': 'أكّد إنه أنت أول.', 'That’s your email already.': 'هذا إيميلك الحين.', 'Set a password first.': 'حط كلمة سر أول.',
   'Turn on 2-step verification first.': 'شغّل التحقق بخطوتين أول.', 'That took too long. Start again.': 'طوّلت شوي. ابدأ من جديد.',
   'Too many codes. Wait 15 minutes and try again.': 'طلبت رموز كثيرة. انتظر ربع ساعة وجرّب.',

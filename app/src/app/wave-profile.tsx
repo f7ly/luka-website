@@ -2,6 +2,9 @@
 // Following / Followers / Likes in a row, the picture on the right (with + on your own), Add bio /
 // Follow and Message, the bio and links, then tabs: Waves, Private (yours), Reposts, Saved (yours)
 // and Liked (yours, or theirs when they show it).
+import * as Clipboard from 'expo-clipboard';
+import { GlassMenu, type GlassItem } from '../components/GlassMenu';
+import { useCatalog } from '../lib/catalog';
 import { WaveMenu } from '../components/WaveMenu';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,11 +14,12 @@ import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, Scroll
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, HandleLine, Icon, Press, T, VerifiedBadge } from '../components/ui';
+import { Avatar, HandleLine, Icon, Press, T, VerifiedBadge } from '../components/ui';
 import { WaveTiles } from '../components/WaveGrid';
 import { useAccount } from '../lib/account';
 import { askedPerson, followPerson, followsPerson, forgetFollows, onFollowMoved, noteAsked, usePeopleFollows } from '../lib/people';
 import { CollectionGrid } from '../components/Collections';
+import { ArtistMusic } from '../components/ArtistMusic';
 import { PlaylistRow } from '../components/WavePlaylists';
 import { Count } from '../components/Count';
 import { LockIcon } from '../components/LockIcon';
@@ -51,6 +55,7 @@ type Profile = {
   blocked?: boolean; youBlocked?: boolean;
   /** You asked to follow (private), and whether they follow you. */
   requested?: boolean; followsMe?: boolean;
+  /** Someone tagged them in a wave you may see. */ tagged?: boolean;
   /** Where each list goes on from (0: all of it is here). */ next?: Partial<Record<Tab, number>>;
   /** What you may do to this account, each naming what a tap does; the server says, and checks again. */
   powers?: { ban?: 'ban' | 'unban'; verify?: 'verify' | 'unverify'; label?: 'label' | 'unlabel' } | null; banned?: boolean;
@@ -63,7 +68,7 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
   return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
-type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
+type Tab = 'music' | 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
   const params = useLocalSearchParams<{ kind?: string; id: string; tab?: string }>();
@@ -101,7 +106,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   const paging = useRef(false); const partsOf = useRef(path); partsOf.current = path;
   useEffect(() => { setParts({}); }, [path, account.token]);
   const readPart = async (from: number) => {
-    if (paging.current || tab === 'tagged') return;
+    if (paging.current || tab === 'tagged' || tab === 'music') return;
     paging.current = true;
     try {
       const r = await api<{ waves: Wave[]; next: number }>(`${path}?part=${tab}&from=${from}`, { token: account.token });
@@ -109,7 +114,8 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     } catch { /* the next scroll tries again */ }
     paging.current = false;
   };
-  const more = () => { const next = parts[tab] ? parts[tab].next : data?.next?.[tab] || 0; if (next) readPart(next); };
+  const [songRows, setSongRows] = useState(30);
+  const more = () => { if (tab === 'music') { setSongRows((n) => n + 30); return; } const next = parts[tab] ? parts[tab].next : data?.next?.[tab] || 0; if (next) readPart(next); };
   const moreRef = useRef(more); moreRef.current = more; const nearEnd = () => moreRef.current(); const askedAt = useSharedValue(0);
   // As it really is, without pulling.
   const place = useWavesPlace();
@@ -198,29 +204,38 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
     ...(can.ban === 'ban' ? [{ icon: 'hand-left-outline', label: t('banWord'), danger: true, onPress: banThem }] : []),
     ...(can.ban === 'unban' ? [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => setMenu({ title: t('unbanSure', { name: a?.name || '' }), items: [{ icon: 'hand-left-outline', label: t('unbanWord'), onPress: () => power('unban') }] }) }] : []),
   ] as MenuItem[];
-  const moreMenu = () => setMenu({ title: a?.name, items: [
-    { icon: 'share-outline', label: t('share'), onPress: share },
-    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
-    ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch(() => {}); } }] : []),
-    { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
+  // "…": what you do about them, then their link, then what only some accounts may do. (Share has its own button beside it.)
+  const [dots, setDots] = useState(false);
+  const dotItems = [
     ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
-    { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), danger: !data?.youBlocked, onPress: () => block(!data?.youBlocked) },
-    ...powerItems,
-  ] });
+    { icon: 'ban-outline', label: data?.youBlocked ? t('unblockWord') : t('blockWord'), onPress: () => block(!data?.youBlocked) },
+    { icon: 'flag-outline', label: t('reportAccount'), danger: true, onPress: reportUser },
+    ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch((e: any) => toast(e?.message || t('somethingWrong'))); } }] : []),
+    { icon: 'link-outline', label: t('copyLink'), line: true, onPress: () => { Clipboard.setStringAsync(link).then(() => toast(t('linkCopied'))).catch(() => toast(t('somethingWrong'))); } },
+    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: typeof (a?.verified as unknown) === 'string' ? String(a?.verified) : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
+    ...powerItems.map((x, i) => ({ ...x, line: i === 0 })),
+  ] as GlassItem[];
   const stat = (n: number, label: string, onPress?: () => void) => (
     <Press onPress={onPress} disabled={!onPress} style={{ gap: 2 }}>
       {n < 0 ? <T weight="bold" size={19}>–</T> : <Count value={n} format={short} weight="bold" size={19} />}
       <T muted size={14}>{label}</T>
     </Press>
   );
+  const catalog = useCatalog();
+  const songs = Boolean(a?.artistId && a.labels?.length && (data?.mine || catalog.songsOf(a.artistId).length));
   const tabs: [Tab, any][] = [
+    // An artist with the label: their trdds, like TikTok's ♫.
+    ...(songs ? [['music', 'musical-notes'] as [Tab, any]] : []),
     ['waves', 'grid-outline'],
     ...(data?.mine ? [['private', 'lock-closed-outline'] as [Tab, any]] : []),
-    ['reposts', 'repeat-outline'],
-    ...(which === 'person' || data?.mine ? [['tagged', 'person-outline'] as [Tab, any]] : []),
+    // Only when there's something in them: they reposted, or someone tagged them.
+    ...(data?.reposts?.length ? [['reposts', 'repeat-outline'] as [Tab, any]] : []),
+    ...(data?.tagged ? [['tagged', 'person-outline'] as [Tab, any]] : []),
     ...(data?.mine ? [['saved', 'bookmark-outline'] as [Tab, any]] : []),
     ...(data?.showLiked ? [['liked', 'heart-outline'] as [Tab, any]] : []),
   ];
+  const lost = Boolean(data) && !tabs.some(([k]) => k === tab);
+  useEffect(() => { if (lost) setTab('waves'); }, [lost]);
   const found = useMemo(() => (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [], [tab, tagged, data]);
   const list = useMemo(() => {
     const rest = parts[tab]?.waves || []; if (!rest.length) return found;
@@ -273,7 +288,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
           <View style={{ width: 116, height: 116, borderRadius: 58, backgroundColor: colors.raised }} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, marginTop: 90 }}>{Array.from({ length: 9 }, (_, i) => <View key={i} style={{ width: Math.floor((width - 3) / 3), height: ((width - 3) / 3) * 1.33, backgroundColor: colors.raised, opacity: 0.6 }} />)}</View>
-        {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><GlassIcon icon="chevron-back" size={36} flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} /></View>}
+        {me ? null : <View style={{ position: 'absolute', top, left: 12 }}><TopIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} /></View>}
       </View>
     );
   }
@@ -353,9 +368,6 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                   <T weight="bold" size={15}>{t('message')}</T>
                 </Press>
               ) : null}
-              {data?.locked ? null : <Press onPress={() => (a?.artistId ? router.push({ pathname: '/artist', params: { id: String(a.artistId) } }) : router.push({ pathname: '/person', params: { id: String(a?.id) } }))} style={{ width: 42, height: 42, borderRadius: 6, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="musical-notes-outline" size={19} />
-              </Press>}
             </>
           )}
         </View>
@@ -366,6 +378,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
         <View onLayout={(e) => { tabsAt.value = e.nativeEvent.layout.y; }} style={{ marginTop: 10 }}>{data?.locked ? null : tabRow}</View>
         <GestureDetector gesture={sideways} touchAction="pan-y">
         <View collapsable={false} style={{ minHeight: Math.max(420, height - barH - 47 - (insets.bottom + 120)) }}>
+        {tab === 'music' && !data?.locked && !data?.blocked && a?.artistId ? <ArtistMusic id={a.artistId} name={a.name} rows={songRows} /> : null}
         {tab === 'waves' && !data?.locked && !data?.blocked && id ? <PlaylistRow kind={which} id={Number(id)} /> : null}
         {tab === 'saved' && data?.mine ? (
           <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
@@ -391,7 +404,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
             <T weight="bold" size={16}>{t('privateAccountTitle')}</T>
             <T muted size={13} style={{ textAlign: 'center' }}>{t('privateAccountFollow')}</T>
           </View>
-        ) : tab === 'saved' && folders ? null : list.length || (data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled)) ? (
+        ) : (tab === 'saved' && folders) || tab === 'music' ? null : list.length || (data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled)) ? (
           <>
             {data?.mine && tab === 'waves' && (waiting.drafts || waiting.scheduled) ? (
               <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
@@ -438,26 +451,38 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
       <MenuSheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.title} items={menu?.items || []} />
       <PullSpinner y={pulled} hold={pull.hold} busy={pull.busy} refreshing={pull.refreshing} top={top + 42} light={Boolean(data?.background)} />
       {/* Top buttons over the background. */}
+      <GlassMenu open={dots} onClose={() => setDots(false)} top={top + 42} from={{ x: rtl ? 12 : width - 50, width: 38 }} wide={236} scheme={colors.dark ? 'dark' : 'light'} items={dotItems} />
       {data?.mine ? <WaveMenu open={tools} onClose={() => setTools(false)} /> : null}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: 6 }}>
-        {me ? null : <GlassIcon icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={36} label={t('back')} />}
-        {data?.mine ? <GlassIcon icon="pencil" onPress={() => router.push('/wave-edit-profile')} size={36} label={t('editProfile')} /> : null}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 12, right: 12, flexDirection: dir, alignItems: 'center', gap: data?.background ? 8 : 4 }}>
+        {me ? null : <TopIcon over={Boolean(data?.background)} icon="chevron-back" flip onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} label={t('back')} />}
+        {data?.mine ? <TopIcon over={Boolean(data?.background)} icon="pencil" onPress={() => router.push('/wave-edit-profile')} label={t('editProfile')} /> : null}
         <View pointerEvents="none" style={{ flex: 1 }} />
         {data?.mine ? (
           <>
-            <GlassIcon icon="footsteps-outline" onPress={() => router.push('/wave-viewers' as any)} size={36} label={t('profileViewersWord')} />
-            {me ? null : <GlassIcon icon="notifications-outline" onPress={() => router.push('/wave-activity')} size={36} label={t('activity')} />}
-            <GlassIcon icon="person-add-outline" onPress={() => router.push('/find-people' as any)} size={36} label={t('findPeople')} />
-            <GlassIcon icon="menu" onPress={() => setTools(true)} size={36} label={t('moreOptions')} />
+            <TopIcon over={Boolean(data?.background)} icon="footsteps-outline" onPress={() => router.push('/wave-viewers' as any)} label={t('profileViewersWord')} />
+            {me ? null : <TopIcon over={Boolean(data?.background)} icon="notifications-outline" onPress={() => router.push('/wave-activity')} label={t('activity')} />}
+            <TopIcon over={Boolean(data?.background)} icon="person-add-outline" onPress={() => router.push('/find-people' as any)} label={t('findPeople')} />
+            <TopIcon over={Boolean(data?.background)} icon="menu" onPress={() => setTools(true)} label={t('moreOptions')} />
           </>
         ) : (
           <>
-            <GlassIcon icon="share-outline" onPress={share} size={36} label={t('share')} />
-            {a?.id ? <GlassIcon icon="ellipsis-horizontal" onPress={moreMenu} size={36} label={t('moreOptions')} /> : null}
+            <TopIcon over={Boolean(data?.background)} icon="share-outline" onPress={share} label={t('share')} />
+            {a?.id ? <TopIcon over={Boolean(data?.background)} icon="ellipsis-horizontal" onPress={() => setDots(true)} label={t('moreOptions')} /> : null}
           </>
         )}
       </View>
     </View>
+  );
+}
+
+/** A button at the top of the page: the icon alone, clean and full size. Over a background picture it gets a quiet dark
+ *  circle so it always reads. */
+function TopIcon({ icon, onPress, label, flip, over }: { icon: any; onPress: () => void; label: string; flip?: boolean; over?: boolean }) {
+  const { colors } = useSettings();
+  return (
+    <Press onPress={onPress} hitSlop={6} scaleTo={0.86} accessibilityLabel={label} style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: over ? 'rgba(0,0,0,0.42)' : 'transparent' }}>
+      <Icon name={icon} size={icon === 'menu' ? (over ? 25 : 29) : icon === 'chevron-back' ? (over ? 24 : 28) : over ? 21 : 25} flip={flip} color={over ? '#fff' : colors.text} />
+    </Press>
   );
 }
 
