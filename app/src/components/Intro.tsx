@@ -3,19 +3,22 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { openingJustPlayed } from '../lib/app-updates';
 import { useSettings } from '../lib/settings';
 import { fonts } from '../lib/theme';
-import { Logo } from './Logo';
+import { MovingLogo, useStill } from './MovingLogo';
 
 const SCENE_ONE = 3600;
 const SCENE_TWO = 3200;
+/** The logo has settled by the time the first scene starts to fade. */
+const LOGO = (SCENE_ONE - 1100) / 1000;
 
 export function Intro({ onLeave }: { onLeave: () => void }) {
   // White on black, or black on white when the app is light.
   const { colors } = useSettings();
   const strong = colors.dark ? '#f5f5f5' : '#111111';
+  const back = colors.dark ? '#030303' : colors.bg;
   const ink = (n: number) => (colors.dark ? `rgba(255,255,255,${n})` : `rgba(17,17,17,${n})`);
   // Just started on new code from the opening: straight into the app.
   const [skipped] = useState(() => openingJustPlayed() || (Platform.OS === 'web' && location.pathname !== '/' && !/^\/luka/.test(location.pathname)));
@@ -23,6 +26,7 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
   // Start only once the logo is ready, so it and "Music is Life" come in together.
   const [discReady, setDiscReady] = useState(false);
   useEffect(() => { const id = setTimeout(() => setDiscReady(true), 1500); return () => clearTimeout(id); }, []);
+  const still = useStill();
   const all = useSharedValue(1);
   const first = useSharedValue(0);
   const second = useSharedValue(0);
@@ -41,28 +45,30 @@ export function Intro({ onLeave }: { onLeave: () => void }) {
   useEffect(() => {
     if (!discReady) return undefined;
     const ease = Easing.bezier(0.2, 0.75, 0.25, 1);
-    first.value = withSequence(withTiming(1, { duration: 1400, easing: ease }), withDelay(SCENE_ONE - 2500, withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.cubic) })));
-    second.value = withDelay(SCENE_ONE - 300, withTiming(1, { duration: 1400, easing: ease }));
+    // Fading isn't moving: with Reduce Motion both scenes still show, each for its time, and nothing slides or grows.
+    const reduceMotion = ReduceMotion.Never;
+    first.value = withSequence(reduceMotion, withTiming(1, { duration: 1400, easing: ease, reduceMotion }), withDelay(SCENE_ONE - 2500, withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.cubic), reduceMotion }), reduceMotion));
+    second.value = withDelay(SCENE_ONE - 300, withTiming(1, { duration: 1400, easing: ease, reduceMotion }), reduceMotion);
     float.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true);
     const id = setTimeout(leave, SCENE_ONE + SCENE_TWO);
     return () => clearTimeout(id);
   }, [discReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wrap = useAnimatedStyle(() => ({ opacity: all.value }));
-  const one = useAnimatedStyle(() => ({ opacity: first.value, transform: [{ scale: 0.95 + first.value * 0.05 }] }));
-  const two = useAnimatedStyle(() => ({ opacity: second.value, transform: [{ translateY: (1 - second.value) * 18 }, { scale: 0.97 + second.value * 0.03 }] as const }));
-  const disc = useAnimatedStyle(() => ({ transform: [{ translateY: -9 * float.value }, { rotate: `${-1.5 + 3 * float.value}deg` }] as const }));
+  const one = useAnimatedStyle(() => ({ opacity: first.value, transform: [{ scale: still ? 1 : 0.95 + first.value * 0.05 }] }), [still]);
+  const two = useAnimatedStyle(() => ({ opacity: second.value, transform: [{ translateY: still ? 0 : (1 - second.value) * 18 }, { scale: still ? 1 : 0.97 + second.value * 0.03 }] as const }), [still]);
+  const disc = useAnimatedStyle(() => ({ transform: [{ translateY: still ? 0 : -9 * float.value }, { rotate: still ? '0deg' : `${-1.5 + 3 * float.value}deg` }] as const }), [still]);
 
   if (gone) return null;
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.dark ? '#030303' : colors.bg, zIndex: 100 }, wrap]}>
+    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: back, zIndex: 100 }, wrap]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={leave}>
         <View pointerEvents="none" style={[styles.ring, { borderColor: ink(0.055), transform: [{ scaleX: 1.35 }, { rotate: '-18deg' }] }]} />
         <View pointerEvents="none" style={[styles.ring, { top: '24%', bottom: '24%', left: '15%', right: '15%', borderColor: ink(0.035), transform: [{ scaleX: 0.8 }, { rotate: '28deg' }] }]} />
 
         <Animated.View style={[styles.center, one]}>
           <Animated.View style={disc}>
-            <Logo size={190} onReady={() => setDiscReady(true)} />
+            <MovingLogo size={190} back={back} seconds={LOGO} onReady={() => setDiscReady(true)} />
           </Animated.View>
           <Text style={[styles.tagline, { color: ink(0.48) }]}>
             <Text style={{ color: strong, fontFamily: fonts.latin.bold }}>Music</Text>
