@@ -18,6 +18,8 @@ export function loadGroups(as: string | null) {
   return api<{ groups: GroupRow[] }>('/api/app/s/groups', { token: as }).then((r) => { if (as === token) set(r.groups || []); }).catch(() => {});
 }
 onLive((note) => { if ((note.t === 'group' || (note.t === 'read' && note.group)) && token) loadGroups(token); });
+/** One of them changed here first; the server is told by whoever calls. */
+export const patchGroup = (id: number, change: Partial<GroupRow> | null) => { if (rows) set(change ? rows.map((g) => (g.id === id ? { ...g, ...change } : g)) : rows.filter((g) => g.id !== id)); };
 export const useGroups = () => useSyncExternalStore((f) => { heard.add(f); return () => { heard.delete(f); }; }, () => rows, () => rows);
 /** Its name, or who is in it. */
 export const groupTitle = (g: { name: string; names?: string[]; people?: Person[] }, me = 0) => g.name || (g.names || (g.people || []).filter((p) => p.id !== me).map((p) => p.name)).slice(0, 3).join('، ') || 'LuKa';

@@ -1,23 +1,30 @@
 // Waves activity, like TikTok's inbox: who liked or commented on your waves, replied to you,
-// mentioned you, or followed you (with Follow back). Filters on top: All, Likes, Comments, Mentions, Followers.
+// or mentioned you, with what matters most first; a tap on the title picks one kind. New followers sit beside it.
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, GlassIcon, Press, T, VerifiedBadge } from '../components/ui';
-import { RowScroll } from '../components/WaveSheets';
+import { Avatar, Press, T, VerifiedBadge } from '../components/ui';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { Empty } from '../components/Empty';
+import { GroupFace } from '../components/GroupFace';
+import { Count, InboxRow, InboxShapes, RoundIcon } from '../components/InboxRow';
+import { StoryRing } from '../components/StoryTray';
+import { useStories } from '../lib/stories';
+import { apart } from '../lib/words';
 import { useAccount } from '../lib/account';
 import { api, peek } from '../lib/api';
-import { FollowButton, SuggestedPeople } from '../components/SuggestedPeople';
+import { FollowButton, SuggestedRows } from '../components/SuggestedPeople';
 import { activitySeen } from '../lib/waves';
 import { Icon } from '../components/ui';
 import { useFresh } from '../lib/fresh';
 import { useSettings } from '../lib/settings';
-import { ago  } from '../lib/social';
+import { ago } from '../lib/social';
 
-type Item = { kind: 'like' | 'comment' | 'reply' | 'mention' | 'follow' | 'commentLike' | 'repost'; commentId?: number; at: string; person: { id: number; artistId?: number; name: string; avatar: string; verified: boolean; owner?: boolean }; waveId?: number; cover?: string; text?: string; following?: boolean };
-type Filter = 'all' | 'like' | 'comment' | 'mention' | 'follow' | 'repost';
+type Item = { kind: 'like' | 'comment' | 'reply' | 'mention' | 'follow' | 'commentLike' | 'repost' | 'save' | 'likeRepost'; /** You follow them. */ known?: boolean; commentId?: number; at: string; person: { id: number; artistId?: number; name: string; avatar: string; verified: boolean; owner?: boolean }; waveId?: number; cover?: string; text?: string; following?: boolean };
+type Filter = 'all' | 'like' | 'comment' | 'mention' | 'follow';
+const FEW = 6;
 type Requests = { count: number; faces: { id: number; name: string; avatar: string }[] };
 // Likes on the same wave become one line, like TikTok: "Sara and 12 others liked your wave", with the
 // two newest faces. The list is cut into Today, This week and Earlier.
@@ -51,65 +58,80 @@ export default function WaveActivity() {
   // New since you last looked: marked, until you leave this page.
   const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
   const [requests, setRequests] = useState<Requests>({ count: 0, faces: [] });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); const stories = useStories();
   const load = () => api<{ items: Item[]; seenAt?: string | null; requests?: Requests }>('/api/app/w/activity', { token: account.token }).then((r) => { setItems(r.items); setSeenAt((x) => (x === undefined ? r.seenAt || null : x)); setRequests(r.requests || { count: 0, faces: [] }); activitySeen(account.token); }).catch(() => setItems((x) => x || []));
   useEffect(() => { load(); }, [account.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new like, comment or follower shows here the moment it happens.
   useFresh(load, { mine: false });
-  const shown = grouped((items || []).filter((x) => filter === 'all' || x.kind === filter || (filter === 'comment' && x.kind === 'reply') || (filter === 'like' && x.kind === 'commentLike')));
-  const line = (x: Row) => x.kind === 'commentLike' ? t('likedYourComment') : x.kind === 'repost' ? t('repostedYourWave') : x.kind === 'like' ? t(x.others.length ? 'likedYourWaveMany' : 'likedYourWave') : x.kind === 'comment' ? t('commentedOnWave') : x.kind === 'reply' ? t('repliedToYou') : x.kind === 'mention' ? t('mentionedYou') : t('startedFollowing');
+  const all = items || [];
+  const shown = grouped(all.filter((x) => (filter === 'follow' ? x.kind === 'follow' : filter === 'like' ? ['like', 'save', 'commentLike', 'likeRepost'].includes(x.kind) : filter === 'comment' ? x.kind === 'comment' || x.kind === 'reply' : filter === 'mention' ? x.kind === 'mention' : true)));
+  // The few that matter most, first: what's new, from people you follow, and words over likes. The rest behind View all.
+  const [open, setOpen] = useState(false); const [picking, setPicking] = useState(false);
+  const weight = (x: Row) => (seenAt && x.at > seenAt ? 4 : 0) + (x.known ? 2 : 0) + (['comment', 'reply', 'mention'].includes(x.kind) ? 1 : 0);
+  const few = filter === 'all' && !open && shown.length > FEW;
+  const week = Date.now() - 7 * 864e5;
+  const rows = few ? shown.map((x, i) => ({ x, i, w: Date.parse(x.at) > week ? weight(x) : -1 })).sort((a, b) => b.w - a.w || a.i - b.i).slice(0, FEW).map((r) => r.x) : shown;
+  const line = (x: Row) => t(({ commentLike: 'likedYourComment', repost: 'repostedYourWave', save: 'savedYourWave', likeRepost: 'likedYourRepost', like: x.others.length ? 'likedYourWaveMany' : 'likedYourWave', comment: 'commentedOnWave', reply: 'repliedToYou', mention: 'mentionedYou', follow: 'startedFollowing' } as const)[x.kind]);
   const openPerson = (p: Item['person']) => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } });
-  const filters: [Filter, string][] = [['all', t('allActivity')], ['like', t('likesWord')], ['comment', t('comments')], ['mention', t('mentionsWord')], ['follow', t('followers')], ['repost', t('repostsWord')]];
+  const kinds: [Filter, string, any][] = [['all', t('activity'), 'chatbox-ellipses'], ['like', t('likesAndSaves'), 'heart'], ['comment', t('comments'), 'chatbubble-ellipses'], ['mention', t('mentionsWord'), 'at']];
+  const people = filter === 'follow';
+  const last = useRef<Filter>('all'); if (!people) last.current = filter;
+  const named = kinds.find(([k]) => k === last.current)![1];
+  const side = { textAlign: rtl ? 'right' as const : 'left' as const, writingDirection: rtl ? 'rtl' as const : 'ltr' as const };
+  const under = (on: boolean) => <View style={{ height: 2.5, width: 24, borderRadius: 2, marginTop: 7, backgroundColor: on ? colors.text : 'transparent' }} />;
+  const face = (p: Item['person']) => {
+    const story = stories.find((g) => !g.mine && g.owner.id === p.id);
+    return story ? <Press onPress={() => router.push({ pathname: '/story', params: { key: story.key } })} style={{ margin: -4 }}><StoryRing uri={p.avatar || undefined} name={p.name} size={64} fresh={!story.allSeen} close={story.closeFriends} /></Press>
+      : <Press onPress={() => openPerson(p)}><Avatar name={p.name} uri={p.avatar || undefined} size={56} /></Press>;
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: dir, alignItems: 'center' }}>
-        <GlassIcon icon="chevron-back" flip onPress={() => router.back()} label={t('back')} />
-        <T weight="bold" size={17} style={{ flex: 1, textAlign: 'center' }}>{t('activity')}</T>
-        <GlassIcon icon="chatbubbles-outline" onPress={() => router.push('/wave-comments-inbox' as any)} label={t('commentsInbox')} />
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: dir, zIndex: 3, backgroundColor: picking ? colors.surface : colors.bg }}>
+        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/waves' as any))} hitSlop={12} accessibilityLabel={t('back')} style={{ width: 32, height: 34, justifyContent: 'center', alignItems: rtl ? 'flex-end' : 'flex-start' }}><Icon name="chevron-back" flip size={26} /></Press>
+        <View style={{ flex: 1, flexDirection: dir, justifyContent: 'space-evenly' }}>
+          <Press onPress={() => (people ? setFilter(last.current) : setPicking((x) => !x))} accessibilityState={{ selected: !people, expanded: picking }} style={{ alignItems: 'center', paddingTop: 5 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={17} muted={people} numberOfLines={1}>{named}</T><Icon name={picking ? 'caret-up' : 'caret-down'} size={10} color={people ? colors.muted : colors.text} /></View>{under(!people)}
+          </Press>
+          <Press onPress={() => { setPicking(false); setFilter('follow'); }} accessibilityState={{ selected: people }} style={{ alignItems: 'center', paddingTop: 5 }}><T weight="bold" size={17} muted={!people}>{t('newFollowersWord')}</T>{under(people)}</Press>
+        </View>
+        <View style={{ width: 32, height: 34, justifyContent: 'center', alignItems: 'center' }}>{filter === 'comment' ? <Press onPress={() => router.push('/wave-comments-inbox' as any)} hitSlop={12} accessibilityLabel={t('commentsInbox')}><Icon name="chatbubbles-outline" size={23} /></Press> : null}</View>
       </View>
-      <RowScroll style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 8, flexDirection: dir }}>
-        {filters.map(([k, label]) => (
-          <Press key={k} onPress={() => setFilter(k)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: filter === k ? colors.text : colors.raised, justifyContent: 'center' }}>
-            <T weight="bold" size={13} style={{ color: filter === k ? colors.bg : colors.text }}>{label}</T>
-          </Press>
-        ))}
-      </RowScroll>
-      <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 60 }}>
-        {requests.count && filter === 'all' ? (
-          <Press onPress={() => router.push('/wave-requests')} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9, marginBottom: 6 }}>
-            <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><Icon name="person-add" size={21} color="#fff" /></View>
-            <View style={{ flex: 1, gap: 2 }}><T weight="bold" size={15}>{t('followRequests')}</T><T muted size={13} numberOfLines={1}>{requests.faces.map((f) => f.name).join('، ')}{requests.count > requests.faces.length ? ` +${requests.count - requests.faces.length}` : ''}</T></View>
-            <View style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: '#fe2c55', alignItems: 'center', justifyContent: 'center' }}><T weight="bold" size={12} style={{ color: '#fff' }}>{requests.count}</T></View>
-            <Icon name="chevron-forward" flip size={17} color={colors.muted} />
-          </Press>
-        ) : null}
-        {items && !shown.length ? <T muted style={{ textAlign: 'center', marginTop: 40 }}>{t('noActivity')}</T> : shown.map((x, i) => (
-          <View key={i}>
-          {i === 0 || sectionOf(shown[i - 1].at) !== sectionOf(x.at) ? <T weight="bold" size={15} style={{ marginTop: i ? 14 : 0, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}
-          <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-            {seenAt && x.at > seenAt ? <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: -10, width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /> : null}
-            {x.others.length ? (
-              // Two faces, one over the other.
-              <Press onPress={() => openPerson(x.person)} style={{ width: 46, height: 46 }}>
-                <View style={{ position: 'absolute', top: 0, [rtl ? 'left' : 'right']: 0 }}><Avatar name={x.others[0].name} uri={x.others[0].avatar || undefined} size={32} /></View>
-                <View style={{ position: 'absolute', bottom: 0, [rtl ? 'right' : 'left']: 0, borderRadius: 18, borderWidth: 2, borderColor: colors.bg }}><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={32} /></View>
-              </Press>
-            ) : <Press onPress={() => openPerson(x.person)}><Avatar name={x.person.name} uri={x.person.avatar || undefined} size={46} /></Press>}
-            <View style={{ flex: 1, gap: 2 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
-                <T weight="bold" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{x.others.length === 1 ? t('twoPeople', { a: x.person.name, b: x.others[0].name }) : x.others.length > 1 ? t('andOthers', { a: x.person.name, n: x.others.length }) : x.person.name}</T>
-                {x.person.verified && !x.others.length ? <VerifiedBadge size={12} owner={x.person.owner} /> : null}
-              </View>
-              <T muted size={13} numberOfLines={2}>{line(x)}{x.text ? ': ' + x.text : ''} · {ago(x.at)}</T>
-            </View>
-            {x.kind === 'follow' ? (
-              <FollowButton person={{ username: '', ...x.person, following: x.following }} back />
-            ) : x.cover ? <Image source={{ uri: x.cover }} style={{ width: 44, height: 58, borderRadius: 3 }} contentFit="cover" /> : null}
+      <View style={{ flex: 1 }}>
+      <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl tintColor={colors.text} refreshing={busy} onRefresh={() => { setBusy(true); load().finally(() => setBusy(false)); }} />} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 60 }}>
+        {requests.count && (filter === 'all' || people) ? <InboxRow face={<RoundIcon icon="person-add" color="#8b5cf6" />} title={t('followRequests')} line={requests.faces.map((f) => apart(f.name)).join('، ') + (requests.count > requests.faces.length ? ` +${requests.count - requests.faces.length}` : '')} bold end={<Count n={requests.count} />} onPress={() => router.push('/wave-requests')} /> : null}
+        {few ? <T muted size={14} style={{ marginTop: 6, marginBottom: 4 }}>{t('priorityWord')}</T> : null}
+        {!items ? <InboxShapes /> : !shown.length ? <Empty icon={people ? 'people-outline' : 'flash-outline'} title={t('noActivity')} /> : rows.map((x, i) => (
+          <View key={x.kind + x.person.id + ':' + (x.waveId || 0) + x.at}>
+          {!few && (i === 0 || sectionOf(rows[i - 1].at) !== sectionOf(x.at)) ? <T muted size={14} style={{ marginTop: i ? 14 : 6, marginBottom: 4 }}>{t(sectionOf(x.at) as any)}</T> : null}
+          <Press onPress={() => (x.waveId ? router.push({ pathname: '/wave', params: { id: String(x.waveId), ...(x.commentId ? { comment: String(x.commentId) } : {}) } }) : openPerson(x.person))} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, minHeight: 75, paddingVertical: 6 }}>
+            {seenAt && x.at > seenAt ? <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: -11, width: 6, height: 6, borderRadius: 3, backgroundColor: '#fe2c55' }} /> : null}
+            {x.others.length ? <Press onPress={() => openPerson(x.person)}><GroupFace faces={[x.others[0], x.person]} size={56} /></Press> : face(x.person)}
+            <T size={15.5} numberOfLines={3} style={{ flex: 1, lineHeight: 21, ...side }}>
+              <T weight="bold" size={15.5}>{x.others.length === 1 ? t('twoPeople', { a: apart(x.person.name), b: apart(x.others[0].name) }) : x.others.length > 1 ? t('andOthers', { a: apart(x.person.name), n: x.others.length }) : apart(x.person.name)}</T>
+              {x.person.verified && !x.others.length ? <T size={15.5}> <VerifiedBadge size={13} owner={x.person.owner} /></T> : null}
+              {' ' + line(x) + (x.text ? ': ' + apart(x.text) : '') + ' '}<T muted size={14}>{apart(ago(x.at))}</T>
+            </T>
+            {x.kind === 'follow' ? <FollowButton person={{ username: '', ...x.person, following: x.following }} back pill />
+              : x.cover ? <Image source={{ uri: x.cover }} style={{ width: 56, height: 56, borderRadius: 10, backgroundColor: colors.raised }} contentFit="cover" /> : null}
           </Press>
           </View>
         ))}
-        {items ? <View style={{ marginHorizontal: -16 }}><SuggestedPeople /></View> : null}
+        {few ? <Press onPress={() => setOpen(true)} style={{ flexDirection: dir, alignSelf: 'center', alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 20 }}><T muted weight="medium" size={14.5}>{t('viewAll')}</T><Icon name="chevron-down" size={16} color={colors.muted} /></Press> : null}
+        {items ? <SuggestedRows /> : null}
       </ScrollView>
+      {picking ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}><Pressable style={{ flex: 1 }} onPress={() => setPicking(false)} accessibilityLabel={t('closeWord')} /></Animated.View>
+          <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={{ backgroundColor: colors.surface, paddingVertical: 10, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }}>
+            {kinds.map(([k, label, icon]) => (
+              <Press key={k} onPress={() => { setFilter(k); setPicking(false); }} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 14, height: 48, paddingHorizontal: 17 }}>
+                <Icon name={icon} size={19} /><T weight="medium" size={16} style={{ flex: 1 }}>{label}</T>{filter === k ? <Icon name="checkmark" size={23} color="#fe2c55" /> : null}
+              </Press>
+            ))}
+          </Animated.View>
+        </View>
+      ) : null}
+      </View>
     </View>
   );
 }

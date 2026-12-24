@@ -1910,14 +1910,25 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       db.select('app_people_follows', 'select=follower_id,created_at&followee_id=eq.' + me + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []),
       uname ? db.select('app_wave_comments', 'select=id,account_id,wave_id,body,created_at&body=ilike.' + encodeURIComponent('*@' + uname + '*') + '&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=60').then((r) => r || []).catch(() => []) : [],
     ]);
-    const people = [...nums(likes, 'account_id'), ...nums(comments, 'account_id'), ...nums(replies, 'account_id'), ...nums(follows, 'follower_id'), ...nums(mentions, 'account_id'), ...nums(commentLikes, 'account_id'), ...nums(reposts, 'account_id'), ...nums(fans, 'listener_id'), ...nums(asked, 'requester_id').slice(0, 3)];
-    const face = await faces(people);
     const f = await myFollows();
-    const cover = (id) => { const w = W.get(Number(id)); return w ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : ''; };
+    // Saves of yours, and likes from people you know on a wave you reposted (since you did).
+    const reposted = (await db.select('app_wave_reposts', 'select=wave_id,created_at&account_id=eq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').catch(() => [])) || [];
+    const mineRe = reposted.filter((x) => !W.has(Number(x.wave_id))); const friends = [...new Set([...f.people, ...nums(follows, 'follower_id'), ...nums(fans, 'listener_id')])].filter((x) => x !== me).slice(0, 400);
+    const [saves, reLikes, reWaves] = await Promise.all([
+      ids.length ? db.select('app_wave_saves', 'select=account_id,wave_id,created_at&wave_id=in.(' + ids.join(',') + ')&account_id=neq.' + me + '&created_at=gte.' + since + '&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
+      mineRe.length && friends.length ? db.select('app_wave_likes', 'select=account_id,wave_id,created_at&wave_id=in.(' + nums(mineRe, 'wave_id').join(',') + ')&account_id=in.(' + friends.join(',') + ')&order=created_at.desc&limit=100').then((r) => r || []).catch(() => []) : [],
+      mineRe.length ? db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + nums(mineRe, 'wave_id').join(',') + ')').then(async (r) => visible(r || [])).catch(() => []) : [],
+    ]);
+    const reAt = new Map(mineRe.map((x) => [Number(x.wave_id), x.created_at])); const R = new Map(reWaves.map((w) => [Number(w.id), w]));
+    const people = [...nums(saves, 'account_id'), ...nums(reLikes, 'account_id'), ...nums(likes, 'account_id'), ...nums(comments, 'account_id'), ...nums(replies, 'account_id'), ...nums(follows, 'follower_id'), ...nums(mentions, 'account_id'), ...nums(commentLikes, 'account_id'), ...nums(reposts, 'account_id'), ...nums(fans, 'listener_id'), ...nums(asked, 'requester_id').slice(0, 3)];
+    const face = await faces(people);
+    const cover = (id) => { const w = W.get(Number(id)) || R.get(Number(id)); return w ? publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')) : ''; };
     const seen = new Set();
     const blockedSet = await blockedWith();
     const items = [
       ...likes.map((x) => ({ kind: 'like', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
+      ...saves.map((x) => ({ kind: 'save', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
+      ...reLikes.filter((x) => R.has(Number(x.wave_id)) && Number(R.get(Number(x.wave_id)).account_id) !== Number(x.account_id) && x.created_at > reAt.get(Number(x.wave_id))).map((x) => ({ kind: 'likeRepost', at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id) })),
       ...comments.filter((c) => !c.parent_id).map((x) => ({ kind: 'comment', commentId: Number(x.id), at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id), text: x.body })),
       ...replies.map((x) => ({ kind: 'reply', commentId: Number(x.id), at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: cover(x.wave_id), text: x.body })),
       ...mentions.map((x) => ({ kind: 'mention', commentId: Number(x.id), at: x.created_at, person: face(x.account_id), waveId: Number(x.wave_id), cover: '', text: x.body })),
@@ -1927,6 +1938,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       ...follows.map((x) => ({ kind: 'follow', at: x.created_at, person: face(x.follower_id), following: f.people.has(Number(x.follower_id)) })),
     ].filter((x) => { const k = x.kind + ':' + (x.person?.id || 0) + ':' + (x.waveId || 0) + ':' + (x.text || ''); if (seen.has(k)) return false; seen.add(k); return Boolean(x.person) && !blockedSet.has(Number(x.person.id)); })
       .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 200);
+    // Someone you follow: theirs come first at the top of Activity.
+    for (const x of items) if (f.people.has(Number(x.person.id)) || (x.person.artistId && f.artists.has(Number(x.person.artistId)))) x.known = true;
     return reply({ items, seenAt: (await settingsOf([me]))(me).activity_seen_at || null, requests: { count: asked.length, faces: nums(asked, 'requester_id').slice(0, 3).map(face).filter(Boolean) } });
   }
 

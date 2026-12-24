@@ -289,8 +289,17 @@ export async function handleSocial(request, env, url, ctx, { db, listenerFrom, m
     return reply({ threads: order.map(([other, m]) => ({ ...(runs.has(other) ? { streak: runs.get(other) } : {}), pinned: Boolean(pinnedAt(other)), muted: Boolean(mark.get(other)?.muted), flagged: Boolean(mark.get(other)?.unread), ...(wrote.has(other) && here.active.has(other) ? { active: here.active.get(other) } : {}), ...(Number(m.from_id) === me && m.read_at && here.seen(other) ? { seen: true } : {}), media: m.media?.kind || null, person: who.get(other) || { id: other, name: '', username: '', avatar: '', verified: false }, body: m.body, trackId: m.track_id ? Number(m.track_id) : null, story: m.story_note ? String(m.story_note).split(':')[0] : null, at: m.created_at, mine: Number(m.from_id) === me, unread: m.unread })) });
   }
   if (path === '/api/app/s/unread' && method === 'GET') {
-    const rows = (await db.select('app_messages', 'select=id&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').catch(() => [])) || [];
-    return reply({ unread: rows.length + (await groupUnread(db, me)) });
+    // The number on the Inbox is what can be found in it: nothing from a chat that's muted, archived, blocked or gone.
+    const [rows, marks, archived] = await Promise.all([
+      db.select('app_messages', 'select=from_id,created_at&to_id=eq.' + me + '&read_at=is.null&gone_at=is.null&limit=1000').then((r) => r || []).catch(() => []),
+      db.select('app_message_marks', 'select=other_id&listener_id=eq.' + me + '&muted=eq.true').catch(() => []),
+      db.select('app_message_archive', 'select=other_id,archived_at&listener_id=eq.' + me).catch(() => []),
+    ]);
+    const from = [...new Set(rows.map((m) => Number(m.from_id)))]; const off = from.length ? await blockersOf(db, me, from).catch(() => new Set()) : new Set();
+    for (const m of marks || []) off.add(Number(m.other_id));
+    const away = new Map((archived || []).map((a) => [Number(a.other_id), Date.parse(a.archived_at)]));
+    const here = rows.filter((m) => !off.has(Number(m.from_id)) && !(Date.parse(m.created_at) <= (away.get(Number(m.from_id)) || 0)));
+    return reply({ unread: here.length + (await groupUnread(db, me)) });
   }
   // Downloads belong to the account (like Spotify): the same list on every phone it signs into.
   if (path === '/api/app/s/downloads') {

@@ -11,7 +11,7 @@ import { Avatar, Icon, Press, T, VerifiedBadge } from './ui';
 export type Suggested = { id: number; artistId?: number; name: string; username: string; avatar: string; verified: boolean; owner?: boolean; reason?: string; requested?: boolean; following?: boolean };
 
 /** Follow, Following or Requested for anyone: the same button (and the same answer) on every list. */
-export function FollowButton({ person, dark, wide, back, onChange }: { person: Suggested; dark?: boolean; wide?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
+export function FollowButton({ person, dark, wide, pill, back, onChange }: { person: Suggested; dark?: boolean; wide?: boolean; /** Round ends. */ pill?: boolean; /** They follow you: "Follow back". */ back?: boolean; onChange?: (on: boolean) => void }) {
   const { t, colors } = useSettings();
   const account = useAccount();
   usePeopleFollows();
@@ -30,7 +30,7 @@ export function FollowButton({ person, dark, wide, back, onChange }: { person: S
   };
   const quiet = on || asked;
   return (
-    <Press haptic onPress={press} scaleTo={0.95} style={{ height: 34, minWidth: 92, alignSelf: wide ? 'stretch' : 'auto', paddingHorizontal: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : '#fe2c55' }}>
+    <Press haptic onPress={press} scaleTo={0.95} style={{ height: 34, minWidth: 92, alignSelf: wide ? 'stretch' : 'auto', paddingHorizontal: 14, borderRadius: pill ? 17 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? (dark ? 'rgba(255,255,255,0.16)' : colors.raised) : '#fe2c55' }}>
       <T weight="bold" size={13} style={{ color: quiet ? (dark ? '#fff' : colors.text) : '#fff' }}>{asked ? t('requestedWord') : on ? (back ? t('friends') : t('followingBtn')) : back ? t('followBack') : t('followBtn')}</T>
     </Press>
   );
@@ -70,6 +70,35 @@ export function SuggestedPeople({ dark, title = true, onFollowed }: { dark?: boo
           </Press>
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+/** The same people one under the other, as they sit under Activity. */
+export function SuggestedRows() {
+  const { t, colors, rtl } = useSettings();
+  const { token } = useAccount();
+  const path = '/api/app/w/suggested';
+  const [people, setPeople] = useState<Suggested[]>(peek<{ people: Suggested[] }>(path, token)?.people || []);
+  const [gone, setGone] = useState<number[]>([]);
+  useEffect(() => { if (token) api<{ people: Suggested[] }>(path, { token }).then((r) => setPeople(r.people || [])).catch(() => {}); }, [token]);
+  const list = people.filter((p) => !gone.includes(p.id)).slice(0, 12);
+  if (!list.length) return null;
+  const dir = rtl ? 'row-reverse' as const : 'row' as const;
+  return (
+    <View style={{ marginTop: 14 }}>
+      <T weight="bold" size={16} style={{ marginBottom: 6 }}>{t('suggestedAccounts')}</T>
+      {list.map((p) => (
+        <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, height: 72 }}>
+          <Avatar name={p.name} uri={p.avatar || undefined} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="medium" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={14} owner={p.owner} /> : null}</View>
+            <T muted size={14} numberOfLines={1}>{whySuggested(p.reason, t)}</T>
+          </View>
+          <FollowButton person={p} pill back={p.reason === 'followsYou'} />
+          <Press onPress={() => setGone((g) => [...g, p.id])} hitSlop={10} accessibilityLabel={t('removeWord')} style={{ width: 24, alignItems: 'center' }}><Icon name="close" size={20} color={colors.muted} /></Press>
+        </Press>
+      ))}
     </View>
   );
 }
