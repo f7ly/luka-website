@@ -80,10 +80,15 @@ export function PhotoPager({ photos, width, height, fit, playing, active = true,
   // Off screen: back to the first photo, its full time ready.
   useEffect(() => {
     if (active) return;
-    stop(); left.current = HOLD;
-    cancelAnimation(target); gliding.value = false;
-    at.current = 0; live.value = 0; setIndex(0);
-    scrollToStart();
+    stop();
+    // Once it's out of sight: half of it is still there as you swipe away.
+    const id = setTimeout(() => {
+      left.current = HOLD;
+      cancelAnimation(target); gliding.value = false;
+      at.current = 0; live.value = 0; setIndex(0);
+      scrollToStart();
+    }, 700);
+    return () => clearTimeout(id);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const scrollToStart = () => { (ref as any).current?.scrollTo?.({ x: 0, animated: false }); };
   // The next photos load before they're needed.

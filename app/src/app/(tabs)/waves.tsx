@@ -5,10 +5,10 @@ import { useResting, WaveRest } from '../../components/WaveRest';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { fitFor } from '../../components/WaveLook';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Icon, Press, T } from '../../components/ui';
 import { WaveFeed } from '../../components/WaveFeed';
@@ -45,6 +45,12 @@ const INORDER: Tab[] = ['foryou', 'following', 'community', 'city'];
 const BACKWARDS = [...INORDER].reverse();
 const EMPTY = () => ({ foryou: kept.foryou, following: kept.following, friends: kept.friends, community: kept.community, city: kept.city });
 const kept = feedKept;
+
+/** A tab's own place in the row of them: it stands `at` places along, less how far the row has moved. */
+function Side({ at, slide, width, behind, children }: { at: number; slide: SharedValue<number>; width: number; /** Only a picture: touches go through it. */ behind?: boolean; children: React.ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: at * width - slide.value }] }));
+  return <Animated.View pointerEvents={behind ? 'none' : 'auto'} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width }, style]}>{children}</Animated.View>;
+}
 
 export default function WavesTab() {
   const { t, lang, rtl } = useSettings();
@@ -138,16 +144,25 @@ export default function WavesTab() {
 
   // Sideways: the page follows the finger, then the next tab slides in; past For You, the maker's profile.
   const { width } = useWindowDimensions();
-  const slide = useSharedValue(0);
+  // Tabs stand side by side, each in a place of its own (slot): moving on is only a glide from one place to the next,
+  // so the new one is already where it belongs when it takes over from its picture and nothing jumps.
+  const [slot, setSlot] = useState(0);
+  const [coming, setComing] = useState<{ tab: Tab; slot: number } | null>(null);
+  const place0 = useSharedValue(0); // the slot you're on
+  const slide = useSharedValue(0); // how far along, in points
+  const began = useSharedValue(0);
   const calm = useSharedValue(0);
   const [at, setAt] = useState(feedAt[tab] || 0);
   // The page Home goes back to, and whether Friends has been opened yet.
   const home = useRef<Tab>('foryou'); if (tab !== 'friends') home.current = tab;
   // The page named first at the top: For You, or another picked from its menu; Following stands beside it.
   const lead = useRef<Tab>('foryou'); if (tab !== 'friends' && tab !== 'following') lead.current = tab;
-  const [friendsMade, setFriendsMade] = useState(tab === 'friends'); useEffect(() => { if (tab === 'friends') setFriendsMade(true); setAt(feedAt[tab] || 0); }, [tab]);
-  const onIndex = useCallback((i: number) => { feedAt[home.current] = i; setAt(i); }, []);
-  const onFriendsIndex = useCallback((i: number) => { feedAt.friends = i; setAt(i); }, []);
+  const [friendsMade, setFriendsMade] = useState(tab === 'friends'); useEffect(() => { if (tab === 'friends') setFriendsMade(true); clearTimeout(settling.current); setAt(feedAt[tab] || 0); }, [tab]);
+  // Kept at once; this page itself is drawn again only after the swipe has come to rest.
+  const settling = useRef<any>(null); useEffect(() => () => clearTimeout(settling.current), []);
+  const rest = (i: number) => { clearTimeout(settling.current); settling.current = setTimeout(() => setAt(i), 400); };
+  const onIndex = useCallback((i: number) => { feedAt[home.current] = i; rest(i); }, []);
+  const onFriendsIndex = useCallback((i: number) => { feedAt.friends = i; rest(i); }, []);
   useEffect(() => { if (!focused || !account.listener) return; const id = setTimeout(() => setMade({ inbox: true, profile: true }), 2500); return () => clearTimeout(id); }, [focused, account.listener?.id]);
   const nowWave = lists[tab][at];
   // One of yours has just gone up: on screen at once, first on the tab you're on.
@@ -164,34 +179,49 @@ export default function WavesTab() {
   const tapped = useRef((_: Tab) => {});
   useEffect(() => onWavesTap((to) => tapped.current(to)), []);
   useEffect(() => { setWavesTab(tab); }, [tab]);
-  const go = (to: Tab, from: number) => { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setTab(to); slide.value = from; slide.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }); };
-  const pick = (to: Tab) => { if (to === tab) { load(to); return; } const right = ORDER.indexOf(to) > ORDER.indexOf(tab); go(to, right ? width * 0.35 : -width * 0.35); };
+  // Its picture stays over it for the moment the feed under it takes to come up.
+  const [cover, setCover] = useState<number | null>(null);
+  useEffect(() => { if (cover === null) return; const id = setTimeout(() => setCover(null), 220); return () => clearTimeout(id); }, [cover]);
+  const landed = (to: Tab, there: number) => { setTab(to); setSlot(there); setCover(there); setComing(null); };
+  const go = (to: Tab, by: 1 | -1) => {
+    if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {});
+    const there = slot + by; setComing({ tab: to, slot: there }); place0.value = there;
+    slide.value = withTiming(there * width, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(landed)(to, there); });
+  };
+  // Cut short by a finger, or turned on its side: it still ends where it was going.
+  useEffect(() => { if (!coming) return; const id = setTimeout(() => { slide.value = coming.slot * width; landed(coming.tab, coming.slot); }, 420); return () => clearTimeout(id); }, [coming]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { slide.value = place0.value * width; }, [width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (to: Tab) => { if (coming) return; if (to === tab) { load(to); return; } go(to, ORDER.indexOf(to) > ORDER.indexOf(tab) ? 1 : -1); };
   // Between Home and Friends nothing slides: one fades over the other, each as it was left.
   tapped.current = (to) => {
-    if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); slide.value = 0; setTab(to === 'friends' ? 'friends' : home.current); }
+    if (coming) return;
+    if (to === 'friends' ? tab !== 'friends' : tab === 'friends') { if (Platform.OS !== 'web') require('expo-haptics').selectionAsync().catch(() => {}); setTab(to === 'friends' ? 'friends' : home.current); }
     else if (to === 'foryou' && tab !== 'foryou') pick('foryou'); else load(to);
   };
   const swiped = (left: boolean) => {
-    const i = ORDER.indexOf(tab);
-    if (i < 0) { slide.value = withTiming(0, { duration: 220 }); return; }
+    const i = ORDER.indexOf(tab); const back = () => { slide.value = withTiming(place0.value * width, { duration: 240, easing: Easing.out(Easing.cubic) }); };
+    if (i < 0 || coming) { back(); return; }
     if (left && i === ORDER.length - 1) {
-      slide.value = withTiming(0, { duration: 260 });
-      const a = nowWave?.author; if (a) router.push({ pathname: '/wave-profile', params: a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) } });
+      back();
+      const a = lists[tab][feedAt[tab] || 0]?.author; if (a) router.push({ pathname: '/wave-profile', params: a.artistId ? { kind: 'artist', id: String(a.artistId) } : { kind: 'person', id: String(a.id) } });
       return;
     }
     const to = ORDER[i + (left ? 1 : -1)];
-    if (to) go(to, left ? width : -width);
+    if (to) go(to, left ? 1 : -1); else back();
   };
   const edge = tab === ORDER[0];
-  const sideways = Gesture.Pan().activeOffsetX([-26, 26]).failOffsetY([-14, 14]).maxPointers(1)
+  const sideways = Gesture.Pan().activeOffsetX([-22, 22]).failOffsetY([-14, 14]).maxPointers(1)
     // Not over the progress line at the bottom, nor over photos you can swipe through.
     .hitSlop({ bottom: -(wavesBarTop(insets.bottom) + 24) })
-    .enabled(tab !== 'friends' && !clear && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
-    .onUpdate((e) => { slide.value = edge && e.translationX > 0 ? e.translationX * 0.2 : e.translationX; })
+    .enabled(tab !== 'friends' && !clear && !coming && !(nowWave?.kind === 'photo' && (nowWave.photos?.length || 0) > 1))
+    // From where the finger was when it began to count, so the page doesn't start with a jump.
+    .onStart((e) => { began.value = e.translationX; })
+    .onUpdate((e) => { const x = e.translationX - began.value; slide.value = place0.value * width - (edge && x > 0 ? x * 0.2 : x); })
     .onEnd((e) => {
-      const far = Math.abs(e.translationX) > width * 0.28 || Math.abs(e.velocityX) > 700;
-      if (!far || (edge && e.translationX > 0)) { slide.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }); return; }
-      runOnJS(swiped)(e.translationX < 0);
+      const x = e.translationX - began.value;
+      const far = Math.abs(x) > width * 0.28 || (Math.abs(e.velocityX) > 700 && e.velocityX * x > 0);
+      if (!far || (edge && x > 0)) { slide.value = withTiming(place0.value * width, { duration: 220, easing: Easing.out(Easing.cubic) }); return; }
+      runOnJS(swiped)(x < 0);
     });
   // Three of your friends' faces beside Friends: whoever posted, whoever has a story up, then the rest you follow.
   const [known, setKnown] = useState<{ id: number; name: string; avatar?: string }[]>([]);
@@ -204,9 +234,11 @@ export default function WavesTab() {
     return () => clearTimeout(id);
   }, [focused, account.token, account.listener?.id]);
   const newest = [...new Map([...lists.friends.filter((w) => !w.mine).map((w) => w.author), ...others.map((g) => g.owner), ...known].filter((p) => p.name).map((p) => [Number(p.id), p] as const)).values()].slice(0, 3);
-  const page = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] as any }));
   const bar = useAnimatedStyle(() => ({ opacity: interpolate(calm.value, [0, 0.35], [1, 0], Extrapolation.CLAMP) }));
 
+  // The pages behind the feed aren't drawn again as it moves on.
+  const inbox = useMemo(() => <Inbox waves />, []);
+  const profilePage = useMemo(() => <WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} />, [myProfile.kind, myProfile.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const top = insets.top + 6;
   const bottomInset = wavesBarTop(insets.bottom) + 6;
   const nameOf = (k: Tab) => (k === 'foryou' ? t('forYou') : k === 'friends' ? t('friends') : k === 'following' ? t('followingTab') : k === 'community' ? t('communityTab') : city ? city[lang === 'ar' ? 'ar' : 'en'] : t('nearYou'));
@@ -232,11 +264,16 @@ export default function WavesTab() {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={sideways}>
-      <Animated.View collapsable={false} style={[{ flex: 1 }, page]}>
-      {/* The tab beside this one peeks in as you swipe: the wave it was left on. */}
-      {([-1, 1] as const).map((side) => { const to = ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined; const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : '')); return uri ? <Image key={side} source={{ uri }} style={{ position: 'absolute', top: 0, left: side * width, width, height: height - bottomInset }} contentFit={w.kind === 'photo' && Platform.OS !== 'web' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /> : null; })}
-      {feedOf(home.current)}
-      </Animated.View>
+      <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
+      <Side key={'feed' + slot} at={slot} slide={slide} width={width}>{feedOf(home.current)}</Side>
+      {/* The tabs beside this one peek in as you swipe: the wave each was left on. */}
+      {([-1, 0, 1] as const).map((side) => {
+        const there = slot + side; if (!side && cover !== slot) return null;
+        const to = coming?.slot === there ? coming.tab : !side ? tab : ORDER.includes(tab) ? ORDER[ORDER.indexOf(tab) + side] : undefined;
+        const w = to && lists[to][feedAt[to] || 0]; const uri = w && (w.poster || (w.kind === 'photo' ? w.video : ''));
+        return uri ? <Side key={there} at={there} slide={slide} width={width} behind><Image source={{ uri }} style={{ width, height: height - bottomInset }} contentFit={w.kind === 'photo' && Platform.OS !== 'web' ? 'contain' : fitFor(w.width, w.height, width, height - bottomInset)} /></Side> : null;
+      })}
+      </View>
       </GestureDetector>
       {/* Friends stands over it, ready from the first visit: going there and back never starts either one again. */}
       {friendsMade ? <Place on={tab === 'friends'} keep>{feedOf('friends')}</Place> : null}
@@ -269,8 +306,8 @@ export default function WavesTab() {
       </Animated.View>
       <GlassMenu open={choosing} onClose={() => setChoosing(false)} top={top + 36} from={wordAt} items={(['foryou', 'community', 'city'] as const).map((k) => ({ icon: ({ foryou: 'sparkles-outline', community: 'chatbubbles-outline', city: 'location-outline' } as const)[k], label: nameOf(k), on: k === tab, onPress: () => { if (k !== tab) pick(k); } }))} />
       {/* The bar's other pages, in place. */}
-      {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}><Inbox waves /></Place> : null}
-      {account.listener && made.profile ? <Place on={place === 'profile'} under={!onFeed}><WaveProfile key={myProfile.kind + myProfile.id} me={myProfile} /></Place> : null}
+      {account.listener && made.inbox ? <Place on={place === 'inbox'} under={!onFeed}>{inbox}</Place> : null}
+      {account.listener && made.profile ? <Place on={place === 'profile'} under={!onFeed}>{profilePage}</Place> : null}
     </View>
   );
 }

@@ -86,6 +86,8 @@ type Props = {
 };
 /** How tall the comments are, of the screen. */
 export const COMMENTS_PART = 0.66;
+/** Swiping away: a wave is still partly on screen for this long, so it's put back to its start only after it. */
+export const GONE = 700;
 
 // Watched waves are kept on the phone (the room is set at launch, oldest first out): scrolling back
 // or seeing one again starts at once with no download.
@@ -112,7 +114,7 @@ function useAhead(list: Wave[], active: number, focused: boolean) {
     const next = list[active + 1];
     const sound = next?.trackId ? catalog.byId(next.trackId)?.audioUrl : '';
     if (sound) keepSong(sound);
-  }, [active, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, list.slice(active + 1, active + 6).map((w) => w.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd, loading, empty, bottomInset = 0, onRemoved, onRefresh, onIndex, calm: outside, openComment, opened }: Props) {
@@ -128,6 +130,9 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   const [active, setActive] = useState(startIndex);
   const told = useRef(onIndex); told.current = onIndex;
   useEffect(() => { told.current?.(active); }, [active]);
+  // Which players are ready moves on only once a swipe has come to rest: making one in the middle of it is felt.
+  const [mid, setMid] = useState(startIndex);
+  useEffect(() => { if (mid === active) return; const id = setTimeout(() => setMid(active), 520); return () => clearTimeout(id); }, [active, mid]);
   const [comments, setComments] = useState<Wave | null>(null);
   const [more, setMore] = useState<Wave | null>(null);
   useSyncExternalStore(subscribeWaves, wavesVersion, wavesVersion);
@@ -137,7 +142,7 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
   useEffect(() => {
     if (firstId.current === waves[0]?.id) return;
     const had = firstId.current; firstId.current = waves[0]?.id;
-    if (had != null && active > 0) { listRef.current?.scrollToOffset({ offset: 0, animated: false }); setActive(0); }
+    if (had != null && active > 0) { listRef.current?.scrollToOffset({ offset: 0, animated: false }); setActive(0); setMid(0); }
   }, [waves[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const onViewable = useRef(({ viewableItems }: { viewableItems: any[] }) => {
     const first = viewableItems.find((v) => v.isViewable);
@@ -162,9 +167,9 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
     if (l[a]?.id === id && a + 1 < l.length) listRef.current?.scrollToOffset({ offset: (a + 1) * h, animated: true });
   }, []);
   const renderItem = useCallback(({ item, index }: { item: Wave; index: number }) => (
-    <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index >= active - 1 && index <= active + 2}
+    <WavePage wave={item} width={width} height={height} active={focused && index === active} here={index === active} near={index === active || (index >= mid - 1 && index <= mid + 2)}
       bottomInset={bottomInset} onComments={openComments} onMore={openMore} onEnded={ended} calm={calm} opened={opened} />
-  ), [opened, width, height, focused, active, bottomInset, openComments, openMore, ended, calm]);
+  ), [opened, width, height, focused, active, mid, bottomInset, openComments, openMore, ended, calm]);
   // In the browser: the arrow keys go from wave to wave.
   useEffect(() => {
     if (Platform.OS !== 'web' || !focused) return;
@@ -198,9 +203,8 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         refreshControl={onRefresh ? <RefreshControl tintColor="transparent" progressViewOffset={60} refreshing={refreshing} onRefresh={again} /> : undefined}
         // A browser has no pull of its own here: far enough down when the finger lifts is the same.
         onScrollEndDrag={Platform.OS === 'web' && onRefresh ? (e) => { if (e.nativeEvent.contentOffset.y < -60 && !refreshing) again(); } : undefined}
+        // The phone's own paging, one wave a swipe (a snap distance beside it pulls against it).
         pagingEnabled
-        snapToInterval={height}
-        snapToAlignment="start"
         decelerationRate="fast"
         showsVerticalScrollIndicator={false}
         initialScrollIndex={startIndex}
@@ -211,8 +215,9 @@ export function WaveFeed({ waves, height: given, startIndex = 0, focused, onEnd,
         onEndReachedThreshold={2}
         windowSize={5}
         initialNumToRender={2}
-        maxToRenderPerBatch={3}
-        removeClippedSubviews
+        maxToRenderPerBatch={2}
+        // (Never taken off and put back while near: a video put back shows black for a moment.)
+        removeClippedSubviews={false}
         onScroll={onRefresh ? (e) => { pull.value = e.nativeEvent.contentOffset.y; } : undefined}
         scrollEventThrottle={onRefresh ? 32 : undefined}
       />
@@ -366,7 +371,7 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   };
   // A stitched wave opens with the other one's part, each time it comes on screen.
   const [opening, setOpening] = useState(Boolean(wave.stitch));
-  useEffect(() => { if (!here) setOpening(Boolean(wave.stitch)); }, [here, wave.stitch?.waveId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (here) return; const id = setTimeout(() => setOpening(Boolean(wave.stitch)), GONE); return () => clearTimeout(id); }, [here, wave.stitch?.waveId]); // eslint-disable-line react-hooks/exhaustive-deps
   const heard = useSoundOn();
   const viewing = useViewing();
   const clear = viewing.clear;
@@ -388,11 +393,13 @@ const WavePage = memo(function WavePage({ here, wave, width, height, active, nea
   const askComments = () => onComments(wave);
   return (
     <View style={{ width, height, backgroundColor: '#000', overflow: 'hidden' }}>
+      {/* Its cover stays under the video the whole time, so nothing blinks as the video comes and goes. */}
+      {wave.kind !== 'photo' && wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       {near && wave.kind === 'photo' ? (
         <WavePhoto wave={wave} track={track} active={here} paused={paused || !awake || !active} onEnded={onEnded} fit={fit} barBottom={bottomInset} width={width} height={stage} dotsBottom={bottom + 9 + words + 14} onTap={tap} onLong={more} />
       ) : near ? (
-        <WaveVideo wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
-      ) : wave.poster ? (
+        <WaveVideo bare wave={wave} track={track} active={here && !opening} paused={paused || !awake || !active} fit={fit} barBottom={bottomInset} under={under} fast={fast} onEnded={onEnded} onWords={timed ? setWordsOn : undefined} saidBottom={clear ? bottom + 60 : bottom + 9 + words + 22} />
+      ) : wave.kind === 'photo' && wave.poster ? (
         <Image source={{ uri: wave.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={Platform.OS === 'web' ? fitFor(wave.width, wave.height, width, area) : fit} />
       ) : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height: stage }}><FilterTint filter={wave.edits?.filter} /></View>
@@ -571,11 +578,13 @@ export function ReplyCard({ reply, top, size = 1 }: { reply: NonNullable<Wave['r
 }
 
 /** The video, and the trdd it plays, in step. Mounted only for the wave on screen and its neighbours. */
-export function WaveVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom }: { /** Where what's said is written, from the page's foot. */ saidBottom?: number; /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
+export function WaveVideo({ wave, track, active, paused, fit, barBottom, under = 0, fast, onEnded, onWords, saidBottom, bare }: { /** Its cover is already under it. */ bare?: boolean; /** Where what's said is written, from the page's foot. */ saidBottom?: number; /** The picture stops this far from the bottom (the bar under it). */ under?: number; /** Told which timed words are on as the video plays. */ onWords?: (key: string) => void; wave: Wave; track: any; active: boolean; paused: boolean; fit: 'cover' | 'contain'; barBottom: number; /** Held: twice as fast. */ fast?: boolean; onEnded?: (id: number) => void }) {
   const account = useAccount();
   const heard = useSoundOn();
   // The sound from the phone when it is kept there (starts at once), else from the network.
-  const sound = useAudioPlayer(track?.audioUrl ? { uri: localSong(track.audioUrl) || track.audioUrl } : null);
+  // (Which of the two is settled once: changing over in the middle would cut it off.)
+  const soundFrom = useMemo(() => (track?.audioUrl ? localSong(track.audioUrl) || track.audioUrl : ''), [track?.audioUrl]);
+  const sound = useAudioPlayer(soundFrom ? { uri: soundFrom } : null);
   const player = useVideoPlayer((isPosted(wave.video) ? { uri: posted(wave.video) } : waveSource(wave.video)) as any, (p) => {
     p.loop = true;
     // Starts as soon as the first frames arrive (short videos: a fast start matters more than a
@@ -602,13 +611,16 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   }, [viewSpeed, player, sound]); // eslint-disable-line react-hooks/exhaustive-deps
   const soundAt = (now: number) => wave.soundStart + Math.max(0, now - from) / speed;
   const length = (to ? to - from : wave.duration) || 0;
-  const watched = useRef({ seconds: 0, done: false, last: 0 });
+  const watched = useRef({ seconds: 0, done: false, last: 0 }); const moved = useRef(0);
   // Play and pause with the page.
   useEffect(() => {
     const on = active && !paused;
     try {
       player.muted = !heard || wave.videoVolume <= 0.01;
+      // The one being watched loads all it can; those beside it only their first seconds, out of its way.
+      if (Platform.OS === 'ios') player.bufferOptions = { ...player.bufferOptions, preferredForwardBufferDuration: active ? 0 : 3 };
       if (on) {
+        if (!watched.current.seconds) watched.current.last = player.currentTime || 0;
         player.play();
         if (track?.audioUrl && heard) { sound.volume = wave.soundVolume; sound.seekTo(soundAt(player.currentTime || 0)); sound.play(); }
       } else {
@@ -620,10 +632,12 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   // Back to the start (the sound too) when the wave comes on screen again.
   useEffect(() => {
     if (active) return;
-    try { player.currentTime = from; } catch { /* gone */ }
     const w = watched.current;
     if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token);
     watched.current = { seconds: 0, done: false, last: 0 };
+    // Only once it's out of sight: half of it is still there as you swipe.
+    const id = setTimeout(() => { try { player.currentTime = from; } catch { /* gone */ } }, GONE);
+    return () => clearTimeout(id);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { const w = watched.current; if (w.seconds > 0.5) reportView(wave.id, w.seconds, w.done, account.token); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Keep playing: switching waves or the sound's audio session can leave the video paused, so while
@@ -657,13 +671,14 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
     if (track?.audioUrl && heard) {
       try {
         const drift = Math.abs((sound.currentTime || 0) - soundAt(now));
-        if (drift > 0.35) sound.seekTo(soundAt(now));
+        // (Not again until the last move has had time to land.)
+        if (drift > 0.35 && Date.now() - moved.current > 1500) { moved.current = Date.now(); sound.seekTo(soundAt(now)); }
       } catch { /* gone */ }
     }
   }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
+      {wave.poster && !bare ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
       <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under, ...(Platform.OS === 'web' ? { height: `calc(100% - ${under}px)` as any } : {}) }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={Number(time?.currentTime) || 0} bottom={saidBottom} /> : null}
@@ -784,8 +799,10 @@ function SeekBar({ bottom, length, at, quiet, onStart, onMove, onEnd }: { bottom
 
 function BufferLine({ bottom }: { bottom: number }) {
   const grow = useSharedValue(0);
-  useEffect(() => { grow.value = withRepeat(withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) }), -1, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: grow.value }], opacity: 1 - grow.value * 0.7 }));
+  // Only for a wait long enough to notice: on every swipe it would just flicker.
+  const seen = useSharedValue(0);
+  useEffect(() => { seen.value = withDelay(400, withTiming(1, { duration: 150 })); grow.value = withDelay(400, withRepeat(withTiming(1, { duration: 700, easing: Easing.out(Easing.quad) }), -1, false)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: grow.value }], opacity: seen.value * (1 - grow.value * 0.7) }));
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom - 1, height: 2, backgroundColor: '#fff', zIndex: 21 }, style]} />;
 }
 
