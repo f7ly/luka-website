@@ -96,7 +96,7 @@ export default function SoundPage() {
         </View>}
         <View style={{ marginTop: 20 }}>
           {!data ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>{Array.from({ length: 12 }, (_, i) => <View key={i} style={[cell, { opacity: 0.7 }]} />)}</View>
-            : waves.length || adder ? <WaveTiles waves={waves} list={`sound:${track.id}`} width={width} gap={GAP} first={adder} tag={data.featured ? { id: data.featured, label: t('featuredTag'), onEdit: data.mine ? pick : undefined } : undefined} />
+            : waves.length || adder ? <WaveTiles waves={waves} list={`sound:${track.id}`} width={width} gap={GAP} first={adder} tag={data.featured ? { id: data.featured, label: t('labelArtist'), onEdit: data.mine ? pick : undefined } : undefined} />
             : <T muted style={{ textAlign: 'center', marginTop: 30, paddingHorizontal: 30 }}>{t('beFirstWave')}</T>}
         </View>
       </ScrollView>
