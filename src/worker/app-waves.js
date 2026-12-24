@@ -16,6 +16,7 @@ import { dropPictures, gifStop } from './old-pictures.js';
 import { likeName, mentionsOf } from './names.js';
 import { blockersOf, lockedOnes, nobody, pausedOnes, sure } from './blocks.js';
 import { bannedOnes, handlePower, powersFor } from './powers.js';
+import { fullFor, handleFull } from './full-access.js';
 import { cleanLines } from './wave-words.js';
 import { handleSystemNotes, systemNote, systemNow } from './system-notes.js';
 import { settleWave, verdict } from './wave-gate.js';
@@ -37,7 +38,7 @@ import { handleAppeals } from './wave-appeals.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
-import { labelsOf, specialOnes } from './labels.js';
+import { isOfficial, labelsOf, specialOnes } from './labels.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
 const BIG_PARTS = 16;
@@ -222,7 +223,7 @@ export async function acceptFollows(db, owner, asked) {
 /** Comments read at once: all of them up to this many, else this many threads a page. */
 const COMMENTS_FEW = 500; const COMMENTS_PAGE = 150;
 
-export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, bump: bumpSongs = async () => {} }) {
+export async function handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken, wipe = async () => {}, bump: bumpSongs = async () => {} }) {
   const path = url.pathname;
   if (!path.startsWith('/api/app/w/')) return null;
   const method = request.method;
@@ -422,7 +423,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   let blocksCache = null;
   const blockedWith = () => (blocksCache ||= (async () => {
     const [off, rows] = await Promise.all([pausedOnes(db, me), me ? sure(() => db.select('app_message_blocks', 'select=blocker_id,blocked_id&or=(blocker_id.eq.' + me + ',blocked_id.eq.' + me + ')')).then((r) => r || []) : []]);
-    return new Set([...off, ...rows.map((r) => (Number(r.blocker_id) === me ? Number(r.blocked_id) : Number(r.blocker_id)))]);
+    // (The app's own account: only who it blocked itself.)
+    return new Set([...off, ...rows.filter((r) => !isOfficial(me) || Number(r.blocker_id) === me).map((r) => (Number(r.blocker_id) === me ? Number(r.blocked_id) : Number(r.blocker_id)))]);
   })());
   // Almost every page needs who you follow and who's blocked: asked along with its first question, not after it.
   if (me && method === 'GET') { myFollows(); blockedWith().catch(() => {}); }
@@ -459,8 +461,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (me && Number(w.account_id) === me) return true;
       const follows = w.artist_id ? f.artists.has(Number(w.artist_id)) : f.people.has(Number(w.account_id));
       if (w.visibility === 'me') return false;
-      if (w.visibility === 'followers' && !follows) return false;
-      if (conf(w.account_id).private && !follows) return false;
+      if (w.visibility === 'followers' && !follows && !isOfficial(me)) return false;
+      if (conf(w.account_id).private && !follows && !isOfficial(me)) return false;
       return true;
     });
   };
@@ -504,6 +506,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
 
   const power = await handlePower({ path, method, request, db, me, viewer, reply, fail, body, ctx, shut: (id) => shutLive(env, id), bump: bumpSongs });
   if (power) return power;
+  const full = await handleFull({ path, method, request, env, ctx, db, me, reply, fail, body, text, mediaUrl, publicFile, handleTaken, shut: (id) => shutLive(env, id), bump: bumpSongs, wipe });
+  if (full) return full;
   const partner = await handlePartners({ path, method, db, me, viewer, reply, fail, ctx });
   if (partner) return partner;
   // Playlists, polls, tagged people, followed hashtags and trending words.
@@ -797,6 +801,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const mine = Boolean(me && accountId === me);
     const powers = mine ? null : await rights;
+    const all = !mine && isOfficial(me); const full = all ? await fullFor(db, me, accountId) : null;
     // Banned: found only by who may lift it, with the name and picture and nothing else.
     if (powers?.ban === 'unban') return reply({ author: { ...author, bio: '', following: false }, mine: false, powers, banned: true, stats: { following: 0, followers: 0, likes: 0, posts: 0 }, waves: [], privateWaves: [], reposts: [], saved: [], liked: [], showLiked: false, locked: true, private: false, background: '', links: [] });
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
@@ -832,7 +837,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     }
     const conf = confs(accountId);
     const requested = !iFollow && asked; const followsMe = theyFollow;
-    const locked = !mine && conf.private && !iFollow;
+    const locked = !mine && conf.private && !iFollow && !all;
     const byIds = async (list) => {
       const ids = nums(list, 'wave_id'); if (!ids.length) return [];
       const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + live + '&id=in.(' + ids.join(',') + ')').catch(() => [])) || [];
@@ -890,7 +895,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       : ((await db.select('app_waves', 'select=id&' + filter + '&' + live + '&visibility=in.(' + (mine ? 'everyone,followers,friends' : 'everyone,followers') + ')&limit=10000').catch(() => [])) || []).length;
     return reply({
       // Private, and you don't follow them: only who it is, the picture and the numbers.
-      author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}),
+      author: { ...author, ...(locked ? { bio: '' } : {}), following: Boolean(iFollow) }, mine, requested, followsMe, ...(powers ? { powers } : {}), ...(full ? { full } : {}),
       stats: { following: Number(real?.following) || 0, followers: Number(real?.followers) || 0, likes: Math.max(likes, Number(real?.likes) || 0), posts },
       waves, privateWaves, reposts: again, saved, liked: likedWaves, tagged, showLiked, locked, next, private: Boolean(conf.private),
       background: conf.background_path && !locked ? (conf.background_path.startsWith('/') ? url.origin + conf.background_path : publicFile(conf.background_path)) : '', backgroundVideo: conf.background_path && conf.background_video && !locked ? publicFile(conf.background_video) : '', links: locked ? [] : conf.links || [],

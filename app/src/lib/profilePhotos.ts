@@ -60,3 +60,8 @@ export async function keepPicture(url: string) {
   await ML.saveToLibraryAsync(got.uri);
   return true;
 }
+/** A picture picked, fitted and sent up, for something that isn't yours; null when it was closed. */
+export async function newPicture(account: Account, shape: Shape, asked: Asked, busy: (on: boolean) => void = () => {}) {
+  const got = await choose(shape, asked); if (!got) return null;
+  busy(true); try { return { uri: got.uri, path: await sendPicture(got.uri, got.gif, account.token) }; } finally { busy(false); }
+}

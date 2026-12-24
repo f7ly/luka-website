@@ -1,5 +1,6 @@
 // Someone who blocks you isn't there for you any more: their account can't be found, by its page, its name or in
 // Messages ("Account not found"), and nothing says why. What you wrote to each other stays with you.
+import { isOfficial } from './labels.js';
 const nums = (rows, k) => new Set((rows || []).map((r) => Number(r[k])).filter(Boolean));
 /** Who is blocked and what is private is never guessed: a read that fails is asked once more, and if that fails too
  *  the page is refused ("Try again") instead of showing what it shouldn't. */
@@ -7,8 +8,9 @@ export async function sure(ask) {
   try { return await ask(); } catch { await new Promise((ok) => setTimeout(ok, 120)); }
   try { return await ask(); } catch (problem) { throw Object.assign(new Error('Try again.'), { status: 503, unsure: true, cause: problem }); }
 }
-/** Accounts their owners paused: not there for anyone until they sign in again. */
-export const pausedOnes = async (db, me = 0) => { const s = nums(await sure(() => db.select('app_paused', 'select=account_id&limit=5000')), 'account_id'); s.delete(Number(me)); return s; };
+/** Accounts their owners paused: not there for anyone until they sign in again. (The app's own account sees them, and the
+ *  hidden and banned ones, so it can bring them back.) */
+export const pausedOnes = async (db, me = 0) => { if (isOfficial(me)) return new Set(); const s = nums(await sure(() => db.select('app_paused', 'select=account_id&limit=5000')), 'account_id'); s.delete(Number(me)); return s; };
 /** The people who blocked this account (of `ids`, or all), and the paused ones. */
 export async function blockersOf(db, me, ids = null) {
   if (ids && !ids.length) return new Set();
@@ -17,13 +19,13 @@ export async function blockersOf(db, me, ids = null) {
     me ? sure(() => db.select('app_message_blocks', 'select=blocker_id&blocked_id=eq.' + Number(me) + (ids ? '&blocker_id=in.(' + ids.join(',') + ')' : '') + '&limit=5000')) : []]);
   if (want) for (const x of off) if (!want.has(x)) off.delete(x);
   if (!me) return off;
-  const by = nums(rows, 'blocker_id');
+  const by = isOfficial(me) ? new Set() : nums(rows, 'blocker_id');
   return new Set([...by, ...off]);
 }
 /** Of these accounts, the private ones that haven't let `me` in (following them, or the artist page they run). They
  *  show their name, picture, numbers and buttons, and nothing else. */
 export async function lockedOnes(db, me, ids) {
-  const list = [...new Set((ids || []).map(Number).filter((x) => x && x !== Number(me)))]; if (!list.length) return new Set();
+  const list = [...new Set((ids || []).map(Number).filter((x) => x && x !== Number(me)))]; if (!list.length || isOfficial(me)) return new Set();
   const shut = nums(await sure(() => db.select('app_wave_settings', 'select=account_id&private=is.true&account_id=in.(' + list.join(',') + ')')), 'account_id');
   if (!shut.size || !me) return shut;
   const some = [...shut].join(',');

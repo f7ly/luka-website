@@ -93,6 +93,17 @@ async function startSession(db, listenerId, request = null, by = null) {
   return token;
 }
 
+/** The files of an account that's gone: its waves, comment pictures, voice notes and its picture. */
+async function wipeFiles(env, id, avatar) {
+  const storage = createSupabaseStorage(env);
+  for (let round = 0; round < 20; round++) {
+    const files = (await storage.list('waves/' + Number(id) + '/', { limit: 100 }).catch(() => [])) || [];
+    const keys = files.map((f) => 'waves/' + Number(id) + '/' + f.name).filter((k) => !k.endsWith('/'));
+    if (!keys.length) break;
+    await storage.removeMany(keys).catch(() => {});
+  }
+  if (/^\/media\/listeners\//.test(avatar || '')) await storage.remove(avatar.slice('/media/'.length)).catch(() => {});
+}
 async function listenerFrom(request, db) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -412,7 +423,7 @@ async function appApi(request, env, url, ctx) {
     // Comments, reposts, messages, profile extras, insights and uploads (app-social.js).
     const stopped = await gateFiles({ path, method, request, env, db, listenerFrom, fail });
     if (stopped) return stopped;
-    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, bump: () => bumpCatalog(env) });
+    const waves = await handleWaves(request, env, url, ctx, { db, listenerFrom, mediaUrl, handleTaken: usernameTaken, wipe: (id, avatar) => wipeFiles(env, id, avatar), bump: () => bumpCatalog(env) });
     if (waves) return waves;
     const social = await handleSocial(request, env, url, ctx, { db, listenerFrom, mediaUrl });
     if (social) return social;
@@ -1873,16 +1884,7 @@ async function appApi(request, env, url, ctx) {
       // it added on other people's waves, and its files (waves, comment pictures, voice notes).
       const avatar = String(listener.avatar_url || '');
       await db.rpc('app_delete_account', { p_id: me });
-      later(ctx, (async () => {
-        const storage = createSupabaseStorage(env);
-        for (let round = 0; round < 20; round++) {
-          const files = (await storage.list('waves/' + me + '/', { limit: 100 }).catch(() => [])) || [];
-          const keys = files.map((f) => 'waves/' + me + '/' + f.name).filter((k) => !k.endsWith('/'));
-          if (!keys.length) break;
-          await storage.removeMany(keys).catch(() => {});
-        }
-        if (/^\/media\/listeners\//.test(avatar)) await storage.remove(avatar.slice('/media/'.length)).catch(() => {});
-      })());
+      later(ctx, wipeFiles(env, me, avatar));
       return reply({ ok: true });
     }
 

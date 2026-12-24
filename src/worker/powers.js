@@ -3,7 +3,7 @@
 import { isOfficial, labelsOf, ownersOf } from './labels.js';
 import { systemNote } from './system-notes.js';
 
-const REASONS = { spam: ['Spam', 'سبام'], abuse: ['Abuse', 'إساءة'], nudity: ['Nudity', 'عري'], violence: ['Violence', 'عنف'], rights: ['Rights', 'حقوق'], other: ['Other', 'سبب ثاني'] };
+export const REASONS = { spam: ['Spam', 'سبام'], abuse: ['Abuse', 'إساءة'], nudity: ['Nudity', 'عري'], violence: ['Violence', 'عنف'], rights: ['Rights', 'حقوق'], other: ['Other', 'سبب ثاني'] };
 const ACTS = ['ban', 'unban', 'verify', 'unverify', 'label', 'unlabel'];
 const NO = { no: ['Not allowed.', 403], gone: ['Not found.', 404], mark: ['Not allowed.', 403], limit: ['Ten bans a day. Try again tomorrow.', 429], reason: ['Pick a reason.', 400] };
 
