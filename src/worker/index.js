@@ -1,3 +1,4 @@
+import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
 import { clearOldNotes, systemNote } from './system-notes.js';
@@ -736,7 +737,7 @@ async function withListeners(supabase, tickets) {
   const ids = [...new Set((tickets || []).map((tk) => Number(tk.listener_id)).filter(Boolean))];
   if (!ids.length) return tickets || [];
   const people = await supabase.select('app_listeners', 'select=id,name,avatar_url,verified&id=in.(' + ids.join(',') + ')').catch(() => []);
-  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: Boolean(Number(p.verified)) }]));
+  const byId = new Map((people || []).map((p) => [Number(p.id), { id: p.id, name: p.name || '', avatar: p.avatar_url || '', verified: badge(p) }]));
   return tickets.map((tk) => (tk.listener_id && byId.has(Number(tk.listener_id)) ? { ...tk, listener: byId.get(Number(tk.listener_id)) } : tk));
 }
 

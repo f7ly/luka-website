@@ -1,3 +1,4 @@
+import { badge } from './badge.js';
 import { WAVE_FACE, waveFace } from './faces.js';
 // More of Waves: playlists on a profile (series of your waves), polls and tagged people on a wave, hashtags
 // you follow, and what people are searching for. Uses the helpers of app-waves.js (privacy, faces, limits).
@@ -266,7 +267,7 @@ export async function handleWavesMore(h) {
   const chalOut = async (rows) => {
     const face = await faces(nums(rows, 'account_id'));
     const pages = new Map((nums(rows, 'artist_id').length ? ((await db.select('app_artists', 'select=id,name,avatar_url,verified' + WAVE_FACE + '&id=in.(' + nums(rows, 'artist_id').join(',') + ')').catch(() => [])) || []) : []).map((a) => [Number(a.id), waveFace(a)]));
-    return rows.map((c) => { const p = pages.get(Number(c.artist_id)); const f = face(c.account_id); return { id: Number(c.id), tag: c.tag, title: c.title, about: c.about, prize: c.prize, trackId: Number(c.track_id) || null, endsAt: c.ends_at, over: c.stopped || Date.parse(c.ends_at) < Date.now(), mine: Boolean(me) && Number(c.account_id) === me, by: p ? { id: Number(c.account_id), artistId: Number(p.id), name: p.name, avatar: p.avatar_url || '', verified: Boolean(Number(p.verified)) } : f ? { id: f.id, artistId: f.artistId, name: f.name, avatar: f.avatar, verified: f.verified } : null }; });
+    return rows.map((c) => { const p = pages.get(Number(c.artist_id)); const f = face(c.account_id); return { id: Number(c.id), tag: c.tag, title: c.title, about: c.about, prize: c.prize, trackId: Number(c.track_id) || null, endsAt: c.ends_at, over: c.stopped || Date.parse(c.ends_at) < Date.now(), mine: Boolean(me) && Number(c.account_id) === me, by: p ? { id: Number(c.account_id), artistId: Number(p.id), name: p.name, avatar: p.avatar_url || '', verified: badge(p) } : f ? { id: f.id, artistId: f.artistId, name: f.name, avatar: f.avatar, verified: f.verified } : null }; });
   };
   if (path === '/api/app/w/challenges' && method === 'GET') {
     const rows = (await db.select('app_tag_challenges', 'select=*&stopped=eq.false&ends_at=gt.' + encodeURIComponent(new Date().toISOString()) + '&order=ends_at.asc&limit=20').catch(() => [])) || [];

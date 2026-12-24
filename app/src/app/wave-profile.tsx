@@ -164,7 +164,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   };
   const moreMenu = () => setMenu({ title: a?.name, items: [
     { icon: 'share-outline', label: t('share'), onPress: share },
-    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
+    { icon: 'qr-code-outline', label: t('qrCode'), onPress: () => router.push({ pathname: '/wave-qr' as any, params: { kind: which, id: String(Number(id)), name: a?.name || '', username: a?.username || '', avatar: a?.avatar || '', verified: (a?.verified as unknown) === 'pink' ? 'pink' : a?.verified ? '1' : '', owner: a?.owner ? '1' : '' } }) },
     ...(data?.followsMe ? [{ icon: 'person-remove-outline', label: t('removeFollower'), onPress: () => { api(`/api/app/w/followers/${a!.id}`, { method: 'DELETE', token: account.token }).then(load).catch(() => {}); } }] : []),
     { icon: 'flag-outline', label: t('reportAccount'), onPress: reportUser },
     ...(theirId && account.token && !data?.youBlocked ? [{ icon: 'eye-off-outline', label: t(limited ? 'unrestrictWord' : 'restrictWord'), onPress: limit }] : []),
@@ -251,7 +251,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
               <Press onPress={() => setSwitcher(true)} disabled={!data?.mine} scaleTo={0.97} accessibilityLabel={data?.mine ? t('switchAccount') : a?.name || ''} style={{ flexShrink: 1, flexDirection: dir, alignItems: 'center', gap: 6 }}>
                 {data?.private ? <Icon name="lock-closed" size={21} /> : null}
                 <T weight="bold" size={30} numberOfLines={2} style={{ flexShrink: 1 }}>{a?.name || ''}</T>
-                {a?.verified ? <VerifiedBadge size={22} owner={a.owner} /> : null}
+                {a?.verified ? <VerifiedBadge tone={a?.verified} size={22} owner={a.owner} /> : null}
                 {data?.mine ? <View><Icon name="caret-down" size={14} />{others ? <View style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fe2c55' }} /> : null}</View> : null}
               </Press>
             </View>

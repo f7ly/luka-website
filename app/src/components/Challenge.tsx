@@ -56,7 +56,7 @@ export function ChallengeBanner({ tag, onSound }: { tag: string; /** The sound t
           {c.prize ? <T weight="bold" size={14} style={align}>{t('prizeIs', { prize: c.prize })}</T> : null}
           {sound ? <Press onPress={() => router.push({ pathname: '/sound', params: { id: String(sound.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}><Cover uri={sound.cover} size={30} radius={5} /><T size={13} numberOfLines={1} style={{ flex: 1, ...align }}>{t('useThisSoundFor', { name: sound.title })}</T></Press> : null}
           <View style={{ flexDirection: dir, alignItems: 'center', gap: 8 }}>
-            {c.by ? <><Avatar name={c.by.name} uri={c.by.avatar || undefined} size={22} /><T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.by.name}</T>{c.by.verified ? <VerifiedBadge size={12} /> : null}</> : null}
+            {c.by ? <><Avatar name={c.by.name} uri={c.by.avatar || undefined} size={22} /><T muted size={13} numberOfLines={1} style={{ flexShrink: 1 }}>{c.by.name}</T>{c.by.verified ? <VerifiedBadge tone={c.by.verified} size={12} /> : null}</> : null}
             <View style={{ flex: 1 }} />
             <T muted size={13}>{t('peopleIn', { n: short(data?.people || 0) })}</T>
             {c.mine && !c.over ? <Press onPress={() => setSure(true)} hitSlop={8}><Icon name="ellipsis-horizontal" size={18} /></Press> : null}

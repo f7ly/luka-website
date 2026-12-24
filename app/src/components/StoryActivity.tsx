@@ -139,7 +139,7 @@ export function StoryActivity({ stories, si, open, drag, onPick, onClose, onCoun
   const name = (p: { name: string; username: string; verified?: boolean; owner?: boolean }) => (
     <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}>
       <T weight="bold" size={15} numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>{p.username || p.name}</T>
-      {p.verified ? <VerifiedBadge size={13} owner={p.owner} /> : null}
+      {p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}
     </View>
   );
   const top = data ? (

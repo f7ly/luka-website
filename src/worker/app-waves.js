@@ -7,6 +7,7 @@
 // commented) against how often they were shown, a little for being new, more for people you
 // follow, and leaves out what you watched in the last days or marked "not interested".
 
+import { badge } from './badge.js';
 import { stitchesOf, stitchIn } from './stitch.js';
 import { linkCard } from './link-card.js';
 import { WAVE_FACE, waveFace } from './faces.js';
@@ -258,9 +259,9 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const A = new Map(artists.map((a) => [Number(a.id), a]));
     return (w) => {
       const a = w.artist_id ? A.get(Number(w.artist_id)) : null;
-      if (a) return { id: Number(w.account_id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), following: followsArtist.has(Number(a.id)) };
+      if (a) return { id: Number(w.account_id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), following: followsArtist.has(Number(a.id)) };
       const p = L.get(Number(w.account_id)) || {};
-      return { id: Number(w.account_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), following: follows.has(Number(w.account_id)) };
+      return { id: Number(w.account_id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), following: follows.has(Number(w.account_id)) };
     };
   };
   // What the viewer did on these waves (liked, saved).
@@ -442,8 +443,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const L = new Map(rows.map((p) => [Number(p.id), p])); const A = new Map(runs.map((a) => [Number(a.account_id), a]));
     return (id) => {
       const a = A.get(Number(id)); const p = L.get(Number(id)) || {};
-      return a ? { id: Number(id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) }
-        : { id: Number(id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) };
+      return a ? { id: Number(id), artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) }
+        : { id: Number(id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p) };
     };
   };
   const tagsOf = (caption) => [...new Set([...String(caption || '').matchAll(/#([\p{L}\p{N}_]{1,40})/gu)].map((m) => m[1].toLowerCase()))].slice(0, 20);
@@ -749,7 +750,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const a = waveFace((await Promise.all([db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id' + WAVE_FACE + '&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]))[0]);
       if (!a) return fail('Not found.', 404);
       artistId = id; accountId = Number(a.account_id) || 0;
-      author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)), bio: a.bio || '' };
+      author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), bio: a.bio || '' };
     } else {
       // An account that runs an artist page has one profile: the artist's.
       const [page, p] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').then((r) => r?.[0]).catch(() => null),
@@ -757,7 +758,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       if (page) { url.pathname = '/api/app/w/profile/artist/' + Number(page.id); return handleWaves(new Request(url.toString(), request), env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken }); }
       if (!p) return fail('Not found.', 404);
       accountId = id;
-      author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), bio: p.bio || '' };
+      author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), bio: p.bio || '' };
     }
     const mine = Boolean(me && accountId === me);
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
@@ -967,7 +968,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       waves.push(...rows.sort((a, b) => more.indexOf(Number(a.id)) - more.indexOf(Number(b.id))));
     }
     const face = await faces(nums(ppl, 'id'));
-    const people = [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: Boolean(Number(a.verified) || Number(a.owner)), owner: Boolean(Number(a.owner)) })),
+    const people = [...arts.map((a) => ({ id: Number(a.account_id) || 0, artistId: Number(a.id), name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)) })),
       ...nums(ppl, 'id').map(face).filter((p) => p && !arts.some((a) => Number(a.account_id) === p.id))];
     const counts = {};
     const needle = q.toLowerCase();
@@ -2125,7 +2126,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const list = [...new Set(ids.map(Number).filter(Boolean))];
     if (!list.length) return [];
     const rows = (await db.select('app_listeners', 'select=id,name,username,avatar_url,verified&id=in.(' + list.join(',') + ')').catch(() => [])) || [];
-    const m = new Map(rows.map((p) => [Number(p.id), { id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)) }]));
+    const m = new Map(rows.map((p) => [Number(p.id), { id: Number(p.id), name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p) }]));
     return list.map((id) => m.get(id)).filter(Boolean);
   };
   const tile = (w) => ({ id: Number(w.id), kind: w.kind, poster: publicFile(w.poster_path || (w.kind === 'photo' ? w.video_path : '')), caption: w.title || w.caption || '', visibility: w.visibility || 'everyone', allowComments: w.allow_comments !== false, allowReuse: w.allow_reuse !== false, status: w.status, at: w.created_at, removedAt: w.removed_at });

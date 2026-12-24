@@ -58,7 +58,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 6 }]}>
                     <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.artist.name}</T>
-                    {me.artist.verified ? <VerifiedBadge size={15} owner={me.artist.owner} /> : null}
+                    {me.artist.verified ? <VerifiedBadge tone={me.artist.verified} size={15} owner={me.artist.owner} /> : null}
                   </View>
                   <T muted size={14}>{t('viewProfile')}</T>
                 </View>
@@ -69,7 +69,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 <View style={{ flex: 1 }}>
                   <View style={[row, { gap: 6 }]}>
                     <T weight="bold" size={18} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                    {me.verified ? <VerifiedBadge size={15} /> : null}
+                    {me.verified ? <VerifiedBadge tone={me.verified} size={15} /> : null}
                   </View>
                   <T muted size={14}>{t('viewProfile')}</T>
                 </View>

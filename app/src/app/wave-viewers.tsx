@@ -77,7 +77,7 @@ export default function WaveViewers() {
                 <Press key={p.id} onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} style={{ flexDirection: dir, alignItems: 'center', gap: 13, paddingHorizontal: 16, height: 70 }}>
                   <Avatar name={p.name} uri={p.avatar || undefined} size={52} />
                   <View style={{ flex: 1, gap: 2, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
-                    <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15.5} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={14} owner={p.owner} /> : null}</View>
+                    <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15.5} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={14} owner={p.owner} /> : null}</View>
                     <T muted size={13}>{day(p.at)}</T>
                   </View>
                   <Press onPress={() => nudge(p)} disabled={done} haptic scaleTo={0.93} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 15, borderRadius: 18, backgroundColor: colors.raised, opacity: done ? 0.55 : 1 }}>

@@ -3,6 +3,7 @@
 // questions, early access for followers, where listeners stop, comparing songs, a weekly report,
 // a team, and the cities listening. Listeners: listen later, history, hidden songs, moods, song of the day.
 
+import { badge } from './badge.js';
 import { handleBlend } from './blend.js';
 import { cardsOf } from './faces.js';
 import { handleStudioRoom } from './studio-room.js';
@@ -278,7 +279,7 @@ export async function handleExtras(request, env, url, ctx, { db, listenerFrom, m
     ]) : [[], []];
     const byId = new Map((people || []).map((p) => [Number(p.id), p]));
     const followed = new Set((follows || []).map((f) => Number(f.followee_id)));
-    return reply({ listeners: top.filter(([who]) => byId.has(who)).map(([who, plays]) => { const p = byId.get(who); return { id: who, name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: Boolean(Number(p.verified)), plays, following: followed.has(who) }; }) });
+    return reply({ listeners: top.filter(([who]) => byId.has(who)).map(([who, plays]) => { const p = byId.get(who); return { id: who, name: p.name, username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), plays, following: followed.has(who) }; }) });
   }
 
   // Pre-save countdowns.

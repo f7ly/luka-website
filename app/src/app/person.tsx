@@ -62,7 +62,7 @@ export default function PersonScreen() {
           {person ? (
             <View style={[row, { gap: 5, paddingHorizontal: 24 }]}>
               <T weight="bold" size={28} numberOfLines={2} style={{ textAlign: 'center', flexShrink: 1 }}>{person.name}</T>
-              {person.verified ? <VerifiedBadge size={20} /> : null}
+              {person.verified ? <VerifiedBadge tone={person.verified} size={20} /> : null}
             </View>
           ) : null}
           {person?.username ? <T muted size={14}>@{person.username}</T> : null}

@@ -127,7 +127,7 @@ export default function PeopleList() {
           <Press onPress={() => open(p)} scaleTo={0.99} style={[row, { gap: 12, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' }]}>
             <Avatar name={p.name} uri={p.avatar} size={50} />
             <View style={{ flex: 1, gap: 2 }}>
-              <View style={[row, { gap: 5 }]}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} owner={p.owner} /> : null}</View>
+              <View style={[row, { gap: 5 }]}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}</View>
               <T muted size={13} numberOfLines={1}>{[p.username ? '@' + p.username : '', p.artistId ? t('artistLabel') : ''].filter(Boolean).join(' · ')}</T>
             </View>
             <FollowButton person={p} back={p.followsMe} />

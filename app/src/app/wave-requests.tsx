@@ -44,7 +44,7 @@ export default function WaveRequests() {
           <Press onPress={() => router.push({ pathname: '/wave-profile', params: p.artistId ? { kind: 'artist', id: String(p.artistId) } : { kind: 'person', id: String(p.id) } })} scaleTo={0.99} style={{ flexDirection: dir, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9 }}>
             <Avatar name={p.name} uri={p.avatar || undefined} size={50} />
             <View style={{ flex: 1, gap: 2 }}>
-              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge size={13} owner={p.owner} /> : null}</View>
+              <View style={{ flexDirection: dir, alignItems: 'center', gap: 4 }}><T weight="bold" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>{p.verified ? <VerifiedBadge tone={p.verified} size={13} owner={p.owner} /> : null}</View>
               <T muted size={13} numberOfLines={1}>{p.username ? '@' + p.username + ' · ' : ''}{ago(p.at)}</T>
             </View>
             <Press haptic onPress={() => answer(p, true)} style={{ paddingHorizontal: 16, height: 34, borderRadius: 7, backgroundColor: '#fe2c55', justifyContent: 'center' }}><T weight="bold" size={13} style={{ color: '#fff' }}>{t('acceptWord')}</T></Press>

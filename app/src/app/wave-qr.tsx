@@ -48,7 +48,7 @@ export default function WaveQr() {
             <View style={{ position: 'absolute', top: -40, borderRadius: 44, borderWidth: 4, borderColor: '#fff', backgroundColor: '#fff' }}><Avatar name={p.name || ''} uri={p.avatar || undefined} size={80} /></View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 20 }}>
               <T weight="bold" size={20} numberOfLines={1} style={{ color: '#000', flexShrink: 1 }}>{p.name}</T>
-              {p.verified === '1' ? <VerifiedBadge size={16} owner={p.owner === '1'} /> : null}
+              {p.verified ? <VerifiedBadge tone={p.verified} size={16} owner={p.owner === '1'} /> : null}
             </View>
             {p.username ? <T size={14} style={{ color: '#76767a' }}>@{p.username}</T> : null}
             <View accessibilityLabel={link} style={{ marginTop: 18 }}>

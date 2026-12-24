@@ -94,7 +94,7 @@ export default function Support() {
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={[row, { alignItems: 'center', gap: 6 }]}>
                   <T weight="bold" size={16} numberOfLines={1} style={{ flexShrink: 1 }}>{me.name}</T>
-                  {me.verified ? <VerifiedBadge size={15} /> : null}
+                  {me.verified ? <VerifiedBadge tone={me.verified} size={15} /> : null}
                 </View>
                 <T muted size={13} numberOfLines={1}>{t('supportAs')}</T>
               </View>

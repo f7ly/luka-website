@@ -565,7 +565,7 @@ function StoryEditor({ items, onBack, preset, saved, chain }: { chain?: { id: nu
       const l = account.listener;
       postStories(ready, account.token, l ? (asArtist && l.artist
         ? { id: l.id, artistId: Number(l.artist.id), name: inWaves(l.artist).name, username: inWaves(l.artist).username || l.username || '', avatar: inWaves(l.artist).avatar || '', verified: true }
-        : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: Boolean((l as any).verified) }) : undefined);
+        : { id: l.id, name: l.name, username: l.username || '', avatar: l.avatar || '', verified: (l as any).verified || false }) : undefined);
       // A draft that's now posted leaves the drafts (its files go once they're up).
       if (saved) deleteStoryDraft(saved.id, false);
       router.back();
