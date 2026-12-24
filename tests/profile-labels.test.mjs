@@ -6,6 +6,7 @@ import { FAKE_URL } from './fake-supabase.mjs';
 import { createSupabase } from '../src/worker/supabase-db.js';
 import { handleAppAdmin, namePage, personSharePage } from '../src/worker/app-api.js';
 import { contentIdApi } from '../src/worker/content-id.js';
+import { ownersOf } from '../src/worker/labels.js';
 import { restingUntil } from '../src/worker/judge.js';
 
 const run = (name, fn) => test(name, async () => { const s = setup(); try { await fn(s); } finally { s.done(); } });
@@ -19,20 +20,20 @@ const give = (s, ...ids) => s.db.seed('app_special_access', ids.map((account_id)
 const page = async (s, id) => (await s.call('GET', '/api/app/w/profile/person/' + id)).data.author;
 const url = new URL('https://app.lukahere.com/');
 
-run('labels: an artist account, Special Access, both, or none; a private account shows them too', async (s) => {
+run('labels: Special Access instead of Artist, Artist, or none; a private account shows them too', async (s) => {
   for (const id of [1, 2, 3, 4]) await s.person(id, id === 1 ? { owner_account: true, verified: 1 } : id === 3 ? { verified: 3 } : {});
   s.db.seed('app_artists', [{ id: 20, account_id: 2, name: 'Singer', username: 'singer', listener_page: 0, published: 1, verified: 1, owner: 0 }, { id: 21, account_id: 1, name: 'mine', listener_page: 1, published: 1, verified: 0, owner: 0 }]);
   s.db.seed('app_wave_settings', [{ account_id: 3, private: true }]);
   give(s, 1, 3);
-  assert.deepEqual((await page(s, 1)).labels, ['artist', 'special']);
+  assert.deepEqual((await page(s, 1)).labels, ['special']);
   assert.equal((await page(s, 1)).verified, true, 'its mark stays');
   assert.deepEqual((await page(s, 2)).labels, ['artist']);
   const shut = await page(s, 3);
   assert.deepEqual([shut.labels, shut.verified], [['special'], 'black']);
   assert.deepEqual((await page(s, 4)).labels, []);
-  assert.deepEqual((await s.call('GET', '/api/app/people/1')).data.person.labels, ['artist', 'special']);
+  assert.deepEqual((await s.call('GET', '/api/app/people/1')).data.person.labels, ['special']);
   const ask = (n) => namePage(s.env, url, n, new Request(url)).then((r) => r.text());
-  assert.match(await ask('p1'), /<bdi>@p1<\/bdi><i><\/i><b>Artist<\/b><i><\/i><b>Special Access<\/b>/);
+  assert.match(await ask('p1'), /<bdi>@p1<\/bdi><i><\/i><b>Special Access<\/b>/);
   assert.match(await ask('p3'), /class="tick w"[\s\S]*<b>Special Access<\/b>/);
   assert.doesNotMatch(await ask('p4'), /<b>(Artist|Special Access)</);
   assert.match(await (await personSharePage(s.env, url, 3)).text(), /Special Access/);
@@ -123,4 +124,22 @@ run('three takedowns rest an ordinary account, and reports hide its comment; Spe
   assert.ok(await restingUntil(db, 10)); assert.equal(await restingUntil(db, 11), 0);
   assert.deepEqual((await s.call('GET', '/api/app/w/waves/5/comments', { token: viewer })).data.comments.map((c) => c.id), [11]);
   assert.equal(s.db.rows('app_comment_reports').filter((r) => r.comment_id === 11).length, 3, 'still there for LuKa Studio');
+});
+
+run('an artist with Special Access shows Special Access alone, and Artist again once it is taken back', async (s) => {
+  await s.person(6, { owner_account: true }); await s.person(4);
+  s.db.seed('app_artists', [{ id: 2, account_id: 6, name: 'LuKa', username: 'Luka', listener_page: 0, published: 1, verified: 1, owner: 1 }, { id: 37, account_id: 4, name: 'Nawal', username: 'nawal', listener_page: 0, published: 1, verified: 1, owner: 1 }]);
+  give(s, 6);
+  const artist = async (id) => (await s.call('GET', '/api/app/w/profile/artist/' + id)).data.author;
+  const mine = await artist(2);
+  assert.deepEqual([mine.labels, mine.owner], [['special'], true]);
+  assert.match(await (await namePage(s.env, url, 'Luka', new Request(url))).text(), /@Luka<\/bdi><i><\/i><b>Special Access<\/b><\/div>/);
+  assert.deepEqual((await artist(37)).labels, ['artist']);
+  await createSupabase(s.env).remove('app_special_access', 'account_id=eq.6', { returning: false });
+  assert.deepEqual((await artist(2)).labels, ['artist']);
+});
+run('the owner is known by the account, not by the mark another page wears too', async (s) => {
+  await s.person(1, { owner_account: true }); await s.person(6, { owner_account: true }); await s.person(4);
+  s.db.seed('app_artists', [{ id: 37, account_id: 4, name: 'Nawal', username: 'nawal', listener_page: 0, published: 1, verified: 1, owner: 1 }]);
+  assert.deepEqual(await ownersOf(createSupabase(s.env)), [1, 6]);
 });

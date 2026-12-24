@@ -250,7 +250,7 @@ export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?:
   );
 }
 
-/** The line under a profile's name: @username · Artist · Special Access. A long username is the one that's cut. */
+/** The line under a profile's name: @username · Artist (or Special Access). A long username is the one that's cut. */
 export function HandleLine({ username, labels, size = 15 }: { username?: string; labels?: string[]; size?: number }) {
   const { t, colors, rtl, bigger } = useSettings();
   const shown = (['artist', 'special'] as const).filter((l) => labels?.includes(l));

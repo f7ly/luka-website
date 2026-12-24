@@ -1,6 +1,7 @@
 // Guards around opening an account and signing in: how many wrong tries are let through (by account and
 // address together, so a stranger can't lock someone out), passwords everyone guesses first, a new
 // account's email proven before it exists, and a log of what happened, watched every hour.
+import { ownersOf } from './labels.js';
 import { systemNote } from './system-notes.js';
 
 const encoder = new TextEncoder();
@@ -66,8 +67,7 @@ export async function watchSignIns(db) {
     db.count('app_security_log', 'select=id&kind=eq.signup&created_at=gt.' + hour).catch(() => 0),
   ]);
   if (wrong < 60 && made < 40) return;
-  const owner = ((await db.select('app_artists', 'select=account_id&owner=eq.1&account_id=not.is.null&limit=1').catch(() => [])) || [])[0];
-  if (owner) await systemNote(db, owner.account_id, 'text', { title: 'LuKa Studio', body: wrong >= 60 ? 'محاولات دخول غلط كثيرة هالساعة: ' + wrong + '. الحماية توقفها، وإذا استمرت شيّك على السجل.' : 'حسابات جديدة كثيرة هالساعة: ' + made + '. إذا مو طبيعي، أوقف التسجيل من لوحة التحكم.' });
+  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa Studio', body: wrong >= 60 ? 'محاولات دخول غلط كثيرة هالساعة: ' + wrong + '. الحماية توقفها، وإذا استمرت شيّك على السجل.' : 'حسابات جديدة كثيرة هالساعة: ' + made + '. إذا مو طبيعي، أوقف التسجيل من لوحة التحكم.' });
 }
 
 const DIGITS = 'app_code_digits';

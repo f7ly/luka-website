@@ -1,6 +1,7 @@
 import { badge } from './badge.js';
 import { watchMilestones } from './milestones.js';
 import { chatClock } from './chat-more.js';
+import { ownersOf } from './labels.js';
 import { clearOldNotes, systemNote } from './system-notes.js';
 import { settleWaiting, settleWave } from './wave-gate.js';
 import { watchSignIns } from './account-guard.js';
@@ -750,11 +751,9 @@ async function watchErrors(env) {
   const fresh = rows.filter((r) => r.first_at > hour);
   const loud = rows.filter((r) => (r.source === 'app-crash' || r.source === 'server') && Number(r.count) >= 5);
   if (!fresh.length && !loud.length) return;
-  const owner = ((await db.select('app_artists', 'select=account_id&owner=eq.1&account_id=not.is.null&limit=1').catch(() => [])) || [])[0];
-  if (!owner) return;
   const top = (fresh[0] || loud[0]).message.slice(0, 90);
   const body = (fresh.length ? '⚠️ ' + fresh.length + ' new error kinds in the last hour. ' : '⚠️ Errors keep happening. ') + top + ' — LuKa Studio › System health';
-  await systemNote(db, owner.account_id, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
+  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa errors', body: body.slice(0, 180) });
 }
 
 export default {

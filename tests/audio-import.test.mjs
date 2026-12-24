@@ -30,7 +30,7 @@ test('names: files find their songs, and doubtful ones ask', () => {
 test('sign-in: three refusals stop the pulling once and tell the owner once; a pulled song clears it', async () => {
   const s = setup();
   try {
-    const db = createSupabase(s.env); s.db.seed('app_artists', [{ id: 2, owner: 1, account_id: 9 }]);
+    const db = createSupabase(s.env); await s.person(9, { owner_account: true });
     assert.ok(needsSignIn('Sign in to confirm you’re not a bot.')); assert.ok(!needsSignIn('Video unavailable')); assert.ok(!needsSignIn('Sign in to confirm your age'));
     assert.deepEqual([await signInRefused(db), await signInRefused(db), await signInRefused(db), await signInRefused(db)], [false, false, true, true]);
     assert.equal(s.db.rows('app_alerts').length, 1); assert.ok((await signInState(db)).expiredAt);
