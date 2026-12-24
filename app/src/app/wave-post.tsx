@@ -82,19 +82,20 @@ export default function WavePost() {
     return id ? catalog.byId(id) || null : null;
   });
   const [start, setStart] = useState(d?.soundStart || 0);
-  // Like TikTok: a sound is already on when the editor opens (a popular trdd right now, or one you
-  // like); tap it to change it, or the × to post without one.
+  // Photos open with a sound already on (a popular trdd right now, or one you like); tap it to change it, or the × to post
+  // without one. A video keeps its own sound.
   const autoSound = useRef(Boolean(d) || Boolean(params.sound) || Boolean(params.stitch));
   useEffect(() => {
-    if (autoSound.current || track) return;
+    if (autoSound.current || track || !media.length) return;
     autoSound.current = true;
+    if (media.some((m) => m.type === 'video')) return;
     const usable = (id: number) => { const x = catalog.byId(id); return x && x.audioUrl && x.kind !== 'video' ? x : null; };
     soundsList(account.token).then((r) => {
       const pool = [...(r.hot || []).slice(0, 6), ...(account.likes || []).slice(0, 6)].map(usable).filter(Boolean) as Track[];
       const pick = pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 4))] : catalog.tracks.find((x) => x.audioUrl && x.kind !== 'video');
       setTrack((cur) => cur || pick || null);
     }).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [media.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const [soundVol, setSoundVol] = useState(d?.soundVolume ?? 1);
   const [videoVol, setVideoVol] = useState(d?.videoVolume ?? 1);
   const [title, setTitle] = useState(d?.title || '');
@@ -455,7 +456,7 @@ export default function WavePost() {
                 <Press onPress={() => setCovering(true)} style={{ flex: 1 }}>
                   {coverUri ? <Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                     : thumb ? <Image source={thumb} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                    : <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
+                    : <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />}
                   <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center' }}>
                     <T weight="bold" size={11} style={{ color: '#fff' }}>{t('editCover')}</T>
                   </View>
@@ -592,7 +593,7 @@ export default function WavePost() {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <View style={{ position: 'absolute', top: cardTop, left: 0, width: screen.width, height: cardH, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0c0c0d' }}>
       {video
-        ? <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
+        ? <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit={fit} nativeControls={false} />
         : photos.length > 1 ? (
           // Several photos: swipe through them, like TikTok's editor.
           <ScrollView ref={photoPager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ position: 'absolute', top: 0, left: 0, width: screen.width, height: cardH }}

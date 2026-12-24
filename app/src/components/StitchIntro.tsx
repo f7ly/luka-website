@@ -30,7 +30,7 @@ export function StitchIntro({ stitch, playing, heard, width, height, onDone }: {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width, height, backgroundColor: '#000', overflow: 'hidden' }}>
       {stitch.poster ? <Image source={{ uri: stitch.poster }} style={{ position: 'absolute', width, height }} contentFit={fit} /> : null}
-      <VideoView player={player} style={{ position: 'absolute', width, height }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', width, height }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       <FilterTint filter={stitch.filter} />
     </View>
   );

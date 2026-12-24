@@ -11,6 +11,7 @@ import { remindStreaks } from './app-social.js';
 import { soundsWaiting } from './content-id.js';
 import { fillVectors } from './vectors.js';
 import { createSupabase, createSupabaseStorage } from './supabase-db.js';
+import { closeFiles } from './close-files.js';
 import { cleanStories, cleanWaves, publishScheduled, rankWaves } from './app-waves.js';
 import { tellLive } from './live-notes.js';
 import { handleTikTok } from './tiktok-dl.js';
@@ -1027,7 +1028,9 @@ export default {
         // Waves (videos, photos, covers) never change once posted either: kept at the edge the same way.
         const audio = key.startsWith('audio/') || key.startsWith('waves/');
         const edge = audio ? caches.default : null;
-        const edgeKey = new Request(url.origin + path, { method: 'GET' });
+        // (A wave's for a day at most: once it's closed to people, its old address stops working here too.)
+        const wave = key.startsWith('waves/');
+        const edgeKey = new Request(url.origin + path + (wave ? '?day' : ''), { method: 'GET' });
         if (edge) {
           const hit = await edge.match(new Request(edgeKey.url, { headers: range ? { range } : {} })).catch(() => null);
           if (hit) return hit;
@@ -1035,7 +1038,7 @@ export default {
           if (ctx?.waitUntil && (!range || /^bytes=0-/.test(range))) ctx.waitUntil((async () => {
             const whole = await createSupabaseStorage(env).download(key, '');
             if (!whole.ok) return;
-            const keep = new Headers({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000, immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
+            const keep = new Headers({ 'content-type': whole.headers.get('content-type') || 'audio/mp4', 'cache-control': 'public, max-age=31536000,' + (wave ? ' s-maxage=86400,' : '') + ' immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' });
             const length = whole.headers.get('content-length'); if (length) keep.set('content-length', length);
             await edge.put(edgeKey, new Response(whole.body, { status: 200, headers: keep }));
           })().catch(() => {}));
@@ -1958,6 +1961,7 @@ export default {
     if (controller.cron === '*/5 * * * *') {
       // Once an hour, here and not with the hourly work: one run may only make so many calls, and that one uses them up.
       const at = new Date(controller.scheduledTime || Date.now()).getUTCMinutes(); if (at >= 30 && at < 35) ctx.waitUntil(lookAgain(env, createSupabase(env), settleWave).catch((e) => console.error('look again: ' + (e?.message || e))));
+      else ctx.waitUntil(closeFiles(createSupabase(env), env).catch((e) => console.error('close files: ' + (e?.message || e))));
       ctx.waitUntil(chatClock(createSupabase(env), env, ctx).catch(() => {})); ctx.waitUntil(songsOut(env, createSupabase(env), bumpCatalog).catch(() => {})); ctx.waitUntil(publishScheduled(createSupabase(env), env).catch(() => {})); ctx.waitUntil(settleWaiting(createSupabase(env), env).catch(() => {})); ctx.waitUntil(soundsWaiting(createSupabase(env)).then((yes) => yes && kickWorkflow(env, 'content-id.yml', { more: '0' })).catch(() => {})); ctx.waitUntil(fillVectors(env, createSupabase(env)).catch((e) => console.error('vectors: ' + (e?.message || e)))); return; }
     if (controller.cron !== '0 3 * * *') ctx.waitUntil(watchSignIns(createSupabase(env)).catch(() => {}));
     // Every hour: song files left half way are given up, and one still waiting is started again.

@@ -664,7 +664,7 @@ export function WaveVideo({ wave, track, active, paused, fit, barBottom, under =
   return (
     <>
       {wave.poster ? <Image source={{ uri: posted(wave.poster) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under }} contentFit={fit} /> : null}
-      <VideoView player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under, ...(Platform.OS === 'web' ? { height: `calc(100% - ${under}px)` as any } : {}) }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
+      <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: under, ...(Platform.OS === 'web' ? { height: `calc(100% - ${under}px)` as any } : {}) }} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
       {active && wave.edits?.voice ? <WaveVoice voice={wave.edits.voice} on={!paused && heard && scrub === null} at={Math.max(0, (Number(time?.currentTime) || 0) - from) / speed} /> : null}
       {active && saidBottom && showsWords(wave, seeing) ? <SaidLine lines={wave.words!} at={Number(time?.currentTime) || 0} bottom={saidBottom} /> : null}
       {waiting ? <BufferLine bottom={barBottom} /> : null}

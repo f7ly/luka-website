@@ -148,7 +148,7 @@ export function FilmView({ url, onClose }: { url: string | null; onClose: () => 
   if (!url) return null;
   return <Modal visible transparent={false} animationType="fade" onRequestClose={onClose}><View style={{ flex: 1, backgroundColor: '#000' }}><ChatFilm url={url} /><Press onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 10, right: 16 }}><Icon name="close" size={30} color="#fff" /></Press></View></Modal>;
 }
-function ChatFilm({ url }: { url: string }) { const player = useVideoPlayer(url, (p) => { p.play(); }); return <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls />; }
+function ChatFilm({ url }: { url: string }) { const player = useVideoPlayer(url, (p) => { p.play(); }); return <VideoView allowsVideoFrameAnalysis={false} player={player} style={{ flex: 1 }} contentFit="contain" nativeControls />; }
 
 /** A photo on its own: pinch to look closer, pull it down to close. */
 export function PhotoView({ url, onClose }: { url: string | null; onClose: () => void }) {

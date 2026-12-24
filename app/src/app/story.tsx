@@ -585,7 +585,7 @@ export default function StoryScreen() {
             <View pointerEvents="none" style={placedBox(story.layout, frame.w, frame.h)}>
               {story.kind === 'video' ? (
                 <>
-                  <VideoView player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false}  onFirstFrameRender={() => setPainted(story.id)} />
+                  <VideoView allowsVideoFrameAnalysis={false} player={video} style={{ flex: 1 }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false}  onFirstFrameRender={() => setPainted(story.id)} />
                   {/* The cover stays over it until the video's own first picture is there. */}
                   {story.poster && painted !== story.id ? <Image source={{ uri: story.poster }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
                 </>
