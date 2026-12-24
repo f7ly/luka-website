@@ -37,4 +37,4 @@ tag = "near-db-v1"
 new_sqlite_classes = ["NearDb"]
 
 [triggers]
-crons = ["0 3 * * *", "17 * * * *", "*/5 * * * *"]
+crons = ["0 3 * * *", "17 * * * *", "*/5 * * * *", "2-59/5 * * * *"]
