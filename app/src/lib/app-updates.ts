@@ -49,8 +49,12 @@ function busyNow() {
   return false;
 }
 
-/** How the phone covers the app while the code changes: the picture of the screen, else plain black (its own way is a white flash). */
-const covered = (picture: string) => ({ reloadScreenOptions: { backgroundColor: '#000000', fade: true, spinner: { enabled: false }, ...(picture ? { image: { url: picture }, imageResizeMode: 'cover' as const, imageFullScreen: true } : {}) } });
+let behind = '#000000';
+/** The app's own background, for the moment before the picture is up. */
+export const setUpdateBack = (color: string) => { behind = color; };
+/** How the phone covers the app while the code changes: the picture of the screen, on the app's own background (its own way
+ *  is a white flash). Not `imageFullScreen`: that one is see-through until the picture has loaded. */
+const covered = (picture: string) => ({ reloadScreenOptions: { backgroundColor: behind, fade: true, spinner: { enabled: false }, ...(picture ? { image: { url: picture }, imageResizeMode: 'cover' as const } : {}) } });
 async function pictureNow(): Promise<string> {
   if (AppState.currentState !== 'active') return '';
   try {

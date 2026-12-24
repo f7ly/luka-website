@@ -30,7 +30,7 @@ import { onAlertOpened, startAlerts } from '../lib/notifications';
 import { askDeviceAccessOnce } from '../lib/permissions';
 import { Handover } from '../components/Handover';
 import { goWaves, setWavesTab } from '../lib/wavesNav';
-import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, watchForUpdates } from '../lib/app-updates';
+import { backInPlace, noteRoute, openOnNewest, screenBeforeUpdate, reopenFor, setUpdateBack, watchForUpdates } from '../lib/app-updates';
 import { PlayerProvider, usePlayer } from '../lib/player';
 import { JamProvider } from '../lib/jam';
 import { useCarPlay } from '../lib/carplay';
@@ -110,7 +110,7 @@ function Shell() {
 
   // LuKaMusic on the car screen (CarPlay).
   useCarPlay();
-  useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
+  useEffect(() => { setUpdateBack(colors.bg); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, [colors.bg]);
   useEffect(() => watchForUpdates(), []);
   // New frequencies and LuKa's messages, shown by the app itself.
   useEffect(() => startAlerts(), []);
