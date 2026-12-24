@@ -250,16 +250,19 @@ export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?:
   );
 }
 
-/** The small labels under a profile's name: Artist, Special Access. */
-export function ProfileLabels({ labels, center = false }: { labels?: string[]; center?: boolean }) {
-  const { t, colors, rtl } = useSettings();
+/** The line under a profile's name: @username · Artist · Special Access. A long username is the one that's cut. */
+export function HandleLine({ username, labels, size = 15 }: { username?: string; labels?: string[]; size?: number }) {
+  const { t, colors, rtl, bigger } = useSettings();
   const shown = (['artist', 'special'] as const).filter((l) => labels?.includes(l));
-  if (!shown.length) return null;
+  if (!username && !shown.length) return null;
+  const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
   return (
-    <View pointerEvents="none" style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', justifyContent: center ? 'center' : 'flex-start', gap: 6, marginTop: 2 }}>
-      {shown.map((l) => (
-        <View key={l} style={{ height: 22, paddingHorizontal: 7, borderRadius: 4, backgroundColor: colors.raised, justifyContent: 'center' }}>
-          <T weight="bold" size={12}>{t(l === 'artist' ? 'labelArtist' : 'labelSpecial')}</T>
+    <View style={{ maxWidth: '100%', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
+      {username ? <T muted size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={[line, { flexShrink: 1 }]}>@{username}</T> : null}
+      {shown.map((l, i) => (
+        <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
+          {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
+          <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : 'labelSpecial')}</T>
         </View>
       ))}
     </View>

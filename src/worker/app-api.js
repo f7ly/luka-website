@@ -1,7 +1,7 @@
 // Endpoints for the LuKa iPhone app (/api/app/*). Kept apart from the website's routes.
 // Listener accounts, likes, playlists and notification tokens live in the app_* tables.
 import { badge, markAs } from './badge.js';
-import { handleSpecialAccess, LABEL, labelsOf } from './labels.js';
+import { HANDLE_STYLE, handleLine, handleSpecialAccess, labelsOf } from './labels.js';
 import { catalogChanges } from './catalog-delta.js';
 import { codeDigits, learnDigits, maySendCode, noteSecurity, tries, warnOfTries, weakPassword, whoIsAsking } from './account-guard.js';
 import { clearStrike, logLook, noteStrike, profileLook } from './judge.js';
@@ -2298,7 +2298,7 @@ export async function personSharePage(env, url, id) {
     description: person ? `${person.name} على LuKaMusic${lists.length ? ' · قوائمه: ' + lists.slice(0, 5).map((l) => l.name).join('، ') : ''}`.slice(0, 300) : 'LuKaMusic',
     image, pageUrl: url.origin + '/u/' + Number(id), tint: '#2a2b30', deep,
     ld: person ? { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: person.name, image: image || undefined, url: url.origin + '/u/' + Number(id) } } : null,
-    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1>${labels.length ? `<p dir="ltr" style="display:flex;justify-content:center;gap:6px;margin:0 0 10px">${labels.map((l) => `<span style="padding:3px 7px;border-radius:4px;background:rgba(255,255,255,.13);color:#fff;font-size:12px;font-weight:700">${LABEL[l]}</span>`).join('')}</p>` : ''}<p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
+    body: person ? `${image ? `<img class="round" src="${esc(image)}" alt="${esc(person.name)}">` : ''}<h1>${esc(person.name)}${badge}</h1>${person.username || labels.length ? `<style>${HANDLE_STYLE}</style><div class="at" style="justify-content:center;margin:0 0 10px">${handleLine(esc(person.username), labels)}</div>` : ''}<p>مستمع على LuKaMusic</p><a class="open" href="${esc(deep)}">افتح في LuKaMusic</a>${lists.length ? `<h2>القوائم</h2><ul class="list">${lists.map((l) => `<li>${esc(l.name)}</li>`).join('')}</ul>` : ''}` : '<h1>LuKaMusic</h1><p>هالحساب مو موجود.</p>',
   });
   return new Response(html, { status: person ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }

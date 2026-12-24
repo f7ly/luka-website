@@ -20,8 +20,11 @@ export async function labelsOf(db, account, artistPage = false) {
   return [...(artistPage || page?.length || own?.length ? ['artist'] : []), ...(special.has(id) ? ['special'] : [])];
 }
 
-/** The same labels on a page outside the app. */
-export const LABEL = { artist: 'Artist', special: 'Special Access' };
+/** The same line on a page outside the app: @username · Artist · Special Access. */
+const LABEL = { artist: 'Artist', special: 'Special Access' };
+export const HANDLE_STYLE = '@font-face{font-family:LM;src:url(/assets/fonts/spacegrotesk-500medium.woff2) format("woff2");font-weight:500;font-display:swap}.at{display:flex;align-items:center;max-width:100%;color:rgba(255,255,255,.62);font-size:15px;line-height:20px;margin:3px 0 0;white-space:nowrap}.at bdi{direction:ltr;overflow:hidden;text-overflow:ellipsis}.at b{flex:none;direction:ltr;font-family:LM,sans-serif;font-weight:500}.at i{flex:none;width:2.2px;height:2.2px;border-radius:50%;background:currentColor;margin:1px 5.2px 0}';
+/** `name` comes escaped. */
+export const handleLine = (name, labels = []) => [name ? `<bdi>@${name}</bdi>` : '', ...labels.map((l) => `<b>${LABEL[l]}</b>`)].filter(Boolean).join('<i></i>');
 
 /** LuKa Studio, the owner alone: gives it (PUT) or takes it back (DELETE). Written in the activity log by the same step. */
 export async function handleSpecialAccess({ path, method, db, role, json }) {

@@ -32,9 +32,9 @@ run('labels: an artist account, Special Access, both, or none; a private account
   assert.deepEqual((await page(s, 4)).labels, []);
   assert.deepEqual((await s.call('GET', '/api/app/people/1')).data.person.labels, ['artist', 'special']);
   const ask = (n) => namePage(s.env, url, n, new Request(url)).then((r) => r.text());
-  assert.match(await ask('p1'), /<span>Artist<\/span><span>Special Access<\/span>/);
-  assert.match(await ask('p3'), /class="tick w"[\s\S]*<span>Special Access<\/span>/);
-  assert.doesNotMatch(await ask('p4'), /class="lb"/);
+  assert.match(await ask('p1'), /<bdi>@p1<\/bdi><i><\/i><b>Artist<\/b><i><\/i><b>Special Access<\/b>/);
+  assert.match(await ask('p3'), /class="tick w"[\s\S]*<b>Special Access<\/b>/);
+  assert.doesNotMatch(await ask('p4'), /<b>(Artist|Special Access)</);
   assert.match(await (await personSharePage(s.env, url, 3)).text(), /Special Access/);
 });
 run('a pink mark stays pink with the label', async (s) => {

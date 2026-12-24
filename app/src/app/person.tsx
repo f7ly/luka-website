@@ -11,7 +11,7 @@ import { PlaylistArt } from '../components/PlaylistArt';
 import { TrackRow } from '../components/TrackRow';
 import { ProfileExtras } from '../components/ProfileExtras';
 import { useTrackMenu } from '../components/TrackMenu';
-import { Avatar, Glass, Icon, PictureGlow, Press, ProfileLabels, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
+import { Avatar, Glass, HandleLine, Icon, PictureGlow, Press, T, useRow, VerifiedBadge, GlassIcon } from '../components/ui';
 import { api, peek } from '../lib/api';
 import { useAccount } from '../lib/account';
 import { followPerson, followsPerson, usePeopleFollows } from '../lib/people';
@@ -65,8 +65,7 @@ export default function PersonScreen() {
               {person.verified ? <VerifiedBadge tone={person.verified} size={20} /> : null}
             </View>
           ) : null}
-          {person?.username ? <T muted size={14}>@{person.username}</T> : null}
-          <ProfileLabels labels={person?.labels} center />
+          {person ? <View style={{ maxWidth: '100%', paddingHorizontal: 24 }}><HandleLine username={person.username} labels={person.labels} size={14} /></View> : null}
           {person ? (
             <View style={[row, { gap: 6, alignItems: 'center' }]}>
               <Press onPress={() => router.push({ pathname: '/people-list', params: { id: String(person.id), kind: 'followers' } })} hitSlop={6}>
