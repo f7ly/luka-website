@@ -4,19 +4,22 @@ import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 const run = (name, fn) => test(name, async () => { const s = setup(); try { await fn(s); } finally { s.done(); } });
 const N = '/api/app/w/notes'; const G = '/api/app/s/groups';
-run('notes: followers, close friends, private and blocked; one each, and a day long', async (s) => {
-  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3);
-  s.db.seed('app_people_follows', [{ follower_id: 2, followee_id: 1 }]);
-  const put = (body, audience = 'everyone') => s.call('PUT', N, { token: a, body: { body, audience } });
+run('notes: friends only (or the close ones), whatever was asked for; one each, and a day long', async (s) => {
+  const a = await s.person(1); const b = await s.person(2); const c = await s.person(3); const d = await s.person(4);
+  // 1 and 2 are friends; 3 only follows 1; 4 is only followed by 1.
+  s.db.rpcs.set('app_friend_ids', ({ p_me }) => (p_me === 1 ? [{ id: 2 }] : p_me === 2 ? [{ id: 1 }] : []));
+  s.db.seed('app_people_follows', [{ follower_id: 1, followee_id: 2 }, { follower_id: 2, followee_id: 1 }, { follower_id: 3, followee_id: 1 }, { follower_id: 1, followee_id: 4 }]);
+  const put = (body, audience) => s.call('PUT', N, { token: a, body: { body, audience } });
   const of = async (t) => (await s.call('GET', N + '/of/1', { token: t })).data.note?.body || '';
-  assert.equal((await put('')).status, 400); assert.equal((await put('hello')).status, 200);
+  assert.equal((await put('')).status, 400); assert.equal((await put('hello')).data.note.audience, 'friends');
   assert.deepEqual((await s.call('GET', N, { token: b })).data.notes.map((n) => [n.body, n.person.id]), [['hello', 1]]);
-  assert.equal((await s.call('GET', N, { token: c })).data.notes.length, 0); assert.equal(await of(c), 'hello');
-  await put('mine', 'followers'); assert.equal(await of(b), 'mine'); assert.equal(await of(c), ''); assert.equal(s.db.rows('app_notes').length, 1);
+  for (const t of [c, d]) { assert.equal((await s.call('GET', N, { token: t })).data.notes.length, 0); assert.equal(await of(t), ''); }
+  assert.equal(await of(undefined), '');
+  await put('all', 'everyone'); assert.equal(await of(c), ''); assert.equal(await of(b), 'all'); assert.equal(s.db.rows('app_notes').length, 1);
+  s.db.rows('app_notes')[0].audience = 'everyone'; assert.equal(await of(c), '', 'one from before'); assert.equal(await of(b), 'all'); assert.equal(await of(a), 'all');
   await put('few', 'close'); assert.equal(await of(b), '');
   s.db.seed('app_close_friends', [{ owner_id: 1, friend_id: 2 }]); assert.equal(await of(b), 'few');
-  await put('all'); s.db.seed('app_message_blocks', [{ blocker_id: 1, blocked_id: 2 }]); assert.equal(await of(b), '');
-  s.db.rows('app_notes')[0].expires_at = new Date(Date.now() - 1000).toISOString(); assert.equal(await of(c), '');
+  s.db.rows('app_notes')[0].expires_at = new Date(Date.now() - 1000).toISOString(); assert.equal(await of(b), '');
   await s.call('DELETE', N, { token: a }); assert.equal((await s.call('GET', N, { token: a })).data.mine, null);
 });
 run('chat: a video goes with its picture; another person’s file does not', async (s) => {

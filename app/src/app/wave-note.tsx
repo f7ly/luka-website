@@ -18,19 +18,19 @@ export default function WaveNote() {
   const account = useAccount(); const catalog = useCatalog(); const insets = useSafeAreaInsets();
   const { mine } = useNotes(); const me = account.listener; const face = me?.artist ? inWaves(me.artist) : me;
   const [body, setBody] = useState(mine?.body || ''); const [track, setTrack] = useState<number | null>(mine?.trackId || null);
-  const [who, setWho] = useState<NonNullable<Note['audience']>>(mine?.audience || 'everyone');
+  const [who, setWho] = useState<NonNullable<Note['audience']>>(mine?.audience || 'friends');
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [asking, setAsking] = useState(false);
   const touched = useRef(false);
   useEffect(() => { loadNotes(account.token); }, [account.token]);
-  useEffect(() => { if (mine && !touched.current) { setBody(mine.body); setTrack(mine.trackId); setWho(mine.audience || 'everyone'); } }, [mine]);
+  useEffect(() => { if (mine && !touched.current) { setBody(mine.body); setTrack(mine.trackId); setWho(mine.audience || 'friends'); } }, [mine]);
   const song = track ? catalog.byId(track) : undefined; const dir = rtl ? 'row-reverse' as const : 'row' as const;
   const back = colors.dark ? '#2b2d32' : '#ffffff';
-  const same = Boolean(mine) && mine!.body === body.trim() && mine!.trackId === track && (mine!.audience || 'everyone') === who;
+  const same = Boolean(mine) && mine!.body === body.trim() && mine!.trackId === track && (mine!.audience || 'friends') === who;
   const ready = Boolean(body.trim() || track) && !same && !busy;
   const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const share = async () => { if (!ready) return; setBusy(true); try { await saveNote(account.token, { body: body.trim(), trackId: track, audience: who }); done(); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
   const drop = async () => { setBusy(true); try { await dropNote(account.token); done(); } catch (e: any) { toast(e?.message || t('somethingWrong')); setBusy(false); } };
-  const seen = { everyone: t('everyone'), followers: t('followersOnly'), close: t('closeFriendsWord') };
+  const seen = { friends: t('friends'), close: t('closeFriendsWord') };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }}>
       <View style={{ flexDirection: dir, alignItems: 'center', justifyContent: 'space-between', height: 42, paddingHorizontal: 16 }}>
@@ -52,11 +52,11 @@ export default function WaveNote() {
         <T muted size={13.5} style={{ marginTop: 6 }}>{t('noteDay')}</T>
       </View>
       <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 16 }}>
-        {([['musical-notes-outline', t('addSound'), () => setPicking(true)], [who === 'close' ? 'star-outline' : who === 'followers' ? 'people-outline' : 'earth-outline', seen[who], () => setAsking(true)]] as [any, string, () => void][]).map(([icon, label, go]) => <Press key={icon} onPress={go} style={{ flex: 1, flexDirection: dir, gap: 7, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={18} /><T weight="bold" size={14.5} numberOfLines={1}>{label}</T></Press>)}
+        {([['musical-notes-outline', t('addSound'), () => setPicking(true)], [who === 'close' ? 'star-outline' : 'people-outline', seen[who], () => setAsking(true)]] as [any, string, () => void][]).map(([icon, label, go]) => <Press key={icon} onPress={go} style={{ flex: 1, flexDirection: dir, gap: 7, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={18} /><T weight="bold" size={14.5} numberOfLines={1}>{label}</T></Press>)}
         {mine ? <Press onPress={drop} disabled={busy} accessibilityLabel={t('noteDelete')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash-outline" size={19} color="#fe2c55" /></Press> : null}
       </View>
       <SoundPicker open={picking} onClose={() => setPicking(false)} selected={track || undefined} onPick={(x) => { touched.current = true; setTrack(x.id); setPicking(false); }} />
-      <MenuSheet open={asking} onClose={() => setAsking(false)} title={t('noteWho')} items={(['everyone', 'followers', 'close'] as const).map((k) => ({ icon: k === 'close' ? 'star-outline' : k === 'followers' ? 'people-outline' : 'earth-outline', label: seen[k], on: who === k, onPress: () => { touched.current = true; setWho(k); } }))} />
+      <MenuSheet open={asking} onClose={() => setAsking(false)} title={t('noteWho')} items={(['friends', 'close'] as const).map((k) => ({ icon: k === 'close' ? 'star-outline' : 'people-outline', label: seen[k], on: who === k, onPress: () => { touched.current = true; setWho(k); } }))} />
       <ToastHost />
     </KeyboardAvoidingView>
   );
