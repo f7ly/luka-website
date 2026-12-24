@@ -34,6 +34,7 @@ import { handleAppeals } from './wave-appeals.js';
 import { handleRestricts, isRestricted, restrictedBy } from './restricts.js';
 import { handleTranslate } from './translate.js';
 import { profileLook } from './judge.js';
+import { labelsOf, specialOnes } from './labels.js';
 
 // A heavy video goes up in at most this many pieces (40 MB each).
 const BIG_PARTS = 16;
@@ -236,7 +237,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
         images.push('data:' + (r.headers.get('content-type') || 'image/jpeg').split(';')[0] + ';base64,' + btoa(bin));
       }
       // A picture that couldn't be read isn't a picture that's fine.
-      if (images.length || !paths.filter(Boolean).length) seen = await judge(env, images, words);
+      if (images.length || !paths.filter(Boolean).length) seen = await judge(env, images, words, db, me);
     } catch { /* not looked at */ }
     if (about) await logLook(db, { ...about, account: me, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'down' : seen.maybe.length && about.kind !== 'comment' ? 'held' : 'ok' });
     return seen;
@@ -254,7 +255,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
   // them, { maybe } what's doubtful about them.
   const lookAtWords = async (words, ref) => {
     const said = words.filter(Boolean).join(' '); if (!said) return {};
-    const seen = await judge(env, [], said);
+    const seen = await judge(env, [], said, db, me);
     await logLook(db, { kind: 'edit', ref, account: me, seen, result: !seen.done ? 'failed' : seen.hits.length ? 'refused' : seen.maybe.length ? 'held' : 'ok' });
     return seen.hits.length ? { stop: fail('Some words here break the community rules.', 400) } : seen.maybe.length ? { maybe: 'maybe:' + seen.maybe.join(',') } : {};
   };
@@ -763,18 +764,18 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const id = Number(profX[2]);
     let author; let accountId = 0; let artistId = 0;
     if (profX[1] === 'artist') {
-      const a = waveFace((await Promise.all([db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id' + WAVE_FACE + '&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]))[0]);
+      const a = waveFace((await Promise.all([db.select('app_artists', 'select=id,name,username,avatar_url,verified,owner,bio,account_id,listener_page' + WAVE_FACE + '&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]))[0]);
       if (!a) return fail('Not found.', 404);
       artistId = id; accountId = Number(a.account_id) || 0;
-      author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), bio: a.bio || '' };
+      author = { id: accountId, artistId: id, name: a.name, username: a.username || '', avatar: mediaUrl(a.avatar_url || ''), verified: badge(a), owner: Boolean(Number(a.owner)), bio: a.bio || '', labels: await labelsOf(db, accountId, !Number(a.listener_page)) };
     } else {
       // An account that runs an artist page has one profile: the artist's.
-      const [page, p] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').then((r) => r?.[0]).catch(() => null),
-        db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), blockedWith()]);
+      const [page, p, labels] = await Promise.all([db.select('app_artists', 'select=id&account_id=eq.' + id + '&listener_page=eq.0&limit=1').then((r) => r?.[0]).catch(() => null),
+        db.select('app_listeners', 'select=id,name,username,avatar_url,verified,bio&id=eq.' + id + '&limit=1').then((r) => r?.[0]).catch(() => null), labelsOf(db, id), blockedWith()]);
       if (page) { url.pathname = '/api/app/w/profile/artist/' + Number(page.id); return handleWaves(new Request(url.toString(), request), env, url, ctx, { db, listenerFrom, mediaUrl: media, handleTaken }); }
       if (!p) return fail('Not found.', 404);
       accountId = id;
-      author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), bio: p.bio || '' };
+      author = { id, name: p.name || '', username: p.username || '', avatar: mediaUrl(p.avatar_url || ''), verified: badge(p), bio: p.bio || '', labels };
     }
     const mine = Boolean(me && accountId === me);
     // Blocked either way: only the name and picture, and whether you can unblock (like TikTok).
@@ -932,6 +933,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     // Reported comments: gone for whoever reported them, and for everyone after three reports (the writer still sees theirs).
     const reportCount = {}; const iReported = new Set();
     for (const r of reports) { (reportCount[r.comment_id] ||= new Set()).add(Number(r.reporter_id)); if (Number(r.reporter_id) === me) iReported.add(Number(r.comment_id)); }
+    // (Special Access: that waits for a person in LuKa Studio.)
+    const many = rows.filter((c) => (reportCount[c.id]?.size || 0) >= 3); const kept = await specialOnes(db, many.map((c) => c.account_id));
     const disliked = new Set(nums(mineDislikes, 'comment_id'));
     const face = ppl;
     const liked = new Set(nums(mineLikes, 'comment_id'));
@@ -941,7 +944,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     const ownerConf = (await settingsOf([owner]))(owner);
     const words = (ownerConf.filter_words || []).map((x) => String(x).toLowerCase()).filter(Boolean);
     const spam = (b) => ownerConf.filter_spam !== false && (/(https?:\/\/|www\.|\.com\b|t\.me\/)/i.test(b) || /(.)\1{9,}/.test(b));
-    const okRows = rows.filter((c) => Number(c.account_id) === me || !(words.some((x) => String(c.body || '').toLowerCase().includes(x)) || spam(String(c.body || '')) || iReported.has(Number(c.id)) || (reportCount[c.id]?.size || 0) >= 3));
+    const okRows = rows.filter((c) => Number(c.account_id) === me || !(words.some((x) => String(c.body || '').toLowerCase().includes(x)) || spam(String(c.body || '')) || iReported.has(Number(c.id)) || ((reportCount[c.id]?.size || 0) >= 3 && !kept.has(Number(c.account_id)))));
     const top = okRows.filter((c) => !c.parent_id).map(one);
     const replies = {};
     for (const c of okRows.filter((x) => x.parent_id).reverse()) (replies[Number(c.parent_id)] = replies[Number(c.parent_id)] || []).push(one(c));
@@ -2380,7 +2383,7 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
     if (data.wordsShow !== undefined) patch.words_show = Boolean(data.wordsShow);
     if (Array.isArray(data.words)) {
       patch.words = cleanLines(data.words);
-      const seen = patch.words.length ? await judge(env, [], patch.words.map((l) => l.w).join(' ')) : null;
+      const seen = patch.words.length ? await judge(env, [], patch.words.map((l) => l.w).join(' '), db, me) : null;
       if (seen?.hits.length) return fail('Some words here break the community rules.', 400);
     }
     // Only between shown and hidden: one held for review, still processing or scheduled stays as it is.
@@ -2407,6 +2410,8 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const seen = await lookAt([patch.poster_path], patch.caption || '', { kind: 'cover', ref: id });
       const why = [...seen.hits, ...seen.maybe];
       if (!why.length) return;
+      // The one rule nobody is let off: down, like a wave of its own.
+      if (seen.hits.includes('minors')) { await db.update('app_waves', 'id=eq.' + id, { check_rules: seen.hits.join(',') }, { returning: false }); await settleWave(db, id, env); return; }
       await db.update('app_waves', 'id=eq.' + id, { status: 'review', publish_at: null }, { returning: false }).catch(() => {});
       await db.insert('app_wave_reports', { wave_id: id, reporter_id: null, reason: 'auto: ' + why.join(', ') }, { returning: false }).catch(() => {});
       await systemNote(db, me, 'coverDown', { why: why.join(','), waveId: id }, { link: '/wave?id=' + id, cover: patch.poster_path });

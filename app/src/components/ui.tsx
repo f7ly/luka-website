@@ -232,11 +232,12 @@ function GlowLayer({ src, bg }: { src: string; bg: string }) {
 /** The verified mark next to an artist's name: blue, or black for the app's owner. */
 /** The verified badge: a scalloped seal (three turned rounded squares make the 12 bumps), solid,
  *  with a bold check, sized a little under the name's capitals. The owner's is white with a black check. */
-export function VerifiedBadge({ size = 18, owner = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
+export function VerifiedBadge({ size = 18, owner: owns = false, tone }: { size?: number; onImage?: boolean; owner?: boolean; /** The `verified` it came with: `true`, or a colour of its own. */ tone?: unknown }) {
   const box = Math.round(size * 0.92);
   const leaf = box * 0.76;
   const { colors } = useSettings();
-  // The owner's seal is the opposite of the page: white on dark, black on light.
+  // The owner's seal (and a black one) is the opposite of the page: white on dark, black on light.
+  const owner = owns || tone === 'black';
   const fill = owner ? (colors.dark ? '#fff' : '#111') : tone === 'pink' ? '#ff5fa8' : '#3d97f5';
   const corner = leaf * 0.14;
   return (
@@ -245,6 +246,25 @@ export function VerifiedBadge({ size = 18, owner = false, tone }: { size?: numbe
         <View key={turn} style={{ position: 'absolute', width: leaf, height: leaf, borderRadius: corner, backgroundColor: fill, transform: [{ rotate: `${turn}deg` }] }} />
       ))}
       <Icon name="checkmark-sharp" size={Math.round(box * 0.6)} color={owner && colors.dark ? '#000' : '#fff'} />
+    </View>
+  );
+}
+
+/** The line under a profile's name: @username · Artist (or Special Access). A long username is the one that's cut. */
+export function HandleLine({ username, labels, size = 15 }: { username?: string; labels?: string[]; size?: number }) {
+  const { t, colors, rtl, bigger } = useSettings();
+  const shown = (['artist', 'special'] as const).filter((l) => labels?.includes(l));
+  if (!username && !shown.length) return null;
+  const line = { lineHeight: Math.round(size * 1.32), writingDirection: 'ltr' as const }; const most = shown.length ? 1.2 : 1.5;
+  return (
+    <View style={{ maxWidth: '100%', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
+      {username ? <T muted size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={[line, { flexShrink: 1 }]}>@{username}</T> : null}
+      {shown.map((l, i) => (
+        <View key={l} pointerEvents="none" style={{ flexShrink: 0, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center' }}>
+          {username || i ? <View style={{ width: 2.2 * bigger, height: 2.2 * bigger, borderRadius: 2, marginHorizontal: 5.2, top: 0.5, backgroundColor: colors.muted }} /> : null}
+          <T muted weight="medium" size={size} numberOfLines={1} maxFontSizeMultiplier={most} style={line}>{t(l === 'artist' ? 'labelArtist' : 'labelSpecial')}</T>
+        </View>
+      ))}
     </View>
   );
 }

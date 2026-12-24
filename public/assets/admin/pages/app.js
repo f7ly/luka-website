@@ -165,7 +165,7 @@ async function listenersTab() {
       <td class="start">
         <span style="display:inline-flex;align-items:center;gap:8px">
           ${person.avatar_url ? html`<img src="${person.avatar_url}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover">` : ''}
-          <b>${person.name}</b>${Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}
+          <b>${person.name}</b>${Number(person.verified) ? html` <span class="badge good">${t('Verified')}</span>` : ''}${person.special ? html` <span class="badge">${t('Special Access')}</span>` : ''}
         </span>
       </td>
       <td dir="ltr" class="start">${person.email.endsWith('@apple.lukahere') ? t('Apple account') : person.email}</td>
@@ -194,6 +194,7 @@ function openListenerForm(person) {
         ${fileInput(t('Photo'), 'avatar_file', 'image/*', { compact: true, hint: person.avatar_url ? t('Leave empty to keep the current photo.') : '' })}
         ${person.avatar_url ? toggle('remove_avatar', t('Remove the photo'), t('Shows the first letter of the name instead.'), false) : ''}
         ${toggle('verified', t('Verified user'), t('Shows the blue badge next to their name in the app.'), Number(person.verified))}
+        ${role() === 'owner' ? toggle('special', t('Special Access'), t('A label under their name, and a black badge.'), Boolean(person.special)) : ''}
       </div>
       ${statusLine()}
       ${formActions(cancelButton(), button(t('Save'), { type: 'submit', kind: 'primary' }))}
@@ -209,6 +210,9 @@ async function saveListener(form) {
   if (photo) { status.textContent = t('Uploading photo…'); record.avatar_url = (await uploadFile(photo)).url; }
   record.username = String(values.username || '');
   const result = await api('/api/admin/app/listeners/' + form.dataset.id, { method: 'PATCH', body: record });
+  const person = listeners.find((p) => String(p.id) === String(form.dataset.id));
+  const special = form.elements.special;
+  if (special && special.checked !== Boolean(person?.special)) await api(`/api/admin/app/listeners/${form.dataset.id}/special`, { method: special.checked ? 'PUT' : 'DELETE' });
   // Someone else has that @username: ask, then take it (they get a new one).
   if (result.taken) {
     const handle = record.username.trim().replace(/^@+/, '');

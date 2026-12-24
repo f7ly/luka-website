@@ -1,3 +1,4 @@
+import { ownersOf } from './labels.js';
 import { systemNote } from './system-notes.js';
 // Audio files that don't come from YouTube: your own files from the phone, or a link to them
 // (Google Drive, Dropbox, OneDrive, or the file's own address). Also remembers when the YouTube
@@ -77,8 +78,7 @@ export async function signInRefused(db) {
   const misses = s.misses + 1;
   if (misses < 3) { await keep(db, { misses, expiredAt: null }); return false; }
   await keep(db, { misses, expiredAt: new Date().toISOString() });
-  const owner = ((await db.select('app_artists', 'select=account_id&owner=eq.1&account_id=not.is.null&order=id.asc&limit=1').catch(() => [])) || [])[0];
-  if (Number(owner?.account_id)) await systemNote(db, owner.account_id, 'text', { title: 'LuKa Studio', body: 'تسجيل دخول يوتيوب انتهى، والسحب وقف. حط cookies جديدة من لوحة التحكم: التطبيق › ملفات الصوت.' });
+  for (const owner of await ownersOf(db)) await systemNote(db, owner, 'text', { title: 'LuKa Studio', body: 'تسجيل دخول يوتيوب انتهى، والسحب وقف. حط cookies جديدة من لوحة التحكم: التطبيق › ملفات الصوت.' });
   return true;
 }
 
