@@ -1,4 +1,4 @@
-// Long lists go on past their first page, in the order asked for, and only for whoever may see them.
+// Long lists go on past their first page, and only for whoever may see them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
@@ -23,15 +23,6 @@ test('a profile goes on past 200, newest first, with nothing twice and nothing m
   } finally { s.done(); }
 });
 
-test('Popular and Oldest are put in order over all of them', async () => {
-  const { s, me } = await world();
-  try {
-    const top = await all(s, me, '/api/app/w/profile/person/2?part=waves&sort=top');
-    assert.equal(new Set(top.map((w) => w.id)).size, 450); assert.ok(top.every((w, i) => !i || top[i - 1].views >= w.views));
-    assert.deepEqual((await all(s, me, '/api/app/w/profile/person/2?part=waves&sort=old')).map((w) => w.id), Array.from({ length: 450 }, (_, i) => i + 1));
-  } finally { s.done(); }
-});
-
 test('yours: the ones only you see stay in their own list, all of them', async () => {
   const { s, them } = await world();
   try {
@@ -52,7 +43,7 @@ test('private, blocked, saved and liked lists stay shut to others by this way to
     for (const p of ['saved', 'private', 'liked', 'nothing']) assert.deepEqual(ids(await part(p)), []);
     assert.ok(!(await all(s, me, '/api/app/w/profile/person/2?part=waves')).some((w) => w.id === 7));
     s.db.seed('app_wave_settings', [{ account_id: 2, private: true }]);
-    for (const p of ['waves', 'waves&sort=top', 'reposts']) assert.deepEqual(ids(await part(p)), []);
+    for (const p of ['waves', 'reposts']) assert.deepEqual(ids(await part(p)), []);
   } finally { s.done(); }
   const b = await world();
   try {

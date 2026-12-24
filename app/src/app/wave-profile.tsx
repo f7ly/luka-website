@@ -61,9 +61,7 @@ function sketch(kind: 'artist' | 'person', id: number, token: string | null): Pr
   if (!waves.length) return null;
   return { author: waves[0].author, mine: waves[0].mine, stats: { following: -1, followers: -1, likes: -1 }, waves: waves.filter((w) => !w.visibility || w.visibility === 'everyone'), liked: [] };
 }
-const ordered = (l: Wave[], by: Sort) => [...l].sort((a, b) => (by === 'top' ? b.views - a.views || b.id - a.id : a.at.localeCompare(b.at) || a.id - b.id));
 const gone = (p?: Profile | null) => (p?.author?.gone ? { ...p, author: orGone(p.author) } : p || null);
-type Sort = 'new' | 'top' | 'old';
 type Tab = 'waves' | 'private' | 'reposts' | 'tagged' | 'saved' | 'liked';
 
 export default function WaveProfile({ me, who }: { /** This one, whatever the address says (opened by @name). */ who?: { kind: string; id: string }; /** Your own, standing behind Waves' bar: no way back, room for the bar. */ me?: { kind: string; id: string } }) {
@@ -97,29 +95,24 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   // Followed or unfollowed anywhere: your number moves on the phone at once, and in what's kept there.
   const mineNow = Boolean(data?.mine);
   useEffect(() => (mineNow ? onFollowMoved((by) => setRaw((d) => { if (!d) return d; const next = { ...d, stats: { ...d.stats, following: Math.max(0, d.stats.following + by) } }; keepAnswer(path, account.token, next); return next; })) : undefined), [mineNow, path, account.token]);
-  // Latest, Popular or Oldest (their waves), and what's past the first 200 of each list, as you near the end.
-  const [sort, setSort] = useState<Sort>('new');
+  // What's past the first 200 of each list, as you near the end.
   const [parts, setParts] = useState<Record<string, { waves: Wave[]; next: number }>>({});
   const paging = useRef(false); const partsOf = useRef(path); partsOf.current = path;
-  useEffect(() => { setSort('new'); setParts({}); }, [path, account.token]);
-  const slot = tab === 'waves' ? 'waves.' + sort : tab;
-  // Everything's here: put in order on the phone. Not all of it: the server does.
-  const asks = tab === 'waves' && sort !== 'new' && Boolean(data?.next?.waves);
+  useEffect(() => { setParts({}); }, [path, account.token]);
   const readPart = async (from: number) => {
     if (paging.current || tab === 'tagged') return;
     paging.current = true;
     try {
-      const r = await api<{ waves: Wave[]; next: number }>(`${path}?part=${tab}&from=${from}${tab === 'waves' && sort !== 'new' ? '&sort=' + sort : ''}`, { token: account.token });
-      if (partsOf.current === path) setParts((all) => ({ ...all, [slot]: { waves: from ? [...(all[slot]?.waves || []), ...r.waves] : r.waves, next: r.next } }));
+      const r = await api<{ waves: Wave[]; next: number }>(`${path}?part=${tab}&from=${from}`, { token: account.token });
+      if (partsOf.current === path) setParts((all) => ({ ...all, [tab]: { waves: [...(all[tab]?.waves || []), ...r.waves], next: r.next } }));
     } catch { /* the next scroll tries again */ }
     paging.current = false;
   };
-  useEffect(() => { if (asks && !parts[slot]) readPart(0); }, [asks, slot]); // eslint-disable-line react-hooks/exhaustive-deps
-  const more = () => { const next = parts[slot] ? parts[slot].next : asks ? 0 : data?.next?.[tab] || 0; if (next) readPart(next); };
+  const more = () => { const next = parts[tab] ? parts[tab].next : data?.next?.[tab] || 0; if (next) readPart(next); };
   const moreRef = useRef(more); moreRef.current = more; const nearEnd = () => moreRef.current(); const askedAt = useSharedValue(0);
   // As it really is, without pulling.
   const place = useWavesPlace();
-  useFresh(() => { load(); if (asks && (parts[slot]?.waves.length || 0) <= 200) readPart(0); if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, { on: !me || place === 'profile' });
+  useFresh(() => { load(); if (account.token && id) storiesOf(which, Number(id), account.token).then(setStories); }, { on: !me || place === 'profile' });
   // Their stories: a ring around the picture, tap to watch (like Instagram).
   const [stories, setStories] = useState<StoryGroup[]>([]);
   // Asked again each time the profile is back on screen, so the ring goes grey once you've watched.
@@ -228,12 +221,10 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
   ];
   const found = useMemo(() => (tab === 'tagged' ? tagged || [] : tab === 'liked' ? data?.liked : tab === 'private' ? data?.privateWaves : tab === 'reposts' ? data?.reposts : tab === 'saved' ? data?.saved : data?.waves) || [], [tab, tagged, data]);
   const list = useMemo(() => {
-    const rest = parts[slot]?.waves || [];
-    if (asks) return rest.length ? rest : ordered(found, sort);
+    const rest = parts[tab]?.waves || []; if (!rest.length) return found;
     const have = new Set(found.map((w) => w.id));
-    const all = rest.length ? [...found, ...rest.filter((w) => !have.has(w.id))] : found;
-    return tab === 'waves' && sort !== 'new' ? ordered(all, sort) : all;
-  }, [found, parts, slot, asks, sort, tab]);
+    return [...found, ...rest.filter((w) => !have.has(w.id))];
+  }, [found, parts, tab]);
   const empty = tab === 'waves' ? (data?.mine ? t('shareYourDay') : t('noWavesTheirs')) : tab === 'private' ? t('noPrivateWaves') : tab === 'tagged' ? t('noTagged') : tab === 'reposts' ? t('noReposts') : tab === 'saved' ? t('noSavedWaves') : t('noLikedWaves');
   const top = insets.top + 6;
   const pulled = useSharedValue(0);
@@ -416,12 +407,7 @@ export default function WaveProfile({ me, who }: { /** This one, whatever the ad
                 ) : null}
               </View>
             ) : null}
-            {tab === 'waves' && found.length > 1 ? (
-              <View style={{ flexDirection: dir, gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
-                {([['new', 'sortLatest'], ['top', 'sortPopular'], ['old', 'sortOldest']] as const).map(([k, word]) => <Chip key={k} on={sort === k} label={t(word)} onPress={() => setSort(k)} />)}
-              </View>
-            ) : null}
-            {list.length ? <Animated.View key={slot} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
+            {list.length ? <Animated.View key={tab} entering={appear}><WaveTiles waves={list} list="" width={width} /></Animated.View> : null}
           </>
         ) : tab === 'tagged' && !tagged ? <ActivityIndicator color={colors.muted} style={{ marginTop: 50 }} /> : data ? (
           <View style={{ alignItems: 'center', gap: 14, paddingTop: 50 }}>

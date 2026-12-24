@@ -834,19 +834,16 @@ export async function handleWaves(request, env, url, ctx, { db, listenerFrom, me
       const o = new Map(ids.map((x, i) => [x, i]));
       return dress(await visible(got.sort((a, b) => o.get(Number(a.id)) - o.get(Number(b.id)))));
     };
-    // Past the first 200 of a list, or their waves in another order: only that part, for whoever may see it.
+    // Past the first 200 of a list: only that part, for whoever may see it.
     const part = url.searchParams.get('part');
     if (part) {
-      const from = Math.floor(num(url.searchParams.get('from'), 0, 100000, 0)); const by = url.searchParams.get('sort');
+      const from = Math.floor(num(url.searchParams.get('from'), 0, 100000, 0));
       const window = '&limit=200&offset=' + from;
       const done = (rows, waves) => reply({ waves, next: rows.length === 200 ? from + 200 : 0 });
       if (locked && !mine) return done([], []);
       if (part === 'waves') {
-        const theirs = artistId ? 'artist_id.eq.' + artistId : 'account_id.eq.' + accountId + ',artist_id.is.null';
-        // In time order the first answer already has every shared one; in any other they take their own place.
-        const all = by && joined.length ? 'or=(and(' + theirs + '),and(visibility.eq.everyone,id.in.(' + joined.join(',') + ')))' : filter;
-        const order = by === 'top' ? 'views.desc,id.desc' : by === 'old' ? 'created_at.asc,id.asc' : 'pinned_at.desc.nullslast,created_at.desc,id.desc';
-        const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + all + '&' + live + (mine ? '&visibility=neq.me' : '') + '&order=' + order + window).catch(() => [])) || [];
+        // (The first answer already has every shared one.)
+        const got = (await db.select('app_waves', 'select=' + WAVE_COLUMNS + '&' + filter + '&' + live + (mine ? '&visibility=neq.me' : '') + '&order=pinned_at.desc.nullslast,created_at.desc,id.desc' + window).catch(() => [])) || [];
         return done(got, await dress(await visible(got)));
       }
       if (part === 'private' && mine) {
